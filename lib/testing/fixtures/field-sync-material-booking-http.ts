@@ -41,6 +41,7 @@ const unitChangedLine = '71700000-0000-4000-8000-000000000014';
 const deviceLine = '71700000-0000-4000-8000-000000000015';
 const unassignedRemovedLine = '71700000-0000-4000-8000-000000000016';
 const untakenLine = '71700000-0000-4000-8000-000000000017';
+const untakenProjectLine = '71700000-0000-4000-8000-000000000018';
 const accessToken = 'fixture-access-token';
 
 function line(id: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -79,6 +80,7 @@ const world = installActionWorld({
     line(plannedLine),
     line(untakenLine),
     line(projectLine, { job_id: null }),
+    line(untakenProjectLine, { job_id: null }),
     line(foreignLine, { organization_id: ORGANIZATION_B, job_id: foreignJob, project_id: null }),
     line(removedLine, { status: 'cancelled', taken_quantity: 2 }),
     line(unitChangedLine, { status: 'taken', taken_quantity: 3, unit_changed: true }),
@@ -481,34 +483,44 @@ for (const { payload, web } of webBookings) {
 }
 
 // 3b. A web take books the article the person saw, on a job's and on a
-//     project's own line. After the office replaced the article, the take is
-//     refused and books nothing; a repeat of a booked take still answers with
-//     the first booking, although the line holds another article by then.
+//     project's own line. After the office replaced the article of a line that
+//     nothing was taken for, the take is refused and books nothing.
 signInAs(world, 'buero');
 const replacement = '71700000-0000-4000-8000-000000000007';
 stock.set(`${replacement}:${lager}`, 10);
 const shownTake = { itemId: item, locationId: lager, quantity: 1 };
+const takeOnJob = (lineId: string, operationId: string) =>
+  takeJobMaterial({ ...shownTake, operationId, jobId: job, lineId });
+const takeOnProject = (lineId: string, operationId: string) =>
+  takeProjectMaterial({ ...shownTake, operationId, projectId: project, lineId });
 for (const [lineId, bookTake] of [
-  [
-    plannedLine,
-    (operationId: string) => takeJobMaterial({ ...shownTake, operationId, jobId: job, lineId: plannedLine }),
-  ],
-  [
-    projectLine,
-    (operationId: string) =>
-      takeProjectMaterial({ ...shownTake, operationId, projectId: project, lineId: projectLine }),
-  ],
+  [untakenLine, takeOnJob],
+  [untakenProjectLine, takeOnProject],
+] as const) {
+  const shownLine = findLine(lineId);
+  assert.ok(shownLine);
+  shownLine.item_id = replacement;
+  const afterReplacement = serverState();
+  assert.deepEqual(await bookTake(lineId, id()), { success: false, error: 'line_changed' });
+  assert.equal(serverState(), afterReplacement, 'a refused take changed the server');
+  shownLine.item_id = item;
+}
+
+// A guard no real order of events reaches, because a line with movements keeps
+// its article: a repeat answers from its booking before the article is compared.
+for (const [lineId, bookTake] of [
+  [plannedLine, takeOnJob],
+  [projectLine, takeOnProject],
 ] as const) {
   const shownLine = findLine(lineId);
   assert.ok(shownLine);
   const bookedId = id();
-  const firstAnswer = await bookTake(bookedId);
+  const firstAnswer = await bookTake(lineId, bookedId);
   assert.equal(firstAnswer.success, true);
   shownLine.item_id = replacement;
-  const afterReplacement = serverState();
-  assert.deepEqual(await bookTake(id()), { success: false, error: 'line_changed' });
-  assert.deepEqual(await bookTake(bookedId), firstAnswer, 'a repeat lost the first answer');
-  assert.equal(serverState(), afterReplacement, 'a refused or repeated take changed the server');
+  const afterBooking = serverState();
+  assert.deepEqual(await bookTake(lineId, bookedId), firstAnswer, 'a repeat lost the first answer');
+  assert.equal(serverState(), afterBooking, 'a repeated take changed the server');
   shownLine.item_id = item;
 }
 signInAs(world, 'employee');

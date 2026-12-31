@@ -43,7 +43,8 @@ const MESSAGES = {
   line_not_found: 'Die Materialposition gibt es nicht mehr. Schließe das Fenster und lade die Seite neu.',
   item_not_found: 'Der Artikel ist archiviert oder führt keinen Bestand.',
   location_not_found: 'Das Lager ist archiviert. Wähle ein anderes.',
-  material_line_item_changed: 'Die Materialposition wurde inzwischen geändert. Versuche es noch einmal.',
+  material_line_item_changed:
+    'Die Materialposition wurde inzwischen geändert. Schließe den Dialog, prüfe den Artikel und versuche es erneut.',
   quantity_required: 'Gib eine Menge von 0 oder mehr mit höchstens drei Nachkommastellen ein.',
 };
 const FAILED = 'Die Reservierung konnte nicht gespeichert werden. Versuche es noch einmal.';

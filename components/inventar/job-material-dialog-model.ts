@@ -85,7 +85,8 @@ export function getActionErrorMessage(error: string, mode: MaterialDialogMode): 
     material_line_ordered:
       'Diese Position stammt aus einer Bestellung beim Großhändler und behält ihren Artikel. Ändere die Menge oder storniere die Bestellung.',
     line_not_found: 'Die Materialposition wurde nicht gefunden.',
-    line_changed: 'Die Materialposition wurde inzwischen geändert. Versuche es noch einmal.',
+    line_changed:
+      'Die Materialposition wurde inzwischen geändert. Schließe den Dialog, prüfe den Artikel und versuche es erneut.',
     material_idempotency_conflict:
       'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe den Dialog und prüfe die Materialposition.',
     create_failed: 'Die Materialposition konnte nicht gespeichert werden.',

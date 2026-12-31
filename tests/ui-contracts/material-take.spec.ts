@@ -34,7 +34,7 @@ test('a take sends the article it shows and a changed line shows the refusal, th
   await expectHeldWrite(page, 'take-job-material');
   await answerHeldWrite(page, 'line_changed');
   await expect(dialog.getByRole('alert')).toHaveText(
-    'Die Materialposition wurde inzwischen geändert. Versuche es noch einmal.',
+    'Die Materialposition wurde inzwischen geändert. Schließe den Dialog, prüfe den Artikel und versuche es erneut.',
   );
   await expect(dialog).toContainText('Kupferrohr 15 mm');
 
