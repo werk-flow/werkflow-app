@@ -85,6 +85,14 @@ describe('the living Grundlagen page', () => {
     });
   });
 
+  test('the measured icons come from every page file', () => {
+    const render = readFileSync(resolve(ROOT, 'tests/audit/support/drift/registry-render.tsx'), 'utf8');
+    // Missing: read the file in grundlagenSources of tests/audit/support/drift/registry-render.tsx.
+    expect(
+      files('tests/ui-contracts/foundation*.tsx').filter((file) => !render.includes(`join(ROOT, '${file}')`)),
+    ).toEqual([]);
+  });
+
   test('the record signs are in the measured registry and its Lucide list', () => {
     const markup = registryProbeMarkup();
     const glyphs = grundlagenGlyphs();
