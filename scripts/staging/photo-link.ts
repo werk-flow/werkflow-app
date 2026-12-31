@@ -167,16 +167,13 @@ async function chooseJpeg(phone: Page, motif: PhotoMotif): Promise<void> {
 
 async function unreadablePhoto(phone: Page, motif: PhotoMotif, observe: Observe): Promise<string> {
   // Let the office see the upload before a fast check can supersede it. The original request still
-  // goes through the kit's route, with the same body, and the server gives the real answer.
+  // goes through the kit's route, with the same body, and the server gives the real answer. The gate
+  // stays registered: a one-time route (`times`) also sends the request past the kit, without the bypass.
   const gate = Promise.withResolvers<void>();
-  await phone.route(
-    '**/api/fotos/foto-pruefen',
-    async (route) => {
-      await gate.promise;
-      await route.fallback();
-    },
-    { times: 1 },
-  );
+  await phone.route('**/api/fotos/foto-pruefen', async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
   try {
     await chooseJpeg(phone, motif);
     await observe('fotos');
