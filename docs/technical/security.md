@@ -36,7 +36,7 @@ Wrong turn: trusting an id because the UI offered it. Every export is a public P
 2. A public function is executable by `service_role` only, except `get_caller_memberships`, for the token's own person. An RLS helper goes into `app_private`, granted to `authenticated` only, and joins the definer-execution inventory with its policy.
 3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
-5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
+5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`. A `-- member-read:` comment excuses one read.
 
 Wrong turn: granting `authenticated`, so the browser runs the function past every policy as its owner.
 
