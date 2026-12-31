@@ -1,0 +1,190 @@
+tests/ui-contracts/offline-retry.spec.ts#1	keep	no	A failed network probe can leave retry disabled or keep announcing the previous error during a second attempt.	-
+tests/ui-contracts/offline-retry.spec.ts#2	keep	no	A successful manual retry can drop its busy state before navigation replaces the offline page.	-
+tests/ui-contracts/offline-retry.spec.ts#3	keep	no	Reconnection can trigger competing probes or reload without showing busy feedback until navigation completes.	-
+tests/ui-contracts/offline-retry.spec.ts#4	keep	no	Wi-Fi can report online before routing works, leaving the app offline forever if the first failure ends recovery.	-
+tests/ui-contracts/offline-retry.spec.ts#5	keep	no	Missing the online event before mount can strand an already connected phone on the offline page.	-
+tests/ui-contracts/offline-retry.spec.ts#6	keep	no	A failed reload can trigger an automatic reload loop or suppress the manual way back.	-
+tests/ui-contracts/offline-today.spec.ts#1	keep	yes	Suppressing a duplicate customer line could also remove the contact's role or the only copy of their name from the offline job.	-
+tests/ui-contracts/offline-today.spec.ts#2	keep	yes	An offline job could lose the customer identity when a different person is the contact.	-
+tests/ui-contracts/offline-today.spec.ts#3	keep	yes	A sign-out in another tab could leave private assignments visible during the next device read.	-
+tests/ui-contracts/offline-today.spec.ts#4	keep	yes	A full storage quota can prevent the wipe signal, leaving customer data visible after the device claim disappears.	-
+tests/ui-contracts/offline-today.spec.ts#5	keep	yes	An earlier device read can restore the previous user's assignments before the wipe event arrives.	-
+tests/ui-contracts/options.spec.ts#1	keep	yes	A customer picked beyond the first page could disappear from the selection when a new search changes results.	-
+tests/ui-contracts/options.spec.ts#2	keep	no	Clipped customer names and descriptions on phones can make otherwise similar choices indistinguishable.	-
+tests/ui-contracts/options.spec.ts#3	keep	yes	An outdated response can displace newer customers or leave customer options visible after switching organizations.	-
+tests/ui-contracts/options.spec.ts#4	keep	no	A failed initial read can leave an empty picker without an announced failure or a working retry.	-
+tests/ui-contracts/organization-checkout.spec.ts#1	keep	yes	Account deletion could run without confirmation or lose a membership refusal when Escape dismisses the pending dialog.	-
+tests/ui-contracts/organization-checkout.spec.ts#2	keep	yes	Organization creation could discard the entered name on refusal or navigate to the wrong organization after retry.	-
+tests/ui-contracts/organization-checkout.spec.ts#3	keep	yes	Joining could send an invalid code, lose a refused request or strand a member after withdrawal fails.	-
+tests/ui-contracts/organization-checkout.spec.ts#4	keep	yes	A declined join request could still block entering another organization code.	-
+tests/ui-contracts/organization-checkout.spec.ts#5	keep	yes	Approval during the waiting screen could fail to open the approving organization.	-
+tests/ui-contracts/organization-checkout.spec.ts#6	keep	yes	Escape during a switcher join could hide the pending request and its withdrawal action.	-
+tests/ui-contracts/organization-checkout.spec.ts#7	keep	no	A mismatched route guard skeleton could move onboarding controls twice before the page becomes interactive.	-
+tests/ui-contracts/organization-checkout.spec.ts#8	keep	no	The empty prestart screen could lose its upload action or shift it during the transition from guard to page.	-
+tests/ui-contracts/organization-checkout.spec.ts#9	keep	yes	A double press could initiate duplicate payments or dispatch checkout for the wrong organization, and failed checkout could block retries.	-
+tests/ui-contracts/organization-checkout.spec.ts#10	keep	no	A loading placeholder could move the checkout action on first subscription or after cancellation, violating the skeleton alignment rule.	-
+tests/ui-contracts/organization-export.spec.ts#1	keep	yes	One failed export part could halt all remaining builds or show the failure against a different part.	-
+tests/ui-contracts/organization-export.spec.ts#2	keep	yes	Bulk retry might rebuild parts whose originals are missing or skip parts recoverable after a failed build.	-
+tests/ui-contracts/organization-export.spec.ts#3	keep	yes	A stale export plan refusal could leave the start disabled or conceal that documents changed.	-
+tests/ui-contracts/organization-export.spec.ts#4	keep	yes	Expired parts could still offer downloads or failed parts lose their retry action.	-
+tests/ui-contracts/organization-export.spec.ts#5	keep	yes	A concurrent build can leave stale errors masking a download refusal or persist errors on expired parts.	-
+tests/ui-contracts/organization-export.spec.ts#6	keep	yes	A first export could be inaccessible when empty history hides or disables the start action.	-
+tests/ui-contracts/organization-export.spec.ts#7	keep	yes	Stale history could allow downloads and new exports before a successful refresh.	-
+tests/ui-contracts/organization-export.spec.ts#8	keep	yes	Refresh failure could lose an active export and enable a second start while a part still builds.	-
+tests/ui-contracts/organization-export.spec.ts#9	keep	yes	Changing organizations during a failed read could expose the previous company's export history.	-
+tests/ui-contracts/organization-export.spec.ts#10	keep	yes	Failed builds could go unreported before their history rows arrive or produce duplicate alerts afterward.	-
+tests/ui-contracts/organization-knowledge.spec.ts#1	keep	no	The settings link could open a mismatched skeleton or lose the return path once the knowledge editors load.	-
+tests/ui-contracts/organization-knowledge.spec.ts#2	keep	yes	Failed membership checks could expose editors or drop the organization scope and recovery path.	-
+tests/ui-contracts/organization-knowledge.spec.ts#3	keep	yes	Refusing one proposal could block unrelated decisions, erase a draft or attach the error to the wrong proposal.	-
+tests/ui-contracts/organization-knowledge.spec.ts#4	keep	yes	Removing a proposal during refresh could swallow a late refusal or blame a different proposal.	-
+tests/ui-contracts/organization-knowledge.spec.ts#5	keep	yes	A save could miscount multibyte text, send the wrong version or overwrite edits made while saving and refreshing.	-
+tests/ui-contracts/organization-knowledge.spec.ts#6	keep	yes	Restoring a version could submit drafts instead of the selected revision or replace unsaved text in either editor.	-
+tests/ui-contracts/organization.spec.ts#1	keep	yes	Readers could issue requests for the new organization before the cookie confirms its scope.	-
+tests/ui-contracts/organization.spec.ts#2	keep	yes	Switching roles could show the previous organization's start page name in the target loading view.	-
+tests/ui-contracts/organization.spec.ts#3	keep	yes	A rejected cookie write could activate the wrong organization or permanently block switching.	-
+tests/ui-contracts/organization.spec.ts#4	keep	yes	A delayed clock update could overwrite the clock of the organization just entered.	-
+tests/ui-contracts/organization.spec.ts#5	keep	yes	Refreshing server props within the same organization could discard an unsaved draft.	-
+tests/ui-contracts/organization.spec.ts#6	keep	yes	A new organization could inherit the prior draft or show its delayed save confirmation.	-
+tests/ui-contracts/organization.spec.ts#7	keep	yes	A late failed save could disappear or offer to replay the previous organization's write under the new scope.	-
+tests/ui-contracts/organization.spec.ts#8	keep	yes	A visible failure could retain an actionable retry across organizations when the page changes.	-
+tests/ui-contracts/organization.spec.ts#9	keep	yes	A save settling during replacement before passive cleanup could briefly leak confirmation or a retry into the new organization.	-
+tests/ui-contracts/organization.spec.ts#10	keep	yes	An old progress banner could expose draft text after switching organizations or reappear when the write finishes.	-
+tests/ui-contracts/own-vacation.spec.ts#1	keep	yes	A refused withdrawal could falsely mark leave withdrawn or leave the request impossible to withdraw on retry.	-
+tests/ui-contracts/own-vacation.spec.ts#2	keep	yes	A refresh removing the personnel record could still allow leave applications or falsely advertise eligibility.	-
+tests/ui-contracts/own-vacation.spec.ts#3	keep	yes	A submitted leave request could show the wrong day count or disappear from the list after the dialog closes.	-
+tests/ui-contracts/owner-start.spec.ts#1	keep	yes	The owner could see routine tasks as exceptions, miss overdue work or follow the wrong link to resolve it.	-
+tests/ui-contracts/owner-start.spec.ts#2	keep	yes	Approval summaries could disclose employee names or absence dates, or send an administrator to the wrong approval queue.	-
+tests/ui-contracts/owner-start.spec.ts#3	keep	yes	Stale task data could falsely reassure the owner that no decisions are pending.	-
+tests/ui-contracts/owner-start.spec.ts#4	keep	no	A failed read could strand the owner without retry, or loading could wrongly announce an empty queue.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#1	keep	yes	A refused employment transition could remain submittable on stale data or lose its reason when the user retries.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#2	keep	yes	A second failed personnel read could reactivate saving stale transitions or leave retry permanently disabled.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#3	keep	yes	Handover retry could reassign removed jobs or lose the people chosen for the remaining work.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#4	keep	yes	Long employment document names and access requirements could be clipped or overlap their actions in a narrow personnel record.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#5	keep	yes	A reader or office user could receive personnel actions reserved for higher privileges.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#6	keep	yes	Administrators could lose the restricted classification needed for an admin-only file or health record.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#7	keep	yes	Office staff could choose a restricted class or save personnel files with a different class than displayed.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#8	keep	yes	Demotion could leave admin-only personnel files and previously selected upload data visible to office staff.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#9	keep	yes	A rejected upload after demotion could silently downgrade the file classification or allow an unauthorized retry.	-
+tests/ui-contracts/personnel-lifecycle.spec.ts#10	keep	yes	Access or employment changes opened as administrator could remain submittable after losing that permission.	-
+tests/ui-contracts/personnel-settings.spec.ts#1	delete	no	Counting every component mount penalizes harmless composition changes. Crossing these thresholds alone establishes no user-visible delay.	nothing, accepted
+tests/ui-contracts/personnel-settings.spec.ts#2	keep	yes	Time approval rights could change without confirmation, apply twice or overwrite a newer configuration after refusal.	-
+tests/ui-contracts/personnel-settings.spec.ts#3	keep	yes	Changing office membership without a rule change could leave an outdated role preview actionable.	-
+tests/ui-contracts/personnel-settings.spec.ts#4	keep	yes	A refresh failure could hide a refused holder or discard other valid holders when membership updates.	-
+tests/ui-contracts/personnel-settings.spec.ts#5	keep	yes	A late refusal could blame the newly selected substitute, steal focus or leave an invalid pairing unexplained.	-
+tests/ui-contracts/personnel-settings.spec.ts#6	keep	yes	Changes to a proposed holder's delegation could leave an obsolete time approval preview confirmable.	-
+tests/ui-contracts/personnel-settings.spec.ts#7	keep	yes	A suspended holder losing delegation rights could leave the old effective approval preview actionable.	-
+tests/ui-contracts/personnel-settings.spec.ts#8	keep	yes	A former eligibility refusal could persist after membership or delegation rights return.	-
+tests/ui-contracts/personnel-settings.spec.ts#9	keep	yes	Another administrator's change could leave stale confirmation available or include departed people in the next preview.	-
+tests/ui-contracts/personnel-settings.spec.ts#10	keep	yes	Changed eligibility could allow an invalid substitute pair or discard valid dates and notes while correcting it.	-
+tests/ui-contracts/personnel-settings.spec.ts#11	keep	yes	Losing editing rights during a save could swallow the refusal when the dialog unmounts.	-
+tests/ui-contracts/personnel-settings.spec.ts#12	keep	yes	A late preview could enable confirmation after another administrator changed the underlying rule.	-
+tests/ui-contracts/personnel-settings.spec.ts#13	keep	yes	Editing holders during preview could display an obsolete effect or refusal against the new selection.	-
+tests/ui-contracts/personnel-settings.spec.ts#14	keep	yes	An empty holder list could reach the server without an accessible error focused on the group.	-
+tests/ui-contracts/personnel-settings.spec.ts#15	keep	yes	A rapid second tap could confer approval rights before the administrator sees the effect on a phone.	-
+tests/ui-contracts/personnel-settings.spec.ts#16	keep	yes	Cancelling leave approval changes could retain an unintended selection or lose keyboard focus.	-
+tests/ui-contracts/personnel-settings.spec.ts#17	keep	yes	A delegation could save invalid dates, duplicate on double press or authorize a fully absent substitute without acknowledgment.	-
+tests/ui-contracts/personnel-settings.spec.ts#18	keep	yes	When absence data is unavailable, the original double tap could accept a server warning without deliberate confirmation.	-
+tests/ui-contracts/personnel-settings.spec.ts#19	keep	yes	Publishing could lose access restrictions, duplicate templates or discard a refused onboarding draft.	-
+tests/ui-contracts/personnel-settings.spec.ts#20	keep	yes	A revocation could target the wrong delegation or offer changes to historical assignments.	-
+tests/ui-contracts/personnel-settings.spec.ts#21	keep	yes	Office users could change responsibility rules, publish templates or revoke delegations reserved for administrators.	-
+tests/ui-contracts/personnel-settings.spec.ts#22	keep	yes	Employees could see other people's responsibilities, restricted settings or incorrect end states for their own delegations.	-
+tests/ui-contracts/personnel-settings.spec.ts#23	keep	yes	Failed template reads could block approval administration or missing subscriptions could leave access changes stale.	-
+tests/ui-contracts/personnel-settings.spec.ts#24	keep	yes	A failed refresh could hide saved templates or leave obsolete onboarding information looking current.	-
+tests/ui-contracts/personnel-settings.spec.ts#25	keep	yes	A stale form could still submit approval rights or reuse an earlier confirmation after recovery.	-
+tests/ui-contracts/personnel-settings.spec.ts#26	keep	yes	A stale delegation form could submit through keyboard entry or lose the chosen substitute and note during recovery.	-
+tests/ui-contracts/personnel-settings.spec.ts#27	keep	yes	Duplicate names and dates could merge distinct approval delegations or attribute changes to the wrong person.	-
+tests/ui-contracts/personnel-settings.spec.ts#28	keep	yes	Failed responsibility reads could disable unrelated template work or discard an open selection during refresh.	-
+tests/ui-contracts/personnel-settings.spec.ts#29	keep	yes	Staff settings could show competing primary actions or promote template creation when office users have no editing action.	-
+tests/ui-contracts/photo-viewer.spec.ts#1	keep	no	A phone double tap could stop toggling magnification or leave the viewer unable to return to the whole photo.	-
+tests/ui-contracts/photo-viewer.spec.ts#2	delete	no	Both gestures spread two fingers through the same pinch branch. The off-center case also verifies magnification and tracks the selected detail.	tests/ui-contracts/photo-viewer.spec.ts#3
+tests/ui-contracts/photo-viewer.spec.ts#3	keep	no	Pinching away from the center could zoom around the frame center and move the detail out from under the fingers.	-
+tests/ui-contracts/photo-viewer.spec.ts#4	keep	no	A short drag could dismiss the photo, or a full swipe could fail to restore focus to the opener.	-
+tests/ui-contracts/photo-viewer.spec.ts#5	keep	no	Using the frame instead of the fitted image for pan limits could drag a zoomed panorama out of sight.	-
+tests/ui-contracts/photo-viewer.spec.ts#6	keep	no	Adding a second finger during dismissal could close the viewer or leave the image faded after pinching.	-
+tests/ui-contracts/photo-viewer.spec.ts#7	keep	no	Cropping a small panorama instead of fitting it could hide its edges and invalidate the pan bounds.	-
+tests/ui-contracts/photo-viewer.spec.ts#8	keep	no	The mouse double-click handler could stop toggling zoom even while touch gestures still work.	-
+tests/ui-contracts/planning-options.spec.ts#1	keep	yes	Retrying failed pagination could skip employees or drop a selected employee when searching again.	-
+tests/ui-contracts/planning-options.spec.ts#2	keep	yes	A late response could expose the previous organization's employees or resume its pagination in the new organization.	-
+tests/ui-contracts/planning-options.spec.ts#3	keep	yes	Reapplying recipient defaults after a search could silently restore someone the user explicitly removed.	-
+tests/ui-contracts/presentation.spec.ts#1	keep	no	A highlighted menu item could mask touch feedback in one theme, making a press appear ignored.	-
+tests/ui-contracts/presentation.spec.ts#2	keep	no	Shared actions could lose immediate touch feedback, stick in the pressed state or inadvertently toggle during a probe.	-
+tests/ui-contracts/presentation.spec.ts#3	keep	no	The banner's custom action and dismiss buttons could give no visible press feedback in one theme.	-
+tests/ui-contracts/presentation.spec.ts#4	rows	no	Drop gap, size, lines and clamped from the text comparison. Typography can change without compromising the minimum target or causing overflow.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#5	keep	yes	A draft could expose a link to an unconfirmed record or move the next row under a pending tap.	-
+tests/ui-contracts/presentation.spec.ts#6	rows	no	Remove only the checkbox pseudo-element size assertion. The decorative mark can change independently of the measured touch target.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#7	keep	no	Landscape touch devices or changed font settings could shrink employee controls, or enlarged targets could persist outside employee mode.	-
+tests/ui-contracts/presentation.spec.ts#8	keep	no	A portalled picker could lose touch sizing or press feedback when searching reveals additional controls.	-
+tests/ui-contracts/presentation.spec.ts#9	delete	no	Exact padding and border tokens can change while both regions and their actions remain fully usable.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#10	delete	no	A different title gap or wrapping arrangement need not obscure the inventory actions. The test only checks relative placement.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#11	delete	no	Wrapping the support eyebrow is harmless. The bounding checks establish no loss of access to the refresh action.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#12	delete	no	A two-line heading or adjacent add action can remain usable. This enforces one arrangement for a sample heading.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#13	keep	yes	A server list and creation acknowledgment arriving in different orders could leave duplicate warehouse rows or a permanent pending placeholder.	-
+tests/ui-contracts/presentation.spec.ts#14	keep	no	A delayed dismissal could remove the replacement alert or leave two actionable announcements during animation.	-
+tests/ui-contracts/presentation.spec.ts#15	keep	no	A long actionable warning could overlap its close control or lose an opaque background needed for readability.	-
+tests/ui-contracts/presentation.spec.ts#16	keep	no	An unbroken customer name could cover the only dismiss control on a narrow phone.	-
+tests/ui-contracts/presentation.spec.ts#17	keep	no	Adjacent save and cancel controls could overlap or shrink below a usable phone touch target.	-
+tests/ui-contracts/presentation.spec.ts#18	keep	no	Switching to long tab content could push save out of reach or prevent keyboard focus reaching the last field.	-
+tests/ui-contracts/presentation.spec.ts#19	keep	yes	A long destructive confirmation could hide cancellation or deletion while scrolling, or focus the destructive choice first.	-
+tests/ui-contracts/presentation.spec.ts#20	keep	yes	Failed keyboard deletion could hide its error or strand focus outside the confirmation actions.	-
+tests/ui-contracts/presentation.spec.ts#21	keep	yes	A destructive request could dismiss while pending, conceal a refusal or leave the dialog stuck after retry.	-
+tests/ui-contracts/presentation.spec.ts#22	keep	no	Disabling the last reachable control could leave keyboard users unable to scroll the page body.	-
+tests/ui-contracts/presentation.spec.ts#23	keep	no	Changing the scrolling frame without remounting could leave a missing or redundant keyboard stop.	-
+tests/ui-contracts/presentation.spec.ts#24	keep	yes	A short recorded journey could lose its duration or become impossible to open between resize handles.	-
+tests/ui-contracts/presentation.spec.ts#25	keep	no	The dialog audit could silently ignore visibly overflowing controls marked aria-hidden or wrongly fail invisible inputs.	-
+tests/ui-contracts/presentation.spec.ts#26	keep	no	Mouse presses could lose immediate feedback under desktop hover styles even when touch feedback works.	-
+tests/ui-contracts/presentation.spec.ts#27	keep	no	Month navigation or options inside the popup could lose immediate feedback or usable employee touch targets.	-
+tests/ui-contracts/presentation.spec.ts#28	keep	no	Nested buttons and hover actions could miss press feedback when event targeting or theme styles change.	-
+tests/ui-contracts/presentation.spec.ts#29	keep	no	An edit affordance could require hover on phones or fail to open the existing value on desktop.	-
+tests/ui-contracts/presentation.spec.ts#30	rows	no	Remove the bounds evaluation and comparison. Relative placement can change without compromising the single create action, keyboard navigation or updated results.	nothing, accepted
+tests/ui-contracts/presentation.spec.ts#31	rows	no	Remove the bounds evaluation and comparison. Placement is cosmetic. Drop 1920 px because its remaining action assertions repeat 1280 px.	tests/ui-contracts/presentation.spec.ts#31 (1280 px for action assertions), placement unchecked by choice
+tests/ui-contracts/problem-report-redraw.spec.ts#1	keep	yes	A redraw could leave company names, address digits or phone numbers intact while copying interface labels.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#2	keep	yes	Adding example names or city literals to the catalog could expose real customer data matching those entries.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#3	keep	yes	Matching only a label fragment could exempt a whole sentence containing a private name from masking.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#4	keep	yes	Live inputs, textareas, options or editable text could escape masking when their values match interface labels.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#5	keep	yes	Titles, data attributes, placeholders or contact links could retain identifying details after visible text is masked.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#6	keep	yes	Photos, signatures, video, SVG text or background resources could survive in a supposedly neutral redraw.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#7	keep	yes	Dynamic styles could embed identifying generated content or escaped image URLs in the report.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#8	keep	no	Applying print, disabled or imported print styles could show a different screen from the one being reported.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#9	keep	no	Ignoring nested scroll or existing translations could capture the wrong portion of the page and omit the reported problem.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#10	keep	yes	An embedded map could retain its address or load third-party content inside a report.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#11	keep	yes	A missed serialization path could leak personal strings, or sanitizing the live document could destroy typed values.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#12	keep	yes	Rasterization could request private media or produce a blank or wrongly sized viewport image.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#13	keep	yes	Theme-specific styles could fetch sensitive resources or leave personal text in the redrawn page.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#14	keep	no	Recomputing media preferences during rasterization could turn a dark-mode defect into an apparently correct light screenshot.	-
+tests/ui-contracts/problem-report-redraw.spec.ts#15	keep	yes	A translucent cover could reveal underlying pixels or disappear against a theme background in the final image.	-
+tests/ui-contracts/problem-report.spec.ts#1	keep	no	The employee dialog could lose its touch sizing on landscape phones that otherwise receive desktop controls.	-
+tests/ui-contracts/problem-report.spec.ts#2	keep	yes	Submitting a blank description could send report data without a valid description or fail to focus the invalid field.	-
+tests/ui-contracts/problem-report.spec.ts#3	keep	yes	Opting out of screenshot sharing could still request an upload or transfer image bytes.	-
+tests/ui-contracts/problem-report.spec.ts#4	keep	yes	A box drawn on the small preview could be missing from the actual uploaded screenshot.	-
+tests/ui-contracts/problem-report.spec.ts#5	keep	yes	Scaling the enlarged editor could misplace redactions in the original upload on phones or laptops.	-
+tests/ui-contracts/problem-report.spec.ts#6	keep	yes	Blended cover pixels could reveal the original page beneath the uploaded redaction in either theme.	-
+tests/ui-contracts/problem-report.spec.ts#7	keep	yes	A translucent theme token could expose private details if the opaque fallback stops working.	-
+tests/ui-contracts/problem-report.spec.ts#8	keep	yes	Keyboard entry could focus a redaction removal action or Escape could discard the report instead of returning to the editor trigger.	-
+tests/ui-contracts/problem-report.spec.ts#9	keep	yes	Touch redactions could miss the upload or undo could remove earlier boxes and expose private content.	-
+tests/ui-contracts/problem-report.spec.ts#10	keep	yes	Capturing before drawer dismissal could include unwanted menu content and obscure the intended page in the upload.	-
+tests/ui-contracts/problem-report.spec.ts#11	keep	yes	Recent actions could send customer names or record identifiers in labels and routes.	-
+tests/ui-contracts/problem-report.spec.ts#12	keep	yes	Users could leave or modify attachments while submission is pending, losing track of which files were sent.	-
+tests/ui-contracts/problem-report.spec.ts#13	rows	no	Drop the exact first three column widths. Matching loaded and skeleton widths already proves alignment without fixing particular dimensions.	nothing, accepted
+tests/ui-contracts/problem-report.spec.ts#14	keep	no	F2 could stop opening the report or closing it could lose the keyboard user's original position.	-
+tests/ui-contracts/problem-report.spec.ts#15	keep	yes	An attachment failure could duplicate the report or resend an already registered screenshot on retry.	-
+tests/ui-contracts/problem-report.spec.ts#16	keep	yes	A lost registration response could allow misleading redaction edits or duplicate the screenshot under a different file.	-
+tests/ui-contracts/problem-report.spec.ts#17	keep	yes	A lost save response followed by refusal could unfreeze the description or create duplicate reports on retry.	-
+tests/ui-contracts/problem-report.spec.ts#18	keep	yes	An oversized screenshot could trap a saved report in upload retries or send the image despite subsequent opt-out.	-
+tests/ui-contracts/problem-report.spec.ts#19	keep	yes	A late screenshot registration could cause endless retries when the replacement upload finds an existing screenshot.	-
+tests/ui-contracts/problem-report.spec.ts#20	keep	yes	Dismissing the drawer could activate an underlying save control on mouse or touch release.	-
+tests/ui-contracts/profile-settings.spec.ts#1	keep	yes	Repeated submissions could duplicate a name change, lose the refused draft or leave untrimmed personal data after success.	-
+tests/ui-contracts/profile-settings.spec.ts#2	keep	yes	Failed initial reads could expose a blank editable profile and allow overwriting names before recovery.	-
+tests/ui-contracts/profile-settings.spec.ts#3	keep	yes	A failed refresh after avatar upload could enable stale edits or erase an unsaved name on retry.	-
+tests/ui-contracts/profile-settings.spec.ts#4	keep	yes	Dropping multiple or unsupported files could enter the cropper, or cancelling a selected image could still upload personal data.	-
+tests/ui-contracts/profile-settings.spec.ts#5	keep	yes	A rejected avatar update could leave a private upload behind or conceal a failed picture removal.	-
+tests/ui-contracts/profile-settings.spec.ts#6	keep	yes	The desktop avatar target could permit multiple files or add an unnecessary keyboard stop before name entry.	-
+tests/ui-contracts/profile-settings.spec.ts#7	keep	yes	Temporary identity or profile lookup failures could erroneously clear the user's existing profile.	-
+tests/ui-contracts/profile-settings.spec.ts#8	keep	yes	A rejected session could leave the previous user's personal details visible and editable.	-
+tests/ui-contracts/profile-settings.spec.ts#9	keep	yes	Concurrent picture and name retries could start competing profile reads and leave inconsistent recovery states.	-
+tests/ui-contracts/profile-settings.spec.ts#10	keep	yes	A superseded profile request could block a fresh retry or overwrite a newer profile when it finally answers.	-
+tests/ui-contracts/profile-settings.spec.ts#11	keep	yes	A late browser success could override a newer shell failure and allow edits against stale identity data.	-
+tests/ui-contracts/profile-settings.spec.ts#12	keep	yes	An open crop could upload against a stale profile before the user successfully retries the read.	-
+tests/ui-contracts/profile-settings.spec.ts#13	keep	yes	Failed cleanup could strand a private image in storage or let users dismiss the only retry during removal.	-
+tests/ui-contracts/profile-settings.spec.ts#14	keep	yes	Returning to an open crop could leave a revoked image URL and prevent saving the chosen profile picture.	-
+tests/ui-contracts/profile-settings.spec.ts#15	keep	yes	An account switch could expose or upload the previous user's unsaved picture and name even when the new profile fails to load.	-
+tests/ui-contracts/receiver-navigation.spec.ts#1	keep	yes	Ignoring a real browser reload or query change could falsely certify live updates, while ordinary same-URL history changes should remain valid.	-
