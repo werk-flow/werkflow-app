@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { WeeklyFigures } from '@/components/dashboard/weekly-figures';
+import { WeeklyFiguresFrame } from '@/components/dashboard/weekly-figures-frame';
 import { WeeklyNumbersView } from '@/components/kennzahlen/weekly-numbers-view';
 import type { WeeklyNumbers } from '@/lib/weekly-numbers/format';
 
@@ -109,16 +110,26 @@ test.each([
   expect(html).not.toContain(' von ');
 });
 
-test.each([
-  { name: 'the page skeleton', read: undefined },
-  { name: 'the first read', read: { data: undefined, isLoading: true, isStale: false, replace } },
-])('$name keeps the report destination and reserves all four labels without zeros', ({ read }) => {
-  const html = renderToStaticMarkup(<WeeklyFigures {...(read && { read })} />);
+test('while the figures load, their place names the report, link and all four labels of the loaded week', () => {
+  const html = renderToStaticMarkup(<WeeklyFiguresFrame />);
+  expect(
+    renderToStaticMarkup(
+      <WeeklyFigures read={{ data: undefined, isLoading: true, isStale: false, replace }} />,
+    ),
+    'the first read keeps the place the page skeleton held',
+  ).toBe(html);
   expectReportLink(html);
   expect(html).toContain('aria-label="Wochenzahlen laden"');
   expect(html.match(/data-slot="skeleton"/g)).toHaveLength(8);
   expect(html).not.toContain('>0<');
   expect(html).not.toContain('Noch keine');
+  // A quiet week shows its labels without counts; what is left beside its values must be the placeholder's words.
+  const labels = (markup: string) =>
+    words(markup.replace(/>[0–]</g, '><'))
+      .split('Wochenzahlen ')
+      .at(-1);
+  const loaded = render([{ ...earlier, handover: current.handover }, quiet]);
+  expect(labels(html)).toBe(labels(loaded));
 });
 
 test('a failed first read leaves the report link and a local retry, never empty figures', () => {

@@ -7,7 +7,7 @@ import { getCachedUser, getCachedMemberCount, getCachedMemberships } from '@/lib
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { DashboardCards } from '@/components/dashboard/dashboard-cards';
 import { OfficeStart, OfficeStartCalendar } from '@/components/dashboard/office-start';
-import { WeeklyFigures } from '@/components/dashboard/weekly-figures';
+import { WeeklyFiguresFrame } from '@/components/dashboard/weekly-figures-frame';
 import { WorkerStart } from '@/components/dashboard/worker-start';
 import { DashboardContentSkeleton } from '@/components/loading-states/dashboard-content-skeleton';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
@@ -113,7 +113,7 @@ export default async function DashboardPage() {
       <ListPanesPage title={<RoleName href="/dashboard" />}>
         <FlashBanners />
         <OfficeStart
-          fallback={<OfficeStartPanesSkeleton figures={canAdminister(role) && <WeeklyFigures />} />}
+          fallback={<OfficeStartPanesSkeleton figures={canAdminister(role) && <WeeklyFiguresFrame />} />}
           calendar={
             <Suspense fallback={<KalenderPageSkeleton embedded />}>
               <OfficeCalendarData activeOrgId={activeOrgId} userId={user.id} role={role} />

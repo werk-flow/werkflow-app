@@ -12,7 +12,8 @@
     "components/loading-states/office-start-page-skeleton.tsx",
     "components/loading-states/office-start-skeleton.tsx",
     "components/dashboard/owner-start.tsx",
-    "components/dashboard/weekly-figures.tsx"
+    "components/dashboard/weekly-figures.tsx",
+    "components/dashboard/weekly-figures-frame.tsx"
   ],
   "layout": {
     "pattern": "list-page",

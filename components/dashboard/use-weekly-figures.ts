@@ -14,13 +14,14 @@ import type { OfficeStartRead } from './office-start-sections';
 /** The answers that say the caller may not see the figures, unlike a read that failed. */
 const REFUSALS = new Set(['not_authenticated', 'not_authorized', 'no_active_org', 'organization_changed']);
 
-/** A callback or follow-up that falls due writes no row, yet counts as overdue from then on. */
+/**
+ * A callback or follow-up that falls due writes no row, yet counts as overdue from then on. One already listed as
+ * overdue counts too: the tasks may be read after its due time and the figures before.
+ */
 function dueTimes(tasks: readonly AttentionTask[]): number[] {
   return tasks.flatMap((task) => {
     if (task.sourceType === 'client_follow_up') return [Date.parse(task.dueAt)];
-    return task.sourceType === 'client_request_open' && task.callbackDueAt !== null
-      ? [Date.parse(task.callbackDueAt)]
-      : [];
+    return 'callbackDueAt' in task && task.callbackDueAt !== null ? [Date.parse(task.callbackDueAt)] : [];
   });
 }
 

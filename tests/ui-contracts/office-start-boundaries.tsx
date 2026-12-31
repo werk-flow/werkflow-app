@@ -118,6 +118,8 @@ const weekly: {
   organizations: unknown[];
   failure: string | null;
   setMembership?: (membership: Membership) => void;
+  /** Aufgaben read again: they now list only Admin's own overdue callback, due at this time. */
+  listOverdueCallback?: (callbackDueAt: string) => void;
 } = { reads: 0, organizations: [], failure: location.hash.endsWith(':failed') ? 'load_failed' : null };
 declare global {
   interface Window {
@@ -170,10 +172,25 @@ const FOLLOW_UPS = ['2026-09-08T10:30:00Z', '2026-09-07T10:30:00Z'].map(
 /** Admin's figures with their own live read, beside the calendar's. */
 function Figures() {
   const [membership, setMembership] = useState<Membership>({ orgId: 'org-a', role: 'admin' });
+  const [tasks, setTasks] = useState(FOLLOW_UPS);
   useEffect(() => {
     weekly.setMembership = setMembership;
+    weekly.listOverdueCallback = (callbackDueAt) =>
+      setTasks([
+        {
+          sourceType: 'client_request_callback_overdue',
+          sourceId: 'request-1',
+          requestNumber: null,
+          summary: 'Heizung bleibt kalt',
+          urgency: 'normal',
+          callbackDueAt,
+          ownerName: 'Erika Musterfrau',
+          ownerUnavailable: false,
+          assignedToMe: true,
+        },
+      ]);
   }, []);
-  const week = useWeeklyFigures(membership, FOLLOW_UPS);
+  const week = useWeeklyFigures(membership, tasks);
   return week && <WeeklyFigures read={week} />;
 }
 

@@ -1,10 +1,8 @@
-import { ChartColumn, ChevronRight } from 'lucide-react';
-import Link from 'next/link';
+import { ChartColumn } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { FiguresCaption, ListFigures } from '@/components/shared/list-figures';
+import { ListFigures } from '@/components/shared/list-figures';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { SectionError } from '@/components/ui/section-error';
@@ -15,6 +13,7 @@ import {
   type WeeklyNumbers,
 } from '@/lib/weekly-numbers/format';
 import type { OfficeStartRead } from './office-start-sections';
+import { WeeklyFiguresFrame } from './weekly-figures-frame';
 
 const figures = ['ueberfaellig-gesamt', 'freigegeben', 'arbeitsberichte', 'selbst-erfasst'].map((id) => {
   for (const section of WEEKLY_NUMBER_SECTIONS) {
@@ -29,17 +28,16 @@ const figures = ['ueberfaellig-gesamt', 'freigegeben', 'arbeitsberichte', 'selbs
   throw new Error(`Missing weekly report row: ${id}`);
 });
 
-function figureStrip(week?: WeeklyNumbers) {
+function figureStrip(week: WeeklyNumbers) {
   // A share's counts belong underneath its label. Reserve that line even for a missing denominator.
   return (
     <div className="whitespace-pre-line tabular-nums">
       <ListFigures
-        loading={!week}
         items={figures.map(({ label, cell, share }) => {
-          const number = week && cell(week);
+          const number = cell(week);
           return {
-            label: share ? `${label}\n${number?.detail ?? '\u00a0'}` : label,
-            value: number?.value ?? '',
+            label: share ? `${label}\n${number.detail ?? '\u00a0'}` : label,
+            value: number.value,
           };
         })}
       />
@@ -47,14 +45,8 @@ function figureStrip(week?: WeeklyNumbers) {
   );
 }
 
-function weeklyContent(read?: OfficeStartRead<WeeklyNumbers[]>) {
-  if (!read || read.isLoading) {
-    return (
-      <div role="status" aria-label="Wochenzahlen laden">
-        {figureStrip()}
-      </div>
-    );
-  }
+function weeklyContent(read: OfficeStartRead<WeeklyNumbers[]>) {
+  if (read.isLoading) return undefined;
   if (!read.data) {
     return (
       <SectionError title="Die Wochenzahlen konnten nicht geladen werden" onRetry={read.replace}>
@@ -76,31 +68,20 @@ function weeklyContent(read?: OfficeStartRead<WeeklyNumbers[]>) {
   );
 }
 
-/** Only for Admin. Without a `read` it holds the place of the running week. */
-export function WeeklyFigures({ read }: { read?: OfficeStartRead<WeeklyNumbers[]> }): ReactElement {
-  const week = read?.data?.at(-1);
+/** Only for Admin. */
+export function WeeklyFigures({ read }: { read: OfficeStartRead<WeeklyNumbers[]> }): ReactElement {
+  const week = read.data?.at(-1);
   const label = week && weekLabel(week);
   const content = weeklyContent(read);
   return (
-    <section aria-label="Wochenzahlen">
-      <FiguresCaption
-        about="Die ganze Firma · nie für einzelne Personen"
-        period={label ? `${label.title}, ${label.range} bis jetzt` : 'Die laufende Woche bis jetzt'}
-      >
-        <Button variant="link" size="sm" asChild>
-          <Link href="/kennzahlen" prefetch={false}>
-            Wochenzahlen
-            <ChevronRight aria-hidden="true" />
-          </Link>
-        </Button>
-      </FiguresCaption>
-      {read?.data ? (
+    <WeeklyFiguresFrame period={label && `${label.title}, ${label.range} bis jetzt`}>
+      {read.data ? (
         <StaleRegion stale={read.isStale} onRetry={read.replace}>
           {content}
         </StaleRegion>
       ) : (
         content
       )}
-    </section>
+    </WeeklyFiguresFrame>
   );
 }

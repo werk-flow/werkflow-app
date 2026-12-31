@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 
-import { WeeklyFigures } from '@/components/dashboard/weekly-figures';
+import { WeeklyFiguresFrame } from '@/components/dashboard/weekly-figures-frame';
 import { WorkerStartBody, WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
 import { DashboardContentSkeleton } from '@/components/loading-states/dashboard-content-skeleton';
 import { OfficeStartPanesSkeleton } from '@/components/loading-states/office-start-page-skeleton';
@@ -23,7 +23,7 @@ export function DashboardPageSkeleton(): ReactElement {
   if (activeOrg && canDoOfficeWork(activeOrg.role)) {
     return (
       <ListPanesPage title={title}>
-        <OfficeStartPanesSkeleton figures={canAdminister(activeOrg.role) && <WeeklyFigures />} />
+        <OfficeStartPanesSkeleton figures={canAdminister(activeOrg.role) && <WeeklyFiguresFrame />} />
       </ListPanesPage>
     );
   }

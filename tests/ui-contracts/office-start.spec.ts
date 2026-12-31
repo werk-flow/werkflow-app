@@ -316,10 +316,13 @@ async function openFigures(page: Page) {
   return figures;
 }
 
-test("a finished job reads Admin's figures again, though its event is not published", async ({ page }) => {
+test("a finished job reads Admin's figures again, though its event is not published, beside the calendar's own read of its jobs", async ({
+  page,
+}) => {
   const figures = await openFigures(page);
   await page.evaluate(() => window.calendarContract.emit('jobs', { id: 'job-1', status: 'fertig' }));
   await expect(figures.getByText('7', { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
 });
 
 test("a follow-up that falls due while Start is open reads Admin's figures again", async ({ page }) => {
@@ -331,6 +334,15 @@ test("a follow-up that falls due while Start is open reads Admin's figures again
   await page.clock.runFor('06:00');
   await expect.poll(() => page.evaluate(() => window.weeklyFiguresContract.reads)).toBe(3);
   await expect(figures.getByText('6', { exact: true })).toHaveCount(0);
+});
+
+test("a callback that fell due between the figures' read and the one of Aufgaben reads Admin's figures again", async ({
+  page,
+}) => {
+  const figures = await openFigures(page);
+  await page.evaluate(() => window.weeklyFiguresContract.listOverdueCallback?.('2026-09-08T10:00:30Z'));
+  await page.clock.runFor('01:00');
+  await expect(figures.getByText('7', { exact: true })).toBeVisible();
 });
 
 test("a refused read takes Admin's figures away, even while the page still knows the old role", async ({

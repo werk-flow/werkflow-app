@@ -484,7 +484,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
-        args.importer.endsWith('weekly-figures.tsx') ||
+        args.importer.endsWith('weekly-figures-frame.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
         args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
