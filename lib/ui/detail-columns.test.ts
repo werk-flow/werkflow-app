@@ -141,12 +141,6 @@ const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
-  // Temporary layout check for the two remaining halves templates. Neither route
-  // serves JobDetailContent to employees. Retire this pair with the field layout.
-  {
-    pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
-  },
   // The assigned employee's project page. The office record above has its own loading view.
   {
     pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
@@ -154,7 +148,7 @@ const ALL_DETAIL_PAGES = [
   },
   {
     pages: [FIELD_RECORD],
-    skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',
+    skeleton: 'components/shared/field-record-loading.tsx',
   },
 ];
 
@@ -167,6 +161,8 @@ const TIME_OVERVIEWS = [
 
 /** Pages that render columns but share a route whose skeleton mirrors another variant, with the reason. */
 const VARIANT_PAGES: Readonly<Record<string, string>> = {
+  'components/auftraege/job-detail/job-detail-content.tsx':
+    'its columns are for an employee, and no route shows an employee this page',
   'components/mitarbeiter/personnel-record-detail-content.tsx':
     'the record without a login at /mitarbeiter/[userId]; the skeleton mirrors the member detail',
 };

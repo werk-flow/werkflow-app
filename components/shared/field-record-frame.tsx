@@ -18,6 +18,8 @@ import { StandardRecordHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
 
 export type FieldSections = {
+  /** The project a job belongs to: its page is the way back. */
+  project?: { name: string; href: string } | null;
   tools?: ReactNode;
   place: ReactNode;
   quick: ReactNode;
@@ -128,7 +130,11 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
       <PageBody className="p-0 sm:p-0">
         <div className="record-body mx-auto px-4 wrap-anywhere sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
-            breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Einsatz' }]}
+            breadcrumbs={[
+              { label: 'Aufträge', href: '/auftraege' },
+              ...(parts.project ? [{ label: parts.project.name, href: parts.project.href }] : []),
+              { label: 'Einsatz' },
+            ]}
             actions={
               <>
                 {parts.tools}

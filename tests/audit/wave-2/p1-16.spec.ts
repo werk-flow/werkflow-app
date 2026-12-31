@@ -193,10 +193,9 @@ test.describe('P1-16 exhaustive field work pack flows @AUDIT-W2-P1-16 @AUDIT-W2'
     for (const heading of FIELD_PACK_SECTION_ORDER) {
       expect(headingOrder).toContain(heading);
     }
-    const [beforeVisit, lifecycleHeading, instructions, artifacts] = FIELD_PACK_SECTION_ORDER;
-    expect(headingOrder.indexOf(beforeVisit)).toBeLessThan(headingOrder.indexOf(lifecycleHeading));
-    expect(headingOrder.indexOf(lifecycleHeading)).toBeLessThan(headingOrder.indexOf(instructions));
+    const [instructions, artifacts, lifecycleHeading] = FIELD_PACK_SECTION_ORDER;
     expect(headingOrder.indexOf(instructions)).toBeLessThan(headingOrder.indexOf(artifacts));
+    expect(headingOrder.indexOf(artifacts)).toBeLessThan(headingOrder.indexOf(lifecycleHeading));
     const primaryAction = fieldPrimaryNextAction(pack);
     await expect(primaryAction).toHaveCount(1);
     const primaryBox = expectDefined(await primaryAction.boundingBox(), 'the primary action box');

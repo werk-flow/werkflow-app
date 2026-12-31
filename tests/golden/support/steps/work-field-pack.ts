@@ -65,7 +65,6 @@ export async function parkJobOnJobPage(
 }
 
 const FIELD_PACK_COPY = {
-  heading: { beforeVisit: 'Vor dem Einsatz' },
   button: {
     copyAddress: 'Adresse kopieren',
     upload: 'Hochladen',
@@ -100,12 +99,11 @@ export function fieldPackAbsentTerms(pack: Locator, terms: keyof typeof FIELD_PA
 /** The customer package, a P1-17 office artefact, by its name, for absence checks on the pack. */
 export const CUSTOMER_PACKAGE_TERM = 'Kundenpaket';
 
-/** The pack's section headings in the order the first viewport shows them. */
+/** The pack's section headings from top to bottom: the work first, then its proof and its state. */
 export const FIELD_PACK_SECTION_ORDER = [
-  FIELD_PACK_COPY.heading.beforeVisit,
-  LIFECYCLE_COPY.header,
   'Arbeitsschritte',
   'Arbeitsnachweise',
+  LIFECYCLE_COPY.header,
 ] as const;
 
 /** The pack's primary next action, whichever control the product makes primary. */
