@@ -13,7 +13,7 @@ import {
   startSubscriptionCheckout as startExistingElsewhere,
 } from './service-boundaries';
 
-export type CheckoutFixtureName = 'checkout-first' | 'checkout-existing' | 'checkout-cancelled';
+type CheckoutFixtureName = 'checkout-first' | 'checkout-existing' | 'checkout-cancelled';
 
 const ORGANIZATION = {
   id: '10000000-0000-4000-8000-000000000001',

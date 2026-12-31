@@ -65,7 +65,8 @@ import {
   dailyTimeSummaries,
   firstDailyTimeSummary,
 } from '../../golden/support/steps/time-entries';
-import { WORK_TIME_TEXT, createJob, createProject } from '../../golden/support/steps/work';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import { WORK_TIME_TEXT } from '../../golden/support/steps/work-field-pack';
 import { goldenTestEmail, goldenTestOrganizationName } from '../../golden/support/seed';
 import { readOrganizationCode, upgradeChoiceLink } from '../support/a1-steps';
 

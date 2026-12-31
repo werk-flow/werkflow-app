@@ -1,6 +1,6 @@
 import type { OrganizationMemoryPage } from '@/lib/ai/memory/organization-memory';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type MemoryActions = typeof import('@/lib/ai/memory/actions');
 

@@ -1,0 +1,50 @@
+import type { RequestListEntry } from '@/lib/requests/list-page';
+import type { ClientRequest } from '@/lib/requests/types';
+
+export function contractRequest(
+  id: string,
+  summary: string,
+  status: ClientRequest['status'],
+  callback: { dueAt: string; overdue: boolean } = { dueAt: '2026-10-01T10:00:00.000Z', overdue: false },
+): RequestListEntry {
+  return {
+    request: {
+      id,
+      organizationId: 'contract-organization',
+      requestNumber: null,
+      clientId: null,
+      contactId: null,
+      siteId: null,
+      equipmentId: null,
+      callerName: 'Ines Imhof',
+      callerPhone: null,
+      callerEmail: null,
+      callerAddress: null,
+      summary,
+      details: null,
+      category: 'wartung',
+      urgency: 'normal',
+      source: 'telefon',
+      status,
+      assignedTo: null,
+      receivedAt: '2026-10-01T08:00:00.000Z',
+      callbackDueAt: callback.dueAt,
+      closedReason: null,
+      closedNote: null,
+      closedBy: null,
+      closedAt: null,
+      convertedJobId: null,
+      convertedProjectId: null,
+      convertedOfferId: null,
+      convertedBy: null,
+      convertedAt: null,
+      createdBy: null,
+      createdAt: '2026-10-01T08:00:00.000Z',
+      updatedAt: '2026-10-01T08:00:00.000Z',
+    },
+    clientName: null,
+    assigneeName: null,
+    convertedLabel: null,
+    callbackOverdue: callback.overdue,
+  };
+}

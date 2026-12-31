@@ -8,7 +8,7 @@ import {
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { EQUIPMENT_LIST, SERVICE_CASE_LIST } from '@/components/service/service-list-frame';
 
 async function openList(page: Page, list: 'service-case-list' | 'equipment-list') {

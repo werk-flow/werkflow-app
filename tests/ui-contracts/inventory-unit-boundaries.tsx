@@ -15,8 +15,9 @@ import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import { answerReads } from './background-read-boundaries';
 import { ENTRIES, basket, order } from './inventory-movements-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // An article saved before the unit list with a unit outside it, beside one
 // with a listed unit: the catalog card and row mark only the first, and its
@@ -113,7 +114,7 @@ function supplierTerms(supplierArticleNumber: string | null): ArticleTermsPage {
 }
 
 /** The open article's terms by id, once its page no longer lists it. */
-export async function readArticleTermsContract(input: unknown) {
+async function readArticleTermsContract(input: unknown) {
   if (JSON.stringify(input) !== '{"itemId":"listed"}') throw new Error('Read the terms of another article.');
   if (window.uiContractArticleNumber === 'held') {
     window.uiContractHeldArticleReads = (window.uiContractHeldArticleReads ?? 0) + 1;
@@ -138,7 +139,7 @@ const place = (id: string, name: string, isActive: boolean): InventoryLocation =
 });
 const places = [place('lager', 'Hauptlager', true), place('altlager', 'Altlager', false)];
 
-export function initializeInventoryUnitBoundary(): void {
+function initializeInventoryUnitBoundary(): void {
   window.uiContractInventorySaves = [];
   window.uiContractAdjustment = null;
 }
@@ -470,3 +471,9 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
       return { readKey: 'all', overview: officeOverview() };
   }
 }
+
+initializeInventoryUnitBoundary();
+
+answerReads({
+  'article-terms': (input) => readArticleTermsContract(input),
+});

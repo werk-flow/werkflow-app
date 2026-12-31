@@ -14,7 +14,7 @@ import { jobListHref, jobListQuery } from '@/lib/jobs/list-page';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
-import { job } from './edit-job-boundaries';
+import { job } from './example-job';
 
 declare global {
   interface Window {

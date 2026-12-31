@@ -4,6 +4,7 @@
 // (lib/ai/files/upload-messages.ts).
 import { clearKiDrafts } from '@/lib/ai/chat-draft-clear';
 import type { AiUploadedFile } from '@/lib/ai/files/types';
+import { answerReads } from './background-read-boundaries';
 
 type HeldUpload = {
   name: string;
@@ -63,7 +64,11 @@ export async function discardAiFile(input: {
 }
 
 /** The ten-minute address the server would sign for a file of the person's thread. */
-export function readKiFileUrlContract(input: unknown) {
+function readKiFileUrlContract(input: unknown) {
   const fileId = input && typeof input === 'object' && 'fileId' in input ? String(input.fileId) : '';
   return { success: true, url: `/ki-datei/${fileId}?X-Amz-Expires=600` };
 }
+
+answerReads({
+  'ki-file-url': (input) => readKiFileUrlContract(input),
+});

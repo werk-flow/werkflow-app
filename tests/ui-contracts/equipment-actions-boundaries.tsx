@@ -2,6 +2,7 @@
 // answers from this state, and its documents are outside the contract.
 import type { EquipmentDetail, EquipmentSourceOption } from '@/lib/installed-equipment/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const contractEquipment: EquipmentDetail = {
   id: 'contract-equipment',
@@ -96,7 +97,7 @@ declare global {
 
 window.uiContractEquipment = contractEquipment;
 
-export async function readEquipmentContract(
+async function readEquipmentContract(
   kind: 'equipment-detail' | 'equipment-sources' | 'equipment-open-findings',
   input: unknown,
 ) {
@@ -160,3 +161,9 @@ export function ContextualDocumentsSection(): null {
 export function useOrganization(): { activeOrgId: string } {
   return { activeOrgId: 'contract-organization' };
 }
+
+answerReads({
+  'equipment-detail': (input) => readEquipmentContract('equipment-detail', input),
+  'equipment-sources': (input) => readEquipmentContract('equipment-sources', input),
+  'equipment-open-findings': (input) => readEquipmentContract('equipment-open-findings', input),
+});
