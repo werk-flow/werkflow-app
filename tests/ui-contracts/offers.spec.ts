@@ -610,7 +610,7 @@ test('a slow offer editor accepts edits only once it can save the visible descri
 
 test('the steps of a slow sent offer wait for their handlers', async ({ page }) => {
   await openHydrationFixture(page, 'offer-editor-hydration');
-  const steps = ['Bearbeiten', 'Weitere Aktionen'].map((name) =>
+  const steps = ['Bearbeiten', 'Weitere Aktionen', 'Versenden', 'Versand ansehen'].map((name) =>
     page.getByRole('button', { name, exact: true }),
   );
   for (const step of steps) await expect(step).toBeDisabled();
@@ -657,7 +657,7 @@ test('a refresh that fails keeps the typed positions, and the retry brings the e
   await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
 });
 
-test('a refresh that fails only for the office’s members keeps the open header and what was typed in it', async ({
+test('a refresh that fails only for the office’s members keeps the open header, and its own retry frees the save', async ({
   page,
 }) => {
   await openContractFixture(page, 'offers');
@@ -669,19 +669,91 @@ test('a refresh that fails only for the office’s members keeps the open header
   await page.evaluate(() => window.uiContractOfferOwnersFailedRender?.(true));
   await expect(textInDom(page, 'Die Personen des Büros konnten nicht geladen werden.')).toHaveCount(1);
   await expect(title).toHaveValue('Austausch Gastherme und Speicher');
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
   await page.evaluate(() =>
     window.addEventListener('ui-contract:route-refresh', () =>
       window.uiContractOfferOwnersFailedRender?.(false),
     ),
   );
-  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
-  await retry.click();
-  await expect(retry).toHaveCount(0);
-  await edit.click();
-  await expect(dialog).toBeVisible();
+  await recoverInDialog(page, dialog, 'Speichern');
+  await expect(title).toHaveValue('Austausch Gastherme und Speicher');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-offer');
 });
+
+/** Behind the dialog nothing can be pressed: its save waits and leads to the retry it shows itself. */
+async function recoverInDialog(page: Page, dialog: Locator, submit: string) {
+  const retry = dialog
+    .getByRole('alert')
+    .filter({ hasText: 'Die Angaben konnten nicht aktualisiert werden' })
+    .getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeVisible();
+  await dialog.getByRole('button', { name: submit, exact: true }).click();
+  await expect(retry).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+}
+
+for (const { state, open, title, field, submit, writes } of [
+  {
+    state: 'entwurf',
+    open: ['Bearbeiten'],
+    title: 'Angebotskopf bearbeiten',
+    field: 'Titel',
+    submit: 'Speichern',
+    writes: 'update-offer',
+  },
+  {
+    state: 'gesendet',
+    open: ['Weitere Aktionen', 'Ablehnung erfassen'],
+    title: 'Ablehnung erfassen',
+    field: 'Grund',
+    submit: 'Ablehnung erfassen',
+    writes: 'close-offer',
+  },
+  {
+    state: 'gesendet',
+    open: ['Annahme erfassen'],
+    title: 'Annahme von Revision 1 erfassen',
+    field: 'Angenommen von',
+    submit: 'Annahme erfassen',
+    writes: null,
+  },
+  {
+    state: 'angenommen',
+    open: ['In Arbeit übernehmen'],
+    title: 'In Arbeit übernehmen',
+    field: 'Titel',
+    submit: 'Übernehmen',
+    writes: 'convert-offer',
+  },
+] as const) {
+  test(`„${title}“ keeps its values through a failed refresh of the offer and recovers in place`, async ({
+    page,
+  }) => {
+    await page.addInitScript((shown) => {
+      window.uiContractOfferSent = shown === 'gesendet';
+      window.uiContractOfferAccepted = shown === 'angenommen';
+    }, state);
+    await openContractFixture(page, 'offers');
+    const [control, item] = open;
+    await page.getByRole('button', { name: control, exact: true }).click();
+    if (item) await page.getByRole('menuitem', { name: item, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const typed = dialog.getByRole('textbox', { name: field, exact: true });
+    await typed.fill('Austausch besprochen');
+    await page.evaluate(() => {
+      window.uiContractOfferFailedRender?.(true);
+      window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false));
+    });
+    await recoverInDialog(page, dialog, submit);
+    await expect(typed).toHaveValue('Austausch besprochen');
+    await dialog.getByRole('button', { name: submit, exact: true }).click();
+    // The Annahme still needs its channel, so the recovered press validates again.
+    if (writes) await expectHeldWrite(page, writes);
+    else await expect(dialog.getByRole('combobox', { name: 'Angenommen per' })).toBeFocused();
+  });
+}
 
 // „Titel und Positionen“: the submit stays enabled; a press with an unnamed
 // Titel marks it, focuses it and sends nothing; the amounts follow the typed

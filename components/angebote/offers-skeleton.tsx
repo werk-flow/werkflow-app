@@ -380,10 +380,7 @@ export function OfferPositionsSkeleton({
       </div>
       {calculationPlaceholder(sections, calculation)}
       <div className="mt-7 flex justify-end border-t pt-4">
-        <ButtonSkeleton size="form-submit">
-          <svg />
-          Speichern
-        </ButtonSkeleton>
+        <ButtonSkeleton size="form-submit">Speichern</ButtonSkeleton>
       </div>
     </div>
   );

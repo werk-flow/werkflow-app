@@ -17,6 +17,8 @@ import type { OrderTarget } from '@/lib/orders/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
+import { useKeptOfferGuard } from './kept-offer';
+
 const CONVERSION_FAILED = 'Die Arbeit konnte nicht angelegt werden. Versuche es erneut.';
 const CONVERSION_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   save_failed: CONVERSION_FAILED,
@@ -115,6 +117,7 @@ export function OfferConversionDialog({ offer, onClose }: { offer: ConvertibleOf
     offer,
     onClose,
   );
+  const guard = useKeptOfferGuard(submit);
   const fields = (
     <>
       <Field density="form" label="Übernehmen als" htmlFor={FIELD.target} required>
@@ -161,7 +164,8 @@ export function OfferConversionDialog({ offer, onClose }: { offer: ConvertibleOf
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
           submit: { label: 'Übernehmen', pending: isPending },
           error,
           sections: [{ fields }],

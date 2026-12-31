@@ -7,6 +7,7 @@ import { OfferContentEditor } from '@/components/angebote/editor/offer-content-e
 import { KeptOffer } from '@/components/angebote/kept-offer';
 import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
 import { OfferKi } from '@/components/angebote/offer-ki';
+import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import {
   OfferAcceptanceStep,
   OfferConversionStep,
@@ -276,24 +277,6 @@ export function OffersContractFixture(): React.JSX.Element {
         <h1>Komponentenverträge</h1>
         <Button onClick={() => setOpen(true)}>Neues Angebot</Button>
         {open && <CreateOfferDialog onClose={() => setOpen(false)} />}
-        <OfferSteps
-          offer={{
-            ...OFFER,
-            ...content,
-            version,
-            work,
-            status: shown === 'revidiert' ? 'entwurf' : shown,
-          }}
-          newest={shown === 'entwurf' ? undefined : REVISION}
-          extraOutdated={window.uiContractOfferExtraOutdated === true}
-        >
-          <OfferControls
-            state={movedOn ? 'fertig' : initial}
-            skontoTiers={skontoTiers}
-            header={{ ...headerOffer, version }}
-            ownersFailed={ownersFailed}
-          />
-        </OfferSteps>
         <UserProfileProvider
           initialProfile={
             window.uiContractOfferNoProfile
@@ -314,6 +297,24 @@ export function OffersContractFixture(): React.JSX.Element {
               <p>Kein Angebot</p>
             ) : (
               <OfferUnsavedProvider>
+                <OfferSteps
+                  offer={{
+                    ...OFFER,
+                    ...content,
+                    version,
+                    work,
+                    status: shown === 'revidiert' ? 'entwurf' : shown,
+                  }}
+                  newest={shown === 'entwurf' ? undefined : REVISION}
+                  extraOutdated={window.uiContractOfferExtraOutdated === true}
+                >
+                  <OfferControls
+                    state={movedOn ? 'fertig' : initial}
+                    skontoTiers={skontoTiers}
+                    header={{ ...headerOffer, version }}
+                    ownersFailed={ownersFailed}
+                  />
+                </OfferSteps>
                 {window.uiContractOfferKi ? (
                   <OfferKi
                     organizationId="contract-organization"
@@ -353,6 +354,15 @@ export function mountOfferEditorHydration(root: HTMLElement): void {
         <OfferSteps offer={OFFER} newest={REVISION} extraOutdated={false}>
           <OfferToolsMenu revisable reasons={['abgelehnt', 'zurueckgezogen']} />
         </OfferSteps>
+        {[undefined, 2].map((replacedBy) => (
+          <OfferRevisionDelivery
+            key={replacedBy ?? 'newest'}
+            offerId={OFFER.id}
+            revision={REVISION.revision}
+            recipientName={REVISION.recipientName}
+            replacedBy={replacedBy}
+          />
+        ))}
         <OfferContentEditor offer={{ ...OFFER, contentVersion, sections }} />
       </UserProfileProvider>
     </BannerProvider>

@@ -439,6 +439,7 @@ assert.equal(sparse?.site?.address, '12345');
 // A record's page: the snapshot decides whose number shows and whether the offer awaits work.
 const { OfferRecord } = await import('@/components/angebote/offer-record');
 const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+const { KeptOffer } = await import('@/components/angebote/kept-offer');
 const showRecord = async (status: string, contactId: string) => {
   world.rpc = ({ name }) => ({
     data:
@@ -529,7 +530,19 @@ for (const current of [true, false]) {
   );
 }
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'unavailable' } });
-const failedPage = await renderTree(() => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }));
+const letteredOfferId = '95000000-0000-4000-8000-00000000000a';
+const failedPage = await renderTree(() =>
+  OfferPage({ params: Promise.resolve({ offerId: letteredOfferId.toUpperCase() }) }),
+);
+assert.equal(
+  field(
+    failedPage.find((element) => element.type === KeptOffer),
+    'props',
+    'offerId',
+  ),
+  letteredOfferId,
+  'an address in capitals drops the offer it already shows',
+);
 assert.equal(
   field(
     failedPage.find((element) => element.type === RecordPageFrame),

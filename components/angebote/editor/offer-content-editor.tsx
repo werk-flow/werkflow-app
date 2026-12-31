@@ -1,6 +1,6 @@
 'use client';
 
-import { Plus, Save } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, type SetStateAction } from 'react';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
@@ -407,7 +407,7 @@ function OfferContentForm(props: {
           ],
           error,
           onSubmit,
-          submit: { label: 'Speichern', icon: Save, pending },
+          submit: { label: 'Speichern', pending },
         }}
       />
     </div>

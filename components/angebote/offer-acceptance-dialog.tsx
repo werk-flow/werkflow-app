@@ -44,6 +44,7 @@ import {
   type AcceptanceSkontoChoice,
   AcceptanceSkontoTier,
 } from './offer-acceptance-choices';
+import { useKeptOfferGuard } from './kept-offer';
 import { DECISION_FAILED, DECISION_FAILURE_MESSAGES, OfferDraftClosingNote } from './offer-decision-reason';
 
 const FIELD = {
@@ -225,6 +226,7 @@ export function AcceptOfferDialog({
   // while it is open never moves the choices to another revision; a changed offer refuses the Annahme.
   const [opened] = useState(() => ({ revision, ...sent, expectedVersion: offer.version }));
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
+  const guard = useKeptOfferGuard(submit);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
   const fields = (
@@ -273,7 +275,8 @@ export function AcceptOfferDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
           submit: { label: 'Annahme erfassen', pending: isPending },
           error,
           sections: [{ fields }],

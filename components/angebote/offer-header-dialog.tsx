@@ -3,6 +3,7 @@
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 
+import type { RetryStale } from '@/components/dokumente/stale-record-guard';
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
 import { SiteRecipientChoice } from '@/components/auftraege/shared/site-recipient-choice';
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -39,6 +40,7 @@ import {
   OfferTitleField,
   offerTitleError,
 } from './offer-customer-fields';
+import { useKeptOfferGuard } from './kept-offer';
 import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
 import { TextBlockPicker } from './textbausteine/text-block-picker';
 
@@ -134,7 +136,11 @@ export function OfferHeaderEdit({
   }
   return (
     <StaleRegion {...stale} notice={OWNERS_FAILED}>
-      <EditOfferHeaderButton offer={offer} owners={shown} />
+      <EditOfferHeaderButton
+        offer={offer}
+        owners={shown}
+        retryOwners={stale.stale ? stale.onRetry : undefined}
+      />
     </StaleRegion>
   );
 }
@@ -143,9 +149,11 @@ export function OfferHeaderEdit({
 function EditOfferHeaderButton({
   offer,
   owners,
+  retryOwners,
 }: {
   offer: OfferDetail;
   owners: readonly ManagerAssigneeOption[];
+  retryOwners: RetryStale;
 }) {
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
@@ -160,7 +168,14 @@ function EditOfferHeaderButton({
         <Pencil className="size-4" />
         Bearbeiten
       </Button>
-      {open && <OfferHeaderDialog offer={offer} owners={owners} onClose={() => setOpen(false)} />}
+      {open && (
+        <OfferHeaderDialog
+          offer={offer}
+          owners={owners}
+          retryOwners={retryOwners}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -220,13 +235,17 @@ function useOfferHeader(offer: OfferDetail, onClose: () => void) {
 function OfferHeaderDialog({
   offer,
   owners,
+  retryOwners,
   onClose,
 }: {
   offer: OfferDetail;
   owners: readonly ManagerAssigneeOption[];
+  /** Set while the last read of the office's members failed. */
+  retryOwners: RetryStale;
   onClose: () => void;
 }) {
   const { form, setForm, shown, pending, submit, error } = useOfferHeader(offer, onClose);
+  const guard = useKeptOfferGuard(submit, retryOwners);
   return (
     <DialogLayout
       open
@@ -239,7 +258,8 @@ function OfferHeaderDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
           submit: { label: 'Speichern', pending },
           error,
           sections: [

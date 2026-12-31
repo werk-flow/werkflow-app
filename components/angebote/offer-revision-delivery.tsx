@@ -6,6 +6,7 @@ import { useState, type ReactElement } from 'react';
 import { DELIVERY_REFUSALS } from '@/components/delivery/delivery-messages';
 import { DocumentDeliveryDialog } from '@/components/delivery/document-delivery-dialog';
 import { Button } from '@/components/ui/button';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { retryOfferRevisionDelivery, sendOfferRevisionEmail } from '@/lib/offers/delivery-actions';
 
@@ -39,13 +40,15 @@ export function OfferRevisionDelivery({
   replacedBy: number | undefined;
 }): ReactElement {
   const [open, setOpen] = useState(false);
+  // The server's HTML shows the button before its handler is there.
+  const hydrated = useHydrated();
   // A stale page learns of a later revision from the dialog's own read, and turns read-only too.
   const [readReplacedBy, setReadReplacedBy] = useState<number | null>(null);
   const closedBy = replacedBy ?? readReplacedBy;
   const replaced = closedBy !== null;
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="sm" disabled={!hydrated} onClick={() => setOpen(true)}>
         {!replaced && <Send className="size-4" />}
         {replaced ? 'Versand ansehen' : 'Versenden'}
       </Button>

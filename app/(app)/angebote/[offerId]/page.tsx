@@ -106,16 +106,18 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   const { user, membership } = await resolvePageMembership();
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const { orgId, role } = membership;
-  const offerId = uuidSchema.safeParse((await params).offerId);
+  const param = uuidSchema.safeParse((await params).offerId);
   // No offer id, another organization's offer, or one that is gone: back to the list.
   const gone = (
     <RouteRedirect href="/angebote">
       <OfferDetailSkeleton />
     </RouteRedirect>
   );
-  if (!offerId.success) return gone;
-  const [page, extra, phone] = await readOfferById(orgId, offerId.data);
-  if (page === 'failed') return failedOffer(offerId.data);
+  if (!param.success) return gone;
+  // As the database writes it, so a failed refresh keeps the offer of an address in capitals.
+  const offerId = param.data.toLowerCase();
+  const [page, extra, phone] = await readOfferById(orgId, offerId);
+  if (page === 'failed') return failedOffer(offerId);
   if (!page) return gone;
   const { offer, revisions, decisions } = page;
   const [newest] = revisions;

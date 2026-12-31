@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, CircleX, FileText, Pencil, Undo2 } from 'lucide-react';
+import { Ban, CheckCircle2, FileText, Pencil, Undo2 } from 'lucide-react';
 
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
@@ -19,7 +19,7 @@ import { useOpenOfferStep } from './offer-steps';
 const NEXT_STEP = 'offer-next-step';
 
 const REASON_ACTIONS = {
-  abgelehnt: { label: 'Ablehnung erfassen', icon: CircleX },
+  abgelehnt: { label: 'Ablehnung erfassen', icon: Ban },
   zurueckgezogen: { label: 'Zurückziehen', icon: Undo2 },
   annahme: { label: 'Annahme zurücknehmen', icon: Undo2 },
 } as const;
