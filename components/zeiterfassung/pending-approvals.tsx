@@ -56,7 +56,7 @@ const APPROVAL_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   request_already_reviewed: 'Der Antrag wurde bereits bearbeitet.',
   // An approval checks the entries again beside the time recorded on their days since.
   correction_timeline_conflict: CORRECTION_TIMELINE_CONFLICT,
-  stale_version: 'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.',
+  stale_version: 'Die Liste hat sich geändert. Prüfe die Zeiten und entscheide erneut.',
   entry_not_pending: 'Ein Eintrag wurde bereits bearbeitet. Die Ansicht wurde aktualisiert.',
   unexpected_error: 'Die Freigabe konnte nicht gespeichert werden.',
 };

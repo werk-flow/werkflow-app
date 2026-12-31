@@ -160,7 +160,7 @@ async function addSecondSession(page: Page) {
 }
 
 const LIST_CHANGED =
-  'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst. Es wurde nichts geändert.';
+  'Die Liste hat sich geändert. Prüfe die Zeiten und entscheide erneut. Es wurde nichts geändert.';
 
 /** Somebody ends the first pending session at 15:00 instead of 16:00; the open list does not know it yet. */
 async function shortenFirstSession(page: Page) {
