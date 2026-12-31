@@ -128,7 +128,12 @@ function headerActionsClass(pattern: PageHeaderProps['pattern']) {
 
 function HeaderSummary({ children, phoneAction }: { children: ReactNode; phoneAction: ReactNode }) {
   return (
-    <div className={cn('order-last mt-1 w-full sm:mt-2 md:mt-1', phoneAction && 'max-md:hidden')}>
+    <div
+      className={cn(
+        'order-last mt-1 w-full sm:mt-2 md:mt-1 md:@max-3xl:-mt-2',
+        phoneAction && 'max-md:hidden',
+      )}
+    >
       <div className="-mr-(--shell-actions)">
         <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6">
           {children}
@@ -210,7 +215,8 @@ export function PageHeader(props: PageHeaderProps) {
         {summary ? (
           // Desktop wraps actions around the whole title block. On a phone the
           // title and summary are flex items, with the summary below the controls.
-          <div className="contents min-w-0 flex-1 basis-40 md:block">
+          // The calendar's narrow pane does the same, so its counts fit in two lines.
+          <div className="contents min-w-0 flex-1 basis-40 md:block md:@max-3xl:contents">
             {heading}
             <HeaderSummary phoneAction={props.phoneAction}>{subtitle}</HeaderSummary>
           </div>
