@@ -2,6 +2,7 @@ import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
+import { InlinePending } from '@/components/ui/inline-pending';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell } from '@/components/ui/table';
@@ -124,6 +125,9 @@ export const TWO_LINES = (
   </>
 );
 
+/** The line below a list of one page, which `ListPagePager` keeps for its spinner once the list is there. */
+export const PAGER_LINE = <InlinePending active={false} keepSpace />;
+
 /** The rows of a list on the Wartung page while they load, in the frame of the loaded ones. */
 export function MaintenanceRowsSkeleton({
   columns,
@@ -146,9 +150,10 @@ export function MaintenanceRowsSkeleton({
           <ListResultRow
             loading
             title=""
-            status={<Skeleton className="h-5 w-16" />}
+            status={<span className="h-5.5 w-16" />}
             subtitle=" "
-            meta={<span>&nbsp;</span>}
+            // The second and third line below the title.
+            meta={<span className="h-8.5" />}
           />
           <div className="py-3.5 pt-0">{action}</div>
         </div>

@@ -10,6 +10,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Marker } from '@/components/ui/marker';
+import { Skeleton } from '@/components/ui/skeleton';
 import { TableRow } from '@/components/ui/table';
 import { MAINTENANCE_DUE_STATUS_LABELS, type MaintenanceDueItem } from '@/lib/maintenance/types';
 import {
@@ -32,9 +33,17 @@ const CREATE_VISIT = (
   </ButtonSkeleton>
 );
 
+/** The date above the status pill. */
+const DATE_AND_STATUS = (
+  <>
+    <Skeleton className="h-4 w-24 max-w-full" />
+    <Skeleton className="mt-1.5 h-5.5 w-16" />
+  </>
+);
+
 /** The columns of the due list, for the loaded rows and their placeholders. */
 const DUE_COLUMNS: readonly MaintenanceColumn[] = [
-  { id: 'due', header: 'Fälligkeit', className: 'max-w-0', width: '10rem', skeleton: TWO_LINES },
+  { id: 'due', header: 'Fälligkeit', className: 'max-w-0', width: '10rem', skeleton: DATE_AND_STATUS },
   { id: 'plan', header: 'Plan & Anlage', className: 'max-w-0', skeleton: TWO_LINES },
   { id: 'client', header: 'Kunde & Auftrag', className: 'max-w-0', skeleton: TWO_LINES },
   { id: 'action', header: 'Aktion', className: 'max-w-0', width: '17.5rem', skeleton: CREATE_VISIT },

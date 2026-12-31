@@ -9,6 +9,7 @@ import {
 } from '@/components/service/maintenance-due-list';
 import { MaintenanceContentFrame, maintenanceFigures } from '@/components/service/maintenance-list-frame';
 import { MaintenanceVisitsSection } from '@/components/service/maintenance-page-parts';
+import { PAGER_LINE } from '@/components/service/maintenance-rows';
 import {
   ServiceListCountSkeleton,
   ServicePreviewSkeleton,
@@ -44,6 +45,7 @@ export function MaintenanceContentSkeleton() {
             </>
           ),
         }}
+        pagination={PAGER_LINE}
         detail={<ServicePreviewSkeleton meta facts={3} />}
       />
     </>

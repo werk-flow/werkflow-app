@@ -26,6 +26,7 @@ import {
   MaintenanceCell,
   MaintenanceRows,
   MaintenanceRowsSkeleton,
+  PAGER_LINE,
   RecordText,
   TWO_LINES,
   type MaintenanceColumn,
@@ -47,10 +48,19 @@ export function MaintenanceOfficeBoundary({ children }: { children: ReactNode })
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
 
+/** The outcome's pill above the report's state, which takes two lines in its narrow column. */
+const OUTCOME_AND_REPORT = (
+  <>
+    <Skeleton className="h-5.5 w-20" />
+    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
+    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
+  </>
+);
+
 const BILLING_COLUMNS: readonly MaintenanceColumn[] = [
   { id: 'visit', header: 'Besuch', className: 'max-w-0', width: '26%', skeleton: TWO_LINES },
   { id: 'equipment', header: 'Anlage & Plan', className: 'max-w-0', skeleton: TWO_LINES },
-  { id: 'outcome', header: 'Ergebnis', className: 'max-w-0', width: '10rem', skeleton: TWO_LINES },
+  { id: 'outcome', header: 'Ergebnis', className: 'max-w-0', width: '10rem', skeleton: OUTCOME_AND_REPORT },
   {
     id: 'billing',
     header: 'Abrechnung',
@@ -215,15 +225,18 @@ function BillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
 
 function BillingRowsSkeleton() {
   return (
-    <MaintenanceRowsSkeleton
-      columns={BILLING_COLUMNS}
-      rows={3}
-      action={
-        <ButtonSkeleton size="sm" variant="outline">
-          In Sykasoft abgerechnet
-        </ButtonSkeleton>
-      }
-    />
+    <>
+      <MaintenanceRowsSkeleton
+        columns={BILLING_COLUMNS}
+        rows={3}
+        action={
+          <ButtonSkeleton size="sm" variant="outline">
+            In Sykasoft abgerechnet
+          </ButtonSkeleton>
+        }
+      />
+      {PAGER_LINE}
+    </>
   );
 }
 
