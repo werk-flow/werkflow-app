@@ -278,7 +278,7 @@ world.rpc = ({ name, args }) => {
 };
 
 const { POST } = await import('@/app/api/field-sync/v1/operations/route');
-const { takeJobMaterial, returnJobMaterial } = await import('@/lib/inventory/actions');
+const { takeJobMaterial, takeProjectMaterial, returnJobMaterial } = await import('@/lib/inventory/actions');
 const { recordJobMaterialUse } = await import('@/lib/inventory/material-use-actions');
 
 // Requests.
@@ -445,6 +445,7 @@ const webBookings = [
         operationId,
         jobId: job,
         lineId: plannedLine,
+        itemId: item,
         locationId: lager,
         quantity: 2,
         reason: 'Vorrat',
@@ -478,6 +479,39 @@ for (const { payload, web } of webBookings) {
     'the web and the phone book different calls for the same input',
   );
 }
+
+// 3b. A web take books the article the person saw, on a job's and on a
+//     project's own line. After the office replaced the article, the take is
+//     refused and books nothing; a repeat of a booked take still answers with
+//     the first booking, although the line holds another article by then.
+signInAs(world, 'buero');
+const replacement = '71700000-0000-4000-8000-000000000007';
+stock.set(`${replacement}:${lager}`, 10);
+const shownTake = { itemId: item, locationId: lager, quantity: 1 };
+for (const [lineId, bookTake] of [
+  [
+    plannedLine,
+    (operationId: string) => takeJobMaterial({ ...shownTake, operationId, jobId: job, lineId: plannedLine }),
+  ],
+  [
+    projectLine,
+    (operationId: string) =>
+      takeProjectMaterial({ ...shownTake, operationId, projectId: project, lineId: projectLine }),
+  ],
+] as const) {
+  const shownLine = findLine(lineId);
+  assert.ok(shownLine);
+  const bookedId = id();
+  const firstAnswer = await bookTake(bookedId);
+  assert.equal(firstAnswer.success, true);
+  shownLine.item_id = replacement;
+  const afterReplacement = serverState();
+  assert.deepEqual(await bookTake(id()), { success: false, error: 'line_changed' });
+  assert.deepEqual(await bookTake(bookedId), firstAnswer, 'a repeat lost the first answer');
+  assert.equal(serverState(), afterReplacement, 'a refused or repeated take changed the server');
+  shownLine.item_id = item;
+}
+signInAs(world, 'employee');
 
 // 4. Refusals before the database: a job the employee is not assigned to, a
 //    project's own line, which stays with the office, and ids the
