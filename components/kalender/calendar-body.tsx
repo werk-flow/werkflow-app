@@ -2,16 +2,19 @@
 
 import { useContext, useMemo } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { CalendarGrid, CalendarGridHead } from '@/components/shared/calendar-grid';
 import {
-  CalendarGrid,
-  CalendarGridHead,
-  CALENDAR_WEEK_SCROLL_STYLE,
-} from '@/components/shared/calendar-grid';
+  CalendarGridNotice,
+  CalendarPane,
+  CalendarPhoneFrame,
+  CalendarPlanNotice,
+  CalendarPlanPart,
+  CalendarPlanRow,
+  CalendarPlanText,
+} from '@/components/shared/calendar-plan';
 import { VisitLegend } from '@/components/shared/calendar-visit';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
-import { ScrollRegion } from '@/components/ui/scroll-region';
-import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
@@ -20,18 +23,16 @@ import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
-import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
 import { knownDayLabel } from '@/lib/calendar/header-labels';
 import { calendarAnchorDate } from '@/lib/calendar/navigation';
-import { cn, toLocalDateString } from '@/lib/utils';
+import { toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
 import { CalendarColumn, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
-import { CalendarRetry } from './calendar-read-error';
 import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
@@ -91,26 +92,15 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
     <>
       {!showUnavailable && !staleWeek && !inPanel && readError}
       {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
-      <div
-        className={cn('flex flex-1', staleWeek ? 'min-h-16' : 'min-h-0')}
-        {...unconfirmedMarker(unconfirmed)}
-      >
+      <CalendarPlanRow stale={staleWeek} unconfirmed={unconfirmed}>
         <CalendarColumn>
           {staleWeek && !queue?.phone && readError}
-          <ScrollRegion
-            name="calendar"
-            axes="both"
-            focusable={{ label: 'Kalenderansicht' }}
-            className={cn(
-              'flex-1 overscroll-none transition-opacity',
-              inert && 'opacity-60',
-              queue?.phone && '[overflow-anchor:none]',
-            )}
-            data-calendar-scroll-container=""
-            style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
-            aria-busy={isReloading || undefined}
-            inert={inert || undefined}
-            ref={scrollContainerRef}
+          <CalendarPane
+            week={surface.viewState.view === 'week'}
+            phoneQueue={!!queue?.phone}
+            busy={isReloading}
+            inert={inert}
+            scrollerRef={scrollContainerRef}
           >
             <CalendarPlan
               surface={surface}
@@ -118,7 +108,7 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
               showUnavailable={showUnavailable}
               error={showUnavailable && !inPanel ? readError : null}
             />
-          </ScrollRegion>
+          </CalendarPane>
         </CalendarColumn>
         {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
           <DispatchPanel
@@ -142,10 +132,8 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
             onScheduleJob={(job) => setScheduleParkedJob(job)}
           />
         )}
-      </div>
-      {/* The phone queue comes before retry in the tab order. Lay the notice above
-          the plan after the old slot has saved its focus and visible bounds. */}
-      {staleWeek && queue?.phone && <div className="order-first">{readError}</div>}
+      </CalendarPlanRow>
+      {staleWeek && queue?.phone && readError}
     </>
   );
 }
@@ -167,14 +155,9 @@ function useCalendarNotice({
   const unavailable = showUnavailable ? viewState.view : null;
   const title = calendarReadFailure(calendarStale, data.parkingFailed, unavailable, staleWeek);
   const inset = inPanel || unavailable === 'week';
-  // A stale plan is inert. Keep focus in its notice until the plan can receive it.
-  const Notice = staleWeek ? CalendarRetry : SectionError;
   const readError = title ? (
-    <Notice
-      className={cn(
-        staleWeek ? 'border-b py-2 sm:py-4' : inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10',
-        staleWeek && queue?.phone && 'px-4',
-      )}
+    <CalendarPlanNotice
+      place={staleWeek ? (queue?.phone ? 'stale-phone' : 'stale') : inset ? 'pane' : 'page'}
       title={title}
       onRetry={() => {
         if (queue?.active && showUnavailable) scrollContainerRef.current?.focus({ preventScroll: true });
@@ -200,11 +183,11 @@ function CalendarPlan({
   const queue = useContext(CalendarQueueContext);
   const firstFrame = !useHydrated() && !isLoading;
   const content = showUnavailable ? (
-    <FailedSurface {...surface} error={error} />
+    <FailedSurface surface={surface} error={error} />
   ) : isLoading ? (
-    <LoadingSurface {...surface} />
+    <LoadingSurface surface={surface} />
   ) : (
-    <CalendarSurface {...surface} />
+    <CalendarSurface surface={surface} />
   );
   const { viewState, todayIso, isAdminOrManager } = surface;
   const ownDay = viewState.view === 'day' && !isAdminOrManager;
@@ -222,29 +205,24 @@ function CalendarPlan({
           viewState.phoneSelection.date,
         )}
       {firstDay && (
-        <div className="sm:hidden">
-          <LoadingSurface {...surface} />
-        </div>
+        <CalendarPhoneFrame>
+          <LoadingSurface surface={surface} />
+        </CalendarPhoneFrame>
       )}
       {/* Detach both parts together so the queue can measure focus before the dates disappear. */}
       {queue?.inert && (
-        <div className="contents">
+        <CalendarPlanPart>
           <PhoneDates
             columns={weekColumns(viewState, todayIso)}
             loading="rows"
             selectedDate={viewState.phoneSelection.date}
           />
-        </div>
+        </CalendarPlanPart>
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
-      <div
-        inert={queue?.inert}
-        className={
-          firstWeek || firstDay ? 'contents max-sm:hidden' : queue?.inert ? 'opacity-60' : 'contents'
-        }
-      >
+      <CalendarPlanPart inert={queue?.inert} phoneHidden={firstWeek || firstDay}>
         {content}
-      </div>
+      </CalendarPlanPart>
     </>
   );
 }
@@ -260,15 +238,10 @@ function weekColumns(viewState: CalendarViewState, todayIso: string) {
   return boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso });
 }
 
-function FailedSurface({
-  phone,
-  viewState,
-  todayIso,
-  data,
-  error,
-}: CalendarSurfaceProps & { error: React.ReactNode }) {
+function FailedSurface({ surface, error }: { surface: CalendarSurfaceProps; error: React.ReactNode }) {
+  const { phone, viewState, todayIso, data } = surface;
   const columns = viewState.view === 'week' ? weekColumns(viewState, todayIso) : null;
-  const notice = error ?? <p className="p-4">Kalender konnte nicht geladen werden.</p>;
+  const notice = error ?? <CalendarPlanText>Kalender konnte nicht geladen werden.</CalendarPlanText>;
   if (!columns) return notice;
   if (!phone)
     return (
@@ -277,7 +250,7 @@ function FailedSurface({
         <CalendarGrid columns={columns} role="table" aria-label="Wochentage">
           <CalendarGridHead columns={columns} loading="rows" />
         </CalendarGrid>
-        <div className="sticky left-0 border-b py-2">{notice}</div>
+        <CalendarGridNotice>{notice}</CalendarGridNotice>
       </>
     );
   return (
@@ -299,13 +272,8 @@ function FailedSurface({
 }
 
 /** The view's frame with the dates and the density it will have. */
-function LoadingSurface({
-  viewState,
-  todayIso,
-  isAdminOrManager,
-  data,
-  currentUserId,
-}: CalendarSurfaceProps): React.JSX.Element {
+function LoadingSurface({ surface }: { surface: CalendarSurfaceProps }): React.JSX.Element {
+  const { viewState, todayIso, isAdminOrManager, data, currentUserId } = surface;
   const { density } = viewState.preferences;
   return (
     <KalenderContentSkeleton
@@ -345,25 +313,6 @@ function calendarReadFailure(
   return `Der Kalender konnte nicht aktualisiert werden. ${detail}`;
 }
 
-/** What the week board, the day view and the month all take. */
-function everyViewProps(
-  props: Pick<
-    CalendarSurfaceProps,
-    'todayIso' | 'viewScope' | 'data' | 'mutations' | 'surfaceActions' | 'parkFlow' | 'verticalScroller'
-  >,
-) {
-  return {
-    todayIso: props.todayIso,
-    jobs: props.viewScope.filteredJobs,
-    holidays: props.data.range.holidays,
-    mutations: props.mutations,
-    actions: props.surfaceActions,
-    parkingContexts: props.data.parkingContexts,
-    onParkedContextMissing: props.parkFlow.handleParkedContextMissing,
-    verticalScroller: props.verticalScroller,
-  };
-}
-
 /** Keep the phone's member scope, but apply the layer switches after grouping by day and person. */
 function dayContent({
   phone,
@@ -387,38 +336,69 @@ function dayContent({
   };
 }
 
+function WeekSurface({
+  surface,
+  school,
+}: {
+  surface: CalendarSurfaceProps;
+  school: ReturnType<typeof schoolCalendarEntries>;
+}): React.JSX.Element {
+  const { viewState, viewScope, data, phone, todayIso, mutations, surfaceActions, verticalScroller } =
+    surface;
+  const { preferences } = viewState;
+  const { board, entries, holidays, vacation, sickness } = data.range;
+  const { anchorIso, revealToday } = boardWeekAnchor(viewState, todayIso);
+  return (
+    <Plantafel
+      todayIso={todayIso}
+      jobs={viewScope.filteredJobs}
+      holidays={holidays}
+      mutations={mutations}
+      actions={surfaceActions}
+      parkingContexts={data.parkingContexts}
+      onParkedContextMissing={surface.parkFlow.handleParkedContextMissing}
+      verticalScroller={verticalScroller}
+      anchorIso={anchorIso}
+      revealToday={revealToday}
+      phoneSelection={viewState.phoneSelection}
+      preferences={preferences}
+      showActualTime={viewScope.showActualTime}
+      board={board}
+      entries={entries}
+      vacation={vacation}
+      sickness={sickness}
+      school={school}
+      onIsolateRow={(employeeRecordId) => isolateBoardRow(employeeRecordId, board, viewScope, viewState)}
+      onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
+      phone={phone}
+    />
+  );
+}
+
 /** The week board, the day view or the month, fed by the one range owner and the one optimistic owner. */
-function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
-  const { viewState, viewScope, data, phone, organizationSettings, currentUserId, currentUserRole } = props;
-  const { isAdminOrManager, onSessionClick } = props;
-  const { currentDate, view, preferences } = viewState;
-  const { board, entries, vacation, sickness, changeRequestMap } = data.range;
+function CalendarSurface({ surface }: { surface: CalendarSurfaceProps }): React.JSX.Element {
+  const { viewState, viewScope, data, phone, organizationSettings, currentUserId, currentUserRole } = surface;
+  const { isAdminOrManager, onSessionClick, todayIso, mutations, surfaceActions, verticalScroller } = surface;
+  const { currentDate, view } = viewState;
+  const { board, holidays, vacation, sickness, changeRequestMap } = data.range;
+  const { handleParkedContextMissing } = surface.parkFlow;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
   const school = useMemo(() => schoolCalendarEntries(board), [board]);
-  const everyView = everyViewProps(props);
-  if (view === 'week')
-    return (
-      <Plantafel
-        {...everyView}
-        {...boardWeekAnchor(viewState, props.todayIso)}
-        phoneSelection={viewState.phoneSelection}
-        preferences={preferences}
-        showActualTime={viewScope.showActualTime}
-        board={board}
-        entries={entries}
-        vacation={vacation}
-        sickness={sickness}
-        school={school}
-        onIsolateRow={(employeeRecordId) => isolateBoardRow(employeeRecordId, board, viewScope, viewState)}
-        onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
-        phone={phone}
-      />
-    );
-  if (view === 'day')
+  if (view === 'week') return <WeekSurface surface={surface} school={school} />;
+  if (view === 'day') {
+    const day = dayContent(surface);
     return (
       <DayView
-        {...everyView}
-        {...dayContent(props)}
+        todayIso={todayIso}
+        jobs={day.jobs}
+        entries={day.entries}
+        hiddenLayers={day.hiddenLayers}
+        holidays={holidays}
+        mutations={mutations}
+        actions={surfaceActions}
+        parkingContexts={data.parkingContexts}
+        onParkedContextMissing={handleParkedContextMissing}
+        verticalScroller={verticalScroller}
         phone={phone}
         date={currentDate}
         zoom={viewState.dayZoom}
@@ -433,9 +413,17 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
         onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
       />
     );
+  }
   return (
     <MonthView
-      {...everyView}
+      todayIso={todayIso}
+      jobs={viewScope.filteredJobs}
+      holidays={holidays}
+      mutations={mutations}
+      actions={surfaceActions}
+      parkingContexts={data.parkingContexts}
+      onParkedContextMissing={handleParkedContextMissing}
+      verticalScroller={verticalScroller}
       boardRows={board.rows}
       memberUserIds={viewScope.selectedMemberIds}
       date={currentDate}

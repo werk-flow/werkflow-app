@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { inScope, outermostPatterns } from '@/lib/testing/drift/patterns';
 import { layoutFindings } from '@/lib/testing/drift/layout-measure';
+import { arrangementAt, LAYOUTS } from '@/lib/testing/drift/layouts';
 import { openContractFixture } from './open-fixture';
+
+/** The registered layout, so the contract and the drift guard hold the calendar to the same one. */
+function calendarArrangement(screen: 'admin-kalender' | 'employee-kalender', width: 375 | 1280 | 1920) {
+  const layout = LAYOUTS[screen];
+  if (!layout) throw new Error(`${screen} has no registered layout`);
+  return arrangementAt(layout, width);
+}
 
 for (const width of [320, 375, 768, 1280, 1920]) {
   test(`the ${width} px week keeps its dates above the failed plan and retries in place`, async ({
@@ -60,26 +68,37 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     const ready = await date.boundingBox();
     if (!ready) throw new Error('Missing date after recovery');
     expect(Math.abs(ready.y - start.y)).toBeLessThanOrEqual(8);
-    if (width === 375 || width >= 1280) {
+    if (width === 375 || width === 1280 || width === 1920) {
       await inScope(page, 'main', async () => {
         expect(await outermostPatterns(page)).toEqual(['list-page']);
-        const arrangement =
-          width === 375
-            ? { rows: ['header', 'tools', ['tabs', 'filters'], 'results'], inside: { results: ['figures'] } }
-            : width === 1920
-              ? {
-                  rows: ['header', ['tabs', 'tools', 'filters'], ['figures', 'results']],
-                  inside: { header: ['primary'] },
-                }
-              : {
-                  rows: ['header', 'figures', ['tabs', 'tools', 'filters'], 'results'],
-                  inside: { header: ['primary'] },
-                };
+        const arrangement = calendarArrangement('admin-kalender', width);
         expect(await layoutFindings(page, { pattern: 'list-page', arrangement, selected: false })).toEqual(
           [],
         );
       });
     }
+  });
+}
+
+for (const width of [375, 1280, 1920] as const) {
+  test(`the worker's ${width} px week keeps its registered layout`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
+    await page.addInitScript(() => {
+      location.hash = 'week::employee';
+    });
+    await openContractFixture(page, 'office-start', { stylesheet: true });
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+    await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+    // The fixture shows the route's loading page beside the calendar, and only one page has a layout.
+    await page.getByTestId('calendar-loading').evaluate((loading) => loading.remove());
+    await expect(page.getByRole('region', { name: 'Kalenderansicht', exact: true })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Kalender wird geladen' })).toHaveCount(0);
+    await inScope(page, 'main', async () => {
+      expect(await outermostPatterns(page)).toEqual(['list-page']);
+      const arrangement = calendarArrangement('employee-kalender', width);
+      expect(await layoutFindings(page, { pattern: 'list-page', arrangement, selected: false })).toEqual([]);
+    });
   });
 }
 
