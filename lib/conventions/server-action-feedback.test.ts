@@ -177,11 +177,17 @@ function fixtureHandPending(name: string, body: string): string[] {
 }
 
 test('the scan rejects pending state raised by hand before a write', () => {
-  const state = `export function Save() { const [isSaving, setIsSaving] = useState(false);`;
+  const state = `export function Save() { const [isSaving, setIsSaving] = useState(false); const [endingId, setEndingId] = useState<string | null>(null);`;
   expect(
     fixtureHandPending(
       'flag',
       `${state} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`,
     ),
   ).toEqual(['flag.tsx:4 setIsSaving']);
+  expect(
+    fixtureHandPending(
+      'subject',
+      `${state} return (id: string) => { setEndingId(id); void updateJob(id, {}).finally(() => setEndingId(null)); }; }`,
+    ),
+  ).toEqual(['subject.tsx:4 setEndingId']);
 });

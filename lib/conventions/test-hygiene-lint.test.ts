@@ -311,6 +311,7 @@ describe('test-hygiene scope', () => {
       CONTRACT,
       'tests/audit/wave-1/probe.spec.ts',
       SUPPORT,
+      'tests/golden/support/sessions.ts',
       'tests/canary/support/probe.ts',
     ]) {
       const rules = effectiveLintRules(await eslint.calculateConfigForFile(file));

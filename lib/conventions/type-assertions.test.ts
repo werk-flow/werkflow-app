@@ -51,20 +51,23 @@ describe('type-assertion ratchet', () => {
     expect(countTypeAssertions('probe.ts', 'const b = <string>value;')).toBe(1);
   });
 
-  test('a grown and a shrunk entry each fail; a matching one passes', () => {
+  test('a grown, a shrunk and an emptied entry each fail; a matching one passes', () => {
     const ratchet = {
       'lib/grown.ts': 2,
       'lib/shrunk.ts': 3,
+      'lib/empty.ts': 1,
       'lib/kept.ts': 2,
     };
     const counts = new Map<string, number | undefined>([
       ['lib/grown.ts', 3],
       ['lib/shrunk.ts', 1],
+      ['lib/empty.ts', 0],
       ['lib/kept.ts', 2],
     ]);
     expect(typeAssertionRatchetProblems(ratchet, counts)).toEqual([
       'lib/grown.ts: 3 type assertions, 2 recorded; parse, narrow or type the value instead.',
       'lib/shrunk.ts: 1 type assertions, 3 recorded; lower the entry.',
+      'lib/empty.ts: no type assertion left; remove the entry.',
     ]);
   });
 });
