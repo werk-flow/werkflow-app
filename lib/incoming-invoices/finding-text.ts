@@ -12,22 +12,24 @@ export const skontoGuidance =
 
 const messages = {
   no_structured_data:
-    'In dieser Datei stehen keine Rechnungsdaten, die WerkFlow lesen kann. Prüfe die Angaben im Original.',
+    'In dieser Datei stehen keine Rechnungsdaten, die WerkFlow lesen kann. Übertrage sie vom Original.',
   profile_not_accepted:
-    'WerkFlow kann diese Variante der E-Rechnung nicht lesen. Prüfe die Werte im Original.',
-  syntax_not_accepted: 'WerkFlow kennt dieses Dateiformat nicht.',
+    'WerkFlow kann diese Variante der E-Rechnung nicht lesen. Übertrage die Werte vom Original.',
+  syntax_not_accepted:
+    'WerkFlow kennt dieses Dateiformat nicht. Übertrage die Werte aus einer lesbaren Rechnung.',
   document_type_not_accepted:
     'WerkFlow erkennt hier keine Lieferantenrechnung oder Gutschrift. Prüfe, ob du die richtige Datei gewählt hast.',
   currency_not_accepted:
     'Die Rechnung nennt Euro nicht als Währung. Prüfe die Währung und fordere bei Bedarf eine Rechnung in Euro an.',
   several_embedded_invoices:
     'In der PDF stecken mehrere E-Rechnungen. Bitte den Lieferanten um eine Datei je Rechnung.',
-  pdf_unreadable: 'WerkFlow konnte die PDF nicht auslesen. Prüfe, ob du sie öffnen und lesen kannst.',
+  pdf_unreadable:
+    'WerkFlow konnte die PDF nicht auslesen. Öffne sie und übertrage die Werte, wenn du sie lesen kannst.',
   dtd: 'Die Datei enthält Anweisungen, die WerkFlow aus Sicherheitsgründen nicht liest. Bitte den Lieferanten um eine neue Datei.',
   malformed: 'Die Rechnungsdaten sind fehlerhaft aufgebaut. Fordere eine lesbare Datei an.',
-  too_large: 'Die Datei enthält zu viele Daten zum Auslesen. Prüfe die Werte im Original.',
-  too_deep: 'Die Rechnungsdaten sind zu stark verschachtelt. Prüfe die Werte im Original.',
-  too_many_lines: 'Die Rechnung hat zu viele Positionen zum Auslesen. Prüfe die Summen im Original.',
+  too_large: 'Die Datei enthält zu viele Daten zum Auslesen. Übertrage die Werte vom Original.',
+  too_deep: 'Die Rechnungsdaten sind zu stark verschachtelt. Übertrage die Werte vom Original.',
+  too_many_lines: 'Die Rechnung hat zu viele Positionen zum Auslesen. Übertrage die Summen vom Original.',
   total_missing:
     'Mindestens eine Summe fehlt. Prüfe Netto, USt., Brutto und die Summe der Positionen im Original.',
   net_by_tax_rate:
@@ -42,8 +44,10 @@ const messages = {
     'Die Positionen ergeben mit Nachlässen und Zuschlägen nicht die Nettosumme. Prüfe die Rechnung mit dem Lieferanten.',
   price_in_another_unit:
     'Ein Preis gilt für eine andere Einheit als die Menge. Vergleiche den Preis im Original.',
-  several_due_dates: 'Die Rechnung nennt mehrere Zahlungstermine. Prüfe im Original, wann du zahlen musst.',
-  several_delivery_dates: 'Die Rechnung nennt mehrere Liefertage. Prüfe den Zeitraum im Original.',
+  several_due_dates:
+    'Die Rechnung nennt mehrere Zahlungstermine. Prüfe, wann du zahlen musst, und trage den passenden Termin ein.',
+  several_delivery_dates:
+    'Die Rechnung nennt mehrere Liefertage. Prüfe den Zeitraum und trage ihn unter „Weitere Angaben“ ein.',
   rounding_amount:
     'Die Rechnung nennt einen Rundungsbetrag, den WerkFlow nicht übernimmt. Prüfe vor dem Bezahlen den Zahlbetrag im Original.',
   skonto_terms: skontoGuidance,
@@ -153,7 +157,7 @@ function incomingFindingText(finding: InvoiceFinding, values: Totals | null): st
   if (finding.kind === 'rule')
     return `Bei „${fieldLabel(finding.field)}“ ist ein Fehler aufgefallen. Prüfe die Angabe im Original und kläre sie mit dem Lieferanten.`;
   if (finding.code === 'value_unreadable')
-    return `WerkFlow konnte „${fieldLabel(finding.field)}“ nicht lesen. Prüfe die Angabe im Original.`;
+    return `WerkFlow konnte „${fieldLabel(finding.field)}“ nicht lesen. Prüfe die Angabe im Original und trage die Rechnungsdaten ein.`;
   if (finding.code !== 'gross_total') return messages[finding.code];
   if (!values || values.net_cents === null || values.tax_cents === null || values.gross_cents === null)
     return invoiceAmountMismatch;

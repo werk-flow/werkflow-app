@@ -3,6 +3,8 @@ import type { LiveClockState } from '@/lib/time-tracking/types';
 export const CLOCK_ORGANIZATION_ID = '10000000-0000-4000-8000-000000000001';
 /** The signed-in person of the clock contracts, also the session of the stubbed Supabase client. */
 export const CLOCK_USER_ID = '10000000-0000-4000-8000-0000000000aa';
+/** The job whose page opens the activity dialog. */
+export const OPENED_JOB_ID = '40000000-0000-4000-8000-0000000000b0';
 export const RUNNING_CLOCK_STATE: LiveClockState = {
   organizationId: CLOCK_ORGANIZATION_ID,
   breakPolicy: {

@@ -404,6 +404,10 @@ Play App Signing holds the key for installs from Play. The different signatures 
 
 “DEV” here means [staging](../technical/environments.md).
 
+## Amendment 2026-12-30: the move PR follows the usual merge gate
+
+No PR waits for the owner because of its files ([decision 0012](0012-pull-requests-ci-and-releases.md)). This withdraws the owner's merge of the PR that moves the web app to `apps/web`, and of the `AGENTS.md` change that adds Android and iOS. The move's window with no other open PR stays.
+
 ## Amendment 2026-12-30: dictated words enter the field as one native edit
 
 Decided for werk-flow/werkflow-planning#707. It adds to [Dictation](#dictation).
