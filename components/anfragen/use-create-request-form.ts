@@ -17,7 +17,7 @@ export const SUMMARY_REQUIRED_MESSAGE = 'Bitte beschreibe kurz das Anliegen.';
 export const INVALID_RECEIVED_AT_MESSAGE = 'Bitte gib eine gültige Eingangszeit ein.';
 const INVALID_CALLBACK_DUE_AT_MESSAGE = 'Bitte gib eine gültige Rückrufzeit ein.';
 
-/** The Anlage refusals of capture and edit, shared by both dialogs. */
+/** Refusals of capture and edit, shared by both dialogs. */
 export const REQUEST_EQUIPMENT_ERROR_MESSAGES = {
   invalid_callback_due_at: INVALID_CALLBACK_DUE_AT_MESSAGE,
   equipment_not_found: 'Die Anlage wurde nicht gefunden.',
@@ -25,6 +25,7 @@ export const REQUEST_EQUIPMENT_ERROR_MESSAGES = {
   equipment_client_mismatch: 'Die Anlage gehört zu einem anderen Kunden.',
   equipment_site_mismatch: 'Die Anlage gehört zu einem anderen Einsatzort.',
   equipment_not_active: 'Die Anlage ist archiviert. Wähle eine aktive Anlage.',
+  assignee_not_found: 'Die verantwortliche Person gehört nicht mehr zum Büro. Wähle eine andere.',
 } satisfies Record<string, string>;
 
 const ERROR_MESSAGES = {
