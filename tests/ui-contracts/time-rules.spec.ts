@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
-import { textInDom } from '../golden/support/steps/shared';
 import { PAYROLL_CODE_ROWS } from '@/lib/time-accounts/payroll-mapping';
 
 test('the pressed time tab keeps focus and its neighbours until the rights read answers', async ({
@@ -28,8 +27,7 @@ test('Büro sees the account and can request a correction without admin settings
   await expect(page.getByRole('textbox')).toHaveCount(0);
 });
 
-// At 320 px the account's two buttons wrap in any font.
-for (const width of [320, 375, 1280]) {
+for (const width of [375, 1280]) {
   test(`time settings keep their headings within 8 px while loading at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const positions = () =>

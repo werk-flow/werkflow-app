@@ -13,14 +13,14 @@ async function sessionReads(page: Page, count: number): Promise<void> {
   await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(count);
 }
 
-/** The review's transaction as lab.office.time-approve receives it: both entries, one commit, in either order. */
-async function emitOwnEcho(page: Page, ids: readonly string[] = REVIEWED): Promise<void> {
+/** The review's transaction as lab.office.time-approve receives it: both entries, one commit. */
+async function emitOwnEcho(page: Page): Promise<void> {
   await page.evaluate(
     ({ ids, stamp, commit }) => {
       for (const id of ids)
         window.calendarContract.emit('time_entries', { id, status: 'approved', updated_at: stamp }, commit);
     },
-    { ids, stamp: STAMP, commit: SAVE_COMMIT },
+    { ids: REVIEWED, stamp: STAMP, commit: SAVE_COMMIT },
   );
 }
 

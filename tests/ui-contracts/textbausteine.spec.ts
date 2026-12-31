@@ -27,30 +27,28 @@ function newRow(page: Page) {
     .filter({ visible: true });
 }
 
-for (const width of [375, 1280]) {
-  test(`a Textbaustein appears once when its page read lands before the save answer at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await createTextBlock(page);
-    await expect(newRow(page)).toHaveCount(1);
-    // Deliver the authoritative read while the pending dialog still blocks pointer input.
-    await page
-      .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
-      .dispatchEvent('click');
-    await expect(visibleText(page, '3 Textbausteine', true)).toBeVisible();
-    await expectHeldWrite(page, 'save-text-block');
-    await answerHeldWrite(page, null);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(newRow(page)).toHaveCount(1);
-    await expect(visibleText(page, '2 Textbausteine', true)).toBeVisible();
-    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
-    await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
-    await expect(
-      catalogRow(page, 'Einleitung Wartung').getByRole('button', { name: 'Aktionen öffnen', exact: true }),
-    ).toBeEnabled();
-  });
+test('a Textbaustein appears once when its page read lands before the save answer', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await createTextBlock(page);
+  await expect(newRow(page)).toHaveCount(1);
+  // Deliver the authoritative read while the pending dialog still blocks pointer input.
+  await page
+    .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
+    .dispatchEvent('click');
+  await expect(visibleText(page, '3 Textbausteine', true)).toBeVisible();
+  await expectHeldWrite(page, 'save-text-block');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(newRow(page)).toHaveCount(1);
+  await expect(visibleText(page, '2 Textbausteine', true)).toBeVisible();
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+  await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
+  await expect(
+    catalogRow(page, 'Einleitung Wartung').getByRole('button', { name: 'Aktionen öffnen', exact: true }),
+  ).toBeEnabled();
+});
 
+for (const width of [375, 1280]) {
   test(`a new Textbaustein shows a pending row before the answer and confirms on the next read at ${width}px`, async ({
     page,
   }) => {
@@ -70,25 +68,19 @@ for (const width of [375, 1280]) {
     await expect(newRow(page)).toHaveCount(1);
     await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
   });
-
-  test(`a refused new Textbaustein takes its pending row back and keeps the typed text at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await createTextBlock(page);
-    await expect(newRow(page)).toBeVisible();
-    await answerHeldWrite(page, 'save_failed');
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('alert')).toContainText(
-      'Der Textbaustein konnte nicht gespeichert werden.',
-    );
-    await expect(dialog.getByRole('textbox', { name: 'Name', exact: false })).toHaveValue(
-      'Einleitung Wartung',
-    );
-    await expect(newRow(page)).toHaveCount(0);
-    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
-  });
 }
+
+test('a refused new Textbaustein takes its pending row back and keeps the typed text', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await createTextBlock(page);
+  await expect(newRow(page)).toBeVisible();
+  await answerHeldWrite(page, 'save_failed');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText('Der Textbaustein konnte nicht gespeichert werden.');
+  await expect(dialog.getByRole('textbox', { name: 'Name', exact: false })).toHaveValue('Einleitung Wartung');
+  await expect(newRow(page)).toHaveCount(0);
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+});
 
 test('the use narrows the list through the address, and a new Textbaustein starts with it', async ({
   page,

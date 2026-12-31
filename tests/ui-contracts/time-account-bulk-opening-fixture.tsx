@@ -7,9 +7,8 @@ const readOpeningSettings = () => ({
   suggestedStartDate: window.uiContractSuggestedStart,
 });
 
-export function TimeAccountBulkOpeningHost({ empty }: { empty: boolean }): React.JSX.Element {
-  const { missingAccounts: pending, suggestedStartDate } = useRouteProps(readOpeningSettings);
-  const missingAccounts = empty ? [] : pending;
+export function TimeAccountBulkOpeningHost(): React.JSX.Element {
+  const { missingAccounts, suggestedStartDate } = useRouteProps(readOpeningSettings);
   const [employees] = useState(missingAccounts);
   const accounts = employees
     .filter(

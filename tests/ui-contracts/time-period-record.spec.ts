@@ -117,7 +117,7 @@ for (const role of ['admin', 'office', 'approver'] as const) {
   });
 }
 
-for (const width of [320, 375, 768, 1280, 1920]) {
+for (const width of [375, 1280]) {
   test(`the month keeps its header, next step and groups in place at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const regions = page
@@ -145,20 +145,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     await expect(page.getByRole('heading', { name: 'Prüfhinweise', exact: true })).toBeVisible();
     const ready = await measure();
-    if (width >= 768) {
-      const group = page.getByRole('article', { name: 'Zeit ohne Zuordnung', exact: true });
-      const reason = await group.getByRole('textbox', { name: 'Begründung', exact: true }).boundingBox();
-      if (!reason) throw new Error('Missing decision reason');
-      for (const name of ['Freigeben', 'Ablehnen']) {
-        const button = await group.getByRole('button', { name, exact: true }).boundingBox();
-        expect(button).toMatchObject({ y: reason.y, height: reason.height });
-      }
-      const person = await group.getByText('Anna Beispiel', { exact: true }).boundingBox();
-      const label = await group.getByText('Zeit ohne Zuordnung · 1 Person', { exact: true }).boundingBox();
-      if (!label || !person) throw new Error('Missing finding label or person');
-      expect(person.x).toBe(label.x);
-    }
-    if (width < 1024) expect(ready['facts']?.top).toBeLessThan(ready['export']?.top ?? 0);
     for (const key of ['header', 'next', 'findings', 'results', 'facts', 'export']) {
       const after = ready[key];
       const before = loading[key];

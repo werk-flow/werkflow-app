@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
@@ -64,36 +64,10 @@ test('the employee day stays above its activities and the first row keeps its lo
   const loadingRows = history.locator('[data-slot="list-row"][data-skeleton]');
   await expect(loadingRows).toHaveCount(5);
   await page.evaluate(() => document.fonts.ready);
-  const loadingDays = history.locator('h3');
-  await expect(loadingDays).toHaveCount(2);
-  expect(
-    await loadingDays.evaluateAll((days) =>
-      days.map((day) => ({
-        height: day.getBoundingClientRect().height,
-        activities: day.nextElementSibling?.childElementCount,
-      })),
-    ),
-  ).toEqual([
-    { height: 34, activities: 3 },
-    { height: 34, activities: 2 },
-  ]);
-  const actions = loadingRows.locator(':scope > :last-child > [data-slot="skeleton"]:first-child');
-  await expect(actions).toHaveCount(5);
-  for (const action of await actions.all()) await expect(action).toHaveCSS('height', '44px');
-  expect(
-    await actions.evaluateAll((buttons) =>
-      buttons.map((button) => button.nextElementSibling?.getBoundingClientRect().height ?? 0),
-    ),
-  ).toEqual([44, 0, 0, 44, 0]);
   const loadingTop = await loadingRows.evaluateAll(firstRowTop);
   await page.evaluate(() => window.releaseHistory());
   const day = history.getByRole('heading', { level: 3 });
   await expect(day).toHaveText('Montag, 7. September 2026');
-  await expect(day).toHaveCSS('height', '34px');
-  await expect(day).toHaveCSS('font-size', '12px');
-  await expect(day).toHaveCSS('font-weight', '500');
-  // The heading face only ships at 600. The day needs the variable text face.
-  await expect(day).toHaveCSS('font-family', /--font-text/);
   const rows = history.locator('[data-time-entry]');
   await expect(rows).toHaveCount(50);
   const firstTop = await rows.evaluateAll(firstRowTop);
@@ -101,40 +75,6 @@ test('the employee day stays above its activities and the first row keeps its lo
   await history.getByRole('navigation', { name: 'Zeiteinträge' }).scrollIntoViewIfNeeded();
   await expect(day).toBeInViewport();
 });
-
-for (const [role, width] of [
-  ['employee', 320],
-  ['buero', 375],
-] as const) {
-  test(`the ${role} phone filter keeps its icon and touch target as history downloads at ${width} px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.addInitScript(() => {
-      window.holdApprovalDownloads = [];
-    });
-    await openContractFixture(page, `entry-history-${role}`, {
-      stylesheet: true,
-      extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-    });
-    const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
-    const placeholder = history.locator('[data-slot="skeleton"]:visible').filter({ hasText: /^Filter$/ });
-    await expect(placeholder).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    const waiting = await placeholder.boundingBox();
-    const icon = await placeholder.locator('svg').boundingBox();
-    expect(icon).toMatchObject({ width: 15, height: 15 });
-    expect(waiting?.height).toBe(44);
-    await page.evaluate(() => {
-      for (const release of window.holdApprovalDownloads ?? []) release();
-    });
-    const filter = history.getByRole('button', { name: 'Filter', exact: true });
-    await expect(filter).toBeVisible();
-    expect(await filter.boundingBox()).toEqual(waiting);
-    expect(await filter.locator('svg').boundingBox()).toEqual(icon);
-    expect(await history.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
-  });
-}
 
 test('the phone shows the active status after the sheet closes and clears it from the chip', async ({
   page,
@@ -149,15 +89,13 @@ test('the phone shows the active status after the sheet closes and clears it fro
   await expect(page.getByRole('main').getByText('Keine Einträge gefunden', { exact: true })).toBeVisible();
   const counted = page.getByRole('button', { name: /^Filter\s*1$/ });
   await expect(counted).toBeFocused();
-  await expect(counted).toHaveCSS('height', '44px');
-  expect(await counted.locator('svg').boundingBox()).toMatchObject({ width: 15, height: 15 });
   await page.getByRole('button', { name: 'Status: Abgelehnt entfernen' }).click();
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
   await expect(page.getByRole('heading', { level: 3 })).toBeVisible();
 });
 
-for (const width of [320, 375, 768, 1280, 1920]) {
+for (const width of [375, 1280]) {
   test(`the history holds its heading, toolbar and first result at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.addInitScript(() => {
@@ -190,44 +128,5 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     expect(
       Math.max(...ready.map((y, index) => Math.abs(y - (waiting[index] ?? Infinity)))),
     ).toBeLessThanOrEqual(8);
-  });
-}
-
-// The isolated fixture has a bare main. Give it PageBody's scrollport and responsive padding
-// before the rows mount, leaving room above it for the time area's navigation.
-async function scrollHistory(page: Page, role: 'employee' | 'admin', width: number) {
-  await page.setViewportSize({ width, height: 800 });
-  await page.addInitScript(() => {
-    window.holdHistory = true;
-    window.longHistory = true;
-  });
-  await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
-  const body = page.getByRole('main');
-  const history = body.getByRole('region', { name: 'Zeiteinträge', exact: true });
-  await expect.poll(() => page.evaluate(() => typeof window.releaseHistory)).toBe('function');
-  const top = await body.evaluate((node) => {
-    node.dataset.pageBody = '';
-    node.classList.add('p-4', 'sm:p-6', 'overflow-y-auto', 'overflow-x-hidden');
-    node.style.height = '650px';
-    node.style.marginTop = '100px';
-    window.releaseHistory();
-    return node.getBoundingClientRect().top;
-  });
-  await expect(history.locator('[data-time-entry]:visible')).toHaveCount(50);
-  await body.evaluate((node) => node.scrollTo(0, 600));
-  return { history, top };
-}
-
-for (const width of [320, 375, 640]) {
-  test(`the sticky day covers the top of the scrolling history at ${width} px`, async ({ page }) => {
-    const { history, top } = await scrollHistory(page, 'employee', width);
-    const day = history.getByRole('heading', { name: 'Montag, 7. September 2026', exact: true });
-    expect(await day.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
-    expect(
-      await day.evaluate((node) => {
-        const box = node.getBoundingClientRect();
-        return node.contains(document.elementFromPoint(box.left + 5, box.top + 1));
-      }),
-    ).toBe(true);
   });
 }

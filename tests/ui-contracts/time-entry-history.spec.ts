@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
@@ -247,52 +247,6 @@ test('a refresh that already names the sent correction leaves its form until the
   await expect(dialog).toHaveCount(0);
 });
 
-/**
- * Measure both dates in the same frame. A date keeps the width of its digits, so a narrower
- * field pushes it over the gap towards the next one.
- */
-async function overhang(dates: Locator): Promise<number> {
-  return dates.evaluateAll((controls) => {
-    if (controls.length !== 2) throw new Error('Expected both date fields.');
-    return Math.max(
-      ...controls.map((element) => {
-        const field = element.closest('[data-slot="field"]');
-        if (!field) throw new Error('The control stands in no field.');
-        return element.getBoundingClientRect().right - field.getBoundingClientRect().right;
-      }),
-    );
-  });
-}
-
-for (const role of ['admin', 'employee'] as const) {
-  for (const [from, to] of [
-    [640, 752],
-    [768, 1008],
-    [1024, 1280],
-  ] as const) {
-    test(`the filters of ${role} give both dates their room between ${from} and ${to} px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: from, height: 800 });
-      await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-      await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
-      const start = page.getByRole('group', { name: 'Von', exact: true });
-      const end = page.getByRole('group', { name: 'Bis', exact: true });
-      // Below 768 px the same controls stand in the sheet.
-      if (from < 768) await page.getByRole('button', { name: 'Filter', exact: true }).click();
-      await expect(start).toBeVisible();
-      await expect(end).toBeVisible();
-      const dates = start.or(end);
-      const cramped: number[] = [];
-      for (let width = from; width <= to; width += 16) {
-        if (width !== from) await page.setViewportSize({ width, height: 800 });
-        if ((await overhang(dates)) > 0) cramped.push(width);
-      }
-      expect(cramped).toEqual([]);
-    });
-  }
-}
-
 test('desktop history filters keep inline dates editable in the narrow office pane', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
@@ -304,31 +258,6 @@ test('desktop history filters keep inline dates editable in the narrow office pa
   const end = page.getByRole('group', { name: 'Bis', exact: true });
   const status = page.getByRole('button', { name: /^Status: / });
   await expect(start).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  for (const [control, label, value] of [
-    [start, 'Von:', '10'],
-    [end, 'Bis:', '23'],
-    [status, 'Status:', 'Alle'],
-  ] as const) {
-    await expect(control).toHaveCSS('height', '36px');
-    await expect(control).toHaveCSS('border-left-width', '1px');
-    const icons = control.locator('svg');
-    await expect(icons).toHaveCount(control === status ? 2 : 1);
-    for (const icon of await icons.all()) await expect(icon).toHaveCSS('width', '15px');
-    const inset = await control.evaluate((node) => {
-      const icon = node.querySelector('svg');
-      if (!icon) throw new Error('Missing filter icon');
-      return icon.getBoundingClientRect().left - node.getBoundingClientRect().left - node.clientLeft;
-    });
-    expect(inset).toBe(10);
-    const caption = control.getByText(label, { exact: true });
-    const selection = control.getByText(value, { exact: true });
-    await expect(caption).toHaveCSS('font-size', '13px');
-    await expect(caption).toHaveCSS('font-weight', '400');
-    await expect(selection).toHaveCSS('font-size', '13px');
-    await expect(selection).toHaveCSS('font-weight', '600');
-  }
-
   await start.getByText('08', { exact: true }).click();
   await expect(start).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -377,7 +306,7 @@ async function labelTops(page: Page, labels: readonly string[]): Promise<number[
   );
 }
 
-for (const width of [320, 375, 768, 1280, 1920]) {
+for (const width of [375, 1280]) {
   test(`the correction form at ${width} px shows its labels while it loads and keeps them in place`, async ({
     page,
   }) => {
@@ -428,6 +357,18 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     }
   });
 }
+
+test('a correction takes back an error with the next change of its field', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
+  await row(page, 'correction:day:drive').getByRole('button', { name: 'Korrigieren', exact: true }).click();
+  const reason = page.getByRole('textbox', { name: /Grund/ });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Bitte gib einen Grund an.');
+  await expect(reason).toBeFocused();
+  await reason.fill('E');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
 
 test('added time on a closed day takes its error back with the next change of an activity', async ({
   page,

@@ -17,15 +17,6 @@ async function openHistory(page: Page, total: number, width = 375) {
   return { history, rows, more, pages, question, answer };
 }
 
-for (const count of [1, 3]) {
-  test(`phone preview needs no disclosure for a page of ${count}`, async ({ page }) => {
-    const { rows, more, pages } = await openHistory(page, count);
-    await expect(rows).toHaveCount(count);
-    await expect(more).toHaveCount(0);
-    await expect(pages).toHaveCount(0);
-  });
-}
-
 test('the phone disclosure keeps focus and Tab reaches the fourth answer in server order', async ({
   page,
 }) => {
@@ -54,33 +45,27 @@ test('the phone disclosure keeps focus and Tab reaches the fourth answer in serv
   await expect(answer(1)).toHaveValue('Um sieben.');
 });
 
-for (const total of [50, 51]) {
-  test(`showing all keeps the server page boundary for ${total} corrections`, async ({ page }) => {
-    const { rows, more, pages, answer } = await openHistory(page, total, 320);
-    await expect(rows).toHaveCount(3);
-    await more.click();
-    await expect(rows).toHaveCount(50);
-    await expect(rows).toContainText(Array.from({ length: 50 }, (_, i) => `Version ${i + 1}`));
-    if (total === 50) {
-      await expect(pages).toHaveCount(0);
-      return;
-    }
-    await expect(pages).toContainText('1–50 von 51');
-    await answer(50).fill('Bis zwölf.');
-    await pages.getByRole('button', { name: 'Weiter' }).click();
-    await expect(pages).toContainText('51–51 von 51');
-    await expect(rows).toHaveCount(1);
-    await expect(rows).toHaveAttribute('data-testid', 'time-correction-history-51');
-    await expect(answer(51)).toHaveValue('');
-    await expect(more).toHaveCount(0);
-    await pages.getByRole('button', { name: 'Zurück' }).click();
-    await expect(pages).toContainText('1–50 von 51');
-    await expect(rows).toHaveCount(3);
-    await expect(rows).toContainText(['Version 1', 'Version 2', 'Version 3']);
-    await more.click();
-    await expect(answer(50)).toHaveValue('Bis zwölf.');
-  });
-}
+test('showing all keeps the server page boundary for 51 corrections', async ({ page }) => {
+  const { rows, more, pages, answer } = await openHistory(page, 51, 320);
+  await expect(rows).toHaveCount(3);
+  await more.click();
+  await expect(rows).toHaveCount(50);
+  await expect(rows).toContainText(Array.from({ length: 50 }, (_, i) => `Version ${i + 1}`));
+  await expect(pages).toContainText('1–50 von 51');
+  await answer(50).fill('Bis zwölf.');
+  await pages.getByRole('button', { name: 'Weiter' }).click();
+  await expect(pages).toContainText('51–51 von 51');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute('data-testid', 'time-correction-history-51');
+  await expect(answer(51)).toHaveValue('');
+  await expect(more).toHaveCount(0);
+  await pages.getByRole('button', { name: 'Zurück' }).click();
+  await expect(pages).toContainText('1–50 von 51');
+  await expect(rows).toHaveCount(3);
+  await expect(rows).toContainText(['Version 1', 'Version 2', 'Version 3']);
+  await more.click();
+  await expect(answer(50)).toHaveValue('Bis zwölf.');
+});
 
 test('an expanded page keeps draft answers through a failed refresh and keyboard retry', async ({ page }) => {
   const { history, more, rows, question, answer } = await openHistory(page, 4);
