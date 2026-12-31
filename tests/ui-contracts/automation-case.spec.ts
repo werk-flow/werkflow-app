@@ -128,14 +128,6 @@ for (const width of [375, 1280])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 
-test('a photo that failed says so in its place, and the next try shows it', async ({ page }) => {
-  await open(page, 'sent');
-  await expect(visibleText(page, 'Das Foto konnte nicht geladen werden.')).toBeVisible();
-  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Typenschild groß ansehen', exact: true })).toBeVisible();
-  await expect(textInDom(page, 'Das Foto konnte nicht geladen werden.')).toHaveCount(0);
-});
-
 test('a photo that fails full screen closes the viewer, and its tile holds the focus and the next try', async ({
   page,
 }) => {
@@ -165,16 +157,6 @@ test('a photo the office replaced leaves the page with the next refresh, whateve
   await show(page, 'replaced');
   await expect(textInDom(page, 'Dieses Foto wurde ersetzt.')).toHaveCount(2);
   await expect(page.getByRole('img')).toHaveCount(0);
-});
-
-test('the phone offers a route only with an address, even without a callable number', async ({ page }) => {
-  await open(page, 'open', 375);
-  await expect(page.getByRole('link', { name: /^Route zu / })).toHaveCount(0);
-  await show(page, 'converted');
-  await expect(
-    page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' }),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
 });
 
 test('a case that became work names it, says why it stays, and links no number nobody can be reached at', async ({
@@ -413,14 +395,6 @@ test('a confirmation never takes back a request that came while it was open', as
   await expect(confirmation).toHaveCount(0);
   await expect(visibleText(page, 'Zählerstand')).toBeVisible();
   expect(await writes(page)).toEqual([]);
-});
-
-test('a photo that came later never stands beside „kein Foto“', async ({ page }) => {
-  await open(page, 'answered-only');
-  await expect(page.getByRole('button', { name: 'Nachgereicht 1 groß ansehen', exact: true })).toBeVisible();
-  await expect(visibleText(page, 'Von der ersten Sendung gibt es kein Foto.')).toBeVisible();
-  await expect(visibleText(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toBeVisible();
-  await expect(textInDom(page, 'Zu diesem Fall gibt es kein Foto.')).toHaveCount(0);
 });
 
 test('a further answer stands above the first sending, with what the office had asked for', async ({

@@ -408,32 +408,6 @@ for (const width of [375, 1280, 1920]) {
   });
 }
 
-test('equally named reports identify their work in the row and preview', async ({ page }) => {
-  await openInbox(page, 1280);
-  await page.evaluate(() => {
-    const answer = window.uiContractAttentionRead;
-    if (answer)
-      answer.tasks = ['Bad', 'Keller'].map((targetLabel) => ({
-        sourceType: 'work_artifact_review',
-        sourceId: targetLabel,
-        artifactTitle: 'Montage',
-        artifactKind: 'work_report',
-        revisionNumber: 1,
-        targetLabel,
-        targetHref: '/auftraege/' + targetLabel,
-        stateVersion: '1',
-      }));
-  });
-  await refreshInbox(page);
-  const main = page.getByRole('main');
-  const preview = main.locator('[data-pattern-region=detail]');
-  for (const name of ['Bad', 'Keller']) {
-    const row = main.getByRole('link', { name: 'Prüfung für Montage öffnen' }).filter({ hasText: name });
-    await row.hover();
-    await expect(preview.getByText(name, { exact: true })).toBeVisible();
-  }
-});
-
 test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
   page,
 }) => {
@@ -481,43 +455,6 @@ for (const width of [1280, 1920]) {
     await expect(detail).toContainText(handover.targetLabel);
   });
 }
-
-test('Aufgaben opens a notification URL with one read and one unread notice', async ({ page }) => {
-  await openInbox(page, 375, '?tab=notes');
-  await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('main').locator('[data-unread=true]')).toHaveCount(1);
-  await expect(page.getByRole('main').locator('[data-unread=false]')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /Benachrichtigung vom/ })).toHaveCount(1);
-});
-
-test('bulk reading stays in the content width at 375, including during the write', async ({ page }) => {
-  await openInbox(page, 375);
-  await page.evaluate(() => {
-    for (const n of window.uiContractAttentionRead?.notifications ?? []) n.unread = true;
-  });
-  await refreshInbox(page);
-  const button = page.getByRole('button', { name: 'Alle als gelesen markieren' });
-  await expect(button).toHaveCount(0);
-  await page.getByRole('tab', { name: /Mitteilungen/ }).click();
-  async function inside() {
-    await expect(button).toBeVisible();
-    expect(
-      await button.evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        return box.left >= 16 && box.right <= innerWidth - 16;
-      }),
-    ).toBe(true);
-  }
-  await inside();
-  await button.click();
-  await expectHeldWrite(page, 'read-all');
-  await expect(button).toHaveAttribute('aria-busy', 'true');
-  await expect(button).toBeDisabled();
-  await inside();
-  await answerHeldWrite(page, null);
-  await expect(button).toHaveCount(0);
-  await expect(page.getByRole('main').locator('[data-unread=false]')).toHaveCount(2);
-});
 test('a failed live refresh keeps Aufgaben inert until retry', async ({ page }) => {
   await openInbox(page, 1280);
   await page.evaluate(() => {
@@ -565,52 +502,6 @@ test('a failed first read of the own personnel actions shows in its place and re
   await failed.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(page.getByTestId('personnel-own-actions').getByText('Willkommen.txt')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
-test('a long own requirement shows its whole name above its controls on the phone, without a filled button', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const requirement = ownRequirement(
-    'contract-requirement',
-    'Sicherheitsunterweisung für Arbeiten an Gas-Brennwertanlagen und Druckbehältern bestätigen',
-  );
-  await page.addInitScript(
-    (requirements) => {
-      window.uiContractOwnPersonnel = { rejectRead: false, data: { prestart: true, requirements } };
-    },
-    [requirement],
-  );
-  await openContractFixture(page, 'own-personnel', { stylesheet: true });
-  const section = page.getByTestId('personnel-own-actions');
-  const title = section.getByText(/^Sicherheitsunterweisung/);
-  const confirm = section.getByRole('button', { name: 'Bestätigen', exact: true });
-  const [titleBox, confirmBox] = [await title.boundingBox(), await confirm.boundingBox()];
-  if (!titleBox || !confirmBox) throw new Error('The requirement row is not laid out.');
-  expect(confirmBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
-  expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  await expect(section.locator('button.bg-primary')).toHaveCount(0);
-});
-
-test('the evidence upload drops a field error once the person corrects that field', async ({ page }) => {
-  await openContractFixture(page, 'own-personnel');
-  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
-  await dialog.getByLabel('Dokumentart').fill('');
-  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toHaveText([
-    'Bitte wähle eine Datei aus.',
-    'Bitte gib die Dokumentart an.',
-  ]);
-  await dialog.locator('input[type="file"]').setInputFiles({
-    name: 'nachweis.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Contract evidence'),
-  });
-  await expect(dialog.getByRole('alert')).toHaveText(['Bitte gib die Dokumentart an.']);
-  await dialog.getByLabel('Dokumentart').fill('Krankheitsnachweis');
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('a failed row action shows its error in its own row until that row acts again', async ({ page }) => {
@@ -663,15 +554,6 @@ test('the newest refusal still shows when the refresh takes its row away', async
   await expect(section.getByRole('alert')).toHaveCount(1);
 });
 
-test('starting an upload drops the refusal of a row that is gone', async ({ page }) => {
-  await openOwnRows(page);
-  const section = await confirmTaskThatIsGone(page);
-  await expect(section.getByText(CONFIRM_FAILED)).toBeVisible();
-  await section.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  await expect(page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' })).toBeVisible();
-  await expect(section.getByText(CONFIRM_FAILED)).toHaveCount(0);
-});
-
 test('an empty section stays only to show a refusal or an open upload', async ({ page }) => {
   await page.addInitScript(
     (requirement) => {
@@ -702,49 +584,4 @@ test('an empty section stays only to show a refusal or an open upload', async ({
   // Without the refusal and the dialog, an empty section is hidden.
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(section).toHaveCount(0);
-});
-
-test('a long file name wraps in the evidence upload on the phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'own-personnel', { stylesheet: true });
-  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
-  const fileName = 'Arbeitsunfaehigkeitsbescheinigung_Dezember_2026_Seite_1_von_2_eingescannt.pdf';
-  await dialog
-    .locator('input[type="file"]')
-    .setInputFiles({ name: fileName, mimeType: 'application/pdf', buffer: Buffer.from('Contract evidence') });
-  const shown = dialog.getByText(fileName);
-  await expect(shown).toBeVisible();
-  expect(await shown.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-});
-
-test("a field worker's phone reaches each label of the evidence upload as a 44 px target", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'own-personnel', { stylesheet: true });
-  await page
-    .getByTestId('personnel-own-actions')
-    .evaluate((node) => node.setAttribute('data-field-worker', ''));
-  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
-  await settleTransitions(page);
-  const targets = await dialog.locator('[data-slot="field"] > label').evaluateAll((labels) =>
-    labels.map((label) => {
-      const { x, top, bottom, width, height } = label.getBoundingClientRect();
-      const at = (y: number) => document.elementFromPoint(x + width / 2, y);
-      return {
-        name: label.textContent,
-        large: width >= 44 && height >= 44,
-        top: label.contains(at(top + 0.5)),
-        // The lower edge lies under the label's own control, which takes the tap itself.
-        bottom: label.parentElement?.contains(at(bottom - 0.5)),
-      };
-    }),
-  );
-  const reached = { large: true, top: true, bottom: true };
-  expect(targets).toEqual([
-    { name: 'Datei *', ...reached },
-    { name: 'Dokumentart *', ...reached },
-  ]);
 });

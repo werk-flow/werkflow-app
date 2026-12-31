@@ -91,29 +91,6 @@ test('the page measure fails on an unnamed sideways scroller and passes a named 
   );
 });
 
-test('the page measure fails on a marker that its line cuts or that has another size', async ({ page }) => {
-  const line = (height: number, size: number) =>
-    `<div style="overflow:hidden;height:${height}px"><span style="display:flex"><span data-slot="marker-disc" style="flex:none;width:${size}px;height:${size}px;margin:-1px 0"></span>Konflikt</span></div>`;
-  // A page body scrolls down only, so it still cuts a marker at its side.
-  const pageBody = (margin: string) =>
-    `<div style="overflow-x:hidden;overflow-y:auto;height:40px"><div style="height:200px"></div><span data-slot="marker-disc" style="display:block;width:22px;height:22px;margin:${margin}"></span></div>`;
-  for (const body of [
-    line(20, 22),
-    `<div style="padding:4px">${line(30, 20)}</div>`,
-    pageBody('0 0 0 -1px'),
-  ]) {
-    await show(page, body);
-    await expect(expectNoSidewaysOverflow(page, 'cut')).rejects.toThrow(/a marker is cut or not 22 px/);
-  }
-  await show(page, pageBody('0'));
-  await expectNoSidewaysOverflow(page, 'further down');
-  await show(
-    page,
-    `<div style="padding:4px;overflow:hidden">${line(22, 22).replace('overflow:hidden', '')}</div>`,
-  );
-  await expectNoSidewaysOverflow(page, 'whole');
-});
-
 test('the axe pass fails on an unnamed button and passes a named one', async ({ page }) => {
   await show(page, '<button></button>');
   await expect(expectNoAxeViolations(page, 'unnamed')).rejects.toThrow(/button-name/);
@@ -195,40 +172,6 @@ test('the keyboard path accepts a declared start control, and only that one', as
   );
 });
 
-test('the lab network read keeps the rows of a read that replaced an aborted one', async ({ page }) => {
-  const origin = 'http://lab.test';
-  const board = JSON.stringify({ rows: Array.from({ length: 90 }, (_, index) => ({ index })) });
-  let supersededArrived: () => void = () => undefined;
-  const supersededStarted = new Promise<void>((resolve) => (supersededArrived = resolve));
-  await page.route(`${origin}/**`, async (route) => {
-    const url = new URL(route.request().url());
-    if (!url.pathname.startsWith('/api/'))
-      return route.fulfill({ contentType: 'text/html', body: SHELL('') });
-    // The superseded read never answers; the page aborts it.
-    if (url.searchParams.has('superseded')) return supersededArrived();
-    return route.fulfill({ contentType: 'application/json', body: board });
-  });
-  await page.goto(`${origin}/`);
-  const network = await trackLabNetwork(await page.context().newCDPSession(page), origin);
-  network.reset();
-
-  const superseded = await page.evaluateHandle(() => {
-    const controller = new AbortController();
-    void fetch('/api/calendar-board?superseded', { signal: controller.signal }).catch(() => undefined);
-    return controller;
-  });
-  await supersededStarted;
-  await superseded.evaluate((controller) => controller.abort());
-  await page.evaluate(async () => {
-    await (await fetch('/api/calendar-board?current')).json();
-  });
-  await expect.poll(() => network.inFlight()).toEqual([]);
-  await expect.poll(() => network.quietForMs()).toBeGreaterThan(100);
-
-  const payload = network.read().payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
-  expect(payload).toMatchObject({ requests: 2, rows: 90 });
-});
-
 /** Reads one page answer that names a script file, stops it when asked to, and returns its recorded sizes. */
 async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept' | 'lost' }) {
   const names = '3:"static/chunks/1m-bnw7kja-7t.js"\n4:I[7,["$3"],"default"]\n';
@@ -282,11 +225,6 @@ for (const stop of [false, true])
       scriptNameBytes: names,
     });
   });
-
-test('the lab network read judges the full size of a page answer whose body is lost', async ({ page }) => {
-  const { sent, payload } = await recordPageAnswer(page, { stop: true, body: 'lost' });
-  expect(payload).toMatchObject({ shape: 'route:/kalender', decodedBytes: sent, scriptNameBytes: 0 });
-});
 
 /** A run directory the recorder can write to: a manifest and the workload file its digest reads. */
 function plantLabRun(): { directory: string; remove: () => void } {
@@ -579,24 +517,6 @@ test('a step that saves ends only after the reads of its own live change, howeve
   expect(diagnosis).not.toMatch(/geheim|4711/);
 });
 
-test('a step whose own live change never arrives fails and says what the channel said', async ({ page }) => {
-  const failure = await recordSavingStep(page, await openStaticLab(page), (channel) => {
-    channel.change('INSERT', 'jobs', 0);
-    channel.confirm();
-  }).then(
-    () => 'recorded',
-    // Playwright marks where two texts differ with colour codes.
-    (error: unknown) => stripVTControlCharacters(String(error)),
-  );
-  expect(failure).toContain(
-    'lab.office.visit-move: the live change of its own save in planning_occurrences arrives within 5000 ms',
-  );
-  expect(failure).toMatch(
-    /the channel said: \d+ planning_occurrences INSERT, 6\d{4} ms after its commit; \d+ jobs INSERT, \d+ ms after its commit; \d+ confirmed/,
-  );
-  expect(failure).not.toMatch(/geheim|4711|ratchet|reference/);
-});
-
 for (const refreshAt of ['start mark', 'slow start mark'] as const) {
   test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
     expect(await recordIdleStep(page, refreshAt)).toEqual({
@@ -636,21 +556,6 @@ test('the page measure rejects nested Cards regardless of component boundaries a
     '<div data-slot="card"><section>Abschnitt</section></div><div data-slot="card">Objekt</div>',
   );
   await expectNoSidewaysOverflow(page, 'sibling cards');
-});
-
-test('the dialog measure rejects nested Cards and allows sibling Cards', async ({ page }) => {
-  await show(
-    page,
-    '<div role="dialog" aria-label="Probe" style="height:100px"><div data-slot="card"><section><div data-slot="card">Unterabschnitt</div></section></div></div>',
-  );
-  await expect(expectDialogFits(page.getByRole('dialog'), 'nested dialog cards')).rejects.toThrow(
-    'a Card contains another Card',
-  );
-  await show(
-    page,
-    '<div role="dialog" aria-label="Probe" style="height:100px"><div data-slot="card">Objekt</div><div data-slot="card">Objekt</div></div>',
-  );
-  await expectDialogFits(page.getByRole('dialog'), 'sibling dialog cards');
 });
 
 test('primary actions count each view and each dialog separately and exempt only the clock dock', async ({

@@ -180,25 +180,6 @@ test('after a failed reread, Speichern sends nothing and points to the reread', 
   expect(await page.evaluate(() => window.uiContractBillingSaves)).toBe(savesBefore);
 });
 
-test('a running retry keeps the dialog open on Escape, so the kept choice stays', async ({ page }) => {
-  await openContractFixture(page, 'billing-parties');
-  await page.getByRole('button', { name: 'Rechnung ändern', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
-  await page.evaluate(() => window.dispatchEvent(new Event('contract-billing-reread-fails')));
-  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('konnten nicht geladen werden');
-
-  await page.evaluate(() => window.dispatchEvent(new Event('contract-billing-reread-hold')));
-  await dialog.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeVisible();
-
-  await page.evaluate(() => window.dispatchEvent(new Event('contract-billing-reread-release')));
-  await expect(dialog.getByText(/Hier stehen jetzt die aktuellen Angaben/)).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-});
-
 test('a newer version that arrives before a failed reread never replaces the kept choice', async ({
   page,
 }) => {

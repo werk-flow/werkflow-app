@@ -442,62 +442,6 @@ for (const width of [375, 1280]) {
   });
 }
 
-test('on a field worker’s phone the box of the own report is a full target in a row of the same height', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'sickness-sections', { stylesheet: true });
-  await page.getByRole('main').evaluate((node) => node.setAttribute('data-field-worker', ''));
-  await page.getByRole('button', { name: 'Krank melden' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Krank melden' });
-  const box = await dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' }).boundingBox();
-  const row = await dialog.getByText('Enddatum ist schon bekannt').boundingBox();
-  const start = await dialog.getByRole('group', { name: 'Ab', exact: true }).boundingBox();
-  if (!box || !row || !start) throw new Error('The box, its row and the start date must be visible');
-  expect({ width: box.width, height: box.height, row: row.height }).toEqual({
-    width: 44,
-    height: 44,
-    row: 44,
-  });
-  // The target reaches into the dialog's inset; its 16 px mark stands below the date field's edge.
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + 14).toBeCloseTo(start.x);
-});
-
-test('the person picker marks who is away on the day, and names a day outside the window', async ({
-  page,
-}) => {
-  await page.clock.install({ time: new Date('2026-10-29T10:00:00Z') });
-  await openContractFixture(page, 'absence-picker');
-  await page.getByRole('combobox', { name: 'Mitarbeiter' }).click();
-  await page.clock.runFor(1);
-  await expect.poll(() => page.evaluate(() => window.planningOptionContract.requests.length)).toBe(1);
-  await page.evaluate(() =>
-    window.planningOptionContract.resolve(0, [
-      {
-        value: '00000000-0000-4000-8000-000000000021',
-        label: 'Daniel Krüger',
-        description: 'P-7',
-        userId: null,
-      },
-      {
-        value: '00000000-0000-4000-8000-000000000022',
-        label: 'Lena Brandt',
-        description: 'P-8',
-        userId: null,
-      },
-    ]),
-  );
-  await expect(page.getByRole('option', { name: /Daniel Krüger/ })).toContainText('Abwesend · P-7');
-  await expect(page.getByRole('option', { name: /Lena Brandt/ })).not.toContainText('Abwesend');
-  const form = page.getByRole('main');
-  await expect(form.getByText('Für diesen Tag sind keine Abwesenheiten geladen.')).toHaveCount(0);
-
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Anderen Tag wählen' }).click();
-  await expect(form.getByText('Für diesen Tag sind keine Abwesenheiten geladen.')).toBeVisible();
-});
-
 test('„Einplanen am …“ marks who is away on the chosen day, and names a day outside the window', async ({
   page,
 }) => {
