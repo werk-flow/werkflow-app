@@ -260,6 +260,19 @@ test('the planning shortcut appears on hover and on keyboard focus', async ({ pa
 test.describe('month on touch screens', () => {
   test.use({ hasTouch: true });
 
+  test('the phone day list keeps a 44 px recorded hour at a 14 px default font', async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 14 } });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Persönlich' }).tap();
+    const calendar = page.getByRole('region', { name: 'Kalenderansicht' });
+    await calendar.evaluate((element) => element.setAttribute('data-field-worker', ''));
+    await monthCell(page, '2026-06-03').tap();
+    const hour = calendar.getByRole('button', { name: /Arbeit.*08:00/ });
+    await expect(hour).toBeVisible();
+    expect(await hour.evaluate((item) => item.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  });
+
   test('an employee can tap the bottom edge of a month appointment at 844 px', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.getByRole('button', { name: 'Persönlich' }).tap();
