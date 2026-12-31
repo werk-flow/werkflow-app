@@ -58,6 +58,31 @@ test('a migration older than a main migration that changes the same object fails
   ]);
 });
 
+test('a migration that main has is never edited, renamed or deleted, committed or not', () => {
+  const root = repository();
+  const FIRST = 'supabase/migrations/20261020100000_first.sql';
+  const text = 'create table jobs (id int);\n';
+  const refused = [
+    expect.stringMatching(/^supabase\/migrations\/20261020100000_first\.sql is on main and never changes/),
+  ];
+  addMigration(root, '20261020100000_first.sql', `${text}create table visits (id int);\n`, false);
+  expect(problems(root)).toEqual(refused);
+  git(root, 'commit', '--quiet', '--no-verify', '-a', '-m', 'Edits it');
+  expect(problems(root)).toEqual(refused);
+  // A comment changes nothing on a database, but the file is still no longer the one that ran.
+  addMigration(root, '20261020100000_first.sql', `-- why\n${text}`, true);
+  expect(problems(root)).toEqual(refused);
+  addMigration(root, '20261020100000_first.sql', text, true);
+  expect(problems(root)).toEqual([]);
+  git(root, 'mv', FIRST, FIRST.replace('first', 'second'));
+  expect(problems(root)).toEqual(expect.arrayContaining(refused));
+  git(root, 'reset', '--quiet', '--hard');
+  // Another file keeps the folder, which git drops when it is empty.
+  addMigration(root, '20261101100000_other.sql', 'create table visits (id int);\n', true);
+  git(root, 'rm', '--quiet', FIRST);
+  expect(problems(root)).toEqual(refused);
+});
+
 test('an opaque statement conflicts with every newer main migration', () => {
   const root = repository();
   addMigration(root, '20261025120000_backfill.sql', 'do $$ begin perform 1; end $$;\n', false);

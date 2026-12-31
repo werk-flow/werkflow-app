@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { latestDatabaseFunctions } from '../../conventions/database-functions';
 import { newMigrationCompatibilityProblems } from './migration-compatibility';
 import { migrationVersionFromFileName } from './migration-history';
@@ -8,8 +8,8 @@ import { type MigrationChanges, migrationChanges, sharedChanges } from './migrat
 
 // Staging and production use `supabase db push --include-all`. A lower version can land
 // after a higher one, reversing the order on a fresh database. Refuse shared targets
-// in that case, and always refuse duplicate versions (docs/technical/environments.md,
-// "The migration rule").
+// in that case, and always refuse duplicate versions and a change to a migration main
+// already has (docs/technical/environments.md, "The migration rule").
 
 const MIGRATIONS = 'supabase/migrations';
 
@@ -68,12 +68,37 @@ function addedMigrationCompatibility(root: string, base: string, added: readonly
 }
 
 /**
+ * The migrations of `base` that the working tree edits, renames or deletes. The databases that applied one
+ * never run it again, so only a fresh database would get the change.
+ */
+function changedPublished(root: string, base: string): string[] {
+  const changed = git(root, [
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '--diff-filter=a',
+    '-z',
+    base,
+    '--',
+    MIGRATIONS,
+  ]);
+  return changed
+    .split('\0')
+    .filter((path) => migrationVersionFromFileName(basename(path)) !== null)
+    .map(
+      (path) =>
+        `${path} is on main and never changes: staging and production do not run it again. Restore it and write a new migration (docs/technical/environments.md, "The migration rule").`,
+    );
+}
+
+/**
  * One problem per migration the working tree adds since its merge base with
  * `mainRef` that shares its version with another migration on `mainRef` or in an open pull
  * request, or changes an object a migration on `mainRef` with a higher version also changes. Each
  * names the lowest free version that clears both. `openPullRequests` is null when GitHub could not
  * be read. Also refuses incompatible statements and function inputs in
- * added files, with the release marker or NOT VALID fix each requires.
+ * added files, with the release marker or NOT VALID fix each requires, and
+ * every change to a migration the merge base holds.
  */
 export function migrationOrderProblems(input: {
   repositoryRoot: string;
@@ -140,7 +165,7 @@ export function migrationOrderProblems(input: {
       `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. Staging and production can apply these in the opposite order from a fresh database, producing different schemas. ${rename}`,
     ];
   });
-  return [...order, ...compatibility];
+  return [...changedPublished(root, base), ...order, ...compatibility];
 }
 
 /**
