@@ -125,6 +125,8 @@ describe('a reason', () => {
       `perform ${role} from public.organization_members m;`,
       `for v_n in 1..${role.replace('m.role', 'v_role')} loop\n${MEMBER}\n${READ}\nend loop;`,
       `case when p_id is null then\n${MEMBER}\n${READ}\nelse perform 1; end case;`,
+      // A loop's header is a statement of its own.
+      `for v_n in select id from public.jobs loop\n${MEMBER}\n${READ}\nend loop;`,
       `perform 1;\n${MEMBER}\nif ${role.replace('m.role', 'v_role')} = 1 and exists (select 1 from public.organization_members) then return; end if;`,
     ])
       expect(problems(body.includes(MEMBER) ? body : `${MEMBER}\n${body}`), body).toEqual([]);
@@ -136,6 +138,7 @@ describe('a reason', () => {
     for (const body of [
       `${MEMBER}\nperform 1;\n${READ}`,
       `${MEMBER}\nif p_id is null then ${READ} end if;`,
+      `${MEMBER}\nfor v_n in select id from public.jobs loop ${READ} end loop;`,
       `${MEMBER}\n\n${READ}`,
       `perform 1; ${MEMBER}\n${READ}`,
       `${READ} ${MEMBER}`,
@@ -280,6 +283,35 @@ describe('a state read', () => {
     }
   });
 
+  test('is found in a condition behind a CASE expression, and decides in one', () => {
+    const other = 'exists (select 1 from unnest(array[p_id]) u(id) where u.id = p_id)';
+    const read = "(select status from public.jobs where id = p_id) = 'fertig'";
+    for (const condition of [
+      `${other} and case when p_id is null then true else ${read} end`,
+      `case when p_id is null then case when now() is null then true else ${read} end end`,
+      `p_id is null or case p_id when null then true else false end or ${read}`,
+    ])
+      for (const opening of ['if', 'if p_id is null then null; elsif'])
+        expect(
+          check('state-read', [member(`${opening} ${condition} then return; end if;\n${WRITE}`)]),
+          condition,
+        ).toHaveLength(1);
+    const decision = "if case when p_id is null then true else v_status = 'fertig' end then return; end if;";
+    expect(check('state-read', [member(`${FORMS[0]}\n${decision}\n${WRITE}`)])).toHaveLength(1);
+  });
+
+  test('is found in a loop whose header selects, and takes its reason there', () => {
+    const REASON = `-- state-read: final-state — ${WHY}`;
+    const read = 'select planned_date is null, status into v_ok, v_status from public.jobs where id = r.id;';
+    const looped = (above: string, inside: string): string =>
+      member(
+        `${above}for r in select id from public.jobs where project_id = p_id loop\n${inside}${read}\n${DECISION}\n${WRITE}\nend loop;`,
+      );
+    expect(check('state-read', [looped('', '')])).toHaveLength(1);
+    expect(check('state-read', [looped('', `${REASON}\n`)])).toEqual([]);
+    expect(check('state-read', [looped(`${REASON}\n`, '')])).toHaveLength(2);
+  });
+
   test('is found wherever an EXISTS names its table', () => {
     const READS_STATE = "select j.id from public.jobs j where j.status = 'fertig'";
     for (const query of [
@@ -311,7 +343,7 @@ describe('a state read', () => {
     expect(check('state-read', [member(REASON + REASON + arms)])).toEqual([]);
   });
 
-  test('still counts after an assignment; only a select into the variable that always runs replaces it', () => {
+  test('still counts after an assignment; only a select into the variable that always sets it replaces it', () => {
     const first = 'select status into v_status from public.jobs where id = p_id;';
     const other = "(select 'geparkt' from public.work_blockers where job_id = p_id limit 1)";
     const locked = 'from public.jobs where id = p_id for update nowait';
@@ -322,10 +354,16 @@ describe('a state read', () => {
       [into, 0],
       [`if p_id is null then ${into} end if;`, 1],
       [into.replace('public.', ''), 1],
+      // A query named like the start of a table is none, and the old value may survive in the new one.
+      [
+        `with work as (select id from public.work_blockers) ${into.replace('public.work_blockers', 'work')}`,
+        1,
+      ],
+      [into.replace("'geparkt'", "case when p_id is null then 'geparkt' else v_status end"), 1],
       [`v_status := ${other};`, 1],
       [`v_status := coalesce(${other}, v_status);`, 1],
       [guarded(`v_status := (select status ${locked})`), 1],
-      [guarded(`select status into v_status ${locked}`), 0],
+      [guarded(`select status into v_status ${locked}`), 1],
       [
         "v_ok := case when p_id is not null then v_status = 'geparkt' and exists (select 1 from public.clients) else false end;",
         1,

@@ -5,7 +5,7 @@ import {
   outsideQuotes,
   type SqlReason,
   type SqlReasonRule,
-  statementStart,
+  statementAt,
 } from './database-functions';
 import { repositoryRoot } from './product-sources';
 import { MINIMUM_REASON_LENGTH } from './register-reasons';
@@ -84,7 +84,7 @@ export function migrationsAt(commit: string): Set<string> {
 /** Whether the comment stands directly above the statement that holds the case, not inside it. */
 function standsBefore(comment: SqlReason, { fn, at }: SqlCase): boolean {
   if (comment.at === null || at === null) return comment.at === at;
-  const start = statementStart(outsideQuotes(fn.body), at);
+  const { start } = statementAt(outsideQuotes(fn.body), at);
   return comment.at >= start && fn.body.slice(start, comment.at).trim() === '';
 }
 
