@@ -2,7 +2,7 @@
 
 import { FileUp, PackageSearch, RefreshCw } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactElement, type ReactNode } from 'react';
 
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -10,16 +10,16 @@ import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/li
 import { ListRange } from '@/components/shared/list-pagination';
 import type { RecordTools } from '@/components/shared/record-actions';
 import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { RegionState } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
-import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
-import type { PurchaseOrderPage } from '@/lib/inventory/order-schemas';
-import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import type { InventoryMovementPage, InventoryOverview } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
+import { IdsWaitingBasketList } from './ids-basket-list';
 import { IdsShopAction } from './ids-shop-action';
 import {
   inventoryItemFilters,
@@ -33,20 +33,55 @@ import {
   inventoryPrimary,
   InventoryResults,
   OFFICE_INVENTORY,
-  TAB_CONTENT_CLASS,
+  InventoryRows,
 } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
-import { OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
+import type { PurchaseOrderControls } from './order-list-view';
+import { OrderGroup, OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
-import { InventoryReadRegion, useLastRead } from './inventory-read';
+import { InventoryReadRegion, useOfficeRead, type OfficeRead, type OfficeReads } from './inventory-read';
+import { useInventoryPreview } from './inventory-preview';
+import type { InventoryPreview } from './inventory-item-row-parts';
 
 // Only the office's open tab loads its rows.
-const PurchaseOrderListView = dynamic(
-  () => import('./order-list-view').then((mod) => mod.PurchaseOrderListView),
-  { loading: () => <PurchaseOrderListSkeleton /> },
-);
+const PurchaseOrderResults = lazy(() => import('./order-list-view'));
+
+// Keep both retries mounted while the order rows load, including during a failed refresh.
+export function PurchaseOrderListView({
+  orders,
+  waitingBaskets,
+  ordersStale = false,
+  basketsStale = false,
+  ...controls
+}: PurchaseOrderControls & {
+  orders: NonNullable<OfficeRead['orders']>;
+  waitingBaskets: OfficeRead['waitingBaskets'];
+  ordersStale?: boolean;
+  basketsStale?: boolean;
+}) {
+  // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
+  useRealtimeRouterRefresh({ tables: ['jobs', 'projects'] });
+  return (
+    <OrderGroup>
+      <IdsWaitingBasketList baskets={waitingBaskets} stale={basketsStale} />
+      {orders.status === 'failed' ? (
+        <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
+      ) : (
+        <InventoryReadRegion
+          stale={ordersStale}
+          notice="Die Bestellungen konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell."
+        >
+          <Suspense fallback={<PurchaseOrderListSkeleton />}>
+            <PurchaseOrderResults orders={orders} controls={controls} />
+          </Suspense>
+        </InventoryReadRegion>
+      )}
+    </OrderGroup>
+  );
+}
+
 // Only the office opens it, and only from the orders tab.
 const PurchaseOrderCreateDialog = lazyDialog(() =>
   import('./order-create-dialog').then((mod) => mod.PurchaseOrderCreateDialog),
@@ -75,28 +110,7 @@ const OFFICE_INVENTORY_TABLES: readonly RealtimeTable[] = [
   'inventory_page_signals',
 ];
 
-type InventoryContentProps = {
-  overview: InventoryOverview;
-  /** The movement history's page; null on every other tab. */
-  history: InventoryMovementPage | null;
-  /** The orders' page; null on every other tab. */
-  orders: PurchaseOrderPage | null;
-  /** The received IDS baskets waiting for the office; null on every other tab. */
-  waitingBaskets: IdsWaitingBaskets | null;
-};
-
 type Navigation = ReturnType<typeof useListNavigation>;
-
-/** The articles of the open page, in the page's order. */
-function usePageItems({ items, page }: InventoryOverview): InventoryOverviewItem[] {
-  return useMemo(() => {
-    const byId = new Map(items.map((item) => [item.id, item]));
-    return page.ids.flatMap((id) => {
-      const item = byId.get(id);
-      return item ? [item] : [];
-    });
-  }, [items, page.ids]);
-}
 
 /** The page's own layers. The article, Lager and stock dialogs belong to `useInventoryEditing`. */
 function useOfficeLayers() {
@@ -126,44 +140,33 @@ type Filters = ReturnType<typeof useInventoryFilters>;
  * The office's page. A refresh that fails keeps the last lists and every open
  * dialog with its entries; only a page that never loaded shows the failure alone.
  */
-export function InventoryContent({
-  readKey,
-  overview,
-  history,
-  orders,
-  waitingBaskets,
-}: Omit<InventoryContentProps, 'overview'> & {
-  /** Null when the read failed. */
-  overview: InventoryOverview | null;
-  readKey: string;
-}) {
-  const read = useMemo(
-    () => overview && { overview, history, orders, waitingBaskets },
-    [overview, history, orders, waitingBaskets],
-  );
-  const shown = useLastRead(readKey, read);
+export function InventoryContent(props: OfficeReads) {
+  const { shown, stale } = useOfficeRead(props);
   if (!shown)
     return (
-      <ListPage {...OFFICE_INVENTORY}>
+      <ListPage title={OFFICE_INVENTORY.title}>
         <ListPageContent results={{ kind: 'failed', message: 'Das Inventar konnte nicht geladen werden.' }} />
       </ListPage>
     );
-  return <LoadedInventory {...shown} stale={!read} />;
+  return <LoadedInventory data={shown} stale={stale} />;
 }
 
-function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
-  const { overview, stale } = props;
+function LoadedInventory({ data, stale }: { data: OfficeRead; stale: boolean }) {
+  const { overview } = data;
   const { query } = overview.page;
   const navigation = useListNavigation();
   const filters = useInventoryFilters(query, navigation);
   const editing = useInventoryEditing(overview);
   const layers = useOfficeLayers();
+  const { pageItems, preview, detail } = useInventoryPreview(data, editing, stale, navigation.busy);
+  const { summary, phoneSummary } = inventorySummary(overview, filters);
   useRealtimeRouterRefresh({ tables: OFFICE_INVENTORY_TABLES });
 
   return (
     <ListPage
-      {...OFFICE_INVENTORY}
-      {...inventorySummary(overview, filters)}
+      title={OFFICE_INVENTORY.title}
+      summary={summary}
+      phoneSummary={phoneSummary}
       menu={<RecordToolsMenu menu={rareActions(layers, overview.omdOffered)} />}
       primary={{
         ...inventoryPrimary(filters.tab),
@@ -173,15 +176,18 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
       }}
     >
       <InventoryTabFrame
+        detail={detail}
         overview={overview}
-        history={props.history}
+        history={data.history}
         item={editing.item}
         stale={stale}
         navigation={navigation}
         filters={filters}
       >
         <InventoryTabResults
-          {...props}
+          pageItems={pageItems}
+          preview={preview}
+          data={data}
           navigation={navigation}
           filters={filters}
           editing={editing}
@@ -229,15 +235,17 @@ function OfficeLayers({
 
 /** What the open tab lists, from the read of its own page. */
 function InventoryTabResults({
-  overview,
-  history,
-  orders,
-  waitingBaskets,
+  data: { overview, history, orders, waitingBaskets, ordersStale, basketsStale },
+  preview,
+  pageItems,
   navigation,
   filters,
   editing,
   layers,
-}: InventoryContentProps & {
+}: {
+  data: OfficeRead;
+  pageItems: InventoryOverview['items'];
+  preview: InventoryPreview;
   navigation: Navigation;
   filters: Filters;
   editing: Editing;
@@ -245,12 +253,12 @@ function InventoryTabResults({
 }): ReactNode {
   const { page, locations } = overview;
   const { query } = page;
-  const pageItems = usePageItems(overview);
   switch (query.tab) {
     case 'all':
     case 'planned':
       return (
         <InventoryItemsTab
+          preview={preview}
           list={query.tab}
           items={pageItems}
           locations={locations}
@@ -285,8 +293,11 @@ function InventoryTabResults({
       return (
         orders && (
           <PurchaseOrderListView
+            preview={preview}
+            ordersStale={ordersStale}
+            basketsStale={basketsStale}
             orders={orders}
-            waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
+            waitingBaskets={waitingBaskets}
             filtered={query.orderState !== 'all' || query.supplier !== 'all'}
             onReset={filters.resetOrderFilters}
             page={query.page}
@@ -409,6 +420,7 @@ function tabTools(
 
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
+  detail,
   overview,
   history,
   item,
@@ -425,6 +437,7 @@ function InventoryTabFrame({
   navigation: Navigation;
   filters: Filters;
   children: ReactNode;
+  detail: ReactElement | undefined;
 }): ReactElement {
   const { query } = overview.page;
   const { tab } = filters;
@@ -437,11 +450,6 @@ function InventoryTabFrame({
           kind: 'ready',
           content: <InventoryReadRegion stale={stale}>{content}</InventoryReadRegion>,
         };
-  const frame = {
-    totals: { summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure },
-    tabs: { value: tab, onChange: filters.changeTab },
-    resetKey: tab,
-  };
   const { tools, reset, ...controls } = tabTools(overview, history, filters, navigation.busy, item);
   const pages =
     tab === 'locations'
@@ -449,27 +457,34 @@ function InventoryTabFrame({
       : { label: 'Artikelseiten', total: overview.page.total, pageSize: 50 };
   // One page keeps no empty slot below the list for a page turn.
   const lastPage = lastListPage(pages.total, pages.pageSize);
-  const spacing = tab === 'locations' ? TAB_CONTENT_CLASS : undefined;
   const paged = !hasOwnFilters(tab) && !waiting && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
-      {...frame}
-      {...controls}
+      detail={detail}
+      loadingTab={waiting ? tab : undefined}
+      totals={{ summary: overview.summary, places: overview.locations.length, onOpen: filters.openFigure }}
+      tabs={{ value: tab, onChange: filters.changeTab }}
+      resetKey={tab}
+      search={controls.search}
+      phoneFilter={controls.phoneFilter}
+      filters={controls.filters}
       chips={<ListFilterChips filters={tools} onReset={reset} />}
       results={results(
         hasOwnFilters(tab) ? (
           <>{children}</>
         ) : (
-          <div aria-busy={navigation.busy} inert={navigation.busy} className={spacing}>
+          <InventoryRows busy={navigation.busy} tab={tab}>
             {/* Past the last page only the pager speaks: the list is not empty. */}
             {query.page <= lastPage && children}
-          </div>
+          </InventoryRows>
         ),
       )}
       pagination={
         paged && (
           <ListPagePager
-            {...pages}
+            label={pages.label}
+            total={pages.total}
+            pageSize={pages.pageSize}
             page={query.page}
             busy={navigation.busy}
             onPageChange={(page) => navigation.navigate({ page })}

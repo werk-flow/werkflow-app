@@ -4,7 +4,7 @@ import { PageActionButton, PageActionProvider } from '@/components/shared/page-a
 import { BannerProvider } from '@/components/ui/banner';
 import type { CreateClientRequestInput } from '@/lib/requests/actions';
 import type { ClientRequestResult } from '@/lib/requests/types';
-import { contractRequest } from './feedback-boundaries';
+import { contractRequest } from './contract-request';
 import { holdWrite } from './held-write-boundary';
 
 // The capture dialog's save waits at the write gate with its summary and

@@ -28,20 +28,21 @@ import {
   textInDom,
 } from '../../golden/support/steps/shared';
 import { clockInOnJob, clockOut } from '../../golden/support/steps/time-clock';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import { WORK_PAGE_LATER_SLICE_TERMS } from '../../golden/support/steps/work-detail';
 import {
-  addDeclaredWorkDependency,
-  createAndPublishWorkTemplate,
-  createJob,
-  createProject,
   instructionEvidenceFulfilled,
   jobInstructionItem,
+} from '../../golden/support/steps/work-instructions';
+import {
+  addDeclaredWorkDependency,
   lifecycleCardAction,
   lifecyclePendingFormalApprovals,
   linkWorkDependencyApproval,
-  WORK_PAGE_LATER_SLICE_TERMS,
   workDependencyRow,
   workDependencyStateLabel,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-lifecycle';
+import { createAndPublishWorkTemplate } from '../../golden/support/steps/work-templates';
 import { berlinDateAtOffset, ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import {
   beginWorkArtifact,
@@ -648,7 +649,7 @@ test.describe('P1-15 exhaustive structured site evidence flows @AUDIT-W2-P1-15 @
     // approval dependency, shared cache/realtime projections, explicit non-effects,
     // and absence of later-slice modules from this surface.
     await adminPage.goto(`/auftraege/${jobNumber}`);
-    await lifecycleCardAction(adminPage, 'gatesAndHistory').click();
+    await lifecycleCardAction(adminPage, 'completionChecks').click();
     await expect(lifecyclePendingFormalApprovals(adminPage)).toBeVisible();
     const snapshot = (await getWorkLifecycleState(world.orgId, { jobNumber })).snapshot;
     expect(snapshot.gates.pendingFormalApprovals).toBe(0);

@@ -1,4 +1,4 @@
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { formatQuantity } from '@/lib/document-rendering/format';
 import type { FieldScopeOrder } from '@/lib/orders/types';
@@ -16,7 +16,7 @@ export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'faile
   if (scope.length === 0) return null;
   return (
     <section aria-label="Auftragsumfang" className="min-w-0">
-      <JobSectionHeading title="Auftragsumfang" count={0} />
+      {jobSectionHeading({ title: 'Auftragsumfang', count: 0 })}
       {scope.map((order, index) => (
         <div
           // A change „nach Aufwand“ carries its order's number, so the place keeps keys apart.

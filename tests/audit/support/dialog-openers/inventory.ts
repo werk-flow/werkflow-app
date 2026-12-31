@@ -4,7 +4,7 @@ import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer }
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
-import { detailDestination } from '../surface-routes';
+import { assignedIncomingRecord } from '../assigned-incoming-record';
 import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/support/db/inventory';
 import {
   createItemButton,
@@ -47,7 +47,7 @@ import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { invoiceDeliverySeed, parseDeliverySeed } from '../invoice-delivery-fixtures';
 import { offerDeliverySeed, parseOfferDeliverySeed } from '../offer-delivery-fixtures';
 import { prepareLayoutDetails } from '../layout-fixtures';
-import { invoiceCancelReturn, invoiceCancelTrigger } from '../invoice-steps';
+import { paymentCopy, invoiceCancelReturn, invoiceCancelTrigger } from '../invoice-steps';
 import { invoiceChainSeed, invoiceReleaseSeed, parseInvoiceChain } from '../invoice-chain-fixtures';
 import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
 import { seedRevisedOffer } from '../../../golden/support/db/offer-revisions';
@@ -132,8 +132,17 @@ async function draftInvoiceButton(
 }
 
 /** The world's issued invoice, opened unless it is the page already. */
-async function openIssuedInvoice(page: Page, world: TestWorld): Promise<void> {
-  const seed = invoiceChainSeed(world, 'issued');
+function paymentMenu(page: Page) {
+  return page
+    .getByRole('region', { name: paymentCopy.history, exact: true })
+    .getByRole('button', { name: paymentCopy.menu });
+}
+async function openIssuedInvoice(
+  page: Page,
+  world: TestWorld,
+  state: 'issued' | 'paid' = 'issued',
+): Promise<void> {
+  const seed = invoiceChainSeed(world, state);
   const { originalId } = parseInvoiceChain(await surfaceFixture(world, seed.name, seed.create));
   if (!page.url().endsWith(`/rechnungen/${originalId}`)) await page.goto(`/rechnungen/${originalId}`);
 }
@@ -487,7 +496,7 @@ export const INVENTORY_OPENERS = {
     layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
   },
   'inventory.ids-basket-discard': {
-    trigger: async ({ page }) => page.getByRole('button', { name: 'Verwerfen', exact: true }),
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Warenkorb verwerfen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Warenkorb verwerfen?', exact: true }),
   },
   'inventory.goods-receipt': {
@@ -553,11 +562,25 @@ async function offerDecisionButton(
   return button;
 }
 
-/** The Angebote openers; their acceptance captures run with the inventory group. */
 export const COMMERCIAL_OPENERS = {
   'commercial.credit-expect': creditOpener('expect'),
   'commercial.credit-assign': creditOpener('assign'),
   'commercial.credit-give-up': creditOpener('giveUp'),
+  'commercial.reverse-payment': {
+    trigger: async ({ page, world }) => {
+      await openIssuedInvoice(page, world, 'paid');
+      return openMenuItem(paymentMenu(page), page.getByRole('menuitem', { name: paymentCopy.undo }));
+    },
+    returnFocus: ({ page }) => paymentMenu(page),
+    layer: (page) => page.getByRole('dialog', { name: paymentCopy.reversal }),
+  },
+  'commercial.payment': {
+    trigger: async ({ page, world }) => {
+      await openIssuedInvoice(page, world);
+      return page.getByRole('main').getByRole('button', { name: paymentCopy.payment, exact: true });
+    },
+    layer: (page) => page.getByRole('dialog', { name: paymentCopy.payment }),
+  },
   'commercial.offer': {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Angebot anlegen', exact: true }),
@@ -605,15 +628,9 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
   'commercial.invoice-order': {
-    trigger: async ({ page, world, businessDate }) => {
-      const { route } = await detailDestination(
-        '/rechnungen/eingang/[supplierInvoiceId]',
-        page,
-        world,
-        businessDate,
-        true,
-      );
-      await page.goto(route);
+    trigger: async ({ page, world }) => {
+      const record = await assignedIncomingRecord(world, world.orgId, world.users.admin.id);
+      await page.goto('/rechnungen/eingang/' + record.supplier_invoice_id);
       return page.getByRole('main').getByRole('button', { name: 'Bestellung zuordnen' });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Bestellung zuordnen' }),

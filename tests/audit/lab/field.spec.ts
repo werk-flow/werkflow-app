@@ -10,7 +10,8 @@ import {
   workArtifactField,
   workArtifactVersion,
 } from '../../golden/support/spec-helpers/work-artifact-dialog';
-import { jobInstructionItem, jobInstructionToggle, openFieldWorkPack } from '../../golden/support/steps/work';
+import { openFieldWorkPack } from '../../golden/support/steps/work-field-pack';
+import { jobInstructionItem, jobInstructionToggle } from '../../golden/support/steps/work-instructions';
 import {
   checklistPointDone,
   enabledControl,

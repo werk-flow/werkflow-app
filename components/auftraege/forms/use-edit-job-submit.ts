@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext, useLayoutEffect, useRef } from 'react';
+import { StaleWorkList } from '../shared/stale-work-list';
 import { useBanner } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateJob } from '@/lib/jobs/actions';
@@ -37,23 +39,23 @@ type EditJobSubmitInput = {
  * qualification and planning confirmations.
  */
 export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJobSubmitInput) {
+  const stale = useContext(StaleWorkList) !== null;
+  const canSave = useCurrentJobEdit(stale);
   const { showBanner } = useBanner();
   const { retryWithPlanningApproval, planningWarningDialog } = usePlanningApprovalRetry();
   const {
     title,
     description,
-    plannedDate,
-    selectedEmployees,
     setHasAttemptedSubmit,
     setError,
     setContentError,
     setShowAutoParkDialog,
-    runSubmit,
     setConfirmedDateRemovalForWarning,
     setQualificationWarning,
   } = form;
 
   const submitChanges = async (confirmedDateRemoval = false, approval?: AssignmentApproval) => {
+    if (stale) return;
     setHasAttemptedSubmit(true);
     setError(null);
     setContentError(null);
@@ -64,19 +66,20 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
       return;
     }
 
-    const isRemovingPlannedDate = !!job.plannedDate && !plannedDate;
+    const isRemovingPlannedDate = !!job.plannedDate && !form.plannedDate;
     if (isRemovingPlannedDate && !confirmedDateRemoval) {
       setShowAutoParkDialog(true);
       return;
     }
 
-    await runSubmit(async () => {
+    await form.runSubmit(async () => {
       try {
         const input = buildEditJobInput(job, form, approval);
 
-        const result = await retryWithPlanningApproval((planningApproval) =>
-          updateJob(job.id, { ...input, planningApproval }),
-        );
+        const result = await retryWithPlanningApproval(async (planningApproval) => {
+          if (!canSave.current) throw new Error('The work list is no longer current.');
+          return updateJob(job.id, { ...input, planningApproval });
+        });
         // Taken back in the planning dialog: the form stays open for a change.
         if (isPlanningWarning(result)) return;
 
@@ -111,10 +114,10 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
         // updateJob's response renders the route; 'no_changes' changed nothing.
         await onSuccess?.({
           job: result.success ? result.job : job,
-          selectedEmployeeIds: selectedEmployees,
+          selectedEmployeeIds: form.selectedEmployees,
         });
       } catch {
-        setError('Ein unerwarteter Fehler ist aufgetreten.');
+        if (canSave.current) setError('Ein unerwarteter Fehler ist aufgetreten.');
       }
     });
   };
@@ -124,5 +127,17 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
     await submitChanges();
   };
 
-  return { submitChanges, handleSubmit, planningWarningDialog };
+  return { readOnly: stale, submitChanges, handleSubmit, planningWarningDialog };
+}
+
+function useCurrentJobEdit(stale: boolean) {
+  // A planning approval can resume an older submit after the list refresh failed.
+  const canSave = useRef(!stale);
+  useLayoutEffect(() => {
+    canSave.current = !stale;
+    return () => {
+      canSave.current = false;
+    };
+  }, [stale]);
+  return canSave;
 }

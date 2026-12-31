@@ -19,7 +19,7 @@ Choose the level from the diff before you open the PR, and state it in the PR's 
 - Every level also needs `Check` green on the latest commit.
 - Only level 2 requests and waits for an external review.
 - When the owner says "astra loop", run the `astra-loop` skill alone. It owns the review loop, its budget and its PR line.
-- A PR's own thread merges it once it meets the merge gate. A "full stop" PR, or one that changes `AGENTS.md`, waits until the owner has read and merged it. The owner may merge any PR.
+- A PR's own thread merges it once it meets the merge gate, whatever files it changes. A "full stop" PR waits until the owner has read and merged it. The owner may merge any PR.
 
 Wrong turn: calling a change level 0 because it is small. A one-line change to a role check is level 2.
 
@@ -35,7 +35,7 @@ Wrong turn: calling a change level 0 because it is small. A one-line change to a
 6. Dismiss a false finding with the evidence that the code is right, and resolve the thread. Decline scope creep the same way and list it as a follow-up: unneeded tests, guards for cases that do not occur, extra compatibility. Every vendor finding gets a disposition.
 7. A wake whose text ends "T3 Code stopped watching after 10 comment-only updates in a row" ended the watch. Handle its news, then call `watch_pull_request` again before you end the turn; otherwise no later check result wakes you. "Stopped watching, could not read it" usually means GitHub's rate limit is spent (`gh api rate_limit --jq .resources.graphql`). Wait for `reset` with one background command, then watch again.
 8. When the level's reviews are done and every finding has a disposition, the PR is [finished](boat-budget.md). Pass the selected groups on Boat now, on the final head, as the early warning: `bun run test:plan`, then `bun run test:verify`. After a fix, run it again: it runs only what selection asks for. When Boat takes no such run today, [the budget](boat-budget.md#when-the-days-time-is-used-up) says how the PR goes on. Then mark the PR ready: `gh pr ready <n>`. Ready means "enter the queue": it starts no run, and the queue's run is the first CI run of the PR's component contracts and browser groups. A push runs the fast tier again, draft or ready.
-9. When the PR meets [the merge gate](#the-merge-gate), run the merge command and report the level and the reviews it got. Keep the watch: T3 ends it when the PR merges. After the merge, report done and leave your worktree: the thread that settles yours removes it ([remove a finished worktree](machine-setup.md#remove-a-finished-worktree)). A "full stop" PR, or one that changes `AGENTS.md`, you hand back unmerged for the owner. Call `unwatch_pull_request` before every question to the owner too, so the thread reaches the owner's inbox.
+9. When the PR meets [the merge gate](#the-merge-gate), run the merge command and report the level and the reviews it got. Keep the watch: T3 ends it when the PR merges. After the merge, report done and leave your worktree: the thread that settles yours removes it ([remove a finished worktree](machine-setup.md#remove-a-finished-worktree)). A "full stop" PR you hand back unmerged for the owner. Call `unwatch_pull_request` before every question to the owner too, so the thread reaches the owner's inbox.
 
 What wakes a watch, as of T3 Code 0.1.9:
 
@@ -59,7 +59,7 @@ A PR is ready when all of these hold on its latest commit:
 Once the gate holds, queue the PR and keep watching.
 
 1. Run `git fetch` and take a last look at the PR.
-2. Run `bun scripts/ci/queue-pr.ts <n>`. The command puts text-only PRs first, unless the PR is part of a stack: GitHub cannot jump those, so queue a stack from its lowest PR up. A jump restarts the running builds, so it can wait up to 20 minutes for a cheap moment: keep the command running. Never jump the queue another way or use `--admin` or another bypass.
+2. Run `bun scripts/ci/queue-pr.ts <n>`. The command puts a text-only PR first when 6 or more are ahead. GitHub cannot jump a stacked PR, so queue a stack from its lowest PR up. A jump restarts the running builds, so it can wait up to 20 minutes for a cheap moment: keep the command running. Never jump the queue another way or use `--admin` or another bypass.
 3. Watch for a comment from `merge-queue-notice.yml`. A failed run reports checks on the queue commit, so the comment on your PR wakes your watch.
 4. On a comment, [classify the failure](testing.md#failures). If your PR is still queued and a PR ahead fails on its own for the same reason, leave yours alone. A push or removal costs its place. Otherwise push a fix and repeat these steps once the gate holds.
 

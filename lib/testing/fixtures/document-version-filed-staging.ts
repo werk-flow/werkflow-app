@@ -39,7 +39,10 @@ const world = installActionWorld({
   personnel_documents: [],
   profiles: [],
 });
-world.rpc = ({ name }) => ({ data: null, error: { message: `${name} is outside this fixture` } });
+world.rpc = ({ name }) => {
+  assert.equal(name, 'queue_storage_purge');
+  return { data: null, error: null };
+};
 
 const { uploadStagingPath } = await import('@/lib/storage/r2');
 const { createDocumentVersionUploadTicket, finalizeDocumentVersionUpload } = await import(
@@ -62,6 +65,9 @@ const otherStagingPath = uploadStagingPath(
   ORGANIZATION_A,
   `${ORGANIZATION_A}/${otherDocumentId}/aufmass.pdf`,
 );
+assert.deepEqual(world.rpcCalls.splice(0), [
+  { name: 'queue_storage_purge', args: { p_organization_id: ORGANIZATION_A, p_paths: [ownStagingPath] } },
+]);
 bucket.set(registeredPath, pdf('filed original'));
 bucket.set(ownStagingPath, pdf('version 2'));
 bucket.set(otherStagingPath, pdf('another upload'));

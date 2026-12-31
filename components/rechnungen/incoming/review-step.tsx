@@ -26,7 +26,14 @@ function invoiceReviewStep(
       detail:
         values.seller_name &&
         'Auf der Rechnung steht ' + values.seller_name + '. Danach kannst du sie freigeben.',
-      action: { ...correct, id: 'assign', label: 'Lieferant zuordnen', icon: Truck, onClick: assign },
+      action: {
+        ...correct,
+        id: 'assign',
+        label: 'Lieferant zuordnen',
+        icon: Truck,
+        onClick: assign,
+        focusKey: 'invoice-supplier',
+      },
     };
   if (approval_refusal === 'amounts_do_not_add_up')
     return {
@@ -69,6 +76,6 @@ export function useInvoiceReview(shown: IncomingSnapshot, organizationId: string
     step,
     action: allowed && !open && record.values && step?.action !== correct ? correct : null,
     form: editing && editor,
-    dialog: open?.assign && editor,
+    assignment: open?.assign && editor,
   };
 }

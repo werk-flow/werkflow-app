@@ -4,9 +4,15 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
-import { ApprovalListSkeleton } from './vacation-approvals-layout';
-import { TimeCorrectionRequests } from './time-correction-requests';
-import { PendingApprovals, VacationApprovals } from './zeiterfassung-lazy-sections';
+import { PendingApprovalsSkeleton } from './pending-approvals-layout';
+import { ApprovalListSkeleton, VacationApprovalsSkeleton } from './vacation-approvals-layout';
+import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
+import {
+  PendingApprovals,
+  SectionPlaceholder,
+  TimeCorrectionRequests,
+  VacationApprovals,
+} from './zeiterfassung-lazy-sections';
 
 export interface ApprovalSectionsProps {
   organizationId: string;
@@ -27,9 +33,12 @@ export function ApprovalSections({
 }: ApprovalSectionsProps) {
   // Start the three reads independently. The single vacation view places its approved rows
   // after the time decisions in the DOM, so keyboard and reading order match the screen.
+  const [leaveEmpty, setLeaveEmpty] = useState(false);
+  const [correctionsEmpty, setCorrectionsEmpty] = useState(false);
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   const [approvedSlot, setApprovedSlot] = useState<HTMLDivElement | null>(null);
   const [approvedContent, setApprovedContent] = useState<HTMLDivElement | null>(null);
+  const plansWork = canDoOfficeWork(currentUserRole);
 
   // The slot mounts before the download finishes. Keep its placeholder until the portal
   // commits, even when the loaded section has no approved rows to show.
@@ -46,20 +55,41 @@ export function ApprovalSections({
   return (
     <div className="flex flex-col gap-6 md:gap-7">
       {canApproveLeave && (
-        <VacationApprovals
-          plansWork={canDoOfficeWork(currentUserRole)}
-          placeApproved={canApproveTime ? placeApproved : undefined}
-        />
+        <SectionPlaceholder
+          value={
+            canApproveTime ? (
+              <ApprovalListSkeleton pending plansWork={plansWork} />
+            ) : (
+              <VacationApprovalsSkeleton plansWork={plansWork} />
+            )
+          }
+        >
+          <VacationApprovals
+            onEmptyChange={setLeaveEmpty}
+            plansWork={plansWork}
+            placeApproved={canApproveTime ? placeApproved : undefined}
+          />
+        </SectionPlaceholder>
       )}
       {canApproveTime && (
         <>
-          <TimeCorrectionRequests organizationId={organizationId} mode="approvals" barSlot={barSlot} />
-          <PendingApprovals
-            organizationId={organizationId}
-            isAdmin={isAdmin}
-            currentUserRole={currentUserRole}
-            currentUserId={userId}
-          />
+          <SectionPlaceholder value={<TimeCorrectionRequestsSkeleton mode="approvals" />}>
+            <TimeCorrectionRequests
+              organizationId={organizationId}
+              mode="approvals"
+              barSlot={barSlot}
+              onEmptyChange={setCorrectionsEmpty}
+            />
+          </SectionPlaceholder>
+          <SectionPlaceholder value={<PendingApprovalsSkeleton />}>
+            <PendingApprovals
+              otherQueuesEmpty={correctionsEmpty && (!canApproveLeave || leaveEmpty)}
+              organizationId={organizationId}
+              isAdmin={isAdmin}
+              currentUserRole={currentUserRole}
+              currentUserId={userId}
+            />
+          </SectionPlaceholder>
         </>
       )}
       {canApproveTime && canApproveLeave && (

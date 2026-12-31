@@ -4,7 +4,7 @@ import {
   EmployeeInventoryFrame,
 } from '@/components/inventar/employee-inventory-content';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
-import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
+import { PurchaseOrderListView } from '@/components/inventar/inventory-content';
 import { ListFilterSheet } from '@/components/shared/list-filters';
 import { inventoryMovementFilters, inventoryOrderFilters } from '@/components/inventar/inventory-filter-bar';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
@@ -19,6 +19,7 @@ import type { InventoryLocation, InventoryMovementHistoryEntry } from '@/lib/inv
 
 declare global {
   interface Window {
+    uiContractInventoryTab?: string;
     uiContractStockPageChanges: Record<string, string | number | null>[];
     uiContractAnswerStockRead: (answer: 'loaded' | 'failed' | 'other-page-failed') => void;
   }
@@ -34,7 +35,7 @@ const location: InventoryLocation = {
   isActive: true,
 };
 
-export function initializeInventoryMovementsBoundary(): void {
+function initializeInventoryMovementsBoundary(): void {
   window.uiContractStockPageChanges = [];
 }
 
@@ -98,9 +99,9 @@ export function EmployeeStockContractFixture(): React.JSX.Element {
   );
 }
 
-/** Stand-in of the loading view's organization: the caller is a field worker. */
-export function useOrganization(): { activeOrg: { role: 'employee' } } {
-  return { activeOrg: { role: 'employee' } };
+/** The loading view takes the role of the stock or office fixture. */
+export function useOrganization(): { activeOrg: { role: 'employee' | 'buero' } } {
+  return { activeOrg: { role: window.uiContractFixture === 'inventory-refresh' ? 'buero' : 'employee' } };
 }
 
 /** The field worker's „Lager“ while it loads, then with one place and one article. */
@@ -209,12 +210,12 @@ function entry(changes: Partial<InventoryMovementHistoryEntry>): InventoryMoveme
 }
 
 /** A removal with its reason, and a use, which moves no stock and names nobody. */
-const ENTRIES = [
+export const ENTRIES = [
   entry({}),
   entry({
     id: 'use',
     kind: 'job_use',
-    itemName: 'Kugelhahn 28 mm',
+    itemName: 'Kugelhahn 28 mm mit Gewinde und Anschlussverschraubung',
     unit: 'piece',
     quantity: 1,
     quantityBefore: null,
@@ -226,9 +227,27 @@ const ENTRIES = [
     projectId: 'b0000000-0000-4000-8000-000000000008',
     projectNumber: 'PRJ-2026-0042',
     actorName: null,
-    reason: null,
+    reason: 'Bei der Lieferung war die Verpackung beschädigt und der Inhalt nicht mehr verwendbar.',
   }),
 ];
+
+export const basket = {
+  id: 'basket',
+  supplierName: 'Großhandel Nordrohr',
+  target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
+  returnKind: 'warenkorb',
+  returnFlagMissing: true,
+  lineCount: 3,
+  receivedAt: '2026-12-01T08:00:00Z',
+} as const;
+export const order = {
+  ...basket,
+  id: 'order',
+  state: 'warenkorb',
+  supplierOrderNumber: 'GM-20413',
+  kommission: null,
+  createdAt: basket.receivedAt,
+} as const;
 
 function FilteredOrders() {
   const navigation = useListNavigation();
@@ -237,22 +256,6 @@ function FilteredOrders() {
     navigation,
   );
   const filtered = filters.orderStateFilter !== 'all';
-  const basket = {
-    id: 'basket',
-    supplierName: 'Großhandel Nordrohr',
-    target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
-    returnKind: 'bestellt',
-    lineCount: 3,
-    receivedAt: '2026-12-01T08:00:00Z',
-  } as const;
-  const order = {
-    ...basket,
-    id: 'order',
-    state: 'warenkorb',
-    supplierOrderNumber: 'GM-20413',
-    kommission: null,
-    createdAt: basket.receivedAt,
-  } as const;
   const rows = filtered ? [] : [order];
   return (
     <section aria-label="Bestellungen" className="px-4">
@@ -291,3 +294,9 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
     </main>
   );
 }
+
+export function useSearchParams() {
+  return new URLSearchParams({ tab: window.uiContractInventoryTab ?? 'all' });
+}
+
+initializeInventoryMovementsBoundary();

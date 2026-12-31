@@ -145,6 +145,7 @@ export async function createPlanningEntry(rawInput: unknown): Promise<PlanningAc
   const prepared = await preparePlanningCreation(input, auth.context.orgId);
   if (!prepared.success) return prepared;
   const admin = createSupabaseAdminClient();
+  // unpaged-read: array-value — answers with one uuid[] of the saved visits; a series creates at most 730 at a time (lib/planning/recurrence.ts).
   const { data, error } = await admin.rpc(
     'create_planning_entry_materialized',
     rpcArgs('create_planning_entry_materialized', {
@@ -207,6 +208,7 @@ export async function extendPlanningSeriesHorizon(
   if (!assessed.success) return assessed;
   const { assessment } = assessed;
 
+  // unpaged-read: array-value — answers with one uuid[] of the saved visits; a series creates at most 730 at a time (lib/planning/recurrence.ts).
   const { data, error } = await admin.rpc(
     'extend_planning_series_materialization',
     rpcArgs('extend_planning_series_materialization', {
@@ -295,6 +297,25 @@ function visitChanged(
   return shown.version !== version || !samePeople(expectedEmployeeRecordIds, shown.employeeRecordIds);
 }
 
+/** Everyone assigned to the visit. */
+function readVisitPeople(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  occurrenceId: string,
+) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('planning_occurrence_assignments')
+        .select('id, employee_record_id, team_source_id')
+        .eq('organization_id', organizationId)
+        .eq('occurrence_id', occurrenceId)
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
 export async function updatePlanningCalendarEntry(
   occurrenceId: string,
   rawInput: UpdatePlanningCalendarInput,
@@ -326,11 +347,7 @@ export async function updatePlanningCalendarEntry(
   if (!occurrence) return { success: false, error: 'not_found' };
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
   const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
-    admin
-      .from('planning_occurrence_assignments')
-      .select('id, employee_record_id, team_source_id')
-      .eq('organization_id', auth.context.orgId)
-      .eq('occurrence_id', occurrenceId),
+    readVisitPeople(admin, auth.context.orgId, occurrenceId),
     resolveSelectedPlanningAssignments(admin, auth.context.orgId, input),
   ]);
   if (assignmentError) {
@@ -477,6 +494,7 @@ export async function reschedulePlanningSeries(
   });
   if (!assessed.success) return assessed;
   const { assessment } = assessed;
+  // unpaged-read: array-value — answers with one uuid[] of the saved visits; a series creates at most 730 at a time (lib/planning/recurrence.ts).
   const { data, error } = await admin.rpc(
     'reschedule_planning_series',
     rpcArgs('reschedule_planning_series', {

@@ -491,12 +491,14 @@ test('the phone list shows each absence under every day it covers', async ({ pag
   await page.getByRole('button', { name: 'Abwesenheiten', exact: true }).click();
   await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
   const day = (label: string) => page.getByRole('region', { name: label, exact: true });
-  await expect(day('Mo 7.9.')).toContainText('Urlaub – Bea Zwei (angefragt)');
+  const bea = (label: string) => day(label).getByRole('group', { name: /^Bea Zwei/ });
+  await expect(bea('Mo 7.9.').getByText('Urlaub (angefragt)', { exact: true })).toBeVisible();
   await expect(day('Mi 9.9.').locator('[data-calendar-bar]')).toHaveCount(0);
   for (const label of ['Do 10.9.', 'Fr 11.9.']) {
-    await expect(day(label)).toContainText('Abwesend – Bea Zwei (bis auf Weiteres)');
+    await expect(bea(label).getByText('Abwesend (bis auf Weiteres)', { exact: true })).toBeVisible();
   }
-  await expect(day('Fr 11.9.')).toContainText('Urlaub – Alex Test');
+  const alex = day('Fr 11.9.').getByRole('group', { name: /^Alex Test/ });
+  await expect(alex.getByText('Urlaub', { exact: true })).toBeVisible();
 });
 
 test('leaving a saving calendar disposes only its own progress feedback', async ({ page }) => {
@@ -515,4 +517,71 @@ test('disposing calendar progress cannot dismiss a newer page message', async ({
   await expect(page.getByRole('alert')).toContainText('Neuer Bereich');
   await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
   await expect(page.getByRole('alert')).toContainText('Neuer Bereich');
+});
+
+for (const width of [320, 375]) {
+  test(`the ${width} px week reserves the strip, person header and visit while loading`, async ({ page }) => {
+    await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
+    await page.getByRole('button', { name: 'Ladeansicht', exact: true }).click();
+    const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
+    const list = page.getByRole('region', { name: 'Kalenderansicht' }).locator('[data-plantafel]');
+    const sizes = async (root: Locator) =>
+      root.evaluate((element) => {
+        const top = element.getBoundingClientRect().y;
+        return [...element.querySelectorAll('[data-week-part]')]
+          .filter((el) => el.getBoundingClientRect().height > 0)
+          .slice(0, 3)
+          .map((el) => {
+            const box = el.getBoundingClientRect();
+            return [box.x, box.y - top, box.width, box.height];
+          });
+      });
+    const placeholders = await sizes(loading);
+    const ready = await sizes(list);
+    const planned = await loading.locator('[data-loading-visit="planned"]').evaluateAll((elements) =>
+      elements.map((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height };
+      }),
+    );
+    const visit = await card(page, TITLE).boundingBox();
+    if (!visit) throw new Error('Missing visit');
+    expect(planned).toHaveLength(5);
+    for (const first of planned) {
+      expect(Math.abs(first.height - visit.height)).toBeLessThanOrEqual(8);
+      expect(Math.abs(first.width - visit.width)).toBeLessThanOrEqual(8);
+    }
+    expect(placeholders).toHaveLength(3);
+    expect(ready).toHaveLength(3);
+    expect(
+      Math.max(...ready.flat().map((n, i) => Math.abs(n - (placeholders.flat()[i] ?? 0)))),
+    ).toBeLessThanOrEqual(8);
+  });
+}
+
+test('recorded work prevents a free day even with actual hours hidden across four weeks', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Parken beginnen', exact: true }).click();
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
+  const tuesday = page.getByRole('region', { name: 'Di 8.9.', exact: true });
+  await expect(tuesday).toContainText('Arbeitszeit erfasst');
+  await expect(tuesday).not.toContainText('Ganzer Tag frei');
+});
+
+test('the phone groups visits by person with the week total and only calls an unfiltered workday free', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
+  const monday = page.getByRole('region', { name: 'Mo 7.9.', exact: true });
+  const tuesday = page.getByRole('region', { name: 'Di 8.9.', exact: true });
+  await expect(monday.getByText('Ganzer Tag frei')).toHaveCount(2);
+  await expect(tuesday.getByText('Alex Test', { exact: true })).toHaveCount(1);
+  await expect(tuesday).toContainText('2 von 56 Std.');
+  await page.getByRole('button', { name: 'Nach Prüfauftrag suchen' }).click();
+  await expect(monday).not.toContainText('Ganzer Tag frei');
+  await expect(tuesday).toContainText('Keine Termine für diese Auswahl.');
 });

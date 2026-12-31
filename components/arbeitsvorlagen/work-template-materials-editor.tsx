@@ -5,7 +5,7 @@ import { Plus, Trash2 } from 'lucide-react';
 
 import { LocationSelectWithCreate } from '@/components/inventar/location-select-with-create';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { ListRow } from '@/components/ui/list-row';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -179,13 +179,13 @@ function WorkTemplateMaterialLine({
     });
   }
   return (
-    <Card
-      className={cn('gap-3 py-4', pending && 'opacity-70')}
+    <ListRow
+      className={cn('block px-6 py-4', pending && 'opacity-70')}
       aria-busy={pending || undefined}
       data-testid="work-template-material"
       data-row-id={line.id}
     >
-      <CardContent className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <MaterialArticleField
           line={line}
           pending={pending}
@@ -223,8 +223,8 @@ function WorkTemplateMaterialLine({
           editable={editable}
           onNotesChange={(notes) => updateLine((item) => ({ ...item, notes }))}
         />
-      </CardContent>
-    </Card>
+      </div>
+    </ListRow>
   );
 }
 

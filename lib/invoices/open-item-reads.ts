@@ -5,6 +5,7 @@ import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { OpenItemFigures, OpenItemListQuery, OpenItemPage } from './open-items';
+import { agreedSkonto } from './invoice-payment-history';
 import { INVOICE_KINDS, ISSUED_STATUSES } from './types';
 
 // Internal readers of „Offene Posten“. Both functions check in the database that the actor is Admin or Büro of the
@@ -20,9 +21,13 @@ const facts = {
   deadline: z.iso.date().nullable(),
   days_overdue: z.number().int().nullable(),
   owed_cents: cents,
+  reducible_cents: count,
+  skonto_cents: count,
   open_cents: cents,
   credit_cents: cents,
   expected_credit_cents: cents,
+  set_off_invoice_count: count,
+  agreed_skonto: agreedSkonto,
 };
 const customerRow = z.object({
   ...facts,
@@ -47,12 +52,16 @@ function openItemFactsOf(
 ) {
   return {
     id: row.id,
+    setOffInvoiceCount: row.set_off_invoice_count,
+    agreedSkonto: row.agreed_skonto,
     number: row.number,
     phone: row.phone,
     dueDate: row.due_date,
     deadline: row.deadline,
     daysOverdue: row.days_overdue ?? 0,
     owedCents: row.owed_cents,
+    reducibleCents: row.reducible_cents,
+    skontoCents: row.skonto_cents,
     openCents: row.open_cents,
     creditCents: row.credit_cents,
     expectedCreditCents: row.expected_credit_cents,

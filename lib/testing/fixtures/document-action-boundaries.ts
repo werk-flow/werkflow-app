@@ -126,6 +126,7 @@ mock.module('@/lib/storage/r2', () => ({
   copyStorageObject: recordStorage('copyStorageObject'),
   createSignedDownloadUrl: recordStorage('createSignedDownloadUrl'),
   createSignedUploadUrl: recordStorage('createSignedUploadUrl'),
+  signReservedUploadUrl: recordStorage('signReservedUploadUrl'),
   discardStorageObjects: async ({ paths }: { paths: string[] }) => {
     discardedPaths.push(...paths);
   },
@@ -198,7 +199,12 @@ const libraryWrites = [
   ['updateDocumentLinks', () => updateDocumentLinks({ documentId: foreignDocumentId }), 'document_not_found'],
   [
     'createDocumentFolder',
-    () => createDocumentFolder({ name: 'Angebote', parentFolderId: foreignFolderId }),
+    () =>
+      createDocumentFolder({
+        expectedOrganizationId: ORGANIZATION_A,
+        name: 'Angebote',
+        parentFolderId: foreignFolderId,
+      }),
     'folder_not_found',
   ],
   [

@@ -1,10 +1,10 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-boundaries';
+import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-target';
 import { openContractFixture } from './open-fixture';
 
 // „Im Shop bestellen“ (docs/features/inventory.md, "Opening a wholesaler's
-// shop"): without a stored wholesaler login the dialog says so and keeps the
-// button disabled, and only an Admin gets the way to Einstellungen. With one,
+// shop"): without a stored wholesaler login the dialog says so and hides the
+// shop button, and only an Admin gets the way to Einstellungen. With one,
 // a complete form posts wholesaler and target natively to /api/ids/shop in a
 // new window and closes; an incomplete one marks and focuses its first field.
 
@@ -50,16 +50,14 @@ function postedFields(request: Request): Record<string, string> {
   return fields;
 }
 
-test('without a stored login an Admin gets the way to Einstellungen and the shop button stays disabled', async ({
-  page,
-}) => {
+test('without a stored login an Admin gets the way to Einstellungen and no shop button', async ({ page }) => {
   const dialog = await openShop(page, { role: 'admin', choices: [WESTROHR] }, 'job');
   await expect(dialog.getByText('Kein Großhandelszugang eingerichtet', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Einstellungen → Großhändler' })).toHaveAttribute(
     'href',
     '/einstellungen/grosshaendler',
   );
-  await expect(dialog.getByRole('button', { name: 'Im Shop bestellen', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
 });
 
 test('without a stored login Büro learns who sets it up, with no link', async ({ page }) => {
@@ -71,13 +69,19 @@ test('without a stored login Büro learns who sets it up, with no link', async (
     ),
   ).toBeVisible();
   await expect(dialog.getByRole('link')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'Im Shop bestellen', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /^(Im Shop bestellen|Shop öffnen)$/ })).toHaveCount(0);
 });
 
 test('the choices show a skeleton while they load and a retry when they fail', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   const loading = await openShop(page, { role: 'admin', choices: 'held' }, 'job');
   await expect(loading.locator('[aria-busy="true"]')).toBeVisible();
   await expect(loading.getByRole('button', { name: 'Shop öffnen' })).toHaveCount(0);
+  // The way out stands on a phone too, before anything has arrived.
+  await expect(loading.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible();
+  // The Auftrag is fixed, so only the wholesaler is asked, here and once the choices arrive.
+  await expect(loading.getByText('Großhändler', { exact: true })).toBeVisible();
+  await expect(loading.getByText('Bestellen für', { exact: true })).toHaveCount(0);
 
   const failed = await openShop(page, { role: 'admin', choices: 'failed' }, 'job');
   await expect(failed.getByText('Die Großhändler konnten nicht geladen werden')).toBeVisible();

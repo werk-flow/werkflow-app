@@ -251,7 +251,7 @@ function useSubmitMarks() {
 export function useEquipmentForm({
   onOpenChange,
   mode,
-  initial,
+  initial: current,
   onSubmitted,
   onSaved,
   carryOver,
@@ -261,6 +261,8 @@ export function useEquipmentForm({
   const { run: runCreate, isPending: isCreating } = useServerAction(createInstalledEquipment);
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
+  // The dialog mounts per opening. A live read must not advance the version under this draft.
+  const [initial] = useState(current);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
   const { error, setFailure } = useEquipmentSaveFailure(form, carryOver);
   const { attempted, refusedDates, markSubmit } = useSubmitMarks();

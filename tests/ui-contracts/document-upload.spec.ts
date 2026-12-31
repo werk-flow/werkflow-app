@@ -11,12 +11,16 @@ async function openUploadDialog(
   page: Page,
   {
     answer = saved,
+    switchAfterRegistration = '',
+    droppedFolder = false,
     loseFinalizeAnswer = [],
     failFinalize = [],
     fixture = 'document-upload',
     files = [],
   }: {
     answer?: StorageAnswer;
+    switchAfterRegistration?: string;
+    droppedFolder?: boolean;
     loseFinalizeAnswer?: string[];
     failFinalize?: string[];
     fixture?: 'document-upload' | 'document-version-upload' | 'job-files' | 'office-files' | 'project-files';
@@ -45,6 +49,7 @@ async function openUploadDialog(
       window.uiContractDocumentUpload = {
         ...failures,
         filed: false,
+        ticketRequests: [],
         tickets: [],
         registered: [],
         completions: [],
@@ -57,7 +62,14 @@ async function openUploadDialog(
         ],
       };
     },
-    { loseFinalizeAnswer, failFinalize, fixtureName: fixture, fileNames: files },
+    {
+      droppedFolder,
+      switchAfterRegistration,
+      loseFinalizeAnswer,
+      failFinalize,
+      fixtureName: fixture,
+      fileNames: files,
+    },
   );
   await loadContractBundle(page);
   return puts;
@@ -71,6 +83,70 @@ function fileRow(page: Page, fileName: string) {
 async function registeredFiles(page: Page): Promise<string[]> {
   return page.evaluate(() => [...window.uiContractDocumentUpload.registered].sort());
 }
+
+const organizationChanged =
+  'Die Organisation hat gewechselt. Lade die Datei in der ursprünglichen Organisation erneut hoch.';
+
+test('a change of organization between library files refuses the second ticket and stops the batch', async ({
+  page,
+}) => {
+  const puts = await openUploadDialog(page, { switchAfterRegistration: 'angebot.pdf' });
+  await expect(fileRow(page, 'angebot.pdf')).toContainText('Gespeichert');
+  await expect(fileRow(page, 'aufmass.pdf')).toContainText(organizationChanged);
+  await expect(fileRow(page, 'abnahme.pdf')).toContainText(organizationChanged);
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractDocumentUpload)).toMatchObject({
+    ticketRequests: ['angebot.pdf', 'aufmass.pdf'],
+    tickets: ['angebot.pdf'],
+    registered: ['angebot.pdf'],
+    completions: [{ failedCount: 2, uploaded: ['angebot.pdf'] }],
+  });
+  expect(Object.fromEntries(puts)).toEqual({ 'angebot.pdf': 1 });
+});
+
+test('a dropped folder after a switch stops before creating it or sending a file', async ({ page }) => {
+  const puts = await openUploadDialog(page, { droppedFolder: true, switchAfterRegistration: 'angebot.pdf' });
+  await expect(fileRow(page, 'aufmass.pdf')).toContainText(organizationChanged);
+  await expect(fileRow(page, 'abnahme.pdf')).toContainText(organizationChanged);
+  expect(await page.evaluate(() => window.uiContractDocumentUpload.ticketRequests)).toEqual(['angebot.pdf']);
+  expect(Object.fromEntries(puts)).toEqual({ 'angebot.pdf': 1 });
+});
+
+test('a switch after a library PUT stops registration and the remaining files', async ({ page }) => {
+  const puts = await openUploadDialog(page, {
+    answer: async (name, attempt, route) => {
+      await page.evaluate(() => {
+        window.uiContractDocumentUpload.activeOrganizationId = 'other-organization';
+      });
+      await saved(name, attempt, route);
+    },
+  });
+  await expect(fileRow(page, 'angebot.pdf')).toContainText(organizationChanged);
+  await expect(fileRow(page, 'abnahme.pdf')).toContainText(organizationChanged);
+  expect(await registeredFiles(page)).toEqual([]);
+  expect(Object.fromEntries(puts)).toEqual({ 'angebot.pdf': 1 });
+});
+
+test('a lost library registration answer cannot redirect a retry to another organization', async ({
+  page,
+}) => {
+  const puts = await openUploadDialog(page, { loseFinalizeAnswer: ['angebot.pdf', 'aufmass.pdf'] });
+  await expect(fileRow(page, 'angebot.pdf')).toContainText('Die Übertragung wurde unterbrochen.');
+  await expect(fileRow(page, 'abnahme.pdf')).toContainText('Gespeichert');
+  await page.evaluate(() => {
+    window.uiContractDocumentUpload.activeOrganizationId = 'other-organization';
+    window.uiContractRenderUploadOrganization('other-organization');
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  for (const name of ['angebot.pdf', 'aufmass.pdf']) {
+    await expect(fileRow(page, name)).toContainText(
+      'Die Organisation hat gewechselt. Prüfe in der ursprünglichen Organisation, ob die Datei schon gespeichert ist.',
+    );
+    await expect(fileRow(page, name)).not.toContainText(organizationChanged);
+    expect(puts.get(name)).toBe(1);
+  }
+  expect(await registeredFiles(page)).toEqual(['abnahme.pdf', 'angebot.pdf', 'aufmass.pdf']);
+});
 
 test('a file storage refused stays listed with its reason, and the retry sends only that file', async ({
   page,
@@ -220,6 +296,29 @@ test.describe('the library table', () => {
     await page.mouse.up();
     await expect(page.getByLabel('Geöffnet')).toHaveText('verschoben: offer');
   });
+
+  for (const { target, role, does } of [
+    { target: 'Papierkorb', role: 'button', does: 'gelöscht: offer' },
+    { target: 'Dokumente', role: 'link', does: 'verschoben: offer nach Dokumente' },
+    { target: 'Vorlagen', role: 'link', does: 'verschoben: offer nach folder' },
+  ] as const) {
+    test(`a file dragged onto „${target}“ above the table lights it up and lands there`, async ({ page }) => {
+      await openContractFixture(page, 'document-drop-targets', { stylesheet: true });
+      const from = await page.getByRole('row', { name: /Angebot\.pdf/ }).boundingBox();
+      const drop = page.getByRole(role, { name: target, exact: true });
+      const to = await drop.boundingBox();
+      if (!from || !to) throw new Error('The document row or the drop target has no box.');
+      const lit = role === 'button' ? /\bbg-destructive-soft\b/ : /\bborder-primary-text\b/;
+      await expect(drop).not.toHaveClass(lit);
+      await page.mouse.move(from.x + 400, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+      await expect(drop).toHaveClass(lit);
+      await page.mouse.up();
+      await expect(page.getByLabel('Abgelegt')).toHaveText(does);
+      await expect(drop).not.toHaveClass(lit);
+    });
+  }
 
   for (const width of [768, 1280, 1920]) {
     test(`at ${width} px a file shows its link once, and a long name keeps the row menu in the page`, async ({
@@ -551,8 +650,10 @@ test('a failed record refresh keeps the delete question open and deletes only af
   const retry = page.getByRole('alertdialog').getByRole('button', { name: 'Erneut versuchen' });
   await retry.click();
   await expect(retry).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractDeleted)).toEqual([]);
   await confirm.click();
   await expect(file).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractDeleted)).toEqual(['Angebot.pdf']);
 });
 
 test('a record counts a fresh upload while the server list is still empty', async ({ page }) => {

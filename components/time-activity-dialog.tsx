@@ -86,15 +86,15 @@ export function TimeActivityDialog(props: TimeActivityDialogProps) {
   return props.open ? <TimeActivityDialogForm {...props} /> : null;
 }
 
-type TimeActivityDraft = ReturnType<typeof useTimeActivityDraft>;
+type TimeActivityDraft = ReturnType<typeof useTimeActivityDraft>['draft'];
 
 /** The activity the dialog builds: kind, job and qualifiers, seeded from the running activity. */
-function useTimeActivityDraft(
-  current: TimeActivitySelection | null | undefined,
-  preferredJobId: string | null,
-) {
+function useTimeActivityDraft(state: LiveClockState | null, preferredJobId: string | null) {
+  const current = state?.currentActivity;
+  const running = current?.jobId ?? null;
   const [kind, setKind] = useState<TimeSegmentKind>(current?.kind ?? 'work');
-  const [jobId, setJobId] = useState<string | null>(current?.jobId ?? preferredJobId);
+  // Undefined follows the clock's default. Null is an explicit choice of no job.
+  const [pickedJobId, setJobId] = useState<string | null>();
   const [internalType, setInternalType] = useState<TimeInternalActivity>(
     current?.internalType ?? 'internal_work',
   );
@@ -103,10 +103,10 @@ function useTimeActivityDraft(
   const [standbyContext, setStandbyContext] = useState<TimeStandbyContext>(
     current?.standbyContext ?? 'unspecified',
   );
-  return {
+  const draft = {
     kind,
     setKind,
-    jobId,
+    jobId: pickedJobId === undefined ? (running ?? preferredJobId) : pickedJobId,
     setJobId,
     internalType,
     setInternalType,
@@ -117,6 +117,15 @@ function useTimeActivityDraft(
     standbyContext,
     setStandbyContext,
   };
+  const recovery = Boolean(state?.recoveryReason);
+  const isUnchanged = isUnchangedActivity(state, draft, recovery);
+  // Show what is running until the selection changes. The running job then carries over only
+  // while the resume activity still holds it, which is while its person may clock on it.
+  const isIneligible = running !== null && running !== state?.resumeActivity?.jobId;
+  if (!isUnchanged && pickedJobId === undefined && isIneligible) {
+    draft.jobId = preferredJobId === running ? null : preferredJobId;
+  }
+  return { draft, isUnchanged, recovery };
 }
 
 function draftSelection(draft: TimeActivityDraft): TimeActivitySelection {
@@ -234,10 +243,8 @@ function TimeActivityDialogForm({
   const clock = useClockState();
   const { state, isReady, isPending, statusError, retry } = clock;
   const { showBanner } = useBanner();
-  const current = state?.currentActivity;
-  const draft = useTimeActivityDraft(current, preferredJobId);
+  const { draft, isUnchanged, recovery } = useTimeActivityDraft(state, preferredJobId);
   const [showJobPicker, setShowJobPicker] = useState(false);
-  const recovery = Boolean(state?.recoveryReason);
   const { error, setError, submitAction, endAction } = useTimeActivityCommands({
     clock,
     draft,
@@ -246,8 +253,6 @@ function TimeActivityDialogForm({
     onSettled,
     showBanner,
   });
-
-  const isUnchanged = isUnchangedActivity(state, draft, recovery);
 
   return (
     <>

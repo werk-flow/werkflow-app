@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { RecordBody, RecordBodySteps, RecordRow } from '@/components/shared/record-rows';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { Section } from '@/components/shared/section';
+import { useConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
-import { ListRow } from '@/components/ui/list-row';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -16,9 +18,9 @@ import { getInventoryUnitLabel } from '@/lib/inventory/types';
 import type { IdsBasketDetail } from '@/lib/ids/basket-schemas';
 import type { WholesalerImportResult } from '@/lib/inventory/wholesaler-import-schemas';
 import { requestBasketLookup } from './ids-basket-omd-request';
-import { RevealedImportRows } from './inventory-import-outcomes';
-import { abandonOmdDraft } from './omd-draft';
+import { ImportRowsSection } from './inventory-import-outcomes';
 import { OmdRefusedArticles, OmdStopNote } from './omd-fetch-notes';
+import { abandonOmdDraft } from './omd-draft';
 import {
   confirmBatch,
   FETCH_FAILED,
@@ -134,20 +136,19 @@ function useBasketLookup(basketId: string) {
 /** The found articles as the catalog will hold them. */
 function FoundArticles({ found }: { found: OmdBasketLookup['found'] }) {
   return (
-    <section aria-label="Beim Großhandel gefunden" className="space-y-3">
-      <p className="text-sm font-medium">Beim Großhandel gefunden</p>
-      <RevealedImportRows
-        rows={found}
-        rowKey={(article) => article.articleNumber}
-        renderRow={(article) => (
-          <ListRow variant="plain" rowId={`omd-found-${article.articleNumber}`}>
-            <p className="text-sm font-medium wrap-anywhere">{article.name || 'Ohne Bezeichnung'}</p>
-            <p className="text-xs text-muted-foreground">Nr. {article.articleNumber}</p>
-            <p className="text-sm">{foundPriceText(article)}</p>
-          </ListRow>
-        )}
-      />
-    </section>
+    <ImportRowsSection
+      title="Beim Großhandel gefunden"
+      rows={found}
+      rowKey={(article) => article.articleNumber}
+      renderRow={(article) => (
+        <RecordRow
+          kind="line"
+          title={article.name || 'Ohne Bezeichnung'}
+          amount={foundPriceText(article)}
+          details={[`Nr. ${article.articleNumber}`]}
+        />
+      )}
+    />
   );
 }
 
@@ -183,8 +184,6 @@ function LookupAnswer({ shown }: { shown: Shown }) {
   );
 }
 
-const REGION_LABEL = 'Unbekannte Artikelnummern';
-
 /** „Beim Großhandel nachschlagen“, or „Verwerfen“ and „In den Katalog übernehmen“ beside an open preview. */
 function LookupActions({
   lookup,
@@ -195,40 +194,41 @@ function LookupActions({
 }) {
   const { shown, isPending, lookUp, confirm, discard } = lookup;
   const preview = shown?.preview ?? null;
-  return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      {preview ? (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled || isPending}
-            onClick={() => discard(preview)}
-          >
-            Verwerfen
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            pending={isPending}
-            disabled={disabled || isPending}
-            onClick={() => void confirm(preview)}
-          >
-            In den Katalog übernehmen
-          </Button>
-        </>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          pending={isPending}
-          disabled={disabled || isPending}
-          onClick={() => void lookUp()}
-        >
-          Beim Großhandel nachschlagen
-        </Button>
-      )}
-    </div>
+  const guard = useConfirmationClick();
+  const confirmation = guard(true, preview?.prices.fingerprint);
+  return preview ? (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={disabled || isPending}
+        onClick={() => discard(preview)}
+      >
+        Verwerfen
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        pending={isPending}
+        disabled={disabled || isPending}
+        onPointerDown={confirmation.onPointerDown}
+        onPointerUp={confirmation.onPointerUp}
+        onClickCapture={confirmation.onClickCapture}
+        onClick={() => void confirm(preview)}
+      >
+        In den Katalog übernehmen
+      </Button>
+    </>
+  ) : (
+    <Button
+      type="button"
+      variant="outline"
+      pending={isPending}
+      disabled={disabled || isPending}
+      onClick={() => void lookUp()}
+    >
+      Beim Großhandel nachschlagen
+    </Button>
   );
 }
 
@@ -252,22 +252,32 @@ export function IdsBasketOmdLookup({
   const state = useBasketLookup(basketId);
   const { shown, error } = state;
   if (lookup.status === 'none' && !shown) return null;
-  return (
-    <section className="space-y-3 border-y py-3" aria-label={REGION_LABEL}>
+  const content = (
+    <RecordBody>
       {lookup.status === 'failed' && (
         <RegionLoadError title="Großhandelszugang nicht lesbar">
           Ob du Positionen beim Großhandel nachschlagen kannst, ist gerade nicht lesbar. Die Bestellung kannst
           du trotzdem übernehmen.
         </RegionLoadError>
       )}
-      {lookup.status === 'offered' && (
-        <p className="text-sm text-muted-foreground">{introText(lookup.articles)}</p>
+      {shown && (
+        <RecordBody apart>
+          <LookupAnswer shown={shown} />
+        </RecordBody>
       )}
-      {shown && <LookupAnswer shown={shown} />}
       {(lookup.status === 'offered' || shown?.preview != null) && (
-        <LookupActions lookup={state} disabled={disabled} />
+        <RecordBodySteps>
+          <LookupActions lookup={state} disabled={disabled} />
+        </RecordBodySteps>
       )}
       <ErrorText>{error}</ErrorText>
-    </section>
+    </RecordBody>
+  );
+  return (
+    <Section
+      title="Unbekannte Artikelnummern"
+      note={lookup.status === 'offered' ? introText(lookup.articles) : ''}
+      state={{ kind: 'ready', content }}
+    />
   );
 }

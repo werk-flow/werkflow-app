@@ -9,6 +9,7 @@ import type { AttentionCounts } from '@/lib/attention/types';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import type { OnCallOverview } from '@/lib/on-call/types';
 import type { LiveClockState } from '@/lib/time-tracking/types';
+import { answerReads } from './background-read-boundaries';
 
 type Scope = { userId: string; organizationId: string; role: 'employee' | 'buero' };
 
@@ -85,7 +86,7 @@ window.workerStartContract = {
 };
 
 /** The background read `on-call-overview` (background-read-boundaries.ts). */
-export async function readOnCallOverviewContract(): Promise<
+async function readOnCallOverviewContract(): Promise<
   { success: true; overview: OnCallOverview } | { success: false; error: 'background_read_failed' }
 > {
   if (window.workerStartOnCallFails) return { success: false, error: 'background_read_failed' };
@@ -136,3 +137,7 @@ export function useOrganization(): { activeOrg: { orgId: string; role: Scope['ro
   const current = useSyncExternalStore(subscribe, () => scope);
   return { activeOrg: { orgId: current.organizationId, role: current.role } };
 }
+
+answerReads({
+  'on-call-overview': () => readOnCallOverviewContract(),
+});

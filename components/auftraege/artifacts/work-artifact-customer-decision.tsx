@@ -21,7 +21,7 @@ import {
   isCustomerDecisionType,
   type RecordedCustomerDecision,
 } from '@/lib/work-artifacts/customer-decision';
-import { WORK_ARTIFACT_LEGAL_NOTICE } from '@/lib/work-artifacts/types';
+import { WORK_ARTIFACT_LEGAL_NOTICE } from '@werkflow/copy/work-artifacts';
 import { SignaturePad } from './signature-pad';
 import {
   CUSTOMER_DECISION_FIELD_IDS as FIELD_IDS,

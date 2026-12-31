@@ -2,7 +2,7 @@ import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import type { CreditRead } from '@/lib/incoming-invoices/credit-reads';
 import type { CreditIntent } from '@/lib/incoming-invoices/credit-actions';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

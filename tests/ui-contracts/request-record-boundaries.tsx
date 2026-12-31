@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import { RequestDetailContent, type RequestDetailRead } from '@/components/anfragen/request-detail-content';
+import type { RealtimeTable } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
 import type {
   CallerMatchList,
@@ -13,12 +14,14 @@ import type {
   RequestCloseReason,
 } from '@/lib/requests/types';
 import type { ServiceCaseCreateInput, ServiceCaseMutationResult } from '@/lib/service-cases/types';
-import { contractRequest } from './feedback-boundaries';
+import { contractRequest } from './contract-request';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { readEntityOptionContract } from './option-service-boundaries';
 
 type RequestReadAnswer =
+  | 'photo-case'
+  | 'case-without-photos'
   | 'caller'
   | 'known-caller'
   | 'changed-caller'
@@ -60,7 +63,7 @@ function readRequest(): RequestDetailRead {
         callerPhone: '0561 555 0134',
         callerAddress: ADDRESS,
         ...(changed && CHANGED_CALLER),
-        details: 'Seit heute früh kein warmes Wasser.',
+        details: answer === 'case-without-photos' ? null : 'Seit heute früh kein warmes Wasser.',
         clientId: matched ? 'contract-client' : null,
         siteId: matched ? 'contract-site' : null,
       },
@@ -72,8 +75,11 @@ function readRequest(): RequestDetailRead {
       assigneeName: 'Erika Musterfrau',
       callbackOverdue: false,
       equipment: null,
-      convertedLink: null,
-      attachedLink: null,
+      work: null,
+      photoCase:
+        answer === 'photo-case' || answer === 'case-without-photos'
+          ? { id: 'contract-case', hasPhotos: answer === 'photo-case' }
+          : null,
       documents: regionsFailed ? null : [],
       callerMatches:
         regionsFailed || changed
@@ -186,8 +192,17 @@ export function useRouter(): { push: (path: string) => void; refresh: () => void
   };
 }
 
-/** The spec decides when the page reads again. */
-export function useRealtimeRouterRefresh(): void {}
+/** Another session's write: the live hook reads the page again for the tables it names. */
+export function useRealtimeRouterRefresh({ tables }: { tables: readonly RealtimeTable[] }): void {
+  useEffect(() => {
+    const read = (event: Event): void => {
+      if (event instanceof CustomEvent && tables.some((table) => table === event.detail))
+        window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    };
+    window.addEventListener('ui-contract:realtime', read);
+    return () => window.removeEventListener('ui-contract:realtime', read);
+  }, [tables]);
+}
 
 /** The documents region has its own contracts; this one asks only whether its actions are in reach. */
 export function ContextualDocumentsSection(): React.JSX.Element {

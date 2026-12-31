@@ -91,18 +91,34 @@ export function detailErrors(draft: NumberDraft): Record<string, string> {
   return errors;
 }
 
-export function changedDetails(customer: AccountingCustomer, draft: NumberDraft): Details | null {
+export function changedDetails(
+  customer: AccountingCustomer,
+  draft: NumberDraft,
+  repair?: 'name' | 'address',
+): Details | null {
   if (!hasEdits(draft, { ...numberDraft(customer), number: draft.number })) return null;
   const address = hasAddress(draft);
+  const account = customer.account;
+  function addressValue(key: 'street' | 'address_addition' | 'postal_code' | 'city' | 'country_code') {
+    if (repair === 'name' && account) return account[key];
+    if (!address) return null;
+    const value = draft[key].trim();
+    return key === 'country_code' ? value.toUpperCase() : value;
+  }
   return {
     holder_kind: draft.holder_kind,
-    name: draft.name.trim() || null,
-    first_name: draft.holder_kind === 'person' ? draft.first_name.trim() : null,
-    street: address ? draft.street.trim() : null,
-    address_addition: address ? draft.address_addition.trim() : null,
-    postal_code: address ? draft.postal_code.trim() : null,
-    city: address ? draft.city.trim() : null,
-    country_code: address ? draft.country_code.trim().toUpperCase() : null,
+    name: repair === 'address' && account ? account.name : draft.name.trim() || null,
+    first_name:
+      repair && account
+        ? account.first_name
+        : draft.holder_kind === 'person'
+          ? draft.first_name.trim()
+          : null,
+    street: addressValue('street'),
+    address_addition: addressValue('address_addition'),
+    postal_code: addressValue('postal_code'),
+    city: addressValue('city'),
+    country_code: addressValue('country_code'),
     vat_id: customer.account?.vat_id ?? null,
   };
 }

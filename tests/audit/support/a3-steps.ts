@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { confirmed } from '../../golden/support/steps/shared';
+import { confirmed, listEntry } from '../../golden/support/steps/shared';
 import { calendarHolidayLabel } from '../../golden/support/plantafel';
 
 /** Holiday and closure labels in the month grid; informational only. */
@@ -9,7 +9,7 @@ export function informationalCalendarEvent(page: Page, label: string): Locator {
 
 /** Several edits share one label; the first row is a representative attribution check. */
 export function firstPersonnelHistoryEvent(page: Page, eventLabel: string): Locator {
-  return confirmed(page.getByRole('listitem').filter({ hasText: eventLabel }).first());
+  return listEntry(page, { has: page.getByText(eventLabel, { exact: true }) }).first();
 }
 
 /** The time overview's „Überstunden heute“ figure. */

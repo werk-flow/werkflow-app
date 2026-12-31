@@ -109,9 +109,15 @@ const listDesktop = {
   components: listControls,
 } as const;
 
+const invoiceControls = { tools: ['input', 'button'], primary: ['button'] } as const;
+const invoiceDesktop = {
+  rows: ['header', ['tools', 'filters'], 'results'],
+  inside: { header: ['primary'] },
+  components: { ...invoiceControls, filters: ['button'] },
+} as const;
 const releaseDesktop = {
-  ...listDesktop,
-  rows: ['header', 'figures', ['tabs', 'tools'], 'results'],
+  ...invoiceDesktop,
+  rows: ['header', 'figures', ['tools', 'filters'], 'results'],
 } as const;
 
 const ownReports = {
@@ -139,30 +145,23 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   'admin-rechnungen': {
     pattern: 'list-page',
     375: {
-      rows: ['header', 'figures', 'tools', 'tabs', 'results', 'primary'],
+      rows: ['header', 'figures', 'tools', 'results', 'primary'],
       docked: ['primary'],
-      components: { ...listControls, results: ['list-row'] },
+      components: { ...invoiceControls, header: ['button'], results: ['list-row'] },
     },
     1280: releaseDesktop,
     1920: releaseDesktop,
-  },
-  // The company's issued invoice went out by post, so no next step stands above „Versand“.
-  'admin-rechnung-gestellt': {
-    pattern: 'record-page',
-    375: { rows: ['header', 'quick', 'main', 'facts'], components: { quick: ['button'], main: ['button'] } },
-    1280: { rows: ['header', ['facts', 'main']], components: { main: ['button'] } },
-    1920: { rows: ['header', ['facts', 'main', 'side']], components: { main: ['button'] } },
   },
   // Only the admin releases invoices, so the office's list has no line about waiting ones.
   'buero-rechnungen': {
     pattern: 'list-page',
     375: {
-      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      rows: ['header', 'tools', 'results', 'primary'],
       docked: ['primary'],
-      components: { ...listControls, results: ['list-row'] },
+      components: { ...invoiceControls, header: ['button'], results: ['list-row'] },
     },
-    1280: listDesktop,
-    1920: listDesktop,
+    1280: invoiceDesktop,
+    1920: invoiceDesktop,
   },
   'buero-abrechnung-auftrag': {
     pattern: 'record-page',

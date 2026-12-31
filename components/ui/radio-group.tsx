@@ -17,8 +17,8 @@ export function RadioGroup<Value extends string>({
   value: NoInfer<Value>;
   onChange: (value: Value) => void;
   disabled?: boolean;
-  /** 'phone': one option below the other there, for more choices than fit on one line. */
-  stacked?: 'phone';
+  /** One option per line, at every width or only on a phone. */
+  stacked?: true | 'phone';
 }) {
   const field = useFieldContext();
   const name = useId();
@@ -33,7 +33,8 @@ export function RadioGroup<Value extends string>({
       aria-required={field?.required || undefined}
       aria-invalid={field?.invalid || undefined}
       className={cn(
-        'flex min-w-0 flex-wrap items-center gap-x-4.5 gap-y-1',
+        'flex min-w-0 gap-y-1',
+        stacked === true ? 'flex-col items-start' : 'flex-wrap items-center gap-x-4.5',
         stacked === 'phone' && 'max-md:flex-col max-md:items-stretch',
       )}
     >
@@ -54,6 +55,7 @@ export function RadioGroup<Value extends string>({
                 type="radio"
                 name={name}
                 id={option === focusTarget ? field?.controlId : undefined}
+                tabIndex={option === focusTarget ? 0 : -1}
                 aria-label={option.label}
                 value={option.value}
                 checked={selected}

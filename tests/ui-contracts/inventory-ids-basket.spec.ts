@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
 
 test('a basket line whose article does not fit its unit blocks the takeover, proposals go out with their article, and a database refusal marks its line', async ({
@@ -50,12 +51,34 @@ test('a basket line whose article does not fit its unit blocks the takeover, pro
   // decisions and the stand-in database refuses line 1: the form names the reason, marks and focuses that
   // line, and stays usable.
   await submit.click();
+  // The step's panel and the action below the page on a phone hold the same answer; one of them shows.
   await expect(
-    main.getByText('Bei einer Position passt die Einheit nicht zum Artikel.', { exact: true }),
-  ).toBeVisible();
+    main
+      .getByText('Bei einer Position passt die Einheit nicht zum Artikel.', { exact: true })
+      .filter({ visible: true }),
+  ).toHaveCount(1);
   await expect(first).toHaveAttribute('aria-invalid', 'true');
   await expect(first).toBeFocused();
   await expect(submit).toBeEnabled();
+
+  // On a phone the one submit stands below the page's scroll region.
+  const body = main.locator('[data-page-body]');
+  await expect(body.getByRole('button', { name: 'Bestellung übernehmen', exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(submit).toHaveCount(1);
+  await expect(body.getByRole('button', { name: 'Bestellung übernehmen', exact: true })).toHaveCount(1);
+});
+
+test('a double tap cannot accept repriced catalog items from the basket', async ({ page }) => {
+  await openContractFixture(page, 'ids-basket-omd', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+  });
+  const lookup = page.getByRole('region', { name: 'Unbekannte Artikelnummern' });
+  await lookup.getByRole('button', { name: 'Beim Großhandel nachschlagen', exact: true }).click();
+  await expectSeparatePriceConfirmation(
+    lookup.getByRole('button', { name: 'In den Katalog übernehmen', exact: true }),
+  );
 });
 
 test('a basket line nothing matches is looked up at the wholesaler: a refusal is retried, the takeover never waits, and after the confirm the line proposes the catalog article while the office’s other decision stays', async ({
@@ -102,6 +125,8 @@ test('a basket line nothing matches is looked up at the wholesaler: a refusal is
     ),
   ).toBeVisible();
 
+  // Two steps say „Verwerfen“ now, and only the record's own names the basket.
+  await expect(main.getByRole('button', { name: 'Warenkorb verwerfen', exact: true })).toHaveCount(1);
   // „Verwerfen“ drops this preview; the next press asks after the last number this one asked.
   await lookup.getByRole('button', { name: 'Verwerfen', exact: true }).click();
   await page.evaluate(() => {
@@ -145,8 +170,10 @@ test('the takeover is sent while the wholesaler lookup still waits for its answe
   await main.getByRole('button', { name: 'Bestellung übernehmen', exact: true }).click();
   // The takeover's answer (the stand-in database's line refusal) arrives while the lookup is held.
   await expect(
-    main.getByText('Bei einer Position passt die Einheit nicht zum Artikel.', { exact: true }),
-  ).toBeVisible();
+    main
+      .getByText('Bei einer Position passt die Einheit nicht zum Artikel.', { exact: true })
+      .filter({ visible: true }),
+  ).toHaveCount(1);
   await expect(lookUp).toHaveAttribute('aria-busy', 'true');
 });
 

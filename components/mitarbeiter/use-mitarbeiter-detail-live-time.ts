@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 
+import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useMemberStatus } from '@/hooks/use-member-status';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { useWeeklyTimeData } from '@/hooks/use-weekly-time-data';
@@ -55,6 +56,7 @@ export function useMitarbeiterDetailLiveTime({
 
   const {
     statusMap,
+    isLoading: statusLoading,
     isStale: statusStale,
     error: statusError,
     refetch: refetchStatus,
@@ -82,6 +84,7 @@ export function useMitarbeiterDetailLiveTime({
     breakPolicy,
     ...initialWeekOptions(initialWeek),
   });
+  useBusinessDayRefresh(refetchWeek, 'afterFirstMinute');
 
   // This member's resolved target for today (P1-04). Until it is known the
   // card shows the worked minutes only, never a progress against 8h.
@@ -103,6 +106,7 @@ export function useMitarbeiterDetailLiveTime({
   return {
     now: new Date(nowMs),
     status,
+    statusLoading,
     statusError,
     statusStale,
     refetchStatus,

@@ -88,7 +88,7 @@ $$;
 -- The answer as {name: proposed number}.
 create function pg_temp.proposed(variadic clients integer[]) returns jsonb language sql as $$
   select jsonb_object_agg(customer ->> 'name', customer -> 'proposed_number')
-  from jsonb_array_elements(app_private.propose_accounting_numbers(pg_temp.id(2), pg_temp.id(10),
+  from jsonb_array_elements(public.propose_accounting_numbers(pg_temp.id(2), pg_temp.id(10),
     array(select pg_temp.id(n) from unnest(clients) with ordinality given (n, place) order by place))) customer;
 $$;
 -- One entry of a save. The others of a call are joined with ||.
@@ -109,8 +109,8 @@ create function pg_temp.accounts() returns jsonb language sql as $$
 $$;
 -- Closes what the preview shows.
 create function pg_temp.close(replaces uuid default null) returns uuid language sql as $$
-  select app_private.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31',
-    app_private.preview_accounting_export(pg_temp.id(2), pg_temp.id(10), '2037-01-01', '2037-01-31', replaces) ->> 'fingerprint',
+  select public.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31',
+    public.preview_accounting_export(pg_temp.id(2), pg_temp.id(10), '2037-01-01', '2037-01-31', replaces) ->> 'fingerprint',
     replaces);
 $$;
 grant execute on all functions in schema pg_temp to service_role;
@@ -176,7 +176,7 @@ begin
   perform pg_temp.expect('the last number, then the first gap', pg_temp.proposed(23, 25),
     '{"Familie Cramer":"69999","Bäckerei Möhring":"10000"}');
   perform pg_temp.save(pg_temp.number(20, 1, '10005'));
-  perform pg_temp.expect('nobody asked', to_jsonb(app_private.propose_accounting_numbers(pg_temp.id(2), pg_temp.id(10), '{}')), '[]');
+  perform pg_temp.expect('nobody asked', to_jsonb(public.propose_accounting_numbers(pg_temp.id(2), pg_temp.id(10), '{}')), '[]');
 end $$;
 
 -- Several numbers are saved completely or not at all, once per attempt key.
@@ -320,7 +320,7 @@ begin
     foreach call in array array['public.search_accounting_customers(%L, %L, ''hafen'')',
       format('public.save_accounting_partner_account(%%L, %%L, %L, null, 0, gen_random_uuid(), %L)',
         pg_temp.id(26), '{"account_number":"10050","holder_kind":"company"}'),
-      'app_private.propose_accounting_numbers(%L, %L, ''{}'')',
+      'public.propose_accounting_numbers(%L, %L, ''{}'')',
       format('public.save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
       perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
@@ -337,7 +337,7 @@ begin
     raise exception 'a refused save left a number';
   end if;
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
-      where pronamespace = 'app_private'::regnamespace and proname in ('country_codes', 'accounting_number_range',
+      where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace) and proname in ('country_codes', 'accounting_number_range',
         'accounting_customers', 'propose_accounting_numbers', 'lock_accounting') and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the accounts';
   end if;

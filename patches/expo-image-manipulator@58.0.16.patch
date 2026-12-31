@@ -1,0 +1,31 @@
+diff --git a/ios/ImageManipulatorContext.swift b/ios/ImageManipulatorContext.swift
+index c2d719caad0fc2fcedcb342b122682e1c9c16ca7..a0a63084782b5cc67dfa1b8cf3287bdc77e02af2 100644
+--- a/ios/ImageManipulatorContext.swift
++++ b/ios/ImageManipulatorContext.swift
+@@ -25,7 +25,7 @@ public final class ImageManipulatorContext: SharedObject {
+    */
+   init(loader: @escaping Loader) {
+     self.loader = loader
+-    currentTask = Task(priority: .background) {
++    currentTask = Task(priority: .userInitiated) {
+       return try await loader()
+     }
+     super.init()
+@@ -36,7 +36,7 @@ public final class ImageManipulatorContext: SharedObject {
+    */
+   @discardableResult
+   internal func addTransformer(_ transformer: ImageTransformer) -> Self {
+-    currentTask = Task(priority: .background) { [currentTask] in
++    currentTask = Task(priority: .userInitiated) { [currentTask] in
+       // The task can be canceled in the meantime (e.g. by resetting to the original image).
+       // In this case there is no reason to transform the image any further.
+       try Task.checkCancellation()
+@@ -61,7 +61,7 @@ public final class ImageManipulatorContext: SharedObject {
+     // Firstly cancel currently running manipulations.
+     currentTask.cancel()
+ 
+-    currentTask = Task(priority: .background) {
++    currentTask = Task(priority: .userInitiated) {
+       return try await loader()
+     }
+   }

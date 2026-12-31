@@ -73,7 +73,10 @@ export function IncomingOriginal({ snapshot, stale, organizationId }: IncomingOr
               <ErrorText>{error}</ErrorText>
               {preview.failure && <SectionError failure={preview.failure} />}
               {wide && canShow && (!preview.failure || url) && (
-                <div className="h-[70dvh] bg-black" onErrorCapture={() => setBroken(preview.data)}>
+                <div
+                  className="h-[70dvh] overflow-hidden rounded-md bg-black"
+                  onErrorCapture={() => setBroken(preview.data)}
+                >
                   <DocumentPreviewPane
                     document={file}
                     error={preview.data && !url && !preview.loading ? incomingPreviewError : null}

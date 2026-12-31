@@ -4,7 +4,11 @@ import { WORK_EXECUTION_LABELS } from '../../../lib/work-lifecycle/types';
 import { materialRowLocation, materialRowQuantity } from '../../golden/support/steps/inventory';
 import { settledBeforeTimeout } from '../../golden/support/steps/interaction';
 import { detailsRegion, retryDialogTransaction } from '../../golden/support/steps/shared';
-import { lifecycleAction, transitionWork, workLifecycleCard } from '../../golden/support/steps/work';
+import {
+  lifecycleAction,
+  transitionWork,
+  workLifecycleCard,
+} from '../../golden/support/steps/work-lifecycle';
 import { getOrganizationByJoinCode, type PersistedJoinCode } from '../../golden/support/db/shared';
 
 /** The search field of the material dialog's location picker, named by its placeholder. */

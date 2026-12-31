@@ -1,24 +1,25 @@
-Zeiterfassung
-Zeiterfassung
-Zeitkonto
 Perioden
-Regeln & Export
 Januar 2026
-12.01.2026 – 12.01.2026 · Vorbereitet
+Vorbereitet
+12.01.2026 – 12.01.2026
+Nächster Schritt: Monat abschließen
+Monat abschließen
+Prüfhinweise
+Keine Prüfhinweise.
+Die Prüfung hat in diesem Monat nichts gefunden.
+Monatswerte
+0
+Keine Monatswerte.
+Für diesen Monat sind keine Werte gespeichert. Bereite die Periode neu vor.
+Lohnexport
+Der Export wird nach dem Abschluss freigeschaltet.
+Übersicht
 Mitarbeitende
 0
 Freigaben offen
 0
 Abschluss blockiert
 0
-Monatswerte
-Prüfhinweise
-Keine Prüfhinweise.
-Die Prüfung hat in diesem Monat nichts gefunden.
-Periodenabschluss
-Monat abschließen
-Lohnexport
-Der Export wird nach dem Abschluss freigeschaltet.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

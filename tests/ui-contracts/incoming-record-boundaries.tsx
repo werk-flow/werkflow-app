@@ -12,10 +12,10 @@ import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-
 import { BannerProvider } from '@/components/ui/banner';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { ContractPathname } from './service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
-type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled';
+type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled' | 'thousand';
 declare global {
   interface Window {
     comparisonMode?: ComparisonState | ComparisonCase;
@@ -38,6 +38,7 @@ declare global {
       | 'clean'
       | 'proposal'
       | 'mismatch'
+      | 'unnumbered'
       | 'standard'
       | 'assigned'
       | 'pdf-scan'
@@ -198,6 +199,10 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [pipe, pump, freight, fourth];
     invoice.values = { ...invoice.values, order_number };
   }
+  if (mode === 'thousand') {
+    const fewer = comparedLine({ received_quantity: '1', findings: ['more_than_received'] });
+    answer.lines = [{ ...fewer, price_quantity: '1000', order_price_quantity: 1000 }];
+  }
   if (mode === 'unknown') {
     const prices = { unit_price_cents: null, order_price_cents: null };
     answer.lines = [comparedLine({ ...prices, findings: ['price_unknown'] })];
@@ -241,6 +246,8 @@ const states = { approve: 'approved', reject: 'rejected', dispute: 'disputed', r
 async function write(kind: keyof typeof states | 'day', input: { day?: string | null; version: number }) {
   const error = await holdWrite(kind, input);
   if (error === 'lost') throw new Error('answer lost');
+  // The server answers a repeated attempt from its first result and changes nothing.
+  if (error === 'replayed') return { success: true, version: input.version + 1 };
   if (!error || error === 'stale_version') {
     window.invoiceRevision = (window.invoiceRevision ?? input.version) + 1;
     if (!error) {
@@ -309,6 +316,7 @@ export function IncomingRecordFixture() {
   const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
   if (mode === 'xml' && invoice.values) invoice.values = { ...invoice.values, supplier_id: null };
   if (mode === 'unsupported') invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'unnumbered' && invoice.values) invoice.values = { ...invoice.values, invoice_number: null };
   if (mode === 'mismatch' && invoice.values) {
     invoice.approval_refusal = 'amounts_do_not_add_up';
     invoice.values = { ...invoice.values, gross_cents: 149000 };
@@ -393,6 +401,7 @@ export function IncomingRecordFixture() {
 
 export async function reviewIncomingInvoice(input: unknown) {
   const error = await holdWrite('review', input);
+  if (error === 'replayed') return { success: true, version: 3 };
   if (error === 'supplier_invoice_duplicate')
     return {
       success: false,

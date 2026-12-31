@@ -1,8 +1,9 @@
 'use client';
 
-import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 import { FormPair } from '@/components/shared/form-layout';
+import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,7 +21,7 @@ import {
 } from '@/lib/inventory/csv-import';
 import { formatPriceChange } from '@/lib/inventory/article-terms-format';
 import { formatInventoryQuantity, getInventoryUnitLabel } from '@/lib/inventory/types';
-import { formatGermanDate } from '@/lib/utils';
+import { cn, formatGermanDate } from '@/lib/utils';
 import { figureClass } from '@/components/ui/figure';
 
 // A preview of a large file reveals its rows in steps, so the dialog stays responsive.
@@ -126,12 +127,10 @@ export function ImportCountGrid({ counts }: { counts: readonly { label: string; 
 
 /** Rows of an import revealed in steps, so a long list keeps the dialog responsive. */
 export function RevealedImportRows<Row>({
-  flat = false,
   rows,
   rowKey,
   renderRow,
 }: {
-  flat?: boolean;
   rows: readonly Row[];
   rowKey: (row: Row) => string | number;
   renderRow: (row: Row) => ReactNode;
@@ -139,7 +138,7 @@ export function RevealedImportRows<Row>({
   const [visibleCount, setVisibleCount] = useState(ROWS_PER_STEP);
   return (
     <>
-      <div className={flat ? 'divide-y' : 'divide-y rounded-lg border'}>
+      <div className="divide-y">
         {rows.slice(0, visibleCount).map((row) => (
           <Fragment key={rowKey(row)}>{renderRow(row)}</Fragment>
         ))}
@@ -154,6 +153,41 @@ export function RevealedImportRows<Row>({
         </Button>
       )}
     </>
+  );
+}
+
+export function ImportPreviewSection({
+  title,
+  apart,
+  description,
+  children,
+}: {
+  title: string;
+  apart: boolean;
+  description: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className={cn('grid grid-cols-1 gap-4 md:gap-4.5', apart && 'mt-3')}>
+      <div className="space-y-1">
+        <SectionTitle className="text-foreground">{title}</SectionTitle>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Such rows under a heading of their own. */
+export function ImportRowsSection<Row>({
+  title,
+  ...rows
+}: { title: string } & ComponentProps<typeof RevealedImportRows<Row>>) {
+  return (
+    <section aria-label={title} className="space-y-1">
+      <SectionTitle className="text-foreground">{title}</SectionTitle>
+      <RevealedImportRows {...rows} />
+    </section>
   );
 }
 
@@ -259,7 +293,6 @@ export function ImportOutcomeList({
         <RevealedImportRows
           // A changed filter starts the list from its first step again.
           key={filter}
-          flat
           rows={shown}
           rowKey={(row) => row.index}
           renderRow={(row) => (

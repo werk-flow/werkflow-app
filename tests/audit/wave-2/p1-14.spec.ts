@@ -7,21 +7,22 @@ import {
   documentUploadCompleted,
 } from '../../golden/support/steps/documents';
 import { SHARED_COPY, textInDom, visibleText } from '../../golden/support/steps/shared';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import {
+  handoverAction,
+  handoverField,
+  handoverMessage,
+  selectAllHandoverSources,
+  workHandoverSection,
+} from '../../golden/support/steps/work-handover';
+import { jobInstructionItem, jobInstructionToggle } from '../../golden/support/steps/work-instructions';
 import {
   addDeclaredWorkDependency,
   addWorkBlocker,
   addWorkDependency,
   changeWorkDependency,
   confirmLifecycleReason,
-  createAndPublishWorkTemplate,
-  createJob,
-  createProject,
   expectNoLifecycleCardButton,
-  handoverAction,
-  handoverField,
-  handoverMessage,
-  jobInstructionItem,
-  jobInstructionToggle,
   lifecycleAction,
   lifecycleBadge,
   lifecycleCardActionName,
@@ -34,16 +35,15 @@ import {
   lifecycleState,
   openResolvedBlockers,
   parkWork,
-  selectAllHandoverSources,
   transitionWork,
   workDependencyRow,
   workDependencyState,
-  workHandoverSection,
   workLifecycleDialog,
   workLifecycleDialogCancel,
-  workListStateFilter,
   workTransitionSave,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-lifecycle';
+import { workListStateFilter } from '../../golden/support/steps/work-list';
+import { createAndPublishWorkTemplate } from '../../golden/support/steps/work-templates';
 import { berlinDateAtOffset, ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { representativeReadinessState } from '../support/p1-14-steps';
@@ -349,7 +349,10 @@ test.describe('P1-14 exhaustive work lifecycle flows @AUDIT-W2-P1-14 @AUDIT-W2',
       name: SHARED_COPY.region.documents,
     });
     await expect(documentsHeading).toBeVisible();
-    await documentsRegionUploadInput(documentsRegion(adminPage)).setInputFiles({
+    const upload = documentsRegionUploadInput(documentsRegion(adminPage));
+    // Handing over files asks for no enabled input, unlike the upload button a person presses.
+    await expect(upload).toBeEnabled();
+    await upload.setInputFiles({
       name: `p114-uebergabequelle-${world.runId}.pdf`,
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4\nP1-14 Uebergabequelle'),

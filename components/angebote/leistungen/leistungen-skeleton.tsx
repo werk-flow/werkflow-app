@@ -1,21 +1,24 @@
 'use client';
 
-import { ANGEBOTE_SUBPAGES } from '@/components/angebote/angebote-subpages';
-import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
-import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
+import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
+import {
+  CatalogPageSkeleton,
+  CatalogPhoneSkeleton,
+  type CatalogSkeletonProps,
+  CATALOG_SKELETON_ROWS,
+} from '@/components/angebote/catalog-skeleton';
+import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
 import { LEISTUNG_COLUMNS } from './leistungen-columns';
 
-// Content-only skeletons: the Angebote layout keeps the h1 and the area nav
-// on screen. Client module because the columns live in the client table.
+const rows = (
+  <>
+    <CatalogPhoneSkeleton price />
+    <ListTableFrame columns={LEISTUNG_COLUMNS}>
+      <SkeletonRows columns={LEISTUNG_COLUMNS} rows={CATALOG_SKELETON_ROWS} interactive />
+    </ListTableFrame>
+  </>
+);
 
-export function LeistungenListSkeleton() {
-  return <SearchableListSkeleton label="Leistungen werden geladen." columns={LEISTUNG_COLUMNS} />;
-}
-
-export function LeistungenPageSkeleton() {
-  return (
-    <ListSubpageSkeleton copy={ANGEBOTE_SUBPAGES.leistungen}>
-      <LeistungenListSkeleton />
-    </ListSubpageSkeleton>
-  );
+export function LeistungenPageSkeleton({ nav }: CatalogSkeletonProps) {
+  return <CatalogPageSkeleton copy={ANGEBOTE_CATALOGS.leistungen} rows={rows} nav={nav} />;
 }

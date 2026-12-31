@@ -48,6 +48,9 @@ setup_failed() {
 }
 
 # Seconds per call. The edge probe also has its own readiness deadline.
+# The early check holds the checkout for at most these two together, 20 s.
+early_limit=18
+early_grace=2
 git_limit=120
 install_limit=300
 service_limit=180
@@ -57,7 +60,7 @@ edge_limit=300
 kill_after=10
 
 setup_step() {
-  local step=$1 limit=$2 log=$3 started=$SECONDS pid code
+  local step=$1 limit=$2 log=$3 started=$SECONDS pid code took
   shift 3
   # Keep timeout's notices separate. A command can itself exit 124 or 137, and macOS also notes a normal end.
   timeout --verbose --kill-after="$kill_after" "$limit" bash -c 'exec "$@" 2>&1' bash "$@" \
@@ -65,7 +68,9 @@ setup_step() {
   pid=$!
   wait "$pid"
   code=$?
-  printf '[boat] %s took %ss\n' "$step" "$((SECONDS - started))"
+  took=$((SECONDS - started))
+  printf '[boat] %s took %ss\n' "$step" "$took"
+  printf '%s\t%s\n' "$step" "$took" >> "$HOME/setup-steps.txt"
   [ "$code" -ne 0 ] || return 0
   if grep -q 'sending signal' "$HOME/timeout.log" && { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; }; then
     # timeout stops watching when the parent exits on TERM. Kill children that ignored it.
@@ -78,6 +83,24 @@ setup_step() {
 }
 
 phase "checking out $head"
+# How fast the machine is before its checkout, to learn whether an early reading predicts a slow run
+# (werk-flow/werkflow-planning#1507). It does the work of probe() in lib/testing/boat/machine-speed.ts,
+# which this machine does not hold yet, and prints each reading. A failed reading never fails the run.
+early_started=$SECONDS
+timeout --kill-after="$early_grace" "$early_limit" bun -e '
+  const { createHash } = require("node:crypto");
+  for (let reading = 0; reading < 7; reading++) {
+    const block = Buffer.alloc(1024 * 1024);
+    const hash = createHash("sha256");
+    const started = performance.now();
+    for (let index = 0; index < 64; index++) hash.update(block);
+    hash.digest();
+    console.log(Math.round(performance.now() - started));
+  }
+' > "$HOME/early.txt" 2> "$HOME/early.log"
+early_code=$?
+early_seconds=$((SECONDS - early_started))
+
 # The checkout takes the workstation's form: a linked worktree derives its ports from its path
 # (lib/testing/runner/app-port.ts), and docs:check finds the siblings beside its main checkout.
 if [ "$form" = linked ]; then
@@ -230,7 +253,8 @@ if [ -n "$update" ] && ! bun scripts/boat/reference-updates.ts collect "$HOME/re
 fi
 find .agent-logs -mindepth 2 -maxdepth 2 -type d | sort > "$HOME/evidence-after.txt"
 comm -13 "$HOME/evidence-before.txt" "$HOME/evidence-after.txt" > "$HOME/evidence-new.txt"
-bun scripts/boat/machine-speed.ts end "$HOME/speed.json" "$HOME/memory.log" "$HOME/evidence-new.txt" || true
+bun scripts/boat/machine-speed.ts end "$HOME/speed.json" "$HOME/memory.log" "$HOME/evidence-new.txt" \
+  "$HOME/early.txt" "$early_code" "$early_seconds" "$HOME/setup-steps.txt" || true
 # A failed browser group's retained world dies with this machine: clean it here, so its manifest
 # says so. A run without a retained world refuses the cleanup, which changes nothing.
 grep '^\.agent-logs/playwright-runs/' "$HOME/evidence-new.txt" | while read -r run; do

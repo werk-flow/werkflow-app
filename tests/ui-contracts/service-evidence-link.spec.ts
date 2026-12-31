@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { visibleText } from '../golden/support/steps/shared';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Linking a service-case evidence version lists the chosen version in the
@@ -44,6 +45,11 @@ test('a refused evidence link removes the version and shows the reason in the di
 const EQUIPMENT_STALE = 'Die Anlage wurde inzwischen geändert. Bitte lade die Seite neu.';
 
 async function openEquipmentAction(page: Page, action: string): Promise<void> {
+  if (action === 'Archivieren' || action === 'Abschlussaktion korrigieren') {
+    await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+    return;
+  }
   await page.getByRole('button', { name: action, exact: true }).click();
 }
 
@@ -59,6 +65,143 @@ async function chooseFirstJob(page: Page, job: Locator): Promise<void> {
   );
   await page.getByRole('option', { name: /^AUF-1/ }).click();
 }
+
+test('the Anlage offers a direct call and directions on the phone and in the desktop facts', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toHaveAttribute(
+      'href',
+      '/service/anlagen',
+    );
+    await expect(visibleText(page, 'Ansprechpartner: Kim Beispiel')).toBeVisible();
+    await expect(page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 5550100' })).toHaveAttribute(
+      'href',
+      'tel:0305550100',
+    );
+    await expect(
+      page.getByRole('link', { name: width === 375 ? 'Route' : 'Lindenweg 4, 34260 Kaufungen' }),
+    ).toHaveAttribute('href', 'geo:0,0?q=Lindenweg%204%2C%2034260%20Kaufungen');
+  }
+});
+
+test('a live Anlage read finishing during an edit cannot advance the submitted version', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    window.holdEquipmentRead = true;
+    window.calendarContract.emit('client_sites');
+  });
+  await expect.poll(() => page.evaluate(() => Boolean(window.releaseEquipmentRead))).toBe(true);
+  await openEquipmentAction(page, 'Bearbeiten');
+  const dialog = page.getByRole('dialog', { name: 'Anlagendaten bearbeiten' });
+  const name = dialog.getByRole('textbox', { name: 'Bezeichnung' });
+  await name.fill('Kessel im Keller');
+  await dialog.getByRole('textbox', { name: 'Grund der Änderung' }).fill('Standort ergänzt');
+  // A focused field with typed text holds event results until focus moves.
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.focus();
+  await page.evaluate(() => {
+    window.uiContractEquipment = { ...window.uiContractEquipment, version: 4, name: 'Neuer Kessel' };
+    window.releaseEquipmentRead?.();
+  });
+  await expect(page.getByRole('heading', { name: 'Neuer Kessel', includeHidden: true })).toBeAttached();
+  await save.click();
+  await expectHeldWrite(page, 'edit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    equipmentId: 'contract-equipment',
+    expectedVersion: 3,
+    name: 'Kessel im Keller',
+  });
+  await answerHeldWrite(page, 'installed_equipment_stale_version');
+  await expect(dialog.getByRole('alert')).toHaveText(EQUIPMENT_STALE);
+  await expect(name).toHaveValue('Kessel im Keller');
+});
+
+test('a failed Anlage findings read stays visible during automatic retry until a read succeeds', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.equipmentFindingsFailed = true;
+  });
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await expect.poll(() => page.evaluate(() => Boolean(window.releaseFindingsRead))).toBe(true);
+  const warning = page.getByRole('alert').filter({ hasText: 'Offene Mängel konnten nicht geladen werden' });
+  const retry = warning.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeEnabled();
+  await page.evaluate(() => {
+    window.equipmentFindingsFailed = false;
+  });
+  await retry.click();
+  await expect(warning).toHaveCount(0);
+});
+
+test('a stale Anlage locks links to the old organization until a successful retry', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    const item = window.uiContractEquipment;
+    const link = {
+      id: 'job',
+      jobId: 'job',
+      projectId: null,
+      label: 'Auftrag Heizung',
+      href: '/auftraege/A-1',
+    };
+    window.uiContractEquipment = {
+      ...item,
+      predecessor: { ...item, id: 'older', name: 'Alter Kessel', equipmentNumber: 'ANL-2' },
+      workLinks: [link],
+      events: item.events.map((event) => ({
+        ...event,
+        links: [
+          {
+            ...link,
+            label: 'Auftrag im Verlauf',
+            workArtifactRevisionId: null,
+            workHandoverReleaseId: null,
+            documentId: null,
+            documentVersionNumber: null,
+          },
+        ],
+      })),
+    };
+    window.calendarContract.emit('client_sites');
+  });
+  const links = page.getByRole('link', {
+    name: /Alter Kessel|Auftrag Heizung|Auftrag im Verlauf|Familie Hoffmann/,
+    includeHidden: true,
+  });
+  await expect(links).toHaveCount(4);
+  await page.evaluate(() => {
+    window.equipmentOrganizationChanged = true;
+    window.calendarContract.emit('client_sites');
+  });
+  const retry = page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeEnabled();
+  const locked = () => links.evaluateAll((items) => items.filter((link) => link.closest('[inert]')).length);
+  await expect.poll(locked).toBe(4);
+  await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toBeVisible();
+  await page.evaluate(() => {
+    window.equipmentOrganizationChanged = false;
+  });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(links).toHaveCount(4);
+  await expect.poll(locked).toBe(0);
+});
+
+test('an archived Anlage disables editing and offers only restoration in its menu', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractEquipment = { ...window.uiContractEquipment, archivedAt: '2026-10-03T09:00:00.000Z' };
+    window.calendarContract.emit('client_sites');
+  });
+  await expect(visibleText(page, 'Archiviert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Aus Archiv wiederherstellen']);
+});
 
 test('an Anlage is archived only with a reason, and a refusal keeps the reason until the next opening', async ({
   page,
@@ -93,7 +236,7 @@ test('an Anlage is archived only with a reason, and a refusal keeps the reason u
   await expect(reason).toHaveValue('Kessel ist ausgebaut');
 
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Archivieren', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeFocused();
   await openEquipmentAction(page, 'Abschlussaktion korrigieren');
   const correction = page.getByRole('dialog', { name: 'Abschlussaktion korrigieren?', exact: true });
   await expect(correction.getByRole('textbox', { name: 'Korrekturgrund' })).toHaveValue('');
@@ -697,8 +840,10 @@ const HANDOVER = {
 
 const peopleOf = (dialog: Locator) => dialog.getByRole('combobox', { name: 'Wer hat Bereitschaft?' });
 
-/** Closes the open list of people and waits for its focus, which would otherwise arrive in the next step. */
+/** Closes the list of people and waits for its focus, which would otherwise arrive in the next step.
+ * The list may still be opening: an Escape sent before it is there would close nothing. */
 async function closePeople(page: Page, dialog: Locator): Promise<void> {
+  await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await expect(peopleOf(dialog)).toBeFocused();

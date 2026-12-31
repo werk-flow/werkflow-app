@@ -24,41 +24,39 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
 Admin
 Bestellungen
-Bestellung
+Bestellung NR-4711
+Bestellung bei Rohrhandel Weserland
 Bestellt
-Stornieren
+Hauptlager
+Nächster Schritt: Ware annehmen
+Die Position ist noch offen.
 Wareneingang buchen
+Stornieren
+Positionen
+1
+Artikel
+Menge
+Geliefert
+Netto-Preis
+1. Kupferrohr 15 mm
+Art.-Nr. NR-CU15
+25 Stück
+0 von 25 Stück
+12,90 € je 10 Stück
+Angaben zur Bestellung
+Kommission
+Lager auffüllen
+Angelegt
+12.01.2026, 08:00 von Martin Krämer
 Großhändler
 Rohrhandel Weserland
 Bestellnummer
 NR-4711
 Lager
 Hauptlager
-Kommission
-Lager auffüllen
-Angelegt
-12.01.2026, 08:00
-von
-Martin Krämer
-Positionen
-Artikel
-Menge
-In Basiseinheit
-Geliefert
-Netto-Preis
-1
-.
-Kupferrohr 15 mm
-Art.-Nr.
-NR-CU15
-25 Stück
-25 Stück
-0 von 25 Stück
-12,90 € je 10 Stück
 Nicht eingestempelt

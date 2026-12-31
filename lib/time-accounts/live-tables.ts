@@ -11,6 +11,9 @@ import type { RealtimeTable } from '@/lib/realtime/tables';
  */
 export const TIME_PERIOD_LIST_LIVE_TABLES = [
   'time_periods',
+  'organization_responsibility_configurations',
+  'organization_responsibility_assignments',
+  'organization_responsibility_delegations',
   'payroll_exports',
   'vacation_requests',
   'sickness_reports',

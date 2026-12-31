@@ -1,6 +1,6 @@
 // check:changed scans apps/mobile/src/own-time-messages.ts
 // check:changed scans app/(app)/zeiterfassung/zeitkonto/page.tsx
-// check:changed scans components/zeiterfassung/{entry-history*,time-account-overview-lists,time-correction-dialog*}.tsx
+// check:changed scans components/zeiterfassung/{entry-history*,time-area-frame,time-account-overview-lists,time-correction-dialog*}.tsx
 // check:changed scans components/zeiterfassung/{time-correction-dialog-*,use-time-correction-dialog}.ts
 // check:changed scans components/auftraege/artifacts/work-artifact-action-panel.tsx
 // check:changed scans lib/time-corrections/messages.ts
@@ -11,10 +11,12 @@ import { germanSourceWords, sourceWords } from './source-words';
 // fails: change the other side too, or name the phone's new sentence as its own.
 
 const WEB = [
+  'components/zeiterfassung/time-area-frame.tsx',
   'app/(app)/zeiterfassung/zeitkonto/page.tsx',
   'components/zeiterfassung/entry-history.tsx',
   'components/zeiterfassung/entry-history-activities.tsx',
   'components/zeiterfassung/entry-history-row-action.tsx',
+  'components/zeiterfassung/entry-history-skeleton.tsx',
   'components/zeiterfassung/time-account-overview-lists.tsx',
   'components/zeiterfassung/time-correction-dialog.tsx',
   'components/zeiterfassung/time-correction-dialog-facts.ts',

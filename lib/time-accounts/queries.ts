@@ -1,6 +1,10 @@
 import 'server-only';
 
 import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
+import {
+  findEffectiveResponsibilityHolder,
+  loadResponsibilityRuntimeState,
+} from '@/lib/responsibilities/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
@@ -66,6 +70,9 @@ export type OpenPeriodSession = {
 };
 
 export type TimePeriodDetail = {
+  canClose: boolean;
+  /** A ready file from an earlier close is still downloadable in the history. */
+  readyExportId: string | null;
   period: { id: string; startDate: string; endDate: string; state: TimePeriodState };
   calculation: {
     id: string;
@@ -315,7 +322,12 @@ export async function getTimePeriodDetail(
 
 type PeriodDetailRow = Pick<
   Tables<'time_periods'>,
-  'id' | 'period_start_date' | 'period_end_date' | 'state' | 'current_calculation_id'
+  | 'id'
+  | 'period_start_date'
+  | 'period_end_date'
+  | 'state'
+  | 'current_calculation_id'
+  | 'current_close_version_id'
 >;
 type PeriodDetailCalculation = Pick<
   Tables<'time_period_calculations'>,
@@ -324,7 +336,10 @@ type PeriodDetailCalculation = Pick<
 type PeriodDetailRows = {
   results: Tables<'time_period_employee_results'>[];
   findings: Tables<'time_period_findings'>[];
-  exports: Pick<Tables<'payroll_exports'>, 'id' | 'version' | 'state' | 'document_id' | 'created_at'>[];
+  exports: Pick<
+    Tables<'payroll_exports'>,
+    'id' | 'version' | 'state' | 'document_id' | 'created_at' | 'close_version_id'
+  >[];
   openSessions: OpenPeriodSession[];
 };
 
@@ -336,7 +351,9 @@ async function readTimePeriodDetail(
   const period = requireRead(
     await admin
       .from('time_periods')
-      .select('id, period_start_date, period_end_date, state, current_calculation_id')
+      .select(
+        'id, period_start_date, period_end_date, state, current_calculation_id, current_close_version_id',
+      )
       .eq('organization_id', context.orgId)
       .eq('id', periodId)
       .maybeSingle(),
@@ -352,10 +369,19 @@ async function readTimePeriodDetail(
           .single(),
       )
     : null;
-  const [rows, differencesByMonth] = await Promise.all([
+  const [rows, differencesByMonth, responsibility] = await Promise.all([
     readPeriodDetailRows(admin, context, { periodId, period, calculation }),
     context.isManagerOrAbove ? readMonthDifferences(admin, context.orgId, closedMonths([period])) : null,
+    period.state === 'closed' ? null : loadResponsibilityRuntimeState(context.orgId),
   ]);
+  if (period.state !== 'closed' && !responsibility) throw new Error('responsibility_load_failed');
+  const canClose = Boolean(
+    responsibility &&
+      findEffectiveResponsibilityHolder(responsibility, {
+        responsibility: 'time_approval',
+        actorUserId: context.userId,
+      }),
+  );
   const differences = differencesByMonth && (differencesByMonth.get(period.period_start_date) ?? []);
   const findingRecordIds = [
     ...new Set(
@@ -388,6 +414,7 @@ async function readTimePeriodDetail(
       : new Map<string, number>(),
   ]);
   return toTimePeriodDetail({
+    canClose,
     period,
     calculation,
     rows,
@@ -406,7 +433,7 @@ async function readPeriodDetailRows(
   target: { periodId: string; period: PeriodDetailRow; calculation: PeriodDetailCalculation | null },
 ): Promise<PeriodDetailRows> {
   const { periodId, period, calculation } = target;
-  const [{ data: results }, { data: findings }, exports, openSessions] = await Promise.all([
+  const [{ data: results }, { data: findings }, { data: exports }, openSessions] = await Promise.all([
     calculation
       ? readCompleteRows(
           (from, to) =>
@@ -433,13 +460,18 @@ async function readPeriodDetailRows(
           PERIOD_SOURCE_ROW_CAP,
         ).then(requirePeriodRows)
       : Promise.resolve({ data: [] }),
-    admin
-      .from('payroll_exports')
-      .select('id, version, state, document_id, created_at')
-      .eq('organization_id', context.orgId)
-      .eq('period_id', periodId)
-      .order('version', { ascending: false })
-      .then(requireRead),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('payroll_exports')
+          .select('id, version, state, document_id, created_at, close_version_id')
+          .eq('organization_id', context.orgId)
+          .eq('period_id', periodId)
+          .order('version', { ascending: false })
+          .order('id')
+          .range(from, to),
+      PERIOD_SOURCE_ROW_CAP,
+    ).then(requirePeriodRows),
     period.state === 'closed'
       ? Promise.resolve([])
       : readOpenPeriodSessions(admin, context.orgId, period.period_end_date),
@@ -448,6 +480,7 @@ async function readPeriodDetailRows(
 }
 
 function toTimePeriodDetail(input: {
+  canClose: boolean;
   period: PeriodDetailRow;
   calculation: PeriodDetailCalculation | null;
   rows: PeriodDetailRows;
@@ -460,6 +493,13 @@ function toTimePeriodDetail(input: {
   const { period, calculation, rows, nameByEmployee, decisionByFinding, decidableRecordIds } = input;
   const nameOf = (employeeRecordId: string) => nameByEmployee.get(employeeRecordId) ?? 'Unbekannt';
   return {
+    canClose: input.canClose,
+    readyExportId:
+      period.state === 'closed' && period.current_close_version_id
+        ? (rows.exports.find(
+            (item) => item.state === 'ready' && item.close_version_id === period.current_close_version_id,
+          )?.id ?? null)
+        : null,
     period: {
       id: period.id,
       startDate: period.period_start_date,

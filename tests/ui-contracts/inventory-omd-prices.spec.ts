@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { filledPrimaryActions } from '../../lib/testing/primary-actions';
+import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
 
 // Prices from a wholesaler's Open Masterdata service (docs/features/inventory.md,
@@ -165,6 +166,19 @@ async function openBulkPreview(page: Page, confirmError: string) {
   return { dialog, accept };
 }
 
+test('a double tap cannot accept a repriced article', async ({ page }) => {
+  const { fetch, lookup } = await openArticlePrices(page);
+  await lookup.click();
+  await expectSeparatePriceConfirmation(fetch.getByRole('button', { name: 'Übernehmen', exact: true }));
+});
+
+for (const gesture of ['double tap', 'held press', 'overlapping press'] as const) {
+  test(`${gesture} cannot accept a repriced batch`, async ({ page }) => {
+    const { accept } = await openBulkPreview(page, 'prices_changed');
+    await expectSeparatePriceConfirmation(accept, gesture);
+  });
+}
+
 test('a second Enter in the bulk refresh accepts no price that changed meanwhile', async ({ page }) => {
   const { dialog, accept } = await openBulkPreview(page, 'prices_changed');
   await accept.press('Enter');
@@ -193,4 +207,52 @@ test('the bulk refresh keeps a failed confirm open with its preview, and closes 
   await accept.click();
   await expect(dialog).toHaveCount(0);
   await expect(confirmedBanner(page)).toBeVisible();
+});
+
+test('the bulk refresh shows how far it is and stays open meanwhile, and „Verwerfen“ drops its preview on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'omd-refresh', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+    window.uiContractOmd.held = true;
+  });
+  await page.getByRole('button', { name: 'Preise vom Großhandel holen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Preise vom Großhandel holen' });
+  await dialog.getByRole('combobox', { name: 'Großhändler' }).click();
+  await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Preise abfragen', exact: true }).click();
+
+  const bar = dialog.getByRole('progressbar', { name: 'Abgefragte Artikel' });
+  const releasePart = () =>
+    page.evaluate(() => {
+      const { release } = window.uiContractOmd;
+      window.uiContractOmd.release = null;
+      release?.();
+    });
+  const partWaits = () => page.evaluate(() => window.uiContractOmd.release !== null);
+  await expect.poll(partWaits).toBe(true);
+  await expect(dialog.getByRole('status')).toHaveText('Die Preise werden abgefragt … 0 von 8 Artikeln');
+  await expect(bar).toHaveAttribute('aria-valuenow', '0');
+  await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await releasePart();
+  await expect(dialog.getByRole('status')).toHaveText('Die Preise werden abgefragt … 4 von 8 Artikeln');
+  await expect(bar).toHaveAttribute('aria-valuenow', '50');
+  await expect.poll(partWaits).toBe(true);
+  await releasePart();
+
+  // A price from the wholesaler's service has no rebate group, so the preview asks nothing.
+  const prices = dialog.getByRole('region', { name: 'Preise eigener Artikel' });
+  await expect(prices).toContainText('Mehrschichtverbundrohr 16 mm');
+  await expect(prices.getByRole('textbox')).toHaveCount(0);
+  const refused = dialog.getByRole('region', { name: 'Artikel ohne neuen Preis' });
+  await expect(refused).toContainText('Nr. NR-1508');
+  await expect(bar).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWholesalerImport.abandoned))
+    .toEqual(['omd-refresh']);
 });

@@ -1,5 +1,6 @@
 'use server';
 
+import { readEmploymentConditions, readWorkSchedules } from './condition-reads';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { boundedText, normalizeOptionalText, nullableBoundedText } from '@/lib/validation/text';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
@@ -223,18 +224,8 @@ export async function getPersonnelDetail(
     const { row } = found;
 
     const [conditionsResult, schedulesResult, eventsResult, profileResult] = await Promise.all([
-      admin
-        .from('employment_conditions')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('employee_record_id', row.id)
-        .order('valid_from', { ascending: false }),
-      admin
-        .from('work_schedules')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('employee_record_id', row.id)
-        .order('valid_from', { ascending: false }),
+      readEmploymentConditions(admin, orgId, row.id),
+      readWorkSchedules(admin, orgId, row.id),
       admin
         .from('employee_record_events')
         .select('*')
@@ -733,6 +724,7 @@ export async function deleteWorkSchedule(scheduleIdInput: string): Promise<Updat
 // Invite Connection (non-login record -> future login)
 // ============================================
 
+// separate-writes: outside-system — create_organization_invite writes the invite before the mail; the append-only history row follows only a mail that went out, and discard_unsent_organization_invite withdraws an invite whose mail failed.
 export async function sendPersonnelInvite(
   recordIdInput: string,
   emailInput: string,

@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext } from 'react';
+import { StaleWorkList } from '../shared/stale-work-list';
 import { useBanner, type BannerVariant } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { updateProject, type UpdateProjectInput } from '@/lib/projects/actions';
@@ -20,6 +22,7 @@ type EditProjectSubmitInput = {
 
 /** Saves the edit-project draft, then links and unlinks the jobs whose selection changed. */
 export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }: EditProjectSubmitInput) {
+  const stale = useContext(StaleWorkList) !== null;
   const { showBanner } = useBanner();
   const {
     name,
@@ -36,6 +39,7 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (stale) return;
     setHasAttemptedSubmit(true);
     setError(null);
     const contentError = name.trim() || description.trim() ? undefined : CONTENT_REQUIRED_MESSAGE;
@@ -75,7 +79,7 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
     });
   };
 
-  return { handleSubmit };
+  return { readOnly: stale, handleSubmit };
 }
 
 /**

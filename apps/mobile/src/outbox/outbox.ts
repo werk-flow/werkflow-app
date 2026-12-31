@@ -1,3 +1,4 @@
+import { ownerOf } from '@/operations/passes';
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { z } from '@werkflow/contracts/zod';
@@ -31,9 +32,6 @@ export type SaveResult = 'on_device' | 'not_saved';
 export const NO_WIPE_SIGNAL = 'phone';
 
 const resultCodes = z.object({ results: z.array(z.object({ code: z.string() })) });
-
-const ownerOf = ({ userId, organizationId }: Binding): Owner | null =>
-  organizationId === null ? null : { userId, organizationId };
 
 /**
  * The clock's taps on their way to the server (decision 0010, "The time outbox"): each is on the phone

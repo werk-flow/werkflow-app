@@ -4,13 +4,15 @@ import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
+import { LIST_ROW_CAP, readCompleteRows, type CompleteRead } from '@/lib/supabase/query-batches';
 import type { Database } from '@werkflow/database-types';
 
 import type { PersonnelAccessTransitionKind, PersonnelEmploymentTransitionKind } from './lifecycle';
+import type { PersonnelDocumentWithReleases } from './lifecycle-rows';
 import { allowedAccessSteps, allowedEmploymentSteps, OPEN_REQUIREMENT_STATES } from './lifecycle-steps';
 
-// The reads behind the lifecycle steps: the view offers the steps that fit,
-// and the transition actions refuse any other step before the database call.
+// The reads behind the lifecycle view and its steps: the view offers the steps
+// that fit, and the transition actions refuse any other step before the database call.
 
 type Tables = Database['public']['Tables'];
 type AccessLifecycleRow = Tables['personnel_access_lifecycles']['Row'];
@@ -59,6 +61,108 @@ export async function readEmploymentLifecycle(
     .eq('employee_record_id', employeeRecordId)
     .eq('organization_id', organizationId)
     .maybeSingle();
+}
+
+/** The person's onboarding plans, the newest first. */
+export function readOnboardingPlans(
+  admin: AdminClient,
+  organizationId: string,
+  employeeRecordId: string,
+): CompleteRead<Tables['personnel_onboarding_plans']['Row']> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('personnel_onboarding_plans')
+        .select('*')
+        .eq('employee_record_id', employeeRecordId)
+        .eq('organization_id', organizationId)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
+/** Every item of the person's onboarding plans. A template limits a plan to 50 items, and nothing limits the plans. */
+export function readOnboardingRequirements(
+  admin: AdminClient,
+  organizationId: string,
+  employeeRecordId: string,
+): CompleteRead<Tables['personnel_onboarding_requirements']['Row']> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('personnel_onboarding_requirements')
+        .select('*')
+        .eq('employee_record_id', employeeRecordId)
+        .eq('organization_id', organizationId)
+        .order('sort_order')
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
+/** The person's open onboarding items, the earliest due date first. */
+export function readOpenRequirements(
+  admin: AdminClient,
+  organizationId: string,
+  employeeRecordId: string,
+): CompleteRead<Tables['personnel_onboarding_requirements']['Row']> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('personnel_onboarding_requirements')
+        .select('*')
+        .eq('employee_record_id', employeeRecordId)
+        .eq('organization_id', organizationId)
+        .in('state', OPEN_REQUIREMENT_STATES)
+        .order('due_date', { ascending: true, nullsFirst: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
+}
+
+/** The person's documents, the last changed first; the protected classes only for an Admin. */
+export function readPersonnelDocuments(
+  admin: AdminClient,
+  organizationId: string,
+  employeeRecordId: string,
+  { protectedClasses }: { protectedClasses: boolean },
+): CompleteRead<PersonnelDocumentWithReleases> {
+  return readCompleteRows((from, to) => {
+    const documents = admin
+      .from('personnel_documents')
+      .select(
+        '*, documents!inner(id, display_name, current_version_number, deleted_at), personnel_document_releases(document_version_number, revoked_at)',
+      )
+      .eq('employee_record_id', employeeRecordId)
+      .eq('organization_id', organizationId);
+    const authorized = protectedClasses ? documents : documents.eq('access_class', 'personnel_standard');
+    return authorized.order('updated_at', { ascending: false }).order('id').range(from, to);
+  }, LIST_ROW_CAP);
+}
+
+/** The person's documents that have a release, each with its releases. */
+export function readReleasedPersonnelDocuments(
+  admin: AdminClient,
+  organizationId: string,
+  employeeRecordId: string,
+): CompleteRead<PersonnelDocumentWithReleases> {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('personnel_documents')
+        .select(
+          '*, documents!inner(id, display_name, current_version_number, deleted_at), personnel_document_releases!inner(document_version_number, revoked_at)',
+        )
+        .eq('employee_record_id', employeeRecordId)
+        .eq('organization_id', organizationId)
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
 }
 
 /** The person's membership in the organization and their login; a record without a login has neither. */

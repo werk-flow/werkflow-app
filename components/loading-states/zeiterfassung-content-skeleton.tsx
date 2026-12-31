@@ -8,9 +8,9 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PendingApprovalsSkeleton } from '@/components/zeiterfassung/pending-approvals-layout';
 import { VacationApprovalsSkeleton } from '@/components/zeiterfassung/vacation-approvals-layout';
-import { EntryHistorySkeleton } from '@/components/zeiterfassung/entry-history-skeleton';
+import { HistoryColumns, HistoryLoading } from '@/components/zeiterfassung/entry-history-skeleton';
 import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-correction-requests-skeleton';
 import { TimeViewTabs } from '@/components/zeiterfassung/time-view-tabs';
 import { TimeViews } from '@/components/zeiterfassung/zeiterfassung-dashboard-layout';
@@ -22,25 +22,16 @@ function TimeApprovalsSkeleton({ office }: { office: boolean }) {
   return (
     <VacationApprovalsSkeleton plansWork={office}>
       <TimeCorrectionRequestsSkeleton mode="approvals" />
+      <PendingApprovalsSkeleton />
     </VacationApprovalsSkeleton>
   );
 }
 
 function TimeHistorySkeleton({ office }: { office: boolean }) {
   return (
-    <div className="space-y-8">
-      <TimeCorrectionRequestsSkeleton mode="history" />
-      <div className="space-y-4">
-        <Skeleton className="h-6 w-28" />
-        <div className="flex flex-col gap-3 sm:flex-row">
-          {/* From, to, the office's person, and the state: a label over a field. */}
-          {Array.from({ length: office ? 4 : 3 }, (_, index) => (
-            <Skeleton key={index} className="h-16 w-full" />
-          ))}
-        </div>
-        <EntryHistorySkeleton layout={office ? 'entries' : 'activities'} />
-      </div>
-    </div>
+    <HistoryColumns office={office} corrections={<TimeCorrectionRequestsSkeleton mode="history" />}>
+      <HistoryLoading office={office} />
+    </HistoryColumns>
   );
 }
 

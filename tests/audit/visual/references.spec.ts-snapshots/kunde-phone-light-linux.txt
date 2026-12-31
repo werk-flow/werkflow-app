@@ -16,13 +16,11 @@ In Ausführung
 0
 Unterbrochen
 Filter
+—
 Gastherme warten und Abgasmessung
+A-2026-0101 · Kevin Schmid
 Nicht begonnen
-Familie Hoffmann
-A-2026-0101
-·
 Mittel
-KS
 Offene Anfragen
 1
 12.01.2026
@@ -35,6 +33,7 @@ Keine offenen Nachfassaktionen.
 Bei diesem Kunden ist gerade nichts nachzufassen.
 Angebote
 1
+Austausch Gas-Brennwerttherme
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

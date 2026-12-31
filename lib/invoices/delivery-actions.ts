@@ -44,6 +44,7 @@ async function issuedOriginal(
 }
 
 /** Sends the issued invoice's original to one recipient, once per filled form. */
+// separate-writes: outside-system — request_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
 export async function sendInvoiceEmail(
   rawInput: z.input<typeof sendInvoiceEmailSchema>,
 ): Promise<DeliveryOutcome> {
@@ -68,6 +69,7 @@ export async function sendInvoiceEmail(
 }
 
 /** „Erneut senden“: a failed delivery once more, with what it carried. */
+// separate-writes: outside-system — retry_document_delivery claims the next attempt before the mail goes out, and settle_document_delivery records the answer after it; an unsettled attempt can be sent again under the same key.
 export async function retryInvoiceDelivery(
   rawInput: z.input<typeof retryInvoiceDeliverySchema>,
 ): Promise<RetryOutcome> {

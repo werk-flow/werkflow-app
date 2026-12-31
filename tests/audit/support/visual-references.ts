@@ -15,7 +15,8 @@ import { showAppFonts } from './app-fonts';
 // settled page: every live read landed, no skeleton, drawn in the app's fonts, the clock launcher ready, and every
 // text the app derives from the wall clock, a record number's year included, replaced by a constant stand-in.
 // Replacing text keeps the layout of the stand-in constant, where a mask would
-// still let a longer weekday or month name move its neighbours. The calendar
+// still let a longer weekday or month name move its neighbours. The week chart's
+// mark on today's weekday moves to Monday, the day every stand-in names. The calendar
 // shows a week owned relative to the run day, so its range, week number and
 // day numbers get stand-ins too; that week never holds today, so no now line
 // or today mark is drawn.
@@ -120,18 +121,24 @@ async function normalizeText(
       const compiled = patterns.map(
         ([source, replacement]) => [new RegExp(source, 'g'), replacement] as const,
       );
+      const shortDate = (date: string) => date.replace(/\b0/g, '');
       const rewrite = (value: string, node: Node): string => {
         const segment = node.parentElement?.getAttribute('data-segment');
         const part = segment && segmentStandIns[segment];
         if (part && value.trim()) return part;
-        // The board's head and the phone's list both pair „Mo“ with „12.01.“.
+        if (boardDates && /^heute (Mo|Di|Mi|Do|Fr|Sa|So) \d{1,2}\.\d{1,2}\.$/.test(value))
+          return 'heute Mo ' + shortDate(boardDates.Mo ?? '');
+        if (boardDates && /^\d{1,2}$/.test(value) && node.parentElement?.closest('button[data-week-date]')) {
+          const weekday = node.parentElement.closest('button')?.textContent?.slice(0, 2);
+          const date = weekday && boardDates[weekday];
+          if (date) return String(Number(date.slice(0, 2)));
+        }
+        // Preserve the short dates on the phone and padded dates on the board.
         if (boardDates && /^\d{1,2}\.\d{1,2}\.$/.test(value.trim())) {
-          const heading = node.parentElement?.closest(
-            '[data-board-column], [data-plantafel][data-layout="list"] h2',
-          );
+          const heading = node.parentElement?.closest('[data-board-column], [data-week-date]');
           const weekday = heading?.textContent?.slice(0, 2);
           const date = weekday && boardDates[weekday];
-          if (date) return date;
+          if (date) return heading?.hasAttribute('data-week-date') ? shortDate(date) : date;
         }
         let next = value;
         for (const [from, to] of exact) next = next.split(from).join(to);
@@ -160,13 +167,24 @@ async function normalizeText(
           if (next !== field.value) field.value = next;
         }
       };
+      // The week chart marks the run day's weekday. Every other stand-in is a Monday, so Monday carries the mark.
+      const markMonday = (): void => {
+        for (const today of document.querySelectorAll('[data-week-chart-day][aria-current="date"]')) {
+          const monday = today.parentElement?.parentElement?.querySelector('[data-week-chart-day]');
+          if (!monday || monday === today) continue;
+          today.removeAttribute('aria-current');
+          monday.setAttribute('aria-current', 'date');
+        }
+      };
       visit(document.body);
+      markMonday();
       window.__visualReferenceObserver?.disconnect();
       const observer = new MutationObserver((records) => {
         for (const record of records) {
           if (record.type === 'characterData') visit(record.target);
           for (const added of record.addedNodes) visit(added);
         }
+        markMonday();
       });
       observer.observe(document.body, { subtree: true, childList: true, characterData: true });
       window.__visualReferenceObserver = observer;

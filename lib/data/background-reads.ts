@@ -27,6 +27,7 @@ import {
   getInventoryPickerPage,
   getJobMaterialLines,
 } from '@/lib/inventory/actions';
+import { getArticleTerms } from '@/lib/inventory/catalog-actions';
 import { searchSupplierCatalog } from '@/lib/inventory/supplier-catalog-search';
 import { readShopChoices } from '@/lib/wholesaler-access/connection-read';
 import { supplierCatalogSearchInputSchema } from '@/lib/inventory/wholesaler-import-schemas';
@@ -77,6 +78,7 @@ import { getCompletedVisitPage, getServiceReportDelivery } from '@/lib/service-r
 import { getInvoiceDeliveryDefaults } from '@/lib/invoices/delivery-actions';
 import { getOfferRevisionDelivery } from '@/lib/offers/delivery-read';
 import { offerRevisionRefSchema } from '@/lib/offers/delivery-types';
+import { readOfferPreview } from '@/lib/offers/reads';
 import { maintenanceWorkspaceQuerySchema } from '@/lib/maintenance/workspace-page';
 import { getAssignmentTeamOptions } from '@/lib/qualifications/actions';
 import {
@@ -338,6 +340,7 @@ export const BACKGROUND_READS = {
     getInvoiceDeliveryDefaults(input.invoiceId),
   ),
   'offer-revision-delivery': defineRead(offerRevisionRefSchema, (input) => getOfferRevisionDelivery(input)),
+  'offer-preview': defineRead(z.object({ offerId: uuidSchema }), (input) => readOfferPreview(input.offerId)),
   'work-templates': defineRead(noInput, () => getWorkTemplates()),
   'work-template-detail': defineRead(z.object({ templateId: uuidSchema }), (input) =>
     getWorkTemplate(input.templateId),
@@ -377,6 +380,8 @@ export const BACKGROUND_READS = {
       .refine((input) => input.search !== '' || input.exactItemId !== undefined),
     (input) => getInventoryPickerPage(input.search, input.exactItemId),
   ),
+  // The office's open article once the listed page no longer holds it; a field worker is refused.
+  'article-terms': defineRead(z.object({ itemId: uuidSchema }), (input) => getArticleTerms(input.itemId)),
   // „Im Shop bestellen“ reads the wholesalers with a stored login when it opens; a field worker is refused.
   'shop-choices': defineRead(organizationInput, () => readShopChoices()),
   // The office's search of the imported wholesaler catalogs; a field worker is refused.

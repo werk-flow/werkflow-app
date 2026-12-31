@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { EXTRA_PRICE_BASIS_LABELS } from '@werkflow/copy/work-artifacts';
 import { escapeHtml } from '@/lib/format/html';
 import {
   WORK_ARTIFACT_KIND_LABELS,
@@ -55,6 +56,7 @@ type RevisionParts = {
   measurementLines: WorkArtifactDetail['measurementLines'];
   defect: WorkArtifactDetail['defectDetails'][number] | null;
   change: WorkArtifactDetail['changeDetails'][number] | null;
+  priceBasisLabel: string | undefined;
   actions: WorkArtifactDetail['actions'];
   documents: WorkArtifactDetail['documents'];
   sources: WorkArtifactDetail['sources'];
@@ -62,12 +64,14 @@ type RevisionParts = {
 
 /** The rows of one revision, in the export's stable order. */
 function revisionParts(artifact: WorkArtifactDetail, revision: ArtifactRevision): RevisionParts {
+  const change = artifact.changeDetails.find((entry) => entry.revision_id === revision.id) ?? null;
   return {
     measurementLines: artifact.measurementLines
       .filter((line) => line.revision_id === revision.id)
       .sort((left, right) => left.line_number - right.line_number || left.id.localeCompare(right.id)),
     defect: artifact.defectDetails.find((entry) => entry.revision_id === revision.id) ?? null,
-    change: artifact.changeDetails.find((entry) => entry.revision_id === revision.id) ?? null,
+    change,
+    priceBasisLabel: change?.price_basis ? EXTRA_PRICE_BASIS_LABELS[change.price_basis] : undefined,
     actions: artifact.actions
       .filter((action) => action.revision_id === revision.id && action.action_type !== 'exported')
       .sort(
@@ -148,6 +152,8 @@ function canonicalContent(
       expected_material_summary: change.expected_material_summary,
       actual_material_summary: change.actual_material_summary,
       authorization_state: change.authorization_state,
+      // JSON omits undefined so exports without a basis keep their existing identity.
+      price_basis: parts.priceBasisLabel,
       schedule_impact: change.schedule_impact,
     },
     actions: parts.actions.map(({ created_at, action_type, signer_name, reason, comment }) => ({
@@ -200,7 +206,7 @@ function revisionFields(artifact: WorkArtifactDetail, revision: ArtifactRevision
   ];
 }
 
-function detailFields({ defect, change }: RevisionParts): Array<[string, unknown]> {
+function detailFields({ defect, change, priceBasisLabel }: RevisionParts): Array<[string, unknown]> {
   return [
     ['Mangelbeschreibung', defect?.description],
     ['Schweregrad', defect?.severity ? DEFECT_SEVERITY_LABELS[defect.severity] : null],
@@ -221,6 +227,7 @@ function detailFields({ defect, change }: RevisionParts): Array<[string, unknown
       'Autorisierungsstand',
       change?.authorization_state ? AUTHORIZATION_STATE_LABELS[change.authorization_state] : null,
     ],
+    ['Abrechnung', priceBasisLabel],
     ['Terminauswirkung', change?.schedule_impact],
   ];
 }

@@ -1,0 +1,37 @@
+{
+  "screens": ["employee-aufgaben"],
+  "files": [
+    "app/(app)/aufgaben/page.tsx",
+    "app/(app)/aufgaben/loading.tsx",
+    "components/aufgaben/aufgaben-content.tsx",
+    "components/aufgaben/aufgaben-tabs.tsx",
+    "components/loading-states/aufgaben-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tabs", "results"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "results": ["list-row", "button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "tabs", ["results", "detail"]],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "results": ["list-row", "button"],
+        "detail": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "tabs", ["results", "detail"]],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "results": ["list-row", "button"],
+        "detail": ["button"]
+      }
+    }
+  },
+  "note": "The worker has one area of work. Only a second area adds the filter."
+}

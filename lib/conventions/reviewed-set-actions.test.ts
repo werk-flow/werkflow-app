@@ -28,8 +28,6 @@ const REVIEWED_ACTION_EXEMPTIONS: Readonly<Record<string, string>> = {
     'Discards one immutable upload by the shown file id through discardUploadedAiFile; no current-set expansion.',
   'lib/ids/basket-actions.ts::discardIdsBasket':
     "Discards exactly the shown basket id; a received basket's lines never change, and discard_ids_basket refuses one no longer empfangen.",
-  'lib/inventory/catalog-actions.ts::removeArticleSupplier':
-    'Removes exactly the shown supplier-reference id, not a mutable set of references.',
   'lib/org/calendar-actions.ts::removeClosureDay':
     'Deletes exactly the shown closure-day id; closure days have no edit operation.',
   'lib/problem-reports/actions.ts::submitProblemReport':

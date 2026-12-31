@@ -51,6 +51,7 @@ async function namedRevision(
 }
 
 /** Sends the revision's filed PDF to one recipient, once per filled form. */
+// separate-writes: outside-system — request_document_delivery records the delivery as sending before the mail goes out, and settle_document_delivery records the answer after it; an unsettled delivery can be sent again under the same key.
 export async function sendOfferRevisionEmail(
   rawInput: z.input<typeof sendOfferRevisionEmailSchema>,
 ): Promise<DeliveryOutcome> {
@@ -75,6 +76,7 @@ export async function sendOfferRevisionEmail(
 }
 
 /** „Erneut senden“: a failed delivery of a revision once more, with what it carried. */
+// separate-writes: outside-system — retry_document_delivery claims the next attempt before the mail goes out, and settle_document_delivery records the answer after it; an unsettled attempt can be sent again under the same key.
 export async function retryOfferRevisionDelivery(
   rawInput: z.input<typeof retryOfferRevisionDeliverySchema>,
 ): Promise<RetryOutcome> {

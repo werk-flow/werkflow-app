@@ -1,5 +1,6 @@
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/button';
+import { openPage } from '@/components/ways-out';
 
 const IMPRESSUM_URL = 'https://www.werk-flow.app/impressum';
 const DATENSCHUTZ_URL = 'https://www.werk-flow.app/datenschutz';
@@ -8,8 +9,8 @@ const DATENSCHUTZ_URL = 'https://www.werk-flow.app/datenschutz';
 export function LegalLinks() {
   return (
     <View style={styles.links}>
-      <Button variant="link" label="Impressum" onPress={() => void Linking.openURL(IMPRESSUM_URL)} />
-      <Button variant="link" label="Datenschutz" onPress={() => void Linking.openURL(DATENSCHUTZ_URL)} />
+      <Button variant="link" label="Impressum" onPress={() => openPage(IMPRESSUM_URL)} />
+      <Button variant="link" label="Datenschutz" onPress={() => openPage(DATENSCHUTZ_URL)} />
     </View>
   );
 }

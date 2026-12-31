@@ -15,6 +15,7 @@ import {
 } from './support/steps/offer-conversion';
 import { hydratedAndSettled } from './support/steps/interaction';
 import { textInDom } from './support/steps/shared';
+import { fieldPackTab } from './support/steps/work-field-pack';
 
 // E2a — An accepted offer becomes work (@E2A-K12, werk-flow/werkflow-planning#632):
 // the office converts an accepted offer once, into a job and another into a
@@ -62,6 +63,7 @@ test.describe('E2a Angebot in Arbeit übernehmen @E2A-K12', () => {
         userId: world.users.employee.id,
       });
       await employeePage.goto(`/auftraege/${job.number}`);
+      await fieldPackTab(employeePage.getByRole('main'), 'order').click();
       const scope = workScope(employeePage);
       for (const position of PRICED_OFFER_SCOPE.positions) await expectFieldScopePosition(scope, position);
       await expect(textInDom(employeePage, '7.314,57')).toHaveCount(0);

@@ -64,6 +64,7 @@ A user action that changes more than one row, or one row plus its history, audit
 3. Keep every side effect of the old sequence: history and audit rows, published-table writes, cache tags.
 4. Prove it in SQL as `supabase/tests/closed_period_writes.sql` does: a refused later step changes nothing, success works, a foreign organization is refused, the grants hold.
 5. A function that writes a job's visits or team keeps the [job team and visit plan](data-model.md#job-team-and-visit-plan) rules; add the path to `supabase/tests/job_plan_bridge.sql`.
+6. Writes that no transaction can join, such as those before and after a mail, stay separate. A `// separate-writes: <reason> — <why>` comment above the action names each write and what holds if a later one never happens (`lib/conventions/related-writes.test.ts`).
 
 A confirm, discard, remove, book or submit of reviewed rows takes the shown revision, preview digest or row ids and passes it to the write predicate (`lib/conventions/reviewed-set-actions.test.ts`). Keep the client’s opening snapshot; compare it under the write’s locks.
 

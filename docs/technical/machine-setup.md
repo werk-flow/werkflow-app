@@ -11,10 +11,11 @@ How to ready a machine for agent work, which background jobs each machine runs, 
 2. Install the machine's [agent keys](#agent-keys). The machine's thread opens one T3 secret card with a field per key, delivered as files, and the owner creates each key for this machine and pastes it in. The thread runs `bun run agent-keys:install -- <NAME>=<file> …` with the card's files: it writes the keys into the key file and refuses one out of its shape.
    Staging checks (`migrations:check`, `auth:check`, `advisors:check`, `types:check` and canary queries) use `SUPABASE_ACCESS_TOKEN` when set, otherwise the key file's `SUPABASE_DEV_ACCESS_TOKEN` (`lib/security/dev-management-api.ts`). `types:check` passes the token through the CLI's environment. Only [PROD inspection](environments.md#which-tool-reaches-what) reads production. Never use `supabase login`. It grants access to the whole account, including production. Never give the CLI an account token. Keep account tokens and production keys off agent machines except as allowed in step 3. Never commit or print a token. `agent-access:check` rejects a Supabase token that cannot reach staging or reaches production.
 3. Get the staging `.env.local` from the owner's password manager and copy it to `.env.dev-backup`, mode 600. `.env.live-backup` holds PROD keys and stays in the owner's password manager outside their [production session](environments.md#work-on-production).
-4. Each checkout configures the [staging MCP server](environments.md#which-tool-reaches-what) `supabase` in `.mcp.json` (approved in `.claude/settings.json`) and `.codex/config.toml`. Other projects get no server. Each session runs its checkout's `scripts/mcp/supabase-dev.ts`, which starts the version pinned in `package.json` read-only on staging with the key file's `SUPABASE_DEV_ACCESS_TOKEN`. It refuses every other project ref. The MCP hook reads the ref from the configuration. No token goes in the configuration or agent environment. Nobody signs in.
+4. Each checkout configures the [staging MCP server](environments.md#which-tool-reaches-what) `supabase` in `.mcp.json` (approved in `.claude/settings.json`) and `.codex/config.toml`. Other projects get no server. Each session runs `scripts/mcp/supabase-dev.ts` from its checkout. The script allows only the staging ref and starts the server read-only with the key file's `SUPABASE_DEV_ACCESS_TOKEN`. While setup runs and the local CLI is absent, the script can use the server installed in the same repository's main checkout. Git must confirm the worktree link, and the installed version must match both checkouts' `package.json` pins. Otherwise the script waits for setup. The lookup and wait share one deadline. Setup failure or timeout prevents launch. The MCP hook reads the ref from the configuration. No token goes in the configuration or agent environment. Nobody signs in.
    - Register no `supabase` server in user scope: `claude mcp remove --scope user supabase`, and delete `[mcp_servers.supabase]` from `~/.codex/config.toml`.
    - Run `bun install --frozen-lockfile` in the root checkout.
    - Trust the root checkout in Codex; its worktrees inherit the trust. Start Codex at a checkout's root: the script path is relative.
+   - For startup warnings, match the launch time in UTC against the checkout's ignored `.t3/supabase-mcp.*.json` files, newest at `0`. The revision is the launcher's SHA-256. Elapsed time resets after `restart`. A `spawned` event cannot confirm the handshake. A group-writable or world-writable `.t3` directory disables recording. Without a matching event, check the client separately for stale status.
 
    Verify in each tool, in a worktree: `list_tables` and `select 1` answer, and a write fails with SQLSTATE 25006. Outside this repository, no `supabase` server starts. Never add a server for PROD. Install no Vercel CLI: a signed-in CLI acts for the whole account, PROD included. After a change to `.codex/hooks.json`, the owner trusts it with `/hooks` in Codex on each machine; Codex skips an untrusted hook.
 5. On `main`, run `bunx supabase start` and `bun run stack:sync`. Create `.env.local-stack-backup` from `supabase status`, then run `bun run env:local`.
@@ -64,24 +65,33 @@ Stop only a PID your run recorded or use the tool's own stop. Process patterns c
 
 ## Background jobs
 
-The three agent machines (`pc`, `mac`, `netcup`) share one setup and differ only in the jobs below. The netcup VM runs every job GitHub cannot; the PC and the Mac run only their own (owner decision 2026-12-19). The `ops/` scripts of `werk-flow/werkflow-planning` run from `~/code/werkflow-planning`, as systemd user timers on Linux and launchd agents on the Mac (`ops/install-mac.py`). `werkflow-uptime` is a system timer (`ops/uptime-install.sh`). The [production watcher](recovery-and-incidents.md#monitoring) runs on GitHub, and no machine holds its token.
+The PC and netcup run `~/code/werkflow-planning/ops/` through systemd user timers (`systemctl --user list-timers --all`). The Mac uses launchd (`ops/install-mac.py`). Jobs marked **opens** start agent threads. [Script models and fallback](https://github.com/werk-flow/werkflow-planning/blob/main/ops/models.md#threads-that-scripts-open) also cover question cards opened on demand.
 
-| Job | Runs on |
+| Machine | Job and schedule |
 | --- | --- |
-| `worktree-cleanup`: removes finished worktrees and their branches, fast-forwards each root checkout's `main` and installs a changed `bun.lock` | Each machine, for itself |
-| Load watch (`workstation-load`), [notifier](#keep-the-agents-moving) | Each machine, for itself; the notifier's GitHub read on the netcup VM |
-| `boat-starts`: shares Boat's plan out by day, counts its starts, and raises [the Boat alerts](boat-budget.md#how-the-limit-works) | The netcup VM (a shared lease) |
-| [CodeRabbit queue](coderabbit.md#the-coderabbit-queue), `ci-alert`, which also starts a late [production watcher](recovery-and-incidents.md#monitoring) run and the weekday release | The netcup VM (a shared lease) |
-| `ci-usage`: every 10 minutes, counts `werk-flow`'s Actions minutes, by which `ci-alert` paces merges | The netcup VM |
-| [Recovery rehearsal](recovery-and-incidents.md#recovery-rehearsal) | The netcup VM, beside its stack; no other copy |
-| `report-dispatch`: starts one report thread per waiting [problem report](../features/problem-reports.md#current-product-baseline), blockers first; does nothing while the hand-out is off | The netcup VM, the one machine with the hand-out [file](environments.md#credentials) |
-| `werkflow-uptime`: every 5 minutes, checks that production and staging login pages and Supabase health endpoints answer | The netcup VM |
-| `dev-deploy-alert`: opens a `CI alert` issue when `werkflow-uptime` misses twice in a row, and closes it on the next green pass | The netcup VM, beside `werkflow-uptime` |
-| Mistake mining: every 30 days, a scheduled T3 task runs the [`mistake-mining` skill](../../.claude/skills/mistake-mining/SKILL.md), which files its planning issue | The netcup VM's T3 |
+| All three | `workstation-load` checks load every minute. The [notifier](#keep-the-agents-moving) wakes existing threads every 2 minutes. Only netcup reads GitHub for it. |
+| All three | `worktree-cleanup` removes finished worktrees and branches, updates clean roots and checks Boat key expiry. Daily at 05:00 on Linux and every 3 hours from 02:00 on the Mac. |
+| Mac | At login, `app.werk-flow.colima` keeps Colima and the local stack running if installed. |
+| netcup | Every minute `boat-starts` tracks [Boat usage](boat-budget.md#how-the-limit-works). Every 10 minutes `ci-usage` counts Actions minutes and [`coderabbit-queue`](coderabbit.md#the-coderabbit-queue) assigns reviews. |
+| netcup | Every 10 minutes `ci-alert` checks which workflows are due and **opens** alert threads and cards for expiring keys. |
+| netcup | Every 10 minutes `report-dispatch` **opens** one thread per waiting [problem report](../features/problem-reports.md#current-product-baseline), blockers first, when the [hand-out](environments.md#credentials) is on. |
+| netcup | Every 5 minutes the `werkflow-uptime` system timer checks login and Supabase on production and staging. `dev-deploy-alert` opens an issue after two misses and closes it on recovery. |
+| netcup | [Recovery rehearsal](recovery-and-incidents.md#recovery-rehearsal) at 04:00 Berlin on the first Monday of each quarter. T3 **opens** a [mistake mining](../../.claude/skills/mistake-mining/SKILL.md) thread every 30 days. |
 
-A root checkout (`~/code/<repository>`) on another branch, with changes, or with commits that `origin/main` lacks keeps its state, and `~/.local/state/worktree-cleanup.log` names it. A thread started at a project's root runs that checkout's hooks and skills, so leave each root on a clean `main`.
+| GitHub Actions | Schedule |
+| --- | --- |
+| GitHub cron | [Production watcher](recovery-and-incidents.md#monitoring) every 10 minutes. `ci-alert` starts a late run. The token stays on GitHub. |
+| GitHub cron, UTC | Daily PROD inspection at 06:00 and ruleset checks at 06:20. Health checks on Mondays at 05:00. |
+| `ci-alert`, Berlin | Full run on changed `main` every 6 hours between 06:00 and 20:00. Nightly at 17:00. [Release](environments.md#release-and-rollback) weekdays at 03:30. |
+| `ci-alert`, UTC | Date look-ahead daily at 05:15. |
 
-A lease is the ref `refs/leases/<job>` (`ops/lease.py`): its holder renews it every pass. A lease is read with `git fetch` and swapped with `git push --force-with-lease`, so it costs no GitHub API call. A shared lease carries its job's state, and no machine but the VM takes one. While the VM is down, its jobs wait and the other notifiers lack a GitHub snapshot; start a weekday release by hand ([release and rollback](environments.md#release-and-rollback)).
+The `production-alert` workflow posts issues on request for missed releases, failed agent logins and expiring Boat keys.
+
+The Google Drive finance script is documented in `werkflow-business`.
+
+Keep each root checkout on clean `main` for threads that use its hooks and skills. Cleanup fast-forwards it and installs a changed `bun.lock`. See `~/.local/state/worktree-cleanup.log` for skipped roots.
+
+Only netcup takes shared leases (`refs/leases/<job>` in `ops/lease.py`). While it is down, shared jobs wait and the other notifiers lack a GitHub snapshot. Start a [weekday release](environments.md#release-and-rollback) by hand.
 
 ### Recurring jobs need the owner
 
@@ -101,7 +111,7 @@ A thread busy for 30 minutes gets its notices anyway, but never while a `[notifi
 2. **Every 10 minutes it checks the outcome.** Every open pull request and every lead that is not settled must be moving or have a reason to wait that T3 or GitHub shows. Moving means a thread of the lead's tree ran in the last 20 minutes, not started by the notifier. A reason is an open question to the owner ([question threads](../../.claude/skills/run-epic/SKILL.md#ask-the-owner) included), the thread snoozed, a `Waiting:` comment on an open item, an Actions run in progress, the pull request in the merge queue, or an unanswered CodeRabbit request. A snooze, a `Waiting:` comment, the merge queue or a CodeRabbit request stops counting once its item has not moved for 4 hours; an open owner question, a running Actions job and an owner pause (a trusted epic body line `Paused (owner, <date>) until <UTC time>: <threadId>`) count until they end. A `Waiting:` comment on a `ci-alert` issue needs its live owner. If nothing holds, the lead gets one message with the facts. The same item wakes at most once an hour. At the third stall in a row, the lead asks the owner.
 3. **It raises one alert instead of many wakes.** When GitHub Actions has run nothing for 15 minutes while work waits for it, an alert issue goes to its own alert thread, which `ci-alert` starts, and that alert counts as every lead's reason to wait. An open pull request whose threads are all settled wakes their lead, or goes to an alert issue when no lead is left.
 4. **It makes sure the owner's decisions reach the owner.** A lead whose "Owner queue" comment has no question open in T3 is told to ask.
-5. **It waits out a provider's usage limit** (`ops/usage_limit.py`). A limited thread hears nothing until 10 minutes after the reset, its queued stall notices drop, and a lead's own limit is its reason to wait. T3 resumes a stopped thread at the reset, else the notifier tells it once. `ci-alert` and the review broker wake no limited thread; an alert owner's clocks restart at the reset. A Claude limit holds no Codex thread.
+5. **It handles usage limits.** The notifier can switch a stopped script thread to the other provider once per stop. The owner switches leads, children and personal threads. While a limit holds, the notifier drops stall notices and holds other messages. Alert owners keep their alerts and their clocks pause. T3 resumes stopped threads at reset unless disabled. If T3 scheduled no resume, the notifier sends one reminder 10 minutes later.
 
 The netcup VM posts a daily line on the coordination issue. `tail ~/.local/state/notifier.log` shows each pass.
 
