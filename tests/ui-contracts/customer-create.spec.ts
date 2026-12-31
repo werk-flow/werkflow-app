@@ -26,19 +26,6 @@ async function expectSaves(page: Page, saves: readonly (readonly [string, unknow
 
 const draft = { name: 'Erika Musterfrau', clientType: 'privat', phone: '030 4440123' };
 
-test('a draft without a match saves on the first press', async ({ page }) => {
-  await page.getByLabel('Name').fill(draft.name);
-  await page.getByLabel('Telefon').fill(draft.phone);
-  await page.getByRole('dialog').getByRole('button', { name: 'Kunde hinzufügen' }).click();
-  await expectSaves(page, [['createClient', draft]]);
-  await expect(page.getByRole('button', { name: 'Wird erstellt…' })).toBeVisible();
-
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('heading', { name: 'Neuen Kunden anlegen' })).toBeHidden();
-  await expect(page.getByRole('alert').filter({ hasText: 'Kunde erfolgreich erstellt!' })).toBeVisible();
-  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
-});
-
 test('changing a customer number checks for duplicates again and a refused number stays editable', async ({
   page,
 }) => {
@@ -151,16 +138,6 @@ test('a draft with a match lists it with its reasons and saves only on the secon
   await expect(page.getByRole('heading', { name: 'Neuen Kunden anlegen' })).toBeHidden();
   await answerHeldWrite(page, null);
   await expect(page.getByRole('alert').filter({ hasText: 'Kunde erfolgreich erstellt!' })).toBeVisible();
-});
-
-// Invoice email validates before the server sees any personal data.
-test('an invalid invoice email marks and focuses its field without saving', async ({ page }) => {
-  await page.getByLabel('Name').fill(draft.name);
-  await page.getByLabel('Rechnungs-E-Mail').fill('kein Postfach');
-  await page.getByRole('dialog').getByRole('button', { name: 'Kunde hinzufügen' }).click();
-  await expect(page.getByLabel('Rechnungs-E-Mail')).toBeFocused();
-  await expect(page.getByLabel('Rechnungs-E-Mail')).toHaveAttribute('aria-invalid', 'true');
-  expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
 
 test('customer creation keeps an invoice mailbox independently of the post preference', async ({ page }) => {

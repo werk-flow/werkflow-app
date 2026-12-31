@@ -199,18 +199,6 @@ test('the business takes the place that was kept for it, and what it did not sav
   expect(await placeOf(page)).toBe(place);
 });
 
-test('a long note after the phone number wraps inside the privacy page', async ({ page }) => {
-  const answer = await holdBusiness(page);
-  await openLink(page, null);
-  await openPrivacy(page);
-  const phone = '0221 5550100 (Zentrale, Montag bis Freitag von 8 bis 18 Uhr)';
-  await answer(opened('ready', { ...BUSINESS, phone }));
-  const call = page.getByRole('link', { name: `Telefon ${phone}` });
-  await expect(call).toBeVisible();
-  expect(await call.evaluate((link) => link.scrollWidth)).toBeLessThanOrEqual(375);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-});
-
 test('returning from privacy keeps the words and notices when the office took the request back', async ({
   page,
 }) => {

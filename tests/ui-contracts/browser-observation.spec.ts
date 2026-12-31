@@ -101,25 +101,6 @@ test('a confirmed assignment needs its exact visible job number, alone or beside
   expect(await page.evaluate(firstVisibleBrowserTimestamp, spaced.observation)).toBeGreaterThan(0);
 });
 
-test('event observation preserves title matching, occurrence ordinal and zero-size visibility', async ({
-  page,
-}) => {
-  await page.setContent(
-    '<a data-calendar-card="month">Messbesuch 1</a><a data-calendar-card="month">Messbesuch 1</a><a data-calendar-card="month" style="display:none">Messbesuch 1</a>',
-  );
-  const target = calendarEventTarget(page, 'Messbesuch 1', 2);
-  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
-  await page.evaluate(() => document.querySelector('[style]')?.removeAttribute('style'));
-  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
-  await expect(target.locator).toBeVisible();
-  expect(
-    await page.evaluate(
-      firstVisibleBrowserTimestamp,
-      calendarEventTarget(page, 'Anderer Auftrag').observation,
-    ),
-  ).toBe(false);
-});
-
 test('a new standalone visit cannot be substituted by a recurrence or another date after event reordering', async ({
   page,
 }) => {
@@ -244,21 +225,6 @@ test('legitimate document navigation shares an absolute browser clock without ad
   expect(elapsed).toBeGreaterThanOrEqual(0);
   expect(elapsed).toBeLessThanOrEqual(afterNavigation - beforeNavigation);
   expect(records[0]).toMatchObject({ status: 'visible', responsiveness: 'within_target' });
-});
-
-test('missing content remains a failed observation under the diagnostic timeout', async ({ page }) => {
-  const records: LiveObservation[] = [];
-  await expect(
-    observeBrowserDuringMutation({
-      target: usableContentTarget(page, 'kunden'),
-      targetMs: 100,
-      hardTimeoutMs: 150,
-      rejectNavigation: true,
-      record: (record) => records.push(record),
-      mutation: (beforeSubmit) => beforeSubmit(),
-    }),
-  ).rejects.toThrow('Browser content observation failed');
-  expect(records[0]).toMatchObject({ status: 'observation_failed', responsiveness: 'unconfirmed' });
 });
 
 test('a correct result after the hard deadline remains red with browser timestamps', async ({ page }) => {

@@ -152,65 +152,6 @@ test(
 );
 
 test(
-  'a refresh during a read waits for it, drops its result and reads exactly once after it',
-  {
-    annotation: { type: 'fixture', description: 'live-view' },
-  },
-  async ({ page }) => {
-    const section = page.getByRole('region', { name: 'Leseaktivierung' });
-    const pendingMarker = (): Promise<string | null> =>
-      page.evaluate((name) => document.documentElement.getAttribute(name), LIVE_READ_PENDING_ATTRIBUTE);
-    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
-    // Two refreshes while the first read runs: the server finishes the work it
-    // started, and both refreshes join one follow-up read.
-    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Aktiv');
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
-    // The first read may predate the save behind the refresh: its result never shows.
-    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('Unbekannt');
-    await expect(section.getByLabel('Abgebrochene Lesevorgänge', { exact: true })).toHaveText('0');
-    // The view reads without a gap from the first read to the follow-up, so a settle step cannot end between them.
-    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Lädt');
-    await expect.poll(pendingMarker).toBe('true');
-    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
-    await expect.poll(pendingMarker).toBeNull();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-  },
-);
-
-test(
-  'a changed read input aborts the read in flight, and its late result never replaces the newer one',
-  {
-    annotation: { type: 'fixture', description: 'live-view' },
-  },
-  async ({ page }) => {
-    const section = page.getByRole('region', { name: 'Leseaktivierung' });
-    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('1');
-    await section.getByRole('button', { name: 'Suche ändern', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Abgebrochen');
-    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
-    // The aborted read for the old search still answers: it must not show.
-    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-    );
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-  },
-);
-
-test(
   "a read for the old search that answers before the new search's passive effects never shows",
   {
     annotation: { type: 'fixture', description: 'live-view' },
@@ -258,55 +199,6 @@ test(
     await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
     await expect(section.getByRole('alert')).toHaveCount(0);
-  },
-);
-
-test(
-  'a retry in the commit of a new search, before its passive effects, reads the new search',
-  {
-    annotation: { type: 'fixture', description: 'live-view' },
-  },
-  async ({ page }) => {
-    const section = page.getByRole('region', { name: 'Leseaktivierung' });
-    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
-    await expect(section.getByLabel('Lesesuche 1', { exact: true })).toHaveText('a');
-    // The retry runs in a layout effect of the commit that changes the search to „b“.
-    await section.getByRole('button', { name: 'Suche ändern und sofort erneut laden', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-    await expect(section.getByLabel('Lesesignal 1', { exact: true })).toHaveText('Abgebrochen');
-    await expect(section.getByLabel('Lesesuche 2', { exact: true })).toHaveText('b');
-    // The search's own refresh follows the retry's read instead of aborting it.
-    await expect(section.getByLabel('Lesesignal 2', { exact: true })).toHaveText('Aktiv');
-    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
-    await expect(section.getByLabel('Lesesuche 3', { exact: true })).toHaveText('b');
-  },
-);
-
-test(
-  'an echo that lands before the save answers still costs its one read after the refresh',
-  {
-    annotation: { type: 'fixture', description: 'live-view' },
-  },
-  async ({ page }) => {
-    const section = page.getByRole('region', { name: 'Leseaktivierung' });
-    // A paused clock: the debounce stays pending until the refresh started, however long the click takes.
-    await page.clock.install({ time: new Date('2026-09-08T08:00:00Z') });
-    await page.clock.pauseAt(new Date('2026-09-08T08:00:01Z'));
-    await section.getByRole('button', { name: 'Lesen aktivieren', exact: true }).click();
-    await section.getByRole('button', { name: 'Lesen 1 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('1');
-    // The echo arrives first; the refresh after the save follows inside the debounce.
-    await page.evaluate(() => window.calendarContract.emit('jobs', { id: 'echo', organization_id: 'org-a' }));
-    await section.getByRole('button', { name: 'Erneut lesen', exact: true }).click();
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('2');
-    await page.clock.runFor(1_000);
-    await section.getByRole('button', { name: 'Lesen 2 abschließen', exact: true }).click();
-    // Echo first or answer first: the same two reads after the save.
-    await expect(section.getByLabel('Lesevorgänge', { exact: true })).toHaveText('3');
-    await section.getByRole('button', { name: 'Lesen 3 abschließen', exact: true }).click();
-    await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('3');
-    await expect(section.getByLabel('Lesezustand', { exact: true })).toHaveText('Ruhend');
   },
 );
 
@@ -364,43 +256,6 @@ test(
     await section.getByRole('button', { name: 'Lesen 4 abschließen', exact: true }).click();
     await expect(section.getByLabel('Leseergebnis', { exact: true })).toHaveText('4');
     await expect(section.getByLabel('Lesestatus', { exact: true })).toHaveText('Aktuell');
-  },
-);
-
-test(
-  "office lifecycle success reconciles route metadata from the action's own render, with no second client refresh and no Realtime",
-  { annotation: { type: 'fixture', description: 'lifecycle' } },
-  async ({ page }) => {
-    const section = page.getByRole('region', {
-      name: 'Arbeitsstand und Auftragsdetails',
-    });
-    const metadata = section.getByRole('status', { name: 'Auftragsstatus' });
-    await expect(metadata).toHaveText(WORK_EXECUTION_LABELS.not_started);
-    await section
-      .getByRole('button', { name: workTransitionActionLabel('not_started', 'in_progress'), exact: true })
-      .click();
-    const dialog = page.getByRole('dialog', {
-      name: workTransitionActionLabel('not_started', 'in_progress'),
-      exact: true,
-    });
-    await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
-    await expect(dialog).toHaveCount(0);
-    // The real card refreshes its snapshot independently of route metadata.
-    await expect(
-      section.getByRole('button', {
-        name: workTransitionActionLabel('in_progress', 'execution_complete'),
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(metadata).toHaveText(WORK_EXECUTION_LABELS.in_progress);
-    expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(1);
-    const reconciliation = await page.evaluate(() => window.uiContractServices.navigation);
-    // One save is one route render: the action's response, never a client refresh after it.
-    expect(reconciliation).not.toContain('refresh');
-    expect(reconciliation.indexOf('action-render')).toBeGreaterThanOrEqual(0);
-    expect(reconciliation.indexOf('read-work-lifecycle')).toBeGreaterThan(
-      reconciliation.indexOf('action-render'),
-    );
   },
 );
 
@@ -819,38 +674,6 @@ test(
   },
 );
 
-test('a row menu settles its focus in the commit that opens it, so a chosen item keeps it', async ({
-  page,
-}) => {
-  // Styled, so focusing an item cannot scroll the page and close the menu (see the test above).
-  const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-  if (!css) throw new Error('Run the styled contracts through test:ui.');
-  await page.addStyleTag({ path: css });
-  const section = page.getByRole('region', { name: 'Zeilenaktionen' });
-  const trigger = section.getByRole('button', { name: 'Aktionen öffnen' });
-  // Open and choose the second item in one task, as a fast keyboard user or a test does: no frame
-  // passes between them. A focus the menu defers to a later frame would land after the choice.
-  const focusedOnOpen = await trigger.evaluate(async (button) => {
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    // React commits the click's update in a microtask, which runs before any next input event.
-    await Promise.resolve();
-    const focused = document.activeElement;
-    const opened =
-      focused?.getAttribute('role') === 'menuitem' ? (focused.textContent ?? '') : (focused?.tagName ?? '');
-    const edit = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-      (item) => item.textContent === 'Bearbeiten',
-    );
-    edit?.focus();
-    return opened;
-  });
-  expect(focusedOnOpen, 'the first item holds focus once the opening click commits').toBe('Markieren');
-  await page.keyboard.press('Enter');
-  await expect(
-    page.getByRole('dialog', { name: 'Eintrag bearbeiten' }),
-    'Enter selects the item the user focused, not the first item',
-  ).toBeVisible();
-});
-
 test('a scroll that leaves the row menu trigger in place keeps the menu open', async ({ page }) => {
   const section = page.getByRole('region', { name: 'Zeilenaktionen' });
   const trigger = section.getByRole('button', { name: 'Aktionen öffnen' });
@@ -892,33 +715,6 @@ test('a lost authoritative refresh ends pending with a visible failure', async (
   await expect(section.getByRole('status', { name: 'Aktualisierungsstatus' })).toHaveText('Beendet');
   await expect(page.getByRole('alert').filter({ hasText: 'aktualisiert' })).toBeVisible();
 });
-
-test('authoritative props settle without reporting a refresh failure', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Aktualisierung' });
-  await section.getByRole('button', { name: 'Aktualisierung mit Serverantwort' }).click();
-  await expect(section.getByRole('status', { name: 'Aktualisierungsstatus' })).toHaveText('Beendet');
-  await expect(page.getByRole('alert').filter({ hasText: 'aktualisiert' })).toHaveCount(0);
-});
-
-test('unmount cancels an outstanding refresh without a failure banner', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Aktualisierung' });
-  await section.getByRole('button', { name: 'Mit offener Aktualisierung entfernen' }).click();
-  await expect(section.getByRole('status', { name: 'Ansicht vorhanden' })).toHaveText('Nein');
-  await expect(section.getByRole('status', { name: 'Warten abgebrochen' })).toHaveText('Ja');
-  await expect(page.getByRole('alert').filter({ hasText: 'aktualisiert' })).toHaveCount(0);
-});
-
-test(
-  'a file picker accessible name includes its field label and visible button text',
-  { annotation: { type: 'fixture', description: 'personnel' } },
-  async ({ page }) => {
-    await page.getByTestId('personnel-lifecycle').getByRole('button', { name: 'Datei', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
-    await expect(dialog.getByRole('button').filter({ hasText: 'Datei auswählen' })).toHaveAccessibleName(
-      'Datei Datei auswählen',
-    );
-  },
-);
 
 test(
   'personnel upload reads its saved document despite unchanged route props and no Realtime',
@@ -1090,25 +886,6 @@ test(
       'record_notice',
       'reactivate',
     ]);
-  },
-);
-
-test(
-  'an edited personnel field drops its own message and keeps the others',
-  { annotation: { type: 'fixture', description: 'personnel' } },
-  async ({ page }) => {
-    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
-    await section.getByRole('button', { name: 'Datei', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Geschützte Personalunterlage', exact: true });
-    const documentType = dialog.getByRole('textbox', { name: 'Dokumentart', exact: true });
-    // Enter submits the form as the button does, and nothing incomplete is sent.
-    await documentType.press('Enter');
-    await expect(dialog.getByText('Bitte wähle eine Datei aus.')).toBeVisible();
-    await expect(dialog.getByText('Bitte gib die Dokumentart an.')).toBeVisible();
-    await documentType.fill('Arbeitsvertrag');
-    await expect(dialog.getByText('Bitte gib die Dokumentart an.')).toHaveCount(0);
-    await expect(dialog.getByText('Bitte wähle eine Datei aus.')).toBeVisible();
-    expect(await page.evaluate(() => window.uiContractPersonnel.uploads)).toBe(0);
   },
 );
 

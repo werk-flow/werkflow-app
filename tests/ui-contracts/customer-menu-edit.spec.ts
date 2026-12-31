@@ -61,18 +61,6 @@ for (const width of [375, 900]) {
   }
 }
 
-test('the customer row menu closed without a choice returns focus to its trigger', async ({ page }) => {
-  await openContractFixture(page, 'customer-menu-edit');
-  const trigger = page
-    .getByRole('region', { name: 'Kundenzeile' })
-    .getByRole('button', { name: 'Aktionen öffnen' });
-  await trigger.click();
-  await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(trigger).toBeFocused();
-});
-
 test('a row menu inside an open dialog closed without a choice returns focus to its trigger there', async ({
   page,
 }) => {

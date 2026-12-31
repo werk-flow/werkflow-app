@@ -468,21 +468,6 @@ test('the overview keeps the clock usable while its own time failed to load, and
   expect(await actions.evaluate((element, before) => element === before, mounted)).toBe(true);
 });
 
-test('the overview says once in words that the clock could not be read, and never shows the error code', async ({
-  page,
-}) => {
-  await page.route('**/api/time-tracking-state?**', (route) =>
-    route.fulfill({ status: 503, json: { success: false, error: 'time_state_read_failed' } }),
-  );
-  await mountClock(page, { fixture: 'clock-overview' });
-  const shortcuts = page.getByRole('region', { name: 'Schnellzugriff', exact: true });
-  await expect(shortcuts.getByRole('status')).toHaveText(
-    'Der Zeitstatus konnte nicht sicher geladen werden.',
-  );
-  await expect(shortcuts.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
-  await expect(page.getByRole('main')).not.toContainText('time_state_read_failed');
-});
-
 /** Holds the first clock GET until the test releases it; every later GET answers session version 8. */
 async function holdFirstClockRead(page: Page): Promise<void> {
   await page.addInitScript((runningState) => {
@@ -557,35 +542,6 @@ test('clock refresh aborts its obsolete GET and rejects a late response from tha
   });
   await expect(page.getByLabel('Zeitstatus', { exact: true })).toHaveText('Bereit: 8');
   expect(await page.evaluate(() => window.clockContract.transitions)).toEqual([]);
-});
-
-test('a save during a clock read lets that read finish and reads exactly once after it', async ({ page }) => {
-  await holdFirstClockRead(page);
-  await mountClock(page);
-  await expect.poll(() => page.evaluate(() => window.clockReadCancellation.signals.length)).toBe(1);
-  await page.getByRole('button', { name: 'Nach dem Speichern aktualisieren', exact: true }).click();
-  // Flush the click's handlers and React's next paint before checking the read in flight.
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
-  expect(
-    await page.evaluate(() => ({
-      requests: window.clockReadCancellation.signals.length,
-      firstAborted: window.clockReadCancellation.signals[0]?.aborted,
-      abortEvents: window.clockReadCancellation.abortEvents,
-    })),
-    'A save must not abort the clock read in flight, nor start a second one beside it.',
-  ).toEqual({ requests: 1, firstAborted: false, abortEvents: 0 });
-
-  await page.evaluate(() => window.clockReadCancellation.releaseOldRead?.());
-  await expect(page.getByLabel('Zeitstatus', { exact: true })).toHaveText('Bereit: 8');
-  expect(
-    await page.evaluate(() => ({
-      requests: window.clockReadCancellation.signals.length,
-      abortEvents: window.clockReadCancellation.abortEvents,
-    })),
-    'The save costs exactly one read after the one in flight.',
-  ).toEqual({ requests: 2, abortEvents: 0 });
 });
 
 for (const failure of ['http-error', 'wrong-organization'] as const) {

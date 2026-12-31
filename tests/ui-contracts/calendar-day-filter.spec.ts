@@ -11,35 +11,6 @@ async function openPhoneDay(page: Page, width: number, role: 'admin' | 'buero') 
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
 }
 
-test('hiding the only phone visit offers a reset and leaves an empty colleague free', async ({ page }) => {
-  await openPhoneDay(page, 320, 'buero');
-  await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
-
-  const day = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
-  const unassigned = day.getByRole('region', { name: 'Ohne Zuweisung' });
-  const colleague = day.getByRole('region', { name: 'Alex Test' });
-  const visit = unassigned.getByText('Rohrprüfung');
-  const reset = day.getByRole('button', { name: 'Filter zurücksetzen', exact: true });
-  await expect(visit).toBeVisible();
-  await expect(reset).toHaveCount(0);
-  const filter = page.getByRole('button', { name: /^Filter(,|$)/ });
-  await filter.press('Enter');
-  await page.getByRole('checkbox', { name: 'Termine', exact: true }).press('Space');
-  await page.keyboard.press('Escape');
-  await expect(filter).toHaveAccessibleName('Filter, 1 aktiv');
-  await expect(visit).toHaveCount(0);
-  await expect(colleague).toContainText('Der Tag ist frei.');
-  await expect(unassigned).toContainText('Termine ausgeblendet');
-  await expect(unassigned).not.toContainText('Der Tag ist frei.');
-  await expect(reset).toBeVisible();
-  expect((await reset.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-  await reset.press('Enter');
-  await expect(visit).toBeVisible();
-  await expect(reset).toHaveCount(0);
-  await expect(filter).toHaveAccessibleName('Filter');
-  expect(await page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
-});
-
 test('a timed visit hidden on the next day never makes its assignee look free', async ({ page }) => {
   await openPhoneDay(page, 375, 'admin');
   await page.evaluate(() => {

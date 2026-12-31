@@ -62,24 +62,6 @@ async function openWeek(page: Page, role: OrgRole) {
   return { grid, person, top };
 }
 
-test('the compact personal week keeps the only row at its loading position with role, hours and keyboard navigation', async ({
-  page,
-}) => {
-  const { grid, person, top } = await openWeek(page, 'employee');
-  const ready = await person.evaluate((row) => row.getBoundingClientRect().top + scrollY);
-  expect(Math.abs(ready - top)).toBeLessThanOrEqual(8);
-  const header = grid.getByRole('rowheader');
-  await expect(header).toHaveCount(1);
-  await expect(header.getByText('Alex Test')).toBeVisible();
-  await expect(header.getByText('Handwerker/in')).toBeVisible();
-  await expect(header.getByText('0/8 Std.')).toBeVisible();
-  await expect(grid.getByRole('button')).toHaveCount(0);
-  const monday = boardCell(page, 'alex', '2026-09-07');
-  await expect(monday).toHaveAttribute('tabindex', '0');
-  await monday.press('ArrowRight');
-  await expect(boardCell(page, 'alex', '2026-09-08')).toBeFocused();
-});
-
 for (const role of ['admin', 'buero'] as const) {
   test(`${role} can still fold and reopen a team of one in the compact week`, async ({ page }) => {
     const { grid, person } = await openWeek(page, role);

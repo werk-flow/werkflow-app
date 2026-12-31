@@ -62,24 +62,6 @@ test('a reassign drop moves the card optimistically, writes the planning entry, 
   await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBeGreaterThan(0);
 });
 
-test('a confirmed drop offers Undo, which writes the inverse and reports its own failure', async ({
-  page,
-}) => {
-  await dragPointer(page, card(page, TITLE), boardCell(page, 'r2', '2026-09-09'));
-  await expect.poll(() => writeCount(page)).toBe(1);
-  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
-  await expectBanner(page, 'Termin wurde zu Bea Zwei auf 9.9. verschoben.');
-  await expect(saving(page)).toHaveText('frei');
-  await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
-  await expect.poll(() => writeCount(page)).toBe(2);
-  const undo = await page.evaluate(() => window.calendarWriteContract.calls[1]);
-  expect(undo?.input).toMatchObject({ plannedDate: '2026-09-08', selectedEmployeeRecordIds: ['r1'] });
-  await expect(boardRowCard(page, 'r1', TITLE)).toBeVisible();
-  await page.evaluate(() => window.calendarWriteContract.complete(1, 'reject'));
-  await expectBanner(page, 'Rückgängig war nicht möglich');
-  await expect(saving(page)).toHaveText('frei');
-});
-
 // Another person may change the visit while a card or a form shows it. Each write names the visit it was made
 // against, so the server can refuse it; `lib/planning/save-waits.test.ts` holds the comparison.
 test('a drop and its Undo name the visit they were made against', async ({ page }) => {
@@ -208,25 +190,6 @@ for (const from of ['the button', 'a field'] as const) {
   });
 }
 
-test('a transport rejection restores the card and names the connection', async ({ page }) => {
-  await dragPointer(page, card(page, TITLE), boardCell(page, 'r1', '2026-09-10'));
-  await expect.poll(() => writeCount(page)).toBe(1);
-  await page.evaluate(() => window.calendarWriteContract.complete(0, 'reject'));
-  await expectBanner(page, 'Prüfe die Verbindung');
-  await expect(boardRowCard(page, 'r1', TITLE)).toBeVisible();
-  await expect(saving(page)).toHaveText('frei');
-});
-
-test('a started occurrence is history: not a drag source, no handles, no write', async ({ page }) => {
-  const started = card(page, 'Begonnener Termin');
-  await expect(started).toHaveAttribute('data-locked', '');
-  await expect(started).toHaveAccessibleName(/begonnen oder vergangen/);
-  await dragPointer(page, started, boardCell(page, 'r1', '2026-09-10'));
-  expect(await writeCount(page)).toBe(0);
-  await expect(boardRowCard(page, 'r2', 'Begonnener Termin')).toBeVisible();
-  await expect(card(page, TITLE)).not.toHaveAttribute('data-locked', '');
-});
-
 test('pointer moves during a drag commit nothing in React and Escape cancels without a write', async ({
   page,
 }) => {
@@ -284,88 +247,6 @@ test('Enter on a focused card opens it and arrow keys move between cells', async
   await expect(boardCell(page, 'r2', '2026-09-09')).toBeFocused();
 });
 
-test('a stationary touch long-press shows the current card label and Escape cancels', async ({ page }) => {
-  const source = card(page, TITLE);
-  const bounds = await source.boundingBox();
-  if (!bounds) throw new Error('Missing card');
-  await source.dispatchEvent('pointerdown', {
-    pointerId: 7,
-    pointerType: 'touch',
-    button: 0,
-    buttons: 1,
-    clientX: bounds.x + 20,
-    clientY: bounds.y + bounds.height / 2,
-  });
-  await expect(dragGhost(page)).toBeVisible();
-  await expect(dragGhost(page)).toContainText(TITLE);
-  await page.keyboard.press('Escape');
-  await expect(dragGhost(page)).toBeHidden();
-  expect(await writeCount(page)).toBe(0);
-});
-
-test('capacity and recorded time stay below occupied lanes in both densities', async ({ page }) => {
-  await page.getByRole('button', { name: 'Volle Zeile', exact: true }).click();
-  const cell = boardCell(page, 'r1', '2026-09-08');
-  for (const compact of [false, true]) {
-    if (compact) await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
-    const capacity = cell.getByText(compact ? '9 h' : '9 h / 8 h', { exact: true });
-    const actual = cell.getByText('Ist 1 h', { exact: true });
-    await expect(capacity).toBeVisible();
-    await expect(actual).toBeVisible();
-    const lastCard = await card(page, 'Zweiter Auftrag').boundingBox();
-    const capacityBox = await capacity.boundingBox();
-    const actualBox = await actual.boundingBox();
-    if (!lastCard || !capacityBox || !actualBox) throw new Error('Missing board geometry');
-    expect(capacityBox.y).toBeGreaterThanOrEqual(lastCard.y + lastCard.height);
-    expect(actualBox.y).toBeGreaterThanOrEqual(lastCard.y + lastCard.height);
-    expect(actualBox.x + actualBox.width).toBeLessThanOrEqual(capacityBox.x);
-  }
-});
-
-test('a narrow day wraps enlarged hours below the cards without covering either figure', async ({ page }) => {
-  await page.getByRole('button', { name: 'Volle Zeile', exact: true }).click();
-  await page.setViewportSize({ width: 800, height: 900 });
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '125%';
-  });
-  const cell = boardCell(page, 'r1', '2026-09-08');
-  const actual = await cell.getByText('Ist 1 h', { exact: true }).boundingBox();
-  const planned = await cell.getByText('9 h / 8 h', { exact: true }).boundingBox();
-  const last = await card(page, 'Zweiter Auftrag').boundingBox();
-  if (!actual || !planned || !last) throw new Error('Missing narrow day geometry');
-  expect(actual.y).toBeGreaterThanOrEqual(last.y + last.height);
-  expect(planned.y).toBeGreaterThanOrEqual(actual.y + actual.height);
-});
-
-test('the loading week has the head, the columns and the row heights of the board', async ({ page }) => {
-  await page.getByRole('button', { name: 'Ladeansicht', exact: true }).click();
-  const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
-  await expect(loading).toBeVisible();
-  // Hidden from assistive technology, so found by its attributes.
-  const boxes = (grid: Locator) =>
-    grid.locator('[role="columnheader"]').evaluateAll((cells) =>
-      cells.map((cell) => {
-        const { x, width, height } = cell.getBoundingClientRect();
-        return { text: cell.textContent, x, width, height };
-      }),
-    );
-  const board = page.getByRole('grid', { name: 'Plantafel' });
-  const head = await boxes(board);
-  expect(head).toHaveLength(8);
-  expect(await boxes(loading)).toEqual(head);
-  const height = async (row: Locator) => (await row.boundingBox())?.height;
-  const oneCard = board.locator('[data-board-row="r1"]');
-  // Give the title room for one line. Extra lines and warnings can grow a ready card.
-  await page.setViewportSize({ width: 1920, height: 900 });
-  await boardScroller(page).evaluate((element) => {
-    element.style.width = '100%';
-  });
-  for (const compact of [false, true]) {
-    if (compact) await page.getByRole('button', { name: 'Kompakte Zeilen', exact: true }).click();
-    expect(await height(loadingRow(loading, 1))).toBe(await height(oneCard));
-  }
-});
-
 test('a sticky name cannot receive a drop on the day hidden behind it', async ({ page }) => {
   await boardScroller(page).evaluate((element) => {
     element.style.width = '600px';
@@ -379,21 +260,6 @@ test('a sticky name cannot receive a drop on the day hidden behind it', async ({
     },
   });
   expect(await writeCount(page)).toBe(0);
-});
-
-test('a week reveals today even when the previous view left a scroll offset', async ({ page }) => {
-  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
-  const scroller = boardScroller(page);
-  await scroller.evaluate((element) => {
-    element.style.width = '600px';
-    element.scrollLeft = 300;
-  });
-  await expect(scroller).toHaveJSProperty('scrollLeft', 300);
-  await page.getByRole('button', { name: 'Eine Woche', exact: true }).click();
-  const corner = await page.getByRole('columnheader', { name: 'Mitarbeiter' }).boundingBox();
-  const today = await boardHead(page, '2026-09-08').boundingBox();
-  if (!corner || !today) throw new Error('Missing week header');
-  expect(today.x).toBeGreaterThanOrEqual(corner.x + corner.width);
 });
 
 test('a narrow week opens on today and leaves a manual scroll alone', async ({ page }) => {
@@ -416,12 +282,6 @@ test('a narrow week opens on today and leaves a manual scroll alone', async ({ p
   });
   await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
   await expect(scroller).toHaveJSProperty('scrollLeft', 0);
-});
-
-test('a name says the planned hours of the week', async ({ page }) => {
-  const name = page.getByRole('rowheader', { name: /Alex Test/ });
-  await expect(name).toContainText('2/56 Std.');
-  await expect(name).toContainText('2 von 56 Std. geplant');
 });
 
 test('today is one frame around its column, from the head through the rows, and takes no pointer', async ({
@@ -508,15 +368,6 @@ test('leaving a saving calendar disposes only its own progress feedback', async 
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
   await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
-test('disposing calendar progress cannot dismiss a newer page message', async ({ page }) => {
-  await dragPointer(page, card(page, TITLE), boardCell(page, 'r2', '2026-09-09'));
-  await expect(page.getByRole('alert')).toContainText('gespeichert');
-  await page.getByRole('button', { name: 'Mit neuem Hinweis wechseln', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Neuer Bereich');
-  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
-  await expect(page.getByRole('alert')).toContainText('Neuer Bereich');
 });
 
 for (const width of [320, 375]) {

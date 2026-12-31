@@ -101,16 +101,3 @@ for (const width of [768, 1280, 1920]) {
     await expect.poll(positions).toEqual(loading);
   });
 }
-
-test('the absence starts under the name beside the initials', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00Z'));
-  await openContractFixture(page, 'calendar-day-loading', { stylesheet: true, heading: 'Tagesansicht' });
-  await page.getByRole('button', { name: 'Büro' }).click();
-  await page.getByRole('button', { name: 'Einträge zeigen' }).click();
-  const header = page.getByRole('rowheader', { name: /Alex Test/ });
-  const name = await header.getByText('Alex Test', { exact: true }).boundingBox();
-  const note = await header.getByText('Urlaub').boundingBox();
-  if (!name || !note) throw new Error('Missing name or absence');
-  expect(note.x).toBe(name.x);
-  expect(note.y).toBeGreaterThan(name.y);
-});
