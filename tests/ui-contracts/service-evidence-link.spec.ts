@@ -566,6 +566,20 @@ test('wide on-call history marks only the current row and returns focus to eithe
   await expect(pane).toHaveCount(0);
 });
 
+test('planning closes the wide on-call history for good', async ({ page }) => {
+  await openWeek(page, 1920);
+  await page.getByRole('button', { name: 'Verlauf', exact: true }).click();
+  const pane = page.getByRole('complementary');
+  await expect(pane).toBeVisible();
+  await planButton(page).click();
+  const form = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
+  await expect(form).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('wide on-call history returns focus to Verlauf if the shift ends with its pane open', async ({
   page,
 }) => {
@@ -729,12 +743,24 @@ test('after a failed refresh the rows are inert and a new plan saves only once t
   page,
 }) => {
   await openWeek(page);
+  const expectInert = async (inert: boolean) => {
+    for (const name of ['Ändern', 'Übergeben']) {
+      const command = page.getByRole('button', { name, exact: true, includeHidden: true });
+      expect(await command.evaluate((element) => element.closest('[inert]') !== null)).toBe(inert);
+    }
+  };
   await failWeekRefresh(page);
   await expect(page.getByRole('main').getByText('Mehmet Kaya')).toBeVisible();
-  for (const name of ['Ändern', 'Übergeben']) {
-    const command = page.getByRole('button', { name, exact: true, includeHidden: true });
-    expect(await command.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
-  }
+  await expectInert(true);
+  await page.evaluate(() => {
+    window.onCallWeekFails = false;
+  });
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expectInert(false);
+
+  await failWeekRefresh(page);
   await planButton(page).click();
   const dialog = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
   await expect(dialog.getByText(/konnten nicht aktualisiert werden/)).toBeVisible();

@@ -6,6 +6,7 @@ import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { OnCallMember } from '@/lib/on-call/types';
 import { phoneHref } from '@/lib/ui/contact-links';
 import { cn } from '@/lib/utils';
 
@@ -85,11 +86,7 @@ export function ShiftArea({ children }: { children: string }) {
 }
 
 /** Each person keeps their number beside the name when the line wraps. */
-export function ShiftMembers({
-  members,
-}: {
-  members: readonly { employeeRecordId: string; name: string; phone: string | null }[];
-}) {
+export function ShiftMembers({ members }: { members: readonly OnCallMember[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
       {members.map(({ employeeRecordId, name, phone }) => (

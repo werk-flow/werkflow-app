@@ -42,7 +42,8 @@ const inPage = () => undefined;
 
 /**
  * „Bereitschaft planen“ stands in the list layout, above this week's read. A press while the week loads
- * opens the form with it; a failed first read, or another week by the browser's Back, ends the request.
+ * opens the form with the next week that arrives; a failed first read ends the request. Leaving a loaded
+ * week closes the form.
  */
 function usePlanForm(failed: boolean) {
   const { open, setOpen } = usePageAction();
@@ -106,6 +107,8 @@ export function OnCallWeekContent({
   const { planning, closePlan } = usePlanForm(failed);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const close = () => setDialog(null);
+  // The form replaces an open history, which would otherwise return as a dialog on a narrowed screen.
+  if (planning && dialog) close();
   const [search, setSearch] = useState('');
   const now = useWallClockTick(60_000);
   const running = runningShifts(shown, now);
