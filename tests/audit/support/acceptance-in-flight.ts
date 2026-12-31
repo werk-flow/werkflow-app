@@ -15,18 +15,24 @@ export type InFlight = {
   stop: () => void;
 };
 
+function withoutHash(url: string): string {
+  return url.split('#', 1)[0] ?? url;
+}
+
 /**
  * Watches every request of the page until `stop`. Started before the page
  * opens, it also sees a prefetch or chunk that a link or an earlier step
  * started before a held navigation began to listen. A new document ends the
- * requests of the one it replaces, which may report no end of their own.
+ * requests of the one it replaces, which may report no end of their own. The
+ * replaced page can still change its address while that document is on its way,
+ * so only the address the document was requested at counts as its arrival.
  */
 export function watchInFlight(page: Page): InFlight {
   const pending = new Set<Request>();
   let sent: Request[] = [];
-  let documentRequested = false;
+  let documentRequest: Request | null = null;
   const started = (request: Request): void => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequested = true;
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequest = request;
     else {
       pending.add(request);
       sent.push(request);
@@ -35,15 +41,20 @@ export function watchInFlight(page: Page): InFlight {
   const ended = (request: Request): void => {
     pending.delete(request);
   };
+  const failed = (request: Request): void => {
+    ended(request);
+    if (request === documentRequest) documentRequest = null;
+  };
   const committed = (frame: Frame): void => {
-    if (frame !== page.mainFrame() || !documentRequested) return;
-    documentRequested = false;
+    if (frame !== page.mainFrame() || !documentRequest) return;
+    if (withoutHash(frame.url()) !== withoutHash(documentRequest.url())) return;
+    documentRequest = null;
     pending.clear();
     sent = [];
   };
   page.on('request', started);
   page.on('requestfinished', ended);
-  page.on('requestfailed', ended);
+  page.on('requestfailed', failed);
   page.on('framenavigated', committed);
   return {
     routeLoads: (origin) => [...pending].filter((request) => isRouteLoad(observed(request), origin)).length,
@@ -53,7 +64,7 @@ export function watchInFlight(page: Page): InFlight {
     stop: () => {
       page.off('request', started);
       page.off('requestfinished', ended);
-      page.off('requestfailed', ended);
+      page.off('requestfailed', failed);
       page.off('framenavigated', committed);
     },
   };
