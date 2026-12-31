@@ -45,6 +45,8 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/pdf-frame': 'it shows a PDF file that the browser draws',
   'shared/record-actions': 'the standard RecordPage example shows its edit, menu, quick and next actions',
   'shared/record-groups': 'the standard RecordPage example shows its sections folded into columns',
+  'shared/record-loading-frame':
+    'it is the empty RecordPage while the office code downloads; the job page contract compares it',
   'shared/record-tools-menu': 'the standard RecordPage example shows it at the top right',
   'shared/route-redirect': `${DRAWS_NOTHING} it opens another route`,
   'shared/unsent-work-host': `${DRAWS_NOTHING} it is the place of the unsent-work question`,
