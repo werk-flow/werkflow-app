@@ -17,16 +17,13 @@
   "admin-projekt-uebergabe",
   "admin-projektauftrag",
   "admin-projektauftrag-uebergabe",
-  "admin-start",
   "admin-wartung",
   "buero-angebot-entwurf",
   "buero-angebot-positionen",
   "buero-rechnung-entwurf",
-  "buero-start",
   "buero-uebergabe-auftrag",
   "buero-uebergabe-projekt",
   "employee-auftrag",
   "employee-kalender",
-  "employee-projektauftrag",
-  "employee-start"
+  "employee-projektauftrag"
 ]

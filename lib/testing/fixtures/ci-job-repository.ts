@@ -114,7 +114,7 @@ export const EMPTY_OUTPUTS = {
   text_only: 'false',
 };
 
-/** A passed plan of `RUN_URL` for the tree in `root`, whose Fast runs only the migration-order gate and the build. */
+/** A passed plan of `RUN_URL` for the tree in `root`, whose Fast runs only the migration-order gate. */
 export function planOf(root: string, overrides: Partial<CiResult> = {}): CiResult {
   return {
     version: 1,
@@ -134,7 +134,7 @@ export function planOf(root: string, overrides: Partial<CiResult> = {}): CiResul
     completedAt: '2026-11-20T20:01:00.000Z',
     attempt: 1,
     plan: {
-      jobs: ['plan', 'fast', 'check'],
+      jobs: ['plan', 'fast', 'build', 'check'],
       skips: {},
       shards: [],
       outputs: { ...EMPTY_OUTPUTS, selected_static: 'static:migration-order' },

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
 import { createAdminClient } from '../../golden/support/db/shared';
+import { seedApprovedManualInterval } from '../../golden/support/db/time-tracking';
 import { currentRunKey } from '../../golden/support/run-state';
 import { expect, type TestInfo } from '@playwright/test';
 import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
@@ -18,6 +19,7 @@ import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { accountingWrite, invoiceCases } from '../../../lib/settings/accounting';
+import { shiftIsoDateByDays } from '../../../lib/personnel/types';
 import { expectReady, writeCapture } from './acceptance-captures';
 import { switchScheme } from '../../../lib/testing/scheme';
 
@@ -105,6 +107,27 @@ async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<vo
     .throwOnError();
 }
 
+/**
+ * Admin's start leaves room for the four figures of the week. A company sees „Noch keine Wochenzahlen“ in their
+ * place only until its first number. A reviewed entry of a past week is one, and no list or calendar of today
+ * shows it. Every view's case shares the world, so a later case finds the entry already there.
+ */
+async function giveCompanyItsFirstNumber({ world, businessDate }: SurfaceContext): Promise<void> {
+  const { count } = await createAdminClient()
+    .from('time_entries')
+    .select('id', { count: 'exact', head: true })
+    .eq('organization_id', world.orgId)
+    .throwOnError();
+  if (count) return;
+  await seedApprovedManualInterval({
+    organizationId: world.orgId,
+    userId: world.users.employee.id,
+    date: shiftIsoDateByDays(businessDate, -14),
+    from: '08:00',
+    to: '12:00',
+  });
+}
+
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
   context: SurfaceContext,
@@ -117,6 +140,7 @@ export async function captureSkeletonGeometry(
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
+  if (capture.route === '/dashboard' && capture.role === 'admin') await giveCompanyItsFirstNumber(context);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
