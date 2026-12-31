@@ -1,5 +1,5 @@
 {
-  "source": "The median of the browser shards of the 5 newest full runs of CI (2026-12-24 to 2026-12-27): https://github.com/werk-flow/werkflow-app/actions/runs/51548699317, https://github.com/werk-flow/werkflow-app/actions/runs/51757733448, https://github.com/werk-flow/werkflow-app/actions/runs/51900759435, https://github.com/werk-flow/werkflow-app/actions/runs/51939914772, https://github.com/werk-flow/werkflow-app/actions/runs/52060662409. The component areas: the median of the 34 passed queue runs with every area from 2026-12-27 04:08 to 08:41 UTC; `fields` and `shell` share the former `shell` group's 782 s by their specs' times in https://github.com/werk-flow/werkflow-app/actions/runs/52004133701 and https://github.com/werk-flow/werkflow-app/actions/runs/52018209244. Inventory and sales split the median 917 s of 12 completed inventory groups in the merge queue on 2026-12-29 (03:59 to 10:35 UTC) by their specs’ times in two full verification logs.",
+  "source": "The median of the browser shards of the 5 newest full runs of CI (2026-12-24 to 2026-12-27): https://github.com/werk-flow/werkflow-app/actions/runs/51548699317, https://github.com/werk-flow/werkflow-app/actions/runs/51757733448, https://github.com/werk-flow/werkflow-app/actions/runs/51900759435, https://github.com/werk-flow/werkflow-app/actions/runs/51939914772, https://github.com/werk-flow/werkflow-app/actions/runs/52060662409. The component areas: the median of the 34 passed queue runs with every area from 2026-12-27 04:08 to 08:41 UTC; `fields` and `shell` share the former `shell` group's 782 s by their specs' times in https://github.com/werk-flow/werkflow-app/actions/runs/52004133701 and https://github.com/werk-flow/werkflow-app/actions/runs/52018209244. Inventory and sales split the median 917 s of 12 completed inventory groups in the merge queue on 2026-12-29 (03:59 to 10:35 UTC) by their specs’ times in two full verification logs. The visual references and the drift checks split the median 986 s of 23 passed `audit:visual` groups in the merge queue on 2026-12-31 by their tests' share of a full verification, with the company's seeding counted for each part.",
   "defaultSeconds": 98,
   "groups": {
     "audit:lab:field": 104,
@@ -76,7 +76,7 @@
     "audit:security:offline-today": 12,
     "audit:security:offline-visit": 15,
     "audit:security:usage-statistics": 8,
-    "audit:visual": 570,
+    "audit:visual": 420,
     "audit:visual:acceptance:calendar": 151,
     "audit:visual:acceptance:company": 785,
     "audit:visual:acceptance:customers": 161,
@@ -91,6 +91,8 @@
     "audit:visual:acceptance:standalone": 61,
     "audit:visual:acceptance:time": 320,
     "audit:visual:acceptance:work": 295,
+    "audit:visual:drift:admin": 400,
+    "audit:visual:drift:team": 270,
     "audit:wave-1:a1-auftraege": 63,
     "audit:wave-1:a1-dokumente": 60,
     "audit:wave-1:a1-inventar": 121,
