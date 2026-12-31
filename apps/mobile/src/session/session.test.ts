@@ -290,8 +290,7 @@ describe('the mark of an ended session', () => {
     forbidden: (session) => session.end(liveBinding(session), 'forbidden'),
   };
   /** Anna's session has ended behind a save that never ends, so its deletion never ran. */
-  async function endedBehindStalledSave(end = ends['sign-out']) {
-    const failing: Partial<Vault> = {};
+  async function endedBehindStalledSave(end = ends['sign-out'], failing: Partial<Vault> = {}) {
     const phone = phoneWith({ refresh: async () => ({ kind: 'rejected' }) }, failing);
     await phone.session.signIn('anna@example.test', 'x');
     failing.writeFile = never;
@@ -323,14 +322,18 @@ describe('the mark of an ended session', () => {
     expect(phone).toEqual({ key: null, file: null });
   });
 
-  test('a mark the phone cannot write leaves the sign-out and its failed deletion as they were', async () => {
+  test('without a mark the signed-out page warns until the deletion worked', async () => {
     const failing: Partial<Vault> = { writeMark: broken };
     const { session, phone } = phoneWith({}, failing);
     await session.signIn('anna@example.test', 'x');
     session.signOutHere();
-    expect(session.state()).toEqual(signedOut());
+    expect(session.state()).toEqual({ status: 'signedOut', reason: null, wipeFailed: true });
     await settled();
+    expect(session.state()).toEqual(signedOut());
     expect(phone).toEqual({ key: null, file: null });
+
+    const stalled = await endedBehindStalledSave(ends['sign-out'], { writeMark: broken });
+    expect(stalled.session.state()).toEqual({ status: 'signedOut', reason: null, wipeFailed: true });
 
     await session.signIn('anna@example.test', 'x');
     Object.assign(failing, { deleteKey: stuck, deleteFile: stuck });

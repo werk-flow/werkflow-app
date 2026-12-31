@@ -141,3 +141,7 @@ test('a rollback cannot edit frozen reports, bypass decisions or mistake a decis
     contents: '2',
   });
 });
+
+test('a rollback cannot open an ended session by overlooking its mark', async () => {
+  expect(await extraSources()).toContainEqual({ type: 'contents', id: 'sessionEndMark', contents: '1' });
+});

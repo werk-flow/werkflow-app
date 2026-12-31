@@ -47,13 +47,15 @@ export type Vault = {
 export function createSessionStore(vault: Vault) {
   /**
    * Says at once that the stored session has ended. Its deletion can wait behind a write that stalls in
-   * the key store, and the app can be killed before it runs.
+   * the key store, and the app can be killed before it runs. False when the phone refused the mark: then
+   * only the deletion ends the session.
    */
-  function markEnded(): void {
+  function markEnded(): boolean {
     try {
       vault.writeMark();
+      return true;
     } catch {
-      // Then only the deletion ends the session, and the signed-out state says when that fails.
+      return false;
     }
   }
   /** Only once the ended session is gone or replaced. A mark left over asks for one more sign-in. */
