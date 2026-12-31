@@ -1609,7 +1609,23 @@
           "tolerance": 0
         },
         "routeRenders": {
-          "reference": 1,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "routeRenders",
+              "from": {
+                "reference": 1,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 0,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-31T065558546Z-986a54"],
+              "reason": null
+            }
+          ],
+          "reference": 0,
           "tolerance": 0
         },
         "echoRenders": {
@@ -1667,9 +1683,23 @@
               },
               "runKeys": ["2026-12-29T095038340Z-d9ab44"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 43,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 15,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-31T065558546Z-986a54"],
+              "reason": null
             }
           ],
-          "reference": 43,
+          "reference": 15,
           "tolerance": 1
         }
       },
@@ -1693,11 +1723,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 5895 bytes that name script files no longer count as this answer's size. Its full size in this run is 39379 bytes, inside the bounds of the old reference 39195."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14007, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 33484, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 1283, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T065558546Z-986a54"],
+              "reason": "The tick no longer renders the page, so its answer carries only the saved step."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 14007, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 33484, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 1283, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
@@ -3586,11 +3634,29 @@
               },
               "runKeys": ["2026-12-28T172404944Z-f9c2a8"],
               "reason": "The list's frame depends on the role, so the first document streams the list's loading view twice: as the layout's fallback until the role is known and as the route's loading view. Encoded this adds 3 to 4 KB to the first document, while the encoded route payload shrinks by 2 KB (field) and 6 KB (office)."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 29757, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 431893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 32006, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 446407, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "runKeys": ["2026-12-31T084600431Z-10318e"],
+              "reason": "The office job list has the accepted design of werk-flow/werkflow-app#1917. Measured against a recording of the old page with the same rows (+14,436 bytes): row menus on the registry button 4,400, figures and list section 1,970, loading view of the route 3,435, loading view of the list 4,488, scripts 143."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 29757, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 431893, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 32006, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 446407, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -4719,8 +4785,28 @@
           "rows": null
         },
         "script": {
+          "changes": [
+            {
+              "kind": "ceiling-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13739, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 18777, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T112014662Z-f6c749"],
+              "reason": "The Übergabe review uses the shared Section, record row and list row instead of its own markup (werk-flow/werkflow-planning#1010). Its script, which the job page's link already prefetches, grows from 12,952 to 17,652 bytes gzip; script requests stay at 1. About 330 of the 5,038 bytes were there before this PR: a branch with the same main measured 14,070."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 13739, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 18777, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }

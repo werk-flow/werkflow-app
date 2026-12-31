@@ -446,6 +446,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
         args.importer.endsWith('billing-row.tsx') ||
         args.importer.endsWith('service-list-rows.tsx') ||
+        args.importer.endsWith('/service/maintenance-lists.tsx') ||
         /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
         args.importer.endsWith('work-handover-next-step.tsx') ||
         args.importer.endsWith('work-handover-section.tsx') ||
@@ -594,6 +595,16 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
       path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
     }));
+    // The steps' list reads whose saved ticks it may show.
+    builder.onResolve(
+      {
+        filter: /^@\/components\/(?:organization\/organization-context|user\/user-profile-context)$/,
+      },
+      (args) => {
+        if (args.importer.endsWith('use-job-instruction-item-list.ts'))
+          return { path: join(import.meta.dir, 'instruction-service-boundaries.ts') };
+      },
+    );
     builder.onResolve({ filter: /^@\/lib\/work-artifacts\/(?:customer-decision-)?actions$/ }, () => ({
       path: join(import.meta.dir, 'work-artifact-boundaries.ts'),
     }));
@@ -994,7 +1005,9 @@ export const contractReplacements: BunPlugin = {
         ? join(repository, 'lib/data/background-read-client.ts')
         : join(
             import.meta.dir,
-            args.importer.endsWith('use-edit-project-form.ts') ||
+            args.importer.endsWith('work-list-preview.tsx') ||
+              args.importer.endsWith('use-edit-project-form.ts') ||
+              args.importer.endsWith('use-create-job-project-link.ts') ||
               args.importer.endsWith('use-suggested-record-number.ts')
               ? 'worker-job-list-boundaries.ts'
               : 'background-read-boundaries.ts',

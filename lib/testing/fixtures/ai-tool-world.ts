@@ -400,7 +400,6 @@ function jobEntriesPage(world: AiTurnWorld, args: Row) {
     return {
       entries,
       total,
-      sectionTotal: total,
       statusCounts: { alle: total, not_started: total, in_progress: 0, interrupted: 0 },
     };
   };

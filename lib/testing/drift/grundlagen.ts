@@ -17,6 +17,12 @@ export type DriftRule = 'size' | 'type' | 'colour' | 'glyph' | 'primary' | 'layo
 /** A breach: its rule, what it found (without the screen's words, so equal breaches read the same), and where. */
 export type DriftFinding = { rule: DriftRule; found: string; where: string };
 
+/** What makes the size of a part. */
+export type Measure = 'height' | 'box' | 'font' | 'radius' | 'gap' | 'glyph';
+
+/** A part in one size, and the words of the first that has it. */
+export type PartSize = { part: string; size: string; where: string };
+
 /** The parts whose size the registry fixes, and what of them makes their size. */
 export const SIZED_PARTS = {
   button: ['height', 'font', 'radius'],
@@ -27,7 +33,7 @@ export const SIZED_PARTS = {
   'live-dot': ['box'],
   checkbox: ['box', 'radius'],
   input: ['height', 'radius'],
-} as const;
+} as const satisfies Record<string, readonly Measure[]>;
 
 /** Where a status colour may stand: it carries the state of the block around it. */
 const STATUS_HOSTS = [
@@ -55,6 +61,8 @@ type DriftScan = {
   elements: Element[];
   probes: Element;
   add: (rule: DriftRule, found: string, element: Element) => void;
+  /** Names an element by its words, or by its label or part when it shows none. */
+  where: (element: Element) => string;
   px: (value: string) => number;
   /** Stays in the page while the scan runs: a detached element has no computed style. */
   probe: HTMLElement;
@@ -79,14 +87,17 @@ type DriftScan = {
 declare global {
   interface Window {
     __driftScan?: DriftScan;
+    /** The size of a part in words, from what makes it. */
+    __driftSize?: (element: Element, measures: readonly Measure[]) => string;
   }
 }
 
-/** Runs in the page: opens the scan, or says what is missing. */
-function openScan(root: string): string | null {
+/** Runs in the page: opens the scan, or says what is missing. Only the rules need the probes. */
+function openScan({ root, probed }: { root: string; probed: boolean }): string | null {
   const scope = document.querySelector(root);
-  const probes = document.querySelector('[data-drift-probes]');
-  if (!scope || !probes) return `no ${scope ? 'probes' : root} to measure`;
+  const placed = document.querySelector('[data-drift-probes]');
+  if (!scope || (probed && !placed)) return `no ${scope ? 'probes' : root} to measure`;
+  const probes = placed ?? document.createElement('div');
   const findings: DriftFinding[] = [];
   const probe = document.createElement('div');
   probe.style.color = 'rgb(1, 2, 3)';
@@ -109,15 +120,17 @@ function openScan(root: string): string | null {
     [0, 1, 2].every((index) => Math.abs((a[index] ?? 0) - (b[index] ?? 0)) <= 1.5) &&
     (!alpha || Math.abs((a[3] ?? 1) - (b[3] ?? 1)) <= 0.01);
   const known = new Map<string, boolean>();
+  const where = (element: Element): string => {
+    const words = (element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    const name = element.getAttribute('aria-label') ?? element.getAttribute('data-slot') ?? '';
+    return `${element.tagName.toLowerCase()} „${words || name}“`;
+  };
   window.__driftScan = {
     findings,
     elements: [],
     probes,
-    add: (rule, found, element) => {
-      const words = (element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
-      const name = element.getAttribute('aria-label') ?? element.getAttribute('data-slot') ?? '';
-      findings.push({ rule, found, where: `${element.tagName.toLowerCase()} „${words || name}“` });
-    },
+    add: (rule, found, element) => findings.push({ rule, found, where: where(element) }),
+    where,
     px: (value) => Math.round(parseFloat(value) * 10) / 10,
     probe,
     inner,
@@ -204,12 +217,12 @@ function collectElements(root: string): void {
   );
 }
 
-/** Runs in the page: each sized part against the sizes its probes have, at this width and density. */
-function measureSizes(parts: typeof SIZED_PARTS): void {
+/** Runs in the page: how a part's size reads, for the rule and for the list of the parts. */
+function openSizes(): void {
   const scan = window.__driftScan;
   if (!scan) throw new Error('The drift scan is not open.');
-  const { elements, probes, add, px } = scan;
-  const size = (element: Element, measures: readonly string[]): string => {
+  const { px } = scan;
+  window.__driftSize = (element, measures) => {
     const style = getComputedStyle(element);
     const glyph = getComputedStyle(element, '::before');
     const height =
@@ -227,6 +240,14 @@ function measureSizes(parts: typeof SIZED_PARTS): void {
       })
       .join(', ');
   };
+}
+
+/** Runs in the page: each sized part against the sizes its probes have, at this width and density. */
+function measureSizes(parts: typeof SIZED_PARTS): void {
+  const scan = window.__driftScan;
+  const size = window.__driftSize;
+  if (!scan || !size) throw new Error('The drift scan is not open.');
+  const { elements, probes, add } = scan;
   for (const [part, measures] of Object.entries(parts)) {
     const selector = `[data-slot="${part}"]`;
     const allowed = new Set([...probes.querySelectorAll(selector)].map((probe) => size(probe, measures)));
@@ -479,12 +500,31 @@ function measureGlyphs({ glyphs, statusHosts, discParts }: GlyphRules): void {
   }
 }
 
+type PartQuery = { part: string; measures: readonly Measure[]; selector: string };
+
+/** Runs in the page: every size each part shows. */
+function listSizes(parts: readonly PartQuery[]): PartSize[] {
+  const scan = window.__driftScan;
+  const size = window.__driftSize;
+  if (!scan || !size) throw new Error('The drift scan is not open.');
+  const { elements, where } = scan;
+  return parts.flatMap(({ part, measures, selector }) => {
+    const sizes = new Map<string, PartSize>();
+    for (const element of elements.filter((shown) => shown.matches(selector))) {
+      const found = size(element, measures);
+      if (!sizes.has(found)) sizes.set(found, { part, size: found, where: where(element) });
+    }
+    return [...sizes.values()];
+  });
+}
+
 /** Runs in the page: closes the scan, the probes taken away, and returns its findings. */
 function closeScan(): DriftFinding[] {
   const scan = window.__driftScan;
   scan?.probe.remove();
   document.querySelector('[data-drift-probes]')?.remove();
   delete window.__driftScan;
+  delete window.__driftSize;
   return scan?.findings ?? [];
 }
 
@@ -502,9 +542,10 @@ export async function grundlagenFindings(
   await settleTransitions(page);
   let measured: DriftFinding[];
   try {
-    const missing = await page.evaluate(openScan, root);
+    const missing = await page.evaluate(openScan, { root, probed: true });
     if (missing) throw new Error(`Grundlagen cannot be measured: ${missing}.`);
     await page.evaluate(collectElements, root);
+    await page.evaluate(openSizes);
     await page.evaluate(measureSizes, SIZED_PARTS);
     await page.evaluate(readTokens, { root, families: STATUS_FAMILIES });
     await page.evaluate(measureText);
@@ -526,4 +567,18 @@ export async function grundlagenFindings(
     }),
   );
   return [...measured, ...primary];
+}
+
+/** The parts shown under `root` by size, on a screen of the app or a page of the design. */
+export async function partSizes(page: Page, root: string, parts: readonly PartQuery[]): Promise<PartSize[]> {
+  await settleTransitions(page);
+  try {
+    const missing = await page.evaluate(openScan, { root, probed: false });
+    if (missing) throw new Error(`The parts cannot be measured: ${missing}.`);
+    await page.evaluate(collectElements, root);
+    await page.evaluate(openSizes);
+    return await page.evaluate(listSizes, parts);
+  } finally {
+    await page.evaluate(closeScan);
+  }
 }

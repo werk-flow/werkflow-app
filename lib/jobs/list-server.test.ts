@@ -60,7 +60,6 @@ async function runFixture(): Promise<void> {
   const section = (entries: ReturnType<ReturnType<typeof entry>>[]) => ({
     entries,
     total: entries.length,
-    sectionTotal: entries.length,
     statusCounts: { alle: entries.length, not_started: 0, in_progress: 0, interrupted: 0 },
   });
   const pages = {

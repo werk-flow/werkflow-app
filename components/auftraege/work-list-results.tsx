@@ -1,5 +1,6 @@
 'use client';
 
+import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { ReactElement } from 'react';
 import { PageActionUnavailable } from '@/components/shared/page-action';
@@ -9,15 +10,15 @@ import { useAuftraegeSections } from './list/use-auftraege-section-query';
 import { countActiveFilters } from '@/lib/jobs/unified-list';
 import { SecondaryJobListToolbar, useJobListFilterSlots } from './list/auftraege-list-sections';
 import { StaleWorkList } from './shared/stale-work-list';
-import { ActiveJobListFrame, JobListSections } from './list/job-list-frame';
+import { ActiveJobListFrame, failedJobListResults, JobListSections } from './list/job-list-frame';
 import type { OrgMemberOption } from './shared/employee-multi-select';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 
-type FailedRead = { queries: JobListQueries; members: OrgMemberOption[] };
+type FailedRead = { members: OrgMemberOption[]; officeColumns: AuftraegeColumnId[] | null };
 
 /** Even without rows, the URL owns the filters. Leave unknown counts out of the tabs. */
-function FailedWorkList({ queries, members }: FailedRead) {
+function FailedWorkList({ queries, members, officeColumns }: FailedRead & { queries: JobListQueries }) {
   const { activeQuery, activeStatus, changeActiveStatus, parkedQuery, archivedQuery, archiveOpen } =
     useAuftraegeSections({ queries }, useListNavigation());
   const slots = useJobListFilterSlots(activeQuery, members, true);
@@ -29,7 +30,7 @@ function FailedWorkList({ queries, members }: FailedRead) {
         phoneFilter={slots.phoneFilter}
         filters={slots.filters}
         chips={slots.chips}
-        results={{ kind: 'failed', message: 'Aufträge konnten nicht geladen werden' }}
+        results={failedJobListResults(officeColumns)}
       />
       {(queries.parked.search || countActiveFilters(parkedQuery.filters) > 0) && (
         <section>
@@ -51,17 +52,17 @@ function FailedWorkList({ queries, members }: FailedRead) {
 export function WorkListResults({
   children,
   queries,
-  failedMembers,
+  failure,
 }: { queries: JobListQueries } & (
-  | { children: ReactElement; failedMembers?: never }
-  | { children: null; failedMembers: OrgMemberOption[] }
+  | { children: ReactElement; failure?: never }
+  | { children: null; failure: FailedRead }
 )) {
   const { shown, stale } = useGroupRead(children, JSON.stringify(queries));
-  if (!shown && failedMembers)
+  if (!shown && failure)
     return (
       <>
         <PageActionUnavailable />
-        <FailedWorkList queries={queries} members={failedMembers} />
+        <FailedWorkList queries={queries} members={failure.members} officeColumns={failure.officeColumns} />
       </>
     );
   return (

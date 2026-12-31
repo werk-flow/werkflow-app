@@ -1,7 +1,7 @@
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { LIST_PAGE_SIZE, parseListPage } from '@/lib/ui/list-pagination';
-import type { SortColumn, UnifiedListEntry } from './unified-list';
+import { countEntries, type SortColumn, type UnifiedListEntry } from './unified-list';
 import { resolveAuftraegeSortColumn, type AuftraegeColumnId } from './auftraege-table-columns';
 
 export const JOB_LIST_SECTIONS = ['active', 'parked', 'archived'] as const;
@@ -124,12 +124,62 @@ export function jobListQuery(overrides: Partial<JobListQuery> = {}): JobListQuer
   };
 }
 
+/** What a section holds before its search and filters. Only the office's active section counts the entries without a date. */
+export type SectionCounts = Record<JobListQuery['status'], number> & { undated?: number | undefined };
+
+const listEntryId = (entry: UnifiedListEntry): string =>
+  entry.type === 'project' ? entry.project.id : entry.job.id;
+
+/**
+ * The shown entries, reduced to what the user's own changes move for certain. The rest keeps the
+ * server's count until its next read: a job under a project counts through the project, a create may
+ * already be in any read after the one it was made on (`createdOnRead`), and a deleted project turns its
+ * jobs, which the page may not hold, into entries of their own.
+ */
+export function countedEntries(
+  shown: UnifiedListEntry[],
+  served: UnifiedListEntry[],
+  createdOnRead: (id: string) => boolean,
+): UnifiedListEntry[] {
+  const servedIds = new Set(served.map(listEntryId));
+  const shownIds = new Set(shown.map(listEntryId));
+  return [
+    ...shown.filter(
+      (entry) =>
+        !(entry.type === 'standalone-job' && entry.job.projectId) &&
+        (servedIds.has(listEntryId(entry)) || createdOnRead(listEntryId(entry))),
+    ),
+    ...served.filter((entry) => entry.type === 'project' && !shownIds.has(listEntryId(entry))),
+  ];
+}
+
+/**
+ * A section's counts with the user's own changes the server does not know yet: its counts, moved by the
+ * difference between the counted entries and the ones its page brought. A failed change leaves the shown
+ * entries, so it goes back by itself.
+ */
+export function currentSectionCounts(
+  shown: UnifiedListEntry[],
+  served: UnifiedListEntry[],
+  server: SectionCounts | undefined,
+): SectionCounts {
+  const { undated, ...now } = countEntries(shown);
+  if (!server) return now;
+  const before = countEntries(served);
+  return {
+    alle: server.alle + now.alle - before.alle,
+    not_started: server.not_started + now.not_started - before.not_started,
+    in_progress: server.in_progress + now.in_progress - before.in_progress,
+    interrupted: server.interrupted + now.interrupted - before.interrupted,
+    undated: server.undated === undefined ? undefined : server.undated + undated - before.undated,
+  };
+}
+
 /** A section's page as the browser gets it. A project's row takes its job counts from the project. */
 type JobListSectionPage = {
   entries: { id: string; type: 'standalone-job' | 'project'; assignedUserIds: string[] }[];
   total: number;
-  sectionTotal: number;
-  statusCounts: Record<JobListQuery['status'], number>;
+  statusCounts: SectionCounts;
 };
 export type JobListPages = Record<JobListSection, JobListSectionPage>;
 export type JobListQueries = Record<JobListSection, JobListQuery>;
@@ -147,11 +197,15 @@ export function retainPageEntries(
   pendingIds: Set<string>,
 ): UnifiedListEntry[] {
   const positions = new Map(selectedIds.map((id, index) => [id, index]));
-  const idOf = (entry: UnifiedListEntry): string =>
-    entry.type === 'project' ? entry.project.id : entry.job.id;
   return entries
     .filter(
-      (entry) => positions.has(idOf(entry)) || !initialIds.has(idOf(entry)) || pendingIds.has(idOf(entry)),
+      (entry) =>
+        positions.has(listEntryId(entry)) ||
+        !initialIds.has(listEntryId(entry)) ||
+        pendingIds.has(listEntryId(entry)),
     )
-    .sort((first, second) => (positions.get(idOf(first)) ?? -1) - (positions.get(idOf(second)) ?? -1));
+    .sort(
+      (first, second) =>
+        (positions.get(listEntryId(first)) ?? -1) - (positions.get(listEntryId(second)) ?? -1),
+    );
 }
