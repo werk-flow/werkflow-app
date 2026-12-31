@@ -3,7 +3,6 @@
 import type { ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { ChargingBasisVersion } from '@/lib/orders/charging-basis';
 import type { WorkOrder } from '@/lib/orders/types';
-import type { Project } from '@/lib/jobs/types';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -147,15 +146,15 @@ export function projectHistory(projectId: string, cancelled: boolean): WorkLifec
   ];
 }
 
-export function releasedHandover({ id, name, projectNumber }: Project): WorkHandoverWorkspace {
+/** The Übergabe of finished work, released to the office for its review. */
+export function releasedHandover(
+  target: Pick<WorkHandoverWorkspace['targetSnapshot'], 'targetType' | 'targetId' | 'number' | 'title'>,
+): WorkHandoverWorkspace {
   return {
-    targetType: 'project',
-    targetId: id,
+    targetType: target.targetType,
+    targetId: target.targetId,
     targetSnapshot: {
-      targetType: 'project',
-      targetId: id,
-      number: projectNumber,
-      title: name,
+      ...target,
       customerName: 'Familie Beispiel',
       contactName: null,
       contactRole: null,

@@ -246,7 +246,12 @@ function serverAnswer() {
     handoverWorkspace: failed.includes('handoverWorkspace')
       ? null
       : handedOver
-        ? releasedHandover(project)
+        ? releasedHandover({
+            targetType: 'project',
+            targetId: project.id,
+            number: project.projectNumber,
+            title: project.name,
+          })
         : ('not_reviewer' as const),
   };
   const office = {

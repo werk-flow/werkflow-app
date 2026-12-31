@@ -82,7 +82,10 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
             },
           },
           {
- id: 'client', title: 'Kunde', state: { kind: 'ready', content: <ProjectDetailClient client={liveClient} /> } },
+            id: 'client',
+            title: 'Kunde',
+            state: { kind: 'ready', content: <ProjectDetailClient client={liveClient} /> },
+          },
         ],
         continuation: [
           { id: 'scope', region: <>{content.scopeSection}</> },

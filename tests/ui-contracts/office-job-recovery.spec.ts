@@ -159,6 +159,50 @@ test('an outdated Arbeitsstand advises no start until its retry succeeds', async
   expect(await routeReads(page)).toBe(1);
 });
 
+test('the request a job came from stays as outdated after a failed refresh', async ({ page }) => {
+  await openJob(page);
+  const request = main(page).getByRole('link', { name: 'Anfrage AN-2026-041', includeHidden: true });
+  const kept = staleRegions(page, 'Anfrage AN-2026-041');
+  await expect(request).toBeVisible();
+  await refreshWith(page, { failed: ['originRequest'] });
+  await expect(kept).toHaveCount(1);
+  await expectHeld(request);
+  await expect(main(page).getByRole('alert')).toHaveCount(0);
+
+  await answerWith(page, { failed: [] });
+  await kept.getByRole('button', RETRY).click();
+  await expect(kept).toHaveCount(0);
+  await expect(request).toBeVisible();
+});
+
+test('an outdated Übergabe stays below and is no next step until its retry succeeds', async ({ page }) => {
+  await openJob(page, { failed: [], handedOver: true });
+  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe ansehen', includeHidden: true });
+  await expect(review).toBeVisible();
+  await refreshWith(page, { failed: ['handoverWorkspace'], handedOver: true });
+  await expect(review).toHaveCount(0);
+  const kept = staleRegions(page, 'Übergabe an das Büro');
+  await expect(kept).toHaveCount(1);
+
+  await answerWith(page, { failed: [], handedOver: true });
+  await kept.getByRole('button', RETRY).click();
+  await expect(review).toBeVisible();
+});
+
+test('a failed Übergabe shows its failure and retry where the last read had none to show', async ({
+  page,
+}) => {
+  await openJob(page);
+  const failure = main(page)
+    .getByRole('alert')
+    .filter({ hasText: 'Die Übergabe konnte nicht geladen werden' });
+  await refreshWith(page, { failed: ['handoverWorkspace'] });
+  await expect(failure).toBeVisible();
+  await answerWith(page, { failed: [] });
+  await failure.getByRole('button', RETRY).click();
+  await expect(failure).toHaveCount(0);
+});
+
 test('a retry at the unread material check also recovers the material rows', async ({ page }) => {
   await openJob(page);
   await refreshWith(page, { failed: ['materialLines'] });

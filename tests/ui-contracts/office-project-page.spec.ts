@@ -356,3 +356,17 @@ test('an assigned employee sees their own job and none of the office’s facts o
   for (const action of ['Auftrag hinzufügen', 'Zuweisen', 'Material planen', 'Bearbeiten'])
     await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
 });
+
+test('on a phone the employee finds their job before the project’s facts, and the customer opens nothing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openProject(page, { failed: [], employee: true, long: true });
+  const job = main(page).getByRole('link', { name: /AUF-2026-202/ });
+  const customer = main(page).getByText('Telefon: 030 000000', { exact: true });
+  const [jobBox, customerBox] = [await job.boundingBox(), await customer.boundingBox()];
+  if (!jobBox || !customerBox) throw new Error('The page shows the job and the customer.');
+  expect(jobBox.y + jobBox.height).toBeLessThanOrEqual(customerBox.y);
+  // The customer's page sends an employee away.
+  await expect(main(page).locator('a[href^="/kunden"]')).toHaveCount(0);
+});

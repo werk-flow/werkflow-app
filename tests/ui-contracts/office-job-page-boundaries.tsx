@@ -20,6 +20,7 @@ import { contractDocument } from './document-upload-boundaries';
 import { job as firstJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
+import { releasedHandover } from './office-project-example';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -28,12 +29,21 @@ declare global {
   interface Window {
     uiContractOfficeJob?: {
       /** The reads that fail in the next answer; `job` fails the whole page. */
-      failed: (keyof JobServerReads | 'job' | 'lifecycleSnapshot' | 'orders')[];
+      failed: (
+        | keyof JobServerReads
+        | 'job'
+        | 'lifecycleSnapshot'
+        | 'orders'
+        | 'originRequest'
+        | 'handoverWorkspace'
+      )[];
       /** The report has a newer version, which no Realtime event announced. */
       revised?: boolean;
       /** The address names the second of two jobs. */
       other?: boolean;
       employee?: boolean;
+      /** The work is done and its Übergabe released; the office person reviews it. */
+      handedOver?: boolean;
     };
   }
 }
@@ -76,7 +86,13 @@ function orderSections(jobId: string, failed: boolean) {
 }
 
 function serverAnswer() {
-  const { failed = [], other = false, employee = false, revised = false } = window.uiContractOfficeJob ?? {};
+  const {
+    failed = [],
+    other = false,
+    employee = false,
+    revised = false,
+    handedOver = false,
+  } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
     return { readKey, failure: <RegionLoadError title="Der Auftrag konnte nicht geladen werden" /> };
@@ -116,8 +132,10 @@ function serverAnswer() {
   };
   for (const read of failed) {
     if (read === 'workLeadPanel') reads[read] = 'failed';
-    else if (read !== 'job' && read !== 'lifecycleSnapshot' && read !== 'orders') reads[read] = null;
+    else if (read in reads) Object.assign(reads, { [read]: null });
   }
+  // The page and the card's own read answer from one Arbeitsstand.
+  if (handedOver) window.uiContractLifecycle.snapshot.executionState = 'execution_complete';
   const { snapshot } = window.uiContractLifecycle;
   return {
     readKey,
@@ -135,7 +153,14 @@ function serverAnswer() {
             : snapshot.readiness,
         },
     ordersSection: orderSections(job.id, failed.includes('orders')),
-    handoverWorkspace: 'not_reviewer' as const,
+    originRequest: failed.includes('originRequest')
+      ? ('failed' as const)
+      : { id: 'request', number: 'AN-2026-041', summary: 'Heizkörper werden nicht warm' },
+    handoverWorkspace: failed.includes('handoverWorkspace')
+      ? null
+      : handedOver
+        ? releasedHandover({ targetType: 'job', targetId: job.id, number: readKey, title: job.title })
+        : ('not_reviewer' as const),
     requestEntries: [],
   };
 }
