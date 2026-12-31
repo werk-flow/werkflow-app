@@ -13,6 +13,7 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 import {
   EMPTY_SITE,
+  changedFields,
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
@@ -40,7 +41,7 @@ interface ClientSitesState {
 
 /** A new site's dialog; the first active site starts as the primary one. */
 function newSiteDialogState(isPrimary: boolean): SiteDialogState {
-  return { siteId: null, draft: { ...EMPTY_SITE, isPrimary }, error: null };
+  return { siteId: null, opened: null, draft: { ...EMPTY_SITE, isPrimary }, error: null };
 }
 
 /** The dialog with its name error when the name is missing, after focusing the field; null when valid. */
@@ -54,6 +55,7 @@ function siteDialogWithNameError(siteDialog: SiteDialogState): SiteDialogState |
 function siteEditorDialogState(site: ClientSite): SiteDialogState {
   return {
     siteId: site.id,
+    opened: site,
     draft: {
       name: site.name,
       street: site.street ?? '',
@@ -73,6 +75,7 @@ function siteEditorDialogState(site: ClientSite): SiteDialogState {
 function adoptedAddressDialogState(clientAddress: string, isPrimary: boolean): SiteDialogState {
   return {
     siteId: null,
+    opened: null,
     draft: {
       ...EMPTY_SITE,
       name: 'Hauptstandort',
@@ -122,10 +125,14 @@ export function useClientSites({
     if (!siteDialog) return;
     const invalidDialog = siteDialogWithNameError(siteDialog);
     if (invalidDialog) return setSiteDialog(invalidDialog);
-    const { siteId, draft } = siteDialog;
-    const stored = sites.find((site) => site.id === siteId);
+    const { siteId, opened, draft } = siteDialog;
     const echoId = siteId ?? provisionalRelationId();
-    const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
+    const edited = buildSiteEcho(opened ?? { id: echoId, clientId }, draft);
+    const edit = opened && changedFields(opened, edited, ['street', 'postalCode', 'city']);
+    if (opened && !edit) return setSiteDialog(null);
+    // The row keeps what a colleague changed since the dialog opened, as the save does.
+    const stored = sites.find((site) => site.id === siteId);
+    const echo = { ...(stored ?? edited), ...edit?.changes };
     const demoted = demotePrimaryHolders(siteList, echo);
     // The opened id decides, never the list: a site missing from it must not become a second one.
     if (siteId) siteList.update(echoId, echo);
@@ -133,11 +140,13 @@ export function useClientSites({
     setSiteDialog(null);
     void (async () => {
       const result = await (
-        siteId ? updateClientSite(siteId, draft) : createClientSite(clientId, draft)
+        siteId && edit
+          ? updateClientSite(siteId, { ...edit.changes, expected: edit.expected })
+          : createClientSite(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
-        const reopen = (error: string) => setSiteDialog({ siteId, draft, error });
+        const reopen = (error: string) => setSiteDialog({ siteId, opened, draft, error });
         siteList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }

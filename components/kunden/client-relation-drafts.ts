@@ -1,5 +1,7 @@
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import type { SaveClientContactInput, SaveClientSiteInput } from '@/lib/clients/actions';
+import type { ClientContact, ClientSite } from '@/lib/clients/types';
+import { PHONE_KIND, POSTAL_CODE_KIND } from '@/lib/ui/forgiving-input';
 
 const ERROR_MESSAGES: Record<string, string> = {
   name_required: 'Bitte gib einen Namen ein.',
@@ -8,6 +10,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   site_not_found: 'Der Einsatzort wurde nicht gefunden.',
   no_changes: 'Keine Änderungen zum Speichern.',
   source_number_taken: 'Diese Objektnummer hat schon ein anderer Einsatzort.',
+  contact_changed: CHANGED_MEANWHILE,
+  site_changed: CHANGED_MEANWHILE,
 };
 
 export function clientRelationErrorMessage(error: string): string {
@@ -32,6 +36,8 @@ type SiteDraft = SaveClientSiteInput;
 /** The open contact dialog; `contactId` is null while a new contact is entered. */
 export type ContactDialogState = {
   contactId: string | null;
+  /** The stored contact the dialog first opened with, also after a refused save; null for a new one. */
+  opened: ClientContact | null;
   draft: ContactDraft;
   error: string | null;
   nameError?: string | null;
@@ -41,10 +47,40 @@ export type ContactDialogState = {
 /** The open site dialog; `siteId` is null while a new site is entered. */
 export type SiteDialogState = {
   siteId: string | null;
+  /** The stored site the dialog first opened with, also after a refused save; null for a new one. */
+  opened: ClientSite | null;
   draft: SiteDraft;
   error: string | null;
   nameError?: string | null;
 };
+
+/** A value as its field shows it, null when blank. Leaving a phone or postal code field rewrites its text, which is no edit. */
+function fieldText(key: PropertyKey, value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const kind = key === 'phone' ? PHONE_KIND : key === 'postalCode' ? POSTAL_CODE_KIND : null;
+  return kind?.normalize(value).value || value.trim() || null;
+}
+
+/**
+ * What an edit sends: the changed fields, and the stored value each had when the dialog opened, which
+ * the server compares. The fields in `together` mean nothing without each other, so a change of one
+ * sends them all. Null when nothing changed.
+ */
+export function changedFields<Row extends ClientContact | ClientSite>(
+  opened: Row,
+  edited: Row,
+  together: ReadonlyArray<keyof Row>,
+): { changes: Partial<Row>; expected: Partial<Row> } | null {
+  const isChanged = (key: keyof Row): boolean => fieldText(key, opened[key]) !== fieldText(key, edited[key]);
+  const changes: Partial<Row> = { ...edited };
+  const expected: Partial<Row> = { ...opened };
+  for (const key in opened) {
+    if (together.includes(key) ? together.some(isChanged) : isChanged(key)) continue;
+    delete changes[key];
+    delete expected[key];
+  }
+  return Object.keys(changes).length > 0 ? { changes, expected } : null;
+}
 
 export const getRelationId = (relation: { id: string }): string => relation.id;
 

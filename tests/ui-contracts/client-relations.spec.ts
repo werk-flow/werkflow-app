@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
 import { textInDom } from '../golden/support/steps/shared';
@@ -210,6 +211,7 @@ for (const [entity, write] of [
       .click();
     const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
     if (entity === 'Ansprechpartner') await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+    else await dialog.getByLabel('Notizen', { exact: true }).fill('Hund im Hof');
     await page.evaluate(() => {
       window.uiContractClientRelations = { contacts: [], sites: [] };
       window.dispatchEvent(new Event('ui-contract:route-refresh'));
@@ -221,6 +223,102 @@ for (const [entity, write] of [
     await expect(dialog.getByRole('alert')).toBeVisible();
   });
 }
+
+test('an Einsatzort edit sends its own change with the opened values and keeps a new door code', async ({
+  page,
+}) => {
+  // An open dialog hides the page from a role query.
+  const main = page.getByRole('main', { includeHidden: true });
+  await main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Einsatzort bearbeiten' });
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const city = dialog.getByLabel('Ort', { exact: true });
+  await city.fill('Potsdam');
+  await page.evaluate(() => {
+    const { sites } = window.uiContractClientRelations;
+    window.uiContractClientRelations.sites = sites.map((site) => ({
+      ...site,
+      city: 'Bernau',
+      accessNotes: 'Türcode 2222',
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await expect(main.getByText('Türcode 2222', { exact: false })).toHaveCount(1);
+  const sent = {
+    siteId: 'contract-site',
+    input: {
+      street: 'Lindenstraße 4',
+      postalCode: '10115',
+      city: 'Potsdam',
+      expected: { street: 'Lindenstraße 4', postalCode: '10115', city: 'Berlin' },
+    },
+  };
+  await save.click();
+  await expectHeldWrite(page, 'update-client-site');
+  await expect(main.getByText('Türcode 2222', { exact: false })).toHaveCount(1);
+  await answerHeldWrite(page, 'site_changed');
+  await expect(dialog.getByRole('alert')).toHaveText(CHANGED_MEANWHILE);
+  await expect(city).toHaveValue('Potsdam');
+
+  // Pressing again compares with the same opened values, never with the colleague's.
+  await save.click();
+  await expectHeldWrite(page, 'update-client-site', 'update-client-site');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input))).toEqual([
+    sent,
+    sent,
+  ]);
+});
+
+test('an Ansprechpartner edit sends only its own change and leaves the main contact alone', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const { contacts } = window.uiContractClientRelations;
+    window.uiContractClientRelations.contacts = contacts.map((contact) => ({
+      ...contact,
+      email: null,
+      phone: '030/123456',
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  const edit = page
+    .getByRole('main')
+    .getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Ansprechpartner bearbeiten' });
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const phone = dialog.getByLabel('Telefon', { exact: true });
+  const notes = dialog.getByLabel('Notizen', { exact: true });
+
+  // Leaving the phone field only rewrites its spacing. Nothing changed: the form closes and sends nothing.
+  await phone.focus();
+  await notes.focus();
+  await expect(phone).toHaveValue('030 123456');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await edit.click();
+  await notes.fill('Klingel defekt');
+  await page.evaluate(() => {
+    const [contact] = window.uiContractClientRelations.contacts;
+    if (!contact) throw new Error('Missing contract contact');
+    window.uiContractClientRelations.contacts = [
+      { ...contact, isPrimary: false },
+      { ...contact, id: 'other-contact', name: 'Jan Vogt', isPrimary: true },
+    ];
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await save.click();
+  await expectHeldWrite(page, 'update-client-contact');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    contactId: 'contract-contact',
+    input: { notes: 'Klingel defekt', expected: { notes: null } },
+  });
+  await answerHeldWrite(page, 'contact_changed');
+  await expect(dialog.getByRole('alert')).toHaveText(CHANGED_MEANWHILE);
+  await expect(notes).toHaveValue('Klingel defekt');
+});
 
 /** The next route read of the contacts and sites fails, or succeeds again. */
 async function refreshRelations(page: Page, fails: boolean): Promise<void> {

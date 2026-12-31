@@ -14,6 +14,7 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 import {
   EMPTY_CONTACT,
+  changedFields,
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
@@ -42,6 +43,7 @@ interface ClientContactsState {
 function newContactDialogState(isPrimary: boolean): ContactDialogState {
   return {
     contactId: null,
+    opened: null,
     draft: {
       ...EMPTY_CONTACT,
       isPrimary,
@@ -54,6 +56,7 @@ function newContactDialogState(isPrimary: boolean): ContactDialogState {
 function contactEditorDialogState(contact: ClientContact): ContactDialogState {
   return {
     contactId: contact.id,
+    opened: contact,
     draft: {
       name: contact.name,
       role: contact.role ?? '',
@@ -107,10 +110,14 @@ export function useClientContacts({
     if (!contactDialog) return;
     const invalid = withFieldErrors(contactDialog);
     if (invalid) return setContactDialog(invalid);
-    const { contactId, draft } = contactDialog;
-    const stored = contacts.find((contact) => contact.id === contactId);
+    const { contactId, opened, draft } = contactDialog;
     const echoId = contactId ?? provisionalRelationId();
-    const echo = buildContactEcho(stored ?? { id: echoId, clientId }, draft);
+    const edited = buildContactEcho(opened ?? { id: echoId, clientId }, draft);
+    const edit = opened && changedFields(opened, edited, ['siteId', 'siteRole']);
+    if (opened && !edit) return setContactDialog(null);
+    // The row keeps what a colleague changed since the dialog opened, as the save does.
+    const stored = contacts.find((contact) => contact.id === contactId);
+    const echo = { ...(stored ?? edited), ...edit?.changes };
     const demoted = demotePrimaryHolders(contactList, echo);
     // The opened id decides, never the list: a contact missing from it must not become a second one.
     if (contactId) contactList.update(echoId, echo);
@@ -118,12 +125,14 @@ export function useClientContacts({
     setContactDialog(null);
     void (async () => {
       const result = await (
-        contactId ? updateClientContact(contactId, draft) : createClientContact(clientId, draft)
+        contactId && edit
+          ? updateClientContact(contactId, { ...edit.changes, expected: edit.expected })
+          : createClientContact(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
         // The dialog returns with the entered values and the reason.
-        const reopen = (error: string) => setContactDialog({ contactId, draft, error });
+        const reopen = (error: string) => setContactDialog({ contactId, opened, draft, error });
         contactList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }

@@ -1,6 +1,8 @@
 -- A customer with history is archived, not deleted, and every identity change
 -- of a customer, contact or site keeps its history
 -- (migration 20261130090001_archive_customers_and_keep_master_data_history.sql).
+-- An edit of a contact or site is saved only over the values its form showed
+-- (migration 20271222120155_save_the_shown_site_and_contact_values.sql).
 begin;
 
 insert into auth.users (
@@ -305,6 +307,142 @@ begin
   then raise exception 'a site change or its archiving wrote no history entry'; end if;
 end;
 $$;
+
+-- An edit carries the values its form opened with (20271222120155): a colleague's change of
+-- another field stays, a change of the same field refuses the whole edit, and the same save
+-- sent again writes nothing.
+insert into public.client_contacts (id, organization_id, client_id, name, role, phone, notes, is_primary) values
+('44000000-0000-0000-0000-000000000034', '44000000-0000-0000-0000-000000000010',
+ '44000000-0000-0000-0000-000000000020', 'Petra Pohl', '', '030 3000001', ' Klingel defekt ', true),
+('44000000-0000-0000-0000-000000000035', '44000000-0000-0000-0000-000000000010',
+ '44000000-0000-0000-0000-000000000020', 'Jan Vogt', null, null, null, false);
+insert into public.client_sites (id, organization_id, client_id, name, street, postal_code, city, access_notes) values
+('44000000-0000-0000-0000-000000000044', '44000000-0000-0000-0000-000000000010',
+ '44000000-0000-0000-0000-000000000020', 'Haus Süd', 'Südring 1', '10115', 'Berlin', 'Türcode 1111'),
+('44000000-0000-0000-0000-000000000045', '44000000-0000-0000-0000-000000000010',
+ '44000000-0000-0000-0000-000000000020', 'Haus West', null, null, null, null);
+create function pg_temp.edit_contact(p_changes jsonb) returns public.client_contacts language sql as $$
+  select public.update_client_contact('44000000-0000-0000-0000-000000000002',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000034', p_changes);
+$$;
+create function pg_temp.edit_site(p_changes jsonb) returns public.client_sites language sql as $$
+  select public.update_client_site('44000000-0000-0000-0000-000000000002',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000044', p_changes);
+$$;
+do $$
+declare
+  v_site public.client_sites;
+  v_contact public.client_contacts;
+  v_site_events integer;
+  v_contact_events integer;
+begin
+  -- A colleague enters the new door code and makes the other contact the main one.
+  perform pg_temp.edit_site('{"access_notes": "Türcode 2222"}');
+  perform public.update_client_contact('44000000-0000-0000-0000-000000000002',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000035', '{"is_primary": true}');
+
+  v_site := pg_temp.edit_site('{"street": "Südring 1", "postal_code": "10117", "city": "Berlin",
+    "_expected": {"street": "Südring 1", "postal_code": "10115", "city": "Berlin"}}');
+  if v_site.postal_code is distinct from '10117' or v_site.access_notes is distinct from 'Türcode 2222'
+  then raise exception 'an address edit did not save, or took back a colleague''s door code: %', v_site; end if;
+  v_contact := pg_temp.edit_contact('{"phone": "030 3000002", "_expected": {"phone": "030 3000001"}}');
+  if v_contact.phone is distinct from '030 3000002' or v_contact.is_primary is distinct from false
+    or (select is_primary from public.client_contacts where id = '44000000-0000-0000-0000-000000000035')
+      is distinct from true
+  then raise exception 'a phone edit did not save, or moved the main contact: %', v_contact; end if;
+
+  -- The answer was lost: the same save again finds its own values.
+  select count(*) into v_site_events from public.client_master_events
+  where site_id = '44000000-0000-0000-0000-000000000044';
+  select count(*) into v_contact_events from public.client_master_events
+  where contact_id = '44000000-0000-0000-0000-000000000034';
+  if pg_temp.edit_site('{"street": "Südring 1", "postal_code": "10117", "city": "Berlin",
+      "_expected": {"street": "Südring 1", "postal_code": "10115", "city": "Berlin"}}') is distinct from v_site
+    or pg_temp.edit_contact('{"phone": "030 3000002", "_expected": {"phone": "030 3000001"}}')
+      is distinct from v_contact
+  then raise exception 'the same save sent again did not answer with the saved row'; end if;
+
+  -- The same field changed meanwhile: nothing of the edit is written, its other fields included.
+  begin
+    perform pg_temp.edit_site('{"access_notes": "Türcode 3333", "notes": "Hund im Hof",
+      "_expected": {"access_notes": "Türcode 1111", "notes": null}}');
+    raise exception 'a site edit over a colleague''s door code was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'site_changed' then raise; end if;
+  end;
+  -- One part of the address changed: the opened address is another one.
+  begin
+    perform pg_temp.edit_site('{"street": "Südring 1", "postal_code": "10115", "city": "Potsdam",
+      "_expected": {"street": "Südring 1", "postal_code": "10115", "city": "Berlin"}}');
+    raise exception 'an address edit over a colleague''s postal code was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'site_changed' then raise; end if;
+  end;
+  begin
+    perform pg_temp.edit_contact('{"phone": "030 3000003", "role": "Hausmeisterin",
+      "_expected": {"phone": "030 3000001", "role": ""}}');
+    raise exception 'a contact edit over a colleague''s phone number was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'contact_changed' then raise; end if;
+  end;
+  if (select site from public.client_sites site where site.id = v_site.id) is distinct from v_site
+    or (select contact from public.client_contacts contact where contact.id = v_contact.id)
+      is distinct from v_contact
+    or (select count(*) from public.client_master_events where site_id = v_site.id)
+      is distinct from v_site_events
+    or (select count(*) from public.client_master_events where contact_id = v_contact.id)
+      is distinct from v_contact_events
+  then raise exception 'a repeated or refused edit changed the row or its history'; end if;
+end;
+$$;
+
+-- The Einsatzort and the role there are one value: a colleague moved the contact, so an edit
+-- of the role at the old Einsatzort is refused.
+do $$
+declare
+  v_contact public.client_contacts;
+begin
+  v_contact := pg_temp.edit_contact('{"site_id": "44000000-0000-0000-0000-000000000044", "site_role": "mieter",
+    "_expected": {"site_id": null, "site_role": null}}');
+  if v_contact.site_role is distinct from 'mieter' then
+    raise exception 'linking a contact to an Einsatzort did not save: %', v_contact; end if;
+  perform pg_temp.edit_contact('{"site_id": "44000000-0000-0000-0000-000000000045", "site_role": "mieter"}');
+  begin
+    perform pg_temp.edit_contact('{"site_id": "44000000-0000-0000-0000-000000000044", "site_role": "zugangskontakt",
+      "_expected": {"site_id": "44000000-0000-0000-0000-000000000044", "site_role": "mieter"}}');
+    raise exception 'a role edit over a colleague''s Einsatzort was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'contact_changed' then raise; end if;
+  end;
+end;
+$$;
+
+-- How a value is stored refuses no edit: null, empty and blank text are one value, and
+-- blanks around a text do not count.
+do $$
+declare
+  v_contact public.client_contacts;
+begin
+  v_contact := pg_temp.edit_contact('{"role": "Hausmeisterin", "notes": "Klingel repariert",
+    "_expected": {"role": null, "notes": "Klingel defekt"}}');
+  if v_contact.role is distinct from 'Hausmeisterin' or v_contact.notes is distinct from 'Klingel repariert'
+  then raise exception 'an edit was not saved over an empty and an untrimmed stored text: %', v_contact; end if;
+end;
+$$;
+
+select pg_temp.expect_refusal('an edit that names no opened value for a changed field',
+  $sql$select pg_temp.edit_site('{"notes": "Hund im Hof", "city": "Berlin", "_expected": {"notes": null}}')$sql$,
+  'invalid_input');
+select pg_temp.expect_refusal('an edit of another organization''s site with its opened value',
+  $sql$select public.update_client_site('44000000-0000-0000-0000-000000000004',
+    '44000000-0000-0000-0000-000000000011', '44000000-0000-0000-0000-000000000044',
+    '{"notes": "Hund im Hof", "_expected": {"notes": null}}')$sql$,
+  'site_not_found');
+select pg_temp.expect_refusal('a field worker''s edit over a changed value',
+  $sql$select public.update_client_contact('44000000-0000-0000-0000-000000000003',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000034',
+    '{"phone": "030 3000003", "_expected": {"phone": "030 3000001"}}')$sql$,
+  'not_authorized');
 
 -- An identity change without its history entry is impossible: a direct write
 -- outside the functions records the change without an actor.
