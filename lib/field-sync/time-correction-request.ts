@@ -48,7 +48,7 @@ const REFUSAL_VERDICTS: Record<TimeCorrectionSubmitRefusal, FieldSyncVerdict> = 
   self_approval_not_allowed: FORBIDDEN,
   time_correction_not_responsible: FORBIDDEN,
   time_correction_self_approval_forbidden: FORBIDDEN,
-  time_correction_not_requester: FORBIDDEN,
+  request_not_found: FORBIDDEN,
   period_closed: { outcome: 'rejected', code: 'closed_period' },
   time_correction_idempotency_conflict: { outcome: 'rejected', code: 'idempotency_conflict' },
   // The recorded time moved after the phone captured the proposal.

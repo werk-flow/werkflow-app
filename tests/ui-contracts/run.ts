@@ -12,7 +12,7 @@ import { CONTRACT_BUNDLE_MINIFY } from '@/lib/testing/contract-bundle-minify';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
-import { selectsSpec, startVisualBrowser, warmWebkit } from '@/lib/testing/runner/visual-browser';
+import { selectsSpec, startVisualBrowser } from '@/lib/testing/runner/visual-browser';
 import { readUiContractReport } from './report';
 import { CONTRACT_SUPABASE_PUBLISHABLE_KEY, CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 
@@ -45,7 +45,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
     const build = await Bun.build({
-      entrypoints: [join(import.meta.dir, 'fixture.tsx'), join(import.meta.dir, 'next-queue.tsx')],
+      entrypoints: [
+        join(import.meta.dir, 'fixture.tsx'),
+        join(import.meta.dir, 'marker-page.tsx'),
+        join(import.meta.dir, 'next-queue.tsx'),
+      ],
       outdir: directory,
       target: 'browser',
       format: 'iife',
@@ -1260,9 +1264,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           webkit?.stop();
           process.exit(code);
         });
-      // WebKit's first start in a new container took 5 s on netcup and 8 s on a Boat machine, more than half of
-      // the 15 s a test's setup has. So it happens here, before any test's time runs.
-      await warmWebkit(webkit.environment.PW_TEST_CONNECT_WS_ENDPOINT);
     }
     const child = Bun.spawn(
       [
