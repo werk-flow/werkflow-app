@@ -75,8 +75,15 @@ env:
 - assertVisible: Du kannst jetzt auf Deutsch diktieren\.
 - takeScreenshot: "pic-${output.pic}-downloaded"
 - assertVisible: Keller 12\sDichtung fehlt noch
-# One tap starts and the next ends. The preview never enters the field, and silence leaves it alone.
+# A dictation that fails costs nothing typed and offers another try.
+- evalScript: ${http.get(output.script + 'fault=failed')}
 - tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: Das Diktat konnte nicht übernommen werden\. Dein Text ist noch da\.
+- takeScreenshot: "pic-${output.pic}-failed"
+- assertVisible: Keller 12\sDichtung fehlt noch
+- evalScript: ${http.get(output.script + 'until=listening')}
+- tapOn: Erneut versuchen
+# One tap starts and the next ends. The preview never enters the field, and silence leaves it alone.
 - assertVisible: Sprich jetzt\.
 - takeScreenshot: "pic-${output.pic}-listening"
 - evalScript: ${http.get(output.script + 'until=listening&words=' + encodeURIComponent(PREVIEW))}

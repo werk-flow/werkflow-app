@@ -11,8 +11,8 @@ export const dictationScript = z.object({
   until: z.enum(['starting', 'listening', 'final']).default('final'),
   /** The preview and the last words. Without any, the phone understood nothing. */
   words: z.string().default(''),
-  /** Ends a dictation as it starts, with the longest thing the app says about one. */
-  fault: z.literal('dictationOff').optional(),
+  /** Ends a dictation as it starts. `dictationOff` has the longest message. */
+  fault: z.enum(['failed', 'dictationOff']).optional(),
 });
 
 /** `/stand-in/dictation`: a query sets the script, and without one the app reads it. A sign-in ends it. */
