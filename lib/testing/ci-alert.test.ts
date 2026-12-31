@@ -393,7 +393,13 @@ const NIGHTLY_RUN = {
 };
 
 /** Runs the release decision on a repository whose main is `ahead` of production. */
-function decide(mode: string, ahead: boolean, fullRunConclusion: string) {
+function decide(
+  mode: string,
+  ahead: boolean,
+  fullRunConclusion: string,
+  run: object = NIGHTLY_RUN,
+  job: object = {},
+) {
   const repository = join(stub, 'repository');
   expect(spawnSync('git', ['init', '-qb', 'main', repository]).status).toBe(0);
   commit(repository, 'shipped');
@@ -403,7 +409,7 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string) {
     join(stub, 'runs.json'),
     JSON.stringify({
       total_count: 1,
-      workflow_runs: [NIGHTLY_RUN],
+      workflow_runs: [run],
     }),
   );
   writeJobs([
@@ -416,6 +422,7 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string) {
       completed_at: '2026-11-06T09:00:00Z',
       conclusion: fullRunConclusion,
       html_url: 'https://github.test/job',
+      ...job,
     },
   ]);
   const result = bash(repository, candidateScript, [mode], {
@@ -439,6 +446,26 @@ test('a red starting commit names the failed run for fallback and the main alert
   ]);
 });
 
+test('a suite still on Plan triggers a full run without supplying a failed run to the main alert', () => {
+  const { sha, outputs } = decide('scheduled', true, '', NIGHTLY_RUN, {
+    name: 'Full run / Plan',
+    status: 'in_progress',
+    completed_at: null,
+    conclusion: null,
+  });
+  expect(outputs).toEqual([`sha=${sha}`, 'verified=false', 'release=true']);
+});
+
+test('a scheduled release with main equal to production skips quietly', () => {
+  const { sha, outputs } = decide('scheduled', false, 'success');
+  expect(outputs).toEqual([
+    `sha=${sha}`,
+    'release=false',
+    'skip=no-change',
+    `skip_reason=main (${sha}) equals production; nothing to release.`,
+  ]);
+});
+
 test('a dry run stops where a scheduled run stops and marks nothing to ship', () => {
   const stopsOf = (mode: string, ahead: boolean, conclusion: string) => {
     writeFileSync(join(stub, 'output'), '');
@@ -454,6 +481,28 @@ test('a dry run stops where a scheduled run stops and marks nothing to ship', ()
   expect(noChange).toEqual(stopsOf('scheduled', false, 'success'));
   expect(noChange).toContain('release=false');
   expect(noChange).toContain('skip=no-change');
+});
+
+test('the skip output changes no decision: a green or manual release still goes on', () => {
+  expect(decide('scheduled', true, 'success').outputs).toContain('release=true');
+  writeFileSync(join(stub, 'output'), '');
+  rmSync(join(stub, 'repository'), { recursive: true, force: true });
+  const manual = decide('manual', true, 'failure').outputs;
+  expect(manual).toContain('release=true');
+  expect(manual).toContain('verified=false');
+  expect(manual.join('\n')).not.toContain('skip');
+});
+
+test('a green full run on main from main-full-run.yml counts for the release', () => {
+  const fullRun = (path: string, branch = 'main', event = 'workflow_dispatch') => {
+    writeFileSync(join(stub, 'output'), '');
+    rmSync(join(stub, 'repository'), { recursive: true, force: true });
+    return decide('scheduled', true, 'success', { ...NIGHTLY_RUN, head_branch: branch, path, event }).outputs;
+  };
+  expect(fullRun('.github/workflows/main-full-run.yml')).toContain('verified=true');
+  expect(fullRun('.github/workflows/ci.yml')).toContain('verified=false');
+  expect(fullRun('.github/workflows/main-full-run.yml', 'main', 'pull_request')).toContain('verified=false');
+  expect(fullRun('.github/workflows/main-full-run.yml', 'feature')).toContain('verified=false');
 });
 
 test('the release reports a red suite on main independently of shipping and links the run that failed', () => {

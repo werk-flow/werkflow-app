@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 
 const DAY_START = '2026-10-26T23:00:00.000Z';
+const DAY_END = '2026-10-27T22:59:59.999Z';
 
 function sessions(): InMemoryTables {
   return {
@@ -22,6 +23,22 @@ function sessions(): InMemoryTables {
     ],
   };
 }
+
+test('range and referenced-table or filters keep only the embedded items of the day', async () => {
+  const { data } = await createInMemoryAdmin(sessions())
+    .from('time_sessions')
+    .select('id, time_segments(*)')
+    .lte('time_segments.started_at', DAY_END)
+    .or(`ended_at.is.null,ended_at.gte.${DAY_START}`, { referencedTable: 'time_segments' });
+
+  expect(Array.isArray(data) ? data.map((row) => row.id) : data).toEqual(['session']);
+  const segments: unknown = Array.isArray(data) ? data[0]?.time_segments : undefined;
+  expect(Array.isArray(segments) ? segments.map((segment: { id: string }) => segment.id) : segments).toEqual([
+    'overnight',
+    'today',
+    'running',
+  ]);
+});
 
 test('a !inner embed keeps its parent only while an embedded row passes every filter', async () => {
   const admin = createInMemoryAdmin(sessions());

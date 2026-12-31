@@ -197,7 +197,11 @@ test('the scheduled look-ahead uses the whole plan and its canonical alert, whil
   const workflow = readWorkflow('date-lookahead.yml');
   expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'date', 'default')).toBe('');
   expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'alert_proof', 'default')).toBe(false);
-  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({ ASKED_DATE: '${{ inputs.date }}' });
+  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({
+    SHARDS: '${{ steps.groups.outputs.shards }}',
+    COMPONENT_SHARDS: '${{ steps.groups.outputs.component_shards }}',
+    ASKED_DATE: '${{ inputs.date }}',
+  });
   expect(workflow.text('jobs', 'alert', 'if')).toBe(
     "${{ !cancelled() && ((github.ref == 'refs/heads/main' && !inputs.date) || inputs.alert_proof) }}",
   );

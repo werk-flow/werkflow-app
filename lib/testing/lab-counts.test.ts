@@ -233,12 +233,27 @@ describe('lab counts', () => {
     expect(byteTolerance([10_000, 10_000])).toEqual({ relative: 0.01, absolute: 512 });
   });
 
-  test('the committed references refuse a reference above its budget and an ungated reference', () => {
+  test('the committed references refuse a reference above its budget, an ungated reference and a raising ratchet', () => {
     const base = reference();
     const overBudget = {
       ...base.counts,
       routeRenders: { reference: 2, tolerance: 0 },
       domMutations: { reference: 1, tolerance: 0 },
+    };
+    const raisingRatchet: LabStepReference = {
+      ...base,
+      counts: { ...base.counts, requests: { reference: 4, tolerance: 0 } },
+      history: [
+        ...base.history,
+        {
+          kind: 'ratchet',
+          target: 'requests',
+          from: { reference: 3, tolerance: 0 },
+          to: { reference: 4, tolerance: 0 },
+          runKeys: ['r'],
+          reason: null,
+        },
+      ],
     };
     const references: LabReferences = {
       version: 2,
@@ -257,6 +272,7 @@ describe('lab counts', () => {
             },
           ],
         },
+        { ...raisingRatchet, context: { ...base.context, measurementDigest: 'c'.repeat(64) } },
       ],
       gatedMetrics: [
         { metric: 'requests', stability: 's', relevance: 'r', runKeys: ['r'] },
@@ -267,6 +283,7 @@ describe('lab counts', () => {
     const problems = labReferenceProblems(references, [STEP]);
     expect(problems.some((problem) => problem.includes('exceeds its budget'))).toBe(true);
     expect(problems.some((problem) => problem.includes('not a gated metric'))).toBe(true);
+    expect(problems.some((problem) => problem.includes('raised'))).toBe(true);
   });
 });
 
@@ -489,31 +506,27 @@ describe('lab reference history', () => {
     );
   });
 
-  test('a forged ratchet that raises the reference or widens the tolerance and an entry that does not start from the replayed bound fail', () => {
+  test('a forged ratchet that widens the tolerance and an entry that does not start from the replayed bound fail', () => {
     const base = reference();
-    for (const to of [
-      { reference: 3, tolerance: 2 },
-      { reference: 4, tolerance: 0 },
-    ]) {
-      const forged: LabStepReference = {
-        ...base,
-        counts: { ...base.counts, requests: to },
-        history: [
-          ...base.history,
-          {
-            kind: 'ratchet',
-            target: 'requests',
-            from: { reference: 3, tolerance: 0 },
-            to,
-            runKeys: ['r6'],
-            reason: null,
-          },
-        ],
-      };
-      expect(problemsOf(forged)).toEqual([
-        `${STEP.id}: history[1] ratchet raised requests from {"reference":3,"tolerance":0} to ${JSON.stringify(to)}; a ratchet only lowers the reference`,
-      ]);
-    }
+    const widened = { reference: 3, tolerance: 2 };
+    const forged: LabStepReference = {
+      ...base,
+      counts: { ...base.counts, requests: widened },
+      history: [
+        ...base.history,
+        {
+          kind: 'ratchet',
+          target: 'requests',
+          from: { reference: 3, tolerance: 0 },
+          to: widened,
+          runKeys: ['r6'],
+          reason: null,
+        },
+      ],
+    };
+    expect(problemsOf(forged)).toEqual([
+      `${STEP.id}: history[1] ratchet raised requests from {"reference":3,"tolerance":0} to {"reference":3,"tolerance":2}; a ratchet only lowers the reference`,
+    ]);
     const detached: LabStepReference = {
       ...base,
       counts: { ...base.counts, requests: { reference: 9, tolerance: 0 } },

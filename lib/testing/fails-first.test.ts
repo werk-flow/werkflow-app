@@ -59,14 +59,15 @@ test('a test that passes without the fix is named; one that fails without it pro
     'lib/retry-strong.test.ts': STRONG_TEST,
   });
 
-  const result = runFailsFirst({
+  const input = {
     repositoryRoot: repository,
     base,
     head,
     tests: [],
     checkoutParent: temporaryDirectory('fails-first-checkouts-'),
     testCommand: ['bun', 'test'],
-  });
+  };
+  const result = runFailsFirst(input);
 
   expect(result).toMatchObject({
     kind: 'checked',
@@ -81,6 +82,8 @@ test('a test that passes without the fix is named; one that fails without it pro
   });
   expect(failsFirstExitCode(result)).toBe(1);
   expect(formatFailsFirst(result)).toContain('| `lib/retry-weak.test.ts` | **passes**');
+  // Nothing to check is no proof, so it never exits as a pass.
+  expect(failsFirstExitCode(runFailsFirst({ ...input, base: head }))).toBe(2);
   expect(git(repository, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
 });
 
