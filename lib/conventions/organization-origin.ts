@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { mayBeReplaced, memberName, symbolOf } from './bindings';
+import { iteratedList, mayBeReplaced, memberName, symbolOf } from './bindings';
 
 // Where an organization value comes from, traced inside its source file
 // (lib/conventions/tenant-scope.test.ts). A value is trusted when it derives
@@ -166,8 +166,9 @@ function referenceOf(node: ts.Expression): Reference | undefined {
     const base = referenceOf(value.expression);
     return base && { ...base, path: [...base.path, value.name.text] };
   }
-  const symbol = ts.isIdentifier(value) ? symbolOf(value) : undefined;
-  return symbol && ts.isIdentifier(value) ? { name: value, symbol, path: [] } : undefined;
+  if (!ts.isIdentifier(value)) return undefined;
+  const symbol = symbolOf(value);
+  return symbol && { name: value, symbol, path: [] };
 }
 
 function sameReference(first: Reference | undefined, second: Omit<Reference, 'name'>): boolean {
@@ -263,7 +264,9 @@ function pathOrigin(
   }
   if (ts.isElementAccessExpression(node)) {
     const member = memberName(node);
-    return next(node.expression, member === undefined ? path : [member, ...path]);
+    const whole = next(node.expression);
+    // A quoted member counts only when the value it is read from does too.
+    return member === undefined ? whole : both(next(node.expression, [member, ...path]), whole);
   }
   if (ts.isObjectLiteralExpression(node)) return objectOrigin(node, path, scope, depth);
   if (ts.isConditionalExpression(node)) return both(next(node.whenTrue), next(node.whenFalse));
@@ -416,8 +419,9 @@ function localFunctionName(owner: FunctionNode): string | undefined {
 
 /**
  * The origin of a parameter of a module-local, unexported function: every
- * direct call in the file must pass a trusted value. A function that is
- * exported, only passed as a callback, or never called stays `parameter`.
+ * direct call in the file must pass a trusted value. An inline callback's
+ * first parameter has the origin of the list it runs over. A function that is
+ * exported, otherwise passed as a callback, or never called stays `parameter`.
  */
 function callSiteOrigin(
   owner: FunctionNode,
@@ -425,6 +429,8 @@ function callSiteOrigin(
   name: string,
   originOf: (argument: ts.Expression) => Origin,
 ): Origin {
+  const list = iteratedList(owner, index);
+  if (list) return originOf(list);
   const functionName = localFunctionName(owner);
   if (!functionName) return { kind: 'parameter', name };
   const calls: ts.CallExpression[] = [];

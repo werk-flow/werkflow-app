@@ -649,6 +649,10 @@ test('planted replacements: the organization is the last word of its arguments',
     `const args = rawInput; const send = () => { if (preview) { const args = { ${own} }; return show(args); } return run(() => admin.rpc('close_job', args)); }; await send();`,
     `let args = { ${own} }; const change = () => { ({ args, ...args } = rawInput); }; await admin.rpc('close_job', args);`,
     `const args = { ${own} }; const draft = args; draft[key] = rawInput; await admin.rpc('close_job', preview ? { ${own} } : args);`,
+    `const args = { ${own} }; for (const draft of [args]) draft[key] = rawInput; await admin.rpc('close_job', args);`,
+    `const args = { ${own} }; [args].forEach((draft) => { draft[key] = rawInput; }); await admin.rpc('close_job', args);`,
+    // Which of two objects is passed, and what changed it before, stays a reviewer's question.
+    `await admin.rpc('close_job', rawInput ? { ${own}, p_job_id: rawInput } : { ${own} });`,
     // A function that runs later reads what the outer variable holds then.
     `const args = { ${own} }; const draft = args; draft[key] = rawInput; const send = () => admin.rpc('close_job', args); await send();`,
   ])
@@ -660,7 +664,8 @@ test('planted replacements: the organization is the last word of its arguments',
     `await admin.rpc('close_job', { 'p_organization_id': auth.context.orgId, p_job_id: rawInput });`,
     `const args = { ${own}, p_job_id: 1 }; args.p_job_id = rawInput; await admin.rpc('close_job', args);`,
     `const show = (args) => { args = rawInput; }; const args = { ${own} }; await admin.rpc('close_job', args);`,
-    `await admin.rpc('close_job', rawInput ? { ${own}, p_job_id: rawInput } : { ${own} });`,
+    // A new value for another name leaves the first object as it is.
+    `const args = { ${own} }; let draft = args; if (rawInput) draft = { p_job_id: 1 }; await admin.rpc('close_job', args);`,
   ])
     expect(problems(body)).toEqual([]);
   // Nor does a comment excuse a missing organization that a nested function reads.
@@ -717,6 +722,24 @@ test('planted replacements: the organization is the last word of its arguments',
   ).toEqual([
     "rpc close_job: organization value `row.organization_id` is the Server Action's raw parameter rawInput",
   ]);
+  // An element of a raw list is raw, however its member is read; one of a trusted list is not.
+  const eachRow = (list: string, read: string): string[] =>
+    problems(
+      `await Promise.all(${list}.map((item) => { const row = { organization_id: auth.context.orgId, ...item }; return admin.rpc('close_job', { p_organization_id: ${read} }); }));`,
+    );
+  for (const read of ["row['organization_id']", 'row.organization_id'])
+    expect(eachRow('rawInput', read)).toEqual([
+      `rpc close_job: organization value \`${read}\` is the Server Action's raw parameter rawInput`,
+    ]);
+  expect(eachRow('[auth.context]', 'row.organization_id')).toEqual([]);
+  // A callback the scan does not know may receive anything, so its spread may replace the organization.
+  expect(
+    problems(
+      `await each(rawInput, (item) => { const row = { organization_id: auth.context.orgId, ...item }; return admin.rpc('close_job', { p_organization_id: row['organization_id'] }); });`,
+    ),
+  ).toEqual([
+    "rpc close_job: organization value `row['organization_id']` does not derive from a resolved context or a loaded row (an object literal)",
+  ]);
   // A trusted spread that lacks the member leaves the raw value before it.
   expect(
     problems(
@@ -742,6 +765,7 @@ test('planted replacements: the organization is the last word of its arguments',
     `const rows = [{ ${row} }]; for (const row of rows) row.organization_id = rawInput; await admin.from('jobs').insert(rows);`,
     `const rows = [{ ${row} }]; const change = () => { rows[0].organization_id = rawInput; }; await admin.from('jobs').insert(rows);`,
     `const rows = [{ ${row} }]; await admin.from('jobs').insert(rows.concat({ ${row}, ...rawInput }));`,
+    `const one = { ${row} }, two = { ${row} }; for (const draft of [one, two]) draft[key] = rawInput; await admin.from('jobs').insert(preview ? one : two);`,
     `const rows = [{ ${row} }]; const save = () => admin.from('jobs').insert(rows); await save();`,
     `const base = { ${row} }; await admin.from('jobs').insert(rawInput.map((title) => ({ title, ...base })));`,
   ])

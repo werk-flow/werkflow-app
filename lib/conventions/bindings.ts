@@ -67,16 +67,53 @@ function writeTarget(node: ts.Node): ts.Expression | undefined {
     : undefined;
 }
 
-/** The binding that a name stands for: `args` for `draft` after `const draft = args`. */
-function originalOf(symbol: ts.Symbol | undefined, seen: readonly ts.Symbol[] = []): ts.Symbol | undefined {
-  const declaration = symbol?.valueDeclaration;
-  if (!symbol || seen.includes(symbol) || !declaration || !ts.isVariableDeclaration(declaration))
-    return symbol;
-  const value = declaration.initializer && unwrap(declaration.initializer);
-  return value && ts.isIdentifier(value) ? originalOf(symbolOf(value), [...seen, symbol]) : symbol;
+/** The methods that hand each element of their receiver to a callback. */
+const ELEMENT_METHODS = new Set(['map', 'flatMap', 'filter', 'forEach']);
+
+/** The list whose elements an inline callback receives first: `rows` for `row` in `rows.map((row) => …)`. */
+export function iteratedList(callback: ts.Node, index: number): ts.Expression | undefined {
+  const call = callback.parent;
+  if (index !== 0 || !ts.isCallExpression(call) || call.arguments[0] !== callback) return undefined;
+  const callee = call.expression;
+  return ts.isPropertyAccessExpression(callee) && ELEMENT_METHODS.has(callee.name.text)
+    ? callee.expression
+    : undefined;
 }
 
-/** A write: the binding it reaches, and the member it ends in, or undefined for the whole value or a computed member. */
+/** The list a name runs over: that of its `for … of`, or of the callback whose first parameter it is. */
+function listOf(declaration: ts.VariableDeclaration | ts.ParameterDeclaration): ts.Expression | undefined {
+  if (ts.isParameter(declaration))
+    return iteratedList(declaration.parent, declaration.parent.parameters.indexOf(declaration));
+  const loop = declaration.parent.parent;
+  return ts.isForOfStatement(loop) ? loop.expression : undefined;
+}
+
+/** What a name starts as: its initializer, or each element of the array literal it runs over. */
+function startValues(
+  declaration: ts.VariableDeclaration | ts.ParameterDeclaration,
+): readonly ts.Expression[] {
+  if (declaration.initializer) return [declaration.initializer];
+  const list = listOf(declaration);
+  const elements = list && unwrap(list);
+  return elements && ts.isArrayLiteralExpression(elements) ? elements.elements : [];
+}
+
+/** Whether a name can stand for the object of a binding: `draft` for `args` after `const draft = args` or in `for (const draft of [args])`. */
+function standsFor(
+  name: ts.Symbol | undefined,
+  binding: ts.Symbol,
+  seen: readonly ts.Symbol[] = [],
+): boolean {
+  if (!name || name === binding) return name === binding;
+  const declaration = name.valueDeclaration;
+  if (seen.includes(name) || !declaration) return false;
+  if (!ts.isVariableDeclaration(declaration) && !ts.isParameter(declaration)) return false;
+  return startValues(declaration)
+    .map(unwrap)
+    .some((value) => ts.isIdentifier(value) && standsFor(symbolOf(value), binding, [...seen, name]));
+}
+
+/** A write: the binding it starts from, and the member it ends in, or undefined for the whole value or a computed member. */
 type Write = { place: ts.Expression; symbol: ts.Symbol | undefined; member: string | undefined };
 
 const writesByFile = new WeakMap<ts.SourceFile, readonly Write[]>();
@@ -115,7 +152,8 @@ export function mayBeReplaced(name: ts.Identifier, members: readonly string[]): 
   const symbol = symbolOf(name);
   const owners = (symbol?.declarations ?? []).map((node) => enclosingFunction(node) ?? node.getSourceFile());
   return writesIn(name.getSourceFile()).some(({ place, symbol: written, member }) => {
-    if (member === undefined) return written === symbol || originalOf(written) === symbol;
+    if (member === undefined)
+      return written === symbol || (!ts.isIdentifier(place) && !!symbol && standsFor(written, symbol));
     if (!members.includes(member)) return false;
     return written === symbol || owners.some((owner) => owner.pos <= place.pos && place.end <= owner.end);
   });

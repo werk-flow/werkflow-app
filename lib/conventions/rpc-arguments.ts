@@ -38,12 +38,10 @@ export function heldValue(name: ts.Identifier, members: readonly string[]): ts.E
 
 const NOTHING: ShownOrganization = { values: [], passed: 'never' };
 
-/** Values of which one is passed: known only when all of them agree. */
+/** Values of which one is passed: never the organization when none can name it, and otherwise not known. */
 function anyOf(shown: readonly ShownOrganization[]): ShownOrganization {
-  const [first] = shown;
-  const agreed = first && shown.every(({ passed }) => passed === first.passed);
   const values = shown.flatMap((one) => one.values);
-  if (agreed) return { values, passed: first.passed };
+  if (shown.every(({ passed }) => passed === 'never')) return { values, passed: 'never' };
   return { values, passed: shown.every(leavesOut) ? 'not-shown' : 'unknown' };
 }
 
@@ -81,8 +79,9 @@ export function shownOrganization(
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
   if (!ts.isIdentifier(node)) return UNREADABLE;
+  const held = isOwnBinding(node) ? heldValue(node, names) : undefined;
+  if (held) return read(held);
   const declared = anyOf(declaredValues(node).map(read));
-  if (isOwnBinding(node) && heldValue(node, names)) return declared;
   return { ...declared, passed: leavesOut(declared) ? 'not-shown' : 'unknown' };
 }
 
