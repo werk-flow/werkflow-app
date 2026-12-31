@@ -160,6 +160,14 @@ public final class DictationTest {
     done.listener.onResults(new Bundle("fertig"));
     same("Words already spoken still arrive", spoken.sent, "1 listening", "1 processing", "1 final fertig");
 
+    var tapped = new DictationTest();
+    tapped.dictation.interrupt();
+    tapped.dictation.start(1);
+    same("A start that arrives in the background is refused", tapped.sent, "1 error interrupted background");
+    same("and asks for no recognizer", tapped.made.stream().map(it -> "made").toList());
+    tapped.dictation.resume();
+    same("Back on the screen it works again", tapped.start(2).calls, "check", "start");
+
     var torn = new DictationTest();
     var last = torn.start(1);
     torn.dictation.close();

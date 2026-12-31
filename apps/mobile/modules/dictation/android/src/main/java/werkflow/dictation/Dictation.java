@@ -24,6 +24,7 @@ final class Dictation {
   private final Intent speech;
   private final Consumer<Map<String, Object>> send;
   private Attempt current;
+  private boolean away;
 
   Dictation(
       Supplier<SpeechRecognizer> recognizers, Executor main, Intent speech, Consumer<Map<String, Object>> send) {
@@ -35,6 +36,11 @@ final class Dictation {
 
   void start(int id) {
     close();
+    if (away) {
+      // The tap was still on its way when the app left the screen.
+      send.accept(error(id, "interrupted", "background"));
+      return;
+    }
     SpeechRecognizer recognizer;
     try {
       recognizer = recognizers.get();
@@ -71,7 +77,12 @@ final class Dictation {
 
   /** The app leaves the screen. Words already spoken may still arrive: their microphone is off. */
   void interrupt() {
+    away = true;
     if (current != null && !current.processing) drop("interrupted", "background");
+  }
+
+  void resume() {
+    away = false;
   }
 
   private void drop(String reason, String code) {

@@ -27,12 +27,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DictationModule : Module() {
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
+  private val main = Handler(Looper.getMainLooper())
+
   // Only the recognizer that works on the device, never the general one, which may use the network.
   private val dictation by lazy {
     Dictation({
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) throw UnsupportedOperationException()
       SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-    }, { work -> onMain(work::run) }, germanSpeech()) { event -> sendEvent("onDictation", event) }
+    }, { work -> main.post(work) }, germanSpeech()) { event -> sendEvent("onDictation", event) }
   }
 
   override fun definition() = ModuleDefinition {
@@ -65,12 +67,11 @@ class DictationModule : Module() {
     AsyncFunction("finish") { attempt: Int -> dictation.finish(attempt) }.runOnQueue(Queues.MAIN)
     AsyncFunction("cancel") { attempt: Int -> dictation.cancel(attempt) }.runOnQueue(Queues.MAIN)
 
-    OnActivityEntersBackground { onMain { dictation.interrupt() } }
-    OnDestroy { onMain { dictation.close() } }
-  }
-
-  private fun onMain(work: () -> Unit) {
-    Handler(Looper.getMainLooper()).post(work)
+    // Android calls these two on the main thread. Posted, they would run behind an answer that opens the microphone.
+    OnActivityEntersForeground { dictation.resume() }
+    OnActivityEntersBackground { dictation.interrupt() }
+    // This one may come from another thread, so it goes ahead of such an answer.
+    OnDestroy { main.postAtFrontOfQueue { dictation.close() } }
   }
 }
 
