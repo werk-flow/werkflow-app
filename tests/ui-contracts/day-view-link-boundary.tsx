@@ -1,6 +1,13 @@
 import type { ComponentProps } from 'react';
 import type Link from 'next/link';
 
+declare global {
+  interface Window {
+    /** The page the last pressed link opened, unless its `onNavigate` stopped that. */
+    uiContractOpenedPage?: string | undefined;
+  }
+}
+
 /** Parkplatz links are outside this drag contract; preserve anchor semantics without the Next router runtime. */
 export default function ParkingLink({
   onNavigate,
@@ -15,7 +22,13 @@ export default function ParkingLink({
       {...props}
       onClick={(event) => {
         event.preventDefault();
-        onNavigate({ preventDefault: () => {} });
+        let stopped = false;
+        onNavigate({
+          preventDefault: () => {
+            stopped = true;
+          },
+        });
+        if (!stopped) window.uiContractOpenedPage = props.href;
       }}
     />
   );

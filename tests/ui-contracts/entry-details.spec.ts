@@ -3,6 +3,7 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
+import type {} from './day-view-link-boundary';
 import type { RecordedWorkBlock } from './time-approval-boundaries';
 
 // The office deletes an employee's block: the confirmation stays open with its
@@ -179,6 +180,7 @@ test('the person and the job are links that show their whole name and close the 
   await expect(person).toHaveAttribute('href', '/mitarbeiter/contract-worker');
   await person.click();
   await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractOpenedPage)).toBe('/mitarbeiter/contract-worker');
 });
 
 test('an employee reads their own name without a link to the office page', async ({ page }) => {
@@ -197,6 +199,7 @@ test('while a decision waits for its answer, nothing leaves the dialog or starts
   await expectHeldWrite(page, 'review-entries');
   await expect(addBreak).toBeDisabled();
   await dialog.getByRole('link', { name: 'Alex Test' }).click();
+  expect(await page.evaluate(() => window.uiContractOpenedPage)).toBeUndefined();
   await answerHeldWrite(page, 'validation_failed');
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(addBreak).toBeEnabled();
