@@ -107,7 +107,7 @@ for (const [mode, label, operation, next] of [
     // An entry of somebody else also changes the balance. It confirms nothing about this one.
     await refresh(page, mode === 'open' ? 'partial' : next, 'unrelated');
     await expect(history.locator('[data-slot="skeleton"]')).toHaveCount(0);
-    for (const name of [label, 'Weitere Aktionen', 'Bestellung zuordnen'])
+    for (const name of [label, pay, 'Weitere Aktionen', 'Bestellung zuordnen'])
       await expect(button(page, name)).toHaveCount(0);
     await refresh(page, next);
     if (next === 'paid') {
@@ -115,6 +115,7 @@ for (const [mode, label, operation, next] of [
       await expect(menu).toBeVisible();
     } else {
       await expect(history.getByRole('link')).toBeVisible();
+      await expect(button(page, pay)).toBeVisible();
       await expect(menu).toHaveCount(0);
     }
   });
