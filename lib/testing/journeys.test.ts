@@ -161,53 +161,94 @@ test('a journey that takes the place of one of main counts no more clicks', () =
   ).toEqual([]);
 });
 
-test('a renamed journey cannot raise its count, in one pull request or in two', () => {
-  const before: MeasuredJourneys = new Map([
-    ['office.job.open', { clicks: 3, flows: ['F1', 'F2'] }],
-    ['office.job.create', { clicks: 5, flows: ['F3'] }],
-  ]);
-  const flows = new Set(['F1', 'F2', 'F3', 'F4']);
-  const create = ['office.job.create', { clicks: 5, flows: ['F3'] }] as const;
-  const after = (...entries: (readonly [string, { clicks: number; flows: readonly string[] }])[]): string[] =>
-    successorProblems(before, new Map(entries), flows);
-  const renamed = (clicks: number) => ['office.order.open', { clicks, flows: ['F1', 'F2'] }] as const;
+type Planted = Readonly<Record<string, readonly [clicks: number, ...flows: string[]]>>;
+const planted = (journeys: Planted): MeasuredJourneys =>
+  new Map(Object.entries(journeys).map(([id, [clicks, ...flows]]) => [id, { clicks, flows }]));
 
-  expect(after(create, renamed(3))).toEqual([]);
-  expect(after(create, renamed(4))).toEqual([
-    'office.order.open takes over F1 from office.job.open with 4 clicks instead of 3',
-    'office.order.open takes over F2 from office.job.open with 4 clicks instead of 3',
-  ]);
-  // A cheap new journey beside it pays for nothing.
-  expect(after(create, renamed(4), ['office.home.open', { clicks: 1, flows: ['F4'] }])).toHaveLength(2);
-  // The old name stays with a smaller task, the old task takes a new name.
-  expect(
-    after(
-      create,
-      ['office.job.open', { clicks: 1, flows: ['F2'] }],
-      ['office.order.open', { clicks: 9, flows: ['F1'] }],
-    ),
-  ).toEqual(['office.order.open takes over F1 from office.job.open with 9 clicks instead of 3']);
-  // The first of two pull requests: the journey leaves, so that a later one could join as new.
-  expect(after(create)).toEqual([
-    'office.job.open left, but the catalog still holds its flow F1 and no new journey measures it',
-    'office.job.open left, but the catalog still holds its flow F2 and no new journey measures it',
-  ]);
-  // A journey that exists already is no successor: its own count says nothing about the lost one.
-  expect(after(['office.job.create', { clicks: 2, flows: ['F1', 'F2', 'F3'] }])).toHaveLength(2);
-  // The product no longer has the flows, or an additional journey measures one that stays measured.
-  expect(successorProblems(before, new Map([create]), new Set(['F3']))).toEqual([]);
-  expect(
-    successorProblems(
-      before,
-      new Map([...before, ['office.job.print', { clicks: 9, flows: ['F1'] }]]),
-      flows,
-    ),
-  ).toEqual([]);
+test('a flow keeps a journey that measures it, with no more clicks than before, through each state on main', () => {
+  const open: Planted = { 'office.job.open': [3, 'F1', 'F2'], 'office.job.create': [5, 'F3'] };
+  const create: Planted = { 'office.job.create': [5, 'F3'] };
+  const clock: Planted = { 'field.clock': [4, 'P1-21-F01', 'P1-21-F04'] };
+  const started: Planted = { 'field.clock': [4, 'P1-21-F01'] };
+  const lost = (id: string, flow: string): string =>
+    `${id} no longer measures ${flow}, which the catalog still holds, and no journey does`;
+  const costlier = (id: string, flow: string, from: string, counts: string): string =>
+    `${id} takes over ${flow} from ${from} with ${counts}`;
+  // Each case is a row of states; the problems are those of every step from one state to the next.
+  const cases: readonly { name: string; states: readonly Planted[]; problems: readonly string[] }[] = [
+    { name: 'renamed', states: [open, { ...create, 'office.order.open': [3, 'F1', 'F2'] }], problems: [] },
+    {
+      name: 'renamed with more clicks, a cheap new journey beside it',
+      states: [open, { ...create, 'office.order.open': [4, 'F1', 'F2'], 'office.home.open': [1, 'F4'] }],
+      problems: ['F1', 'F2'].map((flow) =>
+        costlier('office.order.open', flow, 'office.job.open', '4 clicks instead of 3'),
+      ),
+    },
+    {
+      name: 'the old name keeps a small task',
+      states: [open, { ...create, 'office.job.open': [1, 'F2'], 'office.order.open': [9, 'F1'] }],
+      problems: [costlier('office.order.open', 'F1', 'office.job.open', '9 clicks instead of 3')],
+    },
+    {
+      name: 'the journey leaves, so that a later one could join as new',
+      states: [open, create, { ...create, 'office.order.open': [9, 'F1', 'F2'] }],
+      problems: [lost('office.job.open', 'F1'), lost('office.job.open', 'F2')],
+    },
+    {
+      name: 'the journey stays and sheds the flow, and its successor follows later',
+      states: [clock, started, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
+      problems: [lost('field.clock', 'P1-21-F04')],
+    },
+    {
+      name: 'the same in one step',
+      states: [clock, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
+      problems: [costlier('field.clock.stop', 'P1-21-F04', 'field.clock', '5 clicks instead of 4')],
+    },
+    {
+      name: 'merged into a cheaper journey',
+      states: [open, { 'office.job.create': [2, 'F1', 'F2', 'F3'] }],
+      problems: [],
+    },
+    {
+      name: 'merged into a costlier journey',
+      states: [open, { 'office.job.create': [5, 'F1', 'F2', 'F3'] }],
+      problems: ['F1', 'F2'].map((flow) =>
+        costlier('office.job.create', flow, 'office.job.open', '5 clicks instead of 3'),
+      ),
+    },
+    {
+      name: 'another journey measured the flow all along',
+      states: [
+        { ...open, 'office.job.print': [9, 'F1', 'F2'] },
+        { ...create, 'office.job.print': [9, 'F1', 'F2'] },
+      ],
+      problems: [],
+    },
+    { name: 'one journey more', states: [open, { ...open, 'office.job.print': [9, 'F1'] }], problems: [] },
+    {
+      name: 'the catalog drops the flow',
+      states: [{ 'office.job.scan': [3, 'GONE'] }, create],
+      problems: [],
+    },
+  ];
+  const flows = new Set(['F1', 'F2', 'F3', 'F4', 'P1-21-F01', 'P1-21-F04']);
+  for (const { name, states, problems } of cases)
+    expect(
+      states
+        .slice(1)
+        .flatMap((state, index) => successorProblems(planted(states[index] ?? {}), planted(state), flows)),
+      name,
+    ).toEqual([...problems]);
 });
 
-test('journeys that cannot be read fail instead of measuring nothing', () => {
+test('journeys are read by property name, and ones that cannot be read fail instead of measuring nothing', () => {
+  const read = (entry: string): MeasuredJourneys =>
+    measuredJourneys(`export const JOURNEYS = [{ ${entry} }];`, '{ "a.b": 2 }');
+  const expected = new Map([['a.b', { clicks: 2, flows: ['F1'] }]]);
+  expect(read("id: 'a.b', role: 'employee', catalogFlows: ['F1'], labSteps: ['F2']")).toEqual(expected);
+  expect(read("role: 'employee', start: 'x#y', catalogFlows: ['F1'], id: 'a.b'")).toEqual(expected);
+  for (const entry of ["id: 'a.b'", "id: 'a.b', catalogFlows: []", "id: 'a.b', catalogFlows: flowsOf('a')"])
+    expect(() => read(entry), entry).toThrow('cannot be read');
   expect(() => measuredJourneys('export const JOURNEYS = load();', '{}')).toThrow('cannot be read');
-  expect(() =>
-    measuredJourneys("export const JOURNEYS = [{ id: 'a.b', catalogFlows: ['F1'] }];", '{}'),
-  ).toThrow('a.b has no click reference');
+  expect(() => read("id: 'a.c', catalogFlows: ['F1']")).toThrow('a.c has no click reference');
 });

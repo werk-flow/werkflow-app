@@ -4,7 +4,7 @@
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{conventions,security}/*.json lib/testing/selection/change-triggers.ts
-// check:changed scans supabase/tests/security_boundaries.sql
+// check:changed scans supabase/tests/security_boundaries.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions}.test.ts
 // check:changed scans lib/{attention/count-volume,realtime/debounce-ownership}.test.ts
@@ -364,6 +364,57 @@ test('a key that is no real path, or that holds several cases, never moves', () 
       [effects],
     ),
   ).not.toEqual([]);
+});
+
+test('a critical journey joins freely and leaves only together with its golden group', () => {
+  const list = registered('critical journeys');
+  const journeys = (...ids: string[]): string =>
+    `export const CRITICAL_JOURNEYS = { ${ids.map((id) => `'golden:${id}': { role: 'admin', journey: 'x' }`).join(', ')} };`;
+  const spec = (id: string): string => `tests/golden/${id}.spec.ts`;
+  const groups = ['p1-21', 'p1-22', 'p1-23'];
+  const change = (critical: string[], specs = groups, renamed: [string, string][] = []): string[] => {
+    const at = (ids: string[], held: string[]) => (path: string) =>
+      path === list.file ? journeys(...ids) : held.map(spec).includes(path) ? '' : null;
+    return shrinkOnlyProblems(
+      at(['p1-21', 'p1-23'], groups),
+      at(critical, specs),
+      { renamed: new Map(renamed) },
+      [list],
+    ).filter((problem) => !/\.(?:role|journey)"$/.test(problem));
+  };
+  const lost = `critical journeys (${list.file}) lost "golden:p1-23"`;
+  expect(change(['p1-21', 'p1-23', 'p1-22'])).toEqual([]);
+  // The swap that dropped the month's close, and a journey that leaves alone.
+  expect(change(['p1-21', 'p1-22'])).toEqual([lost]);
+  expect(change(['p1-21'])).toEqual([lost]);
+  expect(change(['p1-21'], ['p1-21', 'p1-22'])).toEqual([]);
+  // A renamed group is still there, so its journey stays under the new name.
+  const rename: [string, string][] = [[spec('p1-23'), spec('p1-30')]];
+  expect(change(['p1-21'], ['p1-21', 'p1-22', 'p1-30'], rename)).toEqual([lost]);
+  expect(change(['p1-21', 'p1-30'], ['p1-21', 'p1-22', 'p1-30'], rename)).toEqual([]);
+});
+
+test('a new browser wait joins with its number, and an existing one only falls', () => {
+  const list = registered('browser wait registry');
+  const upload = (value: string): string => `export const UPLOAD_MS = ${value};\n`;
+  const change = (current: string): string[] =>
+    shrinkOnlyProblems(
+      () => upload('60_000'),
+      () => current,
+      NO_RENAMES,
+      [list],
+    ).map((problem) => problem.replace(/^.*?\) /, ''));
+  expect(change(upload('60_000') + 'export const EXPORT_MS = 30_000;\n')).toEqual([]);
+  expect(change(upload('30_000'))).toEqual([]);
+  expect(change(upload('60 * 1000 * 2'))).toEqual(['raised "UPLOAD_MS" from 60000 to 120000']);
+  expect(change(upload('slowest()'))).toEqual([
+    'replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare',
+  ]);
+  // The second constant of one statement, and a first number that later ones could not be held to.
+  expect(change('export const EXPORT_MS = 30_000,\n  UPLOAD_MS = 90_000;\n')).toEqual([
+    'raised "UPLOAD_MS" from 60000 to 90000',
+  ]);
+  expect(change(upload('60_000') + 'export const EXPORT_MS = slowest();\n')).toEqual(['gained "EXPORT_MS"']);
 });
 
 test('no list that guards the database, a permission or money lets an entry move', () => {

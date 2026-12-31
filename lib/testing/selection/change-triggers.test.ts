@@ -15,7 +15,7 @@ describe('change triggers', () => {
   const source = (group: TestGroup): string =>
     group.files.map((file) => readFileSync(resolve(root, file), 'utf8')).join('\n');
 
-  test('the critical journeys are the owner-approved golden groups, and every role has one', () => {
+  test('each critical journey is a golden group, and every role has one', () => {
     expect(
       browserGroups
         .filter((group) => group.changeTrigger === 'critical')

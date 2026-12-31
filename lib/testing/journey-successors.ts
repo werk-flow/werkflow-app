@@ -1,4 +1,5 @@
-import { listEntries } from './publication/shrink-only-lists';
+import { z } from 'zod';
+import { variableValue } from './publication/shrink-only-lists';
 
 // A new journey's first click count joins the references freely (lib/testing/publication/shrink-only-lists.ts,
 // `firstCountJoins`), so a journey under a new name could raise its count. What stays the same under any name is
@@ -11,57 +12,50 @@ export type MeasuredJourneys = ReadonlyMap<
   { readonly clicks: number; readonly flows: readonly string[] }
 >;
 
+const JOURNEY_LIST = z.array(z.object({ id: z.string(), catalogFlows: z.array(z.string()).min(1) })).min(1);
+const CLICKS = z.record(z.string(), z.number());
+
 /** The journeys in one version of journeys.ts and journey-clicks.json; a journey without a count fails. */
 export function measuredJourneys(journeysSource: string, clicksJson: string): MeasuredJourneys {
-  const list = {
-    id: 'journeys',
-    file: 'lib/testing/journeys.ts',
-    extract: { kind: 'variable', name: 'JOURNEYS' },
-  } as const;
-  const clicks = listEntries(
-    { id: 'clicks', file: 'lib/testing/journey-clicks.json', extract: { kind: 'json', path: [] } },
-    clicksJson,
+  const journeys = JOURNEY_LIST.safeParse(
+    variableValue('lib/testing/journeys.ts', journeysSource, 'JOURNEYS'),
   );
-  const flows = new Map<string, string[]>();
-  for (const key of listEntries(list, journeysSource)?.keys() ?? []) {
-    const id = key.split('#')[0] ?? '';
-    const flow = /\.catalogFlows#([^#]+)$/.exec(key)?.[1];
-    flows.set(id, [...(flows.get(id) ?? []), ...(flow ? [flow] : [])]);
-  }
-  if (!flows.size) throw new Error('JOURNEYS cannot be read, so no journey can be followed.');
+  if (!journeys.success)
+    throw new Error(
+      `JOURNEYS cannot be read, so no journey can be followed: ${z.prettifyError(journeys.error)}`,
+    );
+  const counts = CLICKS.parse(JSON.parse(clicksJson));
   return new Map(
-    [...flows].map(([id, measured]) => {
-      const count = clicks?.get(id);
-      if (typeof count !== 'number' || !measured.length)
-        throw new Error(`${id} has no click reference or no catalog flow.`);
-      return [id, { clicks: count, flows: measured }];
+    journeys.data.map(({ id, catalogFlows }) => {
+      const clicks = counts[id];
+      if (clicks === undefined) throw new Error(`${id} has no click reference.`);
+      return [id, { clicks, flows: catalogFlows }];
     }),
   );
 }
 
 /**
- * What a change does to a flow the base's journeys measured and the catalog still holds: a new journey that
- * takes it over counts no more clicks than the one that gave it up, and a journey that leaves hands each of its
- * flows to a new one.
+ * What a change does to each flow that a journey of the base measured and measures no more, while the catalog
+ * still holds it: some journey must measure it, and one that newly does, whether it is new itself or not,
+ * counts no more clicks than the journey that gave it up.
  */
 export function successorProblems(
   base: MeasuredJourneys,
   current: MeasuredJourneys,
   catalog: ReadonlySet<string>,
 ): string[] {
-  const joined = [...current].filter(([id]) => !base.has(id));
   return [...base].flatMap(([id, { clicks, flows }]) =>
     flows
       .filter((flow) => catalog.has(flow) && !current.get(id)?.flows.includes(flow))
       .flatMap((flow) => {
-        const successors = joined.filter(([, journey]) => journey.flows.includes(flow));
-        if (!successors.length && !current.has(id))
-          return [`${id} left, but the catalog still holds its flow ${flow} and no new journey measures it`];
-        return successors
-          .filter(([, journey]) => journey.clicks > clicks)
+        const measuring = [...current].filter(([, journey]) => journey.flows.includes(flow));
+        if (!measuring.length)
+          return [`${id} no longer measures ${flow}, which the catalog still holds, and no journey does`];
+        return measuring
+          .filter(([other, journey]) => !base.get(other)?.flows.includes(flow) && journey.clicks > clicks)
           .map(
-            ([successor, journey]) =>
-              `${successor} takes over ${flow} from ${id} with ${journey.clicks} clicks instead of ${clicks}`,
+            ([other, journey]) =>
+              `${other} takes over ${flow} from ${id} with ${journey.clicks} clicks instead of ${clicks}`,
           );
       }),
   );

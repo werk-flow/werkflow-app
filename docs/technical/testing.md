@@ -157,7 +157,7 @@ Lint (`eslint-rules/test-hygiene-rules.mjs`, unit tests too) and `spec-conventio
 - **Independent.** Each test seeds its own preconditions and passes alone and in any order. A count or "latest row" check covers only the test's own records. A measured test prepares the typical profile through `ensureTypicalProfile`.
 - **One proof per behavior.** The golden file holds the journey a user walks, including second-session and live checks. The audit file holds edge cases, denials and role variants. A second browser proof needs a distinct risk or role.
 - **Denials below the browser.** Prove a new role or organization denial with an SQL assertion or a boundary fixture. `test-groups.test.ts` refuses a browser denial helper in a group without a permission trigger.
-- **Critical journeys.** Changing the critical set needs the owner. `ROLE_DENIAL_GROUPS` takes no new row ([shrink-only lists](#grow-a-shrink-only-list)).
+- **Critical journeys.** A journey may join the critical set, and leaves only with its golden group. `ROLE_DENIAL_GROUPS` takes no new row ([shrink-only lists](#grow-a-shrink-only-list)).
 - **Bounded group.** A group runs about four minutes, setup included. Split a growing file by catalog area.
 - **Persisted outcome.** A step submits once, waits on the app's busy signals, and checks both the visible confirmation and the persisted row (`Persisted<Row>`, built only by a reader in `tests/golden/support/db/`).
 - **Confirmed records.** An outcome assertion reads through `confirmed`, which skips `data-unconfirmed` content. An absence after a change goes through `expectGone`.

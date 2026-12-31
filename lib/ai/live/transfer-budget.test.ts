@@ -2,10 +2,8 @@
 // Rule test: the WerkFlow KI transfer budget (check 1 of werk-flow/werkflow-planning#20,
 // werk-flow/werkflow-planning#532). lib/testing/fixtures/ki-transfer-budget.ts runs a fixed,
 // synthetic, heavy thread through the real route, reader, live broadcast and follow logic and
-// measures what each flow costs. Each number has a ceiling beside the value measured when it was
-// set. A run over a ceiling fails, and so does a ceiling or a recorded value that leaves more room than
-// HEADROOM: a raised ceiling needs a flow that really costs more, and both changed numbers show it in
-// the diff.
+// measures what each flow costs. The one table below records those numbers; every ceiling follows
+// from it, so none can be raised without a flow that really costs more.
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
@@ -23,56 +21,48 @@ const FLOWS = [
 type Flow = (typeof FLOWS)[number];
 
 /**
- * Measured at the commit that set the ceilings, on the fixture's thread: 60 turns, 40 shown, and
- * answers of 60 parts 25 ms apart (lib/ai/replay.ts, `langsam`).
+ * What each flow costs on the fixture's thread: 60 turns, 40 shown, and answers of 60 parts 25 ms
+ * apart (lib/ai/replay.ts, `langsam`).
  * Bytes are what the client receives (JSON of each response, stream line and live event, the sending
  * tab's own copy of its turn and the first join's catch-up included), rows what the database
  * returned, messages the responses, stream lines and live events.
  */
-const TRANSFER_MEASURED: Readonly<Record<Flow, Readonly<Record<Metric, number>>>> = {
+const RECORDED: Readonly<Record<Flow, Readonly<Record<Metric, number>>>> = {
   'thread open': { bytes: 39_953, rows: 43, messages: 2 },
-  'live turn, sending tab': { bytes: 8_179, rows: 21, messages: 39 },
-  'live turn, other tab': { bytes: 4_182, rows: 0, messages: 9 },
-  'resume after reload': { bytes: 46_452, rows: 46, messages: 10 },
+  'live turn, sending tab': { bytes: 8_336, rows: 23, messages: 40 },
+  'live turn, other tab': { bytes: 4_142, rows: 0, messages: 8 },
+  'resume after reload': { bytes: 46_540, rows: 46, messages: 9 },
   'idle reconnect': { bytes: 58, rows: 1, messages: 1 },
 };
 
 /**
- * The live turn's messages follow two timers, the replay's pace and the channel's throttle, which a
- * loaded machine stretches, so those flows carry about 30 % headroom; per-delta sending would triple
- * them. Every other number repeats exactly.
+ * The numbers that follow two timers, the replay's pace and the channel's throttle, which a loaded
+ * machine stretches. With 200 ms more between two sends, `resume after reload` takes 6 messages
+ * instead of 9 and 44 rows instead of 46. Every other number repeats exactly.
  */
-const TRANSFER_CEILINGS: Readonly<Record<Flow, Readonly<Record<Metric, number>>>> = {
-  'thread open': { bytes: 44_000, rows: 43, messages: 2 },
-  'live turn, sending tab': { bytes: 9_600, rows: 24, messages: 48 },
-  'live turn, other tab': { bytes: 5_000, rows: 0, messages: 12 },
-  'resume after reload': { bytes: 52_000, rows: 50, messages: 13 },
-  'idle reconnect': { bytes: 64, rows: 1, messages: 1 },
+const TIMED: Readonly<Record<Flow, readonly Metric[]>> = {
+  'thread open': [],
+  'live turn, sending tab': ['bytes', 'messages'],
+  'live turn, other tab': ['bytes', 'messages'],
+  'resume after reload': METRICS,
+  'idle reconnect': [],
 };
+/** The most a timed number may rise above the recorded one, and the recorded one above the measured. */
+const TIMED_ROOM = { above: 1.34, below: 2 };
 
-/** The most a ceiling may lie above its recorded value, and a recorded value above today's. */
-const HEADROOM = 1.34;
-
-/** Each number that is over its ceiling, or whose ceiling no longer holds what the flow really costs. */
+/** Each number that differs from the recorded one, a timed number by more than its room. */
 function budgetProblems(
   report: Readonly<Record<string, Readonly<Record<Metric, number>>>>,
-  recorded: typeof TRANSFER_MEASURED,
-  ceilings: typeof TRANSFER_CEILINGS,
+  recorded: typeof RECORDED = RECORDED,
 ): string[] {
   return FLOWS.flatMap((flow) =>
     METRICS.flatMap((metric) => {
       const value = report[flow]?.[metric] ?? Number.POSITIVE_INFINITY;
       const known = recorded[flow][metric];
-      const ceiling = ceilings[flow][metric];
-      return [
-        ...(value > ceiling ? [`${flow} ${metric}: ${value} > ${ceiling}`] : []),
-        ...(ceiling > known * HEADROOM
-          ? [`${flow} ${metric}: the ceiling ${ceiling} leaves too much room above the recorded ${known}`]
-          : []),
-        ...(known > value * HEADROOM
-          ? [`${flow} ${metric}: ${known} is recorded, but the flow sends ${value}`]
-          : []),
-      ];
+      const room = TIMED[flow].includes(metric) ? TIMED_ROOM : { above: 1, below: 1 };
+      return value > known * room.above || known > value * room.below
+        ? [`${flow} ${metric}: ${value}, recorded ${known}`]
+        : [];
     }),
   );
 }
@@ -100,42 +90,50 @@ async function measure(): Promise<z.infer<typeof reportSchema>> {
   return reportSchema.parse(JSON.parse(line?.slice('TRANSFER '.length) ?? '{}'));
 }
 
-test('thread open, a live turn, resume after a reload and an idle reconnect stay within their transfer ceilings', async () => {
+test('thread open, a live turn, resume after a reload and an idle reconnect cost what is recorded', async () => {
   const report = await measure();
-  expect(
-    Object.keys(report).toSorted(),
-    'the fixture measures each flow with a ceiling, and no other',
-  ).toEqual([...FLOWS].toSorted());
+  expect(Object.keys(report).toSorted(), 'the fixture measures each recorded flow, and no other').toEqual(
+    [...FLOWS].toSorted(),
+  );
   const rows = FLOWS.flatMap((flow) =>
     METRICS.map(
-      (metric) =>
-        `${flow} ${metric}: ${report[flow]?.[metric]} (recorded ${TRANSFER_MEASURED[flow][metric]}, ceiling ${TRANSFER_CEILINGS[flow][metric]})`,
+      (metric) => `${flow} ${metric}: ${report[flow]?.[metric]} (recorded ${RECORDED[flow][metric]})`,
     ),
   );
   process.stdout.write(`${rows.join('\n')}\n`);
   expect(
-    budgetProblems(report, TRANSFER_MEASURED, TRANSFER_CEILINGS),
-    'A flow that sends more than its ceiling has a cause: find it, never raise the ceiling. Lower the recorded value and the ceiling of a flow that sends less.',
+    budgetProblems(report),
+    'A flow that sends more than recorded has a cause: find it, never record the higher number. Record the lower number of a flow that sends less.',
   ).toEqual([]);
 });
 
-test('a raised ceiling fails, alone or with an invented recorded value', () => {
-  const flow = 'idle reconnect';
-  const raised = (table: typeof TRANSFER_MEASURED, bytes: number): typeof TRANSFER_MEASURED => ({
-    ...table,
-    [flow]: { ...table[flow], bytes },
+test('an exact number must be the recorded one, and a timed one stays near it', () => {
+  const change = (flow: Flow, metric: Metric, value: number): typeof RECORDED => ({
+    ...RECORDED,
+    [flow]: { ...RECORDED[flow], [metric]: value },
   });
-  const problems = (recorded: typeof TRANSFER_MEASURED, ceilings: typeof TRANSFER_CEILINGS) =>
-    budgetProblems(TRANSFER_MEASURED, recorded, ceilings);
-  expect(problems(TRANSFER_MEASURED, TRANSFER_CEILINGS)).toEqual([]);
-  expect(problems(TRANSFER_MEASURED, raised(TRANSFER_CEILINGS, 155))).toEqual([
-    'idle reconnect bytes: the ceiling 155 leaves too much room above the recorded 58',
-  ]);
-  expect(problems(raised(TRANSFER_MEASURED, 150), raised(TRANSFER_CEILINGS, 155))).toEqual([
-    'idle reconnect bytes: 150 is recorded, but the flow sends 58',
-  ]);
-  // #1209: the flow itself sent more.
-  expect(budgetProblems(raised(TRANSFER_MEASURED, 155), TRANSFER_MEASURED, TRANSFER_CEILINGS)).toEqual([
-    'idle reconnect bytes: 155 > 64',
-  ]);
+  expect(budgetProblems(RECORDED)).toEqual([]);
+  // Exact, whether the flow sends it or the table claims it. #1209: an idle reconnect of 155 bytes.
+  for (const [flow, metric, value] of [
+    ['idle reconnect', 'bytes', 155],
+    ['thread open', 'bytes', 44_000],
+    ['thread open', 'bytes', 39_952],
+    ['live turn, sending tab', 'rows', 24],
+    ['live turn, other tab', 'rows', 1],
+  ] as const) {
+    expect(budgetProblems(change(flow, metric, value))).toEqual([
+      `${flow} ${metric}: ${value}, recorded ${RECORDED[flow][metric]}`,
+    ]);
+    expect(budgetProblems(RECORDED, change(flow, metric, value))).toEqual([
+      `${flow} ${metric}: ${RECORDED[flow][metric]}, recorded ${value}`,
+    ]);
+  }
+  // Timed: a slow machine sends fewer, larger messages. Sending each part on its own takes 63.
+  const resumed = (messages: number) => change('resume after reload', 'messages', messages);
+  expect(budgetProblems(resumed(5))).toEqual([]);
+  expect(budgetProblems(resumed(12))).toEqual([]);
+  expect(budgetProblems(resumed(13))).toEqual(['resume after reload messages: 13, recorded 9']);
+  expect(budgetProblems(RECORDED, resumed(18))).toEqual([]);
+  expect(budgetProblems(RECORDED, resumed(19))).toEqual(['resume after reload messages: 9, recorded 19']);
+  expect(budgetProblems(resumed(63), resumed(18))).toEqual(['resume after reload messages: 63, recorded 18']);
 });

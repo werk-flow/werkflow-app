@@ -13,9 +13,10 @@ import {
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
 
 /**
- * The reviewed registry. Adding an entry, raising a value or rewording a
- * reason changes this pin, so the change shows in review; removing an entry
- * or lowering a value changes it too, which keeps the pin exact.
+ * The reviewed registry. Adding an entry or rewording a reason changes this
+ * pin, so the change shows in review; removing an entry or lowering a value
+ * changes it too, which keeps the pin exact. Raising a value fails the
+ * comparison with main (publication/shrink-only-lists.ts).
  */
 const PINNED_ENTRIES = [
   {
@@ -52,33 +53,40 @@ function numericValue(initializer: ts.Expression | undefined): number | null {
   return Number(initializer.text.replaceAll('_', ''));
 }
 
-/** Every top-level statement of the registry as an entry; anything but an exported numeric const has no value. */
-function registryEntries(): RegistryEntry[] {
-  const source = readFileSync(join(REPO_ROOT, TIMEOUT_REGISTRY_MODULE), 'utf8');
+/** Every declaration of the registry as an entry; anything but an exported numeric const has no value. */
+function registryEntries(source: string): RegistryEntry[] {
   const file = ts.createSourceFile(TIMEOUT_REGISTRY_MODULE, source, ts.ScriptTarget.Latest, true);
-  return file.statements.map((statement) => {
-    const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
-    const exported = modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-    const declaration = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations[0]
-      : undefined;
-    const isConst =
-      ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
-    const named =
-      declaration && ts.isIdentifier(declaration.name) ? declaration.name.text : statement.getText();
-    return {
-      name: named,
-      value: exported && isConst ? numericValue(declaration?.initializer) : null,
-      reason: docCommentOf(statement, source),
-    };
+  return file.statements.flatMap((statement): RegistryEntry[] => {
+    const reason = docCommentOf(statement, source);
+    if (!ts.isVariableStatement(statement)) return [{ name: statement.getText(), value: null, reason }];
+    const isExportedConst =
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true &&
+      (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
+    return statement.declarationList.declarations.map(({ name, initializer }) => ({
+      name: name.getText(),
+      value: isExportedConst ? numericValue(initializer) : null,
+      reason,
+    }));
   });
 }
 
 describe('the wait registry', () => {
-  const entries = registryEntries();
+  const entries = registryEntries(readFileSync(join(REPO_ROOT, TIMEOUT_REGISTRY_MODULE), 'utf8'));
 
   test('holds exactly the pinned entries, each with its reason', () => {
     expect(entries).toEqual(PINNED_ENTRIES);
+  });
+
+  test('reads every declaration of a statement', () => {
+    const planted = registryEntries(
+      '/** Why. */\nexport const FIRST_MS = 60_000,\n  SECOND_MS = 90_000;\nconst THIRD_MS = 1;\nlet FOURTH_MS;',
+    );
+    expect(planted.map(({ name, value }) => [name, value])).toEqual([
+      ['FIRST_MS', 60_000],
+      ['SECOND_MS', 90_000],
+      ['THIRD_MS', null],
+      ['FOURTH_MS', null],
+    ]);
   });
 
   test('every entry outlasts the configured expect timeout and stays under the hard maximum', () => {

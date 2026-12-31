@@ -18,8 +18,8 @@ import { z } from 'zod';
 // Lab references ratchet through scripts/lab-counts.ts instead. A list with
 // `direction: 'grow'` ratchets the other way: entries may join, never leave,
 // as the converted screen files of the drift guard (docs/technical/drift-guard.md).
-// Code that moves takes its entries along: `movesWithFile` for debt keyed by a file, and `mayLeave` for a
-// converted file that is renamed or deleted.
+// Code that moves takes its entries along: `movesWithFile` for debt keyed by a file, `mayLeave` for a
+// converted file that is renamed or deleted, and `heldBy` for an entry that lives as long as one file.
 
 /** A list's entries: a key, with its ceiling where the entry carries one. */
 export type ListEntries = ReadonlyMap<string, number | null>;
@@ -28,6 +28,7 @@ type Extractor =
   /** `reason`: only the entries that carry this reason; the file's others are no debt. */
   | { readonly kind: 'json'; readonly path: readonly string[]; readonly reason?: string }
   | { readonly kind: 'variable'; readonly name: string }
+  | { readonly kind: 'numeric-exports' }
   | { readonly kind: 'sql-object'; readonly name: string };
 
 export type ShrinkOnlyList = {
@@ -38,13 +39,15 @@ export type ShrinkOnlyList = {
   readonly extract: Extractor;
   /** `grow`: entries may join and never leave. Shrink-only when unnamed. */
   readonly direction?: 'grow';
+  /** The file a grow-only entry stands for: the entry leaves only when the file is deleted. */
+  readonly heldBy?: (key: string) => string;
   /**
    * Debt keyed by the file that holds it: an entry may follow its code into a new file (`movedEntries`).
    * Never set it on a list that guards the database, a permission or money, nor where a key is no real path
    * (the live view gaps leave out route groups) or holds several cases at once (the derived-state effects).
    */
   readonly movesWithFile?: true;
-  /** References that every subject has: a new subject's first count joins, and each count only falls. */
+  /** Numbers that every new subject brings: its first one joins, and each one only falls. */
   readonly firstCountJoins?: true;
 };
 
@@ -55,7 +58,7 @@ const variable = (
   id: string,
   file: string,
   name: string,
-  rules: Pick<ShrinkOnlyList, 'movesWithFile'> = {},
+  rules: Pick<ShrinkOnlyList, 'movesWithFile' | 'direction' | 'heldBy'> = {},
 ): ShrinkOnlyList => ({ id, file, extract: { kind: 'variable', name }, ...rules });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
@@ -241,9 +244,21 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'supabase/tests/security_boundaries.sql',
     extract: { kind: 'sql-object', name: 'legacy_definer_breaches' },
   },
+  // The browser journeys every product change runs. A journey leaves only together with its golden group.
+  variable('critical journeys', 'lib/testing/selection/change-triggers.ts', 'CRITICAL_JOURNEYS', {
+    direction: 'grow',
+    heldBy: (key) => `tests/golden/${/^golden:([^.]+)/.exec(key)?.[1]}.spec.ts`,
+  }),
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
   variable('interval files', 'eslint.config.mjs', 'intervalAllowList', { movesWithFile: true }),
   variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions'),
+  // timeout-registry.test.ts pins each wait with its reason, so a new one shows in review.
+  {
+    id: 'browser wait registry',
+    file: 'tests/golden/support/timeouts.ts',
+    extract: { kind: 'numeric-exports' },
+    firstCountJoins: true,
+  },
 ];
 
 /** What the ratchet and the design comparison read of a folder of page files, each by its path. */
@@ -319,7 +334,8 @@ function parse(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
 }
 
-function variableEntries(file: string, text: string, name: string): Entries | null {
+/** The plain value of a variable's literal; undefined when the file declares no such variable. */
+export function variableValue(file: string, text: string, name: string): unknown {
   let initializer: ts.Expression | undefined;
   ts.forEachChild(parse(file, text), function visit(node) {
     if (initializer) return;
@@ -329,13 +345,31 @@ function variableEntries(file: string, text: string, name: string): Entries | nu
     }
     ts.forEachChild(node, visit);
   });
-  if (!initializer) return null;
-  const value = literalValue(initializer);
+  return initializer && literalValue(initializer);
+}
+
+function variableEntries(file: string, text: string, name: string): Entries | null {
+  const value = variableValue(file, text, name);
   // A computed list (`Object.freeze(...)`, a call) has no entries to read: it counts as no list.
   if (value === null || typeof value !== 'object') return null;
   const entries: Entries = new Map();
   if (Array.isArray(value)) for (const item of value) addValue(entries, itemKey(item), item);
   else for (const [key, inner] of Object.entries(value)) addValue(entries, key, inner);
+  return entries;
+}
+
+function numericExports(file: string, text: string): Entries {
+  const entries: Entries = new Map();
+  for (const statement of parse(file, text).statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      // Every exported constant counts; a value that is no literal number has no ceiling to compare.
+      const value = declaration.initializer && literalValue(declaration.initializer);
+      if (ts.isIdentifier(declaration.name))
+        entries.set(declaration.name.text, typeof value === 'number' ? value : null);
+    }
+  }
   return entries;
 }
 
@@ -404,6 +438,7 @@ function sqlObjectKeys(text: string, name: string): Entries | null {
 export function listEntries(list: ShrinkOnlyList, text: string | null): ListEntries | null {
   if (text === null) return null;
   if (list.extract.kind === 'json') return jsonEntries(text, list.extract.path, list.extract.reason);
+  if (list.extract.kind === 'numeric-exports') return numericExports(list.file, text);
   if (list.extract.kind === 'sql-object') return sqlObjectKeys(text, list.extract.name);
   return variableEntries(list.file, text, list.extract.name);
 }
@@ -472,7 +507,8 @@ export function growthProblems(
 ): string[] {
   if (base === null) return [];
   return [...current].flatMap(([key, value]) => {
-    if (!base.has(key)) return list.firstCountJoins ? [] : [`${list.id} (${list.file}) gained "${key}"`];
+    if (!base.has(key))
+      return list.firstCountJoins && value !== null ? [] : [`${list.id} (${list.file}) gained "${key}"`];
     const ceiling = base.get(key);
     if (typeof ceiling === 'number' && typeof value !== 'number')
       return [
@@ -516,6 +552,12 @@ function mayLeave(key: string, base: ListEntries, current: ListEntries, changes:
         [...current.keys()].some((other) => other.endsWith(`#${successor}`));
 }
 
+/** Whether the file an entry stands for is deleted; a renamed one keeps its entry under the new name. */
+function leftWithItsFile(file: string, held: ReadonlySet<string>, changes: FileChanges): boolean {
+  const successor = changes.renamed.get(file);
+  return changes.isGone(file) && (successor === undefined || held.has(successor));
+}
+
 /**
  * Entries a grow-only list lost since the base, without those that may leave with their file. A list absent
  * at the base is new and starts its own baseline.
@@ -527,8 +569,13 @@ function lossProblems(
   changes: FileChanges,
 ): string[] {
   if (base === null) return [];
+  const { heldBy } = list;
+  const held = new Set(heldBy && [...current.keys()].map(heldBy));
   return [...base.keys()]
-    .filter((key) => !current.has(key) && !mayLeave(key, base, current, changes))
+    .filter((key) => !current.has(key))
+    .filter((key) =>
+      heldBy ? !leftWithItsFile(heldBy(key), held, changes) : !mayLeave(key, base, current, changes),
+    )
     .map((key) => `${list.id} (${list.file}) lost "${key}"`);
 }
 
