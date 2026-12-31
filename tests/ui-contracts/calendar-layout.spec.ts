@@ -89,7 +89,7 @@ test('the Start retry stays reachable beside a current queue on a short phone', 
   await page.addInitScript(() => {
     location.hash = 'calendar:undated';
   });
-  await openContractFixture(page, 'office-start', { stylesheet: true, heading: 'Kalender' });
+  await openContractFixture(page, 'office-start', { stylesheet: true, heading: 'Start' });
   // The contract runner places its own heading above the full-height Start fixture.
   const start = page.getByRole('main').getByRole('main');
   await start.evaluate((element) => element.scrollIntoView());

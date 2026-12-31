@@ -136,6 +136,7 @@ import { getSubstituteAbsences } from '@/lib/responsibilities/substitute-absence
 import { searchAccountingCustomers } from '@/lib/settings/customer-number-read';
 import { globalSearchInputSchema } from '@/lib/search/global-search-input';
 import { searchEverywhere } from '@/lib/search/global-search-server';
+import { readWeeklyOutcomeNumbers } from '@/lib/weekly-numbers/reads';
 
 /**
  * The closed set of read-only readers a page may run in the background over
@@ -221,6 +222,8 @@ export const BACKGROUND_READS = {
     getProfilesByIds(input.userIds),
   ),
   'pending-session-details': defineRead(saveEntryBlockInputSchema.shape.entries, getPendingSessionDetails),
+  // Admin's figures on the start page; the reader refuses every other role.
+  'weekly-outcome-numbers': defineRead(organizationInput, () => readWeeklyOutcomeNumbers()),
   'pending-sessions': defineRead(organizationInput, (input) => getPendingSessions(input.organizationId)),
   'pending-change-requests': defineRead(organizationInput, (input) =>
     getPendingChangeRequests(input.organizationId),
