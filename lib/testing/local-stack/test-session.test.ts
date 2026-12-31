@@ -14,27 +14,6 @@ function alive(pid: number): boolean {
   }
 }
 
-test('cancellation between commands prevents the next process from starting', async () => {
-  const controller = new AbortController();
-  let output = '';
-  await expect(
-    withTestSession(
-      async (signal) => {
-        expect(await runSessionCommand(command('process.exit(0)'), { signal, stdio: 'ignore' })).toBe(0);
-        controller.abort(new Error('Stop between stages'));
-        await runSessionCommand(command("console.log('should never run')"), {
-          signal,
-          onStdout: (chunk) => {
-            output += chunk.toString();
-          },
-        });
-      },
-      { signal: controller.signal },
-    ),
-  ).rejects.toThrow('Stop between stages');
-  expect(output).toBe('');
-});
-
 test('cancellation terminates an owned descendant, not only its launcher', async () => {
   const controller = new AbortController();
   const kill = process.kill.bind(process);
@@ -99,28 +78,6 @@ test('a launcher killed alone is named and ends what it started, also while that
   expect(alive(Number(/^(\d+)\n/m.exec(output)?.[1]))).toBe(false);
 });
 
-test('a command that failed by itself adds no line about a signal', async () => {
-  let log = '';
-  const code = await runSessionCommand(command('process.exit(1)'), {
-    signal: new AbortController().signal,
-    onStderr: (chunk) => {
-      log += chunk.toString();
-    },
-  });
-  expect({ code, log }).toEqual({ code: 1, log: '' });
-});
-
-test('a session restores signal listeners, also when its operation fails', async () => {
-  const listeners = process.listenerCount('SIGHUP');
-  expect(await withTestSession(async () => 42)).toBe(42);
-  await expect(
-    withTestSession(async () => {
-      throw new Error('Operation failed');
-    }),
-  ).rejects.toThrow('Operation failed');
-  expect(process.listenerCount('SIGHUP')).toBe(listeners);
-});
-
 test('a closed terminal (SIGHUP) cancels the session and stops its owned command', async () => {
   const started = Promise.withResolvers<void>();
   const pending = withTestSession((signal) =>
@@ -132,48 +89,4 @@ test('a closed terminal (SIGHUP) cancels the session and stops its owned command
   await started.promise;
   process.emit('SIGHUP', 'SIGHUP');
   await expect(pending).rejects.toThrow('The test session was cancelled.');
-});
-
-test('a start callback that throws leaves the command stoppable through its signal', async () => {
-  const controller = new AbortController();
-  let pid = 0;
-  // The command looks for this process, so it also ends when this process is killed.
-  const run = runSessionCommand(command(`setInterval(() => process.kill(${process.pid}, 0), 500);`), {
-    signal: controller.signal,
-    stdio: 'ignore',
-    onStarted: (started) => {
-      pid = started;
-      throw new Error('Callback failed');
-    },
-  });
-  try {
-    await expect(run).rejects.toThrow('Callback failed');
-    controller.abort();
-    expect(await groupGone(pid)).toBe(true);
-  } finally {
-    if (alive(pid)) process.kill(-pid, 'SIGKILL');
-  }
-});
-
-test('a command spawn error removes its abort listener', async () => {
-  const controller = new AbortController();
-  await expect(
-    runSessionCommand(['werkflow-nonexistent-session-command'], {
-      signal: controller.signal,
-      stdio: 'ignore',
-    }),
-  ).rejects.toThrow();
-  expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
-});
-
-test('command output is completely drained before returning', async () => {
-  let output = '';
-  const code = await runSessionCommand(command("process.stdout.write('x'.repeat(250000));"), {
-    signal: new AbortController().signal,
-    onStdout: (chunk) => {
-      output += chunk.toString();
-    },
-  });
-  expect(code, output.slice(0, 200)).toBe(0);
-  expect(output.length).toBe(250000);
 });

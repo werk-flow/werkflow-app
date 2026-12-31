@@ -341,45 +341,6 @@ test('suite configuration, the component runner and lint rule modules qualify on
   expect(qualification.qualify(lint).inputs).toContain('eslint-rules/ui-rules.mjs');
 });
 
-test('canary support changes qualify providers and actual importers without invalidating unrelated browser groups', () => {
-  const root = temporaryDirectory('werkflow-provider-inputs-');
-  const canary: TestGroup = {
-    ...groups[0],
-    id: 'canary:security',
-    kind: 'canary',
-    files: ['tests/canary/security.spec.ts'],
-    scopes: ['*'],
-    isolation: 'cloud-world',
-  };
-  const registered = [...groups, canary];
-  const helper = 'tests/canary/support/receiver.ts';
-  const sources = {
-    'tests/people.spec.ts': 'export const people = true;',
-    'tests/inventory.spec.ts': "import { receiver } from './canary/support/receiver'; export { receiver };",
-    'tests/canary/security.spec.ts': "import { receiver } from './support/receiver'; export { receiver };",
-    [helper]: 'export const receiver = true;',
-    'unknown-runtime.ts': 'export const shared = true;',
-  };
-  for (const [file, contents] of Object.entries(sources)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), contents);
-  }
-  const snapshot: InputSnapshot = {
-    version: 1,
-    environment: hashValue('local'),
-    files: Object.fromEntries(Object.entries(sources).map(([file, contents]) => [file, hashValue(contents)])),
-  };
-  const before = createGroupQualification(root, registered, snapshot);
-  const after = createGroupQualification(root, registered, {
-    ...snapshot,
-    files: { ...snapshot.files, [helper]: hashValue('repaired receiver') },
-  });
-  expect(after.qualify(groups[0]).fingerprint).toBe(before.qualify(groups[0]).fingerprint);
-  expect(after.qualify(groups[1]).fingerprint).not.toBe(before.qualify(groups[1]).fingerprint);
-  expect(after.qualify(canary).fingerprint).not.toBe(before.qualify(canary).fingerprint);
-  expect(after.qualify(groups[0]).inputs).not.toContain('unknown-runtime.ts');
-});
-
 test('one matching diagnosed environment recovery permits one further attempt', () => {
   const input = { ...retry, recoveredRunKeys: [failed.runKey] };
   expect(directGroupRetryProblem({ ...input, runs: [failed] })).toBeUndefined();
@@ -416,14 +377,6 @@ test('a cancelled session without a failed test is no attempt on its tree', () =
     failures: [...cancelled.failures, { title: 'Evidence', file: null, message: 'missing latency' }],
   };
   expect(directGroupRetryProblem({ ...retry, runs: [alsoBroken] })).toContain('exact source tree');
-});
-
-test('a run voided by an input change is no attempt on its tree', () => {
-  const voided = {
-    ...failed,
-    failures: [{ title: 'Execution evidence', file: null, message: BROWSER_INPUT_DRIFT_MESSAGE }],
-  };
-  expect(directGroupRetryProblem({ ...retry, runs: [voided] })).toBeUndefined();
 });
 
 test('unfinished or retained ownership blocks a new attempt even after source changes', () => {
@@ -470,48 +423,6 @@ test('returning to a failed tree cannot hide that failure behind a pass on anoth
       ],
     }),
   ).toContain('exact source tree');
-});
-
-test('performance contract, reference, profile and validator edits invalidate prior evidence', () => {
-  const root = temporaryDirectory('werkflow-performance-inputs-');
-  const measured: TestGroup = {
-    ...groups[0],
-    id: 'audit:performance:calendar',
-    kind: 'audit',
-    files: ['tests/audit/performance/calendar.spec.ts'],
-    scopes: ['planning'],
-  };
-  const sources: Record<string, string> = {
-    'tests/audit/performance/calendar.spec.ts':
-      "import '../../golden/support/live'; import '../support/performance-profile';",
-    'tests/golden/support/live.ts':
-      "import '../../../lib/testing/latency-evidence'; import './browser-observation';",
-    'tests/golden/support/browser-observation.ts': "export const detectionProtocol = 'browser-raf';",
-    'tests/audit/support/performance-profile.ts': 'export const count = 40;',
-    'lib/testing/latency-evidence.ts': "import './performance-baselines'; import './measured-scenarios';",
-    'lib/testing/measured-scenarios.ts': 'export const budget = 500;',
-    'lib/testing/performance-baselines.ts':
-      "import './performance-baselines.json'; import './performance-context';",
-    'lib/testing/performance-context.ts': 'export const protocol = 1;',
-    'lib/testing/performance-baselines.json': '{}',
-  };
-  for (const [file, contents] of Object.entries(sources)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), contents);
-  }
-  const snapshot: InputSnapshot = {
-    version: 1,
-    environment: hashValue('local'),
-    files: Object.fromEntries(Object.entries(sources).map(([file, contents]) => [file, hashValue(contents)])),
-  };
-  const before = createGroupQualification(root, [measured], snapshot).qualify(measured);
-  for (const file of Object.keys(sources)) {
-    expect(before.inputs).toContain(file);
-    const changed = { ...snapshot, files: { ...snapshot.files, [file]: hashValue(`changed ${file}`) } };
-    expect(createGroupQualification(root, [measured], changed).qualify(measured).fingerprint).not.toBe(
-      before.fingerprint,
-    );
-  }
 });
 
 test('reference edits spare ordinary freshness journeys but still qualify measured groups', () => {

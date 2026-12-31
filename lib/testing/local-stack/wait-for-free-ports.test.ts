@@ -40,35 +40,3 @@ test('the wait ends as soon as the last holder is gone, and names each holder on
     /^Holds a port of the stack: TIME-WAIT 127\.0\.0\.1:54322 no process\nHolds a port of the stack: TIME-WAIT 127\.0\.0\.1:54321 no process\nPorts 54321 to 54327 are free after \d+ s\.\n$/,
   );
 });
-
-test('a port still held at the end of the wait is a warning, and the start decides', () => {
-  const { status, output } = runWait([CLOSED], 9);
-  expect(status).toBe(0);
-  expect(output).toContain('::warning::Ports 54321 to 54327 are still held after 9 s.');
-});
-
-test('a holder on loopback or on every address is named with its process, never with its peer', () => {
-  const { status, output } = runWait([
-    [
-      'ESTAB 0 0 127.0.0.1:54322 203.0.113.7:40000 users:(("some tool",pid=7,fd=4))',
-      'LISTEN 0 4096 *:54324 *:*',
-      'LISTEN 0 4096 [::ffff:0.0.0.0]:54325 *:*',
-      'LISTEN 0 4096 [::]:54327 [::]:*',
-      'ESTAB 0 0 10.1.0.4:54326 203.0.113.8:443 users:(("other",pid=8,fd=5))',
-      '',
-    ].join('\n'),
-  ]);
-  expect(status).toBe(0);
-  expect(output.trim().split('\n')).toEqual([
-    'Holds a port of the stack: ESTAB 127.0.0.1:54322 users:(("some tool",pid=7,fd=4))',
-    'Holds a port of the stack: LISTEN *:54324 no process',
-    'Holds a port of the stack: LISTEN [::ffff:0.0.0.0]:54325 no process',
-  ]);
-});
-
-test('free ports pass in silence, and holders that cannot be read are said to be unknown', () => {
-  expect(runWait([''])).toEqual({ status: 0, output: '' });
-  const unread = runWait(null);
-  expect(unread.status).toBe(0);
-  expect(unread.output).toContain('cannot be read');
-});

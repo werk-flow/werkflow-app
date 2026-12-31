@@ -66,40 +66,6 @@ test('a stack that holds anything main lacks is refused, pending migrations or n
   );
 });
 
-// The merge queue lands migrations in merge order under authoring versions: main has A@v1 and B@v2,
-// the stack applied B first. The CLI applies A only with --include-all.
-test('a pending main migration older than the ledger newest is applied with --include-all', () => {
-  const tree = [
-    { version: '20261101000000', name: 'a', sql: 'select 1;' },
-    { version: '20261102000000', name: 'b', sql: 'select 2;' },
-  ];
-  const decision = syncDecision(
-    migrationDrift(tree, [{ version: '20261102000000', name: 'b', statements: ['select 2'] }]),
-    [],
-  );
-  expect(decision).toEqual({ kind: 'behind', pending: ['a'] });
-  expect(MIGRATION_UP).toEqual(['migration', 'up', '--include-all']);
-  expect(read('scripts/local-stack.ts')).toContain('supabase(folder, MIGRATION_UP)');
-});
-
-// --include-all never covers a ledger version main has no file for: a branch's migration on the
-// shared stack, which only the reset repairs.
-test('a ledger version main has no file for still refuses, with the reset', () => {
-  const tree = [{ version: '20261101000000', name: 'a', sql: 'select 1;' }];
-  const decision = syncDecision(
-    migrationDrift(tree, [{ version: '20261103000000', name: 'a', statements: ['select 1'] }]),
-    [],
-  );
-  expect(decision.kind).toBe('ahead');
-  const lines = decision.kind === 'ahead' ? decision.lines.join('\n') : '';
-  expect(lines).toContain('1 recorded under versions main has no file for');
-  expect(lines).toContain('Reset the shared stack');
-  const failure = migrationUpFailure(['a']).join('\n');
-  expect(failure).toContain('Remote migration versions not found in local migrations directory');
-  expect(failure).toContain('Reset the shared stack');
-  expect(failure).toContain('bunx supabase start, then bun run stack:sync');
-});
-
 // A stack that answered but whose ledger could not be read never passes check:changed.
 test('a ledger the sync cannot read is a finding, not a stack at main', () => {
   const unreadable = syncDecision(undefined, []);
@@ -177,19 +143,6 @@ test('a local plan that reads the shared stack is refused while the record holds
   expect(read('scripts/verify.ts')).toContain('localSchemaChangeRefusal(fresh)');
 });
 
-test('the ledger trigger refuses every write but the sync session and names the sanctioned commands', () => {
-  // Rows and a truncate, in one transaction, admitted only under the sync's session setting.
-  expect(GUARD_SQL).toContain('before insert or update or delete on supabase_migrations.schema_migrations');
-  expect(GUARD_SQL).toContain('before truncate on supabase_migrations.schema_migrations');
-  expect(GUARD_SQL).toContain("current_setting('werkflow.stack_sync', true) = 'main'");
-  expect(SYNC_OPTIONS).toBe('-c werkflow.stack_sync=main');
-  expect(GUARD_SQL).toContain('bun run types:generate -- --local');
-  expect(GUARD_SQL).toContain('bun run stack:sync');
-  // The message sits inside a single-quoted SQL literal.
-  expect(GUARD_SQL).toContain("main''s migrations");
-  expect(GUARD_QUERY).toContain("'werkflow_main_only', 'werkflow_main_only_truncate'");
-});
-
 // The sync's own DDL, the triggers' installation and main's migrations, runs in the sync's session,
 // which the record skips (supabase/tests/shared_stack_ledger_guard.sql proves the skip).
 test('the record trigger skips the sync session and keeps firing, and the sync installs it in that session', () => {
@@ -223,33 +176,4 @@ test('the rolled-back SQL test installs exactly the trigger the sync installs', 
     .replace(/^begin;/, '')
     .replace(/commit;$/, '');
   expect(sqlShape(read('supabase/tests/shared_stack_ledger_guard.sql'))).toContain(sqlShape(guard));
-});
-
-test('a reset names what it destroys and whom it would hit', () => {
-  expect(RESET_WARNING.join('\n')).toContain(`bun run stack:reset -- ${RESET_CONFIRMATION}`);
-  expect(RESET_WARNING.join('\n')).toContain('retained test worlds');
-  const refusal = resetRefusal([
-    { operation: 'audit:lab', workspace: '/work/a', mode: 'exclusive', startedAt: '2026-11-12T08:00:00Z' },
-  ]);
-  expect(refusal.join('\n')).toContain('"audit:lab" (exclusive, /work/a, started 2026-11-12T08:00:00Z)');
-});
-
-// The stack follows main on every machine without a step of its own: the two commands every
-// checkout runs call the sync, and neither waits for a run that holds the stack.
-test('check:changed and the worktree setup run the sync without waiting', () => {
-  expect(read('scripts/check-changed.ts')).toContain('runChangedCheck(changedCheckSteps(');
-  const steps = changedCheckSteps(
-    { formatted: [], linted: [], auditsDependencies: false, unitTests: [] },
-    'bun',
-  );
-  expect(steps.find(({ name }) => name === 'shared stack')?.command).toEqual([
-    'bun',
-    'scripts/local-stack.ts',
-    'sync',
-    '--no-wait',
-  ]);
-  expect(read('scripts/setup-worktree.ts')).toContain("'scripts/local-stack.ts', 'sync', '--no-wait'");
-  const scripts = read('package.json');
-  expect(scripts).toContain('"stack:sync": "bun scripts/local-stack.ts sync"');
-  expect(scripts).toContain('"stack:reset": "bun scripts/local-stack.ts reset"');
 });

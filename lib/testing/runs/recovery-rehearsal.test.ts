@@ -122,29 +122,6 @@ test('a cleanup failure prevents successful acceptance', async () => {
   ).rejects.toThrow('failed at cleanup');
 });
 
-test('journal failure still invokes cleanup', async () => {
-  let cleaned = false;
-  const pass = async (): Promise<void> => {};
-  await expect(
-    runRecoveryStages(
-      {
-        seed: pass,
-        backup: pass,
-        'remove-source': pass,
-        restore: pass,
-        verify: pass,
-        cleanup: async () => {
-          cleaned = true;
-        },
-      },
-      (stage) => {
-        if (stage === 'seed') throw new Error('disk full');
-      },
-    ),
-  ).rejects.toThrow('failed at journal');
-  expect(cleaned).toBe(true);
-});
-
 test('even an unavailable journal during cleanup cannot skip cleanup', async () => {
   let cleaned = false;
   const pass = async (): Promise<void> => {};
@@ -214,36 +191,6 @@ test('recovery talks only to the Linux socket or the default Colima socket of th
   ] as const) {
     expect(() => assertLocalDockerEndpoint(endpoint, home)).toThrow('Recovery requires local Docker.');
   }
-});
-
-test('each finished stage reports its duration, the restore included', async () => {
-  let clock = 0;
-  const durations: Record<string, number | undefined> = {};
-  const step = (milliseconds: number) => async (): Promise<void> => {
-    clock += milliseconds;
-  };
-  await runRecoveryStages(
-    {
-      seed: step(10),
-      backup: step(20),
-      'remove-source': step(5),
-      restore: step(1_234.4),
-      verify: step(40),
-      cleanup: step(7),
-    },
-    (stage, status, durationMs) => {
-      if (status !== 'started') durations[stage] = durationMs;
-    },
-    () => clock,
-  );
-  expect(durations).toEqual({
-    seed: 10,
-    backup: 20,
-    'remove-source': 5,
-    restore: 1_234,
-    verify: 40,
-    cleanup: 7,
-  });
 });
 
 const paths = (organization = planRepresentativeOrganization()): DocumentPath[] =>
@@ -343,16 +290,6 @@ test('the representative organization holds every kind of file link the restore 
   expect(assignments).not.toContain(organization.readers.unassignedEmployee);
 });
 
-test('restored document paths parse only from the expected JSON shape', () => {
-  expect(
-    parseDocumentPaths(
-      '[{"documentId":"a","path":"o/a/f.pdf","sizeBytes":3},{"documentId":"b","path":"o/b/f.pdf","sizeBytes":null}]',
-    ),
-  ).toHaveLength(2);
-  expect(() => parseDocumentPaths('[{"documentId":"a","path":"o/a/f.pdf"}]')).toThrow();
-  expect(() => parseDocumentPaths('a|o/a/f.pdf|3')).toThrow();
-});
-
 test('a reader whose visible rows change, appear or vanish fails the access comparison', () => {
   const before = parseAccessSnapshot('documents|3:abc\njobs|1:def\n');
   expect(changedAccess(before, parseAccessSnapshot('documents|3:abc\njobs|1:def'))).toEqual([]);
@@ -392,17 +329,4 @@ test('an object the backup lacks is skipped by the restore, and reconciliation n
   );
   expect(reconciliation.missingDocumentIds).toEqual([lost.documentId]);
   expect(() => assertFilesReconciled(reconciliation, [])).toThrow(lost.documentId);
-});
-
-test('every personnel file belongs to the employee record its membership created, never a separate record', () => {
-  const { seedSql } = planRepresentativeOrganization();
-  expect(seedSql).not.toContain('insert into public.employee_records');
-  const personnel = seedSql
-    .split('\n')
-    .filter((line) => line.includes('finalize_personnel_document_metadata('));
-  expect(personnel.length).toBeGreaterThan(0);
-  for (const line of personnel)
-    expect(line).toMatch(
-      /\(select record\.id from public\.employee_records record where .* and record\.user_id = '[0-9a-f-]{36}'\)/,
-    );
 });

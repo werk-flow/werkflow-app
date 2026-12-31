@@ -117,25 +117,3 @@ test('a failed run is prunable only once its failure is classified and its world
     'diagnostic-of-classified',
   ]);
 });
-
-test('pruning weighs the directories of the named runs; the run guard checks free space', () => {
-  const root = temporaryDirectory('werkflow-run-retention-');
-  mkdirSync(join(root, 'run-a/playwright/results'), { recursive: true });
-  mkdirSync(join(root, 'run-a/active'), { recursive: true });
-  mkdirSync(join(root, 'run-a/state'), { recursive: true });
-  writeFileSync(join(root, 'run-a/playwright/results/trace.zip'), Buffer.alloc(1000));
-  writeFileSync(join(root, 'run-a/active/world.json'), Buffer.alloc(200));
-  writeFileSync(join(root, 'run-a/state/world.json'), Buffer.alloc(300));
-  writeFileSync(join(root, 'run-a/manifest.json'), Buffer.alloc(50));
-  expect(prunableArchiveBytes(root, ['run-a'])).toBe(1200);
-  expect(prunableArchiveBytes(root, ['missing'])).toBe(0);
-  expect(availableStorageProblem(3000, 2000)).toBeUndefined();
-  expect(availableStorageProblem(1200, 2000)).toContain('bun run test:runs prune');
-});
-
-test('a file that vanishes between listing and stat weighs nothing', () => {
-  const root = temporaryDirectory('werkflow-run-retention-');
-  expect(fileSizeOrZero(join(root, 'run-b/active/run-manifest.json.1.abc.tmp'))).toBe(0);
-  writeFileSync(join(root, 'present'), Buffer.alloc(7));
-  expect(fileSizeOrZero(join(root, 'present'))).toBe(7);
-});

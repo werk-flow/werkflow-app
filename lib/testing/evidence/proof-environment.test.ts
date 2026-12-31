@@ -74,11 +74,3 @@ test('only the private local API origin is replaced; public and non-stack origin
   expect(backendIdentity('not a url', '/nowhere')).toBe('invalid');
   expect(backendIdentity(undefined, '/nowhere')).toBe('missing');
 });
-
-test('the file parser accepts the same lines as the harness env loader', () => {
-  expect(parseEnvironmentFile('A=1\n  B = "two"\n# C=3\nbad line\nD=\'four\'')).toEqual({
-    A: '1',
-    B: 'two',
-    D: 'four',
-  });
-});

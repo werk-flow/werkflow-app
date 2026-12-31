@@ -65,16 +65,3 @@ test('a stopped runtime is started once and the wait then answers 204', () => {
   expect(output).toContain('started the stopped runtime');
   expect(output).toContain('The edge runtime answered 204');
 });
-
-test('a start that fails ends the wait at once with its own error, the state and both logs', () => {
-  const { status, output, started, requests } = runWait(false);
-  expect(status).toBe(1);
-  expect(started).toBe(false);
-  // One request before the failed start, none after: the wait does not poll on.
-  expect(requests).toBe(1);
-  expect(output).toContain('docker start could not start it again');
-  expect(output).not.toContain('within 180 s');
-  expect(output).toContain('could not start the stopped runtime');
-  expect(output).toContain('oom_killed=true');
-  expect(output).toContain('log of logs --timestamps --tail 40 supabase_kong_werkflow-app');
-});

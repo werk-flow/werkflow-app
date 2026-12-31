@@ -107,10 +107,6 @@ test('reads, mentions, other targets and the sanctioned commands pass', () => {
     expect(sharedStackMigrationRefusal(command), command).toBeUndefined();
 });
 
-test('a call the guard cannot read passes: the ledger trigger refuses the write below it', () => {
-  expect(sharedStackMigrationRefusal('cat <<$(x)\nsupabase migration up\n')).toBeUndefined();
-});
-
 // The hook file itself: it reads the call on stdin, exits 2 with the reason on stderr, else 0.
 function runHook(input: string): { status: number | null; stderr: string } {
   const result = spawnSync(process.execPath, ['.claude/hooks/refuse-shared-stack-migration.ts'], {

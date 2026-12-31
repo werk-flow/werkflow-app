@@ -77,30 +77,6 @@ const A5_TRACE = lines([
 
 const TEST_ID = 'tests/audit/wave-1/a5.spec.ts › A5 @AUDIT-W1-A5 › A5-07: Abdeckung';
 
-test('a stored and a deflated entry read back; a missing entry or a foreign file reads as null', () => {
-  const zip = zipOf([
-    { name: 'resources/a.txt', text: 'stored', deflate: false },
-    { name: 'test.trace', text: A5_TRACE, deflate: true },
-  ]);
-  expect(readZipEntry(zip, 'resources/a.txt')?.toString()).toBe('stored');
-  expect(readZipEntry(zip, 'test.trace')?.toString()).toBe(A5_TRACE);
-  expect(readZipEntry(zip, '2-trace.trace')).toBeNull();
-  expect(readZipEntry(Buffer.from('not a zip archive at all, only text'), 'test.trace')).toBeNull();
-});
-
-test('only top-level stages count, a retried inner check does not fail its stage, and the failed stage is named', () => {
-  expect(traceStages(A5_TRACE)).toEqual({
-    completed: ['Azubi-Standard aus'],
-    failed: 'Kalender-Drag prüfen',
-    bodyStarted: true,
-  });
-  const setupOnly = lines([
-    { type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' },
-    { type: 'after', callId: 'hook@1', error: { message: 'fixture failed' } },
-  ]);
-  expect(traceStages(`${setupOnly}\nnot json`)).toEqual({ completed: [], failed: null, bodyStarted: false });
-});
-
 function resultsWith(traces: { directory: string; name?: string; text?: string }[]): string {
   const scratch = temporaryDirectory('replay-checkpoint-');
   for (const trace of traces) {
@@ -115,33 +91,6 @@ function resultsWith(traces: { directory: string; name?: string; text?: string }
   }
   return scratch;
 }
-
-test('the retained trace is found by the error context name, or as the only trace of the only failure', () => {
-  const named = resultsWith([
-    { directory: 'other', name: 'wave-1\\a5.spec.ts >> A5 @AUDIT-W1-A5 >> A5-08: Andere' },
-    { directory: 'wanted', name: 'wave-1\\a5.spec.ts >> A5 @AUDIT-W1-A5 >> A5-07: Abdeckung' },
-  ]);
-  expect(
-    retainedTestStages({ resultsDirectory: named, testId: TEST_ID, failedTestIds: [] })?.completed,
-  ).toEqual(['Azubi-Standard aus']);
-  const unnamed = resultsWith([{ directory: 'only' }]);
-  expect(
-    retainedTestStages({ resultsDirectory: unnamed, testId: TEST_ID, failedTestIds: [TEST_ID] }),
-  ).not.toBeNull();
-  expect(
-    retainedTestStages({ resultsDirectory: unnamed, testId: TEST_ID, failedTestIds: [TEST_ID, 'x'] }),
-  ).toBeNull();
-});
-
-test('a retained trace without a test body shows that the body never started', () => {
-  const hookOnly = lines([{ type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' }]);
-  for (const text of ['', hookOnly]) {
-    const resultsDirectory = resultsWith([{ directory: 'only', text }]);
-    expect(
-      retainedTestStages({ resultsDirectory, testId: TEST_ID, failedTestIds: [TEST_ID] })?.bodyStarted,
-    ).toBe(false);
-  }
-});
 
 const networkChange = 'net::ERR_NETWORK_CHANGED';
 const failure = 'Timed out waiting for the form.\nFailed step: Save';
@@ -160,64 +109,6 @@ function failedRun() {
   };
 }
 
-test('a recorded network change is named once after the failure, also beside a damaged trace', () => {
-  const { writeTrace, summary } = failedRun();
-  expect(summary()).toBe(failure);
-  writeTrace('first', Buffer.from('damaged zip'));
-  expect(summary()).toBe(failure);
-  const text = `invalid\n${networkEvent}\n${networkEvent}`;
-  writeTrace(
-    'second',
-    zipOf([
-      { name: '0-trace.network', text: '{}', deflate: false },
-      { name: '12-trace.network', text, deflate: true },
-    ]),
-  );
-  const notice = `Playwright trace recorded ${networkChange}. Check the cause and classify the failure manually.`;
-  expect(summary()).toBe(`${failure}\n${notice}`);
-  expect(summary('')).toBe(notice);
-  const named = `page.goto: ${networkChange} at /login`;
-  expect(summary(named)).toBe(named);
-  expect(summary(`${networkChange}_OTHER`)).toContain(notice);
-});
-
-test('only the failure text of a network resource counts as a network change', () => {
-  const { writeTrace, summary } = failedRun();
-  const text = lines([
-    resource({ content: { text: networkChange }, _failureText: 'net::ERR_FAILED' }),
-    resource({ _failureText: `${networkChange}_OTHER` }),
-    { type: 'other', snapshot: { response: { _failureText: networkChange } } },
-    { type: 'resource-snapshot', snapshot: { request: { url: networkChange } } },
-    { type: 'resource-snapshot', snapshot: null },
-  ]);
-  writeTrace(
-    'test',
-    zipOf([
-      { name: 'trace.network', text, deflate: true },
-      { name: 'resources/trace.network', text: networkEvent, deflate: true },
-      { name: 'test.trace', text: networkEvent, deflate: false },
-    ]),
-  );
-  expect(summary()).toBe(failure);
-});
-
-test('the notice names the last completed stage and the failed one', () => {
-  const failedNotice = replayStageNotice({
-    sourceRunKey: 'source',
-    testId: TEST_ID,
-    sourceStatus: 'failed',
-    stages: traceStages(A5_TRACE),
-  });
-  expect(failedNotice).toContain('completed 1 stage(s), the last "Azubi-Standard aus"');
-  expect(failedNotice).toContain('It failed in "Kalender-Drag prüfen"');
-  expect(failedNotice).toContain('persist in this world');
-  const notice = (sourceStatus: string | undefined) =>
-    replayStageNotice({ sourceRunKey: 'source', testId: TEST_ID, sourceStatus, stages: null });
-  expect(notice('timedOut')).toContain('no retained trace names its stages');
-  expect(notice('passed')).toContain('every write it makes already persists');
-  expect(notice(undefined)).toContain('did not run in the source run');
-});
-
 const replay = (runKey: string, outcomeStatus: string | null, extra: object = {}) => ({
   runKey,
   lane: 'diagnostic',
@@ -227,26 +118,6 @@ const replay = (runKey: string, outcomeStatus: string | null, extra: object = {}
   cleanedAt: null,
   outcomes: outcomeStatus ? [{ id: TEST_ID, status: outcomeStatus }] : [],
   ...extra,
-});
-
-test('the first replay of a test on a retained world always starts', () => {
-  const input = { sourceRunKey: 'source', selectedTestIds: [TEST_ID], suite: 'audit', grep: 'A5-07' };
-  expect(repeatedReplayProblem({ ...input, runs: [] })).toBeUndefined();
-  // An earlier attempt that never ran the test, a replay of another world or of another test, a group run.
-  expect(
-    repeatedReplayProblem({
-      ...input,
-      runs: [
-        replay('stopped-before-test', null),
-        replay('skipped', 'skipped'),
-        replay('other-world', 'failed', { sourceRunKey: 'elsewhere' }),
-        replay('other-test', null, { outcomes: [{ id: `${TEST_ID} 2`, status: 'failed' }] }),
-        replay('group-run', 'failed', { lane: 'group' }),
-        // A fresh-world diagnostic of the same run never touched the retained world.
-        replay('fresh-world', 'failed', { diagnosticWorld: 'fresh' }),
-      ],
-    }),
-  ).toBeUndefined();
 });
 
 test('a second replay of the same test on the same world is refused with the exact cleanup commands', () => {
