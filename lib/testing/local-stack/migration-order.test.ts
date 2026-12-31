@@ -63,7 +63,7 @@ test('a migration that main has is never edited, renamed or deleted, committed o
   const FIRST = 'supabase/migrations/20261020100000_first.sql';
   const text = 'create table jobs (id int);\n';
   const refused = [
-    expect.stringMatching(/^supabase\/migrations\/20261020100000_first\.sql is on main and never changes/),
+    expect.stringMatching(/^supabase\/migrations\/20261020100000_first\.sql is not the file main has/),
   ];
   addMigration(root, '20261020100000_first.sql', `${text}create table visits (id int);\n`, false);
   expect(problems(root)).toEqual(refused);
@@ -81,6 +81,14 @@ test('a migration that main has is never edited, renamed or deleted, committed o
   addMigration(root, '20261101100000_other.sql', 'create table visits (id int);\n', true);
   git(root, 'rm', '--quiet', FIRST);
   expect(problems(root)).toEqual(refused);
+});
+
+test('a branch behind main that holds another text of a newer main migration fails', () => {
+  const root = repository();
+  addMigration(root, '20261025100000_job_note.sql', 'alter table jobs add column note varchar;\n', true);
+  expect(problems(root)).toEqual([
+    expect.stringMatching(/^supabase\/migrations\/20261025100000_job_note\.sql is not the file main has/),
+  ]);
 });
 
 test('an opaque statement conflicts with every newer main migration', () => {

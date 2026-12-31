@@ -68,26 +68,28 @@ function addedMigrationCompatibility(root: string, base: string, added: readonly
 }
 
 /**
- * The migrations of `base` that the working tree edits, renames or deletes. The databases that applied one
+ * The migrations of `base` or `mainRef` that the working tree changes. The databases that applied one
  * never run it again, so only a fresh database would get the change.
  */
-function changedPublished(root: string, base: string): string[] {
-  const changed = git(root, [
-    'diff',
-    '--name-only',
-    '--no-renames',
-    '--diff-filter=a',
-    '-z',
-    base,
-    '--',
-    MIGRATIONS,
-  ]);
-  return changed
-    .split('\0')
+function changedPublished(root: string, base: string, mainRef: string): string[] {
+  const changed = (ref: string, kinds: string): string[] =>
+    git(root, [
+      'diff',
+      '--name-only',
+      '--no-renames',
+      `--diff-filter=${kinds}`,
+      '-z',
+      ref,
+      '--',
+      MIGRATIONS,
+    ]).split('\0');
+  // A branch behind main lacks main's newest migrations without deleting them, so only an edit counts there.
+  const paths = new Set([...changed(base, 'a'), ...changed(mainRef, 'M')]);
+  return [...paths]
     .filter((path) => migrationVersionFromFileName(basename(path)) !== null)
     .map(
       (path) =>
-        `${path} is on main and never changes: staging and production do not run it again. Restore it and write a new migration (docs/technical/environments.md, "The migration rule").`,
+        `${path} is not the file ${mainRef} has. A database that ran it never runs it again. Restore it and write a new migration (docs/technical/environments.md, "The migration rule").`,
     );
 }
 
@@ -98,7 +100,7 @@ function changedPublished(root: string, base: string): string[] {
  * names the lowest free version that clears both. `openPullRequests` is null when GitHub could not
  * be read. Also refuses incompatible statements and function inputs in
  * added files, with the release marker or NOT VALID fix each requires, and
- * every change to a migration the merge base holds.
+ * every change to a migration that the merge base or `mainRef` holds.
  */
 export function migrationOrderProblems(input: {
   repositoryRoot: string;
@@ -165,7 +167,7 @@ export function migrationOrderProblems(input: {
       `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. Staging and production can apply these in the opposite order from a fresh database, producing different schemas. ${rename}`,
     ];
   });
-  return [...changedPublished(root, base), ...order, ...compatibility];
+  return [...changedPublished(root, base, input.mainRef), ...order, ...compatibility];
 }
 
 /**
