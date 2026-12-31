@@ -6,8 +6,30 @@ declare global {
     closedMonthId: string;
   }
 }
-export async function readMonthPartners({ clientIds }: { clientIds: string[] }) {
+const issuedAddress = {
+  street: 'Uferweg 4',
+  address_addition: '',
+  postal_code: '24103',
+  city: 'Kiel',
+  country_code: 'DE',
+};
+const noAddress = {
+  street: null,
+  address_addition: null,
+  postal_code: null,
+  city: null,
+  country_code: null,
+};
+export async function readMonthPartners({
+  clientIds,
+  invoiceId,
+}: {
+  clientIds: string[];
+  invoiceId?: string;
+}) {
   const missing = clientIds.length === 2;
+  // Without a DATEV address the file takes the invoice's. The customer has moved since.
+  const fromInvoice = window.monthView === 'address';
   const rows = clientIds.map((client_id, i) => ({
     client_id,
     name: missing
@@ -15,6 +37,7 @@ export async function readMonthPartners({ clientIds }: { clientIds: string[] }) 
         ? 'Familie Cramer'
         : 'Bäckerei Möhring'
       : 'Wohnungsbaugenossenschaft Neuhausen und Umgebung eG',
+    ...(fromInvoice && { address: 'Neue Straße 1, 20095 Hamburg' }),
     documents: missing ? 0 : 3,
     proposed_number: missing ? String(10185 + i) : null,
     account: missing
@@ -25,11 +48,7 @@ export async function readMonthPartners({ clientIds }: { clientIds: string[] }) 
           holder_kind: 'company',
           name: null,
           first_name: null,
-          street: 'Uferweg 4',
-          address_addition: '',
-          postal_code: '24103',
-          city: 'Kiel',
-          country_code: 'DE',
+          ...(fromInvoice ? noAddress : issuedAddress),
           vat_id: 'DE123456789',
         },
   }));
@@ -37,11 +56,13 @@ export async function readMonthPartners({ clientIds }: { clientIds: string[] }) 
     success: true,
     rows,
     length: window.monthView === 'number' || window.monthView === 'reversal' ? 5 : 4,
+    ...(fromInvoice && invoiceId && { address: issuedAddress }),
   };
 }
 export async function saveMonthNumbers(input: unknown) {
   const error = await holdWrite('numbers', input);
-  return error ? { success: false, error, taken: ['10186', '10187'] } : { success: true };
+  if (error === 'account_number_taken') return { success: false, error, taken: ['10186', '10187'] };
+  return error ? { success: false, error } : { success: true };
 }
 export async function closeAccountingMonth(input: { month: string }) {
   const error = await holdWrite('close', input);

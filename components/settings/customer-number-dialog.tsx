@@ -48,7 +48,11 @@ function DatevFields({ repair, draft, edit, errors, pending, onInvalid }: Editor
         density="form"
         label={label}
         htmlFor={key}
-        required={key === 'name' && (person || repair?.kind === 'name')}
+        required={
+          key === 'name'
+            ? person || repair?.kind === 'name'
+            : key === 'country_code' && repair?.kind === 'address'
+        }
         error={errors[key]}
       >
         <DatevInput

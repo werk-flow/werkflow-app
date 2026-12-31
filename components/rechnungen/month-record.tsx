@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { RecordPage } from '@/components/shared/record-page';
@@ -55,6 +56,27 @@ function monthNotice(
     },
   };
 }
+/** Stale data locks the next step, except for repeating a close that got no answer. */
+function MonthNext({
+  stale: { stale, onRetry },
+  replay,
+  children,
+}: {
+  stale: Retained['stale'];
+  replay: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <StaleRegion stale={stale} onRetry={onRetry}>
+        {null}
+      </StaleRegion>
+      <StaleRegion stale={stale && !replay} onRetry={onRetry} notice={null}>
+        {children}
+      </StaleRegion>
+    </div>
+  );
+}
 const monthFailed: StandardRecord['state'] = {
   kind: 'failed',
   message: 'Der Monat konnte nicht geladen werden',
@@ -62,7 +84,7 @@ const monthFailed: StandardRecord['state'] = {
 };
 function monthState(
   title: string,
-  { shown, step }: ReturnType<typeof useMonthClose>,
+  { shown, step, replay }: ReturnType<typeof useMonthClose>,
   stale: Retained['stale'],
   partner: ReturnType<typeof useMonthPartner>,
 ): StandardRecord['state'] {
@@ -81,9 +103,9 @@ function monthState(
     customer: n ? `${n} ${n === 1 ? 'Punkt' : 'Punkte'} zu klären` : step ? 'Alles geklärt' : undefined,
     next: {
       region: (
-        <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+        <MonthNext stale={stale} replay={replay}>
           <RecordNextStep step={step ?? monthStep(shown, partner)} />
-        </StaleRegion>
+        </MonthNext>
       ),
     },
     main:

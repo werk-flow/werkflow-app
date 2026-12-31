@@ -79,5 +79,6 @@ export function useMonthClose(month: string, read: MonthRead | null, stale: bool
       feedback: <ErrorText>{error}</ErrorText>,
     };
   }
-  return { shown, step };
+  // An unanswered close is repeated as it was sent, so newer data that failed to load doesn't matter.
+  return { shown, step, replay: pressed !== null };
 }

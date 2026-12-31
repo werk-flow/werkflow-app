@@ -137,8 +137,8 @@ for (const width of [375, 1280, 1920])
         expect(await calls()).toEqual([]);
         await capture('reversal');
       });
-      test(`@ACCEPT accounting month repairs ${role} ${width} ${scheme}`, async ({ page }, info) => {
-        const { main, capture, assign, finish, calls, answer } = await openMonth(page, info);
+      async function openRepairs(page: Page, info: TestInfo) {
+        const month = await openMonth(page, info);
         const dialog = page.getByRole('dialog');
         const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
         const dismissSaved = async () => {
@@ -146,17 +146,10 @@ for (const width of [375, 1280, 1920])
           await banner.getByRole('button', { name: 'Hinweis schließen' }).click();
           await expect(banner).toHaveCount(0);
         };
-        await monthView(page, 'characters');
-        await main.getByRole('button', { name: 'Name ändern' }).click();
-        const name = dialog.getByRole('textbox', { name: 'Name für DATEV' });
-        await expect(name).toHaveValue('Müłler');
-        await capture('characters');
-        await name.fill('');
-        await save.click();
-        await expect(name).toHaveAccessibleDescription(/Gib einen Namen ein/);
-        await name.press('Escape');
-        await expect(dialog).toHaveCount(0);
-        await monthView(page, 'findings');
+        return { ...month, dialog, save, dismissSaved };
+      }
+      test(`@ACCEPT accounting month repairs numbers ${role} ${width} ${scheme}`, async ({ page }, info) => {
+        const { main, capture, assign, calls, answer, dialog, dismissSaved } = await openRepairs(page, info);
         await assign.press('Enter');
         const bakery = dialog.getByRole('textbox', { name: /Bäckerei/ });
         const family = dialog.getByRole('textbox', { name: /Familie/ });
@@ -174,6 +167,12 @@ for (const width of [375, 1280, 1920])
         await expectHeldWrite(page, 'numbers');
         await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
         await expect(bakery).toBeDisabled();
+        await answerHeldWrite(page, 'update_failed');
+        await expect(dialog.getByRole('alert')).toHaveText(/konnten nicht gespeichert werden/);
+        await expect(bakery).not.toHaveAttribute('aria-invalid', 'true');
+        await expect(family).not.toHaveAttribute('aria-invalid', 'true');
+        await batch.click();
+        await expectHeldWrite(page, 'numbers', 'numbers');
         await answerHeldWrite(page, 'account_number_taken');
         await expect(bakery).toHaveAccessibleDescription(/schon vergeben/);
         await expect(family).toHaveAccessibleDescription(/schon vergeben/);
@@ -181,10 +180,27 @@ for (const width of [375, 1280, 1920])
         await bakery.fill('10188');
         await family.fill('10189');
         await batch.click();
-        await expectHeldWrite(page, 'numbers', 'numbers');
+        await expectHeldWrite(page, 'numbers', 'numbers', 'numbers');
         await answer('name');
+        const saved = await calls();
+        expect(saved[1]).toEqual(saved[0]);
         await dismissSaved();
         await expect(dialog).toHaveCount(0);
+        await expect(main.getByRole('button', { name: 'Name kürzen' })).toBeVisible();
+      });
+      test(`@ACCEPT accounting month repairs name ${role} ${width} ${scheme}`, async ({ page }, info) => {
+        const { main, capture, calls, answer, dialog, save, dismissSaved } = await openRepairs(page, info);
+        await monthView(page, 'characters');
+        await main.getByRole('button', { name: 'Name ändern' }).click();
+        const name = dialog.getByRole('textbox', { name: 'Name für DATEV' });
+        await expect(name).toHaveValue('Müłler');
+        await capture('characters');
+        await name.fill('');
+        await save.click();
+        await expect(name).toHaveAccessibleDescription(/Gib einen Namen ein/);
+        await name.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await monthView(page, 'name');
         await main.getByRole('button', { name: 'Name kürzen' }).click();
         await expect(name).toBeFocused();
         await expect(name).toHaveValue(/Wohnungsbaugenossenschaft/);
@@ -193,29 +209,50 @@ for (const width of [375, 1280, 1920])
         await monthView(page, 'address');
         await expect(name).toHaveValue('WBG Neuhausen und Umgebung eG');
         await save.click();
-        await expectHeldWrite(page, 'numbers', 'numbers', 'number');
+        await expectHeldWrite(page, 'number');
         await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
         await answerHeldWrite(page, 'update_failed');
         await expect(name).toHaveValue('WBG Neuhausen und Umgebung eG');
         await save.click();
-        await expectHeldWrite(page, 'numbers', 'numbers', 'number', 'number');
+        await expectHeldWrite(page, 'number', 'number');
         const saved = await calls();
-        expect(saved[3]).toEqual(saved[2]);
-        expect(saved[3]).toMatchObject({
+        expect(saved[1]).toEqual(saved[0]);
+        expect(saved[1]).toMatchObject({
           version: 2,
           details: { name: 'WBG Neuhausen und Umgebung eG', city: 'Kiel', vat_id: 'DE123456789' },
         });
         await answer('address');
         await dismissSaved();
+        await expect(main.getByRole('button', { name: 'Adresse ändern' })).toBeVisible();
+      });
+      test(`@ACCEPT accounting month repairs address ${role} ${width} ${scheme}`, async ({ page }, info) => {
+        const { main, capture, finish, calls, answer, dialog, save, dismissSaved } = await openRepairs(
+          page,
+          info,
+        );
+        await monthView(page, 'address');
         await main.getByRole('button', { name: 'Adresse ändern' }).click();
         const street = dialog.getByRole('textbox', { name: 'Straße und Hausnummer' });
         await expect(street).toBeFocused();
+        await expect(street).toHaveValue('Uferweg 4');
+        await expect(dialog.getByRole('textbox', { name: 'PLZ' })).toHaveValue('24103');
+        await expect(dialog.getByRole('textbox', { name: 'Ort' })).toHaveValue('Kiel');
+        const country = dialog.getByRole('textbox', { name: 'Länderkürzel' });
+        await expect(country).toHaveValue('DE');
+        await expect(country).toHaveAttribute('aria-required', 'true');
         await capture('address');
         await street.fill('Hafenweg 4');
         await save.click();
         await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
         expect((await calls()).at(-1)).toMatchObject({
-          details: { street: 'Hafenweg 4', name: null, vat_id: 'DE123456789' },
+          details: {
+            street: 'Hafenweg 4',
+            postal_code: '24103',
+            city: 'Kiel',
+            country_code: 'DE',
+            name: null,
+            vat_id: 'DE123456789',
+          },
         });
         await answer('number');
         await dismissSaved();
@@ -267,6 +304,10 @@ for (const width of [375, 1280, 1920])
         await monthView(page, 'empty');
         await expect(main.getByText(/Es kam keine Antwort.*doppelt abgeschlossen wird nichts/)).toBeVisible();
         await capture('retry');
+        await monthView(page, 'failed');
+        await expect(main.getByText(/eventuell nicht mehr aktuell/)).toBeVisible();
+        await expect(main.locator('[inert]').filter({ hasText: 'Summe brutto' })).toBeVisible();
+        await capture('retry-stale');
         await finish.click();
         await expect(finish).toBeDisabled();
         const attempts = await calls();
