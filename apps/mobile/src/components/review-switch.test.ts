@@ -47,6 +47,7 @@ if (process.env.PHONE_REVIEW_SWITCH !== '1') {
       Keyboard: { dismiss: mock(), addListener: () => ({ remove: mock() }) },
     }));
     mock.module('expo', () => ({ requireNativeView: () => words }));
+    mock.module('@/components/ui/dictation-row', () => ({ DictationForm: words }));
     mock.module('@/components/ui/text-field', () => ({ TextField: words }));
     mock.module('@/components/ui/choice-field', () => ({ ChoiceField: words }));
     mock.module('@/components/ui/banner', () => ({ Banner: words }));

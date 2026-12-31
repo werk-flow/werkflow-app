@@ -113,9 +113,10 @@ function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
-      // The auth URL contracts record every Auth request at Playwright's network boundary.
+      // The auth URL contracts record every Auth request at Playwright's network boundary,
+      // and „Eintrag Details“ reads the job it links to there.
       if (
-        window.uiContractFixture.startsWith('auth-url-') &&
+        (window.uiContractFixture.startsWith('auth-url-') || window.uiContractFixture === 'entry-details') &&
         String(input instanceof Request ? input.url : input).startsWith(CONTRACT_SUPABASE_URL)
       ) {
         return browserFetch(input, init);

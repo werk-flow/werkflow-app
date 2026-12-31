@@ -475,7 +475,6 @@ export function EntryHistory({
           history={view.data ?? undefined}
           latestEntry={latestEntry ?? null}
           open
-          hideTrigger
           closedPeriods={closedPeriods}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setCorrection(undefined);

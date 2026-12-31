@@ -5,85 +5,45 @@ import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { Button } from '@/components/ui/button';
 import type { EntryDetailsActionId } from './entry-details-commands';
+import { ENTRY_DETAILS_FOCUS } from './use-entry-details-focus';
 
-type EntryDetailsReviewActionsProps = {
+type EntryDetailsActionsProps = {
   isPending: boolean;
   isBusy: (id: EntryDetailsActionId) => boolean;
-  onReview: (decision: 'approved' | 'rejected') => void;
-};
-
-export function EntryDetailsReviewActions({ isPending, isBusy, onReview }: EntryDetailsReviewActionsProps) {
-  return (
-    <div className="flex gap-2">
-      <Button
-        pending={isBusy('approve')}
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => onReview('approved')}
-        disabled={isPending}
-        className="gap-1"
-      >
-        <Check className="h-4 w-4" />
-        Genehmigen
-      </Button>
-      <Button
-        pending={isBusy('reject')}
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => onReview('rejected')}
-        disabled={isPending}
-        className="gap-1 text-destructive hover:text-destructive"
-      >
-        <X className="h-4 w-4" />
-        Ablehnen
-      </Button>
-    </div>
-  );
-}
-
-type EntryDetailsManageActionsProps = {
-  isPending: boolean;
-  isBusy: (id: EntryDetailsActionId) => boolean;
+  canEdit: boolean;
+  canApprove: boolean;
   hasPendingEntry: boolean;
   onStartEdit: () => void;
+  onReview: (decision: 'approved' | 'rejected') => void;
   /** Answers the failure to show in the confirmation, or null once the block is gone. */
   onDelete: () => Promise<string | null>;
 };
 
+/** The deletion stands apart on the left; on a phone the buttons share two columns. */
 export function EntryDetailsManageActions({
   isPending,
   isBusy,
+  canEdit,
+  canApprove,
   hasPendingEntry,
   onStartEdit,
+  onReview,
   onDelete,
-}: EntryDetailsManageActionsProps) {
+}: EntryDetailsActionsProps) {
   return (
-    <div className="flex gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onStartEdit}
-        disabled={isPending}
-        className="gap-1"
-      >
-        <Pencil className="h-4 w-4" />
-        Bearbeiten
-      </Button>
-      {!hasPendingEntry && (
+    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:justify-end">
+      {canEdit && !hasPendingEntry && (
         <ConfirmActionDialog
           trigger={
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="ghost"
+              size="dialog-action"
               disabled={isPending}
               pending={isBusy('delete')}
-              className="gap-1 text-destructive hover:text-destructive"
+              className="text-destructive hover:text-destructive sm:mr-auto"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 aria-hidden />
               Löschen
             </Button>
           }
@@ -93,6 +53,46 @@ export function EntryDetailsManageActions({
           variant="destructive"
           onConfirm={onDelete}
         />
+      )}
+      {canApprove && (
+        <>
+          <Button
+            pending={isBusy('reject')}
+            type="button"
+            variant="outline"
+            size="dialog-action"
+            onClick={() => onReview('rejected')}
+            disabled={isPending}
+          >
+            <X aria-hidden />
+            Ablehnen
+          </Button>
+          <Button
+            pending={isBusy('approve')}
+            type="button"
+            variant="outline"
+            size="dialog-action"
+            onClick={() => onReview('approved')}
+            disabled={isPending}
+          >
+            <Check aria-hidden />
+            Genehmigen
+          </Button>
+        </>
+      )}
+      {canEdit && (
+        <Button
+          id={ENTRY_DETAILS_FOCUS.edit}
+          type="button"
+          variant="outline"
+          size="dialog-action"
+          onClick={onStartEdit}
+          disabled={isPending}
+          className="last:odd:col-span-2"
+        >
+          <Pencil aria-hidden />
+          Bearbeiten
+        </Button>
       )}
     </div>
   );
