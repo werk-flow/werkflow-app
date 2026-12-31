@@ -290,10 +290,16 @@ const classList = (node: ts.JsxElement): string[] => {
 };
 
 /**
- * The lists on the Wartung page swap at their own width: beside the sidebar a tablet has no room for a
- * table with action buttons. Exactly two children of `@container/maintenance` trade places at 48rem, the
- * width of `md`: the stacked rows show below it, the table from it on, never both and never neither.
+ * Some lists swap at their own width: beside the sidebar a tablet has no room for a table with action
+ * buttons. Exactly two children of the named container trade places at its one width: the stacked rows show
+ * below it, the table from it on, never both and never neither. The Wartung lists swap at 48rem, the width
+ * of `md`; the time history at 59.5rem, the width of its seven columns.
  */
+const CONTAINER_SWAPS = [
+  { container: '@container/maintenance', from: '@3xl/maintenance' },
+  { container: '@container/history', from: '@min-[59.5rem]/history' },
+];
+
 function swapsWithStackedRows(table: ts.Node): boolean {
   let frame = table.parent;
   while (frame && !(ts.isJsxElement(frame) && classList(frame).includes('hidden'))) frame = frame.parent;
@@ -307,10 +313,11 @@ function swapsWithStackedRows(table: ts.Node): boolean {
   // A class that sets `display` or `visibility` by itself, or at another width, breaks the swap.
   const visibility = (node: ts.JsxElement) =>
     classList(node).filter((name) => /(^|:)(hidden|invisible|block|flex|grid|table|contents)$/.test(name));
-  return (
-    classList(container).includes('@container/maintenance') &&
-    visibility(stacked).join(' ') === '@3xl/maintenance:hidden' &&
-    visibility(frame).join(' ') === 'hidden @3xl/maintenance:block'
+  return CONTAINER_SWAPS.some(
+    (swap) =>
+      classList(container).includes(swap.container) &&
+      visibility(stacked).join(' ') === `${swap.from}:hidden` &&
+      visibility(frame).join(' ') === `hidden ${swap.from}:block`,
   );
 }
 
@@ -506,5 +513,13 @@ describe('row interaction and mobile-table contracts', () => {
     expect(swaps(container, stacked, 'hidden')).toBe(false);
     // Without its container the width never applies.
     expect(swaps('space-y-3', stacked, table)).toBe(false);
+    // Another container has its own width.
+    const history = [
+      'divide-y @min-[59.5rem]/history:hidden',
+      'hidden @min-[59.5rem]/history:block',
+    ] as const;
+    expect(swaps('@container/history', ...history)).toBe(true);
+    expect(swaps(container, ...history)).toBe(false);
+    expect(swaps('@container/history', stacked, table)).toBe(false);
   });
 });

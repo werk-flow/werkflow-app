@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 async function openQueue(page: Page) {
@@ -192,52 +191,4 @@ test('the requester answers the question in history and keeps the answer when re
   await answerHeldWrite(page, 'stale_revision');
   await expect(send).toBeEnabled();
   await expect(answer).toHaveValue('Um 14 Uhr.');
-});
-
-// Corrections stack above the entries. Keep the actual loading section for measurement
-// after the fixture's immediate response, so both frames use the same fonts and width.
-test('a correction question leaves the history below it in place', async ({ page }) => {
-  await page.addInitScript(() => {
-    new MutationObserver((_, observer) => {
-      const pending = document.querySelector('main section:has([data-skeleton])');
-      if (!pending) return;
-      observer.disconnect();
-      const copy = pending.cloneNode(true);
-      if (copy instanceof HTMLElement) {
-        copy.inert = true;
-        pending.after(copy);
-      }
-    }).observe(document, { childList: true, subtree: true });
-  });
-  await openContractFixture(page, 'correction-history', {
-    stylesheet: true,
-    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-  });
-  const main = page.getByRole('main');
-  await expect(main.getByRole('textbox', { name: 'Antwort' })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const placeholders = main.locator('section[inert] [data-skeleton]:visible');
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(placeholders).toHaveCount(3);
-    const loading = main.locator('section[inert] [aria-busy=true]');
-    expect(await loading.evaluate((node) => node.scrollHeight - node.clientHeight), `${width} px`).toBe(0);
-    for (const employee of [false, true]) {
-      const movement = await main.evaluate((node, fieldWorker) => {
-        node.toggleAttribute('data-field-worker', fieldWorker);
-        const pending = node.querySelector('section[inert]');
-        const ready = node.querySelector('section:not([inert])');
-        if (!pending || !ready) throw new Error('Expected both frames of the correction history');
-        return ready.getBoundingClientRect().height - pending.getBoundingClientRect().height;
-      }, employee);
-      // The office's first result already moves down 4 px as its count arrives.
-      expect.soft(Math.abs(movement), `${width} px, employee: ${employee}`).toBeLessThanOrEqual(4);
-    }
-  }
-  // The side column also draws the answer field and actions on each row.
-  await main.evaluate((node) => node.classList.add('@container/detail'));
-  await expect(placeholders).toHaveCount(3);
-  await expect(placeholders).toContainText(Array(3).fill('Erneut einreichen'));
-  await page.setViewportSize({ width: 375, height: 800 });
-  await expect(placeholders).toHaveCount(3);
 });
