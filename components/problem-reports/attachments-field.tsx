@@ -4,9 +4,9 @@ import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
+import { Field, type FieldProps } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
-import { problemReportFailureMessage } from '@/lib/problem-reports/messages';
+import { ATTACHMENTS_FIELD, problemReportFailureMessage } from '@/lib/problem-reports/messages';
 import { PROBLEM_REPORT_FILE_RULES, PROBLEM_REPORT_MAX_ATTACHMENTS } from '@/lib/problem-reports/types';
 import type { ChosenAttachment } from './use-report-files';
 
@@ -28,6 +28,7 @@ type AttachmentsFieldProps = {
   frozenFiles: ReadonlySet<string>;
   /** While a send runs, the list it sends stays as it is. */
   disabled: boolean;
+  density?: FieldProps['density'];
 };
 
 export function AttachmentsField({
@@ -35,19 +36,21 @@ export function AttachmentsField({
   onAttachmentsChange,
   frozenFiles,
   disabled,
+  density,
 }: AttachmentsFieldProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const nextKey = useRef(1);
   return (
     <>
       <Field
-        label="Anhänge"
+        density={density}
+        label={ATTACHMENTS_FIELD.label}
         htmlFor="problem-report-attachment"
-        description="Fotos oder PDFs, höchstens fünf. Sie bleiben bei WerkFlow."
+        description={ATTACHMENTS_FIELD.description}
         error={problem}
       >
         <FileInput
-          buttonLabel="Foto oder PDF anhängen"
+          buttonLabel={ATTACHMENTS_FIELD.button}
           fileName={null}
           accept={PROBLEM_REPORT_FILE_RULES.anhang.mimeTypes.join(',')}
           disabled={disabled}

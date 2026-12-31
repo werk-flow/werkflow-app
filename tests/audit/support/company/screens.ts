@@ -862,6 +862,16 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: ({ records }) => `/support/meldungen/${records.id('report', 'kim')}`,
     shows: ['Beim Aufmaß springt die Seite nach dem Speichern wieder ganz nach oben.'],
   },
+  {
+    id: 'support-aufnehmen',
+    role: 'support',
+    route: '/support/aufnehmen',
+    prepare: async (page, world) => {
+      const { organizationId } = await kiOrganizationFor(world);
+      await openSurface(page, { route: `/support/aufnehmen?organisation=${organizationId}` });
+    },
+    shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
+  },
 ];
 
 const NO_OPTIONS = 'The section has no options yet, so it holds nothing a company could fill.';
@@ -900,7 +910,6 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
     'Its visitor may not enter the company yet. The group `audit:visual:acceptance:standalone` opens it for a new member with an open task.',
   '/upgrade': NO_COMPANY,
   '/upgrade/abgebrochen': NO_COMPANY,
-  '/support/aufnehmen': 'It is an empty form by nature: support files a new report in it.',
 };
 
 const savedRecords = z.record(z.string(), z.string());
