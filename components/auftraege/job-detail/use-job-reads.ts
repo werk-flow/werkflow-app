@@ -29,13 +29,16 @@ export type JobServerReads = PickerServerReads & {
   workLeadPanel?: WorkLeadPanel | 'failed' | undefined;
 };
 
+/** The whole page shows its last read, so everything read with it is outdated too. */
+export type PageRead = { pageStale?: boolean };
+
 // Stable, so a picker without a first read keeps one identity across renders.
 const NO_MEMBERS: OrgMemberOption[] = [];
 const NO_ITEMS: InventoryPickerOption[] = [];
 const NO_LOCATIONS: InventoryLocation[] = [];
 
 /** What the pickers of a job or a project offer: the last read of the same record, with its failure inside. */
-export function usePickerReads(reads: PickerServerReads, recordId: string) {
+export function usePickerReads(reads: PickerServerReads & PageRead, recordId: string) {
   const documents = useGroupRead(reads.documents, recordId);
   const items = useGroupRead(reads.inventoryItems, recordId);
   const locations = useGroupRead(reads.inventoryLocations, recordId);
@@ -53,6 +56,13 @@ export function usePickerReads(reads: PickerServerReads, recordId: string) {
   return {
     documents,
     documentsFailure: reads.documents ? null : failures.documents,
+    // An open dialog of the files stands outside the inert region, so it holds its own write back.
+    retryStaleFiles:
+      reads.pageStale || documents.stale.stale
+        ? async () => {
+            await documents.stale.onRetry();
+          }
+        : undefined,
     catalog: {
       items: items.shown ?? NO_ITEMS,
       locations: locations.shown ?? NO_LOCATIONS,
@@ -67,7 +77,7 @@ export function usePickerReads(reads: PickerServerReads, recordId: string) {
  * What the job's regions show of the page's reads: after a failed refresh the last read of the same
  * job, marked as outdated. A read that only fills a picker keeps its failure inside that picker.
  */
-export function useJobReads(reads: JobServerReads, jobId: string) {
+export function useJobReads(reads: JobServerReads & PageRead, jobId: string) {
   const { workLeadPanel } = reads;
   const instructions = useGroupRead(reads.instructionItems, jobId);
   const artifacts = useGroupRead(reads.initialArtifacts, jobId);

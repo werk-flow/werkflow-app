@@ -19,6 +19,7 @@ import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { useProjectDetailTime } from './use-project-detail-time';
+import type { PageRead } from '../job-detail/use-job-reads';
 import { useProjectReads, type ProjectServerReads } from './use-project-reads';
 
 /** What the project's page reads for every role. */
@@ -112,7 +113,7 @@ function useProjectArtifactOptions(
 
 // Live state and Realtime wiring of the page. It stays in this file:
 // eslint.config.mjs allows the raw useRealtimeEvent import only here.
-export function useProjectDetailState(content: ProjectPageProps, office: boolean) {
+export function useProjectDetailState(content: ProjectPageProps & PageRead, office: boolean) {
   const { project, jobs, client, derivedStatus } = content;
   const router = useRouter();
   const reads = useProjectReads(content, project.id);

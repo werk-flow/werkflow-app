@@ -6,7 +6,7 @@ import type { ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
-import { usePickerReads, type PickerServerReads } from '../job-detail/use-job-reads';
+import { usePickerReads, type PageRead, type PickerServerReads } from '../job-detail/use-job-reads';
 
 /** The page's server reads that a region or a picker shows. Null: the read failed. */
 export type ProjectServerReads = PickerServerReads & {
@@ -20,7 +20,7 @@ export type ProjectServerReads = PickerServerReads & {
 };
 
 /** The project's regions keep their last read like the job's (`useJobReads`). */
-export function useProjectReads(reads: ProjectServerReads, projectId: string) {
+export function useProjectReads(reads: ProjectServerReads & PageRead, projectId: string) {
   const { workLeadPanel } = reads;
   return {
     ...usePickerReads(reads, projectId),

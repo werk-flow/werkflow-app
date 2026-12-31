@@ -296,7 +296,7 @@ type JobDetailSideColumnProps = {
   projectInfo: JobWithDetails['project'];
   record: boolean;
   isAdminOrManager: boolean;
-  reads: Pick<JobReads, 'documents' | 'lines' | 'catalog'>;
+  reads: Pick<JobReads, 'documents' | 'retryStaleFiles' | 'lines' | 'catalog'>;
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   isLoadingTime: boolean;
   isTimeStale: boolean;
@@ -382,7 +382,7 @@ export function jobSideParts({
     qualification: isAdminOrManager && (
       <JobQualificationSection jobId={liveJob.id} canEdit={isAdminOrManager} />
     ),
-    files: jobDocuments({ documents: reads.documents, liveJob, isAdminOrManager }),
+    files: jobDocuments({ ...reads, liveJob, isAdminOrManager }),
     time: (
       <JobDetailTimeCard
         isLoadingTime={isLoadingTime}
@@ -397,9 +397,11 @@ export function jobSideParts({
 
 function jobDocuments({
   documents,
+  retryStaleFiles,
   liveJob,
   isAdminOrManager,
-}: Pick<JobDetailSideColumnProps, 'liveJob' | 'isAdminOrManager'> & Pick<JobReads, 'documents'>) {
+}: Pick<JobDetailSideColumnProps, 'liveJob' | 'isAdminOrManager'> &
+  Pick<JobReads, 'documents' | 'retryStaleFiles'>) {
   return documents.shown ? (
     <StaleRegion {...documents.stale}>
       <ContextualDocumentsSection
@@ -413,6 +415,7 @@ function jobDocuments({
         contextLabel={liveJob.title}
         canUpload
         canManage={isAdminOrManager}
+        retryStale={retryStaleFiles}
       />
     </StaleRegion>
   ) : (

@@ -203,6 +203,26 @@ test('a failed Übergabe shows its failure and retry where the last read had non
   await expect(failure).toHaveCount(0);
 });
 
+for (const failed of ['documents', 'job'] as const) {
+  test(`an open delete question waits while a failed ${failed} read leaves the files outdated`, async ({
+    page,
+  }) => {
+    await openJob(page);
+    const files = main(page).getByTestId('contextual-documents-section');
+    await files.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
+    const question = page.getByRole('alertdialog');
+    const confirm = question.getByRole('button', { name: 'In Papierkorb verschieben' });
+    await expect(confirm).toBeEnabled();
+    await refreshWith(page, { failed: [failed] });
+    await expect(confirm).toBeDisabled();
+
+    await answerWith(page, { failed: [] });
+    await question.getByRole('button', RETRY).click();
+    await expect(confirm).toBeEnabled();
+  });
+}
+
 test('a retry at the unread material check also recovers the material rows', async ({ page }) => {
   await openJob(page);
   await refreshWith(page, { failed: ['materialLines'] });

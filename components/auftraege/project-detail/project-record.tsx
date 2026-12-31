@@ -184,7 +184,7 @@ export function ProjectRecord(props: ProjectRecordProps) {
                 id: 'files',
                 state: {
                   kind: 'ready',
-                  content: <ProjectFiles state={state} office pageStale={content.pageStale} />,
+                  content: <ProjectFiles state={state} office />,
                 },
               },
             ],

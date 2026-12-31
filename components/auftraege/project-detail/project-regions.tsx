@@ -36,16 +36,9 @@ export function ProjectEvidence({
   );
 }
 
-export function ProjectFiles({
-  state,
-  office,
-  pageStale = false,
-}: ProjectRegionProps & {
-  /** The whole page shows its last read, so its files are outdated too. */
-  pageStale?: boolean;
-}) {
+export function ProjectFiles({ state, office }: ProjectRegionProps) {
   const { liveProject } = state;
-  const { documents, documentGroups } = state.reads;
+  const { documents, documentGroups, retryStaleFiles } = state.reads;
   if (!documents.shown) return <RegionLoadError title="Dokumente konnten nicht geladen werden" />;
   return (
     <StaleRegion {...documents.stale}>
@@ -62,14 +55,7 @@ export function ProjectFiles({
         emphasizeUpload={false}
         canUpload={office}
         canManage={office}
-        // An open dialog stands outside the inert region, so it holds its own write back.
-        retryStale={
-          pageStale || documents.stale.stale
-            ? async () => {
-                await documents.stale.onRetry();
-              }
-            : undefined
-        }
+        retryStale={retryStaleFiles}
       />
     </StaleRegion>
   );
