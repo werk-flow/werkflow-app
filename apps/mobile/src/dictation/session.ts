@@ -1,3 +1,4 @@
+import type { AppStateStatus } from 'react-native';
 import type { insertWords, notePlace, Place, Refusal } from '@/text-insertion';
 import {
   canDictate,
@@ -89,12 +90,14 @@ export function dictationSession(parts: {
   engine: DictationEngine;
   notePlace: typeof notePlace;
   insertWords: typeof insertWords;
-  app: { isActive: () => boolean; onActive: (listener: () => void) => void };
+  app: { isActive: () => boolean; onChange: (listener: (state: AppStateStatus) => void) => void };
 }) {
   const { engine, app } = parts;
   const rows = new Map<DictationField, DictationRow>();
   const listeners = new Set<() => void>();
   let run: Run | undefined;
+  /** A touch on another field while `run` goes on. It takes over once it is a tap or a hold, and no scroll. */
+  let next: Run | undefined;
   /** What the phone last said about its model, as long as a dictation can rely on it. */
   let usable: ModelState | undefined;
   let running: ReturnType<DictationEngine['install']> | undefined;
@@ -111,16 +114,31 @@ export function dictationSession(parts: {
     show(mine.field, row);
   }
   function cancel(field: DictationField): void {
+    if (next?.field === field) {
+      clearTimeout(next.hold);
+      next = undefined;
+      show(field);
+    }
     if (run?.field !== field) return;
     run.attempt?.cancel();
     end(run);
   }
 
-  app.onActive(() => {
+  app.onChange((state) => {
+    if (state === 'background') return interrupt();
+    if (state !== 'active') return;
     for (const wake of wakes) wake();
     wakes = [];
     for (const [field, row] of rows) if (row.at === 'blocked') void readAgain(field, row);
   });
+  /**
+   * The engine ends an attempt itself. One that has not reached it yet must not listen after the return. Only the
+   * phone's own question may go on: on Android it puts the app into the background, too.
+   */
+  function interrupt(): void {
+    if (next) cancel(next.field);
+    if (run && !run.attempt && rows.get(run.field)?.at !== 'asking') end(run, { at: 'interrupted' });
+  }
   /** The person may come back from the phone's settings. */
   async function readAgain(field: DictationField, row: DictationRow): Promise<void> {
     const permission = await engine.permission().catch(() => 'blocked');
@@ -228,16 +246,29 @@ export function dictationSession(parts: {
     // A new attempt would cost the words that wait in the row.
     const row = rows.get(field);
     if (row?.at === 'words' || isBusy(row)) return;
-    if (run) cancel(run.field);
+    if (next) cancel(next.field);
     const meant = Promise.withResolvers<void>();
-    const hold = setTimeout(meant.resolve, HOLD_MS);
+    const hold = setTimeout(() => {
+      if (mine === next) begin(mine);
+      meant.resolve();
+    }, HOLD_MS);
     const mine: Run = { field, down: true, again: false, meant, hold, over: false, heard: '' };
-    run = mine;
     show(field, { at: 'starting' });
+    if (run) next = mine;
+    else begin(mine);
+  }
+  function begin(mine: Run): void {
+    next = undefined;
+    if (run) cancel(run.field);
+    run = mine;
     start(mine).catch(() => fail(mine));
   }
   /** The finger is off the button of `field` after `ms`, let go or `taken` by a scroll. */
   function lift(field: DictationField, ms: number, taken: boolean): void {
+    if (next?.field === field) {
+      if (taken && ms < HOLD_MS) return cancel(field);
+      begin(next);
+    }
     if (run?.field !== field) return;
     const { again, down } = run;
     run.again = run.down = false;

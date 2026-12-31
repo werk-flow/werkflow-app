@@ -10,9 +10,6 @@ export const dictation = dictationSession({
   insertWords,
   app: {
     isActive: () => AppState.currentState === 'active',
-    onActive: (listener) =>
-      void AppState.addEventListener('change', (state) => {
-        if (state === 'active') listener();
-      }),
+    onChange: (listener) => void AppState.addEventListener('change', listener),
   },
 });

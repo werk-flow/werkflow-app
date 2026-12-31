@@ -16,7 +16,7 @@ type Heard =
 function phone() {
   const calls: string[] = [];
   const receivers: ((event: DictationEvent) => void)[] = [];
-  let returned: () => void = () => {};
+  let changed: (state: 'active' | 'background') => void = () => {};
   const answers = {
     permission: async (): Promise<Permission> => 'granted',
     ask: async (): Promise<Permission> => 'granted',
@@ -53,7 +53,7 @@ function phone() {
       calls.push(`insert ${JSON.stringify(words)}${limit === undefined ? '' : ` up to ${limit}`}`);
       return answers.insert(words);
     },
-    app: { isActive: () => answers.active, onActive: (listener) => void (returned = listener) },
+    app: { isActive: () => answers.active, onChange: (listener) => void (changed = listener) },
   });
   return {
     calls,
@@ -63,7 +63,11 @@ function phone() {
     say: (attempt: number, event: Heard) => receivers[attempt - 1]?.({ ...event, attempt }),
     comeBack: () => {
       answers.active = true;
-      returned();
+      changed('active');
+    },
+    goAway: () => {
+      answers.active = false;
+      changed('background');
     },
   };
 }
@@ -241,6 +245,74 @@ test('a tap that ends it before the phone could listen asks for nothing and star
   }
 });
 
+test('a scroll that begins on another microphone leaves the running dictation alone', async () => {
+  const on = phone();
+  const [first, second] = [fieldOf(), fieldOf()];
+  await listening(on, first);
+  on.session.press(second);
+  await settled();
+  on.session.taken(second, 120);
+  jest.advanceTimersByTime(HOLD_MS);
+  await settled();
+  expect(on.session.row(second)).toBeUndefined();
+  on.say(1, { type: 'final', text: 'Ventil' });
+  await settled();
+  expect(on.calls).toEqual(['state', 'note', 'start 1', 'insert "Ventil"']);
+});
+
+test('a finger that stays on another microphone takes over once it is no scroll', async () => {
+  const on = phone();
+  const [first, second] = [fieldOf(), fieldOf()];
+  await listening(on, first);
+  on.session.press(second);
+  expect(on.session.row(second)).toEqual({ at: 'starting' });
+  jest.advanceTimersByTime(HOLD_MS);
+  await settled();
+  expect(on.session.row(first)).toBeUndefined();
+  expect(on.calls.slice(3)).toEqual(['cancel 1', 'note', 'start 2']);
+  on.session.release(second, 2_000);
+  expect(on.calls.at(-1)).toBe('finish 2');
+});
+
+test('a field that closes under the finger does not take over', async () => {
+  const on = phone();
+  const [first, second] = [fieldOf(), fieldOf()];
+  await listening(on, first);
+  on.session.press(second);
+  on.session.leave(second);
+  jest.advanceTimersByTime(HOLD_MS);
+  await settled();
+  expect(on.calls.at(-1)).toBe('start 1');
+  expect(on.session.row(first)).toMatchObject({ at: 'listening' });
+});
+
+test('a dictation that has not started when the app goes into the background never starts', async () => {
+  const on = phone();
+  const field = fieldOf();
+  const state = Promise.withResolvers<ModelState>();
+  on.answers.state = () => state.promise;
+  on.session.tap(field);
+  await settled();
+  on.goAway();
+  expect(on.session.row(field)).toEqual({ at: 'interrupted' });
+  on.comeBack();
+  state.resolve({ model: 'installed' });
+  await settled();
+  expect(on.calls).toEqual(['state']);
+
+  // A finger that was about to take over does not either.
+  const other = fieldOf();
+  await listening(on, field);
+  on.session.press(other);
+  on.goAway();
+  // The engine itself says how a running attempt ends.
+  expect(on.session.row(field)).toEqual({ at: 'listening', heard: '' });
+  on.comeBack();
+  jest.advanceTimersByTime(HOLD_MS);
+  await settled();
+  expect(on.calls.at(-1)).toBe('start 1');
+});
+
 test('a finger that stays down hears what is wrong once it is no scroll any more', async () => {
   const on = phone();
   const field = fieldOf();
@@ -360,7 +432,8 @@ test('only a touch that is meant asks for the microphone, and a yes starts as if
   await settled();
   expect(on.calls).toContain('ask');
   expect(on.session.row(field)).toEqual({ at: 'asking' });
-  on.answers.active = false;
+  // Android puts the app into the background for its question.
+  on.goAway();
   question.resolve('granted');
   await settled();
   expect(on.calls.join()).not.toContain('start');
@@ -670,11 +743,11 @@ test('a phone that fails anywhere ends in a message, never in silence', async ()
   expect(on.session.row(field)).toEqual({ at: 'failed' });
 });
 
-test('another field’s microphone cancels at once, and nothing late of the first reaches either', async () => {
+test('a tap on another field’s microphone cancels at once, and nothing late of the first reaches either', async () => {
   const on = phone();
   const [first, second] = [fieldOf(), fieldOf()];
   await listening(on, first);
-  on.session.press(second);
+  on.session.tap(second);
   expect(on.calls.at(-1)).toBe('cancel 1');
   expect(on.session.row(first)).toBeUndefined();
   on.say(1, { type: 'final', text: 'Ventil' });
