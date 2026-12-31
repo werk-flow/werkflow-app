@@ -1,10 +1,14 @@
-import { MINIMUM_EXPLANATION_LENGTH, reasonProblem } from './call-reasons';
+import { execFileSync } from 'node:child_process';
+import { publicationBase } from '../testing/publication/shrink-only-lists';
+import { reasonProblem } from './call-reasons';
 import {
   type DatabaseFunction,
   outsideQuotes,
   type SqlReason,
   type SqlReasonRule,
 } from './database-functions';
+import { repositoryRoot } from './product-sources';
+import { MINIMUM_REASON_LENGTH } from './register-reasons';
 
 // The reasons that excuse a database function from a rule. A migration states
 // them beside the statement, because it never changes once it is applied:
@@ -18,8 +22,9 @@ import {
 //
 // A case without a comment passes in two ways only:
 // - a reviewed entry, `key: '<migration version>: <why>'`, for a case that was
-//   judged before the comments existed. It holds for that migration's definition
-//   alone, and none can name a later migration than LAST_REVIEWED_MIGRATION.
+//   judged before the comments existed, or that a wider scan found later. It
+//   holds for that migration's definition alone, and `main` must already have
+//   the migration: one that a change adds can still carry the comment.
 // - debt: the number of cases a function had when its rule came. It only falls.
 
 export const SQL_REASONS: Readonly<Record<SqlReasonRule, Readonly<Record<string, string>>>> = {
@@ -45,9 +50,6 @@ export const SQL_REASONS: Readonly<Record<SqlReasonRule, Readonly<Record<string,
   },
 };
 
-/** The newest migration a reviewed entry may name: comments took over after it. */
-export const LAST_REVIEWED_MIGRATION = '20271222120128';
-
 /** One place in a function that breaks a rule unless a reason excuses it. */
 export type SqlCase = {
   fn: DatabaseFunction;
@@ -63,10 +65,22 @@ export const keysOf = (cases: readonly SqlCase[]): string[] => [...new Set(cases
 
 type Accepted = {
   reviewed?: Readonly<Record<string, string>>;
+  /** The versions of the migrations a reviewed entry may name. */
+  published?: ReadonlySet<string>;
   debt?: Readonly<Record<string, number>>;
 };
 
 const versionOf = (file: string): string => /(\d{14})_[^/]*$/.exec(file)?.[1] ?? file;
+
+/** The versions of the migrations that `main` holds at the merge base. */
+export function publishedMigrations(): Set<string> {
+  const base = publicationBase(repositoryRoot);
+  const files = execFileSync('git', ['ls-tree', '--name-only', base, 'supabase/migrations/'], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+  });
+  return new Set(files.split('\n').filter(Boolean).map(versionOf));
+}
 
 /** Whether the comment stands above the statement that holds the case, with no other statement between. */
 function standsBefore(comment: SqlReason, { fn, at }: SqlCase): boolean {
@@ -77,13 +91,17 @@ function standsBefore(comment: SqlReason, { fn, at }: SqlCase): boolean {
 }
 
 /** What is wrong with a reviewed entry, judged by itself; null when it excuses a case. */
-function reviewedProblem(key: string, text: string, cases: readonly SqlCase[]): string | null {
+function reviewedProblem(
+  key: string,
+  text: string,
+  cases: readonly SqlCase[],
+  published: ReadonlySet<string>,
+): string | null {
   const [, version, reason = ''] = /^(\d{14}): ([^]*)$/.exec(text) ?? [];
   if (!version) return 'names no migration; write "<migration version>: <why>"';
-  if (version > LAST_REVIEWED_MIGRATION)
-    return 'names a migration that states its reasons in comments; move the reason there';
-  if (reason.trim().length < MINIMUM_EXPLANATION_LENGTH)
-    return `needs a reason of ${MINIMUM_EXPLANATION_LENGTH} or more characters`;
+  if (!published.has(version)) return 'names a migration that main does not have; state the reason there';
+  if (reason.trim().length < MINIMUM_REASON_LENGTH)
+    return `needs a reason of ${MINIMUM_REASON_LENGTH} or more characters`;
   return cases.some((found) => found.key === key && versionOf(found.fn.file) === version)
     ? null
     : `excuses nothing that ${version} defines; delete it, and state a reason that still holds as a comment in the newer migration`;
@@ -116,7 +134,7 @@ export function sqlReasonFindings(
   rule: SqlReasonRule,
   functions: readonly DatabaseFunction[],
   cases: readonly SqlCase[],
-  { reviewed = {}, debt = {} }: Accepted = {},
+  { reviewed = {}, published = new Set(), debt = {} }: Accepted = {},
 ): string[] {
   if (functions.length === 0) return [`the ${rule} scan read no function`];
   const used = new Set<SqlReason>();
@@ -135,7 +153,7 @@ export function sqlReasonFindings(
     return entry === undefined || !entry.startsWith(`${versionOf(found.fn.file)}: `);
   });
   for (const [key, text] of Object.entries(reviewed)) {
-    const problem = reviewedProblem(key, text, cases);
+    const problem = reviewedProblem(key, text, cases, published);
     if (problem) findings.push(`The reviewed ${rule} entry ${key} ${problem}`);
   }
   for (const fn of functions)

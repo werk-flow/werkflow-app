@@ -148,7 +148,7 @@ function selectedStates(read: StateRead, tail: string): SelectedState[] {
 function statePredicate(statement: string): string | undefined {
   return outerLevel(statement)
     .split(/\bwhere\b/)[1]
-    ?.split(/\b(?:for|returning|order|group|limit|offset|then)\b/)[0]
+    ?.split(/\b(?:for|into|returning|order|group|limit|offset|then)\b/)[0]
     ?.trim();
 }
 /** The outer predicate's terms, with the table's qualifier removed and spaces dropped. */

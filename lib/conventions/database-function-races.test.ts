@@ -13,7 +13,7 @@ import {
   unlockedJobProjectCopies,
 } from './database-function-races';
 import { unlockedStateDecisions } from './database-state-reads';
-import { keysOf, type SqlCase, sqlReasonFindings } from './sql-reasons';
+import { keysOf, publishedMigrations, type SqlCase, sqlReasonFindings } from './sql-reasons';
 import unclaimedRetryKeys from './unclaimed-retry-keys.json';
 import unlockedStateReads from './unlocked-state-reads.json';
 
@@ -56,12 +56,14 @@ const RETRY_KEY_EXEMPTIONS: Readonly<Record<string, string>> = {
 
 const planted = (sql: string): DatabaseFunction[] => latestDatabaseFunctions([{ file: 'planted.sql', sql }]);
 const committed = latestDatabaseFunctions(committedMigrations());
+const published = publishedMigrations();
 
 describe('database functions lock what they decide on', () => {
   test('a version bump locks its row and names the expected version or a retry key', () => {
     expect(
       sqlReasonFindings('version-bump', committed, unguardedVersionBumps(committed), {
         reviewed: VERSION_BUMP_EXEMPTIONS,
+        published,
       }),
       'Read the row `for update` before the bump and take p_expected_version or a retry key (docs/technical/code-quality.md, "Write related rows")',
     ).toEqual([]);
@@ -79,6 +81,7 @@ describe('database functions lock what they decide on', () => {
     expect(
       sqlReasonFindings('state-read', committed, unlockedStateDecisions(committed), {
         reviewed: unlockedStateReads,
+        published,
       }),
       'Read the state `for update` or `for share` before deciding, or compare the read state in the write WHERE (docs/technical/code-quality.md, "Write related rows")',
     ).toEqual([]);
@@ -88,6 +91,7 @@ describe('database functions lock what they decide on', () => {
     expect(
       sqlReasonFindings('retry-key', committed, unclaimedAttempts(committed), {
         reviewed: RETRY_KEY_EXEMPTIONS,
+        published,
         debt: Object.fromEntries(unclaimedRetryKeys.map((signature) => [signature, 1])),
       }),
       'After the actor check, call app_private.claim_write_attempt(p_organization_id, p_actor_id, <the key>, \'<the function name>\', <the request as jsonb>) (docs/technical/code-quality.md, "Write related rows")',

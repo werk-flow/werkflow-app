@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { PRODUCT_ROOTS, type ProductRoot } from './product-source-root';
+import { MINIMUM_REASON_LENGTH } from './register-reasons';
 import { commentsAbove, lineComments, type LineComment } from './source-comments';
 
 // The reasons that stand beside the code they excuse. A rule test finds a case
@@ -21,9 +22,6 @@ export const CALL_REASON_ROOTS = {
 
 type CallReasonRule = keyof typeof CALL_REASON_ROOTS;
 
-/** Shorter than this, an explanation names a category at best, not why this case is right. */
-export const MINIMUM_EXPLANATION_LENGTH = 30;
-
 export type Reason = { reason: string; explanation: string };
 type ReasonComment = LineComment & Reason;
 
@@ -43,8 +41,8 @@ export function reasonProblem(
 ): string | null {
   if (!Object.hasOwn(reasons, reason))
     return `has the unknown ${rule} reason "${reason}"; use ${Object.keys(reasons).join(', ')}`;
-  return explanation.length < MINIMUM_EXPLANATION_LENGTH
-    ? `needs a "— <why>" of ${MINIMUM_EXPLANATION_LENGTH} or more characters`
+  return explanation.length < MINIMUM_REASON_LENGTH
+    ? `needs a "— <why>" of ${MINIMUM_REASON_LENGTH} or more characters`
     : null;
 }
 

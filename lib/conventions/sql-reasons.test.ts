@@ -1,0 +1,296 @@
+// Rule test: a database function's exception states its reason beside the statement (sql-reasons.ts).
+// The rules are in database-function-races.test.ts and effective-member-checks.test.ts.
+import { describe, expect, test } from 'bun:test';
+import { unclaimedAttempts, unguardedVersionBumps } from './database-function-races';
+import {
+  committedMigrations,
+  type DatabaseFunction,
+  latestDatabaseFunctions,
+  type Migration,
+  type SqlReasonRule,
+  strayReasons,
+} from './database-functions';
+import { unlockedStateDecisions } from './database-state-reads';
+import { uncheckedReads } from './effective-member-checks';
+import { publishedMigrations, type SqlCase, sqlReasonFindings } from './sql-reasons';
+
+const SCANS: Readonly<Record<SqlReasonRule, (functions: readonly DatabaseFunction[]) => SqlCase[]>> = {
+  'member-read': uncheckedReads,
+  'retry-key': unclaimedAttempts,
+  'state-read': unlockedStateDecisions,
+  'version-bump': unguardedVersionBumps,
+};
+
+type Accepted = NonNullable<Parameters<typeof sqlReasonFindings>[3]>;
+const OLD = '20260101000000';
+const NEW = '20260202000000';
+const published = new Set([OLD]);
+
+/** Each text is a migration, the first one already on `main`. */
+const migrations = (texts: readonly string[]): Migration[] =>
+  texts.map((sql, index) => ({
+    file: `supabase/migrations/${index === 0 ? OLD : NEW}_planted.sql`,
+    sql,
+  }));
+const check = (rule: SqlReasonRule, texts: readonly string[], accepted: Accepted = {}): string[] => {
+  const functions = latestDatabaseFunctions(migrations(texts));
+  const findings = sqlReasonFindings(rule, functions, SCANS[rule](functions), { published, ...accepted });
+  return [...findings, ...strayReasons(migrations(texts)).map((place) => `${place} belongs to no function`)];
+};
+
+const WHY = 'the planted case is right for a reason of enough length';
+const MEMBER = `-- member-read: refuses-only — ${WHY}`;
+const READ = 'perform 1 from public.organization_members m where m.user_id = p_id;';
+const member = (body: string, name = 'public.f', parameters = 'p_id uuid'): string =>
+  `create or replace function ${name}(${parameters}) returns void language plpgsql as $$ begin\n${body}\nend $$;`;
+const CHECKED = 'perform app_private.effective_member_role(p_organization_id, p_id);';
+
+test('every reason of a migration belongs to the function it stands in', () => {
+  expect(strayReasons(committedMigrations())).toEqual([]);
+  expect(publishedMigrations().size).toBeGreaterThan(500);
+});
+
+describe('a member read', () => {
+  const refused = (texts: readonly string[], accepted?: Accepted): number =>
+    check('member-read', texts, accepted).length;
+
+  test('is found in every way ordinary SQL writes it', () => {
+    for (const body of [
+      READ,
+      READ.toUpperCase(),
+      READ.replace('public.organization_members', '"public"."organization_members"'),
+      `v_role := coalesce((select m.role from public.organization_members m where m.user_id = p_id), 'employee');`,
+      `if exists (select 1 from public.organization_members m where m.user_id = p_id) then return; end if;`,
+      `for v_row in select m.role from public.organization_members m loop null; end loop;`,
+      // The predicate named in a comment asks nothing.
+      `-- app_private.effective_member_role(m.organization_id, m.user_id)\n${READ}`,
+    ])
+      expect(refused([member(body)]), body).toBe(1);
+    expect(refused([member(CHECKED)])).toBe(0);
+  });
+
+  test('is judged per overload, in its helper, and in the last definition', () => {
+    const overloads = `${member(READ)}\n${member(CHECKED, 'public.f', 'p_id uuid, p_note text')}`;
+    expect(check('member-read', [overloads])).toEqual([expect.stringMatching(/^public\.f\(uuid\) in /)]);
+    const helper = `${member(READ, 'app_private.helper')}\n${member('perform app_private.helper(p_id);')}`;
+    expect(check('member-read', [helper])).toEqual([
+      expect.stringMatching(/^app_private\.helper\(uuid\) in /),
+    ]);
+    expect(refused([`${member(CHECKED)}\n${member(READ)}`])).toBe(1);
+    expect(refused([`${member(READ)}\n${member(CHECKED)}`])).toBe(0);
+  });
+
+  test('beyond the known number of a function is refused, and so is a number too high', () => {
+    const debt = { 'public.f(uuid)': 1 };
+    expect(check('member-read', [member(READ)], { debt })).toEqual([]);
+    // A new definition may keep its debt, but neither add to it nor leave it recorded once it is gone.
+    expect(check('member-read', [member(READ), member(`perform 2;\n${READ}`)], { debt })).toEqual([]);
+    expect(check('member-read', [member(READ), member(`${READ}\n${READ}`)], { debt })).toEqual([
+      expect.stringContaining('(2 cases, 1 known)'),
+    ]);
+    expect(check('member-read', [member(READ), member(CHECKED)], { debt })).toEqual([
+      'public.f(uuid) has 0 open member-read cases, not 1: lower or delete its entry',
+    ]);
+    expect(refused([member(READ), member(`${READ}\n${MEMBER}\n${READ}`)], { debt })).toBe(0);
+    // A renamed function takes no debt with it.
+    expect(refused([member(READ), 'alter function public.f(uuid) rename to g;'], { debt })).toBe(2);
+    expect(refused([member(READ)], { debt: { ...debt, 'public.gone(uuid)': 1 } })).toBe(1);
+    expect(refused([member(READ)], { debt: {} })).toBe(1);
+  });
+
+  test('stays unseen in dynamic SQL and behind a view (enforcement-ladder-backlog.md)', () => {
+    expect(refused([member("execute 'select 1 from public.organization_members';")])).toBe(0);
+    expect(refused([member('perform 1 from public.member_overview m where m.user_id = p_id;')])).toBe(0);
+  });
+});
+
+describe('a reason', () => {
+  const problems = (body: string): string[] => check('member-read', [member(body)]);
+
+  test('directly above the statement excuses one case', () => {
+    expect(problems(`${MEMBER}\n${READ}`)).toEqual([]);
+    expect(problems(`if p_id is not null then\n  ${MEMBER}\n  ${READ}\nend if;`)).toEqual([]);
+    expect(problems(`${MEMBER}\n-- Another note may stand between them.\n${READ}`)).toEqual([]);
+    expect(problems(`${MEMBER}\n${READ}\n${MEMBER}\n${READ}`)).toEqual([]);
+    // The second case needs its own.
+    expect(problems(`${MEMBER}\n${READ}\n${READ}`)).toHaveLength(1);
+    const both = `perform (select 1 from public.organization_members), (select 2 from public.organization_members);`;
+    expect(problems(`${MEMBER}\n${both}`)).toHaveLength(1);
+    expect(problems(`${MEMBER}\n${MEMBER}\n${both}`)).toEqual([]);
+    // Quoted names before the case do not move it.
+    expect(problems(`perform "a"."b", "c"."d";\n${MEMBER}\n${READ}`)).toEqual([]);
+  });
+
+  test('anywhere else excuses nothing and is refused itself', () => {
+    for (const body of [
+      `${MEMBER}\nperform 1;\n${READ}`,
+      `${MEMBER}\nif p_id is null then ${READ} end if;`,
+      `${MEMBER}\n\n${READ}`,
+      `perform 1; ${MEMBER}\n${READ}`,
+      `${READ} ${MEMBER}`,
+      `perform '\n${MEMBER}\n';\n${READ}`,
+      `perform $q$\n${MEMBER}\n${READ}$q$;\n${READ}`,
+      `/*\n${MEMBER}\n*/\n${READ}`,
+    ])
+      expect(problems(body), body).toHaveLength(2);
+    const excused = member(`${MEMBER}\n${READ}`);
+    expect(problems(`${MEMBER}\n${CHECKED}`)).toHaveLength(1);
+    // Above the function, above another statement, or in a definition the same migration replaces.
+    expect(check('member-read', [`${MEMBER}\n${member(READ)}`])).toHaveLength(2);
+    expect(check('member-read', [`${MEMBER}\nselect 1;\n${excused}`])).toHaveLength(1);
+    expect(check('member-read', [`${excused}\n${member(CHECKED)}`])).toHaveLength(1);
+  });
+
+  test('is one of the set and says why', () => {
+    expect(problems(`${MEMBER.replace('refuses-only', 'fine')}\n${READ}`)[0]).toContain(
+      'has the unknown member-read reason "fine"',
+    );
+    expect(problems(`-- member-read: refuses-only — it is fine\n${READ}`)[0]).toContain('30 or more');
+    expect(problems(`-- member-read: refuses-only\n${READ}`)[0]).toContain('30 or more');
+    // Another rule's reason excuses nothing here.
+    expect(check('member-read', [member(`-- state-read: final-state — ${WHY}\n${READ}`)])).toHaveLength(1);
+  });
+
+  test('ends with its definition: a new body or another volatility states it again', () => {
+    const excused = member(`${MEMBER}\n${READ}`);
+    expect(check('member-read', [excused, excused])).toEqual([]);
+    expect(check('member-read', [excused, member(READ)])).toHaveLength(1);
+    expect(check('member-read', [excused, 'alter function public.f(uuid) stable;'])).toEqual([
+      expect.stringContaining(`${NEW}_planted.sql cannot lock`),
+    ]);
+    expect(check('member-read', [excused, 'alter function public.f(uuid) owner to postgres;'])).toEqual([]);
+  });
+});
+
+describe('a reviewed entry', () => {
+  const entry = (text: string, key = 'public.f(uuid)'): Accepted => ({ reviewed: { [key]: text } });
+  const good = entry(`${OLD}: ${WHY}`);
+
+  test('excuses the definition of the one migration it names', () => {
+    expect(check('member-read', [member(READ)], good)).toEqual([]);
+    for (const texts of [
+      [member(READ), member(READ)],
+      [member(READ), member(CHECKED)],
+      [member(READ), 'alter function public.f(uuid) stable;'],
+    ])
+      expect(check('member-read', texts, good)[0], texts[1]).toContain(`excuses nothing that ${OLD} defines`);
+    expect(check('member-read', [member(READ), member(`${MEMBER}\n${READ}`)], good)).toHaveLength(1);
+  });
+
+  test('is refused for a new migration, an unknown function and a missing reason', () => {
+    const first = (texts: readonly string[], accepted: Accepted): string =>
+      check('member-read', texts, accepted)[0] ?? '';
+    expect(first([member(CHECKED), member(READ)], entry(`${NEW}: ${WHY}`))).toContain('main does not have');
+    expect(first([member(READ)], entry(WHY))).toContain('names no migration');
+    expect(first([member(READ)], entry(`${OLD}: reviewed`))).toContain('30 or more');
+    expect(first([member(READ)], entry(`${OLD}: ${WHY}`, 'public.gone(uuid)'))).toContain('excuses nothing');
+    expect(check('member-read', [member(READ)], { reviewed: {} })).toHaveLength(1);
+  });
+
+  test('a scan that read no function never passes', () => {
+    expect(sqlReasonFindings('member-read', [], [])).toEqual(['the member-read scan read no function']);
+  });
+});
+
+test('each version bump needs its own reason, also in an overload', () => {
+  const REASON = `-- version-bump: serialized — ${WHY}`;
+  const BUMP = 'update public.plans set version = version + 1 where id = p_id;';
+  expect(check('version-bump', [member(`${REASON}\n${BUMP}`)])).toEqual([]);
+  expect(check('version-bump', [member(`${REASON}\n${BUMP}\n${BUMP}`)])).toHaveLength(1);
+  const overload = member(BUMP, 'public.f', 'p_id uuid, p_note text');
+  expect(check('version-bump', [`${member(`${REASON}\n${BUMP}`)}\n${overload}`])).toEqual([
+    expect.stringMatching(/^public\.f\(uuid, text\)::plans in /),
+  ]);
+  const reviewed = { 'public.f(uuid)::plans': `${OLD}: ${WHY}` };
+  expect(check('version-bump', [`${member(BUMP)}\n${overload}`], { reviewed })).toHaveLength(1);
+});
+
+test('a retry key states its reason above the function', () => {
+  const REASON = `-- retry-key: read-only — ${WHY}`;
+  const keyed = member('perform 1;', 'public.f', 'p_attempt_key uuid');
+  expect(check('retry-key', [keyed])).toHaveLength(1);
+  expect(check('retry-key', [`${REASON}\n${keyed}`])).toEqual([]);
+  expect(check('retry-key', [`${REASON}\n\n${keyed}`])).toHaveLength(2);
+  expect(check('retry-key', [keyed.replace('perform 1;', `${REASON}\nperform 1;`)])).toHaveLength(2);
+  expect(check('retry-key', [`${REASON}\n${keyed}\n${keyed.replace('public.f', 'public.g')}`])).toHaveLength(
+    1,
+  );
+  expect(check('retry-key', [keyed, keyed], { debt: { 'public.f(uuid)': 1 } })).toEqual([]);
+  // A claim named in a comment claims nothing, and a key inside a JSON argument stays unseen.
+  const comment = "-- perform app_private.claim_write_attempt(p_o, p_a, p_attempt_key, 'f', '{}');\n";
+  expect(check('retry-key', [keyed.replace('perform 1;', `${comment}perform 1;`)])).toHaveLength(1);
+  expect(
+    check('retry-key', [member("perform p_input ->> 'attemptKey';", 'public.f', 'p_input jsonb')]),
+  ).toEqual([]);
+});
+
+describe('a state read', () => {
+  const WRITE = 'update public.jobs set number = 1 where id = p_id;';
+  const DECISION = "if v_status = 'fertig' then raise exception 'terminal'; end if;";
+  const LOCK = 'perform 1 from public.jobs where id = p_id for update;';
+  const decides = (read: string, before = ''): string => member(`${before}${read}\n${DECISION}\n${WRITE}`);
+  const FORMS = [
+    'select status into v_status from public.jobs where id = p_id;',
+    'select status into v_status from jobs where id = p_id;',
+    'select job.status into v_status from jobs job where job.id = p_id;',
+    'select status from public.jobs where id = p_id into v_status;',
+    'v_status := (select status from public.jobs where id = p_id);',
+    'v_status = (select status from jobs where id = p_id);',
+    "v_status := coalesce((select job.status from public.jobs job where job.id = p_id), 'offen');",
+    "select coalesce(job.status, 'offen') into v_status from public.jobs job where job.id = p_id;",
+    'if p_id is not null then v_status := (select status from public.jobs where id = p_id); end if;',
+  ];
+
+  test('is found with or without the schema, assigned, and inside coalesce', () => {
+    for (const read of FORMS) {
+      expect(check('state-read', [decides(read)]), read).toHaveLength(1);
+      expect(check('state-read', [decides(read, `${LOCK}\n`)]), read).toEqual([]);
+      expect(check('state-read', [decides(read, `${LOCK.replace('public.', '')}\n`)]), read).toEqual([]);
+    }
+    const declared = decides('').replace(
+      'begin',
+      'declare v_status text := (select status from public.jobs where id = p_id); begin',
+    );
+    expect(check('state-read', [declared])).toHaveLength(1);
+    for (const condition of [
+      "(select status from jobs where id = p_id) = 'fertig'",
+      "exists (select 1 from jobs where id = p_id and status = 'fertig')",
+    ]) {
+      const body = `if ${condition} then return; end if;\n${WRITE}`;
+      expect(check('state-read', [member(body)]), condition).toHaveLength(1);
+      expect(check('state-read', [member(`${LOCK}\n${body}`)]), condition).toEqual([]);
+    }
+  });
+
+  test('of a query named like a table, or of another schema, is none', () => {
+    for (const read of [
+      'with jobs as (select p_id as id, p_status as status) select status into v_status from jobs where id = p_id;',
+      'select status into v_status from private.jobs where id = p_id;',
+      'select status into v_status from jobs(p_id);',
+    ])
+      expect(check('state-read', [decides(read)]), read).toEqual([]);
+    // Nor does such a query lock the table.
+    const fake = 'with jobs as (select 1 as id) select 1 into v_x from jobs where id = p_id for update;\n';
+    expect(check('state-read', [decides(FORMS[0] ?? '', fake)])).toHaveLength(1);
+  });
+
+  test('passes by comparing the state on write only when it holds the state itself', () => {
+    const compared = (read: string): string =>
+      member(
+        `${read}\n${DECISION}\nupdate public.jobs set number = 1 where id = p_id and status = v_status;`,
+      );
+    expect(check('state-read', [compared(FORMS[4] ?? '')])).toEqual([]);
+    expect(check('state-read', [compared(FORMS[6] ?? '')])).toHaveLength(1);
+  });
+
+  test('states its reason above the read, one per read', () => {
+    const REASON = `-- state-read: final-state — ${WHY}`;
+    for (const read of FORMS.slice(0, 8))
+      expect(check('state-read', [decides(`${REASON}\n${read}`)]), read).toEqual([]);
+    const twice = `${DECISION}\n${FORMS[0]}`;
+    expect(check('state-read', [decides(`${REASON}\n${FORMS[0]}\n${twice}`)])).toHaveLength(1);
+    expect(
+      check('state-read', [decides(`${REASON}\n${FORMS[0]}\n${DECISION}\n${REASON}\n${FORMS[0]}`)]),
+    ).toEqual([]);
+  });
+});
