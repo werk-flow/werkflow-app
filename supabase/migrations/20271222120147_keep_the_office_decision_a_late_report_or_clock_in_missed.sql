@@ -76,21 +76,13 @@ begin
   v_reported_at := least(p_captured_at, v_now);
   v_state := coalesce(v_job.execution_state, app_private.resolve_legacy_job_execution_state(v_job.status));
   -- Server state wins: the job closed or opened again after the worker reported, whatever it is now.
-  -- Only a step between open and closed counts, so a handover after a completion the worker
-  -- already saw is no change of the office. The first event of older work has none before it.
+  -- A handover of a closed job is neither.
   if exists (
-    select 1 from (
-      select event.created_at,
-        event.to_state in ('execution_complete', 'handed_over', 'cancelled') as closed,
-        lag(event.to_state in ('execution_complete', 'handed_over', 'cancelled'))
-          over (order by event.resulting_version) as was_closed,
-        event.from_state in ('execution_complete', 'handed_over', 'cancelled') as began_closed
-      from public.work_execution_events event
-      where event.organization_id = p_organization_id and event.job_id = v_job.id
-    ) step
-    where step.created_at > v_reported_at
-      and case when step.closed then step.was_closed is not true
-        else coalesce(step.was_closed, step.began_closed) is true end
+    select 1 from public.work_execution_events event
+    where event.organization_id = p_organization_id and event.job_id = v_job.id
+      and event.created_at > v_reported_at
+      and (event.from_state in ('execution_complete', 'handed_over', 'cancelled'))
+        <> (event.to_state in ('execution_complete', 'handed_over', 'cancelled'))
   ) then raise exception 'job_visit_office_changed'; end if;
   if v_state in ('execution_complete', 'handed_over', 'cancelled')
   then raise exception 'job_visit_job_closed'; end if;

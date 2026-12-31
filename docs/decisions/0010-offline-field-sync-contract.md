@@ -761,3 +761,7 @@ Decided for werk-flow/werkflow-planning#1548. The text above stays as written; w
 - **Known limit.** A phone whose clock is slow within the tolerance can stamp a clock-in before an interruption it followed: the time is recorded, and the job stays interrupted until the next clock-in.
 - **Blocked job.** This corrects [the rule of 2026-11-09](#amendment-2026-11-09-an-offline-time-event-is-never-recorded-after-its-receipt). An open blocker or start dependency refuses only a clock-in that would start or resume the job. Work in progress accepts it, so a blocker never stops a worker from ending a break.
 - **Unchanged.** An „Erledigt“ from before a colleague's „Teilweise erledigt“ still completes the job, because the two in their real order end the same way.
+
+## Amendment 2026-12-31: a blocker and the end of a break
+
+Decided for werk-flow/werkflow-planning#1548. It limits the last sentence of the **Blocked job** point above to a job that is still in progress: there a worker can end a break despite an open blocker. When the job was interrupted during the break, a break end from after the interruption would resume it, so an open blocker or start dependency refuses it.

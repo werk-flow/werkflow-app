@@ -1337,4 +1337,27 @@ begin
 end $$;
 reset role;
 
+-- Older work closed by its legacy status, without an event, and handed over after the report:
+-- it was closed when the worker reported.
+insert into public.jobs (id, organization_id, title, job_number, status, created_by) values
+('72200000-0000-4000-8000-000000000078', '72200000-0000-4000-8000-000000000010', 'Altbestand', 'AUF-VO-78', 'fertig',
+ '72200000-0000-4000-8000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000078',
+ '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-000000000001');
+set local session_replication_role = replica;
+insert into public.work_execution_events (
+  organization_id, job_id, event_type, from_state, to_state, previous_version, resulting_version,
+  gate_fingerprint, created_by
+) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000078', 'handed_over',
+ 'execution_complete', 'handed_over', 0, 1, repeat('0', 64), '72200000-0000-4000-8000-000000000001');
+update public.jobs set execution_state = 'handed_over', execution_version = 1
+where id = '72200000-0000-4000-8000-000000000078';
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.expect('an erledigt on older closed work that was handed over after it',
+  pg_temp.report_on(78, 'done', now() - interval '1 hour'), 'job_visit_job_closed, handed_over 1');
+reset role;
+
 rollback;
