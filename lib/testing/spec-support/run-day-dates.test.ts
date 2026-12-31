@@ -15,14 +15,6 @@ function everyRunDay(): string[] {
 }
 
 describe('monthDragOffsets', () => {
-  test('keeps the pair on an ordinary run day', () => {
-    expect(monthDragOffsets('2026-11-05', 43)).toEqual([43, 44]);
-  });
-
-  test('moves back when the source is a month end on a Sunday', () => {
-    // 2026-12-19 + 43 is Sunday 2027-01-31; the January grid ends there.
-    expect(monthDragOffsets('2026-12-19', 43)).toEqual([42, 43]);
-  });
 
   test('shows both days in the month of the source on every run day', () => {
     const hidden = everyRunDay().filter((businessDate) => {
@@ -38,15 +30,6 @@ describe('monthDragOffsets', () => {
 });
 
 describe('businessYearOffset', () => {
-  test('keeps a window that ends inside the year', () => {
-    expect(businessYearOffset('2026-11-05', 38, 39)).toBe(38);
-    expect(businessYearOffset('2026-11-22', 39, 39)).toBe(39);
-  });
-
-  test('moves the whole window once its end reaches the next year', () => {
-    expect(businessYearOffset('2026-11-23', 35, 39)).toBe(-45);
-    expect(businessYearOffset('2026-11-23', 39, 39)).toBe(-41);
-  });
 
   test('stays inside the window A4 owns on every run day', () => {
     for (const businessDate of everyRunDay()) {

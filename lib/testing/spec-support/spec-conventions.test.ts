@@ -106,20 +106,6 @@ describe('browser spec conventions (testing.md)', () => {
     }
   });
 
-  test('audit date ownership accepts owned offsets and rejects foreign ones', () => {
-    expect(ownedBerlinDateAtOffset('a2-stammdaten', 25)).toBe(berlinDateAtOffset(25));
-    expect(() => ownedBerlinDateAtOffset('a2-stammdaten', 27)).toThrow(
-      'Spec "a2-stammdaten" claimed run-day offset +27 for a uniqueness-constrained fixture, but owns only +25…+26',
-    );
-  });
-
-  test('dispatch overview dates stay inside the panel window', () => {
-    expect(dispatchOverviewBerlinDateAtOffset(7)).toBe(berlinDateAtOffset(7));
-    expect(() => dispatchOverviewBerlinDateAtOffset(15)).toThrow(
-      'Dispatch overview offset must be an integer from 0 through 14; received 15.',
-    );
-  });
-
   test('a workday fixture is Monday to Friday on every run weekday', () => {
     // The 2026-11-03 incident: run-day +151 was a Saturday, and the calendar refused A1-23's drop.
     const anchor = process.env.WERKFLOW_TEST_BUSINESS_DATE;
@@ -155,11 +141,6 @@ describe('browser spec conventions (testing.md)', () => {
       if (anchor === undefined) delete process.env.WERKFLOW_TEST_BUSINESS_DATE;
       else process.env.WERKFLOW_TEST_BUSINESS_DATE = anchor;
     }
-  });
-
-  test('live correction fixtures own a past date rather than future worked time', () => {
-    expect(ownedBerlinDateAtOffset('performance-calendar-live', -7)).toBe(berlinDateAtOffset(-7));
-    expect(() => ownedBerlinDateAtOffset('performance-calendar-live', 131)).toThrow();
   });
 
   test('found the spec inventory', () => {

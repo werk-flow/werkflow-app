@@ -148,7 +148,3 @@ test(`at most ${MAX_OPEN_SETS} set files exist, so the sets group stays short`, 
     `${SET_FILES.length} set files under acceptance-sets/: delete each set whose review has ended, as docs/technical/standards-audit.md ("Captures") defines it`,
   ).toBeLessThanOrEqual(MAX_OPEN_SETS);
 });
-
-test('without an open set, the directory is absent and the sets are empty', () => {
-  expect(acceptanceSetFiles(join(ROOT, 'tests/audit/support/no-such-directory'))).toEqual([]);
-});

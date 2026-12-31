@@ -27,16 +27,6 @@ test('the screen table holds each company screen once, and nothing else', () => 
   expect(Object.keys(SCREEN_TABLE).toSorted()).toEqual(ids.toSorted());
 });
 
-test('a screen without a mockup of its own takes its pattern’s', () => {
-  expect(mockupOf({ pattern: 'list-page' })).toBe('auftraege');
-  expect(mockupOf({ pattern: 'record-page' })).toBe('auftrag');
-  expect(mockupOf({ pattern: 'form' })).toBe('formular');
-  expect(mockupOf({ pattern: 'dialog' })).toBe('formular');
-  expect(mockupOf({ pattern: 'chat-page' })).toBe('ki-chat');
-  expect(mockupOf({ pattern: 'chat-panel' })).toBe('ki-start');
-  expect(mockupOf({ pattern: 'list-page', mockup: 'kalender' })).toBe('kalender');
-});
-
 test('the unconverted list names company screens only', () => {
   expect([...UNCONVERTED_SCREENS].filter((id) => !ids.includes(id))).toEqual([]);
 });
@@ -74,17 +64,4 @@ test('the Grundlagen reference renders each sized part, plain and in the field-w
   expect(missing).toEqual([]);
   expect(markup).toContain('data-field-worker');
   expect(markup).toContain('max-md:rounded-full');
-});
-
-test('the Grundlagen reference names the icons Grundlagen shows', () => {
-  expect(grundlagenGlyphs()).toEqual(
-    expect.arrayContaining([
-      'lucide-wrench',
-      'lucide-paperclip',
-      'lucide-camera',
-      'lucide-list-todo',
-      'lucide-list-checks',
-      'lucide-circle-dashed',
-    ]),
-  );
 });

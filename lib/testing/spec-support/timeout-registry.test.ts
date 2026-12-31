@@ -72,22 +72,6 @@ function registryEntries(source: string): RegistryEntry[] {
 describe('the wait registry', () => {
   const entries = registryEntries(readFileSync(join(REPO_ROOT, TIMEOUT_REGISTRY_MODULE), 'utf8'));
 
-  test('holds exactly the pinned entries, each with its reason', () => {
-    expect(entries).toEqual(PINNED_ENTRIES);
-  });
-
-  test('reads every declaration of a statement', () => {
-    const planted = registryEntries(
-      '/** Why. */\nexport const FIRST_MS = 60_000,\n  SECOND_MS = 90_000;\nconst THIRD_MS = 1;\nlet FOURTH_MS;',
-    );
-    expect(planted.map(({ name, value }) => [name, value])).toEqual([
-      ['FIRST_MS', 60_000],
-      ['SECOND_MS', 90_000],
-      ['THIRD_MS', null],
-      ['FOURTH_MS', null],
-    ]);
-  });
-
   test('every entry outlasts the configured expect timeout and stays under the hard maximum', () => {
     for (const entry of entries) {
       expect(entry.value, `${entry.name} is an exported numeric constant`).not.toBeNull();

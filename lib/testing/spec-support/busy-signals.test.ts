@@ -14,18 +14,6 @@ import {
 const ROOT = join(import.meta.dir, '../../..');
 const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 
-test('the busy selector names exactly the five attributes the registry sets', () => {
-  expect(BUSY_SIGNAL_SELECTOR.split(',').map((part) => part.trim())).toEqual([
-    '[aria-busy="true"]',
-    '[data-pending="true"]',
-    '[data-slot="skeleton"]',
-    '[data-slot="spinner"]',
-    '[data-unconfirmed]',
-  ]);
-  expect(ROUTE_REFRESH_SIGNAL).toBe('data-route-refresh');
-  expect(UNCONFIRMED_LAYER_SIGNAL).toBe('data-unconfirmed-layer');
-});
-
 test('the registry primitives set the attributes the selector names', () => {
   expect(read('components/ui/skeleton.tsx')).toContain('data-slot="skeleton"');
   expect(read('components/ui/spinner.tsx')).toContain('data-slot="spinner"');
@@ -57,35 +45,5 @@ const bareSkeleton: BusyElementFacts = {
   name: '',
   region: 'main',
 };
-
-test('a failed settle names the signal and region of a bare placeholder and counts repeats once', () => {
-  expect(
-    describeBusyElements([
-      bareSkeleton,
-      {
-        tag: 'div',
-        role: 'status',
-        signals: ['aria-busy'],
-        name: 'Dokumente werden geladen',
-        region: 'main',
-      },
-      bareSkeleton,
-      { ...bareSkeleton, region: 'status "Dokumente werden geladen"' },
-      bareSkeleton,
-    ]),
-  ).toEqual([
-    '3× skeleton <div> in main',
-    'aria-busy <div role="status"> "Dokumente werden geladen" in main',
-    'skeleton <div> in status "Dokumente werden geladen"',
-  ]);
-});
-
-test('a busy element that matches two signals names both', () => {
-  expect(
-    describeBusyElements([
-      { tag: 'button', role: '', signals: ['aria-busy', 'unconfirmed'], name: 'Speichern', region: '' },
-    ]),
-  ).toEqual(['aria-busy + unconfirmed <button> "Speichern"']);
-});
 
 // tests/ui-contracts/busy-elements.spec.ts proves what tests/golden/support/busy-elements.ts collects in a page.

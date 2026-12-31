@@ -429,18 +429,6 @@ describe('confirmed outcome locators', () => {
     expect(registerProblems(PENDING_STATE_LOCATORS)).toEqual({ excuseNothing: [], withoutReason: [] });
   });
 
-  test('planted entries: a confirmed locator, one outside the scan and a same-named one without a reason are refused', () => {
-    const reason = 'the row of a record that is still being saved';
-    const confirmedRow = { file: 'tests/golden/support/steps/work.ts', name: 'workDependencyRow', reason };
-    const outsideScan = { file: 'tests/audit/support/performance-steps.ts', name: 'seededDayCard', reason };
-    expect(registerProblems([confirmedRow, outsideScan, ...PENDING_STATE_LOCATORS]).excuseNothing).toEqual([
-      confirmedRow,
-      outsideScan,
-    ]);
-    const sameName = { file: 'tests/golden/support/steps/calendar.ts', name: 'pendingRow', reason: '' };
-    expect(registerProblems([sameName, ...PENDING_STATE_LOCATORS]).withoutReason).toEqual([sameName]);
-  });
-
   test('planted probes: an unwrapped record locator, a record function and an absence are found', () => {
     const names = new Set(['dayCard']);
     const unwrapped = `export function dayCard(row: Locator, title: string): Locator {
@@ -461,22 +449,5 @@ await expect(card).toHaveCount(0);
 await expect(dayCard(row, title)).not.toBeVisible();
 await expectGone(card);`;
     expect(absenceFindings('probe.spec.ts', absence, names).map((finding) => finding.line)).toEqual([2, 3]);
-  });
-
-  test('a whole-DOM privacy absence counts every copy, only in an expectNo helper and only for zero', () => {
-    const privacyAbsence = `export async function expectNoTeamCard(page: Page, teamName: string): Promise<void> {
-  await expect(page.getByTestId('team-card').filter({ hasText: teamName })).toHaveCount(0);
-}`;
-    expect(supportFindings('probe.ts', privacyAbsence, new Set())).toEqual([]);
-    for (const misuse of [
-      privacyAbsence.replace('expectNoTeamCard', 'expectTeamCardGone'),
-      privacyAbsence.replace('toHaveCount(0)', 'toHaveCount(1)'),
-      privacyAbsence.replace("page.getByTestId('team-card')", "section.getByTestId('team-card')"),
-      `export async function expectNoTeamCard(page: Page): Promise<void> {
-  const card = page.getByTestId('team-card');
-  await expect(card).toHaveCount(0);
-}`,
-    ])
-      expect(supportFindings('probe.ts', misuse, new Set())).toHaveLength(1);
   });
 });

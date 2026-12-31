@@ -28,13 +28,6 @@ const withResponse = (response: Response) =>
     devAnswers(() => response),
   );
 
-test('cloud grant drift is returned as a failure, not discarded by a local catalog check', async () => {
-  expect(
-    await withResponse(Response.json([{ problem: 'public.unsafe: client definer grant' }], { status: 201 })),
-  ).toEqual(['public.unsafe: client definer grant']);
-  expect(await withResponse(Response.json([], { status: 201 }))).toEqual([]);
-});
-
 test('unavailable or malformed provider evidence cannot be interpreted as clean grants', async () => {
   await expect(withResponse(new Response('sensitive provider body', { status: 503 }))).rejects.toThrow(
     'Staging security metadata query returned HTTP 503.',

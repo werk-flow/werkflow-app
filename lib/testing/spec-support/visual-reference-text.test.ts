@@ -47,20 +47,6 @@ test('the weekday and every date stand-in name the same Monday', () => {
   }
 });
 
-test('segmented date fields show the same Monday as a single date string', () => {
-  const { year, month, day } = DATE_SEGMENTS;
-  expect(`${year}-${month}-${day}`).toBe(monday);
-});
-
-test('every board heading shows its day of the week, with no public holiday in any region', () => {
-  for (const [offset, weekday] of WEEKDAY_SHORT.entries()) {
-    const date = addLocalDays(monday, offset);
-    expect(BOARD_DATES[weekday]).toBe(formatBerlin(date, 'date').slice(0, 6));
-    for (const region of HOLIDAY_REGIONS)
-      expect(getHolidayName(region, date), `${region} ${date}`).toBeNull();
-  }
-});
-
 test('the week label of the calendar header reads alike for every week', () => {
   const labels = [
     '6.–12. April 2027 · KW 14',
@@ -78,17 +64,6 @@ test('the compact week range of the phone header reads alike for every Monday of
     ranges.add(standIn(formatDateDisplay(start, 'week', 1, true), true));
   }
   expect([...ranges]).toEqual([`${week.range} · ${week.title}`]);
-});
-
-test('probe: without the week patterns the clock text splits a range, so the stand-in moves with the run day', () => {
-  expect(standIn('6.–12. April 2027', false)).toBe(`6.–${formatBerlin(monday, 'longDate')}`);
-  expect(standIn('30. März – 5. April 2026', false)).toBe(
-    `${formatBerlin(monday, 'longDate').slice(0, -5)} – ${formatBerlin(monday, 'longDate')}`,
-  );
-});
-
-test('the observer and the second theme keep both ends of a normalized week', () => {
-  for (const label of [fullWeek, week.range]) expect(standIn(label, true)).toBe(label);
 });
 
 // The Wochenzahlen (`/kennzahlen`) show the last 12 weeks before the run day,

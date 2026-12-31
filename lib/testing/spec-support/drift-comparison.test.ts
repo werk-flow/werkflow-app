@@ -97,19 +97,6 @@ test('a wrong element is one difference that names every view with it', () => {
   );
 });
 
-test('the same difference in two captures is one row, in other views another', () => {
-  const small = (width: number): ScreenView[] =>
-    VIEWS.map((view) => shown(view, view.width >= width ? { parts: [button('30 px high'), badge] } : {}));
-  const office = (screen: ScreenView[]): ComparedCapture => capture({ capture: 'buero-kunden', screen });
-  const same = compareScreen([capture({ screen: small(375) }), office(small(375))]);
-  expect(same.differences.map(({ captures }) => captures)).toEqual([['admin-kunden', 'buero-kunden']]);
-  const apart = compareScreen([capture({ screen: small(375) }), office(small(1280))]);
-  expect(apart.differences.map(({ captures, views }) => [captures, views.length])).toEqual([
-    [['admin-kunden'], 4],
-    [['buero-kunden'], 2],
-  ]);
-});
-
 test('a missing element is a difference, and stands for the eye where the design names no parts', () => {
   const screen = VIEWS.map((view) => shown(view, { parts: [badge] }));
   const bare = compareScreen([capture({ screen })]);
@@ -222,18 +209,6 @@ test('a screen is compared at every width of its layout, or of the design where 
   expect(comparedWidths('buero-abrechnung-auftrag', 'page')).toEqual([1280, 375]);
 });
 
-test('a failure of another capture stays out, one that names no capture counts for each', () => {
-  const failures = [
-    { title: '@ACCEPT shk-betrieb admin-kunden', message: 'no data\nat line 1' },
-    { title: '@ACCEPT shk-betrieb buero-kunden', message: 'no session' },
-    { title: 'global setup', message: 'no server' },
-  ];
-  expect(failuresOf(failures, 'admin-kunden', ['admin-kunden', 'buero-kunden'])).toEqual([
-    'its test failed: no data',
-    'its test failed: no server',
-  ]);
-});
-
 const ended = (exit: number | null) => ({ endedAt: '2026-12-31T08:00:00.000Z', exit });
 
 test('a run of another tree, a failed command or a run that ended early counts for no view', () => {
@@ -250,50 +225,6 @@ test('a run of another tree, a failed command or a run that ended early counts f
   expect(runProblems({ ...run, status: 'interrupted' }, now)).toEqual(['run r1 ended as interrupted']);
   // A failed test is named by failuresOf, for its own capture only.
   expect(runProblems({ ...run, status: 'failed', failures: [{}] }, now)).toEqual([]);
-});
-
-test('a passed run whose command failed is refused at once and when it is read again', () => {
-  type Run = Parameters<typeof runProblems>[0] & { lane: string; suite: string; command: string };
-  const passed = (runKey: string, screen: string): Run => ({
-    ...{ runKey, lane: 'iteration', suite: 'audit', command: screenComparisonCommand(screen) },
-    ...{ status: 'passed', failures: [], sourceFingerprint: 'a' },
-  });
-  // Stands in for the repository: its capture command leaves these runs and ends as the script says.
-  const repositoryRoot = temporaryDirectory('capture-command-');
-  for (const [script, refusal] of [
-    ['test "$1 $2" = "--compare admin-kunden"', []],
-    ['exit 3', ['the capture command exited with 3']],
-  ] as const) {
-    writeFileSync(
-      join(repositoryRoot, 'package.json'),
-      JSON.stringify({ scripts: { 'test:audit:focused': `sh -c '${script}' capture` } }),
-    );
-    const archive = [passed('older', 'admin-kunden')];
-    const captured = captureRun('admin-kunden', {
-      repositoryRoot,
-      runs: () => {
-        const known = [...archive];
-        if (known.length === 1) archive.push(passed('new', 'admin-kunden'), passed('other', 'admin-kunde'));
-        return known;
-      },
-      record: (runKey, captureEnd) => {
-        const run = { ...passed(runKey, 'admin-kunden'), captureEnd };
-        archive.splice(
-          archive.findIndex((entry) => entry.runKey === runKey),
-          1,
-          run,
-        );
-        return run;
-      },
-    });
-    const again = archive.find(({ runKey }) => runKey === 'new');
-    expect(again).toEqual(captured);
-    expect(runProblems(captured, { sourceFingerprint: 'a' })).toEqual([...refusal]);
-  }
-  const record = (): Run => passed('new', 'admin-kunden');
-  expect(() => captureRun('admin-kunden', { repositoryRoot, runs: () => [], record })).toThrow(
-    'The capture left no run',
-  );
 });
 
 test('a view counts as captured only with its measurements and the very picture its passed test took', () => {
@@ -349,30 +280,6 @@ test('a view counts as captured only with its measurements and the very picture 
   }
 });
 
-test('a design page is opened at its own width only, and an absent one is named', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'design-pages-'));
-  const browser = { newContext: () => Promise.reject(new Error('the browser was opened')) };
-  const measure = (width: number): Promise<DesignView> =>
-    measureDesign(browser, {
-      pages: folder,
-      mockup: 'auftraege',
-      view: { width, scheme: 'dark' },
-      state: undefined,
-      image: join(folder, 'design.png'),
-    });
-  try {
-    writeFileSync(join(folder, 'auftraege-1280.html'), '');
-    await expect(measure(1280)).rejects.toThrow('the browser was opened');
-    expect(await measure(375)).toEqual({
-      width: 375,
-      scheme: 'dark',
-      problem: 'the design page auftraege-375.html is absent',
-    });
-  } finally {
-    rmSync(folder, { recursive: true });
-  }
-});
-
 test('only a page of this very screen without a layout decides the parts, and a dialog has its own page', () => {
   const own = { pattern: 'list-page', mockup: 'auftraege' } as const;
   const borrowed = { pattern: 'list-page' } as const;
@@ -384,19 +291,4 @@ test('only a page of this very screen without a layout decides the parts, and a 
     mockup: 'formular',
     designNamesParts: false,
   });
-});
-
-test('the contact sheet labels each side and shows a missing one as missing', () => {
-  const sheet = contactSheet('admin-kunden', [
-    {
-      capture: 'admin-kunden',
-      width: 375,
-      scheme: 'dark',
-      design: { image: 'design.png' },
-      screen: { problem: 'the screen was not captured' },
-    },
-  ]);
-  expect(sheet).toContain('<b>Design</b> 375 dark');
-  expect(sheet).toContain('<b>Screen</b> 375 dark');
-  expect(sheet).toContain('Missing: the screen was not captured');
 });

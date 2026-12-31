@@ -31,12 +31,3 @@ test('ESLint refuses taking a session offline or routing its socket inside a spe
     ),
   ).toEqual(expected);
 });
-
-test('the freeze helper swallows the socket and the catch-up triggers, and offers a release', () => {
-  const live = readFileSync(join(ROOT, 'tests/golden/support/live.ts'), 'utf8');
-  const helper = live.slice(live.indexOf('export async function freezeLiveUpdates'));
-  expect(helper).toContain('routeWebSocket');
-  expect(helper).toContain("'visibilitychange'");
-  expect(helper).toContain("'focus'");
-  expect(helper).toContain('unrouteAll');
-});

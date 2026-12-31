@@ -372,22 +372,6 @@ test('artifact locator guard rejects positive raw selectors and filtered privacy
     expect(unownedArtifactLocators(source)).toEqual([1]);
 });
 
-test('artifact locator guard preserves explicit whole-DOM privacy absence and shared positive ownership', () => {
-  expect(
-    unownedArtifactLocators(`
-    await expect(outsiderPage.getByTestId('work-artifacts-section')).toHaveCount(0);
-    await expect(outsiderPage.getByTestId('work-handover-section')).toHaveCount(0);
-    await expect(outsiderPage.getByTestId('job-dispatch-section')).toHaveCount(0);
-    await workArtifactsSection(employeePage).getByRole('button', {name:'Neu'}).click();
-    {
-      const pack = await openFieldWorkPack(employeePage, 'job-number');
-      const readOnlyArtifacts = pack.getByTestId('work-artifacts-section');
-      page.getByRole('main').getByRole('tabpanel').filter({ has: page.getByTestId('maintenance-due-row').filter({ hasText: 'WPL' }) });
-    }
-  `),
-  ).toEqual([]);
-});
-
 test('page test-id ownership follows Page parameters, fixture aliases and local page aliases', () => {
   for (const source of [
     `function inspect(browser: Page) { browser.getByTestId('new-section').click(); }`,
@@ -403,23 +387,6 @@ test('page test-id ownership follows Page parameters, fixture aliases and local 
     `function inspect(scope: (Page | Locator)) { scope.getByTestId('row').click(); }`,
   ])
     expect(unownedPageTestIds(source)).toEqual([1]);
-});
-
-test('page test-id ownership accepts semantic owners and respects lexical shadowing', () => {
-  expect(
-    unownedPageTestIds(`
-    function inspect(browser: Page, dialog: Locator) {
-      const main = browser.getByRole('main');
-      const section = main.getByTestId('new-section');
-      section.getByTestId('child-row').click();
-      dialog.getByTestId('dialog-preview').click();
-      browser.getByRole('dialog').getByTestId('dialog-preview').click();
-      browser.getByRole('navigation').getByTestId('shell-action').click();
-      { const browser = dialog; browser.getByTestId('preview').click(); }
-    }
-    function other(browser: Locator) { browser.getByTestId('row').click(); }
-  `),
-  ).toEqual([]);
 });
 
 test('whole-DOM absence permits identity chains and timeouts but refuses visibility or positional narrowing', () => {

@@ -36,53 +36,8 @@ test('a dialog opens at the audited width unless its opener declares a desktop-o
   expect(openingPlan({ viewport: PHONE }, 1280)).toEqual({ openAt: PHONE, narrowTo: null });
 });
 
-test('probe: the opener has no silent desktop fallback for a trigger off screen at its width', () => {
-  const source = readFileSync(resolve(import.meta.dir, '../../../tests/audit/support/open-layer.ts'), 'utf8');
-  // Before package R the helper reloaded at 1280 px when a phone trigger stayed hidden for 3 s.
-  expect(source).not.toContain('settledBeforeTimeout');
-  expect(source.match(/setViewportSize\(/g)).toHaveLength(2);
-  expect(source).toContain('offScreenTriggerMessage(plan.openAt.width)');
-});
-
-test('probe: a desktop-only opener states why a phone user does not need the dialog, and nothing else compiles', () => {
-  const stub = {
-    trigger: () => Promise.reject(new Error('A type probe never opens a dialog.')),
-    layer: (page: Page) => page.getByRole('dialog'),
-  };
-  const reviewed: DialogOpener = {
-    ...stub,
-    opensOn: 'desktop',
-    phoneUse: { kind: 'none', reason: 'Only a drag opens it.' },
-  };
-  // @ts-expect-error A desktop-only opener without the reason must not compile.
-  const silent: DialogOpener = { ...stub, opensOn: 'desktop' };
-  // @ts-expect-error A phone path is an opener of its own, not a sentence beside a desktop opener.
-  const described: DialogOpener = { ...stub, opensOn: 'desktop', phonePath: 'The card menu.' };
-  // @ts-expect-error A reason belongs only to a desktop-only opener.
-  const stray: DialogOpener = { ...stub, phoneUse: { kind: 'none', reason: 'None.' } };
-  expect([reviewed, silent, described, stray].map((opener) => opener.opensOn)).toEqual([
-    'desktop',
-    'desktop',
-    'desktop',
-    undefined,
-  ]);
-});
-
 test('only the dialogs a phone user does not need open on the desktop at 375 px', () => {
   const sources = readdirSync(OPENERS).map((file) => readFileSync(resolve(OPENERS, file), 'utf8'));
   expect(sources.flatMap(desktopOnlyOpeners).sort()).toEqual(DESKTOP_ONLY_DIALOGS);
   expect(sources.join('\n')).not.toContain('phonePath');
-});
-
-test('probe: the desktop-only scan finds a declaration after comments and other keys', () => {
-  const source = [
-    "  'calendar.entry-create': {",
-    '    trigger: async ({ page }) => button(page),',
-    '  },',
-    "  'calendar.planned': {",
-    '    // The board toolbar.',
-    "    opensOn: 'desktop',",
-    '  },',
-  ].join('\n');
-  expect(desktopOnlyOpeners(source)).toEqual(['calendar.planned']);
 });

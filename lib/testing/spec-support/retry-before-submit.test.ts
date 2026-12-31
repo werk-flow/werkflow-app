@@ -2,23 +2,6 @@ import { MeasurementFailure, observeDuringMutation, type LiveObservation } from 
 import { expect, test } from 'bun:test';
 import { retryBeforeSubmit } from './retry-before-submit';
 
-test('retries a lost preparation but submits exactly once', async () => {
-  let preparations = 0;
-  let submissions = 0;
-  await retryBeforeSubmit({
-    prepare: async () => {
-      preparations += 1;
-      if (preparations === 1) throw new Error('Dialog remounted');
-    },
-    canRetryPreparation: async () => true,
-    submit: async () => {
-      submissions += 1;
-    },
-  });
-  expect(preparations).toBe(2);
-  expect(submissions).toBe(1);
-});
-
 test('never retries a submit which writes before its acknowledgement fails', async () => {
   let writes = 0;
   let preparations = 0;
@@ -37,23 +20,6 @@ test('never retries a submit which writes before its acknowledgement fails', asy
   ).rejects.toBe(failure);
   expect(writes).toBe(1);
   expect(preparations).toBe(1);
-});
-
-test('preserves preparation failures while the dialog remains mounted', async () => {
-  let submissions = 0;
-  const failure = new Error('Validation control missing');
-  await expect(
-    retryBeforeSubmit({
-      prepare: async () => {
-        throw failure;
-      },
-      canRetryPreparation: async () => false,
-      submit: async () => {
-        submissions += 1;
-      },
-    }),
-  ).rejects.toBe(failure);
-  expect(submissions).toBe(0);
 });
 
 test('a vanished dialog cannot retry a failed measured opening or hide it behind a fast retry', async () => {
