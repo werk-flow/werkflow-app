@@ -37,6 +37,7 @@ export async function purgeDueStorageObjects(): Promise<StoragePurgeResult> {
   let purged = 0;
   let failed = 0;
   for (;;) {
+    // tenant-scope: cross-organization-by-design — the scheduled purge has no caller and spans every organization; each entry names its organization, and only an object under its prefix is deleted
     const { data: claimed, error } = await admin.rpc('claim_storage_purge', { p_limit: PURGE_BATCH_SIZE });
     if (error) {
       logError('purgeDueStorageObjects: claim failed', error);
@@ -55,6 +56,7 @@ export async function purgeDueStorageObjects(): Promise<StoragePurgeResult> {
       }
     }
     if (deleted.length === 0) continue;
+    // tenant-scope: cross-organization-by-design — removes, by id, only the entries this run just claimed and deleted
     const { error: completeError } = await admin.rpc('complete_storage_purge', { p_ids: deleted });
     if (completeError) {
       logError('purgeDueStorageObjects: completion failed', completeError);
