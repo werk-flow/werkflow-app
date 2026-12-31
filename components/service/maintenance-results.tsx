@@ -108,7 +108,7 @@ type ResultsProps = {
   preview: MaintenanceRowPreview;
   stale: boolean;
   pastEnd: RegionState | null;
-  live: Pick<LiveViewState<MaintenanceWorkspace>, 'isStale' | 'replace' | 'refresh' | 'invalidate'>;
+  live: Pick<LiveViewState<MaintenanceWorkspace>, 'replace' | 'refresh' | 'invalidate'>;
   onOpenPlans: () => void;
   onClearSearch: () => void;
   onClearDueFilters: () => void;
@@ -198,7 +198,7 @@ export function MaintenanceResults(props: ResultsProps): ReactElement {
   return (
     <>
       {tab !== 'billing' && (
-        <StaleRegion stale={props.stale || live.isStale} onRetry={live.replace}>
+        <StaleRegion stale={props.stale} onRetry={live.replace}>
           {pastEnd && pendingCount === 0 ? (
             <RegionContent state={pastEnd} />
           ) : (

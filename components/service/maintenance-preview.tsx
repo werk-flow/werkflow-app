@@ -4,7 +4,7 @@ import { ListPreview } from '@/components/shared/list-rows';
 import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
 import type { MaintenanceDueItem, MaintenancePlanItem, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { duePill, equipmentNames, OVERDUE } from './maintenance-due-list';
+import { duePill, equipmentNames, OverdueMarker } from './maintenance-due-list';
 import type { MaintenanceTab } from './maintenance-list-frame';
 import { ALL_SITES, coveragePill, type MaintenanceCoverage } from './maintenance-lists';
 import { planFacts, planPill } from './maintenance-plan-cards';
@@ -39,7 +39,7 @@ function DuePreview({ item, onClose }: PreviewProps<MaintenanceDueItem>): ReactE
       meta={
         <>
           {duePill(item)}
-          {item.overdue && OVERDUE}
+          {item.overdue && <OverdueMarker />}
         </>
       }
       facts={<PreviewSite clientName={item.clientName} siteName={item.siteName} siteAddress="" />}

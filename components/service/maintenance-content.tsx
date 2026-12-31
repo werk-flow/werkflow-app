@@ -190,7 +190,7 @@ function MaintenanceWorkspaceView({
       query={query}
       tab={view.tab}
       preview={props.preview}
-      stale={props.stale}
+      stale={props.stale || live.isStale}
       pastEnd={props.pastEnd}
       onOpenPlans={() => view.setTab('plans')}
       onClearSearch={view.clearSearch}

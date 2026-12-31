@@ -112,11 +112,13 @@ export const duePill = (due: MaintenanceDueItem): ReactElement => (
   </StatusPill>
 );
 
-export const OVERDUE = (
-  <Marker name="overdue" secondary>
-    Überfällig
-  </Marker>
-);
+export function OverdueMarker({ secondary = false }: { secondary?: boolean }): ReactElement {
+  return (
+    <Marker name="overdue" secondary={secondary}>
+      Überfällig
+    </Marker>
+  );
+}
 
 export const equipmentNames = (due: MaintenanceDueItem): string =>
   due.equipment.map((item) => item.name).join(', ');
@@ -137,7 +139,7 @@ function StackedDue(props: DueRowProps): ReactElement {
         status={duePill(due)}
         meta={
           <div className="min-w-0 space-y-0.5 wrap-anywhere">
-            {due.overdue && OVERDUE}
+            {due.overdue && <OverdueMarker secondary />}
             <p>
               <RecordText>{[due.planNumber, equipmentNames(due)].filter(Boolean).join(' · ')}</RecordText>
             </p>
@@ -177,7 +179,7 @@ function DueRow({ preview, ...props }: DueRowProps & { preview: MaintenanceRowPr
         </div>
         <div className="mt-1 flex flex-wrap gap-1">
           {duePill(due)}
-          {due.overdue && OVERDUE}
+          {due.overdue && <OverdueMarker />}
         </div>
       </MaintenanceCell>
       <MaintenanceCell>
