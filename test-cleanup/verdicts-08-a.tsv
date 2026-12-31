@@ -1,0 +1,218 @@
+lib/testing/runs/replay-checkpoint.test.ts#1	delete	no	Zip reader feeds only an optional stage notice and failure hint of a local diagnostic replay; the replay runs without it.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#2	delete	no	Stage names only appear in the replay notice; a wrong stage changes a log line, no result.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#3	delete	no	Finding the trace only decides the wording of the replay notice.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#4	delete	no	Empty-trace wording of the replay notice; no result depends on it.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#5	delete	no	The network hint is for display only; retry policy reads the original failure.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#6	delete	no	A false network hint asks a person to classify by hand; it changes no status or retry.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#7	delete	no	Checks copied notice text.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#8	delete	no	A wrongly refused local diagnostic replay is loud and only annoying; it proves nothing for a merge.	loud refusal in scripts/run-playwright.ts
+lib/testing/runs/replay-checkpoint.test.ts#9	delete	no	A repeated diagnostic replay misleads one diagnosis; diagnostic runs never count as a pass, and the rest is message text.	browser-group-evidence.test.ts#4 (diagnostic lane never qualifies)
+lib/testing/runs/run-inventory.test.ts#1	delete	no	The open or cleaned label is used only by the printed run list; cleanup-all filters manifests itself.	nothing, accepted
+lib/testing/runs/run-inventory.test.ts#2	delete	no	Checks the text of the printed run list.	nothing, accepted
+lib/testing/runs/run-paths.test.ts#1	delete	no	Lazy lookup of the run key is one environment read; a cached or missing key fails at once in every browser run.	lib/testing/test-email-ownership.test.ts (switches WERKFLOW_RUN_KEY and reads the world); configuredRunKey throws
+lib/testing/runs/run-paths.test.ts#2	delete	no	Legacy layout concerns only months-old manifests; a wrong directory for a current run makes recovery fail on a missing world.	loud failure of recover-interrupted
+lib/testing/runs/run-paths.test.ts#3	keep	no	A loosened run-key check lets `test:runs` commands and pruning resolve and remove directories outside the run archive.	-
+lib/testing/runs/run-paths.test.ts#4	delete	no	Tests that rmSync leaves a sibling directory alone; every path is resolved below the run's own directory.	run-paths.test.ts#3; browserRunPaths resolves all paths from `directory`
+lib/testing/runs/run-retention.test.ts#1	keep	no	A cited or latest passing run loses its traces and report when pruning after each verify run misreads which proofs are current.	-
+lib/testing/runs/run-retention.test.ts#2	keep	no	Automatic pruning would delete artifacts of running, uncleaned, cited or fresh runs without a way back.	-
+lib/testing/runs/run-retention.test.ts#3	keep	no	Automatic pruning would delete the traces of a failure nobody has diagnosed yet.	-
+lib/testing/runs/run-retention.test.ts#4	delete	no	A size figure in a log line and one comparison with the free-space reserve; a full disk fails loudly.	nothing, accepted
+lib/testing/runs/run-retention.test.ts#5	delete	no	The size scan now visits only finished runs older than a day, so the vanished-file race is practically gone; a crash is loud.	nothing, accepted
+lib/testing/evidence/advisory-freshness.test.ts#1	keep	yes	A plan would keep copying an old advisory pass and never ask the registry about new vulnerabilities.	-
+lib/testing/evidence/browser-group-evidence.test.ts#1	delete	yes	The same complete run is accepted, beside unrelated failures, in another case.	browser-group-evidence.test.ts#7
+lib/testing/evidence/browser-group-evidence.test.ts#2	keep	yes	A group that failed in a direct run would drop out of the next plan when no file changed.	-
+lib/testing/evidence/browser-group-evidence.test.ts#3	keep	yes	A pass recorded for other inputs, another target or another build would be reused as proof.	-
+lib/testing/evidence/browser-group-evidence.test.ts#4	keep	yes	An incomplete, skipped, diagnostic or uncleaned run would count as a reusable pass.	-
+lib/testing/evidence/browser-group-evidence.test.ts#5	keep	yes	A newer failure would be hidden by an older pass or by a quick later rerun.	-
+lib/testing/evidence/browser-group-evidence.test.ts#6	rows	yes	Keep the `running` row; `starting`, `interrupted` and `diagnostic_passed` repeat the same branch with the same null completion.	browser-group-evidence.test.ts#6 row `running`; #4 for the pass conditions
+lib/testing/evidence/browser-group-evidence.test.ts#7	keep	yes	Unrelated or older failures would void every reusable pass, so all browser groups run again at cost.	-
+lib/testing/evidence/browser-group-evidence.test.ts#8	keep	yes	A result without run identity or with unknown order would be accepted instead of failing closed.	-
+lib/testing/evidence/browser-group-evidence.test.ts#9	keep	yes	A failed group could be rerun until green without a recorded diagnosis.	-
+lib/testing/evidence/browser-group-evidence.test.ts#10	delete	no	Guards the naming of failure classes for later statistics; it changes no status and no merge.	nothing, accepted
+lib/testing/evidence/build-identity.test.ts#1	keep	yes	Repository rule over the real tree: application code importing excluded modules would leave the build identity blind to them.	-
+lib/testing/evidence/build-identity.test.ts#2	keep	yes	Only breach sample of the import scan; without it a broken scanner reports an empty list forever.	-
+lib/testing/evidence/build-identity.test.ts#3	keep	yes	A changed app source would be certified against an old build.	-
+lib/testing/evidence/build-identity.test.ts#4	keep	yes	Dropping workspace packages from the digest would certify an old build after a package edit.	-
+lib/testing/evidence/build-identity.test.ts#5	keep	yes	Dropping fonts or dependency patches from the digest would certify an old build.	-
+lib/testing/evidence/build-identity.test.ts#6	keep	yes	Dropping bunfig.toml from the digest would certify a build resolved with another install layout.	-
+lib/testing/evidence/build-identity.test.ts#7	keep	yes	A build against another backend would be certified, or secrets would appear in the receipt.	-
+lib/testing/evidence/build-identity.test.ts#8	keep	yes	Tests would run against a foreign or stale served build and count as proof.	-
+lib/testing/evidence/campaign-summary.test.ts#1	delete	no	The campaign summary only informs; no run, reuse or merge reads it.	nothing, accepted
+lib/testing/evidence/campaign-summary.test.ts#2	delete	no	Checks the text of an informational line.	nothing, accepted
+lib/testing/evidence/campaign-summary.test.ts#3	delete	no	Counts one failure class in an informational line.	nothing, accepted
+lib/testing/evidence/campaign-summary.test.ts#4	delete	no	A wrong false-failure rate misinforms a report line; it blocks and releases nothing.	nothing, accepted
+lib/testing/evidence/candidate-identity.test.ts#1	keep	yes	A test, migration, lint or backend change during a run would leave the candidate unchanged, so an outdated pass counts.	-
+lib/testing/evidence/group-diagnosis.test.ts#1	delete	no	Picks which attempt a hand-typed diagnosis names; a wrong pick leaves the retry blocked, which the user sees at once.	loud refusal by groupAttemptProblem on the next verify
+lib/testing/evidence/group-diagnosis.test.ts#2	delete	no	Classifying a failure that later passed only feeds failure statistics.	nothing, accepted
+lib/testing/evidence/group-diagnosis.test.ts#3	rows	yes	Keep storing and `only environment recovers`; drop the blank root cause, the named report with its count, and the `../report-b` assertion.	groupDiagnosisSchema (blank cause); the regex in recordGroupDiagnosis; rest: nothing, accepted
+lib/testing/evidence/group-diagnosis.test.ts#4	keep	yes	A failed unit, SQL or component group could be rerun until green without a recorded cause.	-
+lib/testing/evidence/group-evidence.test.ts#1	keep	yes	A wider documentation exemption would drop hooks, lint rules or runtime content from proof inputs, so changes skip verification.	-
+lib/testing/evidence/group-evidence.test.ts#2	keep	yes	A shared or imported change would keep an outdated group proof, or every unrelated change would void it.	-
+lib/testing/evidence/group-evidence.test.ts#3	keep	yes	A new unowned file, a deletion or another environment would keep an outdated proof.	-
+lib/testing/evidence/group-evidence.test.ts#4	keep	yes	A lucky older pass would hide a later failure on the same inputs.	-
+lib/testing/evidence/group-evidence.test.ts#5	keep	yes	A failing group could be repeated on unchanged inputs until it is green.	-
+lib/testing/evidence/group-evidence.test.ts#6	keep	yes	An attempt voided by input drift would void a valid pass or block its group.	-
+lib/testing/evidence/group-evidence.test.ts#7	keep	yes	A change behind a shared entry's imports would not reach the groups that use it.	-
+lib/testing/evidence/group-evidence.test.ts#8	delete	yes	A selected shared entry's imports are followed in the neighbouring case; a lost cycle guard hangs every plan on the real tree.	group-evidence.test.ts#7; hang in every `bun run test:plan`
+lib/testing/evidence/group-evidence.test.ts#9	keep	yes	An import nobody can resolve would be dropped silently, so its changes skip the group.	-
+lib/testing/evidence/group-evidence.test.ts#10	keep	yes	Imports by root alias, emitted `.js` suffix or template literal would lose their file or widen every group to everything.	-
+lib/testing/evidence/group-evidence.test.ts#11	keep	yes	The fast import-header path could lose type imports, so a changed type keeps an old proof.	-
+lib/testing/evidence/group-evidence.test.ts#12	keep	yes	The entry-limited walk could stop before transitive imports and miss inputs of a component contract or surface.	-
+lib/testing/evidence/group-evidence.test.ts#13	keep	yes	A workspace package import would count as external, so a package edit or export remap skips its importers.	-
+lib/testing/evidence/group-evidence.test.ts#14	keep	yes	One conditional export could drop the whole package from the graph, so its changes skip every importer.	-
+lib/testing/evidence/group-evidence.test.ts#15	keep	yes	External packages or ordinary calls would count as unknown, so every change runs every group at full cost.	-
+lib/testing/evidence/group-evidence.test.ts#16	keep	yes	A second path alias would be read as an external package, so changes behind it skip tests.	-
+lib/testing/evidence/group-evidence.test.ts#17	keep	yes	One unresolved import in any test would widen every other group to the whole repository.	-
+lib/testing/evidence/group-evidence.test.ts#18	keep	yes	A remapped root alias would keep an import graph that points at the wrong files.	-
+lib/testing/evidence/group-evidence.test.ts#19	keep	yes	A support module change would skip its importers, or the reporter would stop being a shared input.	-
+lib/testing/evidence/group-evidence.test.ts#20	delete	yes	Same prefix rule with other file names: direct, transitive and non-importing groups are proven by the case before it.	group-evidence.test.ts#19
+lib/testing/evidence/group-evidence.test.ts#21	keep	yes	A pass under older qualification rules would be reused despite a changed input, environment or later failure.	-
+lib/testing/evidence/group-evidence.test.ts#22	keep	yes	Deleting a file would keep the whole-repository unit proof valid.	-
+lib/testing/evidence/group-qualification.test.ts#1	keep	yes	A real freshness helper could start to import the reference file or an unresolved module, so each reference edit voids every browser proof.	-
+lib/testing/evidence/group-qualification.test.ts#2	keep	yes	A changed spec, its support or the lockfile would keep an old browser proof, or product edits would void all of them.	-
+lib/testing/evidence/group-qualification.test.ts#3	keep	yes	An unresolved import in test support would be ignored, so a support change keeps an old proof.	-
+lib/testing/evidence/group-qualification.test.ts#4	keep	yes	A failed group could be repeated on the identical tree until green, or a product repair could not be tried.	-
+lib/testing/evidence/group-qualification.test.ts#5	keep	yes	A changed spec or SQL file would keep the convention-unit proof although those tests read it.	-
+lib/testing/evidence/group-qualification.test.ts#6	keep	yes	A lint rule, suite configuration or component runner change would not void the groups it runs in.	-
+lib/testing/evidence/group-qualification.test.ts#7	delete	yes	Browser inputs follow imports only; importer changes and non-importer does not, product files stay out: all proven by the general case.	group-qualification.test.ts#2
+lib/testing/evidence/group-qualification.test.ts#8	keep	yes	A second failure on the same tree would be allowed again after one recorded environment cause.	-
+lib/testing/evidence/group-qualification.test.ts#9	keep	yes	An interruption that had a failed test would count as no attempt, so the failure can be rerun away.	-
+lib/testing/evidence/group-qualification.test.ts#10	keep	yes	A cancelled session with a failed test or missing evidence would count as no attempt.	-
+lib/testing/evidence/group-qualification.test.ts#11	keep	yes	A run voided by an input edit would block its group on that tree although it proved nothing.	-
+lib/testing/evidence/group-qualification.test.ts#12	keep	yes	A second attempt would start beside a running one or lose the retained world of the last failure.	-
+lib/testing/evidence/group-qualification.test.ts#13	keep	yes	A failure of another group or target would block independent groups from running.	-
+lib/testing/evidence/group-qualification.test.ts#14	keep	yes	A pass on another tree would hide the failure of the tree now being run.	-
+lib/testing/evidence/group-qualification.test.ts#15	delete	yes	Repeats the import-following rule for nine invented files; the general and the reference case prove transitive and JSON imports.	group-qualification.test.ts#2 and #16
+lib/testing/evidence/group-qualification.test.ts#16	keep	yes	An edited performance reference would keep an old measured proof, since JSON imports are part of it.	-
+lib/testing/evidence/group-qualification.test.ts#17	keep	yes	A change of the runner's own selection code would not run the pilot group that proves the runner.	-
+lib/testing/evidence/proof-environment.test.ts#1	keep	yes	A new WSL address would discard every local proof, or cleanup would refuse its own backend.	-
+lib/testing/evidence/proof-environment.test.ts#2	keep	yes	A proof from another backend, bucket or key would count for this one, or a secret would appear in the digest.	-
+lib/testing/evidence/proof-environment.test.ts#3	keep	yes	A public or foreign address would be taken for the local stack, so proofs of different backends mix.	-
+lib/testing/evidence/proof-environment.test.ts#4	delete	no	A trivial line parser; the digest cases parse real-shaped files with a comment, and a wrongly read address fails on first use.	proof-environment.test.ts#1 and #2; quoted values: nothing, accepted
+lib/testing/evidence/report-history.test.ts#1	keep	yes	The history cache would return other snapshots or drop a report, so the plan reuses or selects on wrong facts.	-
+lib/testing/evidence/report-history.test.ts#2	keep	yes	A pass of a few specs would count as the pass of the whole group.	-
+lib/testing/evidence/report-history.test.ts#3	keep	yes	A stale or damaged cache would show an old status or empty snapshot as current evidence.	-
+lib/testing/evidence/source-content.test.ts#1	keep	yes	Comment or indentation edits would void every proof and rerun all browser groups.	-
+lib/testing/evidence/source-content.test.ts#2	keep	yes	A changed literal, JSX text, directive or statement break would keep the old identity and its proof.	-
+lib/testing/evidence/source-content.test.ts#3	rows	yes	Keep the JSON and SQL assertions; drop the exact `normalizedCode` string, which only pins an internal format.	source-content.test.ts#1 and #2
+lib/testing/evidence/ui-contract-report.test.ts#1	keep	yes	A component run without a readable report would count as passed.	-
+lib/testing/skeleton-geometry/comparison.test.ts#1	delete	no	Only the hand-run `test:runs compare-skeletons` uses this comparison; no gate reads it.	nothing, accepted
+lib/testing/skeleton-geometry/comparison.test.ts#2	delete	no	A hand-run diagnosis command; a missed difference changes no gate.	nothing, accepted
+lib/testing/skeleton-geometry/comparison.test.ts#3	delete	no	A hand-run diagnosis command; a duplicate or missing capture changes no gate.	nothing, accepted
+lib/testing/skeleton-geometry/exclusions.test.ts#1	rows	no	Keep the subtree loop, the baseline check and the three near-miss routes; drop the copied route list, role set and tab assertion.	lib/testing/spec-support/skeleton-geometry-cases.test.ts (every measured case is in a round)
+lib/testing/skeleton-geometry/exclusions.test.ts#2	delete	no	The growth refusal is generic and tested; this only repeats it for one registered list.	shrink-only-lists.test.ts "a raised ceiling and a new entry are refused; a lowered ceiling and a removed entry pass"
+lib/testing/skeleton-geometry/geometry.test.ts#1	keep	no	A wrong tolerance or an ignored missing part would make every skeleton sweep pass silently.	-
+lib/testing/skeleton-geometry/geometry.test.ts#2	delete	no	Row-dependent height and still-bounded width are proven on real markup in the component contract.	tests/ui-contracts/skeleton-geometry.spec.ts "loading geometry ignores the number of loaded list rows" and "the facts track takes its height..."
+lib/testing/skeleton-geometry/geometry.test.ts#3	delete	no	A late skeleton against its settled region is proven through the real recorder in the component contract.	tests/ui-contracts/skeleton-geometry.spec.ts, last assertions on skeletonFrameBreaches containing `content:0`
+lib/testing/interaction-audit/baseline.test.ts#1	keep	no	Repository rule over the real list: a page-instance key would excuse one control everywhere or never match again.	-
+lib/testing/interaction-audit/baseline.test.ts#2	delete	no	The growth refusal is generic and tested; this only repeats it for one registered list.	shrink-only-lists.test.ts "a raised ceiling and a new entry are refused; a lowered ceiling and a removed entry pass"
+lib/testing/fixtures/document-replica/replica-set.test.ts#1	delete	no	Determinism of made-up import documents; only a hand-run script writes them.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#2	delete	no	Mock documents: the hash list is computed by the same expression in the code.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#3	keep	yes	Generated customers could get deliverable mail addresses or real account numbers, so test mail or data reaches real people.	-
+lib/testing/fixtures/document-replica/replica-set.test.ts#4	delete	no	Checks the content of invented fixture rows, not product behaviour.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#5	delete	no	Checks the content of invented fixture rows, not product behaviour.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#6	delete	no	Layout of an invented export file; a broken one is seen on its first import.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#7	delete	no	Layout of an invented print; a broken one is seen when it is opened.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#8	delete	no	Sums of an invented offer; no real offer or price uses this code.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#9	delete	no	Print layout of an invented offer.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#10	delete	no	Carry-over line of an invented offer print.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#11	delete	no	Text of an invented contract print.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#12	delete	no	Text of an invented job sheet print.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#13	delete	no	A one-line guard in a hand-run script that writes six known file names.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#1	delete	no	Totals of a hand-run cost report; no gate, plan or merge reads them.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#2	delete	no	How the cost report counts cancelled and repeated jobs; nobody is blocked by a wrong figure.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#3	delete	no	Attribution of a push to a pull request in the cost report only.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#4	delete	no	Order independence of a report figure.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#5	delete	no	Splits report cost across queue entries; a wrong share changes no decision by itself.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#6	delete	no	Tie-breaking in a report figure.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#7	delete	no	Counts reuse hits for the report only; reuse itself is decided elsewhere.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#8	delete	no	Counts one reuse hit in a report when the input lacks a run.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#9	delete	no	Runs the report script end to end; a broken report fails loudly when somebody asks for it.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#10	delete	no	Reads old Android receipts for a historical report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#11	delete	no	Counts never-started Android parts in a historical report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#12	delete	no	Failure counting for a report line.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#13	delete	no	Splits cost for a run that names a pull request twice; report only.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#14	delete	no	Failure counting for reruns in a report line.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#15	delete	no	Failure counting for a replanned rerun in a report line.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#16	delete	no	Failure counting for an unknown attempt in a report line.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#17	delete	no	Attributes verification machine cost to pull requests in a report; the spending limit lives elsewhere.	nothing, accepted
+lib/testing/ci/actions-reuse.test.ts#1	keep	yes	Flags that gh refuses together, or a missing commit filter, would silently end the reuse of queue results for every push.	-
+lib/testing/ci/actions-reuse.test.ts#2	keep	yes	An older success would stand for a commit whose newest queue run failed or still runs.	-
+lib/testing/ci/actions-reuse.test.ts#3	keep	yes	An unreadable answer would be taken as a passed queue run.	-
+lib/testing/ci/browser-disk.test.ts#1	keep	no	A short disk crashes Chromium in the middle of a shard, so queue runs of everybody's pull requests fail at random.	-
+lib/testing/ci/browser-disk.test.ts#2	delete	no	A hosted runner whose `df` fails or prints nothing is not a realistic fault; a full disk still fails the shard loudly.	nothing, accepted
+lib/testing/ci/browser-disk.test.ts#3	delete	no	Clearing the disk without need only starts a shard a little later.	nothing, accepted
+lib/testing/ci/check.test.ts#1	keep	yes	A correct run would fail Check and block everybody's merges.	-
+lib/testing/ci/check.test.ts#2	keep	yes	A job or shard that wrote no result would pass Check.	-
+lib/testing/ci/check.test.ts#3	keep	yes	A failed or unfinished job would pass Check.	-
+lib/testing/ci/check.test.ts#4	keep	yes	A cancelled job would pass Check beside a leftover passed result.	-
+lib/testing/ci/check.test.ts#5	keep	yes	A planned job the scheduler skipped, or a skip nobody explained, would pass Check.	-
+lib/testing/ci/check.test.ts#6	keep	yes	A failed or missing plan, an unreadable result or one of another tree would pass Check.	-
+lib/testing/ci/check.test.ts#7	keep	yes	A browser or component job without any shard would pass Check on nothing.	-
+lib/testing/ci/check.test.ts#8	delete	yes	Same shard loop as the missing browser shard; the job name changes no branch.	check.test.ts#2
+lib/testing/ci/check.test.ts#9	delete	yes	Same branch as the explained and the unexplained skip of the e-invoice job.	check.test.ts#1 and #5
+lib/testing/ci/check.test.ts#10	keep	yes	A push that reuses a passed queue run would fail Check, so main turns red for everybody.	-
+lib/testing/ci/check.test.ts#11	delete	yes	The scheduler condition and each foreign or incomplete plan have their own case; Check reads the plan only through the tested function.	check.test.ts#16, #17 and #18
+lib/testing/ci/check.test.ts#12	keep	yes	A passed job that left out a planned group would pass Check.	-
+lib/testing/ci/check.test.ts#13	keep	yes	A result of a pull request run would count for the queue run of the same tree.	-
+lib/testing/ci/check.test.ts#14	keep	yes	A leftover result of an earlier run would count for this run.	-
+lib/testing/ci/check.test.ts#15	keep	yes	A result from a changed checkout or a workstation would count in CI.	-
+lib/testing/ci/check.test.ts#16	keep	yes	A rerun whose Plan failed would pass on the plan of an earlier attempt.	-
+lib/testing/ci/check.test.ts#17	keep	yes	A job would run by a stale, foreign, failed or incomplete plan and test the wrong groups.	-
+lib/testing/ci/check.test.ts#18	keep	yes	Check itself would accept a plan of another run although jobs refuse it.	-
+lib/testing/ci/check.test.ts#19	keep	yes	A failed or missing e-invoice validation would not hold the merge.	-
+lib/testing/ci/check.test.ts#20	keep	yes	Results made under another base or decision would count for the current plan.	-
+lib/testing/ci/check.test.ts#21	keep	yes	A rerun of only the failed jobs could never turn Check green, which blocks merges.	-
+lib/testing/ci/check.test.ts#22	keep	yes	A missing or shortened list of Android parts would pass Check.	-
+lib/testing/ci/component-specs.test.ts#1	keep	yes	The base would build with the changed package, so an affected component spec is not selected.	-
+lib/testing/ci/component-specs.test.ts#2	keep	yes	A failed comparison would read as `no spec affected`, so component contracts are skipped.	-
+lib/testing/ci/component-specs.test.ts#3	delete	yes	Same catch as a failed build, with an unlikely cause; without it the Plan job would fail loudly, not skip specs.	component-specs.test.ts#2
+lib/testing/ci/dag.test.ts#1	keep	yes	Another job could get a write token, or a stop job could cancel runs outside the queue.	-
+lib/testing/ci/dag.test.ts#2	keep	yes	A job added to or dropped from the workflow, or a changed dependency, would leave the planned graph unnoticed.	-
+lib/testing/ci/dag.test.ts#3	keep	yes	A job would run without being selected, run another job's body, or never run its own.	-
+lib/testing/ci/dag.test.ts#4	keep	yes	Check would be skipped after a failure, which GitHub counts as passed.	-
+lib/testing/ci/dag.test.ts#5	keep	yes	A job the scheduler reports as failed would not fail Check; only this case covers that state.	-
+lib/testing/ci/dag.test.ts#6	keep	yes	A workflow event would map to the wrong plan, so queue or full runs test too little.	-
+lib/testing/ci/dag.test.ts#7	keep	yes	Browser shards would start without the build or after a failed Lint, or poll the jobs API again.	-
+lib/testing/ci/dag.test.ts#8	keep	yes	A timed or parallel shard fails its wall-clock group on hosted runners and blocks the queue; the workflow scan leaves this path out.	-
+lib/testing/ci/dag.test.ts#9	keep	yes	A full or nightly run would stop at its first failure and hide the others.	-
+lib/testing/ci/dag.test.ts#10	keep	yes	A shard would be missing from the matrix or run another shard's groups.	-
+lib/testing/ci/dag.test.ts#11	keep	yes	A second workflow or an extra trigger could report a green or missing Check for an unchanged commit.	-
+lib/testing/ci/dag.test.ts#12	keep	yes	Repository check over the real workflow: a job would miss a prepare step or run it in the wrong order.	-
+lib/testing/ci/dag.test.ts#13	keep	yes	A loopback connection would hold a stack port, so the stack start fails at random and blocks merges.	-
+lib/testing/ci/dag.test.ts#14	keep	yes	A job would get a token it must not have, or a timeout that differs from the plan.	-
+lib/testing/ci/dag.test.ts#15	keep	yes	A tool update in one place would restore caches or install versions that prepare.ts refuses.	-
+lib/testing/ci/dag.test.ts#16	keep	yes	Code of an untrusted checkout could read the token for the private sibling repositories.	-
+lib/testing/ci/design-comparison.test.ts#1	keep	yes	Every pull request that converts no screen would need a comparison line, which blocks all merges.	-
+lib/testing/ci/design-comparison.test.ts#2	keep	yes	A branch behind main would be asked for the comparison of somebody else's conversion.	-
+lib/testing/ci/design-comparison.test.ts#3	keep	yes	A correct line with a short commit or Windows line ends would be refused.	-
+lib/testing/ci/design-comparison.test.ts#4	keep	yes	A converted screen could merge with no comparison, or with one hidden in a comment.	-
+lib/testing/ci/design-comparison.test.ts#5	keep	yes	A comparison with open or zero elements would pass, or body text would reach the log as a command.	-
+lib/testing/ci/design-comparison.test.ts#6	keep	yes	A comparison made on main or on an unknown commit would count for the pull request.	-
+lib/testing/ci/design-comparison.test.ts#7	keep	yes	A comparison would stay valid after the screen's code changed, or tests and docs would void it.	-
+lib/testing/ci/design-comparison.test.ts#8	keep	yes	A conflict resolved in app code would escape the comparison, or each merge of main would void it.	-
+lib/testing/ci/design-comparison.test.ts#9	delete	yes	One line for two screens and the list of all screens that left are both proven elsewhere.	design-comparison.test.ts#16 (one line covers two screens) and #12 (all left screens named)
+lib/testing/ci/design-comparison.test.ts#10	rows	yes	Keep both pull requests and their verdicts; drop the last part (`left` and `right` branches), which only shows that git conflicts on a shared list.	nothing, accepted (behaviour of git, not of our code)
+lib/testing/ci/design-comparison.test.ts#11	keep	yes	A removed page file would take its screens out of the design checks unnoticed; only this case reads the folder of page files.	-
+lib/testing/ci/design-comparison.test.ts#12	keep	yes	Renaming an entry or deleting the list would remove screens without a comparison.	-
+lib/testing/ci/design-comparison.test.ts#13	keep	yes	An unreadable body or a run without one pull request would pass instead of failing.	-
+lib/testing/ci/design-comparison.test.ts#14	rows	yes	Keep the valid line, the open one, `1 polish (V7, V19)` and `2 polish (V7, V7)`; drop the other five malformed values.	design-comparison.test.ts#5 (another form fails) and the kept rows
+lib/testing/ci/design-comparison.test.ts#15	keep	yes	Numbered rows with gaps, overlaps or a page file left out would count as a full comparison.	-
+lib/testing/ci/design-comparison.test.ts#16	keep	yes	A direct edit would keep its old rows, or an unrelated edit would demand every comparison again.	-
+lib/testing/ci/design-comparison.test.ts#17	keep	yes	A changed shared component would keep the old comparison of the screens that use it.	-
+lib/testing/ci/design-comparison.test.ts#18	keep	yes	A change behind a route handler that the navigation fetches would not void the comparison.	-
+lib/testing/ci/design-comparison.test.ts#19	keep	yes	A handler import nobody can resolve would be ignored, so a change behind it goes uncompared.	-
+lib/testing/ci/design-comparison.test.ts#20	keep	yes	A changed layout, stylesheet or unknown file would leave old comparisons valid.	-
+lib/testing/ci/design-comparison.test.ts#21	keep	yes	A screen with an unresolved import or without a page record would be taken as unaffected.	-
+lib/testing/ci/design-comparison.test.ts#22	keep	yes	A screen added after the comparison, or a page record made smaller, would inherit the earlier comparison.	-
+lib/testing/ci/design-comparison.test.ts#23	delete	yes	Rows and the full line read the same history: merge of main, conflict and shared input have their own cases.	design-comparison.test.ts#8 and #17
+lib/testing/ci/design-comparison.test.ts#24	keep	yes	A second role added to a compared page would merge without its own comparison.	-
+lib/testing/ci/design-comparison.test.ts#25	keep	yes	Rows checked before the full comparison would count as rechecks.	-
+lib/testing/ci/design-comparison.test.ts#26	delete	yes	Replays one old pull request: a stale line among unrelated files and after a merge is proven already.	design-comparison.test.ts#16 and #8
+lib/testing/ci/full-run.test.ts#1	keep	yes	A full run would start twice for one commit or beside a running one, or none would ever start on new commits.	-
+lib/testing/ci/full-run.test.ts#2	keep	yes	A wrong documentation rule would skip the full run although code landed on main.	-
+lib/testing/ci/full-run.test.ts#3	keep	yes	main would get no full run in the day, or one on every request.	-
+lib/testing/ci/full-run.test.ts#4	delete	yes	Not yet due and outside the window are both proven; only the wording of the reason is new here.	full-run.test.ts#3
+lib/testing/ci/full-run.test.ts#5	delete	yes	The night case already proves the Berlin clock; summer time belongs to the date helper, and an hour's shift is only a slightly worse schedule.	full-run.test.ts#3; packages/domain/src/berlin.property.test.ts
+lib/testing/ci/full-run.test.ts#6	delete	yes	Repeats not due, due and commit already run with tooling files; the file kind changes no branch.	full-run.test.ts#1 and #3
+lib/testing/ci/full-run.test.ts#7	rows	yes	Keep the `undefined` diff; drop the `scripts/ci/job.ts` row, which behaves like any other changed file.	full-run.test.ts#3
