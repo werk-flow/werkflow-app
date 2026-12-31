@@ -534,7 +534,7 @@ function vercelLogToolRefusal(
   if (logTool && !(tool === 'get_runtime_logs' && preview))
     return refuse(`"${tool}" returns log text from production, not metadata.`);
   if (vercel && /(?:^|_)pageviews$/.test(tool))
-    return refuse(`"${tool}" breaks production visits down by request path.`);
+    return refuse(`"${tool}" can break down or filter production visits by request path.`);
   const query = METRIC_QUERY_TOOLS.has(tool) ? observabilityQueryRefusal(input) : undefined;
   return query && refuse(query);
 }
