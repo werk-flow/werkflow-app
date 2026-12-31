@@ -239,3 +239,18 @@ test("a signed-out prefetch of the login page's logo link is dropped without fai
   expect(await run(logo, '/login?token=hidden', true)).toEqual(fatal);
   expect(await run(STAGING_ORIGIN + '/auftraege', '/login', true)).toEqual(fatal);
 });
+
+test('a prefetch that carries credentials fails the journey on a redirect, in and outside photo mode', async () => {
+  const logo = STAGING_ORIGIN + '/?_rsc=made-up';
+  for (const org of [undefined, '470b20c3-c71e-4936-b88f-0531dcea1206'])
+    for (const header of ['authorization', 'apikey', 'cookie']) {
+      const route = fakeRoute(asset(logo), { [logo]: { status: 307, location: '/login' } });
+      Object.assign(route.headers, { 'next-router-prefetch': '1', [header]: 'made-up' });
+      await route.run(org);
+      expect(route.outcome).toEqual({ aborted: true });
+      expect({ refused: route.refused, fatal: route.fatal }).toEqual({
+        refused: [],
+        fatal: [STAGING_ORIGIN],
+      });
+    }
+});

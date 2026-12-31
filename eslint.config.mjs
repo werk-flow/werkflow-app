@@ -1250,9 +1250,9 @@ const eslintConfig = defineConfig([
         'error',
         ...alwaysOnSelectors,
         {
-          selector: "CallExpression[callee.property.name='route'] Property[key.name='times']",
+          selector: "CallExpression[callee.property.name='route'][arguments.length>2]",
           message:
-            "Keep the route registered: when a `times` route ends, Playwright also sends the held request past the kit's route.",
+            "Give a route no options: their one use is `times`, and when such a route ends, Playwright also sends the held request past the kit's route.",
         },
       ],
     },
