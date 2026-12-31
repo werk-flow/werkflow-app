@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
-import { IntentLink } from '@/components/shared/intent-link';
+import type { IntentLink } from '@/components/shared/intent-link';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -46,10 +46,10 @@ type SectionAction = {
   outline?: true;
 } &
   /**
-   * `prefetch: false` where the page refreshes often, and each refresh would read the target again. `'intent'`
-   * loads a destination in another area when a person points at it instead of when the heading shows.
+   * `prefetch: false` where the page refreshes often, and each refresh would read the target again. `link` takes
+   * `IntentLink` from the caller: imported here, it joins the first load of every page with a section.
    */
-  (| { href: string; prefetch?: false | 'intent' }
+  (| { href: string; prefetch?: false; link?: typeof IntentLink }
     | {
         onClick: () => void;
         pending?: boolean;
@@ -72,7 +72,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
   );
   if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action) {
-    const ActionLink = action.prefetch === 'intent' ? IntentLink : Link;
+    const ActionLink = action.link ?? Link;
     return (
       <Button {...look} asChild>
         <ActionLink

@@ -799,6 +799,7 @@ const BLOCK_ELEMENTS = new Set([
   'Card',
   'ErrorText',
   'SectionError',
+  'SectionErrorView',
   'EmptyState',
   'Field',
 ]);

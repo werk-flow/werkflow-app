@@ -1,10 +1,9 @@
 'use client';
 
-import { lazy, Suspense, type ComponentProps, type ComponentType, type ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -49,31 +48,11 @@ export const WorkChargingBasisSection = dynamic(() =>
   import('./job-detail-content').then((mod) => mod.WorkChargingBasisSection),
 );
 
-type OfficeLoading = ComponentType<{ nested?: boolean }>;
-
-// The full loading view comes out of the same download, so no field worker carries it either. React
-// keeps a rejected `lazy` for good and throws it at every later job, so a failed download answers
-// with the light frame instead: the page downloads again and reports the failure itself.
-const FullOfficeJobLoading = lazy<OfficeLoading>(() =>
-  loadJobDetailContent().then(
-    (mod) => ({ default: mod.JobRecordLoading }),
-    () => ({ default: RecordLoadingFrame }),
-  ),
-);
-
-/** The office's loading view of a job: its light frame until the full one is there. */
-export function OfficeJobLoading(props: ComponentProps<OfficeLoading>) {
-  return (
-    <Suspense fallback={<RecordLoadingFrame {...props} />}>
-      <FullOfficeJobLoading {...props} />
-    </Suspense>
-  );
-}
-
 /**
  * Beside the job page's data: starts the office page's download from wherever the office opens a
  * job. It starts while rendering, because the page's reads hold back every effect. The route's
- * `loading.tsx` must not contain it: an `import()` there gives the loading view a file of its own.
+ * `loading.tsx` must not import this file: the loading view would then download it after the click
+ * (`OfficeJobLoading` in `job-detail-content-intent.tsx`).
  */
 export function JobDetailContentDownload() {
   const { activeOrg } = useOrganization();
