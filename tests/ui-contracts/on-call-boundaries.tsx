@@ -79,6 +79,8 @@ declare global {
     onCallWeekFails?: boolean;
     onCallWeekEmpty?: boolean;
     onCallWeekExtended?: boolean;
+    /** Nobody is on call now. */
+    onCallWeekQuiet?: boolean;
     onCallWeekLoads?: boolean;
     /** The Monday of the week the address asks for. */
     onCallWeekMonday?: string;
@@ -99,8 +101,8 @@ function readWeek() {
   const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
   return {
     monday: requestedMonday(),
-    shifts: window.onCallWeekEmpty ? [] : [heating, closed],
-    running: [heating, plumbing],
+    shifts: window.onCallWeekEmpty ? [] : window.onCallWeekQuiet ? [closed] : [heating, closed],
+    running: window.onCallWeekQuiet ? [] : [heating, plumbing],
     people: PEOPLE,
   };
 }

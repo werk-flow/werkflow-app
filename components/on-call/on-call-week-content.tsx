@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
-import { ArrowLeftRight } from 'lucide-react';
 
 import { ServiceListCount } from '@/components/service/service-list-frame';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
@@ -15,7 +14,6 @@ import {
 import type { RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -128,7 +126,7 @@ export function OnCallWeekContent({
           jump={
             <OnCallWeekSwitch
               monday={shown.monday}
-              handover={running.length > 0 && <HandoverButton onOpen={setDialog} />}
+              onHandOver={running.length ? () => setDialog({ kind: 'handover' }) : undefined}
             />
           }
           search={{
@@ -175,15 +173,6 @@ export function OnCallWeekContent({
 }
 
 const searchText = (shift: OnCallShift) => `${shift.label ?? ''} ${memberNames(shift.members)}`;
-
-function HandoverButton({ onOpen }: { onOpen: (dialog: OpenDialog) => void }) {
-  return (
-    <Button variant="outline" onClick={() => onOpen({ kind: 'handover' })}>
-      <ArrowLeftRight aria-hidden="true" />
-      Übergeben
-    </Button>
-  );
-}
 
 function weekResults(
   count: number,

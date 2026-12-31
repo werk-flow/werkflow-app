@@ -444,7 +444,7 @@ async function openWeek(page: Page, width = 1280) {
 /** Changes what the week's read answers, then reads the route again. */
 async function refreshWeek(
   page: Page,
-  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday'>,
+  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday' | 'onCallWeekQuiet'>,
 ) {
   await page.evaluate(
     ({ event, change }) => {
@@ -825,7 +825,9 @@ test('another week closes the form, and a failed first read forgets the waiting 
   await expect(dialog).toHaveCount(0);
 });
 
-test('the on-call week keeps its frame while it loads', async ({ page }) => {
+test('the on-call week keeps its frame while it loads, with and without a running shift', async ({
+  page,
+}) => {
   await openWeek(page);
   await startSkeletonGeometry(page);
   for (const width of [320, 375, 768, 1280, 1920]) {
@@ -834,13 +836,19 @@ test('the on-call week keeps its frame while it loads', async ({ page }) => {
     const results = page.getByRole('main').locator('[data-pattern-region="results"]');
     await expect(results.getByRole('status')).toHaveText('Bereitschaft wird geladen.');
     const loading = await readSkeletonGeometry(page);
-    await refreshWeek(page, { onCallWeekLoads: false });
-    await expect(page.getByRole('main').getByText('2 Schichten', { exact: true })).toBeVisible();
-    const ready = await readSkeletonGeometry(page);
-    expect(
-      frameBreaches(loading, ready),
-      JSON.stringify({ width, loading: loading.parts, ready: ready.parts }),
-    ).toEqual([]);
+    for (const quiet of [false, true]) {
+      await refreshWeek(page, { onCallWeekLoads: false, onCallWeekQuiet: quiet });
+      const count = quiet ? '1 Schicht' : '2 Schichten';
+      await expect(page.getByRole('main').getByText(count, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Übergeben', exact: true })).toHaveCount(quiet ? 0 : 1);
+      const ready = await readSkeletonGeometry(page);
+      expect
+        .soft(
+          frameBreaches(loading, ready),
+          JSON.stringify({ width, quiet, loading: loading.parts, ready: ready.parts }),
+        )
+        .toEqual([]);
+    }
   }
   await stopSkeletonGeometry(page);
 });

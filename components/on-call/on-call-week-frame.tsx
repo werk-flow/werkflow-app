@@ -27,6 +27,11 @@ export function WeekSwitchFrame({ children }: { children: ReactNode }) {
   );
 }
 
+/** A tablet wraps the week row for „Übergeben“. Its place stays without a running shift, so no row below moves. */
+export function HandoverPlace({ empty, children }: { empty: boolean; children: ReactNode }) {
+  return <div className={cn('flex', empty && 'invisible')}>{children}</div>;
+}
+
 export const SHIFT_COUNT_SKELETON = <Skeleton className="h-5 w-24" />;
 export const WEEK_RANGE_SKELETON = <Skeleton className="h-5 w-44" />;
 

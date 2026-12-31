@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { formatGermanDateRange } from '@/lib/utils';
 
-import { WEEK_RANGE_SKELETON, WeekSwitchFrame } from './on-call-week-frame';
+import { HandoverPlace, WEEK_RANGE_SKELETON, WeekSwitchFrame } from './on-call-week-frame';
 
 const WEEK_PATH = '/service/bereitschaft';
 const weekHref = (monday: string): string => `${WEEK_PATH}?woche=${monday}`;
@@ -20,7 +20,13 @@ function WeekArrow({ href, label, children }: { href: string | null; label: stri
 }
 
 /** The week on screen with the way to its neighbours. `monday` is null while the week loads. */
-export function OnCallWeekSwitch({ monday, handover }: { monday: string | null; handover?: ReactNode }) {
+export function OnCallWeekSwitch({
+  monday,
+  onHandOver,
+}: {
+  monday: string | null;
+  onHandOver?: (() => void) | undefined;
+}) {
   return (
     <WeekSwitchFrame>
       <WeekArrow href={monday && weekHref(addLocalDays(monday, -7))} label="Vorige Woche">
@@ -45,7 +51,12 @@ export function OnCallWeekSwitch({ monday, handover }: { monday: string | null; 
           Diese Woche
         </Button>
       )}
-      {handover}
+      <HandoverPlace empty={monday !== null && !onHandOver}>
+        <Button variant="outline" disabled={!onHandOver} onClick={onHandOver}>
+          <ArrowLeftRight aria-hidden="true" />
+          Übergeben
+        </Button>
+      </HandoverPlace>
     </WeekSwitchFrame>
   );
 }
