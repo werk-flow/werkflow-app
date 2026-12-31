@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, jest, mock, test } from 'bun:test';
 import type { Insertion, Place } from '../text-insertion';
 import { settled } from '../session/fixtures';
-import type { DictationError, DictationEvent, ModelState, Permission } from './engine';
-import { dictationSession, HOLD_MS, type DictationField } from './session';
+import type { DictationEngine, DictationError, DictationEvent, ModelState } from './engine';
+import { dictationSession, type DictationField } from './session';
+
+type Permission = Awaited<ReturnType<DictationEngine['permission']>>;
+const HOLD_MS = 300;
 
 type Heard =
   | { type: 'listening' | 'processing' }
@@ -259,7 +262,6 @@ test('only a touch that is meant asks for the microphone, and a yes starts as if
   await settled();
   expect(on.calls).toContain('ask');
   expect(on.session.row(field)).toEqual({ at: 'asking' });
-  on.session.taken(field, 900);
   on.answers.active = false;
   question.resolve('granted');
   await settled();
@@ -267,8 +269,19 @@ test('only a touch that is meant asks for the microphone, and a yes starts as if
   on.comeBack();
   await settled();
   on.say(1, { type: 'listening' });
+  on.session.taken(field, 900);
   expect(on.session.row(field)).toEqual({ at: 'listening', heard: '' });
   expect(on.calls.join()).not.toContain('finish');
+});
+
+test('a hold let go before the question came still asks, and a yes starts as if tapped', async () => {
+  const on = phone();
+  const field = fieldOf();
+  on.answers.permission = async () => 'askable';
+  on.session.press(field);
+  on.session.release(field, HOLD_MS);
+  await settled();
+  expect(on.calls.slice(1)).toEqual(['ask', 'note', 'start 1']);
 });
 
 test.each([
@@ -544,10 +557,30 @@ test('a cancelled attempt never starts, whatever the phone still answers', async
   on.session.tap(field);
   on.session.cancel(field);
   expect(on.session.row(field)).toBeUndefined();
-  state.resolve({ model: 'missing' });
+  on.answers.state = () => new Promise(() => {});
+  const next = fieldOf();
+  on.session.press(next);
+  state.resolve({ model: 'unsupported' });
   await settled();
   expect(on.session.row(field)).toBeUndefined();
+  expect(on.session.row(next)).toEqual({ at: 'starting' });
   expect(on.calls.join()).not.toContain('start');
+});
+
+test('the reason of an error that comes too late leaves a newer attempt alone', async () => {
+  const on = phone();
+  const [field, next] = [fieldOf(), fieldOf()];
+  await listening(on, field);
+  const late = Promise.withResolvers<Permission>();
+  on.answers.permission = () => late.promise;
+  on.say(1, { type: 'error', reason: 'permission', code: '' });
+  on.answers.permission = async () => 'granted';
+  await listening(on, next, 2);
+  late.resolve('blocked');
+  await settled();
+  expect(on.session.row(next)).toEqual({ at: 'listening', heard: '' });
+  on.session.tap(next);
+  expect(on.calls.at(-1)).toBe('finish 2');
 });
 
 test('an insertion that answers after a cancel changes nothing', async () => {

@@ -10,7 +10,7 @@ import {
 } from './engine';
 
 /** A touch let go sooner is a tap, and the dictation goes on. A longer one was held to speak. */
-export const HOLD_MS = 300;
+const HOLD_MS = 300;
 
 /** A mounted multi-line field. Its identity keeps what one field shows apart from every other. */
 export type DictationField = {

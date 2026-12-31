@@ -25,7 +25,7 @@ const modelState = z.discriminatedUnion('model', [
 export type ModelState = z.infer<typeof modelState>;
 
 /** `askable`: the phone still shows its own question. `blocked`: only its settings help. */
-export type Permission = 'granted' | 'askable' | 'blocked';
+type Permission = 'granted' | 'askable' | 'blocked';
 
 export type DictationError =
   | 'permission'
