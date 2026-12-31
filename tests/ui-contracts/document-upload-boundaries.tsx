@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   DocumentBatchUploadDialog,
@@ -349,8 +350,9 @@ function useContractFiles(): OrganizationDocument[] {
   );
   useEffect(() => {
     window.uiContractLoseFile = (name) => setFiles((current) => current.filter((file) => file.id !== name));
+    // Drawn before it returns, so a spec can take the file away again right after.
     window.uiContractDeliverFile = (name, documentId) =>
-      setFiles((current) => [contractDocument(documentId, name), ...current]);
+      flushSync(() => setFiles((current) => [contractDocument(documentId, name), ...current]));
   }, []);
   return files;
 }
