@@ -88,12 +88,7 @@ function periodPanel(
       </div>
       {groups.map((group) => (
         <div key={group.id} className="mt-4">
-          {shown(
-            loading,
-            <SectionTitle fact className="text-foreground">
-              {group.title}
-            </SectionTitle>,
-          )}
+          {shown(loading, <SectionTitle fact>{group.title}</SectionTitle>)}
           {/* Once is enough: the first panel explains the groups for every one below it. */}
           {index === 0 &&
             shown(loading, <p className="text-xs text-muted-foreground">{group.hint}</p>, 'mt-0.5')}

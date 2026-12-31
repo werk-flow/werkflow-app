@@ -1,4 +1,4 @@
-import { WeeklyNumbersTable } from '@/components/kennzahlen/weekly-numbers-view';
+import { WeeklyNumbersTable } from '@/components/kennzahlen/weekly-numbers-table';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { weeksScope, type WeeklyNumbers } from '@/lib/weekly-numbers/format';
