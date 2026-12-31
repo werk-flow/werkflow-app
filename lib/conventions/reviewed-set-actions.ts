@@ -335,10 +335,8 @@ function reviewActions(source: ts.SourceFile, checker: ts.TypeChecker): Exported
   return (exporting ? checker.getExportsOfModule(exporting) : []).flatMap((exported) => {
     const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
     if (!(symbol.flags & ts.SymbolFlags.Value) || isTypeOnlyExport(exported, checker)) return [];
-    // The implementation, not an overload's signature.
-    const declaration =
-      symbol.declarations?.find((node) => ts.isFunctionDeclaration(node) && node.body) ??
-      symbol.valueDeclaration;
+    // An overload's first signature: it shows no write, so an overloaded action needs a reason.
+    const declaration = symbol.valueDeclaration;
     const own = declaration && ts.isFunctionDeclaration(declaration) ? declaration.name?.text : undefined;
     const name = exported.name === 'default' ? (own ?? symbol.name) : exported.name;
     if (!REVIEW_ACTION.test(name)) return [];

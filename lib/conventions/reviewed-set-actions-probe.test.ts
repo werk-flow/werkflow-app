@@ -294,6 +294,7 @@ test('a RETURNING comparison is an answer, not the mutation predicate', () => {
 const HEAD = "'use server';\n";
 const DISCARD = "await db.rpc('discard_x', { p_id: id });";
 const GUARDED = `const parsed = inputSchema.safeParse(raw); ${write('parsed.data.priceFingerprint')}`;
+const SCHEMA = "import { confirmSchema as inputSchema } from './schemas';\n";
 
 test('an action is found however it is declared and exported', () => {
   for (const [form, source] of Object.entries({
@@ -309,11 +310,11 @@ test('an action is found however it is declared and exported', () => {
     'wrapped by name': `async function dropX(id: string) { ${DISCARD} }\nexport const discardX = wrap(dropX);`,
     conditional: `export const discardX = on ? async (id: string) => { ${DISCARD} } : async () => {};`,
     nullish: `export const discardX = given ?? (async (id: string) => { ${DISCARD} });`,
-    'wrapped branch': `async function safe() {}\nexport const discardX = wrap(on ? safe : actions.drop);`,
+    'wrapped branch': `${SCHEMA}async function safe(raw: unknown) { ${GUARDED} }\nexport const discardX = wrap(on ? safe : actions.drop);`,
     'unreadable value': `export const discardX = actions.discard;`,
     'quoted rpc': `export async function discardX(id: string) { await db['rpc']('discard_x', { p_id: id }); }`,
     'local function': `async function drop(id: string) { ${DISCARD} }\nexport async function discardX(id: string) { await drop(id); }`,
-    overload: `export async function discardX(id: string): Promise<void>;\nexport async function discardX(id: string) { ${DISCARD} }`,
+    overload: `${SCHEMA}export async function discardX(raw: string): Promise<void>;\nexport async function discardX(raw: unknown) { ${GUARDED} }`,
   })) {
     const others = { 'lib/probe/other.ts': `export async function discardX(id: string) { ${DISCARD} }` };
     expect(
@@ -329,17 +330,11 @@ test('an action that carries its premise passes in every export form', () => {
   for (const source of [
     `async function confirmX(raw: unknown) { ${GUARDED} }\nexport { confirmX };`,
     `export const confirmX = wrap(async (raw: unknown) => { ${GUARDED} }, { retries: 0 });`,
-    `export async function confirmX(raw: string): Promise<void>;\nexport async function confirmX(raw: unknown) { ${GUARDED} }`,
     `export const confirmX = on ? async (raw: unknown) => { ${GUARDED} } : async (raw: unknown) => { ${GUARDED} };`,
   ])
-    expect(
-      scan(`${HEAD}import { confirmSchema as inputSchema } from './schemas';\n${source}`),
-      source,
-    ).toEqual([]);
+    expect(scan(`${HEAD}${SCHEMA}${source}`), source).toEqual([]);
   const half = `export const confirmX = on ? async (raw: unknown) => { ${GUARDED} } : async (id: string) => { ${DISCARD} };`;
-  expect(scan(`${HEAD}import { confirmSchema as inputSchema } from './schemas';\n${half}`)).toEqual([
-    'lib/probe/actions.ts::confirmX',
-  ]);
+  expect(scan(`${HEAD}${SCHEMA}${half}`)).toEqual(['lib/probe/actions.ts::confirmX']);
 });
 
 const REASON = '// reviewed-set: one-row — it deletes the one shown row, which nothing edits later';
