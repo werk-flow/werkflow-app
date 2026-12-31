@@ -15,7 +15,15 @@ import { ContractPathname } from './service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
-type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled' | 'thousand';
+type ComparisonCase =
+  | 'unknown'
+  | 'shared'
+  | 'incompatible'
+  | 'reference'
+  | 'many'
+  | 'filled'
+  | 'thousand'
+  | 'suffixed';
 declare global {
   interface Window {
     comparisonMode?: ComparisonState | ComparisonCase;
@@ -226,6 +234,14 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [
       comparedLine({ ...shared, unit_price_cents: '28400', findings: ['price_higher'] }),
       comparedLine({ ...shared, order_id: id, line_id: other, line_position: 2 }),
+    ];
+  }
+  if (mode === 'suffixed') {
+    const third = { order_id: '40000000-0000-4000-8000-000000000003', line_id: id, line_position: 3 };
+    answer.lines = [
+      comparedLine({}),
+      comparedLine({ order_id: id, line_id: other, line_position: 2 }),
+      comparedLine({ ...third, order_number: 'B-71 (1)' }),
     ];
   }
   if (mode === 'many') {

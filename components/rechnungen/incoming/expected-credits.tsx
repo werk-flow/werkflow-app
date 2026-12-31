@@ -51,6 +51,7 @@ function creditRow(row: Credit, control: Props['control'], locked: boolean, sing
         status={<span className="font-semibold tabular-nums">{euro(row.open_cents)}</span>}
         meta={detail(row)}
         actions={actions}
+        pending={invoice && control.settling === row.expected_credit_id}
       />
     </div>
   );

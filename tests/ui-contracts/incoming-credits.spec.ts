@@ -53,7 +53,8 @@ test('approval keeps the reviewed draft and key across a lost answer and another
     version: 2,
     attemptKey: expect.any(String),
   });
-  expect(b?.input).toMatchObject({ gross: 12000 });
+  expect(b?.input).toMatchObject({ gross: 12000, attemptKey: expect.any(String) });
+  expect(b?.input).not.toMatchObject({ attemptKey: Object(a?.input).attemptKey });
   expect(a).toEqual(c);
   await expect(button(page, 'Nächste prüfen')).toBeVisible();
   await expect(page.getByRole('main').getByText('Noch nicht eingegangen')).toBeVisible();
@@ -142,6 +143,24 @@ test('each expectation stays until individually closed with a reason', async ({ 
   await expect(menu).toHaveCount(1);
   await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
 });
+test('a closed expectation shows its save on its row until the new balance arrives', async ({ page }) => {
+  await open(page, 'two');
+  await page.evaluate(() => {
+    window.deferCredit = true;
+  });
+  const part = page.getByRole('group', { name: 'Ersatzteil' });
+  await part.getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Nicht mehr erwarten' }).click();
+  await page.getByLabel('Grund').fill('Ersatzlieferung');
+  await button(page, 'Nicht mehr erwarten').click();
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(part.getByRole('status', { name: 'Wird gespeichert' })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await expect(part).toHaveCount(0);
+  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
+});
 test('reopening is offered only once no credit is expected any more', async ({ page }) => {
   await open(page, 'one');
   await expect(button(page, 'Gutschrift zuordnen')).toBeVisible();
@@ -187,7 +206,7 @@ test('an approved note says when its credits are unknown and offers reopening af
   await expect(page.getByRole('main')).toContainText('Gutschriften konnten nicht geladen werden');
   await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
   await page.evaluate(() => {
-    window.creditMode = 'closed';
+    window.creditMode = 'released';
   });
   await button(page, 'Erneut versuchen').click();
   await button(page, 'Weitere Aktionen').click();

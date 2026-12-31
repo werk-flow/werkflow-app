@@ -29,7 +29,13 @@ for (const width of [375, 1280]) {
       /^\/rechnungen\/eingang\/[a-f0-9-]{36}$/,
     );
     await page.getByRole('button', { name: width === 375 ? 'Filter 1' : 'Status: Zu prüfen' }).click();
-    await expect(page.getByRole('radio', { name: 'Gutschrift erwartet (2)' })).toBeVisible();
+    const credited = page.getByRole('radio', { name: 'Gutschrift erwartet (2)' });
+    await credited.click();
+    await expect
+      .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))
+      .toContain('status=credit_expected');
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?status=credit_expected'));
+    await expect(credited).toBeChecked();
     await page.getByRole('radio', { name: 'Strittig' }).click();
     await expect
       .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))

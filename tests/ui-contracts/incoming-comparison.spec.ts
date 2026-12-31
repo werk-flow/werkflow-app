@@ -136,6 +136,36 @@ test('a later page is selectable and a lost assignment answer reuses the dialog 
   await expect(region).toContainText('Die Position stimmt');
 });
 
+test('each order keeps its own key while an earlier answer is missing', async ({ page }) => {
+  const region = await mountComparison(page, 1280, 'missing');
+  await region.getByRole('button', { name: 'Bestellung zuordnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bestellung zuordnen' });
+  const choice = dialog.getByRole('combobox');
+  await choice.click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  const options = ['a', 'b'].map((value) => ({ value, label: 'Bestellung ' + value }));
+  await page.evaluate((rows) => window.optionContract.resolve(0, rows), options);
+  for (const [index, value] of ['a', 'b', 'a'].entries()) {
+    if (index) await choice.click();
+    await page.getByRole('option', { name: 'Bestellung ' + value }).click();
+    await dialog.getByRole('button', { name: 'Zuordnen', exact: true }).click();
+    await answerHeldWrite(page, 'lost');
+    await expect(dialog).toContainText('Versuche es erneut');
+  }
+  const [first, second, retry] = await page.evaluate(() => window.uiContractWrites.calls);
+  expect(first?.input).toMatchObject({ attemptKey: expect.any(String), orderId: 'a' });
+  expect(second?.input).toMatchObject({ attemptKey: expect.any(String), orderId: 'b' });
+  expect(second?.input).not.toMatchObject({ attemptKey: Object(first?.input).attemptKey });
+  expect(retry).toEqual(first);
+});
+test('a numbered order label never repeats an order number', async ({ page }) => {
+  const region = await mountComparison(page, 1280, 'suffixed');
+  for (const number of [1, 2, 3]) {
+    const link = region.getByRole('link', { name: 'Bestellung B-71 (' + number + ') öffnen' });
+    await expect(link).toHaveCount(1);
+  }
+});
+
 test('Escape returns focus to the order button', async ({ page }) => {
   const region = await mountComparison(page, 1280, 'missing');
   const link = region.getByRole('button', { name: 'Bestellung zuordnen' });

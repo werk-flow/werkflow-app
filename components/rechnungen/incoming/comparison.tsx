@@ -175,8 +175,13 @@ function orderLabels(shown: SupplierInvoiceComparison) {
   const counts = new Map<string, number>();
   for (const label of orders.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
   let index = 0;
-  for (const [id, label] of orders)
-    if ((counts.get(label) ?? 0) > 1) orders.set(id, label + ' (' + ++index + ')');
+  for (const [id, label] of orders) {
+    if ((counts.get(label) ?? 0) < 2) continue;
+    let numbered;
+    do numbered = label + ' (' + ++index + ')';
+    while (counts.has(numbered));
+    orders.set(id, numbered);
+  }
   return orders;
 }
 

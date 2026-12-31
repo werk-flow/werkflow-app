@@ -67,8 +67,8 @@ export function useInvoiceCredits(
   const [keys] = useState(() => new Map<string, string>());
   const [selection, select] = useState('');
   const [reviewed, freeze] = useState<Reviewed | null>(null);
-  const [active, setActive] = useState<CreditIntent['kind'] | null>(null);
-  const assigning = task.isPending && active === 'assign' && !opened;
+  const [active, setActive] = useState<CreditIntent | null>(null);
+  const running = task.isPending && !opened ? active : null;
   const close = () => {
     dismiss();
     retain(null);
@@ -78,7 +78,7 @@ export function useInvoiceCredits(
     if (locked) return;
     void task.run(async () => {
       setError(null);
-      setActive(intent.kind);
+      setActive(intent);
       if (review) freeze(review);
       const body = JSON.stringify(intent);
       const attemptKey = keys.get(body) ?? crypto.randomUUID();
@@ -122,7 +122,8 @@ export function useInvoiceCredits(
       select(id);
     },
     reviewed,
-    assigning,
+    assigning: running?.kind === 'assign',
+    settling: running && 'expectedId' in running ? running.expectedId : null,
     dialog: opened && (
       <CreditDialog {...{ opened, previous, retry, close, submit, error }} pending={task.isPending} />
     ),

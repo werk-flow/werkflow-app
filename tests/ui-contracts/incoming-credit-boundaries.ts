@@ -22,6 +22,7 @@ declare global {
       | 'part_received'
       | 'assigned'
       | 'assigned_failed'
+      | 'released'
       | 'owed';
   }
 }
@@ -45,11 +46,14 @@ export function creditSnapshot(invoice: InvoiceRecord): {
     if (invoice.values) invoice.values = { ...invoice.values, kind: 'credit_note', gross_cents: -14637 };
     return {};
   }
-  if (mode === 'assigned' || mode === 'assigned_failed') {
+  if (mode === 'assigned' || mode === 'assigned_failed' || mode === 'released') {
     invoice.state = 'approved';
     invoice.approval_refusal = 'decision_not_allowed';
     if (invoice.values) invoice.values = { ...invoice.values, kind: 'credit_note' };
-    return { canReopen: Promise.resolve(false), credits: Promise.resolve(mode === 'assigned' ? [] : null) };
+    return {
+      canReopen: Promise.resolve(mode === 'released'),
+      credits: Promise.resolve(mode === 'assigned_failed' ? null : []),
+    };
   }
   if (mode === 'one' || mode === 'two' || mode === 'closed' || mode === 'part_received') {
     invoice.state = 'approved';
