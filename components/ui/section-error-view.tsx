@@ -35,8 +35,9 @@ export function SectionErrorView({
   return (
     <div
       ref={ref}
-      role={held ? 'status' : 'alert'}
-      data-slot={held ? 'held-error' : 'section-error'}
+      {...(held
+        ? { role: 'status', 'data-slot': 'held-error' }
+        : { role: 'alert', 'data-slot': 'section-error' })}
       className={cn('flex items-start gap-3.5 py-4', className)}
     >
       <FailureIcon blocked={!retry && !held} />

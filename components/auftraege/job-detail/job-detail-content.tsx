@@ -67,8 +67,8 @@ function useJobDetailLiveJob(job: JobWithDetails) {
   return { liveJob, setLiveJob, applyLiveJobPatch };
 }
 
-/** Reads the job's recorded time for the sections that show it. The read stays in this file (lib/data/background-read-http.test.ts). */
-function JobRecordedTimeProvider({ jobId, children }: { jobId: string; children: ReactNode }) {
+// The background read stays in this file (lib/data/background-read-http.test.ts).
+function useJobDetailTimeEntries(jobId: string) {
   const timeView = useLiveView<JobRecordedTime>({
     tables: JOB_TIME_LIVE_TABLES,
     eventFilter: (event): boolean =>
@@ -88,10 +88,15 @@ function JobRecordedTimeProvider({ jobId, children }: { jobId: string; children:
   });
   useBusinessDayRefresh(timeView.refresh, 'afterFirstMinute');
   const { data, isLoading, isStale, replace } = timeView;
-  const read = useMemo(
+  return useMemo(
     () => ({ recordedTime: data, isLoadingTime: isLoading, isTimeStale: isStale, retryTime: replace }),
     [data, isLoading, isStale, replace],
   );
+}
+
+/** Reads the job's recorded time for the sections that show it. */
+function JobRecordedTimeProvider({ jobId, children }: { jobId: string; children: ReactNode }) {
+  const read = useJobDetailTimeEntries(jobId);
   return <JobRecordedTimeContext value={read}>{children}</JobRecordedTimeContext>;
 }
 
