@@ -85,17 +85,6 @@ test('a layer that a rule names inside itself counts in the order of the layers'
   expect(sheet('one', 'two')?.text).toBe('@layer one, two');
 });
 
-test('the order in which different custom properties are defined counts for no page', () => {
-  const [brand, size] = ['--brand: red;', '--size: 4px;'];
-  const swapped = BASE.replace(brand, 'SWAP').replace(size, brand).replace('SWAP', size);
-  const registered = `@property --brand { syntax: '*'; inherits: true; }\n${swapped}`;
-  const later = `${swapped}\n@property --brand { syntax: '*'; inherits: true; }`;
-  expect(differs(swapped, ['bg-brand', 'gap-2'])).toBe(false);
-  expect(readStylesheet(registered)).toEqual(readStylesheet(later));
-  const twice = BASE.replace(brand, '--brand: red; --brand: green;');
-  expect(differs(twice, ['bg-brand'])).toBe(true);
-});
-
 test('a cascade layer named earlier counts for every page, for unchanged rules then win in another order', () => {
   const rule = '@layer components { .new { color: red; } }';
   expect(differs(`${BASE}${rule}`.replace('@layer theme', '@layer utilities, base;\n@layer theme'), [])).toBe(

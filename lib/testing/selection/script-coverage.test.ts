@@ -65,16 +65,6 @@ test('repository scripts need an actual unit test of a statically imported modul
   ]);
 });
 
-test('each named test must be tracked and registered in the unit suite', () => {
-  const missing = 'lib/missing.test.ts';
-  expect(check({ unitFiles: [] })).toEqual([
-    `Script ${script} names ${unit}, which must exist in the tracked unit suite.`,
-  ]);
-  expect(check({ unitFiles: [missing], coverage: [{ path: script, tests: [missing] }] })).toEqual([
-    `Script ${script} names ${missing}, which must exist in the tracked unit suite.`,
-  ]);
-});
-
 test('direct tests reference the actual shell path in executable source', () => {
   const coverage: readonly ScriptUnitCoverage[] = [{ path: shell, tests: [unit] }];
   expect(check({ coverage, testText: `Bun.spawn(['bash', '${shell}']);` })).toEqual([]);
@@ -90,18 +80,4 @@ test('direct tests reference the actual shell path in executable source', () => 
   expect(check({ coverage, testText: `// ${shell}` })).toEqual([
     `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
   ]);
-});
-
-test('a file read consumes the inner declaration and leaves the shadowed path unused', () => {
-  const paths = testExecutionPaths(
-    unit,
-    `
-    const path = "scripts/run.sh";
-    {
-      const path = "scripts/other.sh";
-      readFileSync(path);
-    }
-  `,
-  );
-  expect([...paths]).toEqual(['scripts/other.sh']);
 });

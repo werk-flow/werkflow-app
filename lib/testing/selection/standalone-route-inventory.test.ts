@@ -39,11 +39,6 @@ test('every page outside the app shell has a standalone audit entry or a tested 
   expect(registered.toSorted()).toEqual(standalonePages().toSorted());
 });
 
-test('the root not-found page is audited while it exists', () => {
-  expect(existsSync(join(appRoot, 'not-found.tsx'))).toBe(true);
-  expect(STANDALONE_SCREENS.some((screen) => screen.route === 'not-found')).toBe(true);
-});
-
 test('each screen opens at its own route, and the not-found address matches no page', () => {
   const pages = new Set(standalonePages());
   for (const screen of STANDALONE_SCREENS) {

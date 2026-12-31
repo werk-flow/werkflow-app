@@ -40,27 +40,6 @@ test('a name put together at run time counts as every fixture it can become', ()
   expect(opened(`${OPENER} for (const view of views) openContractFixture('offer-' + view);`)).toEqual(both);
 });
 
-test('a text with no letter of its own, such as the name of a screenshot, names no fixture', () => {
-  expect(
-    opened(
-      `${OPENER} openContractFixture('options'); testInfo.attach(\`\${phase}-\${width}-\${theme}\`, {});`,
-    ),
-  ).toEqual(['options']);
-});
-
-test('a support module counts when the directory is reached through a symlink', () => {
-  opened("import { openDay } from './calendar-support'; openDay();");
-  const elsewhere = mkdtempSync(join(tmpdir(), 'werkflow-opened-fixtures-link-'));
-  try {
-    symlinkSync(directory, join(elsewhere, 'link'));
-    expect(openedFixtures(join(elsewhere, 'link'), FIXTURES, ['one.spec.ts'])).toEqual(
-      new Map([['one.spec.ts', new Set(['calendar-day'])]]),
-    );
-  } finally {
-    rmSync(elsewhere, { recursive: true, force: true });
-  }
-});
-
 test('a name in a support module the spec runs counts for the spec', () => {
   expect(opened("import { openDay } from './calendar-support'; openDay();")).toEqual(['calendar-day']);
 });

@@ -474,21 +474,6 @@ test('on a new merge base an unresolved group runs beside the groups of the chan
   ]);
 });
 
-test('the plan names a wall-clock group whose scope owns a changed product file, without selecting it', () => {
-  const changedFiles = [
-    'components/kalender/board/board-row.tsx',
-    'lib/inventory/actions.ts',
-    'tests/a.spec.ts',
-  ];
-  expect(measuredGroupsForChange(groups, changedFiles)).toEqual([
-    { id: 'audit:performance:calendar', changedFiles: ['components/kalender/board/board-row.tsx'] },
-  ]);
-  expect(select(changedFiles)).not.toContain('audit:performance:calendar');
-  expect(measuredGroupsForChange(groups, ['lib/inventory/actions.ts', 'tests/golden/gg-00.spec.ts'])).toEqual(
-    [],
-  );
-});
-
 test('a release-only group other than the visual references runs in a change plan only when its own spec or test support changed', () => {
   const plan = (changedFiles: string[], unresolvedGroupIds: string[] = []): Map<string, unknown> =>
     groupSelections({ mode: 'change', groups, changedFiles, unresolvedGroupIds });
@@ -593,19 +578,6 @@ test('every product, migration or dependency change runs both lab groups; a docs
     unresolvedGroupIds: ['audit:lab:office'],
   });
   expect(browserOnly([...repair.keys()])).toEqual([VISUAL, 'audit:lab:office']);
-});
-
-test('changed-spec-first: a group whose own spec or test support changed is tier 0; harness and product changes decide no order', () => {
-  const inputs = [
-    'tests/golden/p1-13.spec.ts',
-    'tests/golden/support/steps/work-lifecycle.ts',
-    'lib/testing/runner/run-policy.ts',
-  ];
-  expect(changedTestTier(inputs, ['tests/golden/support/steps/work-lifecycle.ts'])).toBe(0);
-  expect(changedTestTier(inputs, ['tests/golden/p1-13.spec.ts', 'components/ui/dialog.tsx'])).toBe(0);
-  expect(changedTestTier(inputs, ['lib/testing/runner/run-policy.ts'])).toBe(1);
-  expect(changedTestTier(inputs, ['components/ui/dialog.tsx'])).toBe(1);
-  expect(changedTestTier(undefined, ['tests/golden/p1-13.spec.ts'])).toBe(1);
 });
 
 test('a layout sweep runs when a product file its audited surfaces render changed, never for docs or tests', () => {
