@@ -16,3 +16,10 @@ KS
 Kevin Schmid
 Handwerker/in
 Nicht eingestempelt
+Entry: /dashboard
+Entry: /aufgaben
+Entry: /kalender
+Entry: /auftraege
+Entry: /zeiterfassung
+Entry: /inventar
+Entry: /qualifikationen

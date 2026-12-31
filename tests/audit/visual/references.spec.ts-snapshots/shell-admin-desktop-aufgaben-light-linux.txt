@@ -29,4 +29,19 @@ MK
 Martin Krämer
 Admin
 Nicht eingestempelt
-Current entry: ground rgb(32, 69, 106), word rgb(245, 250, 255) 600 1, symbol rgb(106, 223, 255) 1
+Entry: /dashboard
+Entry: /aufgaben
+Entry: /auftraege
+Entry: /kalender
+Entry: /service/faelle
+Entry: /anfragen
+Entry: /angebote
+Entry: /rechnungen
+Entry: /zeiterfassung
+Entry: /mitarbeiter
+Entry: /qualifikationen
+Entry: /kunden
+Entry: /inventar
+Entry: /dokumente
+Entry: /kennzahlen
+Current entry: ground rgb(32, 69, 106) 1 visible, word rgb(245, 250, 255) 1 visible 600 13px, symbol rgb(106, 223, 255) 1 visible, box 30 round 8px, symbol at 8 6 high 18 wide 18, word at 36 5 high 20

@@ -5,3 +5,6 @@ Aufträge
 Kalender
 Mehr
 Nicht eingestempelt
+Entry: /aufgaben
+Entry: /auftraege
+Entry: /kalender
