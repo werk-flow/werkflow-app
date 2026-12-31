@@ -4,10 +4,11 @@ import { expect, type JSHandle, type Page } from '@playwright/test';
 // screens as visual references"). The page owns the main landmark. The app shell owns every element
 // marked `data-app-shell`: the desktop rail, the phone's tab bar, the phone's search and report, and
 // the clock dock. A capture always takes the whole viewport and lifts the other off (opacity 0), so a
-// floating shell piece never hides the page beneath it, and paint of the page in the shell's place shows. An element that belongs to
-// neither, such as a banner, stays in both pictures. What only the two together prove is measured
-// here on every page: their boxes, the seams between them, what lies over what, and the entry the
-// shell marks as current.
+// floating shell piece never hides the page beneath it, and paint of the page in the shell's place
+// shows. The other side is never cropped, so each element's paint lies whole in one of the two
+// pictures, up to the seam. An element that belongs to neither, such as a banner, stays in both
+// pictures. What only the two together prove is measured here on every page: their boxes, the seams
+// between them, what lies over what, and the entry the shell marks as current.
 
 export type Region = 'page' | 'shell';
 
@@ -48,23 +49,59 @@ export async function withOtherLifted(
 type NavigationEntry = {
   href: string | null;
   current: boolean;
-  /** Its ground, word and symbol, as computed. */
+  /**
+   * How it is drawn, except what its label decides: the colours, then the box with where symbol and
+   * word lie in it, in quarters of a pixel.
+   */
   look: string;
 };
 
 /** Runs in the page. */
 export function navigationEntries(shell: string): NavigationEntry[] {
   return [...document.querySelectorAll(`${shell}[data-shell-region] a`)]
-    .filter((link) => link.closest('nav') && link.checkVisibility({ visibilityProperty: true }))
+    .filter((link) => link.closest('nav') && link.checkVisibility())
     .map((link) => {
-      const [icon, word] = [link.children[0], link.children[1]].map((part) => getComputedStyle(part ?? link));
-      const ground = getComputedStyle(link).backgroundColor;
+      const own = getComputedStyle(link);
+      const box = link.getBoundingClientRect();
+      const quarters = (value: number): number => Math.round(value * 4) / 4 + 0;
+      // The phone centres symbol and word, so there a word's left edge follows from its width.
+      const centred = own.flexDirection === 'column';
+      const part = (element: Element): { paint: string; place: string } => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        let opacity = 1;
+        for (let at: Element | null = element; at && at !== link; at = at.parentElement)
+          opacity *= Number(getComputedStyle(at).opacity);
+        const x = centred ? rect.left + rect.width / 2 - box.left - box.width / 2 : rect.left - box.left;
+        return {
+          paint: `${style.color} ${opacity} ${style.visibility}`,
+          place: `${quarters(x)} ${quarters(rect.top - box.top)} high ${quarters(rect.height)}`,
+        };
+      };
+      const [symbol = link, word = link] = link.children;
+      const picture = symbol.querySelector('svg') ?? symbol;
+      const [drawn, written] = [part(picture), part(word)];
+      const font = getComputedStyle(word);
       return {
         href: link.getAttribute('href'),
         current: link.getAttribute('aria-current') === 'page',
-        look: `ground ${ground}, word ${word?.color} ${word?.fontWeight} ${word?.opacity}, symbol ${icon?.color} ${icon?.opacity}`,
+        look: [
+          `ground ${own.backgroundColor} ${own.opacity} ${own.visibility}`,
+          `word ${written.paint} ${font.fontWeight} ${font.fontSize}`,
+          `symbol ${drawn.paint}`,
+          `box ${quarters(box.height)} round ${own.borderRadius}`,
+          `symbol at ${drawn.place} wide ${quarters(picture.getBoundingClientRect().width)}`,
+          `word at ${written.place}`,
+        ].join(', '),
       };
     });
+}
+
+/** The current entry, if the shell marks one, is drawn as `accepted`. */
+export async function expectEntryLook(page: Page, accepted: readonly string[], on: string): Promise<void> {
+  const entries = await page.evaluate(navigationEntries, SHELL);
+  for (const { look } of entries.filter(({ current }) => current))
+    expect([look], `${on}: the current entry looks as accepted`).toEqual(accepted);
 }
 
 /**
@@ -231,7 +268,7 @@ function fitProblems({ shell, desktop }: { shell: string; desktop: boolean }): s
   return [...new Set(problems)];
 }
 
-/** The shell stands in its place around the page, neither covers the other, and it marks `current`. */
+/** The shell stands in its place around the page, neither covers the other, and it marks `current` alone. */
 export async function expectShellFit(
   page: Page,
   name: string,
@@ -240,14 +277,11 @@ export async function expectShellFit(
   const problems = await page.evaluate(fitProblems, { shell: SHELL, desktop });
   expect(problems, `${name}: the shell and the page fit together`).toEqual([]);
   const entries = await page.evaluate(navigationEntries, SHELL);
-  // The phone's tab bar holds three entries; an area without a tab marks none there.
-  const expected =
-    current !== null && (desktop || entries.some(({ href }) => href === current)) ? [current] : [];
   const marked = entries.filter((entry) => entry.current);
   expect(
     marked.map(({ href }) => href),
     `${name}: the navigation marks the area the page belongs to`,
-  ).toEqual(expected);
+  ).toEqual(current === null ? [] : [current]);
   const resting = [...new Set(entries.filter((entry) => !entry.current).map(({ look }) => look))];
   expect(resting, `${name}: the resting entries look alike`).toHaveLength(1);
   for (const { look } of marked)

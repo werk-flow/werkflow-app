@@ -92,14 +92,15 @@ test('the shell references cover every role, device and state', () => {
   ]);
 });
 
-test('the current entry has one accepted look per device and scheme', () => {
+test('the current entry has the same accepted colours for every role', () => {
+  // Its box may differ: the desktop's rows are lower where a role has more of them.
   for (const device of ['desktop', 'phone'] as const)
     for (const scheme of ['light', 'dark'] as const) {
       const looks = (['admin', 'buero', 'employee'] as const).map((role) => {
         const name = `${shellReferenceName(role, device, 'aufgaben', scheme)}${PLATFORM_SUFFIX}.txt`;
         return (
           readFileSync(resolve(SNAPSHOTS, name), 'utf8')
-            .match(/^Current entry: .+$/gm)
+            .match(/^Current entry: .+?(?=, box)/gm)
             ?.join() ?? role
         );
       });

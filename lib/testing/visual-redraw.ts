@@ -170,11 +170,20 @@ function planReferences(git: Git, repository: string, merge: Merge): Plan {
   };
 }
 
+/** A text as git leaves it in conflict, without the names of the sides behind its markers. */
+const unnamed = (text: File): string | undefined =>
+  text?.toString('utf8').replace(/^(<{7}|>{7}) .*$/gm, '$1');
+
 /**
  * Refuses a checkout with other conflicts, or with a reference that is neither a side's version nor the
- * merge's: the redraw would take an edit for accepted. It answers the references the index holds.
+ * merge's: the redraw would take an edit for accepted, or write over it in an open conflict. It answers
+ * the references the index holds.
  */
-function requireMergedReferences(git: Git, plan: Plan): ReadonlySet<string> {
+function requireMergedReferences(
+  git: Git,
+  plan: Plan,
+  checkout: ReadonlyMap<string, Buffer>,
+): ReadonlySet<string> {
   const staged = new Map<string, string>();
   const unmerged = new Set<string>();
   for (const entry of entriesOf(git('ls-files', '-s', '-z'))) {
@@ -191,13 +200,23 @@ function requireMergedReferences(git: Git, plan: Plan): ReadonlySet<string> {
   ].filter((path) => !unmerged.has(path));
   if (edited.length) throw new Error(`Commit or restore the references you changed first: ${edited[0]}.`);
   const open = new Set([...unmerged].map((path) => basename(path)));
+  const contentOf = (blob: string | undefined): File => (blob ? git('cat-file', 'blob', blob) : undefined);
+  const resolved = [...open].filter((file) => {
+    const found = checkout.get(file);
+    const versions = plan.accepted.map((side) => contentOf(side.get(file)));
+    if (versions.some((version) => same(version, found))) return false;
+    // Only a text carries git's markers.
+    return !file.endsWith('.txt') || !versions.some((version) => unnamed(version) === unnamed(found));
+  });
+  if (resolved.length)
+    throw new Error(
+      `These conflicts were already edited: ${resolved.join(', ')}. Stage your version after the redraw; first put git's back with git checkout --merge -- <file>.`,
+    );
   const known = [...plan.accepted.flatMap((side) => [...side.keys()]), ...staged.keys()];
   const strangers = [...new Set(known)].filter((file) => {
     const blob = staged.get(file);
     if (open.has(file) || plan.accepted.some((side) => side.get(file) === blob)) return false;
-    return !(
-      plan.files.has(file) && same(blob ? git('cat-file', 'blob', blob) : undefined, plan.files.get(file))
-    );
+    return !(plan.files.has(file) && same(contentOf(blob), plan.files.get(file)));
   });
   if (strangers.length)
     throw new Error(
@@ -246,8 +265,10 @@ export async function redrawReferences({
   const git = gitIn(repository);
   const merge = findMerge(git, repository, main);
   const plan = planReferences(git, repository, merge);
-  const indexed = requireMergedReferences(git, plan);
   const files = new ReferenceFiles(repository);
+  const indexed = requireMergedReferences(git, plan, files.before);
+  const listing = (): string => lineOf(git('ls-files', '-s', '--', REFERENCE_FOLDER));
+  const listed = listing();
   const folder = redrawFolder(run);
   const keep = (kind: 'before' | 'rendered', kept: ReadonlyMap<string, Buffer>): void => {
     mkdirSync(join(repository, folder, kind), { recursive: true });
@@ -268,6 +289,7 @@ export async function redrawReferences({
     expected = files.read();
     const code = await render();
     if (code !== 0) throw new Error(`The update run failed with exit code ${code}`);
+    if (listing() !== listed) throw new Error('The index of the references changed during the run');
     rendered = keepRendered();
   } catch (error) {
     keepRendered();
@@ -291,7 +313,7 @@ export async function redrawReferences({
     .filter(([file, content]) => !names.includes(nameOf(file)) && (content || indexed.has(file)))
     .map(([file]) => file);
   if (merge.open && !unexplained.length && written.length)
-    git('add', '-A', '--', ...written.map((file) => `${REFERENCE_FOLDER}/${file}`));
+    git('--literal-pathspecs', 'add', '-A', '--', ...written.map((file) => `${REFERENCE_FOLDER}/${file}`));
   return {
     main: [...plan.theirs]
       .filter((name) => !names.includes(name))

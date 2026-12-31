@@ -256,3 +256,41 @@ test('a reference main deleted goes with the commit that explains it', async () 
   expect(result).toMatchObject({ main: [{ name: 'inventar', over: 'main' }], inspect: [], unexplained: [] });
   expect(Object.keys(world.files()).join()).not.toContain('inventar');
 });
+
+test('a conflict somebody already edited by hand is refused, and the edit stays', async () => {
+  // Each side changed another block, so the redraw could join the two and write over the edit.
+  const world = merged({
+    ours: { kunde: { blocks: { 1: 'black' }, text: 'Kunde\nHier\n' } },
+    theirs: { kunde: { blocks: { 2: 'black' }, text: 'Kunde\nDort\n' } },
+  });
+  const path = join(world.repository, REFERENCE_FOLDER, 'kunde-linux');
+  const untouched = world.files();
+  for (const [type, edit] of [
+    ['png', image({ 3: 'red' })],
+    ['txt', Buffer.from('Kunde\nVon Hand\n')],
+    ['txt', Buffer.from(world.text(`${REFERENCE_FOLDER}/kunde-linux.txt`).replace('Hier', 'Von Hand'))],
+  ] as const) {
+    const [conflict, index] = [readFileSync(`${path}.${type}`), world.git('ls-files', '-s')];
+    writeFileSync(`${path}.${type}`, edit);
+    await expect(world.redraw(START)).rejects.toThrow(`kunde-linux.${type}`);
+    expect(readFileSync(`${path}.${type}`).equals(edit)).toBe(true);
+    expect(world.git('ls-files', '-s')).toBe(index);
+    writeFileSync(`${path}.${type}`, conflict);
+  }
+  // git's own conflict, untouched, is no edit.
+  expect(world.files()).toEqual(untouched);
+  expect(await world.redraw(START)).toMatchObject({ inspect: ['kunde'] });
+});
+
+test('references staged during a run stop the redraw before it stages its own', async () => {
+  const theirs = { blocks: { 8: 'red' }, text: START.kunde.text } as const;
+  const world = merged({
+    ours: { kunde: { ...START.kunde, blocks: { 1: 'black' } } },
+    theirs: { kunde: theirs },
+  });
+  const both = { ...START.kunde, blocks: { 1: 'black', 8: 'red' } } as const;
+  const outcome = world.redraw({ ...START, kunde: both }, 0, () => world.git('add', '-A'));
+  await expect(outcome).rejects.toThrow('index');
+  const kept = readFileSync(join(world.repository, REFERENCE_FOLDER, 'kunde-linux.png'));
+  expect(kept.equals(image({ 1: 'black' }))).toBe(true);
+});

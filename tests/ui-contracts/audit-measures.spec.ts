@@ -10,7 +10,12 @@ import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
-import { expectShellFit } from '../audit/support/shell-regions';
+import {
+  SHELL as APP_SHELL,
+  expectEntryLook,
+  expectShellFit,
+  navigationEntries,
+} from '../audit/support/shell-regions';
 import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
 import { installLabProbe } from '../audit/support/lab-probe';
 import { recordLabStep } from '../audit/support/lab-recorder';
@@ -122,6 +127,75 @@ test('the shell measure fails on each fault between the shell and the page, and 
   await expect(expectShellFit(page, 'Probe', { desktop: true, current: '/kunden' })).rejects.toThrow(
     /the current entry looks unlike the others/,
   );
+});
+
+/** The phone's shell around a page: the tab bar, the clock dock above it, and the search in the corner. */
+function phoneShellAround({ current = '/kunden', first = '/kunden' }) {
+  const tab = (href: string) =>
+    `<a href="${href}" ${href === current ? 'aria-current="page"' : ''}><i></i><span>${href}</span></a>`;
+  return `<!doctype html><html lang="de"><head><style>body{margin:0;height:812px;overflow:hidden}
+a{display:flex;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box;width:75px;height:72px;padding-top:8px}
+i{display:block;width:22px;height:22px} a[aria-current]{color:gold}</style></head><body>
+<aside data-app-shell data-shell-region="rail" style="display:none"></aside>
+<div style="position:absolute;left:0;right:0;top:0;height:740px;overflow:clip">
+<div data-app-shell style="position:absolute;right:0;top:0;width:92px;height:52px">Suchen</div>
+<main style="height:100%;overflow:hidden"><div style="height:100%;box-sizing:border-box;padding-bottom:44px">
+<h1 style="margin:0">Kunden</h1></div></main></div>
+<nav data-app-shell data-shell-region="tabs" style="position:absolute;left:0;right:0;top:740px;height:72px;display:flex">
+${tab(first)}${tab('/auftraege-lang')}</nav>
+<div data-app-shell data-clock-fab style="position:fixed;left:0;right:0;top:696px;height:44px">Uhr</div>
+</body></html>`;
+}
+
+test('the current entry fails when it is drawn otherwise than accepted, whatever its label', async ({
+  page,
+}) => {
+  const style = 'a{height:30px;padding:0 8px;box-sizing:border-box} i{display:inline-block;width:18px}';
+  for (const { viewport, accepted, other } of [
+    {
+      viewport: { width: 1440, height: 900 },
+      accepted: `<style>${style}</style>${shellAround({})}`,
+      other: `<style>${style}</style>${shellAround({}).replaceAll('/kunden', '/kunden-lang')}`,
+    },
+    {
+      viewport: { width: 375, height: 812 },
+      accepted: phoneShellAround({}),
+      other: phoneShellAround({ current: '/auftraege-lang' }),
+    },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.setContent(accepted);
+    const entries = await page.evaluate(navigationEntries, APP_SHELL);
+    const looks = entries.filter(({ current }) => current).map(({ look }) => look);
+    expect(looks).toHaveLength(1);
+    // A longer label is no other look.
+    await page.setContent(other);
+    await expectEntryLook(page, looks, 'Probe');
+    for (const fault of [
+      'a[aria-current]{opacity:0}',
+      'a[aria-current]{visibility:hidden}',
+      'a[aria-current]{padding:12px 16px 0 !important}',
+      'a[aria-current]{border-radius:3px}',
+      'a[aria-current] i{opacity:0}',
+      'a[aria-current] i{display:none}',
+      'a[aria-current] i{width:12px}',
+      'a[aria-current] span{color:transparent}',
+    ]) {
+      await page.setContent(accepted);
+      await page.addStyleTag({ content: fault });
+      await expect(expectEntryLook(page, looks, 'Probe'), fault).rejects.toThrow(/looks as accepted/);
+    }
+  }
+});
+
+test('a phone entry that leads elsewhere and loses its mark fails', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const fits = async (frame: Parameters<typeof phoneShellAround>[0]) => {
+    await page.setContent(phoneShellAround(frame));
+    await expectShellFit(page, 'Probe', { desktop: false, current: '/kunden' });
+  };
+  await fits({});
+  await expect(fits({ first: '/falsch' })).rejects.toThrow(/marks the area the page belongs to/);
 });
 
 test('the page measure fails on an unnamed sideways scroller and passes a named region', async ({ page }) => {

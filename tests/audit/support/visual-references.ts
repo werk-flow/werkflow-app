@@ -16,6 +16,7 @@ import { clockInLauncher } from '../../golden/support/steps/time-clock';
 import { showAppFonts } from './app-fonts';
 import {
   SHELL,
+  expectEntryLook,
   navigationEntries,
   otherSide,
   withCurrentEntryAtRest,
@@ -245,8 +246,8 @@ export async function settlePage(page: Page, ready: Locator): Promise<void> {
  * The normalized text the viewport shows, one line per visible text node in
  * document order. A changed word can stay under the pixel tolerance; this
  * text cannot. The page's text leaves out the shell's, and the shell's leaves out
- * main's, so the text of neither, such as a banner's, stands in both. The shell's ends with the look
- * of its current entry.
+ * main's, so the text of neither, such as a banner's, stands in both. The shell's ends with
+ * where its navigation leads and the look of the current entry.
  */
 async function viewportText(page: Page, region?: Region): Promise<string> {
   const text = await page.evaluate(
@@ -275,18 +276,19 @@ async function viewportText(page: Page, region?: Region): Promise<string> {
     },
     region && otherSide(region),
   );
-  return region === 'shell' ? text + (await currentEntryLooks(page)) : text;
+  return region === 'shell' ? text + (await navigationText(page)) : text;
 }
 
+const DESTINATION = 'Entry: ';
 const CURRENT_ENTRY = 'Current entry: ';
 
-/** The look of the navigation's current entry, one line in the shell's text; empty where none is current. */
-async function currentEntryLooks(page: Page): Promise<string> {
+/** Where each entry of the navigation leads, one line each, and the look of the current one. */
+async function navigationText(page: Page): Promise<string> {
   const entries = await page.evaluate(navigationEntries, SHELL);
-  return entries
-    .filter(({ current }) => current)
-    .map(({ look }) => `${CURRENT_ENTRY}${look}\n`)
-    .join('');
+  return [
+    ...entries.map(({ href }) => `${DESTINATION}${href}\n`),
+    ...entries.filter(({ current }) => current).map(({ look }) => `${CURRENT_ENTRY}${look}\n`),
+  ].join('');
 }
 
 /** The accepted text of the shell reference `name`. */
@@ -294,20 +296,23 @@ function shellText(name: string): string {
   return readFileSync(test.info().snapshotPath(`${name}.txt`, { kind: 'snapshot' }), 'utf8');
 }
 
+/** What the lines of the shell reference `name` that start with `mark` say. */
+const acceptedLines = (name: string, mark: string): string[] =>
+  shellText(name)
+    .split('\n')
+    .filter((line) => line.startsWith(mark))
+    .map((line) => line.slice(mark.length));
+
+/** Where the entries of the shell reference `name` lead, so a page expects its mark from accepted entries. */
+export const acceptedDestinations = (name: string): string[] => acceptedLines(name, DESTINATION);
+
 /**
  * Holds the current entry, if the shell marks one, to the look accepted in the shell reference
  * `reference`, which shows an entry as current. It never writes: only an update of that reference
  * accepts a new look.
  */
 export async function expectAcceptedCurrentEntry(page: Page, reference: string, on: string): Promise<void> {
-  const shown = await currentEntryLooks(page);
-  if (!shown) return;
-  const accepted = shellText(reference)
-    .split('\n')
-    .filter((line) => line.startsWith(CURRENT_ENTRY))
-    .map((line) => `${line}\n`)
-    .join('');
-  expect(shown, `${on}: the current entry looks like the one in ${reference}`).toBe(accepted);
+  await expectEntryLook(page, acceptedLines(reference, CURRENT_ENTRY), `${on}, against ${reference}`);
 }
 
 /**

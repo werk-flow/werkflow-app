@@ -21,6 +21,7 @@ import {
 import {
   DESKTOP,
   PHONE,
+  acceptedDestinations,
   expectAcceptedCurrentEntry,
   expectReference,
   expectShellReference,
@@ -102,8 +103,13 @@ async function expectAppFamily(
     const name = `${family.id}-${device}-${scheme}`;
     await prepareComparison(page, replacements, Boolean(family.calendarWeek ?? family.embeddedCalendar));
     // The shell comes first: an update writes no page picture where the shell or the fit is wrong.
-    await expectShellFit(page, name, { desktop: device === 'desktop', current: currentEntryOf(route) });
-    await expectAcceptedCurrentEntry(page, shellReferenceName(family.role, device, 'aufgaben', scheme), name);
+    const marked = shellReferenceName(family.role, device, 'aufgaben', scheme);
+    const entry = currentEntryOf(route);
+    // The phone's tab bar holds three entries; an area without a tab marks none there.
+    const current =
+      device === 'desktop' || (entry && acceptedDestinations(marked).includes(entry)) ? entry : null;
+    await expectShellFit(page, name, { desktop: device === 'desktop', current });
+    await expectAcceptedCurrentEntry(page, marked, name);
     const state = shellStateOf(route, device);
     await expectShellReference(page, shellReferenceName(family.role, device, state, scheme), {
       atRest: state === 'ruhe',
