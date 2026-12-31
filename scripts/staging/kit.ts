@@ -38,7 +38,6 @@ import {
   keepsRetired,
   mayMark,
   namedStep,
-  namesOneRun,
   retentionRefusals,
   retireReason,
   retiredAs,
@@ -742,7 +741,7 @@ async function markRetired(kit: Kit, actorId: string, runId: string, reason: Ret
 
 /**
  * Keeps a complete business for the owner's own test: the sweep of old runs leaves its actors, and
- * `staging:cleanup -- --run <run id>` still removes each. The Admin comes last, as in `retireRun`.
+ * `staging:cleanup -- --run <run id> --actor <actor id>` still removes each. The Admin comes last, as in `retireRun`.
  */
 export async function keepForOwner(kit: Kit, members: readonly Actor[], admin: Actor): Promise<void> {
   for (const actor of [...members, admin]) {
@@ -881,8 +880,8 @@ async function cleanUpRun(
 }
 
 /**
- * Remove one run, or with `null` all runs older than a day. Skip and report retired runs. A journey names
- * the actor it made too, so its cleanup reaches no other.
+ * Remove one run, or with `null` all runs older than a day. Skip and report retired runs. With `actorId`
+ * the cleanup reaches only that actor, and removes an owner's test business too.
  * Verify on staging that every selected run is gone or retired.
  */
 export async function cleanUp(
@@ -891,11 +890,13 @@ export async function cleanUp(
   actorId: string | null = null,
 ): Promise<boolean> {
   const solo = kit.photoClaim ? runId : null;
+  const named = actorId !== null;
   try {
     const before = await readRunRows(kit, solo);
-    const selected = selectRuns(before.actors, before.organizations, runId, new Date(), actorId);
-    const named = namesOneRun(runId, selected);
-    const plan = sweepPlan(selected, named);
+    const plan = sweepPlan(
+      selectRuns(before.actors, before.organizations, runId, new Date(), actorId),
+      named,
+    );
     for (const run of plan.retired)
       kit.log('retired', { run: run.runId, actor: run.actorId, reason: run.retired });
     const names = new Map(before.organizations.map((row) => [row.id, row.name]));

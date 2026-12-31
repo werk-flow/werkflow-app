@@ -124,7 +124,7 @@ export const RETIRED_MARKER = 'werkflow_agent_retired';
  * holds recorded working time (`lib/org/deletion-scope.ts`), and recorded time is never erased.
  */
 const RETIRE_REASON = 'has_time_records' satisfies OrganizationRetentionRefusal;
-/** Marks a complete business the owner tests by hand. Only a cleanup that names its run removes it. */
+/** Marks a complete business the owner tests by hand. Only a cleanup that names its actor removes it. */
 export const OWNER_TEST = 'owner_test';
 export type RetireReason = typeof RETIRE_REASON | typeof OWNER_TEST;
 
@@ -151,14 +151,9 @@ export function retiredAs(marker: unknown): RetireReason | 'unknown' | null {
 }
 
 /**
- * Whether a cleanup names one actor's run. Each actor has a run of its own, so an id that selects several
- * was drawn twice: it does not say whose run to remove, and an owner's test business among them stays.
+ * Whether a cleanup leaves a run with this mark. `named`: the cleanup names the run's actor. The run id
+ * alone does not lift the owner's test mark, since two setups can draw the same one.
  */
-export function namesOneRun(runId: string | null, selected: readonly RunRows[]): boolean {
-  return runId !== null && selected.length === 1;
-}
-
-/** Whether a cleanup leaves a run with this mark. `named`: the cleanup names it (`namesOneRun`). */
 export function keepsRetired(retired: RunRows['retired'], named: boolean): boolean {
   return retired !== null && !(named && retired === OWNER_TEST);
 }

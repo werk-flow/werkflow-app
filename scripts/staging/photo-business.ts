@@ -65,7 +65,7 @@ import {
 
 // `bun run staging:photo-business` (.claude/skills/staging-journey/SKILL.md): an invented business with a
 // case in every stage, for the owner's own test of the photo link. A complete one stays on staging until
-// `staging:cleanup -- --run <run id>` names each of its runs. An incomplete one is cleaned up at once.
+// `staging:cleanup -- --run <run id> --actor <actor id>` names each actor. An incomplete one goes at once.
 
 const kit = loadKit();
 const network = { timeout: 30_000 };
@@ -256,7 +256,6 @@ async function setUp(): Promise<void> {
   await keepForOwner(kit, [...members.values(), unreleased], admin);
 }
 
-const runsOf = (made: readonly Actor[]) => made.map((actor) => actor.runId).join(' ');
 let kept = false;
 try {
   await setUp();
@@ -265,8 +264,12 @@ try {
   // -- An incomplete business helps nobody: the setup reports the failure, removes its runs and exits nonzero.
   kit.log('photo-business failed', { reason: failureLine(kit, error) });
   const left = await cleanUpActors(kit, actors);
-  // The sweep of old runs skips one that already carries the owner's mark: only its name removes it.
-  if (left.length) kit.log('remove each with staging:cleanup -- --run', { runs: runsOf(left) });
+  // The sweep of old runs skips an actor that already carries the owner's mark.
+  for (const { runId, id } of left)
+    kit.log('remove with staging:cleanup -- --run and --actor', { run: runId, actor: id });
 }
-kit.log('photo-business', { runs: runsOf(actors), result: kept ? 'kept' : 'failed' });
+kit.log('photo-business', {
+  runs: actors.map((actor) => actor.runId).join(' '),
+  result: kept ? 'kept' : 'failed',
+});
 process.exitCode = kept ? 0 : 1;

@@ -11,7 +11,6 @@ import {
   failureText,
   isMemberRole,
   namedStep,
-  namesOneRun,
   newRunId,
   originsFact,
   redact,
@@ -196,21 +195,6 @@ describe('cleanup selection', () => {
     expect(selected.map((run) => run.actorId)).toEqual(['own-member']);
   });
 
-  test("a cleanup by a run id two actors drew leaves the owner's test business", () => {
-    const kept = { ...actor('owner-member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
-    const selected = selectRuns(
-      [actor('admin', RUN, OLD), { ...kept, retiredMarker: 'owner_test' }],
-      [],
-      RUN,
-      NOW,
-    );
-    const plan = sweepPlan(selected, namesOneRun(RUN, selected));
-    expect(plan.clean.map((run) => run.actorId)).toEqual(['admin']);
-    expect(plan.retired.map((run) => run.actorId)).toEqual(['owner-member']);
-    expect(namesOneRun(RUN, selected.slice(0, 1))).toBe(true);
-    expect(namesOneRun(null, selected.slice(0, 1))).toBe(false);
-  });
-
   test('an actor with an unreadable creation time stays', () => {
     expect(selectRuns([actor('actor-odd', RUN, 'yesterday')], organizations, null, NOW)).toEqual([]);
   });
@@ -259,12 +243,14 @@ describe('retirement', () => {
     expect(sweepPlan(selectRuns([retired], organizations, RUN, NOW), true).clean).toEqual([]);
   });
 
-  test("the owner's test business outlives every sweep and goes when a cleanup names its run", () => {
+  test("the owner's test business goes only when a cleanup names its actor", () => {
     const kept = { ...retired, retiredMarker: 'owner_test' };
-    const swept = sweepPlan(selectRuns([kept], organizations, null, NOW), false);
-    expect(swept.clean).toEqual([]);
-    expect(swept.retired.map((run) => run.retired)).toEqual(['owner_test']);
-    const named = sweepPlan(selectRuns([kept], organizations, RUN, NOW), true);
+    for (const runId of [null, RUN]) {
+      const plan = sweepPlan(selectRuns([kept], organizations, runId, NOW), false);
+      expect(plan.clean).toEqual([]);
+      expect(plan.retired.map((run) => run.retired)).toEqual(['owner_test']);
+    }
+    const named = sweepPlan(selectRuns([kept], organizations, RUN, NOW, kept.id), true);
     expect(named.clean.map((run) => run.actorId)).toEqual(['actor-retired']);
     expect(named.retired).toEqual([]);
   });
