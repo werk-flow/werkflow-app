@@ -21,6 +21,8 @@ export default function ParkingLink({
     <a
       {...props}
       onClick={(event) => {
+        // `next/link` leaves a click that opens a new tab to the browser.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         let stopped = false;
         onNavigate({

@@ -174,8 +174,8 @@ export function CalendarTimeCorrectionDialog(props: CalendarTimeCorrectionDialog
                         original && (
                           <EntryFact key={update.entryId} label={getEntryLabel(original)}>
                             <BeforeAfter
-                              before={formatBerlin(original.timestamp, 'shortDateTime')}
-                              after={formatBerlin(update.newTimestamp, 'shortDateTime')}
+                              before={formatBerlin(original.timestamp, 'dateTime')}
+                              after={formatBerlin(update.newTimestamp, 'dateTime')}
                             />
                           </EntryFact>
                         )

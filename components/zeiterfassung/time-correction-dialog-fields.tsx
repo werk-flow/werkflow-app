@@ -121,8 +121,8 @@ function SplitTimeFields({ form, interval }: { form: TimeCorrectionDialogForm; i
   return (
     <>
       <EntryFacts>
-        <EntryFact label="Beginn">{formatBerlin(interval.start.timestamp, 'shortDateTime')}</EntryFact>
-        <EntryFact label="Ende">{formatBerlin(interval.end.timestamp, 'shortDateTime')}</EntryFact>
+        <EntryFact label="Beginn">{formatBerlin(interval.start.timestamp, 'dateTime')}</EntryFact>
+        <EntryFact label="Ende">{formatBerlin(interval.end.timestamp, 'dateTime')}</EntryFact>
       </EntryFacts>
       <Field
         density="form"

@@ -171,7 +171,7 @@ function TimelineRowFields({
 }) {
   const update = (patch: Partial<Omit<CorrectionTimelineRow, 'key'>>) => timeline.updateRow(row.key, patch);
   return (
-    <li tabIndex={-1} className="grid gap-4 py-4 outline-none first:pt-0">
+    <li tabIndex={-1} className="focus-control grid gap-4 py-4 first:pt-0">
       <TimelineRowHeader number={number} onRemove={onRemove} />
       <Field density="form" label="Art" htmlFor={timelineFieldId(row.key, 'kind')} error={errors.kind}>
         <Select
@@ -270,7 +270,7 @@ export function CorrectionTimelineFields({
           An dem Tag sind mehr Einsätze geplant, als ein Nachtrag fasst. Trag die Tätigkeiten selbst ein.
         </p>
       ) : null}
-      <ol ref={list} tabIndex={-1} className="divide-y outline-none">
+      <ol ref={list} tabIndex={-1} className="focus-control divide-y">
         {timeline.rows.map((row, index) => (
           <TimelineRowFields
             key={row.key}

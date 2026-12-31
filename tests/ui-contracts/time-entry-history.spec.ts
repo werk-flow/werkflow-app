@@ -147,7 +147,7 @@ for (const role of ['admin', 'buero'] as const) {
     await kind.click();
     await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
     // The recorded start and end stand as facts: only „Zeit ändern“ moves them.
-    await expect(page.getByRole('definition')).toHaveText(['07.09.26, 10:00', '07.09.26, 12:00']);
+    await expect(page.getByRole('definition')).toHaveText(['07.09.2026, 10:00', '07.09.2026, 12:00']);
     await expect(time('Beginn')).toHaveCount(0);
     await expect(time('Ende')).toHaveCount(0);
     await expect(time('Trennzeit')).toHaveText('11:00');
@@ -426,15 +426,14 @@ async function answerVisits(page: Page, visits: PlannedCorrectionVisit[]): Promi
   await expect(timeline).toHaveAttribute('aria-busy', 'false');
 }
 
-/** The top of every field label of the open form, by its words. */
+/** Where every field label of the open form stands on the screen, by its words. */
 async function labelTops(page: Page, labels: readonly string[]): Promise<number[]> {
   const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
-  const top = await dialog.evaluate((element) => element.getBoundingClientRect().top);
   return Promise.all(
     labels.map(async (label) => {
       const box = await dialog.getByText(new RegExp(`^${label}( \\*)?$`)).boundingBox();
       if (!box) throw new Error(`No label „${label}“.`);
-      return box.y - top;
+      return box.y;
     }),
   );
 }
