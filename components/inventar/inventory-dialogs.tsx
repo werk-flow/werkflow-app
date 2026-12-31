@@ -7,6 +7,7 @@ import { LocationDialog } from './inventory-location-dialog';
 import { StockAdjustmentDialog } from './inventory-stock-adjustment-dialog';
 import type { useInventoryEditing } from './use-inventory-editing';
 import { useArticleTerms } from './use-article-terms';
+import { useOpenArticle } from './use-open-article';
 import { WholesalerImportDialog } from './wholesaler-import-dialog';
 
 /** The inventory page's item, Lager, stock and import dialogs. */
@@ -25,7 +26,8 @@ export function InventoryDialogs({
   wholesalerImportOpen: boolean;
   setWholesalerImportOpen: (open: boolean) => void;
 }) {
-  const articleWrites = useArticleTerms(overview.articleTerms);
+  const openArticle = useOpenArticle(overview, editing.item.form.id ?? '', editing.item.dialogOpen);
+  const articleWrites = useArticleTerms(openArticle.terms);
   return (
     <>
       <ItemDialog
@@ -36,8 +38,8 @@ export function InventoryDialogs({
         categories={overview.categories}
         suppliers={overview.suppliers}
         locations={overview.locations}
-        savedArticle={overview.items.find((item) => item.id === editing.item.form.id) ?? null}
-        articleTerms={overview.articleTerms}
+        savedArticle={openArticle.article}
+        articleTerms={openArticle.terms}
         omdOffered={overview.omdOffered}
         articleWrites={articleWrites}
         isSaving={editing.item.isSaving}

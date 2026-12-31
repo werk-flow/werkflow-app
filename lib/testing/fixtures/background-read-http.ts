@@ -230,6 +230,7 @@ mock.module('@/lib/inventory/actions', () => ({
   getInventoryPickerPage: seam('inventory-picker-page'),
   getInventoryPickerOptionsForJob: seam('job-inventory-picker-options'),
 }));
+mock.module('@/lib/inventory/catalog-actions', () => ({ getArticleTerms: seam('article-terms') }));
 mock.module('@/lib/inventory/supplier-catalog-search', () => ({
   searchSupplierCatalog: seam('supplier-catalog-search'),
 }));
@@ -556,6 +557,7 @@ const inputs: Record<string, unknown> = {
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
   'job-inventory-picker-options': { jobId, search: 'Rohr', exactItemId: jobId },
+  'article-terms': { itemId: jobId },
   'supplier-catalog-search': { search: 'Kupferrohr' },
   'dispatch-readiness': { occurrenceId: jobId },
   'assignment-availability': { organizationId, localDate: '2026-11-04' },
@@ -640,6 +642,7 @@ const readerArguments: Record<string, unknown> = {
   'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],
+  'article-terms': jobId,
   'supplier-catalog-search': 'Kupferrohr',
   'parking-responsible-options': undefined,
   'maintenance-coverage-documents': jobId,
