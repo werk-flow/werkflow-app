@@ -3,11 +3,11 @@
 // check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json lib/testing/drift/converted/*.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
-// check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
-// check:changed scans supabase/tests/security_boundaries.sql tests/golden/support/timeouts.ts
+// check:changed scans eslint-rules/*-ratchet.json lib/{conventions,security}/*.json lib/testing/selection/change-triggers.ts
+// check:changed scans supabase/tests/security_boundaries.sql
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions}.test.ts
-// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership}.test.ts
+// check:changed scans lib/{attention/count-volume,realtime/debounce-ownership}.test.ts
 // check:changed scans lib/security/rate-limit-inventory.test.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
@@ -27,8 +27,6 @@ import {
 } from './shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
-/** CI sets it from the owner's `approved: list growth` label on the pull request; nobody else sets it. */
-const GROWTH_APPROVED = process.env.SHRINK_ONLY_GROWTH_APPROVED === 'true';
 
 function workingTreeText(file: string): string | null {
   const path = resolve(repositoryRoot, file);
@@ -52,9 +50,9 @@ test('no shrink-only list grew since the merge base with main', () => {
       (file) => committedFileText(repositoryRoot, base, file),
       workingTreeText,
       SHRINK_ONLY_LISTS,
-      { growthApproved: GROWTH_APPROVED, renamed: renamedFiles(repositoryRoot, base) },
+      renamedFiles(repositoryRoot, base),
     ),
-    `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, move it with its entry into a new file, or ask the owner (docs/technical/testing.md, "Grow a shrink-only list").`,
+    `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, or move it with its entry into a new file (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
 });
 
@@ -115,15 +113,13 @@ test('array lists key by their identifying strings, and a setter added to an ent
     'planted array (eslint.config.mjs) gained "a.ts.setters#setB"',
   ]);
   expect(growth(list, array(`'setA', 'setB'`), array(`'setA'`))).toEqual([]);
-  // A spread into an array value hides its entries, so the owner's approval never waives it.
-  const current = listEntries(list, array(`'setA', ...MORE`));
-  if (current === null) throw new Error('the planted list is missing');
-  expect(growthProblems(list, listEntries(list, array(`'setA'`)), current, { growthApproved: true })).toEqual(
-    ['planted array (eslint.config.mjs) gained "a.ts.setters#...MORE"'],
-  );
+  // A spread into an array value hides its entries.
+  expect(growth(list, array(`'setA'`), array(`'setA', ...MORE`))).toEqual([
+    'planted array (eslint.config.mjs) gained "a.ts.setters#...MORE"',
+  ]);
 });
 
-test('a grow-only list refuses a lost entry and lets entries join; the owner waives a loss, never a list that is gone', () => {
+test('a grow-only list refuses a lost entry and a list that is gone, and lets entries join', () => {
   const list: ShrinkOnlyList = {
     id: 'planted grow-only',
     file: 'lib/planted-grow.json',
@@ -132,12 +128,11 @@ test('a grow-only list refuses a lost entry and lets entries join; the owner wai
   };
   const screens = (files: Record<string, string[]>): string => JSON.stringify(files);
   const base = screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'] });
-  const run = (current: string | null, growthApproved = false) =>
+  const run = (current: string | null) =>
     shrinkOnlyProblems(
       () => base,
       () => current,
       [list],
-      { growthApproved },
     );
   expect(
     run(screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'], 'admin-kunden': ['a.tsx'] })),
@@ -150,13 +145,12 @@ test('a grow-only list refuses a lost entry and lets entries join; the owner wai
     'planted grow-only (lib/planted-grow.json) lost "admin-ki#app/ki/page.tsx"',
     'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
   ]);
-  expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }), true)).toEqual([]);
-  expect(run(null, true)).toEqual([
+  expect(run(null)).toEqual([
     'planted grow-only: lib/planted-grow.json no longer holds the list; update SHRINK_ONLY_LISTS',
   ]);
 });
 
-test('a list absent at the base starts its own baseline, a list gone from the tree is a problem, and approval waives only growth', () => {
+test('a list absent at the base starts its own baseline, and a list gone from the tree is a problem', () => {
   expect(growth(plantedRecord, '', record(`  'a.ts::load': 'one job',`))).toEqual([]);
   expect(
     shrinkOnlyProblems(
@@ -179,31 +173,6 @@ test('a list absent at the base starts its own baseline, a list gone from the tr
       [plantedRecord],
     ),
   ).toEqual([]);
-  // The owner's approval waives growth, never a list that is gone.
-  const grown = record(`  'a.ts::load': 'one job',\n  'b.ts::read': 'one day',`);
-  expect(
-    shrinkOnlyProblems(
-      () => record(`  'a.ts::load': 'one job',`),
-      () => grown,
-      [plantedRecord],
-    ),
-  ).toEqual(['planted record (lib/planted.test.ts) gained "b.ts::read"']);
-  expect(
-    shrinkOnlyProblems(
-      () => record(`  'a.ts::load': 'one job',`),
-      () => grown,
-      [plantedRecord],
-      { growthApproved: true },
-    ),
-  ).toEqual([]);
-  expect(
-    shrinkOnlyProblems(
-      () => record(`  'a.ts::load': 'one job',`),
-      () => null,
-      [plantedRecord],
-      { growthApproved: true },
-    ),
-  ).toEqual(['planted record: lib/planted.test.ts no longer holds the list; update SHRINK_ONLY_LISTS']);
   // A list rewritten as a computed value is no readable list, never an empty one.
   expect(
     shrinkOnlyProblems(
@@ -222,37 +191,13 @@ test('a spread into a record list and a computed or opaque ceiling are growth', 
       record(`  'a.ts::load': 'one job',\n  ...MORE,`),
     ),
   ).toEqual(['planted record (lib/planted.test.ts) gained "...MORE"']);
-  const list: ShrinkOnlyList = {
-    id: 'waits',
-    file: 'tests/timeouts.ts',
-    extract: { kind: 'numeric-exports' },
-  };
-  expect(
-    growth(list, 'export const UPLOAD_MS = 60_000;\n', 'export const UPLOAD_MS = 60 * 1000 * 2;\n'),
-  ).toEqual(['waits (tests/timeouts.ts) raised "UPLOAD_MS" from 60000 to 120000']);
-  expect(growth(list, 'export const UPLOAD_MS = 60_000;\n', 'export const UPLOAD_MS = slowest();\n')).toEqual(
-    ['waits (tests/timeouts.ts) replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare'],
-  ); // The owner's approval waives a raised ceiling, never a spread or a ceiling it cannot compare.
-  const approved = (target: ShrinkOnlyList, base: string, current: string): string[] => {
-    const currentEntries = listEntries(target, current);
-    if (currentEntries === null) throw new Error('the planted list is missing');
-    return growthProblems(target, listEntries(target, base), currentEntries, { growthApproved: true });
-  };
-  expect(approved(list, 'export const UPLOAD_MS = 60_000;\n', 'export const UPLOAD_MS = 90_000;\n')).toEqual(
-    [],
-  );
-  expect(
-    approved(list, 'export const UPLOAD_MS = 60_000;\n', 'export const UPLOAD_MS = slowest();\n'),
-  ).toEqual([
-    'waits (tests/timeouts.ts) replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare',
+  const wait = (value: string): string => `const REVIEWED = { UPLOAD_MS: ${value} };\n`;
+  expect(growth(plantedRecord, wait('60_000'), wait('60 * 1000 * 2'))).toEqual([
+    'planted record (lib/planted.test.ts) raised "UPLOAD_MS" from 60000 to 120000',
   ]);
-  expect(
-    approved(
-      plantedRecord,
-      record(`  'a.ts::load': 'one job',`),
-      record(`  'a.ts::load': 'one job',\n  ...MORE,`),
-    ),
-  ).toEqual(['planted record (lib/planted.test.ts) gained "...MORE"']);
+  expect(growth(plantedRecord, wait('60_000'), wait('slowest()'))).toEqual([
+    'planted record (lib/planted.test.ts) replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare',
+  ]);
 });
 
 test('a JSON array keys by its items, so replacing one is growth', () => {
@@ -285,24 +230,6 @@ test('a pending write that should be optimistic is growth, new or relabelled; on
   expect(gained({ ...held, 'b.tsx::archive': 'baseline' })).toBe(true);
   expect(gained({ ...held, 'a.tsx::issueInvoice': 'baseline' })).toBe(true);
   expect(gained({ 'a.tsx::issueInvoice': 'money' })).toBe(false);
-});
-
-test('the browser wait registry ratchets each exported wait', () => {
-  const list: ShrinkOnlyList = {
-    id: 'waits',
-    file: 'tests/timeouts.ts',
-    extract: { kind: 'numeric-exports' },
-  };
-  expect(
-    growth(
-      list,
-      'export const UPLOAD_MS = 60_000;\n',
-      'export const UPLOAD_MS = 90_000;\nexport const NEW_MS = 20_000;\n',
-    ),
-  ).toEqual([
-    'waits (tests/timeouts.ts) raised "UPLOAD_MS" from 60000 to 90000',
-    'waits (tests/timeouts.ts) gained "NEW_MS"',
-  ]);
 });
 
 test('a SQL object list keys by its literal keys, so a new or computed key is growth', () => {
@@ -340,9 +267,12 @@ function refused(
     (files: string[], entries: Tree | string[]) =>
     (path: string): string | null =>
       path === list.file ? JSON.stringify(entries) : files.includes(path) ? '' : null;
-  return shrinkOnlyProblems(tree(held, base), tree(now, current), [list], {
-    renamed: new Map(Object.entries(renamed)),
-  }).map((problem) => problem.replace(/^.*?\) /, ''));
+  return shrinkOnlyProblems(
+    tree(held, base),
+    tree(now, current),
+    [list],
+    new Map(Object.entries(renamed)),
+  ).map((problem) => problem.replace(/^.*?\) /, ''));
 }
 
 test('a debt follows its code into a new file, for the same thing in the same amount', () => {

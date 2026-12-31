@@ -1,5 +1,5 @@
 // Rule test: every journey a role repeats is covered by an instrument that exists.
-// check:changed scans tests/audit/lab/*.spec.ts
+// check:changed scans tests/audit/lab/*.spec.ts lib/testing/journey-clicks.json
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
@@ -10,7 +10,13 @@ import { JOURNEYS } from './journeys';
 import { LAB_STEPS, LAB_SPEC_DIRECTORY } from './lab-steps';
 import { MEASURED_SCENARIOS } from './measured-scenarios';
 import { measuredTestSource } from './measured-test-source';
-import { growthProblems, listEntries, SHRINK_ONLY_LISTS } from './publication/shrink-only-lists';
+import { measuredJourneys, successorProblems, type MeasuredJourneys } from './journey-successors';
+import {
+  committedFileText,
+  publicationBase,
+  SHRINK_ONLY_LISTS,
+  shrinkOnlyProblems,
+} from './publication/shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const SLUG = /^[a-z]+(\.[a-z]+(-[a-z]+)*)+$/;
@@ -115,15 +121,92 @@ test("every journey's clicks are counted by the lab test that records its steps"
   expect(uncounted).toEqual([]);
 });
 
-test('a click reference may only fall: a raised or new one is refused by the publication gate', () => {
+test('a click reference only falls, and a new journey joins with its first count', () => {
   const list = SHRINK_ONLY_LISTS.find((entry) => entry.file === 'lib/testing/journey-clicks.json');
   if (!list) throw new Error('The click references must stay registered with the publication gate.');
-  const base = listEntries(list, JSON.stringify({ 'office.job.open': 3 }));
-  const raised = listEntries(list, JSON.stringify({ 'office.job.open': 4 }));
-  const added = listEntries(list, JSON.stringify({ 'office.job.open': 3, 'office.planted.open': 1 }));
-  const lowered = listEntries(list, JSON.stringify({ 'office.job.open': 2 }));
-  if (!base || !raised || !added || !lowered) throw new Error('The click references must read as a list.');
-  expect(growthProblems(list, base, raised)).toEqual([expect.stringContaining('raised "office.job.open"')]);
-  expect(growthProblems(list, base, added)).toEqual([expect.stringContaining('office.planted.open')]);
-  expect(growthProblems(list, base, lowered)).toEqual([]);
+  const problems = (current: Record<string, unknown>): string[] =>
+    shrinkOnlyProblems(
+      () => JSON.stringify({ 'office.job.open': 3 }),
+      () => JSON.stringify(current),
+      [list],
+    );
+  expect(problems({ 'office.job.open': 4 })).toEqual([expect.stringContaining('raised "office.job.open"')]);
+  expect(problems({ 'office.job.open': '9' })).toEqual([expect.stringContaining('cannot compare')]);
+  expect(problems({ 'office.job.open': 3, 'office.planted.open': 9 })).toEqual([]);
+  expect(problems({ 'office.job.open': 2 })).toEqual([]);
+});
+
+const catalog = new Set(Object.keys(coverageMap.catalogHashes));
+const today: MeasuredJourneys = new Map(
+  JOURNEYS.map(({ id, catalogFlows }) => [
+    id,
+    { clicks: Object.entries(journeyClicks).find(([name]) => name === id)?.[1] ?? NaN, flows: catalogFlows },
+  ]),
+);
+
+test('a journey that takes the place of one of main counts no more clicks', () => {
+  const base = publicationBase(repositoryRoot);
+  const atBase = (file: string): string => {
+    const text = committedFileText(repositoryRoot, base, file);
+    if (text === null) throw new Error(`${file} is missing at the publication base ${base}.`);
+    return text;
+  };
+  const files = ['lib/testing/journeys.ts', 'lib/testing/journey-clicks.json'] as const;
+  const [journeys, clicks] = files.map((file) => readFileSync(resolve(repositoryRoot, file), 'utf8'));
+  expect(measuredJourneys(journeys ?? '', clicks ?? '')).toEqual(today);
+  expect(
+    successorProblems(measuredJourneys(atBase(files[0]), atBase(files[1])), today, catalog),
+    `A renamed, split or replaced journey keeps the click count it had (base ${base}). Cut its clicks, or keep its id.`,
+  ).toEqual([]);
+});
+
+test('a renamed journey cannot raise its count, in one pull request or in two', () => {
+  const before: MeasuredJourneys = new Map([
+    ['office.job.open', { clicks: 3, flows: ['F1', 'F2'] }],
+    ['office.job.create', { clicks: 5, flows: ['F3'] }],
+  ]);
+  const flows = new Set(['F1', 'F2', 'F3', 'F4']);
+  const create = ['office.job.create', { clicks: 5, flows: ['F3'] }] as const;
+  const after = (...entries: (readonly [string, { clicks: number; flows: readonly string[] }])[]): string[] =>
+    successorProblems(before, new Map(entries), flows);
+  const renamed = (clicks: number) => ['office.order.open', { clicks, flows: ['F1', 'F2'] }] as const;
+
+  expect(after(create, renamed(3))).toEqual([]);
+  expect(after(create, renamed(4))).toEqual([
+    'office.order.open takes over F1 from office.job.open with 4 clicks instead of 3',
+    'office.order.open takes over F2 from office.job.open with 4 clicks instead of 3',
+  ]);
+  // A cheap new journey beside it pays for nothing.
+  expect(after(create, renamed(4), ['office.home.open', { clicks: 1, flows: ['F4'] }])).toHaveLength(2);
+  // The old name stays with a smaller task, the old task takes a new name.
+  expect(
+    after(
+      create,
+      ['office.job.open', { clicks: 1, flows: ['F2'] }],
+      ['office.order.open', { clicks: 9, flows: ['F1'] }],
+    ),
+  ).toEqual(['office.order.open takes over F1 from office.job.open with 9 clicks instead of 3']);
+  // The first of two pull requests: the journey leaves, so that a later one could join as new.
+  expect(after(create)).toEqual([
+    'office.job.open left, but the catalog still holds its flow F1 and no new journey measures it',
+    'office.job.open left, but the catalog still holds its flow F2 and no new journey measures it',
+  ]);
+  // A journey that exists already is no successor: its own count says nothing about the lost one.
+  expect(after(['office.job.create', { clicks: 2, flows: ['F1', 'F2', 'F3'] }])).toHaveLength(2);
+  // The product no longer has the flows, or an additional journey measures one that stays measured.
+  expect(successorProblems(before, new Map([create]), new Set(['F3']))).toEqual([]);
+  expect(
+    successorProblems(
+      before,
+      new Map([...before, ['office.job.print', { clicks: 9, flows: ['F1'] }]]),
+      flows,
+    ),
+  ).toEqual([]);
+});
+
+test('journeys that cannot be read fail instead of measuring nothing', () => {
+  expect(() => measuredJourneys('export const JOURNEYS = load();', '{}')).toThrow('cannot be read');
+  expect(() =>
+    measuredJourneys("export const JOURNEYS = [{ id: 'a.b', catalogFlows: ['F1'] }];", '{}'),
+  ).toThrow('a.b has no click reference');
 });

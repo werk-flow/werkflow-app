@@ -47,7 +47,6 @@ import { repository, run, step, verify } from './run';
 //   CI_NEEDS        check: the scheduler's job results, as ci.yml's `toJSON(needs)`. Optional.
 //   CI_PR_HEAD_SHA  pr: the head commit this run tests, when the checkout is a merge commit on top
 //                   of it. Defaults to the checkout's commit.
-//   SHRINK_ONLY_GROWTH_APPROVED  `true` with the owner's `approved: list growth` label.
 //   CI_MIDNIGHT_PROOF  `true`: every browser shard acts as if it started inside the midnight start
 //                   window (lib/testing/ci/midnight-clock.ts). Plan refuses it on a branch that ships.
 // Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns and never fails a job:
@@ -79,7 +78,6 @@ mkdirSync(ci.directory, { recursive: true });
 
 const git = (...args: string[]): string =>
   execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim();
-const listGrowthApproved = environment.SHRINK_ONLY_GROWTH_APPROVED === 'true';
 // A result proves the commit's tree only when the checkout holds exactly that tree.
 const clean = git('status', '--porcelain') === '';
 if (!clean)
@@ -110,7 +108,6 @@ const result: CiResult = {
   groups: [],
   planReason: '',
   reusedFrom: null,
-  listGrowthApproved,
   producer: clean ? producer : null,
   runUrl: environment.CI_RUN_URL || null,
   startedAt: new Date().toISOString(),

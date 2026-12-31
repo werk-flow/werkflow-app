@@ -54,7 +54,6 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     on: { schedule: [{ cron: '0 5 * * 1' }], workflow_dispatch: ANY },
     jobs: ['repository', 'ci-queue', 'production', 'report'],
   },
-  'list-growth.yml': { on: { pull_request: { types: ['labeled', 'unlabeled'] } }, jobs: ['rerun'] },
   'main-full-run.yml': { on: { workflow_dispatch: ANY }, jobs: ['decide', 'full', 'alert'] },
   'main-green-notice.yml': { on: completed('CI', 'main'), jobs: ['notice'] },
   'merge-queue-cleanup.yml': {

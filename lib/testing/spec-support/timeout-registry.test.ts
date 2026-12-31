@@ -1,4 +1,4 @@
-// Rule test: a browser-test wait above the configured expect timeout is a reviewed registry entry that names its slow operation, and the registry only shrinks.
+// Rule test: a browser-test wait above the configured expect timeout is a reviewed registry entry that names its slow operation, and the pin below holds each one.
 // check:changed scans tests/golden/support/timeouts.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';

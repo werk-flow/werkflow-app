@@ -17,9 +17,11 @@ import references from './journey-clicks.json';
  *   person clicks into it first, while the test only focuses it.
  *
  * Typing itself and keyboard presses count nothing. `journey-clicks.json`
- * holds each journey's reference, a shrink-only list
+ * holds each journey's reference, which only falls
  * (lib/testing/publication/shrink-only-lists.ts): a count above it fails, and
- * a count below it fails until the reference is lowered with the change.
+ * a count below it fails until the reference is lowered with the change. A new
+ * journey joins with its first count, unless it takes over another one's flow
+ * (lib/testing/journey-successors.ts).
  *
  * The probe also flags a dead end: a screen whose only way forward is back. It
  * reads the screen each time the user leaves it by a back control or the
