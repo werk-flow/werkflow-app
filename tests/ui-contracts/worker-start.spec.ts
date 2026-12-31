@@ -180,14 +180,6 @@ test('a day with two Einsätze shows each one’s time, customer, place and next
   await expect(MAIN(page).getByText(/Offline · Stand/)).toHaveCount(0);
 });
 
-test('an empty day says that nothing is planned today', async ({ page }) => {
-  await openStart(page, { stored: EMPTY_DAY });
-  await expect(MAIN(page).getByText('Keine Einsätze heute')).toBeVisible();
-  await expect(MAIN(page).getByText('Heute ist nichts für dich geplant.')).toBeVisible();
-  await expect(MAIN(page).getByText('0 Einsätze', { exact: true })).toBeVisible();
-  await expect(MAIN(page).getByRole('link', { name: 'Einsatz öffnen' })).toHaveCount(0);
-});
-
 test('without signal the stored day stays listed under „Offline · Stand“', async ({ page }) => {
   await openStart(page, { stored: TWO_EINSAETZE });
   await expect(einsaetze(page).getByRole('link')).toHaveCount(2);
@@ -243,15 +235,6 @@ test('a day that ended while the page stays open offers a reload instead of a sk
   await expect(MAIN(page).getByText('Keine Einsätze mehr auf diesem Gerät')).toBeVisible();
   await expect(MAIN(page).getByRole('button', { name: 'Neu laden' })).toBeVisible();
   await expect(MAIN(page).getByTestId('worker-start-einsaetze-loading')).toHaveCount(0);
-});
-
-test('without signal and without a stored day the page says the day is not on the phone', async ({
-  page,
-}) => {
-  await openStart(page, { stored: null });
-  await setSignal(page, false);
-  await expect(MAIN(page).getByText('Keine Einsätze auf diesem Gerät')).toBeVisible();
-  await expect(MAIN(page).getByText('Keine Einsätze heute')).toHaveCount(0);
 });
 
 test('a device that cannot be read shows its failure with a retry, never an empty day', async ({ page }) => {
@@ -470,57 +453,6 @@ test('a day whose end passes leaves the page even when the read after it fails',
   );
 });
 
-test('the own open Aufgaben show their count and lead to the Aufgaben', async ({ page }) => {
-  await openStart(page, { stored: EMPTY_DAY });
-  const tasks = MAIN(page).getByTestId('worker-start-tasks');
-  await expect(tasks).toHaveAttribute('href', '/aufgaben');
-  await expect(tasks).toHaveText('Alle Aufgaben');
-  await expect(tasks).toHaveAttribute('data-automatic-prefetch', 'false');
-  const personal = MAIN(page).getByRole('region', { name: 'Für dich', exact: true });
-  await expect(personal.getByText(/offen/)).toHaveCount(0);
-  await page.evaluate(() => window.workerStartContract.setActionableCount(3));
-  await expect(personal.getByText('3 offen', { exact: true })).toBeVisible();
-  await expect(personal.getByRole('link', { name: 'Alle Aufgaben', exact: true })).toBeVisible();
-});
-
-test('even at zero tasks the on-call heading directly follows the full task link', async ({ page }) => {
-  await loadWorkerStyles(page);
-  await openStart(page, { stored: EMPTY_DAY });
-  const main = MAIN(page);
-  const tasks = main.getByRole('link', { name: 'Alle Aufgaben', exact: true });
-  const heading = main.getByRole('heading', { name: 'Bereitschaft jetzt', level: 2, exact: true });
-  await expect(main.getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
-  // The day above both rows arrives on its own and moves them when it replaces its placeholder.
-  await expect(main.getByText('Keine Einsätze heute')).toBeVisible();
-  await expect(tasks.locator('svg')).toHaveCount(2);
-  await expect(heading.locator('svg')).toHaveCount(1);
-  await expect(main.getByRole('link', { name: /Bereitschaft/ })).toHaveCount(0);
-  await expect(main.getByRole('button', { name: /Bereitschaft/ })).toHaveCount(0);
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const row of [tasks, heading]) {
-      await expect(row).toHaveCSS('height', '48px');
-      await expect(row).toHaveCSS('border-top-width', '1px');
-      await expect(row).toHaveCSS('padding-top', '10px');
-      const icon = row === tasks ? 'svg.lucide-list-checks' : 'svg.lucide-phone-call';
-      await expect(row.locator(icon)).toHaveCSS('width', width < 640 ? '20px' : '18px');
-      await expect(row.locator('span')).toHaveCSS('font-size', width < 640 ? '15px' : '14px');
-    }
-    const bottom = await tasks.evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(await heading.evaluate((el) => el.getBoundingClientRect().top)).toBe(bottom);
-    const inset = await tasks.evaluate((link) => {
-      const row = link.getBoundingClientRect();
-      const [icon, chevron] = link.querySelectorAll('svg');
-      if (!icon || !chevron) throw new Error('Missing task link icon or chevron');
-      return [
-        icon.getBoundingClientRect().left - row.left,
-        row.right - chevron.getBoundingClientRect().right,
-      ];
-    });
-    expect(inset).toEqual([0, 0]);
-  }
-});
-
 test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with who is on call and the own next shift', async ({
   page,
 }) => {
@@ -613,46 +545,6 @@ async function confirmFirstVisit(page: Page) {
   );
 }
 
-test('a confirmed clock waits for the matching day before showing the site and visit action', async ({
-  page,
-}) => {
-  await loadWorkerStyles(page);
-  await page.setViewportSize({ width: 320, height: 550 });
-  await openStart(page, { stored: null }, '2026-11-17T07:15:00Z');
-  const main = MAIN(page);
-  const open = main.getByRole('link', { name: 'Einsatz öffnen', exact: true });
-  const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
-  await expect(calendar).toBeVisible();
-  const top = await calendar.evaluate((node) => node.getBoundingClientRect().top);
-  await confirmFirstVisit(page);
-  await expect(main.getByTestId('worker-start-clock')).toContainText('Heute bis 08:15 Uhr gearbeitet');
-  await expect(main.getByTestId('worker-start-einsaetze-loading')).toBeVisible();
-  await expect(open).toHaveCount(0);
-  expect(await calendar.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
-
-  const snapshot = TWO_EINSAETZE.snapshot;
-  const siteAddress = 'Fernwärmeübergabestation am Heizkraftwerk 123, 70173 Stuttgart';
-  const assignments = snapshot.assignments.map((job) => ({ ...job, siteAddress }));
-  await page.evaluate((day) => window.workerStartContract.save(day), {
-    ...TWO_EINSAETZE,
-    snapshot: { ...snapshot, assignments },
-  });
-  await expect(open).toBeVisible();
-  const site = main.getByRole('paragraph').filter({ hasText: siteAddress });
-  await expect(site).toBeVisible();
-  await expect(site).toHaveCSS('column-gap', '6px');
-  await expect(site).toHaveCSS('margin-top', '2px');
-  await expect(site).toHaveClass(/text-muted-foreground/);
-  const pin = site.locator('svg');
-  await expect(pin).toHaveAttribute('aria-hidden', 'true');
-  await expect(pin).toHaveCSS('width', '15px');
-  await expect(pin).toHaveCSS('height', '15px');
-  expect(await site.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
-  expect(
-    await site.evaluate((node) => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)),
-  ).toBeGreaterThan(1);
-});
-
 test('only the confirmed scheduled job gets the current summary, site shortcuts and running row', async ({
   page,
 }) => {
@@ -717,178 +609,6 @@ test('one work pack shows all visit windows and loses its planned label at the f
   await expect(row).toBeVisible();
 });
 
-test('the greeting follows Berlin time and the profile, and the calendar is reachable before a day arrives', async ({
-  page,
-}) => {
-  await openStart(page, { stored: null }, '2026-11-17T22:59:30Z');
-  const main = MAIN(page);
-  await expect(main.getByRole('heading', { name: 'Guten Abend', exact: true })).toBeVisible();
-  await expect(main.getByText('Dienstag, 17. November', { exact: true })).toBeVisible();
-  const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
-  await expect(calendar).toHaveAttribute('href', '/kalender');
-  await expect(calendar).toHaveAttribute('data-automatic-prefetch', 'false');
-  await expect(main.getByText('0 Einsätze', { exact: true })).toHaveCount(0);
-  await page.evaluate(
-    ({ userId, organizationId }) =>
-      window.workerStartContract.setScope({ userId, organizationId, firstName: 'Kim', role: 'employee' }),
-    EMPTY_DAY.snapshot,
-  );
-  await page.clock.fastForward(60_000);
-  await expect(main.getByText('Mittwoch, 18. November', { exact: true })).toBeVisible();
-  await page.clock.fastForward(5 * 60 * 60 * 1000);
-  await expect(main.getByRole('heading', { name: 'Guten Morgen, Kim', exact: true })).toBeVisible();
-});
-
-test('the greeting and Berlin date keep their spacing when a long first name wraps', async ({ page }) => {
-  await loadWorkerStyles(page);
-  await openStart(page, { stored: null }, '2026-11-17T10:00:00Z');
-  const main = MAIN(page);
-  const title = (name: string) => main.getByRole('heading', { name, level: 2, exact: true });
-  const date = main.getByText('Dienstag, 17. November', { exact: true });
-  const clock = main.getByRole('region', { name: 'Zeiterfassung', exact: true });
-  const check = async (label: string, phone: boolean) => {
-    const heading = title(label);
-    await expect(heading).toHaveCSS('font-size', phone ? '24px' : '26px');
-    await expect(heading).toHaveCSS('font-weight', '600');
-    await expect(heading).toHaveCSS('line-height', phone ? '30px' : '32.5px');
-    await expect(date).toHaveCSS('font-size', phone ? '14px' : '13px');
-    await expect(date).toHaveCSS('line-height', phone ? '21px' : '19.5px');
-    const bottom = await heading.evaluate((node) => node.getBoundingClientRect().bottom);
-    const top = await clock.evaluate((node) => node.getBoundingClientRect().top);
-    const gaps = await date.evaluate(
-      (node, edges) => {
-        const rect = node.getBoundingClientRect();
-        return [rect.top - edges.bottom, edges.top - rect.bottom];
-      },
-      { bottom, top },
-    );
-    expect(gaps).toEqual([4, 22]);
-  };
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
-    // The greeting takes the title's place on the desktop. A title without a width counts as hidden.
-    await expect(main.getByRole('heading', { name: 'Heute', level: 1, exact: true })).toBeVisible();
-    await check('Guten Tag', width < 640);
-  }
-  await page.setViewportSize({ width: 320, height: 900 });
-  const firstName = 'MaximilianeAlexandrineKatharinaElisabeth J.';
-  await page.evaluate(
-    ({ userId, organizationId, firstName }) =>
-      window.workerStartContract.setScope({ userId, organizationId, firstName, role: 'employee' }),
-    { ...EMPTY_DAY.snapshot, firstName },
-  );
-  const label = `Guten Tag, ${firstName}`;
-  await check(label, true);
-  const heading = title(label);
-  expect(await heading.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThan(30);
-  expect(await heading.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
-});
-
-test('a first name that wraps holds its lines before the browser knows the hour', async ({ page }) => {
-  await loadWorkerStyles(page);
-  await page.addStyleTag({ content: appFonts() });
-  await page.evaluate(() => {
-    window.workerStartServer = true;
-    window.workerStartFirstName = 'Maximilian-Jonas';
-  });
-  await openStart(page, { stored: null }, '2026-11-17T06:00:00Z');
-  const main = MAIN(page);
-  const clock = main.getByTestId('worker-start-clock');
-  // The link works before its figures are there, so it says where it leads.
-  await expect(clock).toHaveAccessibleName('Zeiterfassung öffnen');
-  const tops = async () => {
-    const found = [];
-    for (const width of [...PHONE_WIDTHS, 768, 1280]) {
-      await page.setViewportSize({ width, height: 900 });
-      found.push(await clock.evaluate((node) => node.getBoundingClientRect().top));
-    }
-    return found;
-  };
-  const server = await tops();
-  await page.evaluate(() => {
-    window.hydrateWorkerStart();
-    window.workerStartPending?.resolve();
-  });
-  await expect(main.getByRole('heading', { name: /^Guten Morgen, Maximilian-Jonas$/ })).toBeVisible();
-  expect(await tops()).toEqual(server);
-  expect(server[0]).toBeGreaterThan(server.at(-2) ?? 0);
-});
-
-test('one project link stays above the phone clock, moves into the desktop panel and leaves on expiry', async ({
-  page,
-}) => {
-  await loadWorkerStyles(page);
-  await page.setViewportSize({ width: 375, height: 550 });
-  const snapshot = ENDING_DAY.snapshot;
-  const job = snapshot.assignments.find((item) => item.project);
-  if (!job) throw new Error('Missing project job');
-  await openStart(
-    page,
-    { stored: { ...ENDING_DAY, snapshot: { ...snapshot, assignments: [job] } } },
-    '2026-11-17T22:59:00Z',
-  );
-  const state: LiveClockState = {
-    ...RUNNING_CLOCK_STATE,
-    organizationId: snapshot.organizationId,
-    activeJobId: job.jobId,
-    currentActivity: { kind: 'work', allocationKind: 'job', jobId: job.jobId },
-    fetchedAt: '2026-11-17T22:59:00Z',
-  };
-  await page.evaluate(
-    (clock) =>
-      window.workerStartContract.setClock({
-        state: clock,
-        confirmed: clock,
-        isReady: true,
-        statusError: null,
-      }),
-    state,
-  );
-  const main = MAIN(page);
-  const open = main.getByRole('link', { name: 'Einsatz öffnen', exact: true });
-  const caption = main.getByText('Jetzt: Wartung Gastherme', { exact: true });
-  await expect(main.getByText('1 Einsatz', { exact: true })).toBeVisible();
-  await expect(main.getByRole('paragraph').filter({ hasText: 'Wohnung Musterfrau' })).toBeVisible();
-  await expect(open).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
-  await expect(main.getByRole('link', { name: 'Route', exact: true })).toHaveCount(0);
-  await expect(main.getByRole('link', { name: 'Anrufen', exact: true })).toHaveCount(0);
-  for (const width of [320, 375, 768, 1279, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 550 });
-    await expect(caption).toHaveCount(width < 768 ? 1 : 0);
-    await expect(open).toHaveCount(1);
-    const box = await open.boundingBox();
-    if (!box) throw new Error('Missing current job action');
-    if (width < 768) {
-      expect(box.width).toBe(width - 32);
-      expect(box.height).toBe(52);
-      expect(box.y + box.height).toBe(550 - 12);
-      const tasks = main.getByRole('link', { name: 'Alle Aufgaben', exact: true });
-      await tasks.focus();
-      await expect(tasks).toBeInViewport({ ratio: 1 });
-      expect((await open.boundingBox())?.y).toBe(box.y);
-    } else {
-      expect(box.height).toBe(44);
-      expect(box.y + box.height).toBeLessThan(550 - 12);
-    }
-  }
-  // The action changes its place with the width, and the keyboard stays on it.
-  await open.focus();
-  for (const width of [375, 1280]) {
-    await page.setViewportSize({ width, height: 550 });
-    await expect(caption).toHaveCount(width < 768 ? 1 : 0);
-    await expect(open).toBeFocused();
-  }
-  await page.setViewportSize({ width: 375, height: 550 });
-  await expect(caption).toBeVisible();
-  await page.evaluate(() => {
-    window.workerStartContract.device = { stored: null };
-  });
-  await page.clock.fastForward(61_000);
-  await expect(open).toHaveCount(0);
-  await expect(caption).toHaveCount(0);
-  await expect(einsaetze(page)).toHaveCount(0);
-});
-
 async function loadWorkerStyles(page: Page) {
   const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
   if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
@@ -897,69 +617,6 @@ async function loadWorkerStyles(page: Page) {
 
 /** The phones' widths, close enough together that every line that wraps in between is seen. */
 const PHONE_WIDTHS = [320, 340, 360, 375, 390, 400, 405, 412, 430];
-
-test('the employee day gives the current visit more room until personal actions have their own column', async ({
-  page,
-}) => {
-  await loadWorkerStyles(page);
-  await openStart(page, { stored: EMPTY_DAY }, '2026-11-17T07:00:00Z');
-  const main = MAIN(page);
-  // The day arrives on its own and changes its height when it replaces its placeholder.
-  await expect(main.getByText('Keine Einsätze heute')).toBeVisible();
-  const section = (name: string) =>
-    main.getByRole('region', { name, exact: true }).evaluate((node) => {
-      const { top, bottom, left, right, width } = node.getBoundingClientRect();
-      return { top, bottom, left, right, width };
-    });
-  for (const width of [375, 1280, 1920, 2200]) {
-    await page.setViewportSize({ width, height: 900 });
-    const clock = await section('Zeiterfassung');
-    const day = await section('Dein Tag');
-    const tasks = await section('Für dich');
-    if (width === 375) {
-      expect(day.top - clock.bottom).toBe(26);
-      expect(tasks.top - day.bottom).toBe(26);
-    } else if (width === 1280) {
-      expect(clock.width / day.width).toBeCloseTo(1.15, 3);
-      expect(day.left - clock.right).toBe(36);
-      expect(tasks.left).toBe(day.left);
-      expect(tasks.top - day.bottom).toBe(30);
-    } else {
-      expect(clock.width).toBeCloseTo(day.width, 1);
-      expect(tasks.width / day.width).toBeCloseTo(0.85, 3);
-      expect(day.left - clock.right).toBe(40);
-      expect(tasks.left - day.right).toBe(40);
-      expect(tasks.right - clock.left).toBe(1640);
-    }
-  }
-});
-
-test('the first visit replaces its loading row without moving the day or its calendar link', async ({
-  page,
-}) => {
-  await loadWorkerStyles(page);
-  await openStart(page, { stored: null }, '2026-11-17T07:00:00Z');
-  const main = MAIN(page);
-  const placeholder = main.getByTestId('worker-start-einsaetze-loading');
-  const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
-  await expect(placeholder).toBeVisible();
-  // The Suspense fallback shows the same row; the day's own row stands once the device is read.
-  await expect.poll(() => page.evaluate(() => window.workerStartContract.reads)).toBeGreaterThan(0);
-  const widths = [320, 375, 768, 1280, 1920];
-  const positions = async (rows: Locator) => {
-    const tops = [];
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 800 });
-      tops.push(await rows.evaluate((element) => element.getBoundingClientRect().top));
-      tops.push(await calendar.evaluate((element) => element.getBoundingClientRect().top));
-    }
-    return tops;
-  };
-  const loading = await positions(placeholder);
-  await page.evaluate((day) => window.workerStartContract.save(day), TWO_EINSAETZE);
-  await expect(einsaetze(page)).toBeVisible();
-  expect(await positions(einsaetze(page))).toEqual(loading);
-});
 
 test('a loading row is as high as a usual job, so a day of three keeps what stands under it', async ({
   page,

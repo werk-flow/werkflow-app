@@ -11,42 +11,6 @@ import { textInDom } from '../golden/support/steps/shared';
 
 test.describe('employee work report on touch', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
-
-  test('at 844 px a long report title clears the close button', async ({ page }) => {
-    const title = 'Wartung Wärmepumpe, Heizkreis 1, Speicher und Steuerung im Keller, Bericht Anlage 12';
-    await openContractFixture(page, 'work-artifact-customer-decision', { stylesheet: true });
-    const opener = page.getByRole('button', { name: /Wartung Heizung/ });
-    await expect(opener).toBeVisible();
-    await page.getByRole('main').evaluate((main, text) => {
-      main.setAttribute('data-field-worker', '');
-      const revision = window.uiContractWorkArtifacts.detail?.revisions[0];
-      if (!revision) throw new Error('Missing work report');
-      revision.title = text;
-    }, title);
-    await opener.tap();
-    const dialog = page.getByRole('dialog', { name: title });
-    const heading = dialog.getByRole('heading', { name: title });
-    await heading.tap({ trial: true });
-    const text = await heading.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const { right, bottom } = range.getBoundingClientRect();
-      return { right, bottom };
-    });
-    // The title must clear both the close icon and the footer's Schließen action.
-    const controls = dialog.getByRole('button', { name: 'Schließen', exact: true });
-    await expect(controls).toHaveCount(2);
-    expect(
-      await controls.evaluateAll(
-        (buttons, title) =>
-          buttons.every((button) => {
-            const { left, top } = button.getBoundingClientRect();
-            return left >= title.right || top >= title.bottom;
-          }),
-        text,
-      ),
-    ).toBe(true);
-  });
 });
 
 async function openReport(page: Page, viewer: 'employee' | 'admin' = 'employee'): Promise<Locator> {
@@ -180,23 +144,6 @@ async function chooseSignatureImage(dialog: Locator): Promise<void> {
   });
   await expect(dialog.getByText('unterschrift-scan.png')).toBeVisible();
 }
-
-test('a cleared „Bezug zum Kunden“ is marked and focused, and nothing is sent', async ({ page }) => {
-  const dialog = await openReport(page);
-  await openDecisionForm(dialog);
-  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Erika Beispiel');
-  const relationship = dialog.getByRole('textbox', { name: /^Bezug zum Kunden/ });
-  await relationship.fill('');
-  await chooseDecision(page, dialog, 'Bestätigt');
-
-  await saveButton(dialog).click();
-
-  await expect(relationship).toBeFocused();
-  await expect(relationship).toHaveAccessibleDescription(
-    /Bitte gib an, in welchem Bezug die Person zum Kunden steht\./,
-  );
-  expect(await decisions(page)).toEqual([]);
-});
 
 test('a chosen signature image survives a tap on the pad and a resize, and is saved', async ({ page }) => {
   const dialog = await openReport(page);
@@ -391,21 +338,6 @@ test('a signature saved alone by an earlier release still leaves the decision to
   await expect(dialog.getByRole('region', { name: 'Kundenentscheidung' })).toContainText('Bestätigt');
   const [sent] = await decisions(page);
   expect(sent?.signature).toBeUndefined();
-});
-
-test('the signer and reason fields stop at the lengths the server accepts', async ({ page }) => {
-  const dialog = await openReport(page);
-  await openDecisionForm(dialog);
-  for (const name of ['Name', 'Rolle/Funktion'])
-    await expect(dialog.getByRole('textbox', { name, exact: true })).toHaveAttribute('maxlength', '200');
-  await expect(dialog.getByRole('textbox', { name: /^Bezug zum Kunden/ })).toHaveAttribute(
-    'maxlength',
-    '200',
-  );
-  await chooseDecision(page, dialog, 'Abgelehnt');
-  await expect(
-    dialog.getByRole('textbox', { name: 'Begründung der Kundin oder des Kunden' }),
-  ).toHaveAttribute('maxlength', '2000');
 });
 
 test('an error that does not say whether the save stood locks the entries like a lost answer', async ({

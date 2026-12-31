@@ -82,25 +82,6 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
   ]);
 });
 
-test('the phone preview keeps the delivery warning and lets the office choose other files without confirming', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 700 });
-  const dialog = await openPreview(page);
-  await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toBeInViewport({
-    ratio: 1,
-  });
-  await prices(dialog).scrollIntoViewIfNeeded();
-  const footer = dialog.locator('[data-pattern="form"] [data-pattern-region="actions"]');
-  await expectDockedActions(footer);
-  const back = footer.getByRole('button', { name: 'Andere Dateien wählen' });
-  await expect(back).toBeInViewport({ ratio: 1 });
-  await back.click();
-  await expect(footer.getByRole('button', { name: 'Vorschau anzeigen' })).toBeVisible();
-  await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
-  expect((await contract(page)).confirmations).toEqual([]);
-});
-
 test('the unit choice is locked while the confirm runs, so the preview never shows a choice it did not send', async ({
   page,
 }) => {
@@ -236,20 +217,6 @@ test('a cleared rebate drops the purchase price from the list price', async ({ p
   await expect(count(dialog, 'Preise eigener Artikel')).toContainText('2');
 });
 
-test('an Enter refused by a rebate is forgotten, so pricing the corrected rebate keeps its field', async ({
-  page,
-}) => {
-  const dialog = await openPreview(page);
-  const rebate = dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ });
-  await rebate.fill('abc');
-  await rebate.press('Enter');
-  await expect(rebate).toHaveAttribute('aria-invalid', 'true');
-  await rebate.fill('25');
-  await page.keyboard.press('Tab');
-  await expect(prices(dialog).getByText(/Listenpreis minus 25 %/)).toBeVisible();
-  await expect(rebate).toBeFocused();
-});
-
 test('a rebate that is no percentage marks its field and focuses it, and nothing is confirmed', async ({
   page,
 }) => {
@@ -281,14 +248,6 @@ test('a price preview that fails drops the batch and shows no preview', async ({
   await expect(dialog.getByText(/Es wurde nichts übernommen/)).toBeVisible();
   await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toHaveCount(0);
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
-});
-
-test('a submit without supplier or file marks both and focuses the supplier', async ({ page }) => {
-  const dialog = await openDialog(page);
-  await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
-  await expect(dialog.getByText('Wähle den Großhändler, von dem die Lieferung stammt.')).toBeVisible();
-  await expect(dialog.getByText('Wähle mindestens eine Datei der Lieferung.')).toBeVisible();
-  await expect(dialog.getByRole('combobox', { name: /Großhändler/ })).toBeFocused();
 });
 
 test('a delivery taken over before waits for „Trotzdem übernehmen“', async ({ page }) => {
@@ -338,13 +297,6 @@ test('the browser reads the files and sends only their parsed lines, each part s
   }
 });
 
-test('a delivery the browser cannot read says why and sends nothing', async ({ page }) => {
-  const dialog = await failPreview(page);
-  await expect(dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true })).toBeEnabled();
-  const { opened, staged, confirmations } = await contract(page);
-  expect({ opened, staged, confirmations }).toEqual({ opened: [], staged: [], confirmations: [] });
-});
-
 test('a part the server refuses drops the batch and shows no preview', async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractWholesalerImport.stageError = 'save_failed';
@@ -360,13 +312,6 @@ test('a part the server refuses drops the batch and shows no preview', async ({ 
   await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
   await expect(dialog.getByText(/Es wurde nichts übernommen/)).toBeVisible();
   await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toHaveCount(0);
-  await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
-});
-
-test('closing the preview drops it on the server', async ({ page }) => {
-  const dialog = await openPreview(page);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
 });
 

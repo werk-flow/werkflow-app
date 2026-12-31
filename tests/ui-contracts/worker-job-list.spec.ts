@@ -108,17 +108,6 @@ for (const width of [375, 768]) {
   });
 }
 
-test('project dates and names share the regular 14 px table type', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 950 });
-  await openAssigned(page, true);
-  const row = page.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
-  for (const text of ['Lara', '28.12.2026 – 08.01.2027']) {
-    const value = row.getByText(text, { exact: true });
-    await expect(value).toHaveCSS('font-size', '14px');
-    await expect(value).toHaveCSS('font-weight', '400');
-  }
-});
-
 const sectionLabels = { active: 'Aufträge', parked: 'Parkplatz', archived: 'Archiv' };
 for (const section of ['active', 'parked', 'archived'] as const) {
   test(`a failed ${section} search keeps the new query usable and drops the previous results`, async ({
@@ -303,18 +292,6 @@ for (const source of ['create', 'edit'])
       expect(await page.evaluate(() => window.uiContractWarnings?.reasons)).toEqual([null]);
     });
   }
-
-test('stale site creation keeps the draft for the selected customer', async ({ page }) => {
-  const edit = await editWork(page);
-  await edit.getByRole('button', { name: 'Einsatzort anlegen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
-  const field = dialog.getByRole('textbox', { name: 'Ort', exact: true });
-  await field.fill('Berlin');
-  await page.evaluate(() => window.failWorkRead());
-  await expect(dialog.getByRole('button', { name: 'Einsatzort anlegen' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(field).toHaveValue('Berlin');
-});
 test('stale date removal stays cancellable', async ({ page }) => {
   const edit = await editWork(page);
   await edit

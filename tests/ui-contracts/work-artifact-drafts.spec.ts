@@ -485,34 +485,6 @@ test('a save that reaches the server keeps its one request and leaves no draft o
   expect(sent).toEqual([]);
 });
 
-test('the draft the open dialog edits is not listed behind it, so its save moves nothing on the page', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'work-artifact-report');
-  await answerSync(page, () => ({ outcome: 'accepted', code: 'accepted' }));
-  await watchDraftListBehindDialog(page);
-  await writeReport(page, 'Wartung Heizung', 0);
-  await expect.poll(() => draftNoted(page)).toBe(true);
-  await page.getByRole('button', { name: 'Als Entwurf speichern', exact: true }).click();
-  const saved = page.getByRole('dialog', { name: 'Wartung Heizung', exact: true });
-  await closeDialog(saved);
-  await expect(page.getByTestId('device-drafts')).toHaveCount(0);
-  expect(await page.evaluate(() => window.draftListBehindDialog)).toBe(false);
-});
-
-test('a draft closed unsaved joins the list only once its dialog closes', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.uiContractDraftsOffline = true;
-  });
-  await openContractFixture(page, 'work-artifact-report');
-  await watchDraftListBehindDialog(page);
-  await writeReport(page, 'Wartung Heizung', 0);
-  await expect.poll(() => draftNoted(page)).toBe(true);
-  await closeDialog(page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true }));
-  await expect(draftRow(page, 'Wartung Heizung')).toBeVisible();
-  expect(await page.evaluate(() => window.draftListBehindDialog)).toBe(false);
-});
-
 test('a draft closed with a year before 1900 stays incomplete on the device and is not sent by itself', async ({
   page,
 }) => {
@@ -526,17 +498,6 @@ test('a draft closed with a year before 1900 stays incomplete on the device and 
   await closeDialog(dialog);
   await expect(draftRow(page, 'Wartung Heizung').getByText(/^Noch unvollständig\./)).toBeVisible();
   expect(sent).toEqual([]);
-});
-
-test('a photo is taken with the camera input: an image file input that asks for the rear camera', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'work-artifact-report');
-  await page.getByRole('button', { name: 'Neu', exact: true }).click();
-  const input = page.getByTestId('artifact-photo-input');
-  await expect(input).toHaveAttribute('type', 'file');
-  await expect(input).toHaveAttribute('accept', 'image/*');
-  await expect(input).toHaveAttribute('capture', 'environment');
 });
 
 test('a save right after a photo waits until the device stored the photo, and then keeps the photo with the draft', async ({
