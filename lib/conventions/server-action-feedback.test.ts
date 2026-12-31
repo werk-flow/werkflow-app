@@ -177,7 +177,7 @@ function fixtureHandPending(name: string, body: string): string[] {
 }
 
 test('the scan rejects pending state raised by hand before a write', () => {
-  const state = `export function Save() { const [isSaving, setIsSaving] = useState(false); const [endingId, setEndingId] = useState<string | null>(null);`;
+  const state = `export function Save({ onConfirm }: { onConfirm: () => Promise<void> }) { const [isSaving, setIsSaving] = useState(false); const [endingId, setEndingId] = useState<string | null>(null);`;
   expect(
     fixtureHandPending(
       'flag',
@@ -190,4 +190,16 @@ test('the scan rejects pending state raised by hand before a write', () => {
       `${state} return (id: string) => { setEndingId(id); void updateJob(id, {}).finally(() => setEndingId(null)); }; }`,
     ),
   ).toEqual(['subject.tsx:4 setEndingId']);
+  expect(
+    fixtureHandPending(
+      'callback',
+      `${state} return async () => { setIsSaving(true); await onConfirm(); }; }`,
+    ),
+  ).toEqual(['callback.tsx:4 setIsSaving']);
+  expect(
+    fixtureHandPending(
+      'nested',
+      `${state} return () => { setIsSaving(true); void (async () => { await updateJob('j', {}); })(); }; }`,
+    ),
+  ).toEqual(['nested.tsx:4 setIsSaving']);
 });

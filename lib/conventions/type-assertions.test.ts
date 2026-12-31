@@ -47,8 +47,9 @@ describe('type-assertion ratchet', () => {
     ).toEqual([]);
   });
 
-  test('an angle-bracket cast counts like `as`', () => {
+  test('an angle-bracket cast and both casts of a nested pair count', () => {
     expect(countTypeAssertions('probe.ts', 'const b = <string>value;')).toBe(1);
+    expect(countTypeAssertions('probe.ts', 'const c = (value as unknown) as Row;')).toBe(2);
   });
 
   test('a grown, a shrunk and an emptied entry each fail; a matching one passes', () => {
