@@ -17,7 +17,12 @@ function withAddress(name: string, address: string | null) {
 
 function draftFact({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div key={label} role="group" aria-label={label} className="flex min-w-0 flex-col gap-1.5 wrap-anywhere hyphens-auto">
+    <div
+      key={label}
+      role="group"
+      aria-label={label}
+      className="flex min-w-0 flex-col gap-1.5 wrap-anywhere hyphens-auto"
+    >
       <span className="text-action leading-normal font-medium">{label}</span>
       <div className="text-sm whitespace-pre-wrap">{value}</div>
     </div>
