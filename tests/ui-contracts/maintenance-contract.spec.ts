@@ -76,38 +76,54 @@ async function recordShot(page: Page, info: TestInfo, name: string) {
   await page.setViewportSize(size);
 }
 
+const GROUPS = [
+  'Wartungspläne',
+  'Beschreibung',
+  'Interne Notiz',
+  'Dokumente & Bilder',
+  'Kunde',
+  'Einsatzort',
+  'Vertrag',
+];
+
 /** Where each group of the record starts: the shared recorder measures only the first ones. */
-async function groupTops(main: Locator) {
-  const tops: Record<string, number> = {};
-  for (const name of ['Beschreibung', 'Interne Notiz', 'Kunde', 'Einsatzort', 'Vertrag'])
-    tops[name] = await main
-      .getByRole('heading', { name, exact: true })
-      .evaluate((heading) => heading.getBoundingClientRect().top);
-  return tops;
+async function groupPlaces(main: Locator) {
+  const places = [];
+  for (const name of GROUPS) {
+    // By its text: a loading heading has no name yet, and the files' heading counts them.
+    const heading = main.locator('h2, h3').filter({ hasText: new RegExp(`^${name}`) });
+    places.push(
+      await heading.evaluate((node, group) => {
+        const { x, y } = node.getBoundingClientRect();
+        return { name: group, x, y };
+      }, name),
+    );
+  }
+  return places;
 }
 
 for (const width of [320, 375, 768, 1280, 1920])
   test(`the record keeps its places when it, its plans and its files arrive at ${width} px`, async ({
     page,
   }) => {
-    const main = await openContract(page, { holdFiles: true }, { width });
+    const main = await openContract(page, { files: 'loading' }, { width });
     const files = main.getByRole('status', { name: 'Dokumente werden geladen' });
     await expect(files).toBeAttached();
     await startSkeletonGeometry(page);
     const waiting = await readSkeletonGeometry(page);
     // Nobody has counted the files yet.
     await expect(files.getByText(/Dokumente & Bilder/)).toHaveText('Dokumente & Bilder');
-    await page.evaluate(() => window.maintenanceContract?.releaseFiles?.());
+    await answer(page, { files: 'ready' });
     await expect(files).toHaveCount(0);
     const ready = await readSkeletonGeometry(page);
-    const places = await groupTops(main);
+    const places = await groupPlaces(main);
     await answer(page, { record: 'loading' });
     await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
     const loading = await readSkeletonGeometry(page);
-    const placesLoading = await groupTops(main);
+    const placesLoading = await groupPlaces(main);
     await stopSkeletonGeometry(page);
-    for (const [name, top] of Object.entries(places))
-      expect(Math.abs((placesLoading[name] ?? 0) - top), `${name} moves`).toBeLessThanOrEqual(8);
+    for (const [index, { name, y }] of places.entries())
+      expect(Math.abs((placesLoading[index]?.y ?? 0) - y), `${name} moves`).toBeLessThanOrEqual(8);
     for (const frame of [loading, waiting])
       expect(
         frameBreaches(frame, ready).map((key) => ({ key, was: frame.parts[key], is: ready.parts[key] })),
@@ -124,20 +140,23 @@ for (const width of [375, 768, 1280, 1920])
       main
         .getByRole('heading', { name: 'Einsatzort', exact: true })
         .evaluate((heading) => heading.closest('section')?.getBoundingClientRect().height ?? 0);
-    const ready = await groupTops(main);
+    const ready = await groupPlaces(main);
     const siteReady = await siteHeight();
     await answer(page, { record: 'loading' });
     await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
-    const loading = await groupTops(main);
+    const loading = await groupPlaces(main);
     const siteLines = (await siteHeight()) - siteReady;
     const actionRow = await main.locator('[data-pattern-region="quick"]').evaluate((row) => {
       const { height } = row.getBoundingClientRect();
       return height && height + parseFloat(getComputedStyle(row).marginTop);
     });
     expect(actionRow > 0, 'only a phone has the row').toBe(width < 768);
-    for (const [name, top] of Object.entries(loading)) {
-      const missing = actionRow + (name === 'Vertrag' ? siteLines : 0);
-      expect(Math.abs(top - missing - (ready[name] ?? 0)), `${name} moves`).toBeLessThanOrEqual(8);
+    const site = loading.find(({ name }) => name === 'Einsatzort');
+    for (const [index, { name, x, y }] of loading.entries()) {
+      // A column of its own stays: only a group below the site in the same column loses the site's lines.
+      const belowSite = site !== undefined && x === site.x && y > site.y;
+      const missing = actionRow + (belowSite ? siteLines : 0);
+      expect(Math.abs(y - missing - (ready[index]?.y ?? 0)), `${name} moves`).toBeLessThanOrEqual(8);
     }
   });
 
@@ -248,7 +267,8 @@ test('a renamed file shows its new name with the save, before any live event', a
   await expect(dialog).toHaveCount(0);
   // The action's response renders the route. No event follows.
   expect(await page.evaluate(() => window.uiContractRenamed)).toEqual(['Vertrag 2027.pdf']);
-  await answer(page, { fileName: 'Vertrag 2027.pdf' });
+  // The files show the save even when the same render cannot read the contract.
+  await answer(page, { record: 'failed', fileName: 'Vertrag 2027.pdf' });
   await expect(main.getByText('Vertrag 2027.pdf')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Dateiaktionen öffnen' })).toBeEnabled();
 });

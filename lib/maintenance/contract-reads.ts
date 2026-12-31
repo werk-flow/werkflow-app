@@ -2,13 +2,18 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { getMaintenanceCoverageDocuments } from '@/lib/documents/actions';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceManagerContext } from '@/lib/service-cases/manager-context';
 import { readSiteContact } from '@/lib/service-cases/site-contact';
 import type { Tables } from '@werkflow/database-types';
 import { lastListPage, LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
-import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from './contract-page';
+import type {
+  MaintenanceContractDetail,
+  MaintenanceContractFiles,
+  MaintenanceContractPlanPage,
+} from './contract-page';
 import { maintenanceCoverageOptionsPageSchema } from './coverage-options';
 import { readMaintenanceLookups, readPlanItems, toMaintenanceCoverageFacts } from './workspace-reads';
 
@@ -67,6 +72,20 @@ export async function getMaintenanceContractDetail(
     success: true,
     detail: { coverage: toMaintenanceCoverageFacts(coverage, lookups, getBusinessTodayIso()), site },
   };
+}
+
+/** The contract's files. The document read checks the caller and the contract itself again. */
+export async function getMaintenanceContractFiles(
+  coverageNumber: unknown,
+): Promise<ActionResult<{ files: MaintenanceContractFiles }>> {
+  const parsed = contractNumber.safeParse(coverageNumber);
+  if (!parsed.success) return { success: false, error: 'invalid_input' };
+  const scope = await contractScope(parsed.data);
+  if (!scope.success) return scope;
+  const coverageId = scope.coverage.id;
+  const result = await getMaintenanceCoverageDocuments(coverageId);
+  if (!result.success) return result;
+  return { success: true, files: { coverageId, documents: result.documents } };
 }
 
 function contractPlanRows(context: ServiceManagerContext, coverageId: string, page: number) {

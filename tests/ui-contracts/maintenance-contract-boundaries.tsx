@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  MaintenanceContractDocumentsSkeleton,
   MaintenanceContractPlansSkeleton,
   MaintenanceContractSkeleton,
 } from '@/components/loading-states/maintenance-contract-skeleton';
@@ -8,10 +9,14 @@ import {
   MaintenanceContractContent,
   MaintenanceContractPlans,
 } from '@/components/service/maintenance-contract-detail';
+import { MaintenanceContractDocuments } from '@/components/service/maintenance-contract-documents';
 import type { OrganizationDocument } from '@/lib/documents/types';
-import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from '@/lib/maintenance/contract-page';
+import type {
+  MaintenanceContractDetail,
+  MaintenanceContractFiles,
+  MaintenanceContractPlanPage,
+} from '@/lib/maintenance/contract-page';
 import type { MaintenancePlanItem } from '@/lib/maintenance/types';
-import { answerReads } from './background-read-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // One Wartungsvertrag as its route draws it: the record, its plans and its files each load, fail and
@@ -21,7 +26,7 @@ type Read = 'ready' | 'loading' | 'failed';
 type ContractWorld = {
   record: Read;
   plans: Read;
-  files: 'ready' | 'failed';
+  files: Read;
   /** The one site's address and contact, read with the record. */
   contact?: 'ready' | 'failed';
   /** The name the long example's file has now. */
@@ -30,9 +35,6 @@ type ContractWorld = {
   example: 'usual' | 'long' | 'every-site';
   /** Gives the contract for every site the plan of the usual one. */
   onePlan?: boolean;
-  /** Holds the files' read until the spec calls it. */
-  holdFiles?: boolean;
-  releaseFiles?: () => void;
   page?: number;
 };
 
@@ -172,20 +174,10 @@ const contractFile: OrganizationDocument = {
   archive: null,
 };
 
-async function readFiles() {
-  const world = window.maintenanceContract;
-  if (!world) throw new Error('No contract is open.');
-  if (world.holdFiles)
-    await new Promise<void>((resolve) => {
-      world.releaseFiles = resolve;
-    });
-  if (window.maintenanceContract?.files === 'failed') return { success: false, error: 'load_failed' };
+function filesOf({ example, fileName = contractFile.displayName }: ContractWorld): MaintenanceContractFiles {
   return {
-    success: true,
-    documents:
-      world.example === 'long'
-        ? [{ ...contractFile, displayName: world.fileName ?? contractFile.displayName }]
-        : [],
+    coverageId: '8e100000-0000-4000-8000-000000000001',
+    documents: example === 'long' ? [{ ...contractFile, displayName: fileName }] : [],
   };
 }
 
@@ -211,11 +203,17 @@ export function MaintenanceContractFixture({ world: first }: { world: ContractWo
             <MaintenanceContractPlans planPage={world.plans === 'failed' ? null : contractPlanPage(world)} />
           )
         }
+        documents={
+          world.files === 'loading' ? (
+            <MaintenanceContractDocumentsSkeleton />
+          ) : (
+            <MaintenanceContractDocuments
+              coverageNumber={CONTRACT_NUMBER}
+              files={world.files === 'failed' ? null : filesOf(world)}
+            />
+          )
+        }
       />
     </RealtimeProvider>
   );
 }
-
-answerReads({
-  'maintenance-coverage-documents': readFiles,
-});

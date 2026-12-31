@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import {
+  MaintenanceContractDocumentsSkeleton,
   MaintenanceContractPlansSkeleton,
   MaintenanceContractSkeleton,
 } from '@/components/loading-states/maintenance-contract-skeleton';
@@ -8,8 +9,13 @@ import {
   MaintenanceContractContent,
   MaintenanceContractPlans,
 } from '@/components/service/maintenance-contract-detail';
+import { MaintenanceContractDocuments } from '@/components/service/maintenance-contract-documents';
 import { maintenanceContractHref } from '@/lib/maintenance/contract-page';
-import { getMaintenanceContractDetail, getMaintenanceContractPlans } from '@/lib/maintenance/contract-reads';
+import {
+  getMaintenanceContractDetail,
+  getMaintenanceContractFiles,
+  getMaintenanceContractPlans,
+} from '@/lib/maintenance/contract-reads';
 import { parseListPage } from '@/lib/ui/list-pagination';
 
 type Props = {
@@ -49,6 +55,21 @@ async function ContractDetail({ params, searchParams }: Props) {
           <ContractPlans coverageNumber={coverageNumber} page={page} />
         </Suspense>
       }
+      documents={
+        <Suspense fallback={<MaintenanceContractDocumentsSkeleton />}>
+          <ContractDocuments coverageNumber={coverageNumber} />
+        </Suspense>
+      }
+    />
+  );
+}
+
+async function ContractDocuments({ coverageNumber }: { coverageNumber: string }) {
+  const result = await getMaintenanceContractFiles(coverageNumber);
+  return (
+    <MaintenanceContractDocuments
+      coverageNumber={coverageNumber}
+      files={result.success ? result.files : null}
     />
   );
 }

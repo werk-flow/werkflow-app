@@ -26,9 +26,12 @@ const world = installActionWorld({
   maintenance_plans: [],
   clients: [{ id: ownId, organization_id: ORGANIZATION_A, name: 'Hausverwaltung Lindenhof GmbH' }],
 });
-const { getMaintenanceContractDetail, getMaintenanceContractPlans, findMaintenanceContracts } = await import(
-  '@/lib/maintenance/contract-reads'
-);
+const {
+  getMaintenanceContractDetail,
+  getMaintenanceContractFiles,
+  getMaintenanceContractPlans,
+  findMaintenanceContracts,
+} = await import('@/lib/maintenance/contract-reads');
 
 signInAs(world, 'employee');
 for (const coverageNumber of ['WDV-2026-1', 'WDV-2026-2']) {
@@ -226,6 +229,10 @@ const { getMaintenanceCoverageDocuments } = await import('@/lib/documents/action
 world.tables.document_links = [];
 signInAs(world, 'employee');
 assert.deepEqual(await getMaintenanceCoverageDocuments(ownId), { success: false, error: 'not_authorized' });
+assert.deepEqual(await getMaintenanceContractFiles('WDV-2026-1'), {
+  success: false,
+  error: 'not_authorized',
+});
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   assert.deepEqual(await getMaintenanceCoverageDocuments(foreignId), {
@@ -233,6 +240,15 @@ for (const role of ['admin', 'buero'] as const) {
     error: 'maintenance_coverage_not_found',
   });
   assert.deepEqual(await getMaintenanceCoverageDocuments(ownId), { success: true, documents: [] });
+  // The page asks by number: another organization's number finds nothing.
+  assert.deepEqual(await getMaintenanceContractFiles('WDV-2026-2'), {
+    success: false,
+    error: 'maintenance_coverage_not_found',
+  });
+  assert.deepEqual(await getMaintenanceContractFiles('WDV-2026-1'), {
+    success: true,
+    files: { coverageId: ownId, documents: [] },
+  });
 }
 
 const { searchEverywhere } = await import('@/lib/search/global-search-server');

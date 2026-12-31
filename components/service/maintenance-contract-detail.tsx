@@ -17,7 +17,6 @@ import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from '@/l
 import { MAINTENANCE_COVERAGE_STATUS_LABELS } from '@/lib/maintenance/types';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import type { SiteContact } from '@/lib/service-cases/site-contact';
-import { MaintenanceContractDocuments } from './maintenance-contract-documents';
 import { MaintenanceContractPagination } from './maintenance-contract-pagination';
 import {
   ContractCustomer,
@@ -60,6 +59,7 @@ function contractState(
   stale: Read<MaintenanceContractDetail>['stale'],
   site: Read<SiteContact>,
   plans: ReactElement,
+  documents: ReactElement,
 ): StandardRecord['state'] {
   const links = site.shown && caseContactLinks(site.shown, site.stale.stale);
   const quick: RecordAction[] = [];
@@ -93,7 +93,7 @@ function contractState(
         section('beschreibung', 'Beschreibung', guarded(<ContractText>{coverage.description}</ContractText>)),
         section('notiz', 'Interne Notiz', guarded(<ContractText>{coverage.operationalNote}</ContractText>)),
       ],
-      afterFacts: [{ id: 'dokumente', region: <MaintenanceContractDocuments coverage={coverage} /> }],
+      afterFacts: [{ id: 'dokumente', region: documents }],
     },
   };
 }
@@ -103,11 +103,13 @@ export function MaintenanceContractContent({
   coverageNumber,
   detail,
   plans,
+  documents,
 }: {
   coverageNumber: string;
   /** Null when this render could not read the contract. */
   detail: MaintenanceContractDetail | null;
   plans: ReactElement;
+  documents: ReactElement;
 }) {
   useRealtimeRouterRefresh({
     tables: [
@@ -118,6 +120,18 @@ export function MaintenanceContractContent({
       'client_contacts',
       'client_sites',
       'installed_equipment',
+      // What a file of the contract can also be linked to: its row names it.
+      'client_requests',
+      'employee_records',
+      'job_assignments',
+      'jobs',
+      'offers',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+      'profile_signals',
+      'projects',
+      'service_cases',
     ],
   });
   const { shown, stale } = useGroupRead(detail, coverageNumber);
@@ -131,7 +145,7 @@ export function MaintenanceContractContent({
       fallback={contractTitle(coverageNumber)}
       state={
         shown
-          ? contractState(shown, stale, site, plans)
+          ? contractState(shown, stale, site, plans, documents)
           : { kind: 'failed', message: 'Der Wartungsvertrag konnte nicht geladen werden' }
       }
     />

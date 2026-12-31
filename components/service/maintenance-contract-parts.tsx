@@ -139,7 +139,10 @@ export function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPla
     <RecordBody>
       {groupContractPlans(plans).map((group) => (
         <section key={group.siteId} aria-label={`Einsatzort ${group.siteName}`}>
-          <SectionTitle fact>{group.siteName}</SectionTitle>
+          <SectionTitle fact>
+            {/* The heading font holds 600 alone; this label is medium. */}
+            <span style={{ fontFamily: 'var(--font-sans)' }}>{group.siteName}</span>
+          </SectionTitle>
           <div className="divide-y">
             {group.plans.map((plan) => (
               <ContractPlanRow key={plan.id} plan={plan} today={today} />

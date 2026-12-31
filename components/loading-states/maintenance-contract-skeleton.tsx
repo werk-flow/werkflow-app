@@ -124,17 +124,24 @@ export function MaintenanceContractPlansSkeleton() {
 /** Most contracts have no files yet, so the sentence of an empty list holds the place. */
 export function MaintenanceContractDocumentsSkeleton() {
   return (
-    <ContextualDocumentsSkeleton
-      {...contractFiles}
-      canUpload
-      canAttach
-      placeholder={
-        <Skeleton>
-          <div className="invisible">
-            <ContextualDocumentsEmptyState canUpload canAttach context={{}} />
-          </div>
-        </Skeleton>
-      }
+    <Section
+      state={{
+        kind: 'loading',
+        skeleton: (
+          <ContextualDocumentsSkeleton
+            {...contractFiles}
+            canUpload
+            canAttach
+            placeholder={
+              <Skeleton>
+                <div className="invisible">
+                  <ContextualDocumentsEmptyState canUpload canAttach context={{}} />
+                </div>
+              </Skeleton>
+            }
+          />
+        ),
+      }}
     />
   );
 }

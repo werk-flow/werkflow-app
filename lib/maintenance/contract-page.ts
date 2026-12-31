@@ -1,3 +1,4 @@
+import type { OrganizationDocument } from '@/lib/documents/types';
 import type { SiteContact } from '@/lib/service-cases/site-contact';
 import type { MaintenanceCoverageItem, MaintenancePlanItem } from './types';
 
@@ -6,6 +7,8 @@ export type MaintenanceContractDetail = {
   /** Null when the one site's address and contact could not be read, and for a contract of every site. */
   site: SiteContact | null;
 };
+
+export type MaintenanceContractFiles = { coverageId: string; documents: OrganizationDocument[] };
 
 export type MaintenanceContractPlanPage = {
   plans: MaintenancePlanItem[];
