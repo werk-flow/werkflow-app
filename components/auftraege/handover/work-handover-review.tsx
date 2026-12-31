@@ -50,7 +50,7 @@ export function WorkHandoverSection({
     <RecordPageFrame
       variant="standard"
       back={HANDOVER_BACK}
-      number={targetSnapshot.number ? `Übergabe ${targetSnapshot.number}` : HANDOVER_FALLBACK}
+      number={targetSnapshot.number || HANDOVER_FALLBACK}
       // Without anything to hand over, the empty selection offers the same link as its next step.
       tools={canEdit && initialWorkspace.availableSources.length === 0 ? null : workLink}
       state={{
@@ -88,10 +88,10 @@ export function WorkHandoverSection({
               )
             : []),
           ...reopenSections(initialWorkspace, review, actions),
+          ...releaseHistory(initialWorkspace),
         ],
         ...(hints.length > 0 && { side: { afterMain: hints } }),
         facts,
-        history: releaseHistory(initialWorkspace),
       }}
     />
   );

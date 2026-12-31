@@ -101,7 +101,7 @@ export function releaseHistory({
   releases,
   currentReleaseId,
   packageState,
-}: WorkHandoverWorkspace): NonNullable<RecordGroups['history']> {
+}: WorkHandoverWorkspace): NonNullable<RecordGroups['main']> {
   if (releases.length === 0) return [];
   return [
     section(
