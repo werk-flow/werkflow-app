@@ -125,6 +125,11 @@ tags:
 - scrollUntilVisible:
     element: Das Büro prüft den Besuch.
     centerElement: true
+# The visit keeps its position under the editor. Return to the heading so the next
+# downward search starts above the saved status, even on a shorter screen.
+- scrollUntilVisible:
+    element: Unterbrochen
+    direction: UP
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - tapOn: Einsatz abschließen
 - tapOn: Nicht möglich
@@ -133,6 +138,8 @@ tags:
     element: Nicht möglich melden
     centerElement: true
 - tapOn: Nicht möglich melden
+- assertVisible:
+    id: screen-einsatz
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert
     centerElement: true

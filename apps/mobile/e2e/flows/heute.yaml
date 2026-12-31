@@ -55,6 +55,21 @@ tags:
 - assertNotVisible: Wird übertragen
 - evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
 - assertTrue: ${output.time.recorded === 5}
+# Pull while the day is still at the top. After Maps, iOS can report the greeting as
+# visible behind the header while the list is still scrolled down.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- swipe:
+    start: 50%,25%
+    end: 50%,80%
+- assertVisible: Gerade kein Netz
+- assertVisible: Offline · Stand ..:..
+- assertVisible: .*Heizung warten.*
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- swipe:
+    start: 50%,25%
+    end: 50%,80%
+- assertNotVisible: Gerade kein Netz
+- assertNotVisible: Offline · Stand ..:..
 # The ways out of a visit, and back.
 - scrollUntilVisible:
     element: Navigation zu Ahornweg 7, 34117 Kassel öffnen
@@ -111,24 +126,3 @@ tags:
 - assertNotVisible:
     text: .* anrufen
     below: .*Waschbecken tauschen.*
-# Without signal the pull says so, and the day stays with its age.
-- scrollUntilVisible:
-    element: Guten .*
-    direction: UP
-- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
-- swipe:
-    start: 50%,35%
-    end: 50%,85%
-- assertVisible: Gerade kein Netz
-- scrollUntilVisible:
-    element: Offline · Stand ..:..
-- assertVisible: .*Heizung warten.*
-- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
-- scrollUntilVisible:
-    element: Guten .*
-    direction: UP
-- swipe:
-    start: 50%,35%
-    end: 50%,85%
-- assertNotVisible: Gerade kein Netz
-- assertNotVisible: Offline · Stand ..:..

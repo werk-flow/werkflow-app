@@ -12,9 +12,9 @@ After a PR merges, run a journey if it changed a provider, the deployed configur
 ## Before you start
 
 1. `bun run agent-access:check` passes on this machine. Without its keys, report that and stop: never borrow another machine's key.
-2. Use the [daily staging build](../../../docs/technical/environments.md#vercel). Never dispatch a build for a journey. Read the latest deployment with `gh run list --workflow staging.yml --branch main --event workflow_dispatch --limit 1 --json headSha,conclusion,url`.
-3. Require `success`. If the run failed, report its URL. If it is pending or missing, wait for a successful deployment.
-4. Run `git fetch origin main`, then `git merge-base --is-ancestor <merged-commit> <headSha>`. Use the PR's squash commit. Continue only on exit 0. If the build lacks the change, record the pending journey and check again after the next nightly.
+2. Use the [daily staging build](../../../docs/technical/environments.md#vercel). Never dispatch a build for a journey. Print the deployed commit with `bash .github/scripts/staging-deployed.sh`. A green run alone proves no deploy, because the build budget can pause it.
+3. The script also names each newer run without a deploy. Report the URL of a `failure`. Wait for a run in progress. After `skipped`, staging is paused or its migration failed. The run says which. The app stays on the printed commit while the database moves ahead. If the script prints `none`, wait for a deployment.
+4. Run `git fetch origin main`, then `git merge-base --is-ancestor <merged-commit> <deployed-commit>`. Use the PR's squash commit. Continue only on exit 0. If the build lacks the change, record the pending journey and check again after the next nightly.
 
 ## Commands
 
@@ -26,7 +26,7 @@ bun run staging:cleanup                     # removes every run older than a day
 bun run staging:cleanup -- --run <run id>   # removes one run now
 ```
 
-For `staging:photo-link`, the lead has ten minutes to [release automations](../../../docs/features/automations.md#current-product-baseline) for the printed organization id on staging. The journey only reads the release. It checks a further request, opens the case PDF, and reports calls, tokens, and US cents for each checked photo and the case. It cleans up only its own run. Keep the printed ids out of public PRs.
+For `staging:photo-link`, the staging app [releases automations](../../../docs/features/automations.md#current-product-baseline) for the new test organization after signup answers. The journey waits for the release before opening the office page. If it is missing, let cleanup finish. Check the deployed commit and [staging logs](#read-stagings-runtime-logs) for `provisionPhotoJourneyRelease`. Never insert a release by hand. The journey checks a further request, opens the case PDF, and reports calls, tokens, and US cents for each checked photo and the case. It cleans up only its own run. Keep printed ids out of public PRs. Never print the private issuance marker.
 
 A journey prints one `[staging]` line per step with ids and states, and ends with `result=passed` or `result=failed`. A failure prints the kit's own words, or for a browser or provider error only the action and its kind, such as `locator.click failed (TimeoutError)`: the last printed step shows where it stopped. It takes no screenshot, since a page may render a provider's error body.
 

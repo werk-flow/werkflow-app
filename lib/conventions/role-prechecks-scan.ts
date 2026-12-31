@@ -9,6 +9,7 @@ import {
 } from './action-prechecks-scan';
 import { parseProductSource } from './product-sources';
 import { unwrap } from './query-chains';
+import { MINIMUM_REASON_LENGTH } from './register-reasons';
 import type { ExportReference } from '@/lib/ui/action-prechecks';
 import type { RolePrecheck } from '@/lib/ui/role-prechecks';
 
@@ -33,7 +34,6 @@ type ModuleFacts = {
 const SOURCE_FILE = /\.tsx?$/;
 // A Büro-only comparison is part of the Büro-manages-employees rule (`bueroMayManage`), not a role rule of its own.
 const ROLE_LITERALS = new Set(['admin', 'employee']);
-const MINIMUM_REASON_LENGTH = 30;
 
 /** React's `cache(fn)` is `fn` for each request, so the scan reads through it. */
 function cachedFunction(initializer: ts.Expression | undefined): ts.Expression | undefined {

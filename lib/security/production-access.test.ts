@@ -287,6 +287,7 @@ const RUNS = [
   { ...DEPLOY, annotations: ['Staging deployment dpl_staged of abc.'] },
   { ...DEPLOY, annotations: ['The staging build dpl_red ended ERROR.'] },
   { ...DEPLOY, job: 'Migrate staging', annotations: ['dpl_migrate'] },
+  { ...DEPLOY, annotations: [] }, // paused by the build budget: it names no build and hides none
 ];
 const STAGED = stagingAnswer(RUNS);
 const IDS = STAGED.data.nodes.map((run) => run.id);

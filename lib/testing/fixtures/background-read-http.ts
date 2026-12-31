@@ -209,7 +209,10 @@ mock.module('@/lib/planning/actions', () => ({
   getPlanningOptions: seam('planning-options'),
   getAssignmentAvailability: seam('assignment-availability'),
 }));
-mock.module('@/lib/jobs/option-server', () => ({ readEntityOptions: seam('entity-options') }));
+mock.module('@/lib/jobs/option-server', () => ({
+  readEntityOptions: seam('entity-options'),
+  readSupplierOptions: seam('supplier-options'),
+}));
 mock.module('@/lib/dispatch/actions', () => ({
   getJobDispatchCards: seam('job-dispatch-cards'),
   getDispatchOverview: seam('dispatch-overview'),
@@ -455,6 +458,14 @@ const inputs: Record<string, unknown> = {
     defaultUserIds: [],
   },
   'organization-member-options': { organizationId },
+  'supplier-options': {
+    organizationId,
+    kind: 'inventory-suppliers',
+    query: '',
+    offset: 0,
+    selectedIds: [],
+    purpose: 'filter',
+  },
   'entity-options': {
     organizationId,
     kind: 'projects',

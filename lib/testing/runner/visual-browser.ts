@@ -187,12 +187,14 @@ export async function warmWebkit(endpoint: string): Promise<void> {
 
 /**
  * Whether a Playwright run with these arguments may run `spec`, an absolute path. Playwright matches a
- * file argument as a pattern without case, literal or as exactFileFilter writes it. Any other argument,
- * such as a line number or an option, may select the spec too, so only file names rule it out.
+ * file argument as a pattern without case, literal or as exactFileFilter writes it. A trailing grep
+ * narrows the titles in those files. Keep WebKit for other options, line numbers or no file filter.
  */
 export function selectsSpec(args: readonly string[], spec: string): boolean {
+  const option = args.at(-2);
+  const files = option === '-g' || option === '--grep' ? args.slice(0, -2) : args;
   return (
-    !args.length ||
-    args.some((argument) => !/\.ts\$?$/.test(argument) || new RegExp(argument, 'i').test(spec))
+    !files.length ||
+    files.some((file) => file.startsWith('-') || !/\.ts\$?$/.test(file) || new RegExp(file, 'i').test(spec))
   );
 }

@@ -60,7 +60,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
-            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/decision-actions$/ }, () => ({
+            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/(review|decision)-actions$/ }, () => ({
               path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
             }));
             // Next aliases its Flight client to the Turbopack build.
@@ -600,6 +600,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
+                args.importer.endsWith('/incoming/values-form.tsx') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
                 args.importer.endsWith('job-event-popover.tsx') ||
                 args.importer.endsWith('support-filing-form.tsx') ||

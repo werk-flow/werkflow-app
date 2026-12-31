@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
+import { casesWithoutReason } from './register-reasons';
 
 // Tier 2 for freshness contract rule 5 (docs/technical/realtime-and-caching.md):
 // a failed read keeps the last data and sets `isStale`, and the surface marks
@@ -11,7 +12,7 @@ import { listProductSources, parseProductSource, repositoryRoot } from './produc
 // date as if it were current. Every `useLiveView(` call reads `isStale` of its
 // view (`view.isStale`, a destructured `isStale`, or a wrapper hook that
 // returns the view or its `isStale`), or its file is listed below with the
-// reason the view has no dependent actions. The list only shrinks.
+// reason the view has no dependent actions.
 
 const NO_DEPENDENT_ACTIONS: Readonly<Record<string, string>> = {
   'components/clock-state-provider.tsx':
@@ -129,6 +130,7 @@ test('every NO_DEPENDENT_ACTIONS entry still names a live view that ignores isSt
     return calls === undefined || calls.every(callReadsStale);
   });
   expect(stale, 'Remove the entry: the file reads isStale now or no longer calls useLiveView.').toEqual([]);
+  expect(casesWithoutReason(NO_DEPENDENT_ACTIONS)).toEqual([]);
 });
 
 // The first read has no last-known data: `data` stays undefined and `isStale` false, so `data ?? []` alone turns a
