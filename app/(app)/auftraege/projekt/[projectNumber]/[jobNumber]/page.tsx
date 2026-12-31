@@ -254,7 +254,7 @@ async function NestedJobDetailData({
   const { projectResult, jobResult, membersResult } = reads;
 
   // A missing or forbidden job leaves the page; a failed read must not look like one.
-  const readKey = `${projectNumber}/${jobNumber}`;
+  const readKey = `${activeOrgId}/${user.id}/${projectNumber}/${jobNumber}`;
   if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
     return (
       <OfficeJobPage

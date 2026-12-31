@@ -407,12 +407,13 @@ assert.ok(
 // the failure, or its failed state with a retry. A failed read never sends a caller away as if their work
 // were missing or forbidden, never decides that they lead it, and never opens work to a caller without it.
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
-const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
 let readCount = 0;
 let failingRead = 0;
+let viewedFrom = ORGANIZATION_A;
 const failsNow = () => ++readCount === failingRead;
 world.failingTables = new (class extends Set<string> {
   override has(): boolean {
@@ -439,8 +440,11 @@ async function shownWhile(page: Render, failing: number): Promise<Shown> {
     throw error;
   }
   if (root.type === RegionLoadError) return 'failed';
-  if (page === jobPage && root.type === RecordPageFrame && field(root.props, 'state', 'kind') === 'failed')
-    return 'failed';
+  if (root.type === OfficeJobPage) {
+    // The page keeps its last job under this key while a read fails, so the key names who may see it.
+    assert.deepEqual(String(field(root.props, 'readKey')).split('/').slice(0, 2), [viewedFrom, CALLER_ID]);
+    return field(root.props, 'failure') ? 'failed' : 'work';
+  }
   if (root.type === LedProjectPage) return 'lead page';
   return root.type === RouteRedirect ? 'sent away' : 'work';
 }
@@ -496,6 +500,7 @@ const viewers: ReadonlyArray<{
 const wrongPages: string[] = [];
 for (const { role, assigned = false, leading = false, organizationId, pages: viewed } of viewers) {
   signInAsMember(role, organizationId);
+  viewedFrom = organizationId ?? ORGANIZATION_A;
   world.tables.job_assignments = assigned ? assignments : [];
   leads = leading;
   for (const [name, page, expected] of viewed) {

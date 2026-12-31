@@ -19,7 +19,10 @@ import { ServerHtmlUntilLoaded } from './server-html-until-loaded';
 const JobDetailContent = dynamic(() => import('./job-detail-content').then((mod) => mod.JobDetailContent));
 
 type OfficeJobPageProps = {
-  /** The address the page answers: only the same one keeps its last job after a failed read. */
+  /**
+   * Organization, person and address of this answer, from the server: only the same three keep the last job
+   * after a failed read, and another one starts the page anew.
+   */
   readKey: string;
 } & (Omit<ComponentProps<typeof JobDetailContent>, 'pageStale'> | { failure: ReactElement });
 
@@ -28,7 +31,7 @@ export function OfficeJobPage(props: OfficeJobPageProps) {
   const { shown, stale } = useGroupRead('failure' in props ? null : props, props.readKey);
   if (!shown) return 'failure' in props ? props.failure : null;
   return (
-    <StaleRegion fill {...stale}>
+    <StaleRegion key={props.readKey} fill {...stale}>
       <ServerHtmlUntilLoaded load={loadJobDetailContent}>
         <JobDetailContent {...shown} pageStale={stale.stale} />
       </ServerHtmlUntilLoaded>

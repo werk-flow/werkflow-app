@@ -192,7 +192,7 @@ function memberOptions(rows: Extract<JobDetailReads[1], { success: true }>['memb
 }
 
 /** A missing or forbidden job leaves the page; a failed read must not look like one. */
-async function jobReadRefusal(error: string, jobNumber: string) {
+async function jobReadRefusal(error: string, readKey: string) {
   if (!isWorkAbsent(error)) {
     const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
     // An empty fallback reserves the title without using the URL or a navigation preview.
@@ -205,7 +205,7 @@ async function jobReadRefusal(error: string, jobNumber: string) {
         state={{ kind: 'failed', message: 'Der Auftrag konnte nicht geladen werden' }}
       />
     );
-    return <OfficeJobPage readKey={jobNumber} failure={failure} />;
+    return <OfficeJobPage readKey={readKey} failure={failure} />;
   }
   return (
     <RouteRedirect href="/auftraege">
@@ -223,6 +223,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
   if (!isAdminOrManager) {
     return <FieldWorkPackPage jobNumber={jobNumber} currentUserId={user.id} />;
   }
+  const readKey = `${activeOrgId}/${user.id}/${jobNumber}`;
   const supabase = await createSupabaseServerClient();
   const [
     result,
@@ -242,7 +243,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
     skontoResult,
   ] = await loadJobDetailReads(supabase, { jobNumber, activeOrgId, userId: user.id });
 
-  if (!result.success) return jobReadRefusal(result.error, jobNumber);
+  if (!result.success) return jobReadRefusal(result.error, readKey);
 
   const { job } = result;
   // A failed read stays null so that its region or picker shows the failure instead of an empty list.
@@ -261,7 +262,7 @@ async function JobDetailData({ jobNumber }: { jobNumber: string }) {
 
   return (
     <OfficeJobPage
-      readKey={jobNumber}
+      readKey={readKey}
       job={job}
       members={members}
       isAdminOrManager={isAdminOrManager}
