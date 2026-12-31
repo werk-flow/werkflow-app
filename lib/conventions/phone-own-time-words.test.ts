@@ -16,6 +16,7 @@ const WEB = [
   'components/zeiterfassung/entry-history.tsx',
   'components/zeiterfassung/entry-history-activities.tsx',
   'components/zeiterfassung/entry-history-row-action.tsx',
+  'components/zeiterfassung/entry-history-skeleton.tsx',
   'components/zeiterfassung/time-account-overview-lists.tsx',
   'components/zeiterfassung/time-correction-dialog.tsx',
   'components/zeiterfassung/time-correction-dialog-facts.ts',

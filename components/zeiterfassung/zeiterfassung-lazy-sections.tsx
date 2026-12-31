@@ -28,14 +28,18 @@ export const PendingApprovals = lazySection((failed) =>
   }),
 );
 
+export const TimeCorrectionRequests = lazySection((failed) =>
+  dynamic(
+    () => import('./time-correction-requests').then((mod) => mod.TimeCorrectionRequests).catch(failed),
+    {
+      loading: LoadingSection,
+    },
+  ),
+);
+
 export const EntryHistory = lazySection((failed) =>
   dynamic(() => import('./entry-history').then((mod) => mod.EntryHistory).catch(failed), {
-    loading: () => (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    ),
+    loading: LoadingSection,
   }),
 );
 
