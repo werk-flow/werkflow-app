@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import ts from 'typescript';
 import { z } from 'zod';
-import { casesWithoutReason } from '../../conventions/register-reasons';
+import { casesWithoutReason, MINIMUM_REASON_LENGTH } from '../../conventions/register-reasons';
+import { routeOfPage } from '../../conventions/route-groups';
 
 // The ratchet behind every list the repository calls shrink-only: debt,
 // assertion ceilings, and registries whose entries may leave but never join.
@@ -47,6 +48,8 @@ export type ShrinkOnlyList = {
   readonly startedOn?: string;
   /** The file that says, by its screen, why a view is gone although its page stays (`removedViewProblems`). */
   readonly removedViews?: string;
+  /** The file whose COMPANY_SCREENS give each screen its route (`leftWithItsPage`). */
+  readonly routes?: string;
   /**
    * An entry may follow its code into a new file (`movedEntries`) only where the check counts every case, as a
    * number per file or a numbered fingerprint: an entry that excuses a whole file, or a name however often it
@@ -117,6 +120,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     direction: 'grow',
     startedOn: 'lib/testing/drift/unconverted-screens.json',
     removedViews: 'lib/testing/drift/removed-views.json',
+    routes: 'tests/audit/support/company/screens.ts',
   },
   {
     id: 'pattern parts exceptions',
@@ -130,7 +134,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     extract: { kind: 'json', path: [] },
   },
   // Clicks per daily journey (lib/testing/journey-clicks.ts): a reference may only fall. Under any
-  // name, a flow's lowest count only falls (lib/testing/journey-successors.ts).
+  // name, the lowest count of a role's flow only falls (lib/testing/journey-successors.ts).
   {
     id: 'journey clicks',
     file: 'lib/testing/journey-clicks.json',
@@ -254,7 +258,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   variable('critical journeys', 'lib/testing/selection/change-triggers.ts', 'CRITICAL_JOURNEYS', {
     direction: 'grow',
     heldBy: (key) => {
-      const group = /^golden:([^.]+)/.exec(key)?.[1];
+      const group = /^golden:(.+)$/.exec(key)?.[1];
       if (!group) throw new Error(`"${key}" is no golden group, so no spec file can hold it.`);
       return `tests/golden/${group}.spec.ts`;
     },
@@ -513,6 +517,9 @@ function movedEntries(
   return moved;
 }
 
+const MOVE_REPAIR =
+  ': fix it. If the code came from another file, lower the entry of that file by as much in the same change';
+
 /**
  * Entries that joined the list or raised their ceiling since the base. A list
  * absent at the base is new and starts its own baseline.
@@ -525,7 +532,9 @@ export function growthProblems(
   if (base === null) return [];
   return [...current].flatMap(([key, value]) => {
     if (!base.has(key))
-      return list.firstCountJoins && value !== null ? [] : [`${list.id} (${list.file}) gained "${key}"`];
+      return list.firstCountJoins && value !== null
+        ? []
+        : [`${list.id} (${list.file}) gained "${key}"${list.movesWithFile ? MOVE_REPAIR : ''}`];
     const ceiling = base.get(key);
     if (typeof ceiling === 'number' && typeof value !== 'number')
       return [
@@ -544,17 +553,23 @@ type Changes = {
   readonly renamed: ReadonlyMap<string, string>;
   /** The entries that still stand on the list they started on; null for a list whose entries never leave. */
   readonly waiting: ListEntries | null;
-  /** The views whose removal this change gives a reason for. */
-  readonly explained: ReadonlySet<string>;
+  /** Why each removed view is gone, by its screen. */
+  readonly reasons: Readonly<Record<string, string>>;
+  /** Each screen's route at the base. */
+  readonly routes: ReadonlyMap<string, string>;
 };
 
-/** Whether a page of the screen was deleted, or for a screen without a page any file of it. */
-function leftWithItsPage(screen: string, base: ListEntries, { isGone, renamed }: Changes): boolean {
+/**
+ * Whether the screen's page was deleted, or for a screen without a page any file of it. Screens that share their
+ * files list each other's pages too: there the screen's route names its own.
+ */
+function leftWithItsPage(screen: string, base: ListEntries, { isGone, renamed, routes }: Changes): boolean {
   const files = [...base.keys()].flatMap((key) =>
     key.startsWith(`${screen}#`) ? [key.slice(screen.length + 1)] : [],
   );
   const pages = files.filter((path) => path.endsWith('/page.tsx'));
-  return (pages.length > 0 ? pages : files).some((path) => isGone(path) && !renamed.has(path));
+  const own = pages.length > 1 ? pages.filter((path) => routeOfPage(path) === routes.get(screen)) : pages;
+  return (pages.length > 0 ? own : files).some((path) => isGone(path) && !renamed.has(path));
 }
 
 /**
@@ -571,12 +586,12 @@ function heldBack(
   changes: Changes,
   { startedOn, removedViews }: ShrinkOnlyList,
 ): string | null {
-  const { isGone, renamed, waiting, explained } = changes;
+  const { isGone, renamed, waiting, reasons } = changes;
   const [screen = '', file] = key.split('#');
-  if (!waiting) return '';
+  if (!waiting) return ': restore it';
   if (file === undefined) {
     if (waiting.has(screen)) return `, which ${startedOn} still names: a screen leaves both when it is gone`;
-    return leftWithItsPage(screen, base, changes) || explained.has(screen)
+    return leftWithItsPage(screen, base, changes) || Object.hasOwn(reasons, screen)
       ? null
       : `, whose page was not deleted: restore it, or say in ${removedViews} why this role or state is gone`;
   }
@@ -587,7 +602,7 @@ function heldBack(
     : [...current.keys()].some((other) => other.endsWith(`#${successor}`));
   if (isListed) return null;
   return successor === file
-    ? ', which was not deleted'
+    ? ', which was not deleted: list it again, under another screen if this one is gone'
     : `, which git sees renamed to "${successor}": list that file. If it is another one, delete and add in two pull requests`;
 }
 
@@ -609,8 +624,11 @@ function lossProblems(
 ): string[] {
   if (base === null) return [];
   const { heldBy } = list;
-  const held = new Set(heldBy && [...current.keys()].map(heldBy));
-  return [...base.keys()].flatMap((key) => {
+  // An entry held by a file is its key alone: its properties leave with it and say nothing of their own.
+  const keysOf = (entries: ListEntries): string[] =>
+    [...entries.keys()].filter((key) => !heldBy || !key.includes('.'));
+  const held = new Set(heldBy && keysOf(current).map(heldBy));
+  return keysOf(base).flatMap((key) => {
     if (current.has(key) || (heldBy && leftWithItsFile(heldBy(key), held, changes))) return [];
     const why = heldBy
       ? `: restore it, or list it under the new name when ${heldBy(key)} was renamed`
@@ -619,35 +637,38 @@ function lossProblems(
   });
 }
 
-/** The reasons for removed views, by the view's screen; a tree without the file holds none. */
-const viewReasons = (text: string | null): Readonly<Record<string, string>> =>
-  z.record(z.string(), z.string()).parse(JSON.parse(text ?? '{}'));
+const VIEW_REASONS = z.record(z.string(), z.string());
+/** A screen that a call builds counts as text, so it has no route here. */
+const SCREENS = z.array(z.union([z.string(), z.object({ id: z.string(), route: z.string() })]));
+
+/** The route of each screen in one version of the company's screens. */
+function screenRoutes(file: string, text: string | null): ReadonlyMap<string, string> {
+  if (text === null) return new Map();
+  return new Map(
+    SCREENS.parse(variableValue(file, text, 'COMPANY_SCREENS')).flatMap((screen): [string, string][] =>
+      typeof screen === 'string' ? [] : [[screen.id, screen.route]],
+    ),
+  );
+}
 
 /**
- * What is wrong with the reasons for removed views. A new one excuses a view that this change takes off the
- * list while its page stays, and nothing else. It then stays as a record, and goes once the view is back, so
- * it never excuses a second loss.
+ * What is wrong with the reasons for removed views. A reason holds exactly while its view is absent, so a view
+ * that returns takes its reason away, and each removal needs a newly submitted explanation in the same diff.
+ * Whether a reason is true is the reviewer's to judge (Tier 3): no register says which office role opens a page.
  */
 function removedViewProblems(
   { id, removedViews }: ShrinkOnlyList,
-  reasons: Readonly<Record<string, string>>,
-  base: ListEntries,
   current: ListEntries,
-  changes: Changes,
+  { reasons, waiting }: Changes,
 ): string[] {
-  const exists = (view: string): boolean => current.has(view) || changes.waiting?.has(view) === true;
-  const isExcused = (view: string): boolean =>
-    base.has(view) && !view.includes('#') && !leftWithItsPage(view, base, changes);
-  const problems = [
-    ...casesWithoutReason(reasons).map((view) => `does not say why "${view}" is gone`),
+  return [
+    ...casesWithoutReason(reasons).map(
+      (view) => `needs ${MINIMUM_REASON_LENGTH} or more characters that say why "${view}" is gone`,
+    ),
     ...Object.keys(reasons)
-      .filter(exists)
-      .map((view) => `calls "${view}" gone, which is still a screen`),
-    ...[...changes.explained]
-      .filter((view) => !exists(view) && !isExcused(view))
-      .map((view) => `explains "${view}", but this change removes no such view from a page that stays`),
-  ];
-  return problems.map((problem) => `${id} (${removedViews}) ${problem}`);
+      .filter((view) => current.has(view) || waiting?.has(view))
+      .map((view) => `calls "${view}" gone, which is still a screen: delete that reason`),
+  ].map((problem) => `${id} (${removedViews}) ${problem}`);
 }
 
 /** The merge base with main, the branch every pull request merges into: what the change adds to. */
@@ -752,19 +773,15 @@ export function shrinkOnlyProblems(
     if (current === null)
       return [`${list.id}: ${list.file} no longer holds the list; update SHRINK_ONLY_LISTS`];
     if (list.direction === 'grow') {
-      const { startedOn, removedViews } = list;
-      const reasons = viewReasons(removedViews ? readCurrent(removedViews) : null);
-      const before = viewReasons(removedViews ? readBase(removedViews) : null);
-      const changes = {
-        isGone: (file: string) => readBase(file) !== null && !exists(file),
+      const { startedOn, removedViews, routes } = list;
+      const changes: Changes = {
+        isGone: (file) => readBase(file) !== null && !exists(file),
         renamed,
         waiting: startedOn ? jsonEntries(readCurrent(startedOn) ?? '[]', []) : null,
-        explained: new Set(Object.keys(reasons).filter((view) => !Object.hasOwn(before, view))),
+        reasons: removedViews ? VIEW_REASONS.parse(JSON.parse(readCurrent(removedViews) ?? '{}')) : {},
+        routes: routes ? screenRoutes(routes, readBase(routes)) : new Map(),
       };
-      return [
-        ...lossProblems(list, base, current, changes),
-        ...removedViewProblems(list, reasons, base ?? new Map(), current, changes),
-      ];
+      return [...lossProblems(list, base, current, changes), ...removedViewProblems(list, current, changes)];
     }
     const moved =
       base && list.movesWithFile

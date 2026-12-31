@@ -50,7 +50,7 @@ test('no shrink-only list grew since the merge base with main', () => {
       renamed: renamedFiles(repositoryRoot, base),
       exists: (file) => existsSync(resolve(repositoryRoot, file)),
     }),
-    `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, or move it with its entry into a new file (docs/technical/testing.md, "Grow a shrink-only list").`,
+    `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
 });
 
@@ -138,12 +138,12 @@ test('a grow-only list refuses a lost entry and a list that is gone, and lets en
     run(screens({ 'admin-ki': ['app/ki/page.tsx', 'components/ki/chat.tsx'], 'admin-kunden': ['a.tsx'] })),
   ).toEqual([]);
   expect(run(screens({ 'admin-ki': ['app/ki/page.tsx'] }))).toEqual([
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx": restore it',
   ]);
   expect(run(screens({}))).toEqual([
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki"',
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki#app/ki/page.tsx"',
-    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx"',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki": restore it',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#app/ki/page.tsx": restore it',
+    'planted grow-only (lib/planted-grow.json) lost "admin-ki#components/ki/chat.tsx": restore it',
   ]);
   expect(run(null)).toEqual([
     'planted grow-only: lib/planted-grow.json no longer holds the list; update SHRINK_ONLY_LISTS',
@@ -272,24 +272,30 @@ function refused(
     now,
     renamed = {},
     waiting = [],
-    reasons = [{}, {}],
+    reasons = {},
+    routes = {},
   }: {
     held: string[];
     now: string[];
     renamed?: Record<string, string>;
     waiting?: string[];
-    /** The reasons for removed views, on main and now. */
-    reasons?: readonly [Record<string, string>, Record<string, string>];
+    /** The reasons for removed views. */
+    reasons?: Record<string, string>;
+    /** The route of each company screen on main. */
+    routes?: Record<string, string>;
   },
 ): string[] {
   const list = registered(id);
   return shrinkOnlyProblems(
     (path) => {
-      if (path === list.removedViews) return JSON.stringify(reasons[0]);
+      if (path === list.routes)
+        return `const COMPANY_SCREENS = [${Object.entries(routes)
+          .map(([id, route]) => `{ id: '${id}', route: '${route}', at: () => '/' }`)
+          .join(', ')}, ...built()];`;
       return path === list.file ? JSON.stringify(base) : held.includes(path) ? '' : null;
     },
     (path) => {
-      if (path === list.removedViews) return JSON.stringify(reasons[1]);
+      if (path === list.removedViews) return JSON.stringify(reasons);
       if (path === list.file) return JSON.stringify(current);
       if (path === list.startedOn) return JSON.stringify(waiting);
       if (path === list.folder) return null;
@@ -298,7 +304,7 @@ function refused(
     },
     { renamed: new Map(Object.entries(renamed)), exists: (path) => now.includes(path) },
     [list],
-  ).map((problem) => problem.replace(/^.*?\) /, ''));
+  ).map((problem) => problem.replace(/^.*?\) /, '').replace(/: fix it\. If the code came .*$/, ''));
 }
 
 test('a debt follows its code into a new file, for the same thing in the same amount', () => {
@@ -423,7 +429,7 @@ test('a critical journey joins freely and leaves only together with its golden g
       at(critical, specs),
       { renamed: new Map(renamed) },
       [list],
-    ).filter((problem) => !/\.(?:role|journey)":/.test(problem));
+    );
   };
   const lost = `critical journeys (${list.file}) lost "golden:p1-23": restore it, or list it under the new name when tests/golden/p1-23.spec.ts was renamed`;
   expect(change(['p1-21', 'p1-23', 'p1-22'])).toEqual([]);
@@ -519,7 +525,7 @@ test('a converted file leaves its screen only when it is gone, and its new name 
   expect(change({ ...start, 'admin-ki': [page, panel] }, [...rest, panel], { [chat]: panel })).toEqual([]);
   // Still there, or renamed out of the rule. Another screen does not stand in for its own.
   expect(change({ ...start, 'admin-ki': [page] }, held)).toEqual([
-    `lost "admin-ki#${chat}", which was not deleted`,
+    `lost "admin-ki#${chat}", which was not deleted: list it again, under another screen if this one is gone`,
   ]);
   expect(change({ ...start, 'admin-ki': [page] }, [...rest, panel], { [chat]: panel })).toEqual([seen]);
   expect(
@@ -530,7 +536,7 @@ test('a converted file leaves its screen only when it is gone, and its new name 
   // A screen that is gone leaves behind what still exists: another screen takes it.
   expect(change({ 'admin-start': [...base['admin-start'], chat] }, ['app/start/page.tsx', chat])).toEqual([]);
   expect(change(start, ['app/start/page.tsx', chat])).toEqual([
-    `lost "admin-ki#${chat}", which was not deleted`,
+    `lost "admin-ki#${chat}", which was not deleted: list it again, under another screen if this one is gone`,
   ]);
   expect(change(start, ['app/start/page.tsx', panel], { [chat]: panel })).toEqual([seen]);
   // A file neither tree holds was never deleted.
@@ -539,7 +545,9 @@ test('a converted file leaves its screen only when it is gone, and its new name 
       held: [page],
       now: [page],
     }),
-  ).toEqual([`lost "admin-ki#${chat}", which was not deleted`]);
+  ).toEqual([
+    `lost "admin-ki#${chat}", which was not deleted: list it again, under another screen if this one is gone`,
+  ]);
 });
 
 const STAYS =
@@ -567,51 +575,55 @@ test('a page that stays keeps the screen of every role and state', () => {
   expect(close(dialog['dialog-auftrag'])).toContain(`lost "dialog-auftrag", ${STAYS}`);
 });
 
-test('a view leaves a page that stays only with a reason, which excuses that view once', () => {
+test('a view leaves a page that stays only with a reason, which holds while the view is absent', () => {
   const component = 'components/months.tsx';
   const months = ['app/buchhaltung/page.tsx', component];
   const both = { 'admin-buchhaltung': months, 'buero-buchhaltung': months };
   const admin = { 'admin-buchhaltung': months };
   const why = 'The office opens the same view as the admin since both hold the same rights.';
   const stated = { 'buero-buchhaltung': why };
-  type Reasons = Record<string, string>;
   const change = (
     lists: readonly [Tree, Tree],
-    reasons: readonly [Reasons, Reasons],
+    reasons: Record<string, string>,
     files: { now?: string[]; waiting?: string[] } = {},
   ) => refused('converted screen files', lists, { held: months, now: months, reasons, ...files });
   const lost = `lost "buero-buchhaltung", ${STAYS}`;
-  const nothing = (view: string): string =>
-    `explains "${view}", but this change removes no such view from a page that stays`;
 
-  expect(change([both, admin], [{}, stated])).toEqual([]);
-  expect(change([both, admin], [{}, {}])).toEqual([lost]);
-  expect(change([both, admin], [{}, { 'buero-buchhaltung': ' gone ' }])).toEqual([
-    'does not say why "buero-buchhaltung" is gone',
+  expect(change([both, admin], stated)).toEqual([]);
+  expect(change([both, admin], {})).toEqual([lost]);
+  expect(change([both, admin], { 'buero-buchhaltung': ' gone ' })).toEqual([
+    'needs 30 or more characters that say why "buero-buchhaltung" is gone',
   ]);
-  // A reason for another view, a misspelled one or a file leaves the loss refused, and matches nothing itself.
+  // A reason names its one view, not another one or a file of it.
   for (const other of ['buero-kunden', 'buero-buchhaltun', `buero-buchhaltung#${component}`])
-    expect(change([both, admin], [{}, { [other]: why }])).toEqual([lost, nothing(other)]);
-  // One reason excuses one view.
-  expect(change([both, { 'admin-start': months }], [{}, stated])).toEqual([
-    `lost "admin-buchhaltung", ${STAYS}`,
-  ]);
-  // A view that leaves with its page needs none.
-  expect(change([both, { 'admin-start': [component] }], [{}, {}], { now: [component] })).toEqual([]);
-  expect(change([both, { 'admin-start': [component] }], [{}, stated], { now: [component] })).toEqual([
-    nothing('buero-buchhaltung'),
-  ]);
+    expect(change([both, admin], { [other]: why })).toEqual([lost]);
+  expect(change([both, { 'admin-start': months }], stated)).toEqual([`lost "admin-buchhaltung", ${STAYS}`]);
 
-  // On main the reason stays as a record. It may go, and must go once the view is back, converted or not.
-  const back = 'calls "buero-buchhaltung" gone, which is still a screen';
-  expect(change([admin, admin], [stated, stated])).toEqual([]);
-  expect(change([admin, admin], [stated, {}])).toEqual([]);
-  expect(change([admin, both], [stated, stated])).toEqual([back]);
-  expect(change([admin, admin], [stated, stated], { waiting: ['buero-buchhaltung'] })).toEqual([back]);
-  // An old reason excuses no new loss, and none is written ahead of one.
-  expect(change([both, admin], [stated, stated])).toEqual([lost]);
-  expect(change([both, both], [{}, stated])).toEqual([back]);
-  expect(change([admin, admin], [{}, stated])).toEqual([nothing('buero-buchhaltung')]);
+  // The view returns, converted or not: its reason goes, so a second removal needs a new one.
+  const back = 'calls "buero-buchhaltung" gone, which is still a screen: delete that reason';
+  expect(change([admin, both], stated)).toEqual([back]);
+  expect(change([admin, admin], stated, { waiting: ['buero-buchhaltung'] })).toEqual([back]);
+
+  // The queue compares two changes at once: one removes the view, the next one the page. The reason may stay or go.
+  const none = { 'admin-start': [component] };
+  const pageGone = { now: [component] };
+  for (const reasons of [stated, {}]) {
+    expect(change([admin, none], reasons, pageGone)).toEqual([]);
+    expect(change([both, none], reasons, pageGone)).toEqual([]);
+  }
+});
+
+test('each refusal says how to repair it, and only a list whose entries move tells to move one', () => {
+  const split = { held: ['a.tsx'], now: ['a.tsx', 'b.tsx'] };
+  const repair = ': fix it. If the code came from another file, lower the entry of that file';
+  const lists = [{ 'a.tsx': 1 }, { 'a.tsx': 1, 'b.tsx': 1 }] as const;
+  const gained = (id: string): string => {
+    const list = registered(id);
+    return growthProblems(list, new Map(Object.entries(lists[0])), new Map(Object.entries(lists[1]))).join();
+  };
+  expect(gained('type assertion ratchet')).toContain(repair);
+  expect(gained('interaction audit breaches')).toEndWith('gained "b.tsx"');
+  expect(refused('type assertion ratchet', lists, split)).toEqual(['gained "b.tsx"']);
 });
 
 test('a converted screen leaves with its page once the unconverted list no longer names it', () => {
@@ -637,13 +649,21 @@ test('a converted screen leaves with its page once the unconverted list no longe
   const shared = ['app/(app)/service/(lists)/layout.tsx', 'components/service/service-navigation.tsx'];
   const [cases, equipment] = [page('service/(lists)/faelle'), page('service/(lists)/anlagen')];
   const files = [...shared, cases, equipment];
-  expect(
-    refused(
+  const routes = { 'admin-servicefaelle': '/service/faelle', 'admin-anlagen': '/service/anlagen' };
+  const leave = (gone: string, screen: keyof typeof routes, known: Record<string, string> = routes) => {
+    const now = files.filter((file) => file !== gone);
+    const stays = screen === 'admin-anlagen' ? 'admin-servicefaelle' : 'admin-anlagen';
+    return refused(
       'converted screen files',
-      [{ 'admin-servicefaelle': files, 'admin-anlagen': files }, { 'admin-anlagen': [...shared, equipment] }],
-      { held: files, now: [...shared, equipment] },
-    ),
-  ).toEqual([]);
+      [{ 'admin-servicefaelle': files, 'admin-anlagen': files }, { [stays]: now }],
+      { held: files, now, routes: known },
+    );
+  };
+  expect(leave(cases, 'admin-servicefaelle')).toEqual([]);
+  expect(leave(equipment, 'admin-anlagen')).toEqual([]);
+  // The page of the other screen does not take this one along, and a screen without a known route stays.
+  expect(leave(equipment, 'admin-servicefaelle')).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
+  expect(leave(cases, 'admin-servicefaelle', {})).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
 });
 
 test('a renamed file is known by its old name, a new and a deleted one are not', () => {

@@ -140,10 +140,13 @@ test('a click reference only falls, and a new journey joins with its first count
 const catalog = new Set(Object.keys(coverageMap.catalogHashes));
 const references: Readonly<Record<string, number>> = journeyClicks;
 const today: MeasuredJourneys = new Map(
-  JOURNEYS.map(({ id, catalogFlows }) => [id, { clicks: references[id] ?? NaN, flows: catalogFlows }]),
+  JOURNEYS.map(({ id, role, catalogFlows }) => [
+    id,
+    { clicks: references[id] ?? NaN, role, flows: catalogFlows },
+  ]),
 );
 
-test('no flow that main measures loses its journey or needs more clicks', () => {
+test('no flow that a role measures on main loses its journey or needs more clicks', () => {
   const base = publicationBase(repositoryRoot);
   const atBase = (file: string): string => {
     const text = committedFileText(repositoryRoot, base, file);
@@ -155,13 +158,19 @@ test('no flow that main measures loses its journey or needs more clicks', () => 
   expect(measuredJourneys(journeys ?? '', clicks ?? '')).toEqual(today);
   expect(
     flowProblems(measuredJourneys(atBase(files[0]), atBase(files[1])), today, catalog),
-    `Restore the flow's journey, or cut its clicks (base ${base}). To keep the journey's id alone is not enough.`,
+    `Restore the role's journey for the flow, or cut its clicks (base ${base}). To keep the journey's id alone is not enough.`,
   ).toEqual([]);
 });
 
 type Planted = Readonly<Record<string, readonly [clicks: number, ...flows: string[]]>>;
+/** Planted journeys take the area of their id as their role. */
 const planted = (journeys: Planted): MeasuredJourneys =>
-  new Map(Object.entries(journeys).map(([id, [clicks, ...flows]]) => [id, { clicks, flows }]));
+  new Map(
+    Object.entries(journeys).map(([id, [clicks, ...flows]]) => [
+      id,
+      { clicks, role: id.replace(/\..*/, ''), flows },
+    ]),
+  );
 
 test('a flow stays measured, and its lowest count never rises, through each state on main', () => {
   const open: Planted = { 'office.job.open': [3, 'F1', 'F2'], 'office.job.create': [5, 'F3'] };
@@ -169,7 +178,7 @@ test('a flow stays measured, and its lowest count never rises, through each stat
   const clock: Planted = { 'field.clock': [4, 'P1-21-F01', 'P1-21-F04'] };
   const started: Planted = { 'field.clock': [4, 'P1-21-F01'] };
   const change = (flow: string, before: string, now: string): string =>
-    `${flow} was measured by ${before}, and is now by ${now}`;
+    `${flow} of ${before.replace(/\..*/, '')} was measured by ${before}, and is now by ${now}`;
   // Each case is a row of states; the problems are those of every step from one state to the next.
   const cases: readonly { name: string; states: readonly Planted[]; problems: readonly string[] }[] = [
     { name: 'renamed', states: [open, { ...create, 'office.order.open': [3, 'F1', 'F2'] }], problems: [] },
@@ -241,6 +250,21 @@ test('a flow stays measured, and its lowest count never rises, through each stat
         ),
       ],
     },
+    {
+      name: 'renamed with more clicks, and a cheaper journey of another role takes the flow too',
+      states: [
+        { ...open, 'field.job.open': [1, 'F4'] },
+        { ...create, 'office.order.open': [4, 'F1', 'F2'], 'field.job.open': [1, 'F4', 'F1', 'F2'] },
+      ],
+      problems: ['F1', 'F2'].map((flow) =>
+        change(flow, 'office.job.open (3 clicks)', 'office.order.open (4 clicks)'),
+      ),
+    },
+    {
+      name: 'a journey of another role measures the flow too, with more clicks',
+      states: [open, { ...open, 'field.job.open': [9, 'F1'] }],
+      problems: [],
+    },
     { name: 'one journey more', states: [open, { ...open, 'office.job.print': [9, 'F1'] }], problems: [] },
     {
       name: 'the catalog drops the flow',
@@ -260,12 +284,14 @@ test('a flow stays measured, and its lowest count never rises, through each stat
 
 test('journeys are read by property name, and ones that cannot be read fail instead of measuring nothing', () => {
   const read = (entry: string): MeasuredJourneys =>
-    measuredJourneys(`export const JOURNEYS = [{ ${entry} }];`, '{ "a.b": 2 }');
-  const expected = new Map([['a.b', { clicks: 2, flows: ['F1'] }]]);
-  expect(read("id: 'a.b', role: 'employee', catalogFlows: ['F1'], labSteps: ['F2']")).toEqual(expected);
-  expect(read("role: 'employee', start: 'x#y', catalogFlows: ['F1'], id: 'a.b'")).toEqual(expected);
+    measuredJourneys(`export const JOURNEYS = [{ role: 'employee', ${entry} }];`, '{ "a.b": 2 }');
+  const expected = new Map([['a.b', { clicks: 2, role: 'employee', flows: ['F1'] }]]);
+  expect(read("id: 'a.b', catalogFlows: ['F1'], labSteps: ['F2']")).toEqual(expected);
+  expect(read("start: 'x#y', catalogFlows: ['F1'], id: 'a.b'")).toEqual(expected);
   for (const entry of ["id: 'a.b'", "id: 'a.b', catalogFlows: []", "id: 'a.b', catalogFlows: flowsOf('a')"])
     expect(() => read(entry), entry).toThrow('cannot be read');
+  const roleless = "export const JOURNEYS = [{ id: 'a.b', catalogFlows: ['F1'] }];";
+  expect(() => measuredJourneys(roleless, '{ "a.b": 2 }')).toThrow('cannot be read');
   expect(() => measuredJourneys('export const JOURNEYS = load();', '{}')).toThrow('cannot be read');
   expect(() => read("id: 'a.c', catalogFlows: ['F1']")).toThrow('a.c has no click reference');
 });
