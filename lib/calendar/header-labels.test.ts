@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { employeeDayLabel, formatDateDisplay } from './header-labels';
+import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
+import { EMPTY_CALENDAR_BOARD } from './board';
+import { employeeDayLabel, formatDateDisplay, knownDayLabel } from './header-labels';
 
 test('compact ranges have fixed spacing across month and year boundaries', () => {
   expect(formatDateDisplay(new Date(2026, 8, 28), 'week', 1, true)).toBe('28.9.–4.10. · KW 40');
@@ -30,4 +32,14 @@ test('the employee day follows the board, including a working Saturday and a fre
 test('the day names a holiday once and keeps a distinct absence beside it', () => {
   expect(employeeDayLabel('2026-12-25', '1. Weihnachtstag', '1. Weihnachtstag')).toBe('1. Weihnachtstag');
   expect(employeeDayLabel('2026-12-25', '1. Weihnachtstag', 'Krank')).toBe('1. Weihnachtstag · Krank');
+});
+
+test('a loading day names a closure it knows and stays open about a day it has not read', () => {
+  const holidays = {
+    ...EMPTY_HOLIDAY_CALENDAR,
+    closureDays: [{ closureDate: '2026-09-08', label: 'Betriebsversammlung' }],
+  };
+  const range = { board: EMPTY_CALENDAR_BOARD, holidays };
+  expect(knownDayLabel(range, 'kim', '2026-09-08')).toBe('Betriebsversammlung');
+  expect(knownDayLabel(range, 'kim', '2026-09-09')).toBeUndefined();
 });
