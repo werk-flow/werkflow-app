@@ -24,7 +24,7 @@ import type { ArticleSupplierReference } from '@/lib/inventory/article-price-ter
 import { ARTICLE_TERMS_FAILURE_MESSAGES, ArticleSupplierDialog } from './article-supplier-dialog';
 import { describePack } from '@/lib/inventory/article-terms-format';
 
-type EditedReference = { reference: ArticleSupplierReference | null; isFirst: boolean };
+type EditedReference = { reference: ArticleSupplierReference | null };
 
 /**
  * The supplier references of one article in the article dialog: each with its
@@ -50,6 +50,9 @@ export function ArticleSuppliersPanel({
   onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const [edited, setEdited] = useState<EditedReference | null>(null);
+  // The last list that was read decides, so a failed refresh changes nothing in an open form.
+  const [isFirst, setIsFirst] = useState(references?.length === 0);
+  if (references && isFirst !== (references.length === 0)) setIsFirst(references.length === 0);
   const [removing, setRemoving] = useState<ArticleSupplierReference | null>(null);
   const supplierName = (id: string) =>
     suppliers.find((supplier) => supplier.id === id)?.name ?? 'Unbekannter Lieferant';
@@ -71,16 +74,12 @@ export function ArticleSuppliersPanel({
           references={references}
           baseUnit={baseUnit}
           supplierName={supplierName}
-          onEdit={(reference) => setEdited({ reference, isFirst: false })}
+          onEdit={(reference) => setEdited({ reference })}
           onRemove={setRemoving}
         />
       )}
       {references ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setEdited({ reference: null, isFirst: references.length === 0 })}
-        >
+        <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
           Lieferant hinzufügen
         </Button>
       ) : null}
@@ -90,7 +89,7 @@ export function ArticleSuppliersPanel({
           itemId={itemId}
           baseUnit={baseUnit}
           reference={edited.reference}
-          isFirst={references ? references.length === 0 : edited.isFirst}
+          isFirst={isFirst}
           orphanArticleNumber={orphanArticleNumber}
           suppliers={suppliers}
           onClose={() => setEdited(null)}

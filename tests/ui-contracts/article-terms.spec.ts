@@ -309,3 +309,21 @@ test('the supplier from before a failed read stays hidden while the next read ru
   await expect(failure).toBeVisible();
   await expect(article.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
 });
+
+test('an open supplier form follows the last list that was read when a refresh fails', async ({ page }) => {
+  const { answer, article, settle } = await confirmRemoval(page);
+  await page.evaluate(() => (window.uiContractArticleNumber = null));
+  await settle(null);
+  await answer('supplier-dropped');
+  await article.getByRole('button', { name: 'Lieferant hinzufügen' }).click();
+  const preferred = page.getByRole('checkbox', { name: 'Bevorzugter Lieferant' });
+  await expect(preferred).toBeDisabled();
+  // Another person adds the first supplier, then a refresh fails: the choice stays open.
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
+  await answer('supplier-dropped');
+  await expect(preferred).toBeEnabled();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
+  await answer('supplier-dropped');
+  await expect(page.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
+  await expect(preferred).toBeEnabled();
+});
