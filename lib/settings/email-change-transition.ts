@@ -67,6 +67,7 @@ export async function transitionEmailChange(
     challengeId = parsed.data?.challenge_id ?? null;
   }
   // No legacy write fallback: before migration deployment this fails closed.
+  // tenant-scope: own-user-row — the verified user's own email change, which belongs to no organization
   const { data, error } = await admin.rpc(
     'transition_email_change',
     rpcArgs('transition_email_change', {

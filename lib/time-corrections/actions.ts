@@ -123,6 +123,7 @@ export async function reviewTimeCorrection(
     configurationId: authorization.effective.configurationId,
     resolvedAt: new Date().toISOString(),
   };
+  // tenant-scope: by-id-then-verified — the caller's time-approval responsibility in the request's organization is authorized above
   const { data, error } = await admin.rpc(
     'decide_time_correction',
     rpcArgs('decide_time_correction', {
@@ -149,6 +150,7 @@ export async function withdrawTimeCorrection(rawInput: {
   const input = parsedInput.data;
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
+  // tenant-scope: own-user-row — the function refuses an actor who is not the request's author before it changes or answers anything, a repeated operation id included
   const { data, error } = await createSupabaseAdminClient().rpc('withdraw_time_correction', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
@@ -244,6 +246,7 @@ export async function resubmitTimeCorrection(rawInput: {
     const sourceId = correctionSourceId(source);
     return sourceId ? [{ kind: source.source_kind, id: sourceId, version: source.source_version }] : [];
   });
+  // tenant-scope: by-id-then-verified — the request's author and the caller's membership in its organization are checked above, and the function refuses any other actor before it changes or answers anything
   const { data, error } = await admin.rpc('revise_time_correction_request', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
@@ -343,6 +346,7 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
     timelineRevision = timelineError.revision;
   }
   const operationIds = input.requests.map(() => crypto.randomUUID());
+  // tenant-scope: by-id-then-verified — the requests share one organization, and the caller's time-approval responsibility in it is authorized above
   const { error } = await admin.rpc(
     'decide_time_correction_batch',
     rpcArgs('decide_time_correction_batch', {

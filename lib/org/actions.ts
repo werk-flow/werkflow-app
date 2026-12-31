@@ -97,6 +97,7 @@ export async function createOrganization(name: string): Promise<CreateOrganizati
     // the owner membership, the owner's personnel record and the inventory
     // defaults, and the linked subscription, or nothing. Without a held
     // reservation it refuses with subscription_required.
+    // tenant-scope: own-user-row — creates the organization the verified user's own paid Checkout reserved, with that user as its first admin
     const { data: organizationId, error: createError } = await admin.rpc(
       'create_organization_from_subscription',
       rpcArgs('create_organization_from_subscription', {

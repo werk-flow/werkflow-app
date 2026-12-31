@@ -60,6 +60,7 @@ export async function createAndMailOrganizationInvite(
   if (!organization) return { success: false, error: 'org_not_found' };
 
   // unpaged-read: one-row — answers whether the one account of this address exists, in a single row.
+  // tenant-scope: cross-organization-by-design — a global account lookup by email; it returns no organization data
   const { data: userCheckResult, error: userCheckError } = await admin.rpc('check_user_exists_by_email', {
     p_email: email,
   });
