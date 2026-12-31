@@ -1,0 +1,223 @@
+lib/testing/runner/queue-coordinator.test.ts#1	keep	no	The hook stops refusing non-queued sends to the coordinator; only this case runs the hook against a breach and a correct send.	-
+lib/testing/runner/queue-coordinator.test.ts#2	delete	no	Standing aside for other tools or a missing ID; a false refusal shows at the first send.	lib/testing/runner/guard-wiring.test.ts "both agents check only T3 thread sends for queue mode and still run the production guard"; otherwise a loud refusal
+lib/testing/runner/repository-listing-guard.test.ts#1	keep	yes	Selection and guard share declaredGlobs; reading only the first scan line would drop declared inputs and skip tests.	-
+lib/testing/runner/repository-listing-guard.test.ts#2	keep	yes	Nested or cross-folder braces expand wrongly, so the guard judges folder reach on the wrong patterns.	-
+lib/testing/runner/repository-listing-guard.test.ts#3	rows	yes	Drop rows 1, 2, 4, 5: the accepting probe lists those shapes. Keep "the repository root" and "the folder a single file lies in".	lib/testing/runner/repository-listing-guard.test.ts#11
+lib/testing/runner/repository-listing-guard.test.ts#4	rows	yes	Drop rows "a sibling folder" and "a folder outside its braces": one mismatch branch. Keep the depth row and the file-read-as-folder row.	lib/testing/runner/repository-listing-guard.test.ts#12 (listing.test.ts probe: docs/** declared, supabase/tests listed)
+lib/testing/runner/repository-listing-guard.test.ts#5	keep	yes	A pathspec naming one undeclared file would count as covered, so the listing test is skipped for that file.	-
+lib/testing/runner/repository-listing-guard.test.ts#6	keep	yes	A git form (-C, ls-tree -r, bundled -rz, option values) read as listing nothing leaves an undeclared listing unseen.	-
+lib/testing/runner/repository-listing-guard.test.ts#7	keep	yes	ls-tree without -r is the only non-recursive git listing; nothing else pins that branch.	-
+lib/testing/runner/repository-listing-guard.test.ts#8	keep	yes	Top magic resolved against the working folder makes the guard check the wrong path.	-
+lib/testing/runner/repository-listing-guard.test.ts#9	keep	yes	A wrongly read exclusion removes folders from the check and lets an undeclared listing pass.	-
+lib/testing/runner/repository-listing-guard.test.ts#10	keep	yes	Git listings through a shell script or env go unseen, so an undeclared scan passes.	-
+lib/testing/runner/repository-listing-guard.test.ts#11	keep	yes	The accepting end-to-end probe: declared, inherited, ignored and temporary listings pass through the real runner.	-
+lib/testing/runner/repository-listing-guard.test.ts#12	keep	yes	The refusing end-to-end probe: any watched API that loses its hook lets a test be skipped for files it scans.	-
+lib/testing/runner/repository-listing-guard.test.ts#13	keep	yes	The accepting end-to-end probe for file reads: globs, imports, walked roots and spelled paths.	-
+lib/testing/runner/repository-listing-guard.test.ts#14	keep	yes	Workspace import resolution differs from relative imports; no other case proves that selection path in the guard.	-
+lib/testing/runner/repository-listing-guard.test.ts#15	keep	yes	The refusing end-to-end probe for file reads: each unwatched reader lets selection skip the test silently.	-
+lib/testing/runner/repository-listing-guard.test.ts#16	delete	yes	The next case makes the same read with the same broken git and also expects the error, twice.	lib/testing/runner/repository-listing-guard.test.ts#17
+lib/testing/runner/repository-listing-guard.test.ts#17	keep	yes	A failed file list cached as checked would let the second read pass unchecked.	-
+lib/testing/runner/run-policy.test.ts#1	rows	yes	Keep only the group lane refusing a reused run (no proof on a used world). Drop the iteration and diagnostic assertions: certify nothing.	run-policy.test.ts#1 itself keeps the group assertion; validateFocusedSelection refuses a whole-suite iteration at run time
+lib/testing/runner/run-policy.test.ts#2	delete	no	Option combinations of a diagnostic, which certifies nothing; a wrong mix fails or only costs one diagnostic.	lib/testing/runner/group-recovery.test.ts cases on freshDiagnosisProblem; otherwise nothing, accepted
+lib/testing/runner/run-policy.test.ts#3	keep	yes	A canary on the local stack would count as cloud proof, or golden would default to staging.	-
+lib/testing/runner/run-policy.test.ts#4	delete	no	An iteration that selects the whole suite is only slow; it certifies nothing.	nothing, accepted
+lib/testing/runner/run-policy.test.ts#5	keep	no	The repeat rule stops working: endless reruns of an undiagnosed failure. The one case that catches the breach.	-
+lib/testing/runner/run-policy.test.ts#6	keep	yes	Two audit files in one group run would share and corrupt one world, checked before any world exists.	-
+lib/testing/runner/run-policy.test.ts#7	delete	no	A lost trace makes one lab failure harder to diagnose; nobody would stop other work for it.	nothing, accepted
+lib/testing/runner/run-sql-assertions.test.ts#1	keep	yes	A launcher that ignores the psql or Docker exit code would report unrun SQL assertions as passed.	-
+lib/testing/runner/run-sql-assertions.test.ts#2	keep	yes	Losing ON_ERROR_STOP or stdin would let failing SQL assertions pass silently.	-
+lib/testing/runner/run-temporary-folder.test.ts#1	delete	no	Same breach as the real-runner case: a leftover fails the run by name.	lib/testing/runner/run-temporary-folder.test.ts#4
+lib/testing/runner/run-temporary-folder.test.ts#2	delete	yes	Exit code pass-through is proven end to end: a failing probe exits 1 and a passing one 0 through the same runner.	lib/testing/runner/unit-global-guard.test.ts#1
+lib/testing/runner/run-temporary-folder.test.ts#3	delete	no	Only a macOS path spelling; tests comparing paths fail loudly there.	loud failure of path-comparing unit tests on a Mac
+lib/testing/runner/run-temporary-folder.test.ts#4	keep	no	The leftover check stops failing leaking tests, and /tmp of the shared machines fills. Catches a breach and accepts correct folders.	-
+lib/testing/runner/runner-arguments.test.ts#1	delete	no	URL parsing detail; the provenance case below refuses an invalid origin through the same function.	lib/testing/runner/runner-arguments.test.ts#7
+lib/testing/runner/runner-arguments.test.ts#2	rows	yes	Keep p1-16.spec.ts and --grep-invert=x. Drop the other eleven arguments: one allowlist branch refuses every unknown name.	lib/testing/runner/runner-arguments.test.ts#2 (its two kept arguments)
+lib/testing/runner/runner-arguments.test.ts#3	keep	yes	A group run taking --grep or a repeated flag would pass on part of its tests.	-
+lib/testing/runner/runner-arguments.test.ts#4	move	yes	Move the group-with---compare refusal into case #3; the first assertion repeats the comparison refusal that runs through the real runner.	lib/testing/runner/runner-arguments.test.ts#3 (after the move); lib/testing/runner/screen-comparison-run.test.ts#3 row "--grep drift --compare"
+lib/testing/runner/runner-arguments.test.ts#5	keep	no	A --help or typo that reaches Boat starts a paid machine nobody waits for.	-
+lib/testing/runner/runner-arguments.test.ts#6	keep	yes	Missing, repeated, skipped or drifted test executions would certify a candidate.	-
+lib/testing/runner/runner-arguments.test.ts#7	keep	no	A replay on another backend or bucket would restore and clean up the wrong world.	-
+lib/testing/runner/screen-comparison-run.test.ts#1	keep	yes	A group or diagnostic read as a comparison records drift instead of failing: a faked visual proof.	-
+lib/testing/runner/screen-comparison-run.test.ts#2	delete	no	The same two refusals are proven through the real runner and for unknown arguments.	lib/testing/runner/screen-comparison-run.test.ts#3 row 1 and lib/testing/runner/runner-arguments.test.ts#2
+lib/testing/runner/screen-comparison-run.test.ts#3	rows	no	Keep the rows with --grep beside --compare and the golden suite. Drop the reference-update and unknown-screen rows.	lib/testing/runner/screen-comparison-run.test.ts#4 (reference update); an unknown screen fails loudly
+lib/testing/runner/screen-comparison-run.test.ts#4	keep	yes	Comparison mode allowed outside a focused audit iteration would turn asserting runs into recording runs.	-
+lib/testing/runner/screen-comparison-run.test.ts#5	delete	no	Which queue kind a comparison takes on Boat, and a parse the other cases already do.	lib/testing/boat/focused-on-boat.test.ts for the kinds; otherwise nothing, accepted
+lib/testing/runner/screen-comparison-run.test.ts#6	delete	no	At worst one more focused rerun is allowed; comparisons certify nothing.	lib/testing/runner/run-policy.test.ts#5 for the repeat rule; otherwise nothing, accepted
+lib/testing/runner/second-stack.test.ts#1	delete	no	Reading the project id is proven through the hook on a scratch and on the shared config.	lib/testing/runner/second-stack.test.ts#5; unnamed config: last row of #2
+lib/testing/runner/second-stack.test.ts#2	rows	no	Drop the launcher, prefix, chain and cd forms. Keep start, db start, --workdir, SUPABASE_WORKDIR, export, a global value flag, unnamed config.	lib/testing/runner/heavy-command.test.ts "a whole-repository type check is refused through every launcher, prefix and chain" (same reader)
+lib/testing/runner/second-stack.test.ts#3	delete	no	Precedence between flag, assignment and environment; the guard stops habit, not every combination.	lib/testing/runner/second-stack.test.ts#2 (SUPABASE_WORKDIR rows); otherwise nothing, accepted
+lib/testing/runner/second-stack.test.ts#4	delete	no	A false refusal shows at once; the hook case passes the shared stack and another command.	lib/testing/runner/second-stack.test.ts#5; lib/testing/runner/heavy-command.test.ts "targeted type checks, information flags and mentions as data pass"
+lib/testing/runner/second-stack.test.ts#5	keep	no	The hook stops refusing a second stack, which once stalled a shared machine; also accepts the shared one.	-
+lib/testing/runner/setup-turn.test.ts#1	delete	no	If a setup with room did not install, the first new worktree would show it.	loud failure of the next worktree setup
+lib/testing/runner/setup-turn.test.ts#2	delete	no	Timing and wording of waiting messages.	nothing, accepted
+lib/testing/runner/setup-turn.test.ts#3	keep	no	Several setups install at once on a full machine, the overload this wait exists to stop.	-
+lib/testing/runner/setup-turn.test.ts#4	delete	no	A machine without flock would hang visibly at its first setup.	loud failure of the first setup there
+lib/testing/runner/setup-turn.test.ts#5	delete	no	claimSetupTurn only passes a path to tryFlock, whose hold and release are tested.	lib/testing/runner/heavy-slot.test.ts "a held slot is refused to another owner..." and "a slot frees on release and when its owner is killed"
+lib/testing/runner/setup-turn.test.ts#6	delete	no	The kernel lock freeing after a kill is tested on the same tryFlock.	lib/testing/runner/heavy-slot.test.ts "a slot frees on release and when its owner is killed"
+lib/testing/runner/spawn-result.test.ts#1	delete	no	One-line fallback expression that only words an error.	nothing, accepted
+lib/testing/runner/spawn-result.test.ts#2	delete	no	One-line fallback expression that only words an error.	nothing, accepted
+lib/testing/runner/spawn-result.test.ts#3	delete	no	One-line fallback expression that only words an error.	nothing, accepted
+lib/testing/runner/stack-lock.test.ts#1	keep	no	A wrong conflict rule lets a stack sync migrate under running groups, or measured groups run beside traffic.	-
+lib/testing/runner/stack-lock.test.ts#2	keep	no	Two support groups from different worktrees share one account and corrupt each other.	-
+lib/testing/runner/stack-lock.test.ts#3	keep	no	Checking the clock before the stack wait would launch a group whose business date changes midway.	-
+lib/testing/runner/stack-lock.test.ts#4	keep	no	A wrong tie-break or a waiter that blocks an exclusive hold deadlocks every worktree.	-
+lib/testing/runner/stack-lock.test.ts#5	keep	no	The waiting-for-support handover never enters or leaves its registration behind, blocking all later runs.	-
+lib/testing/runner/stack-lock.test.ts#6	keep	no	A killed run's holder that stays would block the stack for every worktree.	-
+lib/testing/runner/stack-lock.test.ts#7	keep	no	A child that does not inherit the hold waits for its own parent forever.	-
+lib/testing/runner/stack-lock.test.ts#8	delete	no	Waiting behind an exclusive holder is proven by the rule and by two groups queued behind a reset.	lib/testing/runner/stack-lock.test.ts#1 and #5
+lib/testing/runner/stack-lock.test.ts#9	keep	no	A refused stack sync that leaves its exclusive registration blocks new groups, or queues instead of refusing.	-
+lib/testing/runner/unclosed-run-report.test.ts#1	delete	no	When a diagnosis report is due; it changes no result.	nothing, accepted
+lib/testing/runner/unclosed-run-report.test.ts#2	delete	no	Which labels the diagnosis shows; a missing label only makes it poorer.	lib/testing/runner/unclosed-run-report.test.ts#4 for one label; otherwise nothing, accepted
+lib/testing/runner/unclosed-run-report.test.ts#3	rows	yes	One allowlist. Keep KundeProbe, the --type=renderer after kunde@example.com, node --eval, sh PASSWORD, curl geheim, chrome --user; drop the other eight.	lib/testing/runner/unclosed-run-report.test.ts#3 (its six kept rows)
+lib/testing/runner/unclosed-run-report.test.ts#4	keep	yes	The one end-to-end case; also proves that the report as printed holds no command text.	-
+lib/testing/runner/unclosed-run-report.test.ts#5	delete	no	Wording of the report on a machine without /proc.	nothing, accepted
+lib/testing/runner/unclosed-run-report.test.ts#6	delete	no	A diagnosis that misses one closed output; no result depends on it.	nothing, accepted
+lib/testing/runner/unclosed-run-report.test.ts#7	delete	no	How often the diagnosis reads each process.	nothing, accepted
+lib/testing/runner/unit-global-guard.test.ts#1	keep	no	A fake global left by one file silently changes what later files test.	-
+lib/testing/runner/unit-global-guard.test.ts#2	delete	no	The run is already red from the failed import or teardown.	lib/testing/runner/unit-global-guard.test.ts#1 for the restore; the failing file itself
+lib/testing/runner/unit-global-guard.test.ts#3	delete	no	A name filter is a developer convenience; a leaking fixture shows at once.	loud failure of the filtered run
+lib/testing/runner/unit-global-guard.test.ts#4	delete	no	A global that cannot be restored is still reported as a leak and fails the run.	lib/testing/runner/unit-global-guard.test.ts#1
+lib/testing/runner/unit-run-watchdog.test.ts#1	delete	no	Chunk splitting only affects the file named; a false stop would show in every run.	loud failure of the unit run
+lib/testing/runner/unit-run-watchdog.test.ts#2	delete	no	Wording when no test started.	lib/testing/runner/unit-run-watchdog.test.ts#5 for the progress deadline
+lib/testing/runner/unit-run-watchdog.test.ts#3	delete	no	A run past its total deadline also ends at the CI job timeout.	lib/testing/ci-caps.test.ts#7
+lib/testing/runner/unit-run-watchdog.test.ts#4	delete	no	Time split between two parts; a wrong split stops a healthy run visibly.	loud failure of the unit run
+lib/testing/runner/unit-run-watchdog.test.ts#5	keep	no	The kill of a blocked event loop stops working, and unit runs hang until the job timeout.	-
+lib/testing/runner/unit-run-weight.test.ts#1	keep	yes	A file in neither process is silently never run; an empty part runs everything twice.	-
+lib/testing/runner/unit-run-weight.test.ts#2	delete	no	A broad run the parser misses is still stopped by the preload.	lib/testing/runner/unit-run-weight.test.ts#5
+lib/testing/runner/unit-run-weight.test.ts#3	delete	no	A small run that waits for a slot is only slower.	nothing, accepted
+lib/testing/runner/unit-run-weight.test.ts#4	delete	no	Slot and no-slot are proven with a real run; a refusal in CI would be loud.	lib/testing/runner/unit-run-weight.test.ts#5; loud failure in CI
+lib/testing/runner/unit-run-weight.test.ts#5	keep	no	A bare bun test of all convention tests stalls a shared machine again; no shell guard reads scripts.	-
+lib/testing/runner/unresolvable-delete.test.ts#1	rows	no	One branch is repeated with cd, pushd, flags, sudo and redirects. Drop every command except the ones listed in the last column.	lib/testing/runner/unresolvable-delete.test.ts#1, kept: rm -f logs/*; rm -f "$target"; if/then rm logs; for f rm "$f"; echo $(rm -rf logs/*); echo "$(cd ... rm -rf *)"; cat <<EOF with $(rm); # <<EOF; echo "<<EOF"; bash <<EOF quoted; cat <<EOF | sh; the four delimiter forms; $((1<<2)); the unfinished heredoc; rm -rf /tmp/$name/*. lib/testing/runner/heavy-command.test.ts for launchers and prefixes
+lib/testing/runner/unresolvable-delete.test.ts#2	rows	no	A false refusal shows at once. Keep one command per accepted shape and drop every command except the ones listed in the last column.	lib/testing/runner/unresolvable-delete.test.ts#2, kept: rm -f /tmp/x/*; rm -f logs/run.txt; the rm with > "$log" 2>&1; rm -rf "*"; ls * # rm -rf *; grep -r "rm -rf *" .; cat > a.test.ts with a quoted heredoc; the first quoted-delimiter form. Also #6
+lib/testing/runner/unresolvable-delete.test.ts#3	delete	no	A rare heredoc spelling; the agent tool's own check still asks about such a delete.	nothing, accepted
+lib/testing/runner/unresolvable-delete.test.ts#4	delete	no	Rare quoting beside rm; the agent tool's own check still asks.	nothing, accepted
+lib/testing/runner/unresolvable-delete.test.ts#5	delete	no	An rm inside a heredoc for another program; shell heredocs stay covered.	lib/testing/runner/unresolvable-delete.test.ts#1 (bash and sh heredocs); otherwise nothing, accepted
+lib/testing/runner/unresolvable-delete.test.ts#6	keep	no	The hook no longer refuses a delete with an unknown target, which can delete work.	-
+lib/testing/runner/verification-lifecycle.test.ts#1	rows	yes	Four phases run one branch. Keep "preflight" and "group execution"; drop "discovery" and "prepared plan".	lib/testing/runner/verification-lifecycle.test.ts#1 (kept phases)
+lib/testing/runner/verification-lifecycle.test.ts#2	delete	yes	A passed run staying passed and the restored plan variable are proven elsewhere.	lib/testing/runner/verification-lifecycle.test.ts#5 (passed stays passed) and #1 (PREPARED_PLAN_ENV restored)
+lib/testing/runner/verification-lifecycle.test.ts#3	keep	yes	An interrupted run that ends as passed would count as proof for groups that never ran.	-
+lib/testing/runner/verification-lifecycle.test.ts#4	rows	yes	Keep the second half: a successful run whose report cannot be written fails. Drop the first half: which error is shown.	nothing, accepted for the shown error
+lib/testing/runner/verification-lifecycle.test.ts#5	keep	yes	Pruning before the final report, or a prune error turning a passed run red.	-
+lib/testing/runner/verify-start.test.ts#1	keep	no	A mistyped option is ignored and starts a paid whole verification.	-
+lib/testing/runner/verify-start.test.ts#2	rows	no	Keep: no Boat request, no slot request, exit 0. Drop the assertions on the listed options and their text.	nothing, accepted for the help text
+lib/testing/runner/verify-start.test.ts#3	keep	no	A Boat-only run that falls back runs its SQL on the shared local stack. The one breach case.	-
+lib/testing/runner/verify-start.test.ts#4	delete	no	Argument combinations of one rarely used option; most would fail or only run more.	lib/testing/runner/verify-start.test.ts#1 for unknown arguments; otherwise nothing, accepted
+lib/testing/runner/verify-start.test.ts#5	delete	no	Environment combinations of the same rare option.	nothing, accepted
+lib/testing/runner/verify-start.test.ts#6	delete	no	The notice text; if the local fallback broke, every agent would see it at once.	loud failure of the next local verification
+lib/testing/runner/visual-browser.test.ts#1	delete	no	Compares the image tag with the same package.json it is read from.	Playwright refuses a server of another version loudly
+lib/testing/runner/visual-browser.test.ts#2	delete	no	Starting WebKit too often is slow; too rarely, markers.spec.ts fails.	loud failure of tests/ui-contracts/markers.spec.ts
+lib/testing/runner/visual-browser.test.ts#3	delete	no	The same choice with a title filter.	loud failure of tests/ui-contracts/markers.spec.ts; otherwise nothing, accepted
+lib/testing/runner/visual-browser.test.ts#4	delete	no	A visual run on the host browser differs in pixels and fails.	loud failure of the visual references
+lib/testing/runner/visual-browser.test.ts#5	delete	no	Text smoothing of pictures people compare by eye.	nothing, accepted
+lib/testing/runner/visual-browser.test.ts#6	keep	yes	--unsafe or a published port on all interfaces lets another host start programs in the browser container.	-
+lib/testing/runner/visual-browser.test.ts#7	delete	no	Wording of a start failure that already fails.	nothing, accepted
+lib/testing/runner/visual-reference-updates.test.ts#1	keep	yes	A verification group that rewrites references would pass any visual change.	-
+lib/testing/runner/visual-reference-updates.test.ts#2	keep	yes	The audit config must take its snapshot mode from the policy; Playwright's default writes missing references.	-
+lib/testing/runner/visual-reference-updates.test.ts#3	delete	no	If update runs counted as attempts, the update command would refuse with its reason.	loud refusal of the update command
+lib/testing/runner/visual-reference-updates.test.ts#4	delete	yes	Calls directGroupRetryProblem only, with the same two inputs as its own test.	lib/testing/evidence/group-qualification.test.ts "a failed group may run again after any source change; a repeat on the identical tree needs a diagnosis"
+lib/testing/runner/workspace-lock-coverage.test.ts#1	keep	no	Convention scan of package.json: a script that replaces .next or resets the stack without the lock.	-
+lib/testing/runner/workspace-lock-coverage.test.ts#2	rows	no	Keep the scan of the workspace packages. Drop the made-up "bun test" sample.	lib/testing/runner/workspace-lock-coverage.test.ts#3
+lib/testing/runner/workspace-lock-coverage.test.ts#3	keep	no	The one sample that proves the scan names a raw command and an unlocked runner.	-
+lib/testing/runner/workspace-lock-coverage.test.ts#4	keep	no	Repository rule on vercel.json: the hosted build must not take the local lock.	-
+lib/testing/runner/workspace-lock-coverage.test.ts#5	keep	no	Repository rule: dropping the preload also drops the listing, global and broad-run guards.	-
+lib/testing/runner/workspace-lock-coverage.test.ts#6	delete	no	Compares two constants with each other; job timeouts bound a hang anyway.	lib/testing/ci-caps.test.ts#7; otherwise nothing, accepted
+lib/testing/runner/workspace-lock-release.test.ts#1	keep	no	A recovery that removes a live owner's lock lets two runs overwrite one build and its evidence.	-
+lib/testing/runner/workspace-test-lock.test.ts#1	delete	no	Which of two errors is shown after the lock file was changed by hand.	nothing, accepted
+lib/testing/runner/workspace-test-lock.test.ts#2	keep	no	A child whose parent lost the lock would take a new one and run beside another operation.	-
+lib/testing/runner/workspace-test-lock.test.ts#3	delete	no	Every component contract loads the lock through that loader, so a break is red at once.	loud failure of every ui:contracts group
+lib/testing/runner/workspace-test-lock.test.ts#4	keep	no	A nested command that releases its parent's lock lets a second run overwrite the build.	-
+lib/testing/runner/workspace-test-lock.test.ts#5	keep	no	The lock no longer excludes a competing run, or stays after a failure and blocks the worktree.	-
+lib/testing/runner/workspace-test-lock.test.ts#6	keep	no	An automatic takeover of a killed run's lock would start beside its surviving child processes; case 5 only has a live owner.	-
+lib/testing/browser-service-workers.test.ts#1	keep	no	Repository rule on the three configs: a live service worker drops browser contexts and makes tests fail at random.	-
+lib/testing/browser-service-workers.test.ts#2	keep	no	Repository rule on tests/: a new spec that lets the worker run.	-
+lib/testing/bun-package-cache.test.ts#1	keep	no	Repository rule on the workflows: a cache saved off main pushes the shared caches out for everybody.	-
+lib/testing/bun-package-cache.test.ts#2	rows	no	Keep actions/cache@1 and the unconditional cache/save@1. Drop the other four; the real tree holds one accepted save and restores.	lib/testing/bun-package-cache.test.ts#1 (accepting side)
+lib/testing/ci-alert.test.ts#1	keep	no	A red nightly or release opens no issue, so nobody learns of it.	-
+lib/testing/ci-alert.test.ts#2	delete	no	Editing the open issue instead of opening another is proven on the production path.	lib/testing/ci-alert.test.ts#18
+lib/testing/ci-alert.test.ts#3	delete	no	The keep action with an open issue is proven call by call.	lib/testing/ci-alert.test.ts#9
+lib/testing/ci-alert.test.ts#4	delete	no	The keep action without an open issue is proven call by call.	lib/testing/ci-alert.test.ts#9
+lib/testing/ci-alert.test.ts#5	delete	no	A cancelled result opens the issue in the release report too.	lib/testing/ci-alert.test.ts#36 (FULL_RESULT cancelled)
+lib/testing/ci-alert.test.ts#6	keep	no	A green run that closes another title's alert hides a failure that still stands.	-
+lib/testing/ci-alert.test.ts#7	delete	no	A leftover duplicate issue after a race.	nothing, accepted
+lib/testing/ci-alert.test.ts#8	delete	no	The closing note is proven with the exact call.	lib/testing/ci-alert.test.ts#9
+lib/testing/ci-alert.test.ts#9	keep	no	The production watcher's alert is lost, opened twice or left unassigned.	-
+lib/testing/ci-alert.test.ts#10	keep	no	A title the ops scripts dispatch is refused by GitHub, so a missed release raises no alert.	-
+lib/testing/ci-alert.test.ts#11	delete	no	ALERT_RUN without the GitHub variables is what the health report cases run with.	lib/testing/ci-alert.test.ts#24
+lib/testing/ci-alert.test.ts#12	keep	no	A failed lookup that passes leaves a red run without any report.	-
+lib/testing/ci-alert.test.ts#13	delete	no	An empty loop; an error in it would fail the job.	loud failure of the alert job
+lib/testing/ci-alert.test.ts#14	keep	yes	A scheduled release held by a red full run would be reported nowhere, because every job passed.	-
+lib/testing/ci-alert.test.ts#15	keep	yes	A night with nothing to ship would close the alert of a release that failed.	-
+lib/testing/ci-alert.test.ts#16	delete	no	No assignee without the production flag is proven in two workflow reports.	lib/testing/ci-alert.test.ts#25 and #36
+lib/testing/ci-alert.test.ts#17	delete	no	The assignee on a production alert is proven with the exact call and in the release report.	lib/testing/ci-alert.test.ts#9 and #36
+lib/testing/ci-alert.test.ts#18	keep	no	An open alert that turns into a production failure would never notify the owner.	-
+lib/testing/ci-alert.test.ts#19	delete	no	At worst the owner gets one notification too many.	lib/testing/ci-alert.test.ts#25; otherwise nothing, accepted
+lib/testing/ci-alert.test.ts#20	delete	no	Guard against a value no workflow passes; the callers are listed by a scan.	lib/testing/ci-alert.test.ts#21; otherwise nothing, accepted
+lib/testing/ci-alert.test.ts#21	keep	yes	Repository rule: the release and rollback must notify the owner, other workflows must not.	-
+lib/testing/ci-alert.test.ts#22	delete	no	A call without a known environment is refused by the script itself.	lib/testing/ci-alert.test.ts#23
+lib/testing/ci-alert.test.ts#23	keep	no	A failed production check that names no environment would not reach the owner.	-
+lib/testing/ci-alert.test.ts#24	keep	yes	An expiring production key raises no issue, and the release or a backup later stops on a dead key.	-
+lib/testing/ci-alert.test.ts#25	keep	yes	An expired key would hide another failed check, or be reported as one.	-
+lib/testing/ci-alert.test.ts#26	keep	yes	Unreadable expiry dates would close the reminder for a key that still expires.	-
+lib/testing/ci-alert.test.ts#27	delete	no	With more than 30 open alerts an old one is duplicated or stays open.	nothing, accepted
+lib/testing/ci-alert.test.ts#28	keep	no	A proof run from a branch would close the real health or expiry issue.	-
+lib/testing/ci-alert.test.ts#29	keep	yes	Without red_run the release cannot fall back to an older green commit; exact outputs.	-
+lib/testing/ci-alert.test.ts#30	delete	yes	The same outputs for a run still on Plan are proven on the gate itself.	lib/testing/release-gate.test.ts "an unfinished check or a rerun still on Plan displaces an earlier green attempt"
+lib/testing/ci-alert.test.ts#31	delete	yes	Equal main and production is proven for scheduled and dry-run.	lib/testing/ci-alert.test.ts#32
+lib/testing/ci-alert.test.ts#32	keep	yes	A dry run that goes on, or decides differently from the scheduled release it rehearses.	-
+lib/testing/ci-alert.test.ts#33	delete	yes	Green releases and a manual run on red are proven on the gate itself.	lib/testing/release-gate.test.ts "a green Actions full run on the commit releases, read without a token or gh" and "a later failure replaces a pass, on a page the Link header names"
+lib/testing/ci-alert.test.ts#34	delete	yes	The same reader, workflow list, branch and event filter are proven one by one.	lib/testing/nightly-skip.test.ts "only a green full run of an approved workflow on main at exactly the head lets the nightly skip" and lib/testing/release-gate.test.ts "a matching Actions job outside the three full-run workflows cannot verify a release"
+lib/testing/ci-alert.test.ts#35	delete	no	Wording at the end of a report.	nothing, accepted
+lib/testing/ci-alert.test.ts#36	keep	yes	The release would hide a red suite on main or close its own failure alert.	-
+lib/testing/ci-caps.test.ts#1	keep	yes	A changed key would cancel merge queue or full runs, or stop cancelling outdated ones.	-
+lib/testing/ci-caps.test.ts#2	delete	no	Limits on parallel jobs: a wrong value is a slightly worse schedule.	nothing, accepted
+lib/testing/ci-caps.test.ts#3	keep	yes	A manual nightly from a branch would take the skip decision instead of running.	-
+lib/testing/ci-caps.test.ts#4	keep	yes	A removed permission makes the release or nightly decision fail closed, and no release ships.	-
+lib/testing/ci-caps.test.ts#5	keep	yes	The nightly would skip its full run on a failed or missing decision.	-
+lib/testing/ci-caps.test.ts#6	keep	yes	Deeper property tests would fail without reaching the alert, or stop running.	-
+lib/testing/ci-caps.test.ts#7	keep	yes	Repository rule over every workflow: a job without a timeout holds a runner for six hours.	-
+lib/testing/ci-queue.test.ts#1	keep	no	The accepting case: a normal week passes with correct counts.	-
+lib/testing/ci-queue.test.ts#2	delete	no	The runner ceiling failing the check is proven with the others.	lib/testing/ci-queue.test.ts#16
+lib/testing/ci-queue.test.ts#3	keep	no	A failed request would measure fewer jobs and report the queue as healthy.	-
+lib/testing/ci-queue.test.ts#4	delete	no	Retrying a GitHub error; without it the weekly check is red and rerun.	loud failure of the weekly check
+lib/testing/ci-queue.test.ts#5	delete	no	A week without any run does not happen here.	nothing, accepted
+lib/testing/ci-queue.test.ts#6	keep	no	The only case where the component and merge queue ceilings fail; also proves the proof run.	-
+lib/testing/ci-queue.test.ts#7	delete	no	Which runs count and one second over; a weekly report only.	lib/testing/ci-queue.test.ts#6 for the ceiling; otherwise nothing, accepted
+lib/testing/ci-queue.test.ts#8	delete	no	How merge waits are measured; a weekly report only.	lib/testing/ci-queue.test.ts#6 for the ceiling; otherwise nothing, accepted
+lib/testing/ci-queue.test.ts#9	delete	no	Report wording for direct merges.	nothing, accepted
+lib/testing/ci-queue.test.ts#10	delete	no	More than 1,000 merges in a week is far away, and the number would still be close.	nothing, accepted
+lib/testing/ci-queue.test.ts#11	delete	no	The Fast ceiling failing the check is proven with the others.	lib/testing/ci-queue.test.ts#16
+lib/testing/ci-queue.test.ts#12	delete	no	The browser ceiling failing on a cancelled shard is proven with the others.	lib/testing/ci-queue.test.ts#16
+lib/testing/ci-queue.test.ts#13	delete	no	Which full runs count for a weekly report.	nothing, accepted
+lib/testing/ci-queue.test.ts#14	delete	no	Rounding at the ceiling of a weekly report.	nothing, accepted
+lib/testing/ci-queue.test.ts#15	delete	no	Median of an even count in a weekly report.	nothing, accepted
+lib/testing/ci-queue.test.ts#16	keep	no	The breach case: runner, Fast and browser ceilings each fail the check by name.	-
+lib/testing/ci-queue.test.ts#17	keep	no	Without the sample the check spends the hourly GitHub requests that all other workflows share.	-
+lib/testing/ci-schedule.test.ts#1	delete	no	Adds constants written in the test itself; no code or workflow edit can break it.	nothing, accepted
+lib/testing/ci-schedule.test.ts#2	keep	yes	The timer no longer finds or starts the scheduled release, or a dispatch decides in the wrong mode.	-
+lib/testing/ci-schedule.test.ts#3	delete	no	If the nightly ran into the release, the release would test its commit itself.	lib/testing/release-gate.test.ts "an unfinished rerun displaces a failure and requires the release to test its starting commit"
+lib/testing/ci-schedule.test.ts#4	keep	yes	The timer finds its nightly and look-ahead only by this run name; no other check reads it.	-
+lib/testing/ci-schedule.test.ts#5	rows	yes	Keep the concurrency assertion. Drop the triggers, the slot constants, the script call and the Decide text.	lib/testing/ci/workflows.test.ts "each workflow has exactly its listed events and jobs"; lib/testing/ci/full-run.test.ts "a daytime slot starts a full run 6 hours after the last one, and never at night"; lib/testing/main-full-run.test.ts "the decision passes main's newest full run, ended or running, to the repository's rule"
+lib/testing/ci-schedule.test.ts#6	keep	yes	A held release would move production backwards or fail loudly for an already shipped commit.	-
+lib/testing/contract-bundle-minify.test.ts#1	keep	no	Without the names the render recorder counts zero renders, so every render limit passes silently.	-
+lib/testing/credential-expiry-workflow.test.ts#1	keep	yes	Reminders for expiring keys stop or name the wrong date, and a production key dies unnoticed.	-
+lib/testing/credential-expiry-workflow.test.ts#2	delete	no	One hint sentence in the reminder; the case above has the same sentence for a missing name.	lib/testing/credential-expiry-workflow.test.ts#1 (missing name); otherwise nothing, accepted
+lib/testing/credential-expiry-workflow.test.ts#3	keep	yes	An expired key would no longer be reported as expired.	-
+lib/testing/credential-expiry-workflow.test.ts#4	keep	yes	Repository rule: a documented key without a date is never watched.	-
+lib/testing/credential-expiry-workflow.test.ts#5	rows	yes	Three fields run one loop. Keep Renew; drop Name and Access.	lib/testing/credential-expiry-workflow.test.ts#5 (Renew)
+lib/testing/date-lookahead.test.ts#1	keep	no	The plan silently loses a checkpoint, the month end or the year end.	-
+lib/testing/date-lookahead.test.ts#2	delete	no	Which month or year end follows the window; the property case checks every run day.	lib/testing/date-lookahead.test.ts#9; that it is the first one past the window: nothing, accepted
+lib/testing/date-lookahead.test.ts#3	delete	no	Calendar detail that the property case covers through 2037, leap days included.	lib/testing/date-lookahead.test.ts#9
+lib/testing/date-lookahead.test.ts#4	delete	no	One constant instant.	lib/testing/date-lookahead.test.ts#1 (year turn stays planned); otherwise nothing, accepted
+lib/testing/date-lookahead.test.ts#5	delete	no	Day 14 is in the property case; losing the Sunday extra is a slightly thinner plan.	lib/testing/date-lookahead.test.ts#9; otherwise nothing, accepted
+lib/testing/date-lookahead.test.ts#6	delete	no	Failed browser dates staying planned is checked for every run day.	lib/testing/date-lookahead.test.ts#9
+lib/testing/date-lookahead.test.ts#7	keep	no	A failed suite date leaves the plan, and the next green run closes the alert with the failure ahead.	-
+lib/testing/date-lookahead.test.ts#8	keep	no	The failed dates are no longer read from the alert text, so they are not repeated.	-
+lib/testing/date-lookahead.test.ts#9	keep	no	The property over every run day: no lost, doubled or misplaced date, and failed dates stay.	-
+lib/testing/date-lookahead.test.ts#10	delete	no	The midday start appears in the expected legs and days of two kept cases.	lib/testing/date-lookahead.test.ts#7 and #11
+lib/testing/date-lookahead.test.ts#11	keep	no	A leg loses its unit, SQL, component or browser groups, and the date looks checked.	-
+lib/testing/date-lookahead.test.ts#12	keep	no	Legs past the certificate expiry are shut down midway and keep the alert red.	-
+lib/testing/date-lookahead.test.ts#13	delete	no	The exact millisecond of the same limit.	lib/testing/date-lookahead.test.ts#12
+lib/testing/date-lookahead.test.ts#14	delete	no	An empty host list already stops the plan.	loud failure of scripts/date-lookahead-plan.ts
+lib/testing/date-lookahead.test.ts#15	delete	no	Building twice is only slower; a missing build or wrong order fails the browser legs.	loud failure of the look-ahead's browser legs
+lib/testing/date-lookahead.test.ts#16	keep	no	The alert is muted on main, or a single-date run closes it.	-
+lib/testing/date-lookahead.test.ts#17	delete	no	A missing shard input stops the plan, and the expected legs show no component group in the suite.	lib/testing/date-lookahead.test.ts#11; loud failure of scripts/date-lookahead-plan.ts
