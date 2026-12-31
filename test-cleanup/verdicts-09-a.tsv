@@ -1,0 +1,224 @@
+lib/testing/ci/job.test.ts#1	keep	yes	A child process learns the producer, or the migration gate diffs against another base than the plan's.	-
+lib/testing/ci/job.test.ts#2	delete	no	Records cost and PR numbers that no gate reads; the unreadable input is proven at the unit.	lib/testing/ci/measurement.test.ts#3
+lib/testing/ci/job.test.ts#3	keep	yes	A job whose checkout changed mid-run passes, so its receipt proves a tree nobody tested.	-
+lib/testing/ci/job.test.ts#4	keep	yes	Commit and tree read in the wrong order pair one commit's receipt with another's tree.	-
+lib/testing/ci/job.test.ts#5	rows	yes	Keep only 'another run', which proves the wiring; drop 'another event', 'no producer' and 'incomplete', which repeat the unit's refusals.	lib/testing/ci/check.test.ts#17 (a job takes a plan only of its own run and event)
+lib/testing/ci/job.test.ts#6	keep	yes	A push reuses a queue run from a dirty checkout or an unreadable answer and skips every job.	-
+lib/testing/ci/job.test.ts#7	keep	yes	ci.yml passes HEAD^1; recorded unresolved, Plan and later jobs could diff against different commits.	-
+lib/testing/ci/job.test.ts#8	keep	yes	A replanned attempt passes Check on results of an earlier Plan against another base.	-
+lib/testing/ci/job.test.ts#9	delete	yes	A break turns Check red on every rerun, which is loud; the same rule is proven at the unit.	lib/testing/ci/check.test.ts#21 (a rerun of failed jobs keeps its Plan)
+lib/testing/ci/job.test.ts#10	delete	no	A lost --specs or --component-specs flag only runs more specs; the selection itself is proven elsewhere.	lib/testing/ci/run-plan.test.ts#3 and #4
+lib/testing/ci/job.test.ts#11	delete	yes	Missing plan, failed plan and an earlier attempt's plan are all refused in the unit cases of the same verdict.	lib/testing/ci/check.test.ts#6 and #16
+lib/testing/ci/job.test.ts#12	keep	yes	Check stops asking a pull request for the design comparison, or blocks the merge queue with it.	-
+lib/testing/ci/job.test.ts#13	delete	no	Tests a test fixture; the next case fails on the same fixed times when the preload stops working.	lib/testing/ci/job.test.ts#14
+lib/testing/ci/job.test.ts#14	rows	no	Keep the first row (moved, restored, real times); drop 'a clock that did not move' and 'any other runner', proven at the unit.	lib/testing/ci/midnight-clock.test.ts#4 and #1
+lib/testing/ci/job.test.ts#15	delete	yes	Repeats the unit's refusal through a whole process; without Plan's call, the shard's own call still throws.	lib/testing/ci/midnight-clock.test.ts#2
+lib/testing/ci/measurement.test.ts#1	delete	no	A wrong cost only skews a measurement report; no gate reads it.	nothing, accepted
+lib/testing/ci/measurement.test.ts#2	delete	no	A misread PR list only skews measurement; Check's use of the PR number is proven end to end.	lib/testing/ci/job.test.ts#12
+lib/testing/ci/measurement.test.ts#3	keep	no	A changed queue ref or attempt value throws in every job and blocks everybody's merges.	-
+lib/testing/ci/midnight-clock.test.ts#1	keep	yes	A shard near midnight stays on the real clock, or a workstation's own clock gets moved.	-
+lib/testing/ci/midnight-clock.test.ts#2	keep	yes	A proof run with a moved clock counts on main or production.	-
+lib/testing/ci/midnight-clock.test.ts#3	delete	no	A trivial guard: without it, reading the undefined clock is a type error.	type check (clock is Date or undefined)
+lib/testing/ci/midnight-clock.test.ts#4	keep	yes	A failed or crashed shard leaves the clock shifted, or groups run and pass on a clock that never moved.	-
+lib/testing/ci/mobile-modules.test.ts#1	keep	no	The nightly silently skips a native module's host tests.	-
+lib/testing/ci/mobile-modules.test.ts#2	delete	no	Only narrows a run of one platform on a branch; the nightly runs both modules.	lib/testing/ci/mobile-modules.test.ts#1
+lib/testing/ci/mobile-modules.test.ts#3	keep	no	A failing module test inside the shell condition no longer fails the job.	-
+lib/testing/ci/mobile-modules.test.ts#4	delete	no	Copies two workflow lines; a missing platform runs both modules, the safe side.	nothing, accepted
+lib/testing/ci/plans.test.ts#1	keep	yes	An event runs too few jobs: no browser groups in the queue, or a push without a passed run tests less.	-
+lib/testing/ci/plans.test.ts#2	delete	yes	Jobs are built as those without a skip; exact job lists, unexplained skips and shard numbers are proven elsewhere.	lib/testing/ci/plans.test.ts#1, lib/testing/ci/check.test.ts#5, lib/testing/ci/run-plan.test.ts#9
+lib/testing/ci/plans.test.ts#3	keep	yes	A registered group is in no job of the full run and never runs again.	-
+lib/testing/ci/prepare.test.ts#1	keep	yes	A job tests against the running stack of another checkout and proves the wrong schema.	-
+lib/testing/ci/prepare.test.ts#2	delete	no	Without the wait a start fails now and then, loudly; the wait script has its own test.	lib/testing/local-stack/wait-for-free-ports.test.ts
+lib/testing/ci/prepare.test.ts#3	delete	no	A swallowed start failure fails at once at supabase status and in every SQL group.	loud failure of the next command
+lib/testing/ci/prepare.test.ts#4	keep	yes	A stack with default keys is published on every network address of the host.	-
+lib/testing/ci/prepare.test.ts#5	delete	no	A missing record fails env:local and the build; a second start is refused by the first case.	lib/testing/ci/prepare.test.ts#1, loud failure of env:local
+lib/testing/ci/prepare.test.ts#6	keep	yes	The token for the private repository lands in process arguments or in the job's environment.	-
+lib/testing/ci/prepare.test.ts#7	delete	no	A missing marker makes docs:check fail loudly; a second clone into a folder fails too.	loud failure of docs:check or git clone
+lib/testing/ci/queue-pr-cli.test.ts#1	keep	yes	The queue entry loses --match-head-commit, so a commit nobody checked can merge.	-
+lib/testing/ci/queue-pr-cli.test.ts#2	keep	yes	A stacked PR queues without its head pinned or with rules bypassed.	-
+lib/testing/ci/queue-pr-cli.test.ts#3	delete	no	A wrong success message; the PR stays visibly outside the queue and nothing merges.	nothing, accepted
+lib/testing/ci/queue-pr-cli.test.ts#4	delete	no	Only the queue place of a text PR; the decision and the jump's writes are proven elsewhere.	lib/testing/ci/queue-pr.test.ts#1, lib/testing/ci/queue-pr-cli.test.ts#7
+lib/testing/ci/queue-pr-cli.test.ts#5	delete	no	Only the queue place, a slightly worse schedule; the unit holds the same boundary.	lib/testing/ci/queue-pr.test.ts#1
+lib/testing/ci/queue-pr-cli.test.ts#6	delete	no	Repeats the unit's 'unchanged' decision; a needless second entry is refused by GitHub.	lib/testing/ci/queue-pr.test.ts#1
+lib/testing/ci/queue-pr-cli.test.ts#7	keep	yes	A jump enters without the expected head, or restarts everybody's builds without a public reason.	-
+lib/testing/ci/queue-pr-cli.test.ts#8	delete	no	Wording of an error that already fails the command.	nothing, accepted
+lib/testing/ci/queue-pr-cli.test.ts#9	delete	no	The comment is written first and a failed command throws; the order is proven by the jump case.	lib/testing/ci/queue-pr-cli.test.ts#7
+lib/testing/ci/queue-pr-cli.test.ts#10	delete	no	Order of a wait and a write in a helper; writing early only costs a worse moment.	nothing, accepted
+lib/testing/ci/queue-pr.test.ts#1	rows	no	Keep 'text alone', 'text with its build started at once', 'code beside text' and 'code waiting further back'; drop the other 11, repeated branches.	lib/testing/selection/fast-tier.test.ts#3 (what counts as text alone)
+lib/testing/ci/queue-pr.test.ts#2	delete	no	Only a queue place; isTextOnly refuses an unknown scan in its own test.	lib/testing/selection/fast-tier.test.ts#3
+lib/testing/ci/queue-pr.test.ts#3	delete	no	A trivial guard; the command's jump case proves that a reason moves code.	lib/testing/ci/queue-pr-cli.test.ts#7
+lib/testing/ci/queue-pr.test.ts#4	rows	yes	Keep 'a PR on top of another', which could merge outside the queue; drop draft, closed and incomplete list.	GitHub refuses to queue a draft or a closed PR; an incomplete list only changes the place
+lib/testing/ci/queue-pr.test.ts#5	delete	no	GitHub refuses the jump itself, so a missing guard fails loudly.	loud failure of GitHub's enqueue
+lib/testing/ci/queue-pr.test.ts#6	delete	no	Schedules a jump; a needless wait is annoying, not harmful.	nothing, accepted
+lib/testing/ci/queue-pr.test.ts#7	delete	no	Schedules a jump; without the wait it only costs others some build minutes.	nothing, accepted
+lib/testing/ci/queue-pr.test.ts#8	delete	no	Schedules a jump; the stale decision only changes a queue place.	nothing, accepted
+lib/testing/ci/queue-pr.test.ts#9	keep	yes	A commit pushed during the wait is queued although nobody checked its merge gate.	-
+lib/testing/ci/queue-pr.test.ts#10	delete	no	The wait is a bounded loop; another length is only a worse schedule.	nothing, accepted
+lib/testing/ci/results.test.ts#1	delete	no	Serves old artifacts in two measurement scripts that stop loudly; Check refuses an unknown job by its schema enum.	loud throw in readResults, z.enum(CI_JOBS)
+lib/testing/ci/results.test.ts#2	delete	no	Order and depth of files for two measurement scripts; a wrong read only skews durations.	nothing, accepted
+lib/testing/ci/run-plan.test.ts#1	delete	yes	The whole-path test holds the pull request's exact job list and its empty shards.	lib/testing/ci/plans.test.ts#1
+lib/testing/ci/run-plan.test.ts#2	delete	yes	The whole-path test holds the same: no components in a pull request, components in the queue.	lib/testing/ci/plans.test.ts#1
+lib/testing/ci/run-plan.test.ts#3	keep	yes	A plan's named specs are lost, or an area without an entry runs nothing instead of everything.	-
+lib/testing/ci/run-plan.test.ts#4	keep	yes	A spec named under a wrong area drops that area's own specs without a word.	-
+lib/testing/ci/run-plan.test.ts#5	delete	yes	The whole-path tests hold the same job lists for queue, push and full run.	lib/testing/ci/plans.test.ts#1 and #3
+lib/testing/ci/run-plan.test.ts#6	delete	yes	A text diff in the queue proves the skipped browser job; a skip without a reason fails Check.	lib/testing/ci/plans.test.ts#1, lib/testing/ci/check.test.ts#5
+lib/testing/ci/run-plan.test.ts#7	rows	yes	Keep the two last assertions (empty run URL, integration never reuses); drop the job list, key list and skip texts.	lib/testing/ci/plans.test.ts#1, lib/testing/ci/check.test.ts#5 and #17
+lib/testing/ci/run-plan.test.ts#8	keep	yes	A planner output that disappears reads as an empty selection and drops its gate silently.	-
+lib/testing/ci/run-plan.test.ts#9	rows	yes	Drop 'selected components without a shard', 'a browser shard of no group' and 'a browser shard number twice'; they repeat a branch another row proves.	the remaining rows of lib/testing/ci/run-plan.test.ts#9
+lib/testing/ci/run-plan.test.ts#10	keep	yes	Fast loses its build or a selected gate, and Check no longer asks for it.	-
+lib/testing/ci/run-plan.test.ts#11	keep	yes	The SQL job loses the types, advisors or seed step, and Check no longer asks for it.	-
+lib/testing/ci/run-plan.test.ts#12	delete	yes	The full run proves every component area in its shard, and the docs plan proves the skip.	lib/testing/ci/plans.test.ts#1 and #3
+lib/testing/ci/run-plan.test.ts#13	keep	yes	A plan called text only drops Lint, build and unit tests beside selected code groups.	-
+lib/testing/ci/run-plan.test.ts#14	delete	yes	The tooling and code plans prove both sides, and Check asks for the planned step.	lib/testing/ci/plans.test.ts#1, lib/testing/ci/check.test.ts#19
+lib/testing/ci/run-plan.test.ts#15	keep	yes	A landing no longer runs Android, or the full run waits for it and holds back the release.	-
+lib/testing/ci/stop-at-failure.test.ts#1	rows	yes	Keep the integration row: a real failed group fails shard and Check; drop 'full', whose fault reports fewer failures but stays red.	the integration row
+lib/testing/ci/test-server-stop.test.ts#1	keep	no	The stop no longer reaches the real session's own group, so browser shards fail or leave a server running.	-
+lib/testing/ci/test-server-stop.test.ts#2	delete	no	A port still closing would fail the shard loudly; every CI runner is a fresh machine.	loud failure of the shard
+lib/testing/ci/test-server-stop.test.ts#3	delete	no	Mostly the wording of the error; no runner is reused, so a held port meets no next job.	nothing, accepted
+lib/testing/ci/test-server-stop.test.ts#4	delete	no	A listener left behind holds the port, and the stop then fails the shard loudly.	loud failure of the shard
+lib/testing/ci/test-server-stop.test.ts#5	keep	no	A reused group id makes the stop kill a foreign process on a workstation.	-
+lib/testing/ci/test-server-stop.test.ts#6	delete	no	A signal to an ended group is ESRCH and ignored; id reuse in that moment is unrealistic.	nothing, accepted
+lib/testing/ci/vercel-budget.test.ts#1	delete	no	The case about other costs holds the same builds-while-it-fits verdict.	lib/testing/ci/vercel-budget.test.ts#4
+lib/testing/ci/vercel-budget.test.ts#2	keep	yes	Staging keeps building after the credit is used up, or never builds again.	-
+lib/testing/ci/vercel-budget.test.ts#3	keep	yes	Math.max over all charges throws on a long answer, so the budget never pauses a nightly.	-
+lib/testing/ci/vercel-budget.test.ts#4	keep	yes	Other costs drop out of the sum and builds overspend the credit.	-
+lib/testing/ci/vercel-budget.test.ts#5	keep	yes	The last period's usage counts against the new credit, or a new period has no averages.	-
+lib/testing/ci/vercel-budget.test.ts#6	delete	no	An edge of one day; the error is worth less than one build.	nothing, accepted
+lib/testing/ci/vercel-budget.test.ts#7	delete	no	An edge of a few hours until charges arrive; the next night decides again.	nothing, accepted
+lib/testing/ci/vercel-budget.test.ts#8	delete	no	One day a year, where a wrong count moves the daily share by three percent.	nothing, accepted
+lib/testing/ci/vercel-budget.test.ts#9	delete	no	One week a year, where one extra charge day shifts an average slightly.	nothing, accepted
+lib/testing/ci/vercel-budget.test.ts#10	keep	yes	A day without charges or a cut-off build list looks free, so spending goes on.	-
+lib/testing/ci/vercel-budget.test.ts#11	keep	yes	The plan fee counts as usage, or the app's builds are not recognized.	-
+lib/testing/ci/vercel-budget.test.ts#12	keep	yes	A changed answer of Vercel reads as zero cost and the pause never comes.	-
+lib/testing/ci/workflows.test.ts#1	keep	yes	A trigger or a job disappears from a workflow and a check silently stops running.	-
+lib/testing/ci/workflows.test.ts#2	keep	no	Closing PR 12 deletes the screenshots of PR 123, or a failed deletion looks done.	-
+lib/testing/ci/workflows.test.ts#3	keep	yes	The release or nightly calls the CI without the full tier.	-
+lib/testing/ci/workflows.test.ts#4	keep	yes	Rule over all workflows: an unbounded history fetch hangs and throws PRs out of the queue.	-
+lib/testing/ci/workflows.test.ts#5	keep	yes	A hanging component checkout runs to the job limit and throws PRs out of the queue.	-
+lib/testing/ci/workflows.test.ts#6	keep	yes	A credential check runs without its secret and passes without a login.	-
+lib/testing/ci/workflows.test.ts#7	delete	no	Copies one path of a script; a renamed workflow fails the workflow list and the script's request.	lib/testing/ci/workflows.test.ts#1, loud failure of ci-queue.sh
+lib/testing/ci/workflows.test.ts#8	rows	yes	Keep '.agent-logs/**', '${{ github.workspace }}/', the first exclusion row and the exclusion-first row; drop the other six samples of the matcher.	lib/testing/ci/workflows.test.ts#9
+lib/testing/ci/workflows.test.ts#9	keep	yes	An artifact of the public repository uploads the private designs.	-
+lib/testing/selection/branch-changes.test.ts#1	keep	yes	A verify of a clean committed branch selects no browser group and looks passed.	-
+lib/testing/selection/branch-changes.test.ts#2	delete	no	A checkout without origin/main is rare, warns, and CI selects by its own diff.	nothing, accepted
+lib/testing/selection/branch-changes.test.ts#3	delete	no	A report from another base only adds the files main brought, so more groups run.	lib/testing/selection/group-selection.test.ts#16
+lib/testing/selection/change-triggers.test.ts#1	keep	yes	A critical journey is renamed or loses its group, and product changes stop running it.	-
+lib/testing/selection/change-triggers.test.ts#2	keep	yes	Rule over the real specs: a permission test runs only when its own code changes.	-
+lib/testing/selection/change-triggers.test.ts#3	delete	yes	ROLE_DENIAL_GROUPS is empty and shrink-only, so the loop asserts nothing.	lib/testing/selection/change-triggers.test.ts#2
+lib/testing/selection/check-format-script.test.ts#1	delete	no	A lost exit code would only let unformatted code in; nobody stops work for that.	nothing, accepted
+lib/testing/selection/ci-plan.test.ts#1	rows	yes	Drop playwright.visual.config.ts, playwright-ci.config.ts and playwright.ci.smoke.config.ts; playwright.config.ts proves the same pattern.	the remaining rows of the case
+lib/testing/selection/ci-plan.test.ts#2	keep	yes	A change to the runner or the CI logic merges without running any browser group.	-
+lib/testing/selection/ci-plan.test.ts#3	keep	yes	A changed action no longer runs what its jobs run, the e-invoice check included.	-
+lib/testing/selection/ci-plan.test.ts#4	keep	yes	A moved type package skips the static gates, or a development tool runs no journey.	-
+lib/testing/selection/ci-plan.test.ts#5	keep	yes	A renamed group leaves the sample without a pilot or a whole shard kind.	-
+lib/testing/selection/ci-plan.test.ts#6	keep	yes	An action's real users are read wrongly, so its change runs too little.	-
+lib/testing/selection/ci-plan.test.ts#7	delete	no	A fault only runs more groups for a changed unit test.	lib/testing/selection/ci-plan.test.ts#15 (another runner unit test)
+lib/testing/selection/ci-plan.test.ts#8	keep	yes	The nightly and the release gate silently leave out the wall-clock groups.	-
+lib/testing/selection/ci-plan.test.ts#9	keep	yes	A product change selects no critical journey or loses the group of its scope.	-
+lib/testing/selection/ci-plan.test.ts#10	keep	yes	A module the runner imports no longer counts as tooling, so its change runs nothing.	-
+lib/testing/selection/ci-plan.test.ts#11	keep	yes	A setup script or a planner module changes without running the sample.	-
+lib/testing/selection/ci-plan.test.ts#12	keep	yes	A script reached through a package script is missed, so its change runs nothing.	-
+lib/testing/selection/ci-plan.test.ts#13	keep	yes	A logic change in a registry passes as a row change and runs no sample.	-
+lib/testing/selection/ci-plan.test.ts#14	keep	yes	A row change of the runner's registry no longer runs the integration pilots.	-
+lib/testing/selection/ci-plan.test.ts#15	keep	yes	Release workflows and pull request text would run the whole sample; the accepting case of the tooling rule.	-
+lib/testing/selection/ci-plan.test.ts#16	delete	yes	The selection owner proves each of these triggers; the plan's wiring to it has its own case.	lib/testing/selection/group-selection.test.ts#10, #19 and #20, lib/testing/selection/ci-plan.test.ts#8 and #9
+lib/testing/selection/ci-plan.test.ts#17	delete	yes	Every group in one shard and the visual groups apart are proven on the real registry.	lib/testing/selection/ci-plan.test.ts#18 and #21
+lib/testing/selection/ci-plan.test.ts#18	keep	yes	A registered group is in no shard of the full run, or shares one with the visual image.	-
+lib/testing/selection/ci-plan.test.ts#19	keep	yes	A grown shard hits the Browser timeout, so the full run and the release stay red.	-
+lib/testing/selection/ci-plan.test.ts#20	delete	no	The best split of shards is only speed.	nothing, accepted
+lib/testing/selection/ci-plan.test.ts#21	keep	yes	A selected group is dropped or doubled when the shard budget binds.	-
+lib/testing/selection/ci-plan.test.ts#22	delete	no	The number of shards is only speed and cost.	nothing, accepted
+lib/testing/selection/ci-plan.test.ts#23	delete	no	An empty shard is refused when Plan reads the shards; the rest is only speed.	lib/testing/ci/run-plan.test.ts#9 ('a component shard of no group')
+lib/testing/selection/ci-plan.test.ts#24	delete	no	The best split of shards is only speed; nothing lost is proven elsewhere.	lib/testing/selection/ci-plan.test.ts#21
+lib/testing/selection/ci-plan.test.ts#25	keep	yes	A file name in a pull request forges a workflow command in the log of the plan.	-
+lib/testing/selection/ci-plan.test.ts#26	keep	yes	Changed audit support that only a wall-clock group imports would select no group at all.	-
+lib/testing/selection/ci-plan.test.ts#27	delete	yes	Which groups run is proven in the selection owner; two shards are only speed.	lib/testing/selection/group-selection.test.ts#2 and #20, lib/testing/selection/ci-plan.test.ts#21
+lib/testing/selection/ci-plan.test.ts#28	keep	yes	Rule over all workflows: a timed shard fails without a baseline whatever its steps do.	-
+lib/testing/selection/component-shards.test.ts#1	delete	no	The packing order is only speed; a lost or doubled area is refused by Plan.	lib/testing/ci/run-plan.test.ts#9
+lib/testing/selection/component-shards.test.ts#2	keep	yes	An area is in no shard, or a grown shard hits the Components timeout and blocks merges.	-
+lib/testing/selection/component-shards.test.ts#3	delete	no	The number of component jobs is only speed and cost.	nothing, accepted
+lib/testing/selection/component-specs.test.ts#1	delete	no	A fault only runs whole areas where some specs would do.	nothing, accepted
+lib/testing/selection/component-specs.test.ts#2	keep	yes	A changed package or runner module is invisible to the comparison, so specs are left out.	-
+lib/testing/selection/component-specs.test.ts#3	delete	no	A fault only runs whole areas for a lint package.	nothing, accepted
+lib/testing/selection/component-specs.test.ts#4	keep	yes	An affected spec or its whole area is left out of the merge queue's run.	-
+lib/testing/selection/component-specs.test.ts#5	delete	yes	No spec has a comma in its name, and Plan refuses such a list loudly.	lib/testing/ci/run-plan.test.ts#4 (last row)
+lib/testing/selection/component-specs.test.ts#6	keep	yes	A misspelled spec runs nothing and passes, or another area loses its files.	-
+lib/testing/selection/contract-comparison.test.ts#1	delete	no	A fault only runs more specs; the next case's exact lists already hold a spec that must stay out.	lib/testing/selection/contract-comparison.test.ts#2
+lib/testing/selection/contract-comparison.test.ts#2	keep	yes	A changed component leaves out a spec whose fixture bundles it.	-
+lib/testing/selection/contract-comparison.test.ts#3	keep	yes	A changed stand-in or replacement rule leaves out the specs that run with it.	-
+lib/testing/selection/contract-comparison.test.ts#4	keep	yes	A changed or removed fixture, or a class it spells itself, runs no spec.	-
+lib/testing/selection/contract-comparison.test.ts#5	keep	yes	A changed design token or rule leaves out the specs whose page shows it.	-
+lib/testing/selection/contract-comparison.test.ts#6	keep	yes	A new spec or a changed data file does not run in the merge queue.	-
+lib/testing/selection/contract-comparison.test.ts#7	keep	yes	A changed image or a file in a folder that a spec reads goes unnoticed.	-
+lib/testing/selection/contract-comparison.test.ts#8	keep	yes	A file served through page.route by a partly known path goes unnoticed.	-
+lib/testing/selection/contract-comparison.test.ts#9	keep	yes	A spec with a path only its run knows is left out.	-
+lib/testing/selection/contract-comparison.test.ts#10	keep	yes	A replacement rule leads to another file of a package and no spec runs.	-
+lib/testing/selection/contract-comparison.test.ts#11	keep	yes	A lazily loaded module changes and its specs do not run.	-
+lib/testing/selection/contract-comparison.test.ts#12	keep	yes	A script that a spec starts changes through an import and the spec does not run.	-
+lib/testing/selection/contract-comparison.test.ts#13	keep	yes	An import resolves to another module with no changed file text and no spec runs.	-
+lib/testing/selection/contract-comparison.test.ts#14	delete	yes	A module with changed code is found by the same comparison whatever the code does.	lib/testing/selection/contract-comparison.test.ts#2
+lib/testing/selection/contract-comparison.test.ts#15	keep	yes	A spec with a broken import or an unnamed fixture is left out.	-
+lib/testing/selection/contract-styles.test.ts#1	keep	yes	A changed utility is not tied to the pages that spell its class.	-
+lib/testing/selection/contract-styles.test.ts#2	delete	no	A fault only counts the rule for more pages; the changed class itself is proven by the first case.	lib/testing/selection/contract-styles.test.ts#1
+lib/testing/selection/contract-styles.test.ts#3	keep	yes	A changed token behind another token or read by code goes unnoticed.	-
+lib/testing/selection/contract-styles.test.ts#4	keep	yes	A changed base rule, or one whose class comes from elsewhere, runs no spec.	-
+lib/testing/selection/contract-styles.test.ts#5	keep	yes	Two rules swap their order, so another one wins, and no spec runs.	-
+lib/testing/selection/contract-styles.test.ts#6	keep	yes	A definition moves behind a nested one and changes the winner unnoticed.	-
+lib/testing/selection/contract-styles.test.ts#7	delete	no	A fault only counts a definition for more pages.	nothing, accepted
+lib/testing/selection/contract-styles.test.ts#8	keep	yes	A layer named inside a rule changes the order of layers unnoticed.	-
+lib/testing/selection/contract-styles.test.ts#9	delete	no	The order of unrelated definitions only runs more specs; a changed value is proven by the token case.	lib/testing/selection/contract-styles.test.ts#3
+lib/testing/selection/contract-styles.test.ts#10	keep	yes	A layer named earlier lets other unchanged rules win and no spec runs.	-
+lib/testing/selection/contract-styles.test.ts#11	keep	yes	A class inside a string or with escapes is not found, so its rule counts for no page.	-
+lib/testing/selection/coverage-map.test.ts#1	keep	no	The accepting case: a correct map must stay without problems.	-
+lib/testing/selection/coverage-map.test.ts#2	keep	no	A changed catalog clause keeps its old review and still counts as proven.	-
+lib/testing/selection/coverage-map.test.ts#3	keep	no	A catalog flow without a mapping or with a deleted test file passes test:coverage.	-
+lib/testing/selection/coverage-map.test.ts#4	delete	no	The same predicate refuses a mapping without a titled reference, and titles on an inspection are the only way around.	lib/testing/selection/coverage-map.test.ts#14
+lib/testing/selection/coverage-map.test.ts#5	keep	no	A test that no group runs counts as proof of a flow.	-
+lib/testing/selection/coverage-map.test.ts#6	keep	no	A clause on a wrapped line leaves the hash, so its change goes unnoticed.	-
+lib/testing/selection/coverage-map.test.ts#7	delete	no	A literal in the schema that no old map can meet any more.	z.literal(2) in coverageMapSchema
+lib/testing/selection/coverage-map.test.ts#8	keep	no	A deleted or renamed test still counts as proof of its flow.	-
+lib/testing/selection/coverage-map.test.ts#9	delete	no	Repeats the unknown-title branch of the case before it.	lib/testing/selection/coverage-map.test.ts#8
+lib/testing/selection/coverage-map.test.ts#10	delete	no	A tag on two tests is a small inaccuracy of the map, not a lost proof.	nothing, accepted
+lib/testing/selection/coverage-map.test.ts#11	delete	no	The title resolver proves the same whole-tag rule.	lib/testing/selection/test-titles.test.ts#4
+lib/testing/selection/coverage-map.test.ts#12	delete	no	Repeats the unknown-title branch with another file.	lib/testing/selection/coverage-map.test.ts#8
+lib/testing/selection/coverage-map.test.ts#13	keep	no	A reference without any title passes and proves nothing.	-
+lib/testing/selection/coverage-map.test.ts#14	keep	no	A mapping whose only reference says it proves nothing counts as covered.	-
+lib/testing/selection/coverage-map.test.ts#15	delete	no	A stray field on an inspection; the map still needs a real test.	lib/testing/selection/coverage-map.test.ts#14
+lib/testing/selection/dependency-change.test.ts#1	keep	yes	A moved transitive runtime or Playwright package counts as lint only and runs no browser group.	-
+lib/testing/selection/dependency-change.test.ts#2	keep	yes	An unreadable lock or changed overrides pass as 'no package moved'.	-
+lib/testing/selection/dependency-change.test.ts#3	delete	yes	The no-web-group half is only speed; the phone jobs and the real phone packages are proven elsewhere.	lib/testing/selection/device-selection.test.ts#4, lib/testing/selection/dependency-change.test.ts#4 and #6
+lib/testing/selection/dependency-change.test.ts#4	keep	yes	A phone change that also moves a package of the web runs no web group.	-
+lib/testing/selection/dependency-change.test.ts#5	keep	yes	A package that moves into the runtime dependencies, or a changed override, runs no browser group.	-
+lib/testing/selection/dependency-change.test.ts#6	keep	yes	The real lock file changes its shape and next or react no longer runs every group.	-
+lib/testing/selection/dependency-change.test.ts#7	keep	yes	Rule over the real tree: product code loads a package whose update runs no web group.	-
+lib/testing/selection/device-selection.test.ts#1	keep	yes	A change to the phone app or a shared package lands without the Android run.	-
+lib/testing/selection/device-selection.test.ts#2	delete	no	A fault only runs Android for more landings.	nothing, accepted
+lib/testing/selection/device-selection.test.ts#3	keep	yes	A changed Android workflow, patch or unreadable diff lands without the Android run.	-
+lib/testing/selection/device-selection.test.ts#4	keep	yes	A moved package of the app lands without the Android run.	-
+lib/testing/selection/dialog-inventory.test.ts#1	keep	no	Rule over the real tree: a new dialog has no audit and no reason.	-
+lib/testing/selection/dialog-inventory.test.ts#2	keep	no	Rule over the real inventory: a field worker's dialog is no longer audited as an employee.	-
+lib/testing/selection/dialog-inventory.test.ts#3	keep	no	The one case that proves the rule catches a dialog without an entry.	-
+lib/testing/selection/dialog-inventory.test.ts#4	delete	no	A further made-up sample; one breach and the real tree prove the scanner works.	lib/testing/selection/dialog-inventory.test.ts#3 and #1
+lib/testing/selection/dialog-inventory.test.ts#5	delete	no	Further made-up samples; a wrong route or opener fails its layout audit on first use.	lib/testing/selection/dialog-inventory.test.ts#3 and #1
+lib/testing/selection/e-invoice-selection.test.ts#1	keep	yes	A change to the invoice core, a font or a dependency merges without the e-invoice check.	-
+lib/testing/selection/e-invoice-selection.test.ts#2	delete	yes	A fault only runs the check more often; the real graph case holds a change it must not select.	lib/testing/selection/e-invoice-selection.test.ts#5
+lib/testing/selection/e-invoice-selection.test.ts#3	keep	yes	An unreadable diff, a full run or an unresolved import skips the e-invoice check.	-
+lib/testing/selection/e-invoice-selection.test.ts#4	delete	yes	Not selecting it for lint packages is only speed; full run and tooling are proven by the case before.	lib/testing/selection/e-invoice-selection.test.ts#3
+lib/testing/selection/e-invoice-selection.test.ts#5	keep	yes	The writer moves and the real import graph no longer reaches the invoice core.	-
+lib/testing/selection/fast-tier.test.ts#1	keep	yes	An unreadable diff or a full run leaves out SQL, component or static groups.	-
+lib/testing/selection/fast-tier.test.ts#2	keep	yes	A changed CI job no longer runs every group of its kind.	-
+lib/testing/selection/fast-tier.test.ts#3	keep	yes	Code, a hook or a workflow passes as text and skips Lint, unit tests and the build.	-
+lib/testing/selection/fast-tier.test.ts#4	delete	yes	The mixed plans of the case before hold the same gates, Lint and unit suite.	lib/testing/selection/fast-tier.test.ts#3
+lib/testing/selection/fast-tier.test.ts#5	keep	yes	A changed lock file skips the advisory audit, or an overnight advisory blocks every merge.	-
+lib/testing/selection/fast-tier.test.ts#6	keep	yes	A shared component or the contract runner changes without the component contracts.	-
+lib/testing/selection/fast-tier.test.ts#7	keep	yes	A class name outside the bundle changes the stylesheet and no component contract runs.	-
+lib/testing/selection/fast-tier.test.ts#8	rows	yes	Keep the explicit file and the real app/globals.css; drop the nested source, the four CSS spellings and the inline list, which test Tailwind.	the remaining assertions of the case
+lib/testing/selection/fast-tier.test.ts#9	keep	yes	A deleted scanned file changes the stylesheet and no component contract runs.	-
+lib/testing/selection/fast-tier.test.ts#10	keep	yes	A stylesheet that does not compile counts as scanning nothing, so contracts are skipped.	-
+lib/testing/selection/fast-tier.test.ts#11	keep	yes	A changed helper of one spec runs no component area.	-
+lib/testing/selection/fast-tier.test.ts#12	keep	yes	A font or data file that a spec loads by its path changes without its area.	-
+lib/testing/selection/fast-tier.test.ts#13	keep	yes	An unresolved import hides a dependency and its area is left out.	-
+lib/testing/selection/fast-tier.test.ts#14	keep	yes	A migration or changed SQL runner merges without the SQL groups.	-
+lib/testing/selection/fast-tier.test.ts#15	keep	yes	A row that moves files between groups runs neither the old nor the new group.	-
+lib/testing/selection/fast-tier.test.ts#16	keep	yes	A changed SQL file list runs no SQL group.	-
+lib/testing/selection/fast-tier.test.ts#17	keep	yes	Rule over the real file: a second unresolved import hides behind the exception for private code.	-
