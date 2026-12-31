@@ -14,10 +14,8 @@ import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { readProjectOfficeFacts } from '@/lib/projects/project-office-facts';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { UrlFlashBanner } from '@/components/ui/banner';
-import {
-  ProjectDetailContent,
-  type ProjectPageProps,
-} from '@/components/auftraege/project-detail/project-detail-content';
+import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
+import type { ProjectPageProps } from '@/components/auftraege/project-detail/use-project-detail-state';
 import {
   OfficeProjectDownload,
   OfficeProjectPage,

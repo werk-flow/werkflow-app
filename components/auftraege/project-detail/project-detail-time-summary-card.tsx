@@ -17,7 +17,6 @@ import { figureClass } from '@/components/ui/figure';
 type ProjectTimeSummary = ReturnType<typeof useProjectDetailTime>['projectTimeSummary'];
 
 type ProjectDetailTimeSummaryCardProps = {
-  bare?: boolean;
   isLoadingTime: boolean;
   timeLoadError: boolean;
   /** A refresh failed: the totals are last-known. */
@@ -27,7 +26,6 @@ type ProjectDetailTimeSummaryCardProps = {
 };
 
 export function ProjectDetailTimeSummaryCard({
-  bare = false,
   isLoadingTime,
   timeLoadError,
   timeStale,
@@ -37,8 +35,8 @@ export function ProjectDetailTimeSummaryCard({
   const [showTimeDetails, setShowTimeDetails] = useState(false);
 
   return (
-    <div className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}>
-      <SectionTitle icon={<Clock className="size-4" />} className={cn('mb-4', bare && 'text-foreground')}>
+    <div>
+      <SectionTitle icon={<Clock className="size-4" />} className="mb-4 text-foreground">
         Gesamte Zeiterfassung
       </SectionTitle>
 

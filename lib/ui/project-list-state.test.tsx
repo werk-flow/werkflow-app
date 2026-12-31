@@ -12,7 +12,7 @@ import {
 } from '@/components/auftraege/list/unified-auftraege-display';
 import { job } from '../../tests/ui-contracts/example-job';
 import { projectStatusPill, projectStatusPills } from '@/components/auftraege/job-status';
-import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
+import { projectBadges } from '@/components/auftraege/project-detail/project-detail-badges';
 import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';
 import { StatusPill } from '@/components/ui/badge';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
@@ -146,9 +146,7 @@ function pageOf(project: Project, jobs: Job[], isAdminOrManager = false): { head
     setLiveProject: () => {},
   });
   return {
-    header: renderToStaticMarkup(
-      <ProjectDetailHeader liveProject={project} liveDerivedStatus={liveDerivedStatus} />,
-    ),
+    header: renderToStaticMarkup(projectBadges({ liveProject: project, liveDerivedStatus })),
     field: renderToStaticMarkup(fields.find((field) => field.label === 'Status')?.value),
   };
 }

@@ -3,8 +3,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { CheckCircle2, Circle, UserRoundCheck } from 'lucide-react';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { RecordPage } from '@/components/shared/record-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -14,6 +13,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { LedJob, LedProjectOverview } from '@/lib/projects/work-lead-types';
 import { formatGermanDate } from '@/lib/utils';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
+import { JOB_BACK } from '../job-detail/job-record-labels';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 
 type LeadViewer = { currentUserId: string };
@@ -32,30 +32,36 @@ export function LedProjectPage({
   scopeSection: ReactNode;
 }): ReactElement {
   return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[
-          { label: 'Aufträge', href: '/auftraege' },
-          { label: overview.projectNumber ?? 'Projekt' },
-        ]}
-        title={overview.name}
-        subtitle="Du bist die Projektleitung."
-      />
-      <PageBody className="space-y-6">
-        {scopeSection}
-        <WorkArtifactsSection
-          refreshOnLeadSignal
-          targetType="project"
-          targetId={overview.projectId}
-          initialArtifacts={overview.projectArtifacts}
-          isManager={false}
-          currentUserId={viewer.currentUserId}
-          documents={[]}
-          readOnly
-        />
-        <LedJobsSection overview={overview} {...viewer} />
-      </PageBody>
-    </PageShell>
+    <RecordPage
+      variant="standard"
+      back={JOB_BACK}
+      number={overview.projectNumber ?? 'Projekt'}
+      state={{
+        kind: 'ready',
+        title: overview.name,
+        utility: 'Du bist die Projektleitung.',
+        main: [
+          { id: 'scope', region: <>{scopeSection}</> },
+          {
+            id: 'evidence',
+            region: (
+              <WorkArtifactsSection
+                bare
+                refreshOnLeadSignal
+                targetType="project"
+                targetId={overview.projectId}
+                initialArtifacts={overview.projectArtifacts}
+                isManager={false}
+                currentUserId={viewer.currentUserId}
+                documents={[]}
+                readOnly
+              />
+            ),
+          },
+          { id: 'led', region: <LedJobsSection overview={overview} {...viewer} /> },
+        ],
+      }}
+    />
   );
 }
 
@@ -74,12 +80,12 @@ export function LedJobsSection({
   // One job's Arbeitsnachweise at a time: each list keeps its own live view.
   const [openJobId, setOpenJobId] = useState<string | null>(null);
   return (
-    <section
-      aria-labelledby="led-jobs-title"
-      className="space-y-4 rounded-lg border bg-card p-4 sm:p-5"
-      data-testid="led-jobs-section"
-    >
-      <SectionTitle id="led-jobs-title" icon={<UserRoundCheck className="size-4" />}>
+    <section aria-labelledby="led-jobs-title" className="space-y-4" data-testid="led-jobs-section">
+      <SectionTitle
+        id="led-jobs-title"
+        icon={<UserRoundCheck className="size-4" />}
+        className="text-foreground"
+      >
         Deine Projektleitung
       </SectionTitle>
       {overview === 'failed' ? (

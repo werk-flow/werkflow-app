@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,28 +24,25 @@ export function ProjectDetailChildJobsCard({
 }) {
   const { activeJobIds } = useActiveJobs();
   return (
-    <div className="rounded-lg border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <h3 className="text-sm font-semibold">
-          Deine Aufträge in diesem Projekt <span className="text-muted-foreground">({jobs.length})</span>
-        </h3>
-      </div>
+    <section className="space-y-2.5">
+      <SectionTitle className="text-foreground">
+        Deine Aufträge in diesem Projekt <span className="text-muted-foreground">({jobs.length})</span>
+      </SectionTitle>
       {jobs.length === 0 ? (
         <EmptyState
           size="compact"
-          className="p-4"
           title="Noch keine Aufträge in diesem Projekt."
           reason="Ein Projekt bündelt mehrere Aufträge; diesem ist noch keiner zugeordnet."
           nextStep="Das Büro ordnet die Aufträge zu."
         />
       ) : (
-        <div className="space-y-2 p-3">
+        <div className="space-y-2">
           {jobs.map((job) => (
             <ChildJobRow key={job.id} job={job} project={project} active={activeJobIds.has(job.id)} />
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -56,7 +54,7 @@ function ChildJobRow({ job, project, active }: ProjectJobRowProps & { active: bo
       <Link href={href}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="tabular-nums text-xs text-muted-foreground">{job.jobNumber}</span>
+            <span className="shrink-0 tabular-nums text-xs text-muted-foreground">{job.jobNumber}</span>
             <span className="text-sm font-medium inline-flex items-center min-w-0">
               <span className="line-clamp-2 break-words" title={getJobDisplayTitle(job)}>
                 {getJobDisplayTitle(job)}

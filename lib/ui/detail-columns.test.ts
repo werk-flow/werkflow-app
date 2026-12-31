@@ -144,7 +144,7 @@ const ALL_DETAIL_PAGES = [
   // The assigned employee's project page. The office record above has its own loading view.
   {
     pages: ['components/auftraege/project-detail/project-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
+    skeleton: 'components/auftraege/project-detail/employee-project-loading.tsx',
   },
   {
     pages: [FIELD_RECORD],

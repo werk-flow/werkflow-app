@@ -15,17 +15,16 @@ import type { OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import { OfficeProjectJobs } from './office-project-jobs';
-import {
-  ProjectEvidence,
-  ProjectTime,
-  useProjectDetailState,
-  type ProjectDetailState,
-  type ProjectPageProps,
-} from './project-detail-content';
 import { buildProjectDetailMetadataFields } from './project-detail-metadata-fields';
 import { projectHandover } from './project-detail-overview';
 import { ProjectRecord } from './project-record';
 import { ProjectRecordLoading } from './project-record-loading';
+import { ProjectEvidence, ProjectTime } from './project-regions';
+import {
+  useProjectDetailState,
+  type ProjectDetailState,
+  type ProjectPageProps,
+} from './use-project-detail-state';
 import {
   useProjectDetailDialogState,
   type ProjectDetailDialogState,
@@ -111,7 +110,7 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                 <WorkRequestEntriesSection bare kind="project" id={liveProject.id} />
                 {content.scopeSection}
                 <ProjectEvidence state={state} currentUserId={content.currentUserId} office />
-                <ProjectTime state={state} office />
+                <ProjectTime state={state} />
               </ProjectRecord>
             ),
           },

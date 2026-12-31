@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { materialLineCount } from '@/components/inventar/job-materials-section';
 import { TextLink } from '@/components/ui/text-link';
 import { formatGermanDate } from '@/lib/utils';
-import type { ProjectPageProps } from './project-detail-content';
+import type { ProjectPageProps } from './use-project-detail-state';
 import { PROJECT_READINESS } from '../lifecycle/work-lifecycle-empty';
 import { PROJECT_FACTS_GRID, SCHEDULE_LABELS, TrafficLight } from './project-detail-status';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -29,19 +29,15 @@ export function ProjectDetailProgressCard({
   const total = jobCounts ? progressJobCount(jobCounts) : 0;
   const cancelled = jobCounts?.cancelledJobCount ?? 0;
   return (
-    <div className={office ? undefined : 'rounded-lg border bg-panel p-5 sm:p-6'}>
+    <div>
       <div className="flex items-center justify-between">
-        <SectionTitle className={office ? 'text-foreground' : ''}>Fortschritt</SectionTitle>
+        <SectionTitle className="text-foreground">Fortschritt</SectionTitle>
         <div className="flex items-center gap-2">
           <span className={figureClass('key')}>{liveDerivedStatus.progress}%</span>
           {!office && <TrafficLight status={liveDerivedStatus.trafficLight} />}
         </div>
       </div>
-      <Progress
-        value={liveDerivedStatus.progress}
-        label="Fortschritt des Projekts"
-        className={office ? 'mt-3 h-2' : 'mt-4 h-2.5'}
-      />
+      <Progress value={liveDerivedStatus.progress} label="Fortschritt des Projekts" className="mt-3 h-2" />
       {jobCounts ? (
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {total > 0 && (

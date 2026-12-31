@@ -19,8 +19,8 @@ import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-requ
 import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import type { OfficeProjectProps } from './office-project-content';
-import { ProjectFiles } from './project-detail-content';
-import { projectBadges } from './project-detail-header';
+import { ProjectFiles } from './project-regions';
+import { projectBadges } from './project-detail-badges';
 import { ProjectDetailManagerSections, ProjectMaterials } from './project-detail-manager-sections';
 import { ProjectDetailProgressCard } from './project-detail-progress-card';
 import { WorkLeadSection } from './work-lead-section';
