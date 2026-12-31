@@ -54,7 +54,7 @@ Start a notified run:
 bun scripts/run-notified.ts --began "[verify] starting " -- bun run test:verify --mode release
 ```
 
-Use a reachable thread. A systemd user service, else a detached launcher, keeps the supervisor outside the agent's scope. One wake reports unheard exits after your turn.
+Use a reachable thread. One wake reports unheard exits after your turn.
 
 - For `--began`, use log text only real work prints. The script returns on that text or with the command's exit code. Exit 75 means work is unproven.
 - A lead may end its turn after `began work`. A delegated child stays and polls with the printed command.
@@ -63,6 +63,8 @@ Use a reachable thread. A systemd user service, else a detached launcher, keeps 
 ### Grow a shrink-only list
 
 CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code, or ask the owner for `approved: list growth`. Never add one yourself: it waives the whole PR's growth. Changing one reruns Fast (`list-growth.yml`); if that fails, push.
+
+In lists marked `movesWithFile`, a counted case follows its code into a new file: move the entry in the same PR.
 
 Other exception registers take cases with reasons (`lib/conventions/register-reasons.ts`); review judges them.
 
