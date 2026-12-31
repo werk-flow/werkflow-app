@@ -1,0 +1,201 @@
+lib/conventions/module-specifier.test.ts#1	delete	yes	String part is proved by the read guard; a kept shebang makes the Bun transpiler throw, so it cannot pass silently.	lib/testing/runner/repository-listing-guard.test.ts, probe spelled-import.test.ts ("reads a module only a fixture string imports"); a shebang throws "Unexpected #!"
+lib/conventions/navigation-refresh.test.ts#1	keep	no	Real-tree rule: a refresh after a navigation leaves the target page on its skeletons.	-
+lib/conventions/navigation-refresh.test.ts#2	keep	no	Real-tree check: a stale exemption would excuse a new breach in the same file.	-
+lib/conventions/navigation-refresh.test.ts#3	keep	no	The one sample that the scan catches a refresh after a push and passes a lone refresh.	-
+lib/conventions/navigation-refresh.test.ts#4	rows	no	Keep onReturned (passes) and onStayed (line 26 reported); drop onReturnedInline, onThrown, onNested, onCaught, onFinally: constructed control flow nobody writes around a router call.	the kept two handlers and navigation-refresh.test.ts#3
+lib/conventions/navigation-refresh.test.ts#5	delete	no	Four constructed loops with break before return; no product handler navigates that way.	navigation-refresh.test.ts#3 and the kept rows of #4; the exotic shapes: nothing, accepted
+lib/conventions/navigation-refresh.test.ts#6	delete	no	Prettier joins such a call, so the shape cannot reach main.	Prettier; navigation-refresh.test.ts#3
+lib/conventions/offline-code-loads-lazily.test.ts#1	keep	no	Real-tree rule: a static import puts offline code into every cold start.	-
+lib/conventions/offline-code-loads-lazily.test.ts#2	keep	no	Real-tree rule: an uncaught lazy load stops a sign-out or switch silently.	-
+lib/conventions/offline-code-loads-lazily.test.ts#3	keep	yes	Real-tree rule: a lazily loaded cache clear can block sign-out for good on a shared phone.	-
+lib/conventions/offline-code-loads-lazily.test.ts#4	keep	yes	Real-tree rule: a further import of the cache clear can make sign-out wait for a chunk.	-
+lib/conventions/offline-code-loads-lazily.test.ts#5	keep	no	Catches a scan that stops seeing static imports, re-exports or paths with an extension; the tree is clean, so nothing else shows it.	-
+lib/conventions/offline-code-loads-lazily.test.ts#6	rows	no	Drop probe-chained-then, probe-empty-catch and probe-unawaited-caller: variants of a load nobody catches. Keep the other five breaches and three passes.	the kept rows uncaught, unawaited and uncaught-caller of the same case
+lib/conventions/offline-code-loads-lazily.test.ts#7	keep	yes	Only sample that the sign-out cache clear may not gain a static or lazy import; the tree has no breach.	-
+lib/conventions/offline-code-loads-lazily.test.ts#8	keep	yes	Only sample that a caught lazy load of the cache clear is still refused, which rule 2 would accept.	-
+lib/conventions/one-react.test.ts#1	keep	no	Real-tree rule: a React version off the Expo SDK pin breaks the phone app at start.	-
+lib/conventions/one-react.test.ts#2	keep	no	Real-tree rule: a second installed React copy crashes the phone app with an invalid hook call.	-
+lib/conventions/organization-client-scope.test.ts#1	keep	yes	Real-tree rule: client state outside the scope shows the previous organization after a switch.	-
+lib/conventions/organization-client-scope.test.ts#2	keep	yes	Historical offence: a scope around the page only leaves the clock outside, and the scan must refuse it.	-
+lib/conventions/organization-client-scope.test.ts#3	keep	yes	Separate branches: a sibling beside the scope, and a scope keyed by a client-chosen organization.	-
+lib/conventions/package-boundary.test.ts#1	rows	no	Drop the rows import type ActionContext, ../../database-types and ../../../apps/mobile: same declaration and path branches. Keep one row per import form.	the kept rows @/lib/zod and ../../../lib/zod of the same case
+lib/conventions/package-boundary.test.ts#2	rows	no	Keep import(name) and import { createRequire }; drop the template, namespace createRequire, await import(module) and concatenated require: deliberate evasions of the same branch.	the two kept rows; deliberate evasion: nothing, accepted
+lib/conventions/package-boundary.test.ts#3	rows	no	Packages hold only .ts, which #1 lints. Keep tsx, the one extension likely to come; drop ts, mts, cts, js, jsx, mjs, cjs.	package-boundary.test.ts#1 for .ts; the others: nothing, accepted
+lib/conventions/package-boundary.test.ts#4	rows	no	Drop next/server, @supabase/ssr and module.require: same patterns as the kept server-only, next/headers and @supabase/supabase-js.	the three kept rows of the same case
+lib/conventions/package-boundary.test.ts#5	keep	no	Catches the rule dropping out of the list that no inline comment may disable.	-
+lib/conventions/package-boundary.test.ts#6	keep	no	The one accepting sample: own modules, another package by name, a library.	-
+lib/conventions/package-boundary.test.ts#7	delete	no	A boundary that reached app code would turn bun run lint red over the whole app at once.	loud: bun run lint over app/ and lib/
+lib/conventions/package-side-effects.test.ts#1	keep	no	Real-tree rule: a package without sideEffects adds scripts to every cold start.	-
+lib/conventions/package-side-effects.test.ts#2	keep	no	Real-tree rule: an unlisted members module loses its body in the bundle, and Zod’s eval probe returns.	-
+lib/conventions/palette-classes-in-tests.test.ts#1	keep	no	Real-tree rule: an assertion on a palette class fails only in the release’s browser run.	-
+lib/conventions/period-fingerprint-sources.test.ts#1	keep	yes	Guards the comparison against passing on two empty sides when the trace breaks.	-
+lib/conventions/period-fingerprint-sources.test.ts#2	keep	yes	Real-tree rule: a table the fingerprint misses lets a month close on outdated hours.	-
+lib/conventions/period-fingerprint-sources.test.ts#3	keep	yes	Real-tree rule: the fingerprint and the preparation know the same tables.	-
+lib/conventions/period-fingerprint-sources.test.ts#4	keep	yes	Real-tree check: a stale exemption would hide a later missing payroll source.	-
+lib/conventions/period-fingerprint-sources.test.ts#5	keep	yes	Only sample that the trace reaches the monthly _base function and notices a dropped table.	-
+lib/conventions/phone-app-lint.test.ts#1	keep	no	The selector is the only guard against the Android crash of a changing pointerEvents parent; a broken selector matches nothing silently.	-
+lib/conventions/phone-app-lint.test.ts#2	keep	no	Reloading interrupts a save or recording; each row is its own part of the selector.	-
+lib/conventions/phone-app-lint.test.ts#3	rows	no	Keep per pattern: #0d2038, bg-[#…], both templates, rgb(), bg-white, bg-red-500, bg-taupe-500, color red, tintColor. Drop the other rows: same patterns.	the kept rows of the same table
+lib/conventions/phone-app-lint.test.ts#4	rows	no	Drop allowFontScaling as spread and maxFontSizeMultiplier={1}: same selectors as the kept spread cap and {1.4}.	the kept rows {false}, {1.4}, spread 1.2 and {CAP}
+lib/conventions/phone-app-lint.test.ts#5	keep	no	The one accepting sample for colours, caps and numbers such as Auftrag #123456.	-
+lib/conventions/phone-app-lint.test.ts#6	rows	no	Drop the last two assertions (bg-white and a cap of 1 inside icon.tsx). Keep the exemption and the ban on code points elsewhere.	nothing, accepted: one file, which has no such use
+lib/conventions/phone-app-lint.test.ts#7	rows	no	Keep busy/disabled, checked mixed, unreadable checked, the spread, aria-busy, and passes selected, checked true. Drop the other rows: same branches.	the kept rows of the same case
+lib/conventions/phone-app-lint.test.ts#8	keep	yes	Catches the phone’s flat-config block replacing the shared bans, here the direct auth.signOut().	-
+lib/conventions/phone-clock-words.test.ts#1	keep	no	Real-tree rule: phone and web say the same about the clock and refused photos.	-
+lib/conventions/phone-clock-words.test.ts#2	keep	no	Real-tree check: a stale own sentence would excuse a later drift.	-
+lib/conventions/phone-clock-words.test.ts#3	keep	no	Real-tree rule for messages.ts, which the comparison of #1 does not read.	-
+lib/conventions/phone-clock-words.test.ts#4	keep	no	Real-tree rule: phone and web say the same about how a visit ended.	-
+lib/conventions/phone-clock-words.test.ts#5	keep	no	Real-tree check: a stale own sentence would excuse a later drift.	-
+lib/conventions/phone-clock-words.test.ts#6	keep	no	Real-tree rule: the customer decision comparison keeps the web’s words.	-
+lib/conventions/phone-material-words.test.ts#1	keep	no	Real-tree rule: phone and web say the same about booking material.	-
+lib/conventions/phone-own-time-words.test.ts#1	keep	no	Real-tree rule: phone and web say the same about own time and the Zeitkonto.	-
+lib/conventions/phone-own-time-words.test.ts#2	keep	no	Real-tree check: a stale own sentence would excuse a later drift.	-
+lib/conventions/phone-registry-lint.test.ts#1	keep	no	Reads the installed react-native: an upgrade that brings a new text or touch control fails here.	-
+lib/conventions/phone-registry-lint.test.ts#2	rows	no	Drop the 20 rows named in the last column: each repeats a branch that a kept row proves.	the 17 kept rows and #1. Dropped: renamed; by a quoted name; beside a free name; as a quoted default; with a template in require; with module.require; as a renamed re-export; as a named re-export of everything; by a path into node_modules; as the animated text; by its generated name; from the native registry; from an inner path of uniwind; as a link of its own module; as a link of the server’s module; as a badge that takes a tap; as the system’s tab bar; as a tab trigger; as a button of the system’s toolbar; from the router’s own copy
+lib/conventions/phone-registry-lint.test.ts#3	rows	no	Keep onTouchEnd, onClick, onStartShouldSetResponder and the spread; drop onTouchStartCapture, onAccessibilityTap, the quoted spread and PanResponder.	the kept rows; same regular expression and table
+lib/conventions/phone-registry-lint.test.ts#4	rows	no	Keep _layout.tsx, use-probe.ts and components/ui-probe.tsx; drop phone-bar.tsx and probe.jsx (the app has no .jsx).	the kept rows of the same case
+lib/conventions/phone-registry-lint.test.ts#5	keep	no	The one accepting sample: layout parts, types and router hooks stay free.	-
+lib/conventions/phone-registry-lint.test.ts#6	rows	no	Keep the wrap that passes and export-from, import plus export, and const Press. Drop export *, the renamed export, export default and require.	the kept rows; phone-registry-lint.test.ts#2 for export * and require
+lib/conventions/phone-registry-lint.test.ts#7	rows	no	Keep Platform of react-native, EXPO_OS, the ios: class, the template class and probe.ios.tsx. Drop the other seven: same branches.	the kept rows of the same case
+lib/conventions/phone-registry-lint.test.ts#8	delete	no	A homes list that shrinks turns lint red on the registry and navigation files that use Platform.	loud: bun run lint on components/ui/{text,sheet,bar-buttons}.tsx and phone-bar.tsx
+lib/conventions/phone-registry-lint.test.ts#9	keep	no	Catches the phone rules dropping out of the list that no inline comment may disable.	-
+lib/conventions/phone-report-words.test.ts#1	keep	no	Real-tree rule: phone and web say the same in the Arbeitsnachweis.	-
+lib/conventions/phone-report-words.test.ts#2	keep	no	Real-tree check: a stale own sentence would excuse a later drift.	-
+lib/conventions/phone-session.test.ts#1	delete	yes	Pins words in security.md; it proves no behaviour, and the damaged store has its own tests.	apps/mobile/src/outbox/leaving.test.ts, "a damaged store, in which unsent time may lie" (four cases)
+lib/conventions/phone-session.test.ts#2	delete	yes	Compares source text; the phone flows open an unknown link and start without a session for real.	apps/mobile/e2e/flows/shell.yaml (openLink unbekannt returns to Heute, on Android; the route is shared); sign-in.yaml for the gate
+lib/conventions/phone-session.test.ts#3	keep	no	A margin moved into the scroll view hides the sheet’s last control behind Android’s bar; no behaviour test sees it.	-
+lib/conventions/phone-session.test.ts#4	keep	no	Without the fixed grabber iOS computes the scroll height wrong; the trap is invisible in the code.	-
+lib/conventions/phone-time-correction.test.ts#1	keep	yes	The phone writes the payload by hand: a changed server schema would refuse every time correction.	-
+lib/conventions/phone-time-correction.test.ts#2	keep	yes	Proves the server moves the end of a live recording, which only the phone offers to correct.	-
+lib/conventions/phone-today-words.test.ts#1	keep	no	Real-tree rule: Heute says the web’s sentences.	-
+lib/conventions/phone-today-words.test.ts#2	keep	no	Real-tree check: a stale own sentence would excuse a later drift.	-
+lib/conventions/phone-visit-words.test.ts#1	keep	no	Compares the real word lists: a new state or reason without the web’s word fails.	-
+lib/conventions/phone-visit-words.test.ts#2	keep	no	Compares the real families: a state would show another colour and symbol than on the web.	-
+lib/conventions/phone-visit-words.test.ts#3	keep	yes	The phone lists the work states by hand; drift offers or hides the clock on the wrong Einsatz.	-
+lib/conventions/phone-visit-words.test.ts#4	keep	no	Real-tree rule: the Einsatz says the web’s sentences.	-
+lib/conventions/pinned-test-clock-ratchet.test.ts#1	keep	no	Real-tree rule: every allowance matches its file, so the list only shrinks.	-
+lib/conventions/pinned-test-clock-ratchet.test.ts#2	keep	no	Only sample that a listed file refuses one more read and reports a cleaned allowance.	-
+lib/conventions/pinned-test-clock.test.ts#1	delete	no	Its import path lib/date-time/berlin no longer exists; the next case proves the same with the real package.	pinned-test-clock.test.ts#2
+lib/conventions/pinned-test-clock.test.ts#2	keep	no	getBusinessTodayIso from @werkflow/domain/berlin is the usual hidden clock read; also proves the fixture scope and that a pin passes.	-
+lib/conventions/pinned-test-clock.test.ts#3	delete	no	Direct reads and the file families are proved next door; the fixture family by the case above.	test-hygiene-lint.test.ts, "refuses a wall-clock read in a unit test" and "every test family carries the rules…"; pinned-test-clock.test.ts#2
+lib/conventions/pinned-test-clock.test.ts#4	keep	no	The accepting sample: a pin before the read, an alias and a constant instant.	-
+lib/conventions/pinned-test-clock.test.ts#5	keep	no	Separate silent ways: a later pin, a reset, a sibling test’s pin and a conditional pin.	-
+lib/conventions/pinned-test-clock.test.ts#6	rows	no	Keep setSystemTime(new Date()), a real mistake that would pass as a pin. Drop the local setter and both performance.now lines.	test-hygiene-lint.test.ts, "refuses a wall-clock read in a unit test" for performance.now; the local setter: nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#7	keep	no	Separate ways: a hook’s pin covers its describe only, and a teardown pin covers nothing.	-
+lib/conventions/pinned-test-clock.test.ts#8	keep	no	Separate way: a process pin must not excuse a read in the browser page, nor the reverse.	-
+lib/conventions/pinned-test-clock.test.ts#9	delete	no	A false report would turn lint red on the many specs that use businessDate; the read itself is proved elsewhere.	loud: bun run lint over tests/; test-hygiene-lint.test.ts, "fixed instants and derived dates pass; an unpinned browser read fails"
+lib/conventions/pinned-test-clock.test.ts#10	delete	no	Four orders of beforeAll and beforeEach with a reset in setup, which no test here writes.	pinned-test-clock.test.ts#7 for hooks; the order: nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#11	delete	no	A page renamed to process or shadowed inside a block is constructed.	pinned-test-clock.test.ts#8; shadowing: nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#12	delete	no	Tests read Date directly; window.Date or global.Date is deliberate evasion.	nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#13	delete	no	A refused pauseAt is loud in lint; an install without await is a floating promise.	loud lint on the real specs; the missing await: nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#14	delete	no	Registration order of nested describes with a reset between them is constructed.	pinned-test-clock.test.ts#5 and #7; nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#15	delete	no	An invalid literal date as an instant is a rare typo, and TypeScript refuses a string for setSystemTime.	TypeScript for the string; the invalid date leaves the clock unpinned: nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#16	delete	no	Guards only against a false report for qualified Date reads, which lint shows to the author.	test-hygiene-lint.test.ts, "a controlled clock covers only its own reads…"
+lib/conventions/pinned-test-clock.test.ts#17	delete	no	A describe whose arrow body is a clock reset is constructed.	pinned-test-clock.test.ts#5; nothing, accepted
+lib/conventions/pinned-test-clock.test.ts#18	delete	no	Cyclic and destructured constants as an instant do not occur; TypeScript refuses the cycle.	pinned-test-clock.test.ts#4 for constants; nothing, accepted
+lib/conventions/portable-script-dates.test.ts#1	keep	no	The one sample: --utc, --date, -d, a continued line and the portable calls.	-
+lib/conventions/portable-script-dates.test.ts#2	keep	no	Real-tree rule: a GNU-only date once sent release-smoke.sh an empty time window unnoticed.	-
+lib/conventions/portable-script-dates.test.ts#3	keep	no	Real-tree check: a stale exemption would excuse a later GNU option.	-
+lib/conventions/project-execution-state.test.ts#1	keep	yes	Real-tree rule: a function that reads only the own state lets work go on in a cancelled project.	-
+lib/conventions/project-execution-state.test.ts#2	keep	yes	Each row is a separate way to compare the column that the expression must see: cast, coalesce, in, case, distinct.	-
+lib/conventions/project-execution-state.test.ts#3	keep	yes	The accepting sample: the rule itself, a null check and an update’s set list.	-
+lib/conventions/property-tests.test.ts#1	keep	yes	Real-tree rule: a renamed root would empty an area of money modules silently.	-
+lib/conventions/property-tests.test.ts#2	keep	yes	Real-tree rule: a new money or time module needs a property test or a reason.	-
+lib/conventions/property-tests.test.ts#3	keep	yes	Real-tree rule: a covered module’s property test really calls it through fast-check.	-
+lib/conventions/property-tests.test.ts#4	keep	yes	Real-tree rule: no property test lowers its run count or hides a failure.	-
+lib/conventions/property-tests.test.ts#5	keep	yes	The accepting sample: test, test.each, a suite and a local helper count.	-
+lib/conventions/property-tests.test.ts#6	keep	yes	Each row is a separate way a money property stops running and still counts as cover.	-
+lib/conventions/property-tests.test.ts#7	keep	yes	Separate ways to weaken a money property: own numRuns, an fc.assert alias, a property under test.failing.	-
+lib/conventions/react-compiler-scope.test.ts#1	keep	no	Real-tree rule: a chat component without use memo renders every finished message again.	-
+lib/conventions/react-compiler-scope.test.ts#2	keep	no	Real-tree rule: the compiler reaches no module without a measured change.	-
+lib/conventions/read-error-visibility.test.ts#1	keep	no	Only sample for loggedRead sites, whose missing-row guard would call an outage not found.	-
+lib/conventions/read-error-visibility.test.ts#2	keep	no	Real-tree rule: a failed read never looks like empty data.	-
+lib/conventions/read-error-visibility.test.ts#3	keep	no	Separate ways to answer a failure as absence; only this case proves notFound(), null and Promise.all.	-
+lib/conventions/read-error-visibility.test.ts#4	keep	no	Real-tree rule: a failed read never answers not found.	-
+lib/conventions/read-error-visibility.test.ts#5	keep	no	The tree has no such read left, so only this sample shows that the scan still sees head: true and rpc.	-
+lib/conventions/read-error-visibility.test.ts#6	keep	no	Real-tree rule: a count without a body reads an outage as none.	-
+lib/conventions/read-error-visibility.test.ts#7	keep	no	Real-tree rule: retry and open dialogs survive a failed refresh.	-
+lib/conventions/read-error-visibility.test.ts#8	rows	no	Keep the before and after pair and the one-line early return; drop the early return in braces and the async DialogData sample.	the kept samples; a false report on server components is loud over the real tree (#7)
+lib/conventions/read-error-visibility.test.ts#9	rows	no	Drop four samples: data && guard, !data && guard, loading && !failure return, !data && loading return. The other five stay.	the kept samples; read-error-visibility.test.ts#10 for an && guard
+lib/conventions/read-error-visibility.test.ts#10	keep	no	Separate ways to hide a retry: destructured names, and another region’s error beside it.	-
+lib/conventions/read-error-visibility.test.ts#11	keep	no	Separate branch: no error element is left at all, so the reachability check has nothing to judge.	-
+lib/conventions/read-error-visibility.test.ts#12	keep	no	Separate state: a retry in progress unmounts the open editor and drops typed values.	-
+lib/conventions/related-writes.test.ts#1	keep	yes	Real-tree rule: an action that writes twice leaves half a change behind.	-
+lib/conventions/related-writes.test.ts#2	keep	yes	Only sample that writes behind imports and re-exports count at the action.	-
+lib/conventions/related-writes.test.ts#3	keep	yes	The accepting sample: one write, alternative branches, and an import cycle that must end.	-
+lib/conventions/related-writes.test.ts#4	keep	yes	Proves this scan refuses two writes without a reason and accepts its own reason only.	-
+lib/conventions/related-writes.test.ts#5	delete	yes	Two actions in one const under one comment: the shared comment reader proves the same in the sister rule.	reviewed-set-actions-probe.test.ts#27
+lib/conventions/related-writes.test.ts#6	keep	yes	Separate branch: a re-exported action has no declaration here and must still need a reason.	-
+lib/conventions/related-writes.test.ts#7	rows	yes	Keep the reason without two writes, which this scan wires itself. Drop the unknown and the short reason: call-reasons.ts judges both.	reviewed-set-actions-probe.test.ts#28
+lib/conventions/related-writes.test.ts#8	rows	yes	Drop const q, let q, const base, db[from], (cached ?? …).insert and table().insert: any .insert( counts, whatever it is called on.	the kept rows [insert], (….insert)(row), upsert, both deletes, table().update and the rpc rows of the same case
+lib/conventions/related-writes.test.ts#9	keep	yes	Separate branch: a compensating write in a catch, which can fail too.	-
+lib/conventions/related-writes.test.ts#10	keep	yes	Someone may excuse a counter or a purge queue as no write; the signature upload did that once.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#1	keep	yes	The historical offence: prices were confirmed without the fingerprint the user saw.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#2	keep	yes	Catches a premise pattern widened to ids or retry keys, which would excuse every action.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#3	keep	yes	Separate way: a let holds fresh data by the time it is written.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#4	keep	yes	Separate way: the premise is only logged, returned or read, and the write uses a fresh value.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#5	keep	yes	The accepting sample for aliases, destructuring, extended schemas and arrow actions.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#6	keep	yes	Separate way: SQL takes the parameter but only stores or prints it.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#7	keep	yes	Separate way: SQL compares in a read before the write, which guards nothing.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#8	keep	yes	Only sample for direct table writes: a revision as filter passes, as assignment fails.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#9	keep	yes	Only sample that shown ids with = any(…) count as a premise.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#10	keep	yes	Separate way: one guarded write hides a second unguarded one.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#11	keep	yes	Separate way: SQL notices stale input and writes anyway.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#12	keep	yes	Separate way: the refusal comes after the write.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#13	keep	yes	Separate way: another mutation’s filter counts for an unfiltered one.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#14	keep	yes	Separate way: the JSON input is compared by its id only.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#15	keep	yes	Unsure: a constructed key, but no other case proves that the where search skips JSON keys.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#16	keep	yes	Separate way: a later unrelated exception makes an ignored stale check look like a refusal.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#17	delete	yes	Two builders of one name in nested blocks; that each mutation needs its own filter is proved.	reviewed-set-actions-probe.test.ts#13
+lib/conventions/reviewed-set-actions-probe.test.ts#18	keep	yes	Separate way: the premise filters a subquery in the set list, not the updated rows.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#19	delete	yes	Two more casts in front of the same id-only extraction; one expression reads them all.	reviewed-set-actions-probe.test.ts#14 (plain, bracketed and ::jsonb casts)
+lib/conventions/reviewed-set-actions-probe.test.ts#20	keep	yes	Separate way: a rebound let builder borrows the filter of a later mutation.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#21	keep	yes	Separate way: the comparison stands in returning, after the write.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#22	rows	yes	Drop conditional and unreadable branch, proved by half in the next case and by unreadable value. Every other form hides an action its own way.	reviewed-set-actions-probe.test.ts#23 (half) and the kept row unreadable value
+lib/conventions/reviewed-set-actions-probe.test.ts#23	keep	yes	The accepting sample for export forms, and a conditional with one unguarded branch.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#24	keep	yes	Proves that a reason excuses its own action only.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#25	keep	yes	Separate way: export * brings an action that no comment can excuse.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#26	delete	yes	Guards against false reports only, which the author sees; the value export beside it is proved.	reviewed-set-actions-probe.test.ts#22 (row re-export); a false report is loud over the real tree
+lib/conventions/reviewed-set-actions-probe.test.ts#27	keep	yes	Separate way: one comment excuses two actions; also proves it for related-writes.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#28	keep	yes	Proves the shared comment reader: unknown, short, misplaced and unused reasons excuse nothing.	-
+lib/conventions/reviewed-set-actions-probe.test.ts#29	keep	yes	Proves that the debt list excuses its named action only.	-
+lib/conventions/reviewed-set-actions.test.ts#1	keep	yes	Real-tree rule: an action writes the rows the user reviewed.	-
+lib/conventions/reviewed-set-actions.test.ts#2	keep	yes	Real-tree check: a repaired gap leaves the list, so it cannot return.	-
+lib/conventions/role-prechecks.test.ts#1	keep	yes	Real-tree rule: the server computes each role field with the shared predicate.	-
+lib/conventions/role-prechecks.test.ts#2	keep	yes	Real-tree rule: no refusal compares a role with a literal.	-
+lib/conventions/role-prechecks.test.ts#3	keep	yes	Real-tree check: the samples of the role fixture are really guarded actions.	-
+lib/conventions/role-prechecks.test.ts#4	keep	yes	Real-tree rule: no view offers an action the server refuses.	-
+lib/conventions/role-prechecks.test.ts#5	keep	yes	Only sample that a refusal on one path, or by a lookalike function, does not count as a guard.	-
+lib/conventions/role-prechecks.test.ts#6	keep	yes	Only sample that views without the predicate are found, lazy imports and false page exits included.	-
+lib/conventions/role-prechecks.test.ts#7	keep	yes	Only sample that literal role refusals, impure predicates and an unlinked context field are found.	-
+lib/conventions/root-font-wiring.test.ts#1	keep	no	Real-tree rule: font variables on body made every page fall back to the system font.	-
+lib/conventions/root-font-wiring.test.ts#2	keep	no	Real-tree rule: a missing stand-in moves the page or changes its font.	-
+lib/conventions/root-font-wiring.test.ts#3	keep	no	Real-tree rule: swap or a lost preload redraws the page or never shows the font.	-
+lib/conventions/root-font-wiring.test.ts#4	keep	no	Real-tree rule: a shared token name makes one class set size and colour.	-
+lib/conventions/root-font-wiring.test.ts#5	keep	no	Real-tree rule: the approved font bytes and the required licences.	-
+lib/conventions/route-loading.test.ts#1	keep	no	Real-tree rule: a page without its own skeleton shows another page’s layout.	-
+lib/conventions/route-loading.test.ts#2	keep	no	Real-tree rule: a parent’s skeleton flashes before the child’s.	-
+lib/conventions/route-loading.test.ts#3	keep	no	The one sample for the folder comparison: a child is reported, a route group passes.	-
+lib/conventions/route-loading.test.ts#4	keep	no	Real-tree check: an exempt page that starts to render needs a skeleton.	-
+lib/conventions/route-loading.test.ts#5	keep	no	Real-tree rule: a loading file borrows no other route’s skeleton.	-
+lib/conventions/route-loading.test.ts#6	keep	no	Real-tree rule: renders every loading file and finds foreign placeholders and hydration breaks.	-
+lib/conventions/route-loading.test.ts#7	keep	no	Real-tree rule for the app shell, which the rendering above cannot reach.	-
+lib/conventions/route-loading.test.ts#8	keep	no	The one sample for raw pulses; the tree is clean, so a blind check would not show.	-
+lib/conventions/route-loading.test.ts#9	keep	no	The one sample for blocks in a paragraph; the tree is clean, so a blind check would not show.	-
+lib/conventions/route-loading.test.ts#10	keep	no	A pending Button that is not disabled or busy allows a second save everywhere at once.	-
+lib/conventions/route-render-owner.test.ts#1	keep	no	Real-tree rule: one save renders the route once.	-
+lib/conventions/route-render-owner.test.ts#2	keep	no	Real-tree check: a stale exemption would excuse a new double render.	-
+lib/conventions/route-render-owner.test.ts#3	keep	no	The one sample: a revalidating action through a helper is caught, a plain one passes.	-
+lib/conventions/runtime-file-reads.test.ts#1	rows	no	Fails only in production. Keep five: static promises as fs, await import { readFile }, import * as fs, named readFile, const alias. Drop ten.	the five kept rows, at app, lib and components
+lib/conventions/runtime-file-reads.test.ts#2	delete	no	A rule that reached tests and scripts would only report too much, which lint shows at once.	loud: bun run lint names the file
+lib/conventions/runtime-file-reads.test.ts#3	rows	no	Keep join(process.cwd(), …) and the file:// URL. Drop the reassignments, the pathname, the aliases and the shadowed readFile.	a false report is loud: bun run lint names the file
+lib/conventions/script-read-bounds.test.ts#1	keep	no	Real-tree rule: a cut GitHub list makes a script decide on half the data.	-
+lib/conventions/script-read-bounds.test.ts#2	keep	no	Real-tree rule: a cursor on a tied column skips rows silently.	-
+lib/conventions/script-read-bounds.test.ts#3	rows	no	Drop branches, contributors, forks, followers, pulls/3, -XGET and, of the passes, pulls/3, runs/3, --input=, --input -, --method=POST: same branches, no endpoint list.	the kept rows: one per call form, --paginate=false, --method=GET, POST, body and input
+lib/conventions/script-read-bounds.test.ts#4	rows	no	Keep all body methods, getReader, the lib/zod import and the bounded passes. Drop the five other zod import forms.	a false report is loud over the real tree (script-read-bounds.test.ts#1)
+lib/conventions/script-read-bounds.test.ts#5	keep	no	The historical offence: older chat threads of the same instant were skipped despite order by id.	-
+lib/conventions/script-read-bounds.test.ts#6	rows	no	Keep the two breaches: .filter(lt) and a conditional thread scope. Drop the three passes.	script-read-bounds.test.ts#5 (first assertion) for a scoped sequence; false reports are loud
+lib/conventions/script-read-bounds.test.ts#7	delete	no	Checks the wording of a hint for a GET with --input, which no script sends.	nothing, accepted
+lib/conventions/script-secrets-off-argv.test.ts#1	keep	yes	Each line is a separate shell form in which a release token could hide from the scan.	-
+lib/conventions/script-secrets-off-argv.test.ts#2	keep	yes	Real-tree rule: a token in a program’s arguments is readable on the shared runner.	-
+lib/conventions/script-secrets-off-argv.test.ts#3	keep	yes	Real-tree check: a stale public URL name would excuse a later secret address.	-
