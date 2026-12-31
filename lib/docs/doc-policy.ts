@@ -26,4 +26,5 @@ export const UNMIRRORED_SKILLS: readonly string[] = ['coderabbit-review'];
 export const DEAD_CITATIONS: readonly string[] = [
   'lib/testing/evidence/build-identity.test.ts -> docs/note.md',
   'lib/testing/evidence/candidate-identity.test.ts -> docs/testing.md',
+  'lib/testing/selection/coverage-map.test.ts -> docs/review.md',
 ];
