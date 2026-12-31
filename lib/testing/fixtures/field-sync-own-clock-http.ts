@@ -2,7 +2,8 @@
 // handler over the in-memory database: who gets an answer, and that the answer
 // is the caller's own clock as the web's clock reads it, field by field, while
 // nothing runs, live time runs, a break runs, the office corrected the running
-// time or its job, the person lost the job, a session needs its recovery, and time from before live capture runs.
+// time or its job, the person lost the job, the job is parked, finished or gone,
+// a session needs its recovery, and time from before live capture runs.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { ownClockSchema } from '@werkflow/contracts/own-clock';
@@ -208,6 +209,7 @@ async function readClock(headers?: Record<string, string>, query?: string) {
 }
 
 const workOnJob = { kind: 'work', allocationKind: 'job', jobId };
+const withoutTheJob = { kind: 'work', allocationKind: 'unallocated', jobId: null };
 const jobLabel = { id: jobId, title: 'Heizungswartung' };
 const morning: Part = { id: firstPart, kind: 'work', from: at('07:00'), to: at('10:00'), jobId };
 const running: Part = { id: secondPart, kind: 'work', from: at('10:00'), jobId };
@@ -322,12 +324,36 @@ const jobs = tableRows(world, 'jobs');
 world.tables.jobs = jobs.map((row) => ({ ...row, job_assignments: [] }));
 const lostJob = await readClock();
 assert.deepEqual([lostJob.currentActivity, lostJob.currentJob], [workOnJob, jobLabel]);
-assert.deepEqual(
-  [lostJob.resumeActivity, lostJob.resumeJob],
-  [{ kind: 'work', allocationKind: 'unallocated', jobId: null }, null],
-);
+assert.deepEqual([lostJob.resumeActivity, lostJob.resumeJob], [withoutTheJob, null]);
 asBearer('buero');
 assert.deepEqual((await readClock()).resumeActivity, workOnJob, 'Büro may clock on every job');
+
+// Nobody goes on with a parked, finished or missing job, which the database refuses for every role;
+// the running activity keeps its job.
+const working = sessionRow(session, caller, [running]);
+const paused = sessionRow(session, caller, [morning, { id: secondPart, kind: 'break', from: at('10:00') }]);
+const unavailableJobs = [
+  ...(['geparkt', 'fertig'] as const).flatMap((status) =>
+    (['employee', 'buero'] as const).map((role) => ({
+      name: `${status} for ${role}`,
+      role,
+      rows: jobs.map((row) => ({ ...row, status })),
+      label: jobLabel,
+    })),
+  ),
+  { name: 'missing for buero', role: 'buero' as const, rows: [], label: null },
+];
+for (const { name, role, rows, label } of unavailableJobs) {
+  asBearer(role);
+  world.tables.jobs = rows;
+  holds(working);
+  const atWork = await readClock();
+  assert.deepEqual([atWork.currentActivity, atWork.currentJob], [workOnJob, label], `${name}: what runs`);
+  assert.deepEqual([atWork.resumeActivity, atWork.resumeJob], [withoutTheJob, null], `${name}: a switch`);
+  holds(paused);
+  const atBreak = await readClock();
+  assert.deepEqual([atBreak.resumeActivity, atBreak.resumeJob], [withoutTheJob, null], `${name}: a break`);
+}
 asBearer('employee');
 world.tables.jobs = jobs;
 

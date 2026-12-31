@@ -22,7 +22,7 @@ test('Instruction list changes are manager-only, never reach another organizatio
   await runFixture('instruction-item-action-boundaries.ts');
 });
 
-test('An instruction reader names a former member without their current email or avatar path', async () => {
+test('An instruction reader names a former member, and for an employee everyone, without email or avatar path', async () => {
   await runFixture('instruction-item-reader-boundaries.ts');
 });
 

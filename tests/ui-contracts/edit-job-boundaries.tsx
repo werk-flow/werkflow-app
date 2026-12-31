@@ -1,4 +1,4 @@
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { useEffect, useState } from 'react';
 
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
@@ -17,6 +17,8 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { JobDetailHeader } from '@/components/auftraege/job-detail/job-detail-header';
 import { BannerProvider } from '@/components/ui/banner';
 import type { JobWithDetails } from '@/lib/jobs/types';
+import { customerContractRow } from './customer-boundaries';
+import { job } from './example-job';
 
 declare global {
   interface Window {
@@ -31,38 +33,8 @@ declare global {
   }
 }
 
-export const job: JobWithDetails = {
-  id: '9a000000-0000-4000-8000-000000000155',
-  organizationId: '9a000000-0000-4000-8000-0000000000a1',
-  projectId: null,
-  clientId: null,
-  jobNumber: 'AUF-2026-155',
-  title: 'Heizkörper entlüften',
-  description: null,
-  status: 'nicht_bearbeitet',
-  executionState: 'not_started',
-  executionVersion: 1,
-  priority: 'mittel',
-  plannedDate: null,
-  plannedTime: null,
-  estimatedDurationMinutes: null,
-  plannedWorkingMinutes: null,
-  actualCompletionDate: null,
-  location: null,
-  siteId: null,
-  contactId: null,
-  createdBy: '9a000000-0000-4000-8000-000000000001',
-  createdAt: '2026-11-01T08:00:00.000Z',
-  updatedAt: '2026-11-01T08:00:00.000Z',
-  assignments: [],
-  client: null,
-  project: null,
-};
-
-type OfficeFixtureProps = { client: NonNullable<JobWithDetails['client']> };
-
 /** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
-export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JSX.Element {
+export function EditJobContractFixture(): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
   if (window.uiContractJobRecord)
     return (
@@ -78,7 +50,7 @@ export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JS
               {window.uiContractJobRecord.endsWith('loading') ? (
                 <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
               ) : (
-                <OfficeRecordFixture client={client} />
+                <OfficeRecordFixture />
               )}
             </RealtimeProvider>
           </OrganizationProvider>
@@ -149,7 +121,7 @@ const routeAnswer = () => ({
   materialReadiness: window.uiContractJobMaterialReadiness,
 });
 
-function OfficeRecordFixture({ client }: OfficeFixtureProps) {
+function OfficeRecordFixture() {
   const dialogs = useJobDetailDialogVisibility();
   // Every route refresh renders the page again, also with an unchanged answer.
   const [{ failed, materialReadiness }, setAnswer] = useState(routeAnswer);
@@ -161,6 +133,7 @@ function OfficeRecordFixture({ client }: OfficeFixtureProps) {
   const parent = window.uiContractJobRecord?.startsWith('project')
     ? { id: 'contract-parent', projectNumber: 'PRO-2026-007', name: 'Heizzentrale Nord' }
     : undefined;
+  const client = { ...customerContractRow('Familie Beispiel'), phone: '030 000000' };
   const work: JobWithDetails = {
     ...job,
     project: parent ?? null,

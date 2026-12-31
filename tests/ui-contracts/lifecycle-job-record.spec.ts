@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { switchScheme } from '@/lib/testing/scheme';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import { composeReadiness } from '@/lib/dispatch/readiness';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { appFonts } from './app-fonts';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 

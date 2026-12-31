@@ -3,7 +3,8 @@
 // write gate; an accepted plan becomes a line of the next route read.
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
+import { answerReads } from './background-read-boundaries';
 
 export const materialContractItem: InventoryPickerOption = {
   id: 'contract-item',
@@ -99,7 +100,7 @@ export async function setJobMaterialReservation(input: { quantity: number; locat
   return { success: true, status: 'saved', quantity: input.quantity };
 }
 
-export function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] } {
+function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] } {
   return { success: true, lines: structuredClone(window.uiContractMaterial.lines) };
 }
 
@@ -164,10 +165,16 @@ export async function recordJobMaterialUseContract(input: {
   return { success: true, usedQuantity };
 }
 
-export async function readMaterialPickerContract(): Promise<{
+async function readMaterialPickerContract(): Promise<{
   success: true;
   items: InventoryPickerOption[];
   locations: InventoryLocation[];
 }> {
   return { success: true, items: [materialContractItem], locations: [materialContractLocation] };
 }
+
+answerReads({
+  'job-material-lines': () => readMaterialLinesContract(),
+  'inventory-picker-page': () => readMaterialPickerContract(),
+  'job-inventory-picker-options': () => readMaterialPickerContract(),
+});

@@ -9,7 +9,6 @@ declare global {
   interface Window {
     contractOutboxGone?: boolean;
     contractOutboxChunks?: string[];
-    loadContractOutbox: () => Promise<typeof import('@/components/clock-unsent-events')>;
   }
 }
 
@@ -32,8 +31,8 @@ function loadChunk(url: string): Promise<void> {
   return loading;
 }
 
-window.loadContractOutbox = async () => {
+export async function loadContractOutbox(): Promise<typeof import('@/components/clock-unsent-events')> {
   await Promise.all((window.contractOutboxChunks ?? [CLOCK_OUTBOX_CHUNK_URL]).map(loadChunk));
   if (window.contractOutboxGone) throw new Error('The clock outbox did not load');
   return import('@/components/clock-unsent-events');
-};
+}

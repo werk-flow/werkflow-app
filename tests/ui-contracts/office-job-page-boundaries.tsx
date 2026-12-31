@@ -17,9 +17,9 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
 import { contractDocument } from './document-upload-boundaries';
-import { job as firstJob } from './edit-job-boundaries';
+import { job as firstJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
 import { approvedCustomerReport } from './work-artifact-boundaries';
 

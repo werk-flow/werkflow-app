@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { composeReadiness } from '@/lib/dispatch/readiness';
 import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
 type Answer = NonNullable<Window['uiContractOfficeJob']>;

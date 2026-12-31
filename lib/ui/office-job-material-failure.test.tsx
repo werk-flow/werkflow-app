@@ -7,7 +7,7 @@ import { useJobReads, type JobServerReads } from '@/components/auftraege/job-det
 import { BannerProvider } from '@/components/ui/banner';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
 import { inertRouter } from '@/lib/testing/inert-router';
-import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+import { job } from '../../tests/ui-contracts/example-job';
 
 const stockedPlace: InventoryLocation = {
   id: 'location',

@@ -3,6 +3,7 @@
 // the contract can observe the surface between the click and the server.
 import type { ClosedMonths } from '@/lib/time-accounts/closed-months-missing-absences';
 import type { VacationRequest } from '@/lib/vacation/types';
+import { answerReads } from './background-read-boundaries';
 
 // The person's own section writes through its own stand-in.
 export { createVacationRequest, withdrawVacationRequest } from './own-vacation-service-boundaries';
@@ -66,7 +67,7 @@ window.uiContractApprovals = {
   answer: null,
 };
 
-export function readApprovalContract(
+function readApprovalContract(
   kind: 'pending-vacation-for-approver' | 'decidable-approved-vacation',
 ): { success: true; requests: ApproverVacationRequest[] } | { success: false; error: 'fetch_failed' } {
   if (window.failVacationRead) return { success: false, error: 'fetch_failed' };
@@ -112,3 +113,8 @@ export async function cancelApprovedVacationRequest(): Promise<Transition> {
   state.approved = [];
   return transition('cancelled');
 }
+
+answerReads({
+  'pending-vacation-for-approver': () => readApprovalContract('pending-vacation-for-approver'),
+  'decidable-approved-vacation': () => readApprovalContract('decidable-approved-vacation'),
+});

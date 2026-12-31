@@ -59,6 +59,7 @@ export async function createAndMailOrganizationInvite(
   if (organizationError) return { success: false, error: 'insert_failed' };
   if (!organization) return { success: false, error: 'org_not_found' };
 
+  // tenant-scope: cross-organization-by-design — a global account lookup by email; it returns no organization data
   const { data: userCheckResult, error: userCheckError } = await admin.rpc('check_user_exists_by_email', {
     p_email: email,
   });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { composeReadiness } from '@/lib/dispatch/readiness';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
 function routeAssessment(failed: boolean) {

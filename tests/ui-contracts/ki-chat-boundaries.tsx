@@ -20,6 +20,7 @@ import type { UserProfile } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
 import type { AiThreadHeading, AiThreadSummary, AiThreadWindow } from '@/lib/ai/thread-types';
 import type { KiStarter } from '@/lib/ui/ki-starters';
+import { answerReads } from './background-read-boundaries';
 
 export { describeTurnRefusal };
 
@@ -122,7 +123,7 @@ function answerKiThreadWindow(threadId: unknown) {
     : { success: false, error: 'not_found' };
 }
 
-export function readKiThreadWindowContract(input: unknown) {
+function readKiThreadWindowContract(input: unknown) {
   const threadId = input && typeof input === 'object' && 'threadId' in input ? input.threadId : null;
   window.uiContractKiReadInputs.push(input);
   const answer = answerKiThreadWindow(threadId);
@@ -132,7 +133,7 @@ export function readKiThreadWindowContract(input: unknown) {
   return new Promise((resolve) => held.push({ threadId, release: (other) => resolve(other ?? answer) }));
 }
 
-export function readKiToolDetailContract(input: unknown) {
+function readKiToolDetailContract(input: unknown) {
   window.uiContractKiDetailReads.push(input);
   const key = input && typeof input === 'object' && 'key' in input ? String(input.key) : '';
   const detail = window.uiContractKiToolDetails[key];
@@ -283,3 +284,9 @@ export function KiPanelContractFixture(): React.JSX.Element {
     </BannerProvider>
   );
 }
+
+answerReads({
+  // The chat's threads open empty: the spec drives each turn.
+  'ki-thread-window': (input) => readKiThreadWindowContract(input),
+  'ki-tool-detail': (input) => readKiToolDetailContract(input),
+});
