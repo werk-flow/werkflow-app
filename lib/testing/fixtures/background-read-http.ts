@@ -206,7 +206,10 @@ mock.module('@/lib/planning/actions', () => ({
   getPlanningOptions: seam('planning-options'),
   getAssignmentAvailability: seam('assignment-availability'),
 }));
-mock.module('@/lib/jobs/option-server', () => ({ readEntityOptions: seam('entity-options') }));
+mock.module('@/lib/jobs/option-server', () => ({
+  readEntityOptions: seam('entity-options'),
+  readSupplierOptions: seam('supplier-options'),
+}));
 mock.module('@/lib/dispatch/actions', () => ({
   getJobDispatchCards: seam('job-dispatch-cards'),
   getDispatchOverview: seam('dispatch-overview'),
@@ -224,6 +227,7 @@ mock.module('@/lib/inventory/actions', () => ({
   getInventoryPickerPage: seam('inventory-picker-page'),
   getInventoryPickerOptionsForJob: seam('job-inventory-picker-options'),
 }));
+mock.module('@/lib/inventory/catalog-actions', () => ({ getArticleTerms: seam('article-terms') }));
 mock.module('@/lib/inventory/supplier-catalog-search', () => ({
   searchSupplierCatalog: seam('supplier-catalog-search'),
 }));
@@ -452,6 +456,14 @@ const inputs: Record<string, unknown> = {
     defaultUserIds: [],
   },
   'organization-member-options': { organizationId },
+  'supplier-options': {
+    organizationId,
+    kind: 'inventory-suppliers',
+    query: '',
+    offset: 0,
+    selectedIds: [],
+    purpose: 'filter',
+  },
   'entity-options': {
     organizationId,
     kind: 'projects',
@@ -533,6 +545,7 @@ const inputs: Record<string, unknown> = {
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
   'job-inventory-picker-options': { jobId, search: 'Rohr', exactItemId: jobId },
+  'article-terms': { itemId: jobId },
   'supplier-catalog-search': { search: 'Kupferrohr' },
   'dispatch-readiness': { occurrenceId: jobId },
   'assignment-availability': { organizationId, localDate: '2026-11-04' },
@@ -617,6 +630,7 @@ const readerArguments: Record<string, unknown> = {
   'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],
+  'article-terms': jobId,
   'supplier-catalog-search': 'Kupferrohr',
   'parking-responsible-options': undefined,
   'maintenance-coverage-documents': jobId,

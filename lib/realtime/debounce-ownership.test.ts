@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import { listProductSources, parseProductSource } from '@/lib/conventions/product-sources';
+import { casesWithoutReason } from '@/lib/conventions/register-reasons';
 import { REALTIME_DEBOUNCE_MS, REALTIME_MAX_DEFER_MS } from './events';
 
 // Tier 2 for "Shorten REALTIME_DEBOUNCE_MS or give a surface its own debounce"
@@ -132,6 +133,7 @@ describe('realtime debounce ownership', () => {
       [],
     );
     expect(Object.keys(DELAYED_CLOSE_SITES).filter((file) => !filesWith(TIMED_CLOSE).has(file))).toEqual([]);
+    expect(casesWithoutReason(DELAYED_CLOSE_SITES)).toEqual([]);
   });
 
   test('planted debounces fail and the shared scheduler passes', () => {

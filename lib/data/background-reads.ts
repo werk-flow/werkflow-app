@@ -27,6 +27,7 @@ import {
   getInventoryPickerPage,
   getJobMaterialLines,
 } from '@/lib/inventory/actions';
+import { getArticleTerms } from '@/lib/inventory/catalog-actions';
 import { searchSupplierCatalog } from '@/lib/inventory/supplier-catalog-search';
 import { readShopChoices } from '@/lib/wholesaler-access/connection-read';
 import { supplierCatalogSearchInputSchema } from '@/lib/inventory/wholesaler-import-schemas';
@@ -48,8 +49,8 @@ import { getOrgMembersAction, getProfilesByIds } from '@/lib/members/actions';
 import { getJobDetails, getNextJobNumber, getParkedJobs } from '@/lib/jobs/actions';
 import { getJobInstructionItems, getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { getProjectJobPage } from '@/lib/jobs/list-actions';
-import { readEntityOptions } from '@/lib/jobs/option-server';
-import { jobOptionRequestSchema } from '@/lib/jobs/option-types';
+import { readEntityOptions, readSupplierOptions } from '@/lib/jobs/option-server';
+import { jobOptionRequestSchema, supplierOptionSchema } from '@/lib/jobs/option-types';
 import { getJobParkingContexts, getParkingResponsibleOptions } from '@/lib/parking/actions';
 import { getAssignmentAvailability, getPlanningOptions } from '@/lib/planning/actions';
 import { planningOptionRequestSchema } from '@/lib/planning/option-types';
@@ -166,6 +167,7 @@ export const BACKGROUND_READS = {
   // inventory items, coverages): one page of a server search plus the labels
   // of the selected ids.
   'entity-options': defineRead(jobOptionRequestSchema, (input) => readEntityOptions(input)),
+  'supplier-options': defineRead(supplierOptionSchema, (input) => readSupplierOptions(input)),
   'parked-jobs': defineRead(noInput, () => getParkedJobs()),
   'job-parking-contexts': defineRead(noInput, () => getJobParkingContexts()),
   'organization-member-options': defineRead(organizationInput, (input) =>
@@ -378,6 +380,8 @@ export const BACKGROUND_READS = {
       .refine((input) => input.search !== '' || input.exactItemId !== undefined),
     (input) => getInventoryPickerPage(input.search, input.exactItemId),
   ),
+  // The office's open article once the listed page no longer holds it; a field worker is refused.
+  'article-terms': defineRead(z.object({ itemId: uuidSchema }), (input) => getArticleTerms(input.itemId)),
   // „Im Shop bestellen“ reads the wholesalers with a stored login when it opens; a field worker is refused.
   'shop-choices': defineRead(organizationInput, () => readShopChoices()),
   // The office's search of the imported wholesaler catalogs; a field worker is refused.

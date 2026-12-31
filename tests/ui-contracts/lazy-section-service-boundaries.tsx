@@ -1,27 +1,19 @@
-// Stand-in for the four files `zeiterfassung-lazy-sections.tsx` loads. The `lazy-sections` fixture answers
-// each download as the spec says; every other fixture gets the real sections.
-import type { ReactElement } from 'react';
+// Stand-in for four of the files `zeiterfassung-lazy-sections.tsx` loads. A spec can hold these downloads.
+// `lazy-correction-service-boundaries.tsx` stands in for the corrections, which arrive while these are held.
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { CorrectionTimelineSection } from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
 import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
+import { answerDownload, LoadedSection } from './lazy-section-downloads';
 
 declare global {
   interface Window {
     holdApprovalDownloads?: Array<() => void>;
-    uiContractLazySections: {
-      signal: boolean;
-      /** Downloads the sections started. */
-      loads: number;
-    };
   }
 }
 
 const real = { VacationApprovals, PendingApprovals, EntryHistory, CorrectionTimelineSection };
 
-function LoadedSection(): ReactElement {
-  return <p>Bereich geladen</p>;
-}
 const loaded = {
   VacationApprovals: LoadedSection,
   PendingApprovals: LoadedSection,
@@ -38,11 +30,7 @@ function then(
     window.holdApprovalDownloads.push(() => resolve(real));
     return;
   }
-  if (window.uiContractFixture !== 'lazy-sections') return resolve(real);
-  const state = window.uiContractLazySections;
-  state.loads += 1;
-  if (state.signal) resolve(loaded);
-  else reject(new TypeError('Failed to fetch dynamically imported module'));
+  answerDownload(real, loaded, resolve, reject);
 }
 
 // CommonJS, because Bun drops an ES export that no import reads by name, and nothing reads `then` by name.

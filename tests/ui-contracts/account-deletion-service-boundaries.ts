@@ -4,7 +4,7 @@
 // spec releases it.
 import type { AccountDeletionState } from '@/lib/account-deletion/own-state';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

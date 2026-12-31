@@ -14,6 +14,7 @@ import {
   type DocumentUploadRow,
 } from '@/components/dokumente/document-upload-rows';
 import type { OrganizationDocument } from '@/lib/documents/types';
+import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 // The document upload's Server Actions for the upload dialog contract. The
 // real upload client runs; the spec answers the storage PUTs. A finalize
@@ -398,3 +399,10 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
     </BannerProvider>
   );
 }
+
+answerReads({
+  'attachable-documents': (input) =>
+    window.uiContractFixture === 'office-files'
+      ? { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false }
+      : unexpectedRead('attachable-documents', input),
+});

@@ -96,7 +96,7 @@ declare
 begin
   perform pg_temp.fill(2000, 3001, null, 'DE999000637');
   earlier := coalesce(pg_stat_get_xact_function_calls(counted), 0);
-  perform app_private.review_supplier_invoice('13281000-0000-4000-8000-000000000001', org,
+  perform public.review_supplier_invoice('13281000-0000-4000-8000-000000000001', org,
     '13281000-0000-4000-8000-100000002000', 1, gen_random_uuid(), 'typed',
     '{"kind":"invoice","invoice_number":"R 2000","seller_vat_id":"DE999000637","supplier_name":"Rohrhandel Muster"}');
   versions := coalesce(pg_stat_get_xact_function_calls(counted), 0) - earlier;

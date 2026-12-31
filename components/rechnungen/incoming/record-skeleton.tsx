@@ -54,6 +54,7 @@ export function IncomingRecordSkeleton() {
       state={{
         kind: 'loading',
         badges: true,
+        menu: true,
         next: {
           action: { label: 'Freigeben', icon: Check },
           detail: true,

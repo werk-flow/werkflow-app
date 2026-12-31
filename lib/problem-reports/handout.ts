@@ -200,11 +200,8 @@ async function checkCopy(
     // does, the rules missed a case, such as a rename since the scrub. It is
     // held back, reported, and withdrawn: the daily run scrubs it again.
     logError('problem report hand-out: a current copy names its organization');
-    const { error } = await admin.rpc(
-      'withdraw_problem_report_copy',
-      // tenant-scope: cross-organization-by-design — a report thread names a report of any organization; the loaded report's own organization scopes the call
-      withdrawArguments(report),
-    );
+    // tenant-scope: cross-organization-by-design — a report thread names a report of any organization; the loaded report's own organization scopes the call
+    const { error } = await admin.rpc('withdraw_problem_report_copy', withdrawArguments(report));
     if (error) logError('problem report hand-out: copy withdrawal failed', error);
     return 'copy_unavailable';
   } catch (thrown) {
@@ -278,9 +275,9 @@ export async function handOutProblemReport(
   const checked = await checkCopy(admin, loaded.report);
   if (checked === 'failed') return FAILED;
   if (typeof checked === 'string') return { ok: false, error: checked };
+  // tenant-scope: cross-organization-by-design — a report thread takes a report of any organization; the loaded report's own organization scopes the call
   const { data, error } = await admin.rpc(
     'hand_out_problem_report',
-    // tenant-scope: cross-organization-by-design — a report thread takes a report of any organization; the loaded report's own organization scopes the call
     rpcArgs('hand_out_problem_report', copyHandOutArguments(loaded.report, checked.revision)),
   );
   if (error) return refusalOf(error, 'handOutProblemReport: hand-out failed');
@@ -315,9 +312,9 @@ export async function handOutProblemReportScreenshot(
 ): Promise<HandoutResult<{ bytes: Uint8Array<ArrayBuffer>; mimeType: string }>> {
   const loaded = await loadReport(admin, reportId);
   if (!loaded.ok) return loaded;
+  // tenant-scope: cross-organization-by-design — a report thread takes a report of any organization; the loaded report's own organization scopes the call
   const { data, error } = await admin.rpc(
     'hand_out_problem_report_screenshot',
-    // tenant-scope: cross-organization-by-design — a report thread takes a report of any organization; the loaded report's own organization scopes the call
     rpcArgs('hand_out_problem_report_screenshot', handOutArguments(loaded.report)),
   );
   if (error) return refusalOf(error, 'handOutProblemReportScreenshot: hand-out failed');
@@ -368,11 +365,8 @@ export async function writeBackProblemReport(
 ): Promise<WriteBackResult> {
   const loaded = await loadReport(admin, reportId);
   if (!loaded.ok) return loaded;
-  const { error } = await admin.rpc(
-    'triage_problem_report',
-    // tenant-scope: cross-organization-by-design — a report thread answers a report of any organization; the loaded report's own organization scopes the call
-    writeBackArguments(loaded.report, writeBack),
-  );
+  // tenant-scope: cross-organization-by-design — a report thread answers a report of any organization; the loaded report's own organization scopes the call
+  const { error } = await admin.rpc('triage_problem_report', writeBackArguments(loaded.report, writeBack));
   if (!error) return { ok: true };
   if (error.message !== 'triage_conflict')
     return refusalOf(error, 'writeBackProblemReport: write-back failed');

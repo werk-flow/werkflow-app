@@ -4,7 +4,7 @@ import { TimePeriodContent } from '@/components/zeiterfassung/time-period-conten
 import { TimePeriodDetailSkeleton } from '@/components/zeiterfassung/time-period-record-frame';
 import type { TimePeriodDetail } from '@/lib/time-accounts/queries';
 import { ContractPathname } from './service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 const date = '2026-11-01';
 const account = 'person';

@@ -23,7 +23,7 @@ const groups: FastTierGroup[] = [
 // The contract bundle reaches the calendar board; the clock spec imports a product helper of its own.
 const graph = new Map<string, string[]>([
   ['tests/ui-contracts/run.ts', ['lib/testing/runner/workspace-test-lock.ts']],
-  ['tests/ui-contracts/fixture.tsx', ['tests/ui-contracts/calendar-boundaries.tsx']],
+  ['tests/ui-contracts/fixtures/calendar.tsx', ['tests/ui-contracts/calendar-boundaries.tsx']],
   ['tests/ui-contracts/calendar-boundaries.tsx', ['components/kalender/board.tsx']],
   ['components/kalender/board.tsx', ['components/ui/button.tsx']],
   ['tests/ui-contracts/calendar.spec.ts', ['tests/ui-contracts/open-fixture.ts']],
@@ -169,7 +169,7 @@ test('only a full run, an unreadable diff and a change to its inputs run the dep
 test('a change the contract bundle, its runner or support reaches runs every component area', () => {
   for (const file of [
     'components/ui/button.tsx',
-    'tests/ui-contracts/fixture.tsx',
+    'tests/ui-contracts/fixtures/calendar.tsx',
     'tests/ui-contracts/open-fixture.ts',
     'tests/ui-contracts/playwright.config.ts',
     'lib/testing/runner/workspace-test-lock.ts',

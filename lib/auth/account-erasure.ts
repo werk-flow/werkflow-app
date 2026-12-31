@@ -71,6 +71,7 @@ async function removeProfileFiles(admin: AdminClient, folder: string): Promise<v
  */
 export async function finishLoginDeletion(admin: AdminClient, userId: string): Promise<void> {
   await removeProfileFiles(admin, userId);
+  // tenant-scope: cross-organization-by-design — the rule spans every organization of the one login that its own person deleted; it answers with the rule alone
   const { data: rule, error } = await admin.rpc('read_login_deletion_rule', { p_user_id: userId });
   if (error) throw error;
   if (rule !== 'erase') return;
@@ -84,6 +85,7 @@ const UNFINISHED_PER_NIGHT = 500;
 /** The nightly run over the deletions that are not finished (app/api/storage-purge/route.ts). */
 export async function finishLoginDeletions(): Promise<{ finished: number; failed: number }> {
   const admin = createSupabaseAdminClient();
+  // tenant-scope: cross-organization-by-design — the storage-purge cron runs this sweep for every organization; it lists only logins their own person deleted, and an ended membership may still name one
   const { data: userIds, error } = await admin.rpc('list_unfinished_login_deletions', {
     p_limit: UNFINISHED_PER_NIGHT,
   });

@@ -105,7 +105,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'staging.yml': {
     on: { push: { branches: ['main'] }, workflow_dispatch: ANY },
-    jobs: ['migrate', 'deploy', 'phone', 'security', 'alert'],
+    jobs: ['migrate', 'budget', 'deploy', 'phone', 'security', 'alert'],
   },
 };
 

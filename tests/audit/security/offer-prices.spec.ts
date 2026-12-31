@@ -17,7 +17,7 @@ import { requireEnv } from '../../golden/support/env';
 import { expectFieldScopePosition, workScope } from '../../golden/support/steps/offer-conversion';
 import { searchEverywhere, searchHit } from '../../golden/support/steps/search';
 import { textInDom } from '../../golden/support/steps/shared';
-import { fieldPackTab } from '../../golden/support/steps/work';
+import { fieldPackTab } from '../../golden/support/steps/work-field-pack';
 
 // The epic's admin clause (werk-flow/werkflow-planning#16, #632): an offer's
 // costs, margins, sale prices, Nachlass and Zuschlag never reach the field.

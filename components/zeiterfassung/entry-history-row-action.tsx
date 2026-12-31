@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Clock, Lock, Pencil, Undo2 } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { INLINE_FILTER_ICON } from '@/components/shared/list-filter-buttons';
 import { Button } from '@/components/ui/button';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -16,6 +17,9 @@ import { getEntryTypeLabel } from './entry-history-labels';
 // The actions of a row in the Verlauf: „Korrigieren“ on accepted time,
 // „Zurückziehen“ on the viewer's own pending manual submission, or why
 // neither applies.
+
+// Keep the button's full icon space so adjacent targets stay put.
+const PENCIL_STYLE = { ...INLINE_FILTER_ICON, marginInlineEnd: 'calc(var(--spacing) / 4)' };
 
 export type HistoryCorrection = {
   entry: TimeEntry;
@@ -45,8 +49,8 @@ export type EntryHistoryRowActionProps = {
 /** In place of „Korrigieren“ on an entry of a closed month: the server would refuse the correction. */
 function ClosedMonthLabel({ className }: { className?: string | undefined }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm text-muted-foreground', className)}>
-      <Lock className="size-4" aria-hidden="true" /> Monat abgeschlossen
+    <span className={cn('inline-flex items-center gap-1.5 text-action text-muted-foreground', className)}>
+      <Lock className="shrink-0" style={INLINE_FILTER_ICON} aria-hidden="true" /> Monat abgeschlossen
     </span>
   );
 }
@@ -83,9 +87,9 @@ export function EntryHistoryRowAction({
   }
   if (entry.pendingCorrectionRequestId) {
     return (
-      <Button variant="ghost" size="sm" disabled>
-        <Clock className="mr-1.5 size-4" /> Korrektur in Prüfung
-      </Button>
+      <span className="inline-flex items-center gap-1.5 text-action text-muted-foreground">
+        <Clock className="shrink-0" style={INLINE_FILTER_ICON} aria-hidden /> Korrektur in Prüfung
+      </span>
     );
   }
   if (inClosedMonth && (entry.status === 'approved' || isOwnPendingSubmission(entry, currentUserId))) {
@@ -101,12 +105,14 @@ export function EntryHistoryRowAction({
     <Button
       variant="ghost"
       size="sm"
+      className={align === 'end' ? 'whitespace-normal' : undefined}
+      style={align === 'end' ? { minHeight: 'min-content' } : undefined}
       disabled={!hydrated}
       onClick={() =>
         setCorrectionEntry({ entry, timeOnly: boundary, interval: boundary ? null : (interval ?? null) })
       }
     >
-      <Pencil className="mr-1.5 size-4" /> {label}
+      <Pencil style={PENCIL_STYLE} aria-hidden /> {label}
     </Button>
   );
   if (timeOnly && recordedTypeOf(entry) === 'break_end' && interval?.start.id === entry.id) {
@@ -143,7 +149,7 @@ function WithdrawSubmissionButton({
           disabled={disabled}
           aria-label={`Nachtrag vom ${day} zurückziehen (${getEntryTypeLabel(entry)}, ${formatBerlinDateTime(entry.timestamp)})`}
         >
-          <Undo2 className="mr-1.5 size-4" /> Zurückziehen
+          <Undo2 aria-hidden /> Zurückziehen
         </Button>
       }
       title="Nachtrag zurückziehen?"

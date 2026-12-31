@@ -10,6 +10,7 @@ import {
   type ReadSource,
   type SourceFile,
 } from '@/lib/conventions/boundary-coverage-scan';
+import { MINIMUM_REASON_LENGTH } from '@/lib/conventions/register-reasons';
 
 // Tier 2 for the boundary-test rule (docs/technical/security.md, "Add a
 // Server Action or route handler", step 8). Every exported action of a 'use
@@ -27,7 +28,6 @@ import {
 // uncovered action fails, and so does a listed action that gained a fixture.
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
-const MINIMUM_REASON_LENGTH = 30;
 
 type MissingModule = { readonly reason: string; readonly actions: readonly string[] };
 const SELF_SCOPED: Readonly<Record<string, string>> = exceptions.selfScoped;

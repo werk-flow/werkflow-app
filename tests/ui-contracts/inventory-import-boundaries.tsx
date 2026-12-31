@@ -25,7 +25,7 @@ declare global {
   }
 }
 
-export function initializeInventoryImportBoundary(): void {
+function initializeInventoryImportBoundary(): void {
   window.uiContractImport = {
     repeatChecks: 0,
     repeatAnswer: null,
@@ -83,3 +83,5 @@ export function InventoryImportContractFixture(): React.JSX.Element {
     </main>
   );
 }
+
+initializeInventoryImportBoundary();

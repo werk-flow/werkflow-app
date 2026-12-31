@@ -30,12 +30,11 @@ import {
 } from '../../golden/support/steps/shared';
 import {
   createJob,
-  jobEditDialog,
   jobFormField,
   workCreateButton,
   workCreateTab,
-  workEditField,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-creation';
+import { jobEditDialog, workEditField } from '../../golden/support/steps/work-detail';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { customerContactRow, customerSiteRow } from '../support/a2-steps';
 

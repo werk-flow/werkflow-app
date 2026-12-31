@@ -287,8 +287,15 @@ test('only the scheduled nightly on main can dispatch staging, independently of 
   expect(nightly.at('jobs', 'alert', 'needs')).toContain('staging');
 });
 
-function nightlyDispatch(runs: unknown, fail = '') {
-  writeFileSync(join(stub, 'runs'), JSON.stringify(runs));
+/** The nth of `runs` has id n. `deploys` holds the conclusion of its Deploy staging job, success unless named. */
+function nightlyDispatch(runs: { head_sha: string }[] | undefined, fail = '', deploys: string[] = []) {
+  const workflow_runs = runs?.map((run, id) => ({ id, conclusion: 'success', ...run }));
+  writeFileSync(join(stub, 'runs'), JSON.stringify({ workflow_runs }));
+  for (const id of runs?.keys() ?? [])
+    writeFileSync(
+      join(stub, `jobs-${id}`),
+      JSON.stringify({ jobs: [{ name: 'Deploy staging', conclusion: deploys[id] ?? 'success' }] }),
+    );
   writeFileSync(
     join(stub, 'gh'),
     `#!/usr/bin/env bash
@@ -296,9 +303,13 @@ case "$*" in
   'api repos/owner/repo/commits/main')
     test "$FAIL" != head || exit 1
     echo '{"sha":"${'a'.repeat(40)}"}' ;;
-  'api repos/owner/repo/actions/workflows/staging.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1')
+  'api repos/owner/repo/actions/workflows/staging.yml/runs?branch=main&event=workflow_dispatch&per_page=100')
     test "$FAIL" != runs || exit 1
     cat "$STUB/runs" ;;
+  'api repos/owner/repo/actions/runs/'?'/jobs?filter=all&per_page=100')
+    test "$FAIL" != jobs || exit 1
+    id="\${2%/jobs*}"
+    cat "$STUB/jobs-\${id##*/}" ;;
   'workflow run staging.yml --ref main')
     echo dispatch
     test "$FAIL" != dispatch ;;
@@ -314,24 +325,32 @@ esac
   return { passed: result.passed, dispatched: result.output.includes('dispatch\n') };
 }
 
-test('the newest successful dispatch already built main', () => {
-  expect(nightlyDispatch({ workflow_runs: [{ head_sha: 'a'.repeat(40) }] })).toEqual({
-    passed: true,
-    dispatched: false,
-  });
+test('the newest deployed dispatch already built main', () => {
+  expect(nightlyDispatch([{ head_sha: 'a'.repeat(40) }])).toEqual({ passed: true, dispatched: false });
+});
+
+test('a green dispatch of main that the build budget paused is no deploy, so the nightly dispatches', () => {
+  const main = { head_sha: 'a'.repeat(40) };
+  const older = { head_sha: 'b'.repeat(40) };
+  expect(nightlyDispatch([main, older], '', ['skipped'])).toEqual({ passed: true, dispatched: true });
+  // A pause after main was already built needs no second build.
+  expect(nightlyDispatch([main, main], '', ['skipped'])).toEqual({ passed: true, dispatched: false });
 });
 
 test('a moved head or no successful dispatch yet starts staging', () => {
-  for (const workflow_runs of [[], [{ head_sha: 'b'.repeat(40) }]])
-    expect(nightlyDispatch({ workflow_runs })).toEqual({ passed: true, dispatched: true });
+  for (const runs of [[], [{ head_sha: 'b'.repeat(40) }]])
+    expect(nightlyDispatch(runs)).toEqual({ passed: true, dispatched: true });
 });
 
 test('a failed or malformed read fails the nightly job without dispatching', () => {
-  for (const fail of ['head', 'runs'])
-    expect(nightlyDispatch({ workflow_runs: [] }, fail)).toEqual({ passed: false, dispatched: false });
-  expect(nightlyDispatch({})).toEqual({ passed: false, dispatched: false });
+  for (const fail of ['head', 'runs', 'jobs'])
+    expect(nightlyDispatch([{ head_sha: 'b'.repeat(40) }], fail)).toEqual({
+      passed: false,
+      dispatched: false,
+    });
+  expect(nightlyDispatch(undefined)).toEqual({ passed: false, dispatched: false });
 });
 
 test('a refused staging dispatch fails the nightly job', () => {
-  expect(nightlyDispatch({ workflow_runs: [] }, 'dispatch')).toEqual({ passed: false, dispatched: true });
+  expect(nightlyDispatch([], 'dispatch')).toEqual({ passed: false, dispatched: true });
 });
