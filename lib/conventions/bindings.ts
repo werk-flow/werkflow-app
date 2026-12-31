@@ -29,7 +29,7 @@ function checkerFor(source: ts.SourceFile): ts.TypeChecker {
 }
 
 /** The member that `value.name` or `value['name']` reads; undefined for any other expression and a computed key. */
-export function memberName(node: ts.Expression): string | undefined {
+export function accessedMember(node: ts.Expression): string | undefined {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
   return ts.isElementAccessExpression(node) ? stringValue(unwrap(node.argumentExpression)) : undefined;
 }
@@ -81,7 +81,9 @@ export function iteratedList(callback: ts.Node, index: number): ts.Expression | 
 }
 
 /** The list a name runs over: that of its `for … of`, or of the callback whose first parameter it is. */
-function listOf(declaration: ts.VariableDeclaration | ts.ParameterDeclaration): ts.Expression | undefined {
+function listBehind(
+  declaration: ts.VariableDeclaration | ts.ParameterDeclaration,
+): ts.Expression | undefined {
   if (ts.isParameter(declaration))
     return iteratedList(declaration.parent, declaration.parent.parameters.indexOf(declaration));
   const loop = declaration.parent.parent;
@@ -93,7 +95,7 @@ function startValues(
   declaration: ts.VariableDeclaration | ts.ParameterDeclaration,
 ): readonly ts.Expression[] {
   if (declaration.initializer) return [declaration.initializer];
-  const list = listOf(declaration);
+  const list = listBehind(declaration);
   const elements = list && unwrap(list);
   return elements && ts.isArrayLiteralExpression(elements) ? elements.elements : [];
 }
@@ -131,7 +133,7 @@ function writesIn(source: ts.SourceFile): readonly Write[] {
       writes.push({
         place,
         symbol: ts.isIdentifier(owner) ? symbolOf(owner) : undefined,
-        member: memberName(place),
+        member: accessedMember(place),
       });
     }
     ts.forEachChild(node, visit);

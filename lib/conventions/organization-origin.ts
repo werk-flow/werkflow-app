@@ -1,8 +1,8 @@
 import ts from 'typescript';
-import { iteratedList, mayBeReplaced, memberName, symbolOf } from './bindings';
+import { iteratedList, mayBeReplaced, accessedMember, symbolOf } from './bindings';
 
 // Where an organization value comes from, traced inside its source file
-// (lib/conventions/tenant-scope.test.ts). A value is trusted when it derives
+// (lib/conventions/tenant-scope.ts). A value is trusted when it derives
 // from a resolved caller context, from the same binding that a verifier
 // received as its first argument earlier in the same or an enclosing
 // function, or from a read scoped to a trusted organization or to a trusted
@@ -263,7 +263,7 @@ function pathOrigin(
     return next(node.expression, [node.name.text, ...path]);
   }
   if (ts.isElementAccessExpression(node)) {
-    const member = memberName(node);
+    const member = accessedMember(node);
     const whole = next(node.expression);
     // A quoted member counts only when the value it is read from does too.
     return member === undefined ? whole : both(next(node.expression, [member, ...path]), whole);
