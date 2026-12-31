@@ -15,6 +15,14 @@ import {
   strayPageCloser,
   type BrowserRequest,
 } from '../../lib/testing/staging/boundary';
+import {
+  DAILY_TEST_MAILS,
+  MAILS_PER_RUN,
+  mailShareRefusal,
+  testMailsIn,
+  testMailsQuery,
+  type Journey,
+} from '../../lib/testing/staging/mail-share';
 import { sendThroughBoundary } from '../../lib/testing/staging/route';
 import {
   pendingInviteCodeQuery,
@@ -86,6 +94,9 @@ export type Kit = {
   log(step: string, facts?: Readonly<Record<string, Fact>>): void;
 };
 
+/** The kit of a journey that `startJourney` let start. Creating an actor needs it; a cleanup does not. */
+export type JourneyKit = Kit & { readonly journey: Journey };
+
 /**
  * The kit with every journey key in its shape, or a throw that names the missing ones. An error that
  * escapes a journey prints only its redacted first line: Playwright's messages can list request headers.
@@ -122,7 +133,8 @@ export function loadKit(): Kit {
   };
   const secrets = Object.values(keys);
   const escaped = (error: unknown) => {
-    console.error(`[staging] unexpected failure: ${failureText(error, secrets)}`);
+    const kind = error instanceof StagingFailure ? 'stopped' : 'unexpected failure';
+    console.error(`[staging] ${kind}: ${failureText(error, secrets)}`);
     process.exitCode = 1;
   };
   process.on('uncaughtException', escaped);
@@ -155,6 +167,30 @@ async function json(response: Response, step: string): Promise<unknown> {
     return JSON.parse(text);
   } catch {
     throw new StagingFailure(`${step} answered ${response.status} without JSON.`);
+  }
+}
+
+/** The kit for `journey`, once its mails fit the day's share of test mails (lib/testing/staging/mail-share.ts). */
+export async function startJourney(journey: Journey): Promise<JourneyKit> {
+  const kit = loadKit();
+  const used = await testMailsToday(kit);
+  const refusal = mailShareRefusal(journey, used);
+  if (refusal) throw new StagingFailure(refusal);
+  kit.log('test mails', { today: used, planned: MAILS_PER_RUN[journey], share: DAILY_TEST_MAILS });
+  return { ...kit, journey };
+}
+
+async function testMailsToday(kit: Kit): Promise<number> {
+  try {
+    const response = await call(
+      `${MANAGEMENT_API}/projects/${kit.devRef}/analytics/endpoints/logs?${testMailsQuery(new Date())}`,
+      { headers: { Authorization: `Bearer ${kit.keys.SUPABASE_DEV_ACCESS_TOKEN}` } },
+    );
+    return testMailsIn(await json(response, 'The staging log query'));
+  } catch (error) {
+    throw new StagingFailure(
+      `Today's test mails cannot be counted, so the journey does not start: ${failureLine(kit, error)}`,
+    );
   }
 }
 
@@ -355,21 +391,21 @@ export function writePrivate(runId: string, name: string, content: string | Uint
 }
 
 /** The kit whose next Admin the staging app releases automations for (lib/org/photo-journey-release.ts). */
-function withPhotoClaim(kit: Kit): Kit & { photoClaim: PhotoClaim } {
+function withPhotoClaim(kit: JourneyKit): JourneyKit & { photoClaim: PhotoClaim } {
   const photoClaim: PhotoClaim = { marker: randomBytes(24).toString('hex') };
   kit.secrets.push(photoClaim.marker);
   return { ...kit, photoClaim };
 }
 
 /** An Admin like the photo journey's own. The caller cleans its run with the plain kit. */
-export async function createPhotoAdmin(kit: Kit, runId: string): Promise<Actor> {
+export async function createPhotoAdmin(kit: JourneyKit, runId: string): Promise<Actor> {
   return createActor(withPhotoClaim(kit), runId);
 }
 
 /**
  * A confirmed actor with a simulated delivery address for Admin billing mail or a member invitation.
  */
-export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRole): Promise<Actor> {
+export async function createActor(kit: JourneyKit, runId: string, invitedAs?: MemberRole): Promise<Actor> {
   const email = invitedAs ? runMemberEmail(runId, invitedAs) : runActorEmail(runId);
   const password = newPassword();
   kit.secrets.push(password);
@@ -960,7 +996,7 @@ export async function cleanUpActors(kit: Kit, actors: readonly Actor[]): Promise
 
 /** The photo journey owns one Admin and no invitees. Its cleanup never sweeps another run. */
 export async function runPhotoJourney(
-  kit: Kit,
+  kit: JourneyKit,
   runId: string,
   journey: (actor: Actor) => Promise<void>,
 ): Promise<boolean> {
