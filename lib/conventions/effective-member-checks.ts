@@ -1,4 +1,10 @@
-import { type DatabaseFunction, insideParentheses, outsideQuotes, splitTopLevel } from './database-functions';
+import {
+  type DatabaseFunction,
+  insideParentheses,
+  outsideQuotes,
+  splitTopLevel,
+  statementsOf,
+} from './database-functions';
 import type { SqlCase } from './sql-reasons';
 
 // The scan behind effective-member-checks.test.ts, which states the rule.
@@ -269,15 +275,13 @@ export function uncheckedReads(functions: readonly DatabaseFunction[]): SqlCase[
     const problem = fn.isReadOnly
       ? 'cannot lock, as a stable function; ask app_private.p1_24_has_effective_access(organization, user) where it reads the membership'
       : 'reads a membership; ask app_private.effective_member_role(organization, user), or app_private.lock_member_actor(organization, actor, roles) where service_role runs it';
-    let start = 0;
-    return outsideQuotes(fn.body)
-      .split(';')
-      .flatMap((statement) => {
-        const offset = start;
-        start += statement.length + 1;
-        return rowsNotAskedAbout(statement, fn.isReadOnly ? READ_ONLY_PREDICATE : LOCKING_PREDICATE).map(
-          (index) => ({ fn, key: fn.signature, at: offset + index, problem }),
-        );
-      });
+    return statementsOf(outsideQuotes(fn.body)).flatMap(({ start, text }) =>
+      rowsNotAskedAbout(text, fn.isReadOnly ? READ_ONLY_PREDICATE : LOCKING_PREDICATE).map((index) => ({
+        fn,
+        key: fn.signature,
+        at: start + index,
+        problem,
+      })),
+    );
   });
 }
