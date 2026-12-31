@@ -13,6 +13,22 @@ test('the demo reset deletes only accounts with no memberships and no owned orga
   expect(deleted).toBe(1);
 });
 
+test('the demo reset keeps an account that joins an organization while an earlier one is deleted', async () => {
+  const members = new Set<string>();
+  const deleteUser = mock(async () => {
+    members.add('joins later');
+    return { error: null };
+  });
+  const deleted = await deleteOrphanedDemoAccounts(new Set(['orphan', 'joins later']), {
+    countMemberships: async (id) => ({ count: members.has(id) ? 1 : 0, error: null }),
+    countOwnedOrganizations: async () => ({ count: 0, error: null }),
+    deleteUser,
+  });
+  expect(deleteUser).toHaveBeenCalledTimes(1);
+  expect(deleteUser).toHaveBeenCalledWith('orphan');
+  expect(deleted).toBe(1);
+});
+
 for (const query of ['countMemberships', 'countOwnedOrganizations'] as const) {
   for (const [failure, result] of [
     ['an error', { count: null, error: new Error('lookup failed') }],

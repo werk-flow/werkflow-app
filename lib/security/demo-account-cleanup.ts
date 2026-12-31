@@ -1,3 +1,5 @@
+import { logError } from '../logging';
+
 type CountQuery = PromiseLike<{ count: number | null; error: unknown }>;
 
 type CleanupClient = {
@@ -6,24 +8,37 @@ type CleanupClient = {
   deleteUser(userId: string): Promise<{ error: unknown }>;
 };
 
+async function isZero(subject: string, query: CountQuery): Promise<boolean> {
+  const { count, error } = await query;
+  if (error || !Number.isSafeInteger(count)) {
+    logError(`[demo-reset] ${subject} count failed`, error ?? 'count_missing');
+    throw new Error(`Demo reset stopped because an account's ${subject} count failed`);
+  }
+  return count === 0;
+}
+
+async function isOrphan(userId: string, client: CleanupClient): Promise<boolean> {
+  const zeros = await Promise.all([
+    isZero('membership', client.countMemberships(userId)),
+    isZero('owned organization', client.countOwnedOrganizations(userId)),
+  ]);
+  return zeros.every(Boolean);
+}
+
 export async function deleteOrphanedDemoAccounts(
   candidates: ReadonlySet<string>,
   client: CleanupClient,
 ): Promise<number> {
   const orphanIds: string[] = [];
-  for (const userId of candidates) {
-    const counts = await Promise.all([
-      client.countMemberships(userId),
-      client.countOwnedOrganizations(userId),
-    ]);
-    if (counts.some(({ error, count }) => error || !Number.isSafeInteger(count)))
-      throw new Error('Demo reset stopped because an account lookup failed');
-    if (counts.every(({ count }) => count === 0)) orphanIds.push(userId);
-  }
+  for (const userId of candidates) if (await isOrphan(userId, client)) orphanIds.push(userId);
 
+  let deleted = 0;
   for (const userId of orphanIds) {
+    // An account can join an organization while the ones before it are deleted.
+    if (!(await isOrphan(userId, client))) continue;
     const { error } = await client.deleteUser(userId);
     if (error) throw new Error('Failed to delete orphaned account');
+    deleted += 1;
   }
-  return orphanIds.length;
+  return deleted;
 }
