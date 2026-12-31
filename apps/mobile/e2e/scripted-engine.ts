@@ -76,6 +76,8 @@ function scripted(native: NativeDictation): NativeDictation {
   };
 }
 
-export const phoneDictation = dictationEngine(
-  scripted(requireNativeModule<NativeDictation>('WerkFlowDictation')),
-);
+const native = requireNativeModule<NativeDictation>('WerkFlowDictation');
+// A new simulator's speech service takes longer to start than the app waits for an answer. Asked here, it is up
+// before a flow reaches the microphone, and the app's own limit stays as it is.
+void native.state().catch(() => undefined);
+export const phoneDictation = dictationEngine(scripted(native));

@@ -57,7 +57,7 @@ if (!VARIANT) {
   const called = (name: string) => async (attempt?: number) => void calls.push(`${name} ${attempt ?? ''}`);
   const phone = {
     addListener: (_name: string, listener: typeof hear) => (hear = listener),
-    state: async () => ({ model: 'unsupported' }),
+    state: mock(async () => ({ model: 'unsupported' })),
     permission: async () => ({ granted: true, canAskAgain: true }),
     askPermission: async () => ({ granted: false, canAskAgain: false }),
     install: called('install'),
@@ -75,6 +75,10 @@ if (!VARIANT) {
     globalThis.fetch = fetch;
   });
   const { phoneDictation } = await import('../../e2e/scripted-engine');
+
+  test('the phone’s speech service wakes with the app, before anyone asks for it', () => {
+    expect(phone.state).toHaveBeenCalledTimes(1);
+  });
 
   /** The events of one attempt, and what waits for the next of a type. */
   const attempt = () => {
