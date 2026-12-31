@@ -35,7 +35,6 @@ export const ANDROID_SHARDS = FLOW_PARTS.map((shard) => ({ shard, groups: ANDROI
  * composites of .github/actions call them.
  * - `install`: the pinned Bun and Node, and the locked dependencies.
  * - `siblings`: the sibling clones beside the checkout that docs:check reads.
- * - `approval`: the owner's `approved: list growth` label of the pull requests whose growth the run tests.
  * - `stack-ports`: no new connection takes a port of the stack, a minute before it starts.
  * - `stack-environment`: the stack's environment file, starting the stack only when it is missing.
  * - `stack`: a fresh stack with every committed migration, published on loopback only.
@@ -45,7 +44,6 @@ export const ANDROID_SHARDS = FLOW_PARTS.map((shard) => ({ shard, groups: ANDROI
 export const PREPARE_STEPS = [
   'install',
   'siblings',
-  'approval',
   'stack-ports',
   'stack-environment',
   'stack',
@@ -67,7 +65,7 @@ type CiJobSpec = {
   prepare: readonly PrepareStep[];
   /** Its whole time, setup included, as ci.yml's `timeout-minutes`. */
   timeoutMinutes: number;
-  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, labels, a PR's body. */
+  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, a PR's body. */
   githubToken: boolean;
 };
 
@@ -99,7 +97,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     name: 'Fast',
     needs: ['plan'],
     events: CI_EVENTS,
-    prepare: ['install', 'siblings', 'approval', 'stack-ports', 'stack-environment'],
+    prepare: ['install', 'siblings', 'stack-ports', 'stack-environment'],
     timeoutMinutes: 30,
     githubToken: true,
   },

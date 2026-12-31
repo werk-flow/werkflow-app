@@ -306,11 +306,11 @@ test('an action is found however it is declared and exported', () => {
     're-export': `export { discardX } from './other';`,
     'export star': `export * from './other';`,
     'missing module': `export { discardX } from './gone';`,
-    wrapped: `export const discardX = wrap(async (id: string) => { ${DISCARD} });`,
-    'wrapped by name': `async function dropX(id: string) { ${DISCARD} }\nexport const discardX = wrap(dropX);`,
+    'wrapped, since the wrapper may run something else': `${SCHEMA}export const discardX = wrap(async (raw: unknown) => { ${GUARDED} });`,
+    reassigned: `${SCHEMA}let chosen = async (raw: unknown) => { ${GUARDED} };\nchosen = async (id: string) => { ${DISCARD} };\nexport { chosen as discardX };`,
     conditional: `export const discardX = on ? async (id: string) => { ${DISCARD} } : async () => {};`,
     nullish: `export const discardX = given ?? (async (id: string) => { ${DISCARD} });`,
-    'wrapped branch': `${SCHEMA}async function safe(raw: unknown) { ${GUARDED} }\nexport const discardX = wrap(on ? safe : actions.drop);`,
+    'unreadable branch': `${SCHEMA}async function safe(raw: unknown) { ${GUARDED} }\nexport const discardX = on ? safe : actions.drop;`,
     'unreadable value': `export const discardX = actions.discard;`,
     'quoted rpc': `export async function discardX(id: string) { await db['rpc']('discard_x', { p_id: id }); }`,
     'local function': `async function drop(id: string) { ${DISCARD} }\nexport async function discardX(id: string) { await drop(id); }`,
@@ -329,7 +329,7 @@ test('an action is found however it is declared and exported', () => {
 test('an action that carries its premise passes in every export form', () => {
   for (const source of [
     `async function confirmX(raw: unknown) { ${GUARDED} }\nexport { confirmX };`,
-    `export const confirmX = wrap(async (raw: unknown) => { ${GUARDED} }, { retries: 0 });`,
+    `const chosen = async (raw: unknown) => { ${GUARDED} };\nexport { chosen as confirmX };`,
     `export const confirmX = on ? async (raw: unknown) => { ${GUARDED} } : async (raw: unknown) => { ${GUARDED} };`,
   ])
     expect(scan(`${HEAD}${SCHEMA}${source}`), source).toEqual([]);

@@ -768,7 +768,7 @@ test('the critical journeys and both lab groups of a product change share one sh
     'audit:lab:field',
     'audit:lab:office',
   ]);
-  expect(plan.shards.map((shard) => shard.groups.split(',').length)).toEqual([11]);
+  expect(plan.shards.map((shard) => shard.groups.split(',').length)).toEqual([critical.length + labs.length]);
 });
 
 // A hosted runner has no reviewed wall-clock baseline, so a timed shard fails its wall-clock group on

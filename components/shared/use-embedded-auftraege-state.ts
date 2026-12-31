@@ -9,6 +9,7 @@ import {
   splitEntries,
   matchesSearch,
   sortUnifiedEntries,
+  countEntries,
   getEntryUnifiedStatus,
   EMPTY_FILTER_STATE,
   type FilterState,
@@ -238,16 +239,7 @@ export function useEmbeddedAuftraegeEntries(
     archived: rawArchived,
   } = useMemo(() => splitEntries(unifiedEntries), [unifiedEntries]);
 
-  const activeStatusCounts = useMemo(() => {
-    const count = (status: ActiveStatusFilter) =>
-      rawActive.filter((entry) => getEntryUnifiedStatus(entry) === status).length;
-    return {
-      alle: rawActive.length,
-      not_started: count('not_started'),
-      in_progress: count('in_progress'),
-      interrupted: count('interrupted'),
-    };
-  }, [rawActive]);
+  const activeStatusCounts = useMemo(() => countEntries(rawActive), [rawActive]);
 
   const { filteredActive, filteredParked, filteredArchived } = useEmbeddedAuftraegeFilteredSections(
     listState,

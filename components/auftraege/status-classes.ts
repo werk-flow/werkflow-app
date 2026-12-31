@@ -159,6 +159,7 @@ export type StatusStates = {
   // Service
   maintenancePlan: Enums['maintenance_plan_status'] | 'archived';
   maintenanceCoverage: Enums['maintenance_coverage_status'];
+  maintenanceDue: Enums['maintenance_due_status'];
   serviceCase: Enums['service_case_status'];
   contractRenewal: 'done';
 
@@ -369,6 +370,15 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     archived: 'quiet',
   },
   maintenanceCoverage: { active: 'quiet', suspended: 'parked', terminated: 'quiet' },
+  maintenanceDue: {
+    open: 'open',
+    // Its job may still lack an appointment, so it is not `planned`.
+    visit_created: 'quiet',
+    completed: 'done',
+    skipped: 'quiet',
+    cancelled: 'problem',
+    superseded: 'quiet',
+  },
   serviceCase: {
     new: 'open',
     clarification_needed: 'waiting',

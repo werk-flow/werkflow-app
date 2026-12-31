@@ -15,11 +15,6 @@
     "components/auftraege/artifacts/work-artifact-kind-fields.tsx:82c99dea36bb124c:1",
     "components/auftraege/artifacts/work-artifacts-section-dialog-parts.tsx:82c99dea36bb124c:1",
     "components/auftraege/artifacts/work-artifacts-section.tsx:07fff82136845d20:1",
-    "components/auftraege/handover/work-handover-release-review.tsx:82c99dea36bb124c:1",
-    "components/auftraege/handover/work-handover-release-review.tsx:82c99dea36bb124c:2",
-    "components/auftraege/handover/work-handover-release-review.tsx:82c99dea36bb124c:3",
-    "components/auftraege/handover/work-handover-release-review.tsx:82c99dea36bb124c:4",
-    "components/auftraege/handover/work-handover-released.tsx:82c99dea36bb124c:1",
     "components/auftraege/handover/work-handover-section.tsx:07fff82136845d20:1",
     "components/auftraege/lifecycle/work-lifecycle-card-sections.tsx:8909ca3809c2f855:1",
     "components/auftraege/list/filter-bar.tsx:5d830fa8e4c19d15:1",
@@ -68,8 +63,6 @@
     "components/rechnungen/invoice-prepayment-skonto.tsx:07fff82136845d20:1",
     "components/rechnungen/invoice-release.tsx:6c733d370e0bdfb0:1",
     "components/rechnungen/invoice-release.tsx:6c733d370e0bdfb0:2",
-    "components/service/maintenance-plan-cards.tsx:6c733d370e0bdfb0:1",
-    "components/service/maintenance-plan-cards.tsx:6c733d370e0bdfb0:2",
     "components/settings/responsibility-delegation-dialog.tsx:82c99dea36bb124c:1",
     "components/time-activity-fields.tsx:82c99dea36bb124c:1"
   ],
@@ -83,7 +76,6 @@
     "components/auftraege/handover/work-handover-review.tsx:87e86ce38eafb01f:1",
     "components/auftraege/handover/work-handover-section.tsx:87e86ce38eafb01f:1",
     "components/auftraege/handover/work-handover-section.tsx:87e86ce38eafb01f:2",
-    "components/auftraege/handover/work-handover-source-selection.tsx:5b74312de4e4f715:1",
     "components/auftraege/lifecycle/work-lifecycle-blockers-section.tsx:5b74312de4e4f715:1",
     "components/auftraege/lifecycle/work-lifecycle-dependencies-section.tsx:5b74312de4e4f715:1",
     "components/auftraege/lifecycle/work-lifecycle-status.tsx:5b74312de4e4f715:1",
@@ -108,8 +100,6 @@
     "components/search/global-search-dialog.tsx:0de689f68bec35cf:1",
     "components/service/maintenance-contract-detail.tsx:0de689f68bec35cf:1",
     "components/service/maintenance-contract-detail.tsx:87e86ce38eafb01f:1",
-    "components/service/maintenance-plan-cards.tsx:87e86ce38eafb01f:1",
-    "components/service/maintenance-plan-cards.tsx:87e86ce38eafb01f:2",
     "components/settings/settings-shell.tsx:b94e17bef48cc857:1"
   ],
   "nestedCards": []
