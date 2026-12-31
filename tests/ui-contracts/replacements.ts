@@ -485,7 +485,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
-        args.importer.endsWith('job-record-facts.tsx') ||
+        args.importer.endsWith('/shared/intent-link.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
         args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
@@ -538,6 +538,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('/incoming/values-form.tsx') ||
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
+        args.importer.endsWith('/shared/intent-link.tsx') ||
         args.importer.endsWith('support-filing-form.tsx') ||
         args.importer.endsWith('support-queue.tsx')
       )

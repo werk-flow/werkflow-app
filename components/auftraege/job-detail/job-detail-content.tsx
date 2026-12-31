@@ -1,7 +1,7 @@
 'use client';
 
 import type { OriginRequestLink } from '../shared/origin-request-line';
-import { useState, useCallback, useMemo, type ReactNode } from 'react';
+import { memo, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 
@@ -33,8 +33,10 @@ import type { JobSteps } from '../lifecycle/work-lifecycle-office';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
-import { useJobDetailRefreshGate } from './use-job-detail-refresh-gate';
-import { useJobDetailTimeSummary, type JobRecordedTime } from './use-job-detail-time-summary';
+import { JobRouteRetry } from './job-route-retry';
+import { JobDetailRefreshGate, useJobDetailRefreshHolds } from './use-job-detail-refresh-gate';
+import { JobRecordedTimeContext } from './job-recorded-time';
+import type { JobRecordedTime } from './use-job-detail-time-summary';
 import { useJobReads, type JobReads, type JobServerReads } from './use-job-reads';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
@@ -65,8 +67,8 @@ function useJobDetailLiveJob(job: JobWithDetails) {
   return { liveJob, setLiveJob, applyLiveJobPatch };
 }
 
-// The background read stays in this file (lib/data/background-read-http.test.ts).
-function useJobDetailTimeEntries(jobId: string) {
+/** Reads the job's recorded time for the sections that show it. The read stays in this file (lib/data/background-read-http.test.ts). */
+function JobRecordedTimeProvider({ jobId, children }: { jobId: string; children: ReactNode }) {
   const timeView = useLiveView<JobRecordedTime>({
     tables: JOB_TIME_LIVE_TABLES,
     eventFilter: (event): boolean =>
@@ -85,15 +87,12 @@ function useJobDetailTimeEntries(jobId: string) {
     resetKey: jobId,
   });
   useBusinessDayRefresh(timeView.refresh, 'afterFirstMinute');
-  const timeEntries = useMemo(() => timeView.data?.entries ?? [], [timeView.data]);
-
-  return {
-    recordedTime: timeView.data,
-    timeEntries,
-    isLoadingTime: timeView.isLoading,
-    isTimeStale: timeView.isStale,
-    retryTime: timeView.replace,
-  };
+  const { data, isLoading, isStale, replace } = timeView;
+  const read = useMemo(
+    () => ({ recordedTime: data, isLoadingTime: isLoading, isTimeStale: isStale, retryTime: replace }),
+    [data, isLoading, isStale, replace],
+  );
+  return <JobRecordedTimeContext value={read}>{children}</JobRecordedTimeContext>;
 }
 
 interface JobDetailContentProps extends JobServerReads {
@@ -120,7 +119,7 @@ interface JobDetailContentProps extends JobServerReads {
   kiPanel?: ReactNode;
 }
 
-/** Every hook of the job page, in render order: the live job, dialogs, assignments, fields, time and refresh. */
+/** Every hook of the job page, in render order: the live job, dialogs, assignments, fields and refresh. */
 function useJobDetailContentView({
   job,
   parentProject,
@@ -149,16 +148,7 @@ function useJobDetailContentView({
     record: isAdminOrManager,
     applyLiveJobPatch,
   });
-  const { recordedTime, timeEntries, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
-    liveJob.id,
-  );
-  const { isDeletingRef, suppressRefreshRef } = useJobDetailRefreshGate(liveJob, isAdminOrManager);
-  const timeSummary = useJobDetailTimeSummary({
-    jobId: liveJob.id,
-    assignments: liveJob.assignments,
-    members,
-    recordedTime,
-  });
+  const refreshHolds = useJobDetailRefreshHolds();
   const projectInfo = parentProject ?? liveJob.project;
 
   return {
@@ -170,13 +160,7 @@ function useJobDetailContentView({
     assignment,
     metadataFields,
     inlineEditWarningDialog,
-    timeEntries,
-    isLoadingTime,
-    isTimeStale,
-    retryTime,
-    isDeletingRef,
-    suppressRefreshRef,
-    timeSummary,
+    refreshHolds,
     projectInfo,
   };
 }
@@ -235,7 +219,7 @@ function JobDetailContentColumns({ parts }: { parts: JobSections }) {
   );
 }
 
-export function JobDetailContent(props: JobDetailContentProps) {
+function JobPage(props: JobDetailContentProps) {
   const { job, parentProject, isAdminOrManager, pageStale } = props;
   const reads = useJobReads(props, job.id);
   const { members } = reads;
@@ -295,7 +279,8 @@ export function JobDetailContent(props: JobDetailContentProps) {
   );
   return (
     <HeldUntilHydrated>
-      {page}
+      <JobDetailRefreshGate job={liveJob} isAdminOrManager={isAdminOrManager} {...view.refreshHolds} />
+      <JobRecordedTimeProvider jobId={liveJob.id}>{page}</JobRecordedTimeProvider>
       <JobDetailContentDialogs
         dialogs={dialogs}
         liveJob={liveJob}
@@ -306,10 +291,18 @@ export function JobDetailContent(props: JobDetailContentProps) {
         membersFailure={reads.membersFailure}
         assignment={view.assignment}
         applyLiveJobPatch={view.applyLiveJobPatch}
-        isDeletingRef={view.isDeletingRef}
-        suppressRefreshRef={view.suppressRefreshRef}
+        {...view.refreshHolds}
         inlineEditWarningDialog={view.inlineEditWarningDialog}
       />
     </HeldUntilHydrated>
   );
 }
+
+// Unchanged props keep the page as it is while its parent answers a navigation (`job-route-retry.tsx`).
+export const JobDetailContent = memo(function JobDetailContent(props: JobDetailContentProps) {
+  return (
+    <JobRouteRetry>
+      <JobPage {...props} />
+    </JobRouteRetry>
+  );
+});

@@ -155,38 +155,48 @@ for (const visits of [1, 2])
     expect(title.y).toBeGreaterThan(tools.y + tools.height);
   });
 
-test('the frame shown before the office code arrives has the columns and the start of both full loading views', async ({
-  page,
-  context,
-}) => {
-  const full = await context.newPage();
-  const inProject = await context.newPage();
-  await Promise.all([
-    openRecord(page, 'frame'),
-    openRecord(full, 'loading'),
-    openRecord(inProject, 'project-loading'),
-  ]);
-  for (const width of [375, 1024, 1280, 1920]) {
-    const [frame, ...loading] = await Promise.all(
-      [page, full, inProject].map(async (view) => {
-        await view.setViewportSize({ width, height: 900 });
-        return view.getByRole('main').evaluate((main) =>
-          Object.fromEntries(
-            ['.record-split', '.record-fold > *', '.record-facts'].map((part) => {
-              const node = main.querySelector(part);
-              if (!node) throw Error(part);
-              const box = node.getBoundingClientRect();
-              // Only the work comes first at every width: what precedes the others differs in height.
-              const top = part === '.record-split' ? { y: box.y } : {};
-              return [part, { x: box.x, width: box.width, ...top }];
-            }),
-          ),
-        );
-      }),
-    );
-    expect(loading, `at ${width}`).toEqual([frame, frame]);
-  }
-});
+for (const project of [false, true])
+  test(`the frame shown before the office code arrives holds the place of the full ${project ? 'project' : 'standalone'} loading view`, async ({
+    page,
+    context,
+  }) => {
+    const full = await context.newPage();
+    await Promise.all([
+      openRecord(page, project ? 'project-frame' : 'frame'),
+      openRecord(full, project ? 'project-loading' : 'loading'),
+    ]);
+    for (const width of [375, 768, 1024, 1280, 1920]) {
+      const [frame, loading] = await Promise.all(
+        [page, full].map(async (view) => {
+          await view.setViewportSize({ width, height: 900 });
+          return view.getByRole('main').evaluate((main) => {
+            // The end of the page follows every other section, so its place proves their heights.
+            const selectors = [
+              '[data-page-header]',
+              '.record-summary',
+              '.record-split',
+              '.record-fold > *',
+              '.record-facts',
+              '.record-stack.order-last',
+            ];
+            const parts = Object.fromEntries(
+              selectors.map((selector) => {
+                const node = main.querySelector(selector);
+                if (!node) throw Error(selector);
+                const { x, y, width, height } = node.getBoundingClientRect();
+                // The blocks stand for whole columns: only the parts above them have a height of their own.
+                const above = ['[data-page-header]', '.record-summary'].includes(selector);
+                return [selector, { x, y, width, height: above ? height : 0 }];
+              }),
+            );
+            return { parts, skeletons: {}, headerRetained: false };
+          });
+        }),
+      );
+      if (!frame || !loading) throw Error('missing view');
+      expect(frameBreaches(frame, loading), `at ${width}`).toEqual([]);
+    }
+  });
 
 test('the tablet scrollbar leaves the next action and visit in place', async ({ page, context }) => {
   const ready = await context.newPage();

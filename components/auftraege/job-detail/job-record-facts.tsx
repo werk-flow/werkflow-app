@@ -3,9 +3,9 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FactLine } from '@/components/shared/fact-line';
+import { IntentLink } from '@/components/shared/intent-link';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 import { formatSiteAddress } from '@/lib/clients/types';
@@ -47,7 +47,7 @@ export function JobRelations({ job, onClient }: { job: JobWithDetails; onClient:
         <>
           {client ? (
             <>
-              <Link
+              <IntentLink
                 href={`/kunden/${client.id}`}
                 className={cn(
                   'rounded-sm text-base font-semibold wrap-anywhere text-foreground underline-offset-4 hover:underline focus-control',
@@ -55,7 +55,7 @@ export function JobRelations({ job, onClient }: { job: JobWithDetails; onClient:
                 )}
               >
                 {client.name}
-              </Link>
+              </IntentLink>
               <p className="text-muted-foreground">{CLIENT_TYPE_LABELS[client.clientType]}</p>
               {client.email && <p>{client.email}</p>}
               {client.phone && client.phone !== contact?.phone && phoneLine(client.phone)}

@@ -14,6 +14,7 @@ import {
 } from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
 import { prepareLayoutDetails } from './layout-fixtures';
+import { giveJobsTheirUsualRows } from './ordinary-job';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
@@ -105,6 +106,11 @@ async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<vo
     .throwOnError();
 }
 
+const OFFICE_JOB_PAGES: readonly string[] = [
+  '/auftraege/[jobNumber]',
+  '/auftraege/projekt/[projectNumber]/[jobNumber]',
+];
+
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
   context: SurfaceContext,
@@ -117,6 +123,8 @@ export async function captureSkeletonGeometry(
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
+  if (OFFICE_JOB_PAGES.includes(capture.route) && capture.role !== 'employee')
+    await giveJobsTheirUsualRows(context.world);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');

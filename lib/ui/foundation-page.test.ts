@@ -32,6 +32,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/choice-buttons': 'the page shows it through form-body',
   'shared/field-record-frame': 'the field-record-page example shows its frame with the live tab strip',
   'shared/form-pair': 'the page shows it through form-body',
+  'shared/intent-link': 'ListFigures draws it, which the page shows',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
   'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
   'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',

@@ -64,7 +64,7 @@ const FullOfficeJobLoading = lazy<OfficeLoading>(() =>
 /** The office's loading view of a job: its light frame until the full one is there. */
 export function OfficeJobLoading(props: ComponentProps<OfficeLoading>) {
   return (
-    <Suspense fallback={<RecordLoadingFrame />}>
+    <Suspense fallback={<RecordLoadingFrame {...props} />}>
       <FullOfficeJobLoading {...props} />
     </Suspense>
   );

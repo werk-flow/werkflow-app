@@ -5,6 +5,7 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
+import { useJobGroupRead } from './job-route-retry';
 import { OFFICE_WORK, type JobSteps, type OfficeRecord } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
@@ -13,7 +14,6 @@ import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useGroupRead } from '@/hooks/use-group-read';
 import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
 import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
@@ -43,7 +43,7 @@ function useJobSteps({
   editing,
   openEditDialog,
 }: Pick<JobDetailOverviewProps, 'liveJob' | 'parentProject' | 'editing' | 'openEditDialog'> & {
-  handover: ReturnType<typeof useGroupRead<NonNullable<JobDetailOverviewProps['handoverWorkspace']>>>;
+  handover: ReturnType<typeof useJobGroupRead<NonNullable<JobDetailOverviewProps['handoverWorkspace']>>>;
 }): JobSteps {
   const editWaiting = lazyEditJobDialog.useWaiting(editing);
   const multiple = !jobFormEditsSchedule(liveJob.scheduledVisitCount ?? 0);
@@ -108,8 +108,8 @@ function useJobSteps({
 export function JobDetailOverview(props: JobDetailOverviewProps) {
   const { liveJob, displayTitle, isAdminOrManager, pageStale, originRequest, requestEntries } = props;
   // A stale page makes its Arbeitsstand stale too: the next step must not advise from it.
-  const lifecycle = useGroupRead(pageStale ? null : props.lifecycleSnapshot, liveJob.id);
-  const handover = useGroupRead(props.handoverWorkspace, liveJob.id);
+  const lifecycle = useJobGroupRead(pageStale ? null : props.lifecycleSnapshot, liveJob.id);
+  const handover = useJobGroupRead(props.handoverWorkspace, liveJob.id);
   const steps = useJobSteps({ ...props, handover });
   const office = isAdminOrManager && lifecycle.shown?.targetType === 'job';
   const layout = (work: OfficeRecord) => {

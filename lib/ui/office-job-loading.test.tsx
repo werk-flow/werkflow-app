@@ -58,7 +58,9 @@ test.skipIf(COURSE !== undefined).each(['arrives', 'fails'])(
   },
 );
 
-const FRAME = renderToStaticMarkup(<RecordLoadingFrame />);
+const FRAMES = [<RecordLoadingFrame key="job" />, <RecordLoadingFrame key="nested" nested />].map((frame) =>
+  renderToStaticMarkup(frame),
+);
 
 async function finished(View: () => ReactElement) {
   const markup = await renderToReadableStream(shownTo('buero', View));
@@ -78,7 +80,7 @@ test.skipIf(COURSE !== 'arrives')(
     const waiting = views.map((View) => renderToStaticMarkup(shownTo('buero', View)));
     expect(load).toHaveBeenCalledTimes(1);
     for (const [index, markup] of waiting.entries()) {
-      expect(markup, 'the office view while its code is under way').toContain(FRAME);
+      expect(markup, 'the office view while its code is under way').toContain(FRAMES[index] ?? 'missing');
       expect(markup).not.toContain(field[index] ?? 'missing');
     }
 
@@ -90,7 +92,9 @@ test.skipIf(COURSE !== 'fails')(
   'a failed download of the office code leaves the light frame at this job and at the next one',
   async () => {
     using load = spyOn(download, 'loadJobDetailContent').mockRejectedValue(new Error('offline'));
-    for (const View of [...views, ...views]) expect(await finished(View)).toContain(FRAME);
+    for (const frames of [FRAMES, FRAMES])
+      for (const [index, View] of views.entries())
+        expect(await finished(View)).toContain(frames[index] ?? 'missing');
     expect(load).toHaveBeenCalled();
   },
 );
