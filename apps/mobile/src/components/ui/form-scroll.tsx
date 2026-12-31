@@ -98,7 +98,6 @@ export function FormScroll({
     <ScrollView
       {...props}
       ref={view}
-      onContentSizeChange={changed}
       onLayout={changed}
       onTouchStart={() => {
         pending.current = null;
@@ -108,7 +107,8 @@ export function FormScroll({
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ flexGrow: 1 }}
     >
-      <View ref={content} collapsable={false} style={contentContainerStyle}>
+      {/* What is shorter than the page, as over an iPhone's keyboard, grows without a change of the content size. */}
+      <View ref={content} collapsable={false} onLayout={changed} style={contentContainerStyle}>
         <PendingField value={active ? pending : null}>
           <Typing value={typing}>
             <ShowPart value={show}>{children}</ShowPart>

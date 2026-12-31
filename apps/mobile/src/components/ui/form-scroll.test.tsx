@@ -29,7 +29,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     },
   });
   const input = { focus, ...at('text') };
-  let onInput: { onFocus?: () => void; onBlur?: () => void } = {};
+  let onInput: Partial<Entry> = {};
   const choice = {
     focus: mock(),
     measureLayout: (_content: object, found: (x: number, y: number) => void) => found(0, top + 48),
@@ -53,6 +53,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   mock.module('expo-router', () => ({ useIsFocused: () => active, useRouter: mock() }));
   let top = 640;
   let keyboard: (() => void) | undefined;
+  let grow: () => void;
   let touch: () => void;
   let stockReady = false;
   const field = {
@@ -88,7 +89,13 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       useImperativeHandle(ref, () => ({ scrollTo, ...at('page') }), []);
       return children;
     },
-    View: ({ ref, children, style }: Props & { style?: { gap?: number } }) => {
+    View: ({
+      ref,
+      children,
+      style,
+      onLayout,
+    }: Props & { style?: { gap?: number }; onLayout?: () => void }) => {
+      if (onLayout) grow = onLayout;
       // The gap between a field's label and its box tells it from the page's content.
       const name = style?.gap === 8 ? 'field' : 'content';
       useImperativeHandle(ref, () => ({ ...field, ...at(name) }), [name]);
@@ -102,6 +109,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       return null;
     },
     StyleSheet: { create: Object },
+    Text: words,
     useWindowDimensions: () => ({ fontScale: 2 }),
   }));
   mock.module('@/components/notices', () => ({ PageNotices: () => null }));
@@ -237,6 +245,14 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       expect(await opened('lines', [150, 700], [180, 560])).toBeUndefined();
       expect(await opened('line', [600, 80], [630, 48])).toBeUndefined();
       await opened('lines', [600, 200], [630, 60]);
+      // It grows while the keyboard is open, on a page that is taller than all of it.
+      Object.assign(frames, { field: [600, 260] });
+      await act(async () => grow());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 376, animated: false });
+      // An iPhone's field takes its height from an unseen copy of what is typed, the empty new line included.
+      act(() => onInput.onChangeText?.('Keller 12\n'));
+      expect(host.text()).toContain('Keller 12\n ');
       await act(async () => keyboard?.());
       act(() => onInput.onBlur?.());
       scrollTo.mockClear();
