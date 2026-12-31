@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 import { MaintenanceContractDocumentsSkeleton } from '@/components/loading-states/maintenance-contract-skeleton';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import { Section } from '@/components/shared/section';
@@ -50,6 +52,15 @@ export function MaintenanceContractDocuments({
       return result.success ? { ok: true, data: result.documents } : { ok: false };
     },
   });
+  // A save on a file renders the route again, and with it a new contract: the files follow with their own read,
+  // so the change shows without waiting for its live event.
+  const { refresh } = view;
+  const renderedFor = useRef(coverage);
+  useEffect(() => {
+    if (renderedFor.current === coverage) return;
+    renderedFor.current = coverage;
+    void refresh();
+  }, [coverage, refresh]);
   if (view.isLoading) return <MaintenanceContractDocumentsSkeleton />;
   if (!view.data)
     return (

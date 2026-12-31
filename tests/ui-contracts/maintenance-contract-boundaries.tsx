@@ -24,8 +24,12 @@ type ContractWorld = {
   files: 'ready' | 'failed';
   /** The one site's address and contact, read with the record. */
   contact?: 'ready' | 'failed';
+  /** The name the long example's file has now. */
+  fileName?: string;
   /** `usual`: one site, one plan. `long`: every field filled. `every-site`: no single site and no plan. */
   example: 'usual' | 'long' | 'every-site';
+  /** Gives the contract for every site the plan of the usual one. */
+  onePlan?: boolean;
   /** Holds the files' read until the spec calls it. */
   holdFiles?: boolean;
   releaseFiles?: () => void;
@@ -119,10 +123,10 @@ function contractPlan(index: number, change: Partial<MaintenancePlanItem> = {}):
   };
 }
 
-function contractPlanPage({ example, page = 1 }: ContractWorld): MaintenanceContractPlanPage {
+function contractPlanPage({ example, onePlan, page = 1 }: ContractWorld): MaintenanceContractPlanPage {
   const today = '2026-12-15';
-  if (example === 'every-site') return { plans: [], total: 0, page, today };
-  if (example === 'usual') return { plans: [contractPlan(1)], total: 1, page, today };
+  if (example === 'every-site' && !onePlan) return { plans: [], total: 0, page, today };
+  if (example !== 'long') return { plans: [contractPlan(1)], total: 1, page, today };
   const second = { siteId: 'second', siteName: 'Verwaltungsgebäude' };
   const boiler = {
     id: 'boiler',
@@ -176,7 +180,13 @@ async function readFiles() {
       world.releaseFiles = resolve;
     });
   if (window.maintenanceContract?.files === 'failed') return { success: false, error: 'load_failed' };
-  return { success: true, documents: world.example === 'long' ? [contractFile] : [] };
+  return {
+    success: true,
+    documents:
+      world.example === 'long'
+        ? [{ ...contractFile, displayName: world.fileName ?? contractFile.displayName }]
+        : [],
+  };
 }
 
 export function MaintenanceContractFixture({ world: first }: { world: ContractWorld }) {

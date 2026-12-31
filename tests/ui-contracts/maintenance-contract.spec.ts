@@ -114,6 +114,35 @@ for (const width of [320, 375, 768, 1280, 1920])
       ).toEqual([]);
   });
 
+// The loading page cannot know that a contract covers every site. Such a contract has no call and no directions,
+// and no address and contact either: only these missing parts may move what stands below them.
+for (const width of [375, 768, 1280, 1920])
+  test(`a contract for every site moves only by the parts it lacks at ${width} px`, async ({ page }) => {
+    const main = await openContract(page, { example: 'every-site', onePlan: true }, { width });
+    await expect(main.getByText('Noch keine Dokumente vorhanden.')).toBeVisible();
+    const siteHeight = () =>
+      main
+        .getByRole('heading', { name: 'Einsatzort', exact: true })
+        .evaluate((heading) => heading.closest('section')?.getBoundingClientRect().height ?? 0);
+    const ready = await groupTops(main);
+    const siteReady = await siteHeight();
+    await answer(page, { record: 'loading' });
+    await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
+    const loading = await groupTops(main);
+    const siteLines = (await siteHeight()) - siteReady;
+    const actionRow = await main
+      .locator('[data-pattern-region="quick"]')
+      .evaluate((row) => {
+        const { height } = row.getBoundingClientRect();
+        return height && height + parseFloat(getComputedStyle(row).marginTop);
+      });
+    expect(actionRow > 0, 'only a phone has the row').toBe(width < 768);
+    for (const [name, top] of Object.entries(loading)) {
+      const missing = actionRow + (name === 'Vertrag' ? siteLines : 0);
+      expect(Math.abs(top - missing - (ready[name] ?? 0)), `${name} moves`).toBeLessThanOrEqual(8);
+    }
+  });
+
 for (const role of ['admin', 'buero'] as const)
   for (const width of [375, 768, 1280, 1920])
     for (const scheme of ['light', 'dark'] as const)
@@ -206,6 +235,24 @@ test('a failed refresh keeps the contract without its links, and the retry bring
   await main.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(main.getByText(STALE)).toHaveCount(0);
   await expect(call).toHaveCount(2);
+});
+
+test('a renamed file shows its new name with the save, before any live event', async ({ page }) => {
+  const main = await openContract(page, { example: 'long' });
+  await page.evaluate(() => {
+    window.uiContractRenamed = [];
+  });
+  await main.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Umbenennen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Dateiname' }).fill('Vertrag 2027.pdf');
+  await dialog.getByRole('button', { name: 'Umbenennen' }).click();
+  await expect(dialog).toHaveCount(0);
+  // The action's response renders the route. No event follows.
+  expect(await page.evaluate(() => window.uiContractRenamed)).toEqual(['Vertrag 2027.pdf']);
+  await answer(page, { fileName: 'Vertrag 2027.pdf' });
+  await expect(main.getByText('Vertrag 2027.pdf')).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Dateiaktionen öffnen' })).toBeEnabled();
 });
 
 test('a contact that cannot be read hides neither the contract nor its plans and files', async ({ page }) => {
