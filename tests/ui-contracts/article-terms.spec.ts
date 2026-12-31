@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 import { switchScheme } from '../../lib/testing/scheme';
+import { textInDom } from '../golden/support/steps/shared';
 
 // An article's suppliers and dated prices in the article dialog
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
@@ -282,7 +283,7 @@ test('a failed read of an article that left the page keeps the refusal, offers a
   await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
   await answer('supplier-dropped');
   await settle('supplier_reference_changed');
-  await expect(page.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
+  await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
   await expect(confirmation.getByText(/inzwischen geändert/)).toBeVisible();
   await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(article.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeVisible();
@@ -324,6 +325,6 @@ test('an open supplier form follows the last list that was read when a refresh f
   await expect(preferred).toBeEnabled();
   await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
   await answer('supplier-dropped');
-  await expect(page.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
+  await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
   await expect(preferred).toBeEnabled();
 });
