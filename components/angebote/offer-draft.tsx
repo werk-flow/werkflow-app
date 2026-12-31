@@ -67,9 +67,6 @@ export function OfferDraft({
         </>
       }
     >
-      <Suspense fallback={null}>
-        <OwnersFailure owners={owners} />
-      </Suspense>
       {extra === 'failed' ? <OfferExtraFailure /> : extra && <OfferExtraNote extra={extra} />}
       <OfferHeaderFacts offer={offer} />
       {hasOfferDecision(decisions) && (
@@ -88,11 +85,7 @@ export function OfferDraft({
 
 async function HeaderEdit({ offer, owners }: { offer: OfferWithCosts; owners: Owners }) {
   const members = await owners;
-  return members.success && <EditOfferHeaderButton offer={offer} owners={members.options} />;
-}
-
-async function OwnersFailure({ owners }: { owners: Owners }) {
-  if ((await owners).success) return null;
+  if (members.success) return <EditOfferHeaderButton offer={offer} owners={members.options} />;
   // The offer stays on screen; only its editing waits for the office's members.
   return (
     <RegionLoadError title="Bearbeiten ist gerade nicht möglich">

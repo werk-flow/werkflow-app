@@ -1,6 +1,6 @@
 'use client';
 
-import { Plus, Save, TriangleAlert } from 'lucide-react';
+import { Plus, Save } from 'lucide-react';
 import { useState, type SetStateAction } from 'react';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
@@ -31,6 +31,7 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useOfferKiStart } from '../offer-ki';
 import { useReportOfferUnsaved } from '../offer-unsaved';
 import { readContentSaveAttempt, saveTrackedContent } from './content-save-attempt';
+import { ReloadNotice } from './reload-notice';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 
@@ -409,19 +410,6 @@ function OfferContentForm(props: {
           submit: { label: 'Speichern', icon: Save, pending },
         }}
       />
-    </div>
-  );
-}
-
-/** A newer version is on the page while own input waits: the sentence names what changed. */
-function ReloadNotice({ children, onReload }: { children: React.ReactNode; onReload: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      <TriangleAlert className="size-4 shrink-0 text-warning-text" />
-      <p className="min-w-60 flex-1">{children}</p>
-      <Button type="button" variant="outline" onClick={onReload}>
-        Neu laden
-      </Button>
     </div>
   );
 }

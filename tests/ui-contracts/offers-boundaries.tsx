@@ -163,12 +163,7 @@ const REVISION: OfferRevision = {
   sentBy: 'Erika Musterfrau',
 };
 
-const STATUS = {
-  entwurf: 'entwurf',
-  revidiert: 'entwurf',
-  gesendet: 'gesendet',
-  angenommen: 'angenommen',
-} as const;
+type PageState = 'entwurf' | 'revidiert' | 'gesendet' | 'angenommen';
 
 /** What the page shows of the offer's state; a change takes the controls of the earlier one away. */
 function OfferControls({
@@ -176,7 +171,7 @@ function OfferControls({
   skontoTiers,
   header,
 }: {
-  state: keyof typeof STATUS | 'fertig';
+  state: PageState | 'fertig';
   skontoTiers: SkontoTier[];
   header: OfferWithCosts;
 }) {
@@ -224,7 +219,7 @@ export function OffersContractFixture(): React.JSX.Element {
     contentVersion: window.uiContractContentStore?.version ?? 1,
     sections: OFFER.sections,
   });
-  const [initial] = useState(() => {
+  const [initial] = useState((): PageState => {
     if (window.uiContractOfferAccepted) return 'angenommen';
     if (!window.uiContractOfferSent) return 'entwurf';
     return window.uiContractOfferRevised ? 'revidiert' : 'gesendet';
@@ -263,7 +258,13 @@ export function OffersContractFixture(): React.JSX.Element {
         <Button onClick={() => setOpen(true)}>Neues Angebot</Button>
         {open && <CreateOfferDialog onClose={() => setOpen(false)} />}
         <OfferSteps
-          offer={{ ...OFFER, ...content, version, work, status: STATUS[initial] }}
+          offer={{
+            ...OFFER,
+            ...content,
+            version,
+            work,
+            status: initial === 'revidiert' ? 'entwurf' : initial,
+          }}
           newest={initial === 'entwurf' ? undefined : REVISION}
         >
           <OfferControls
