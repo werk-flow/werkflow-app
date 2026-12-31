@@ -102,7 +102,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - No page scrolls sideways at any width; only a `ScrollRegion` does. Columns follow the content width: tracks are `minmax(0, …)`, a toolbar wraps. Full height is `h-dvh`, never `h-screen` or `vh`.
 - The sidebar shows every grouped link and the profile card at 1280 × 800 for every role (`tests/ui-contracts/sidebar.spec.ts`). Its `rail` turns the color roles navy.
 - The clock dock owns the bottom edge, on phones above the tab bar. New floating layers are registered in the fixed-position lint; the layout audit proves it free.
-- Inside `data-field-worker`, the registry grows buttons, tabs and row links to 44 × 44 px on phones.
+- `data-field-worker` buttons, tabs and row links reach 44 × 44 px below 640px or with `pointer: coarse`.
 - No box inside a box. A card frames a separate object; space, type and dividers separate sections.
 
 ## Dialogs and confirmations

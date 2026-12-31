@@ -752,7 +752,7 @@ test('support only a wall-clock group imports still runs the critical journeys, 
   expect(ids(plan)).toEqual(['golden:gg-00']);
 });
 
-test('the critical journeys and both lab groups of a product change share one shard by their recorded durations, which pays one setup', () => {
+test('the critical journeys and both lab groups of a product change fill two shards by their recorded durations', () => {
   const critical = Object.keys(CRITICAL_JOURNEYS).map((id) =>
     group(id, `tests/golden/${id.replace('golden:', '')}.spec.ts`, ['*'], 'critical'),
   );
@@ -768,7 +768,8 @@ test('the critical journeys and both lab groups of a product change share one sh
     'audit:lab:field',
     'audit:lab:office',
   ]);
-  expect(plan.shards.map((shard) => shard.groups.split(',').length)).toEqual([11]);
+  expect(plan.shards).toHaveLength(2);
+  expect(plan.shards.flatMap((shard) => shard.groups.split(','))).toHaveLength(critical.length + labs.length);
 });
 
 // A hosted runner has no reviewed wall-clock baseline, so a timed shard fails its wall-clock group on

@@ -42,7 +42,6 @@ function processReceipts(base: RunBase, spec: Spec, legacy = false): CiResult[] 
     groups: [],
     planReason: 'Selection by diff',
     reusedFrom: null,
-    listGrowthApproved: false,
     producer: 'github-actions',
     startedAt: at(spec.from),
     completedAt: null,

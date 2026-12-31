@@ -128,7 +128,6 @@ export function planOf(root: string, overrides: Partial<CiResult> = {}): CiResul
     groups: [],
     planReason: 'Selection by diff',
     reusedFrom: null,
-    listGrowthApproved: false,
     producer: 'github-actions',
     runUrl: RUN_URL,
     startedAt: '2026-11-20T20:00:00.000Z',

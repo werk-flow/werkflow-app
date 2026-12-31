@@ -446,6 +446,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
         args.importer.endsWith('billing-row.tsx') ||
         args.importer.endsWith('service-list-rows.tsx') ||
+        args.importer.endsWith('/service/maintenance-lists.tsx') ||
         /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
         args.importer.endsWith('work-handover-next-step.tsx') ||
         args.importer.endsWith('work-handover-record.tsx') ||
@@ -995,7 +996,9 @@ export const contractReplacements: BunPlugin = {
         ? join(repository, 'lib/data/background-read-client.ts')
         : join(
             import.meta.dir,
-            args.importer.endsWith('use-edit-project-form.ts') ||
+            args.importer.endsWith('work-list-preview.tsx') ||
+              args.importer.endsWith('use-edit-project-form.ts') ||
+              args.importer.endsWith('use-create-job-project-link.ts') ||
               args.importer.endsWith('use-suggested-record-number.ts')
               ? 'worker-job-list-boundaries.ts'
               : 'background-read-boundaries.ts',

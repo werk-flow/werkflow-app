@@ -350,11 +350,23 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   padding: 6px 6px 6px 14px;
 }
 
-/*
- * Employee phone targets reach portals too, so the field worker's shell marks the body. One
- * media block and one body selector hold them all: each utility of its own repeated both.
- */
 @layer utilities {
+  /* Wide controls keep the taller minima of clock actions, linked rows, reports and tiles. */
+  @variant sm {
+    .btn.min-h-12 {
+      --hit: 12;
+    }
+    a.row-links.min-h-13 {
+      --hit: 13;
+    }
+    .touch-target.min-h-14 {
+      --hit: 14;
+    }
+    .btn.min-h-16 {
+      --hit: 16;
+    }
+  }
+
   @variant max-sm {
     /* Extend the tab's hit box halfway into each gap without widening its underline.
        The first tab also reaches into the page inset, so even “Tag” has a 44 px target. */
@@ -369,20 +381,36 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
         }
       }
     }
-    .list-tools .field-worker-target,
-    body:has([data-field-worker])
-      :is(.field-worker-target:not(.view-tabs > *), .field-worker-row-links a[href]) {
+    .list-tools .touch-target {
       @apply min-h-11 min-w-11;
     }
+  }
+
+  /* The employee shell marks the document so targets in portals grow too. */
+  @media (width < theme(--breakpoint-sm)), (pointer: coarse) {
     body:has([data-field-worker]) {
-      :is(.field-worker-link, .field-worker-row-links a[href]) {
+      @variant sm {
+        .touch-heading {
+          padding-right: var(--touch);
+        }
+      }
+      /* Fixed calendar tracks must grow with their controls. The phone month has no day lanes. */
+      :is(.touch-target, .view-tabs, aside.rail > :first-child, .row-links a[href], a.row-links):not(
+        [data-day-row] *,
+        [data-plantafel] *,
+        [data-month-view]:has([data-month-day]) *
+      ) {
+        min-height: max(var(--touch), var(--spacing) * var(--hit, 0));
+        min-width: var(--touch);
+      }
+      :is(.field-worker-link, .row-links a[href]) {
         @apply inline-flex items-center;
       }
-      .field-worker-auto-height {
+      .touch-frame {
         @apply h-auto;
       }
-      .field-worker-calendar {
-        --cell-size: --spacing(11);
+      .touch-calendar {
+        --cell-size: var(--touch);
       }
       .field-worker-action-space {
         @apply pr-14;
@@ -643,6 +671,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
 }
 
 :root {
+  --touch: max(44px, --spacing(11));
   --text-greeting-phone: 1.5rem;
   /* List figures keep the desktop size on the phone. */
   --text-figure-key-full: 2rem;

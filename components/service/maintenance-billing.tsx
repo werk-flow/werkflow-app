@@ -12,7 +12,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { TabCount } from '@/components/ui/page-tab-label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonRows } from '@/components/ui/skeleton-table';
 import { TableRow } from '@/components/ui/table';
 import { useBanner } from '@/components/ui/banner';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -22,7 +21,14 @@ import { MAINTENANCE_SCOPE_OUTCOME_LABELS } from '@/lib/maintenance/types';
 import type { MaintenanceBillingRow } from '@/lib/maintenance/billing-types';
 import { formatGermanDate, formatBerlinDateTime } from '@/lib/utils';
 import { MaintenanceBillingDialog, type BillingTarget } from './maintenance-billing-dialog';
-import { MaintenanceCell, MaintenanceRows, RecordText, type MaintenanceColumn } from './maintenance-rows';
+import {
+  MaintenanceCell,
+  MaintenanceRows,
+  MaintenanceRowsSkeleton,
+  RecordText,
+  TWO_LINES,
+  type MaintenanceColumn,
+} from './maintenance-rows';
 import type { useMaintenanceBilling } from './use-maintenance-billing';
 
 export type BillingView = ReturnType<typeof useMaintenanceBilling>;
@@ -34,13 +40,6 @@ export function MaintenanceOfficeBoundary({ children }: { children: ReactNode })
     return <SectionError title="Du hast keinen Zugriff auf die Wartung" onRetry={refreshMemberships} />;
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
-
-const TWO_LINES = (
-  <>
-    <Skeleton className="h-4 w-40 max-w-full" />
-    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
-  </>
-);
 
 const BILLING_COLUMNS: readonly MaintenanceColumn[] = [
   { id: 'visit', header: 'Besuch', className: 'max-w-0', width: '26%', skeleton: TWO_LINES },
@@ -211,27 +210,15 @@ function BillingRow({ row, onAction, unconfirmed }: BillingRowProps) {
 function BillingRowsSkeleton() {
   return (
     <div>
-      <MaintenanceRows
+      <MaintenanceRowsSkeleton
         columns={BILLING_COLUMNS}
-        stacked={[0, 1, 2].map((key) => (
-          <div key={key}>
-            <ListResultRow
-              loading
-              title=""
-              status={<Skeleton className="h-5 w-16" />}
-              subtitle=" "
-              meta={<span>&nbsp;</span>}
-            />
-            <div className="py-3.5 pt-0">
-              <ButtonSkeleton size="sm" variant="outline">
-                In Sykasoft abgerechnet
-              </ButtonSkeleton>
-            </div>
-          </div>
-        ))}
-      >
-        <SkeletonRows columns={BILLING_COLUMNS} rows={3} />
-      </MaintenanceRows>
+        rows={3}
+        action={
+          <ButtonSkeleton size="sm" variant="outline">
+            In Sykasoft abgerechnet
+          </ButtonSkeleton>
+        }
+      />
       <ListPaginationSkeleton />
     </div>
   );

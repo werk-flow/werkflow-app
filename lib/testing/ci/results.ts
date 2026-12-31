@@ -72,8 +72,6 @@ const ciResultSchema = z.object({
   planReason: z.string(),
   /** The run whose result stands for this one, when the plan reused a passed tree. */
   reusedFrom: z.string().nullable(),
-  /** The owner's `approved: list growth` (docs/technical/testing.md, "Grow a shrink-only list"). */
-  listGrowthApproved: z.boolean(),
   /** The CI runner that produced the result, or null on a workstation, whose results never count. */
   producer: z.string().min(1).nullable(),
   /** The run's identity (CI_RUN_URL); a receipt that names no run is invalid. */

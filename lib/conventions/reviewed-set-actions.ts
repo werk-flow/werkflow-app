@@ -254,9 +254,9 @@ function filteredWrite(call: ts.CallExpression, scope: Scope): boolean | undefin
 }
 
 /**
- * The functions an exported value runs, through `wrap(…)`, `a ?? b`, `a ? b : c`
- * and a named function, also an imported one. Null stands for a part that names
- * no function the scan can read.
+ * The functions an exported value runs, through `a ?? b`, `a ? b : c` and a named
+ * function, also an imported one. Null stands for a part that names no function the
+ * scan can read: a `let`, or `wrap(…)`, which may run something else than its argument.
  */
 function actionFunctions(
   value: ts.Node,
@@ -270,17 +270,15 @@ function actionFunctions(
     actionFunctions(part, checker, next);
   if (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node))
     return [node];
-  if (ts.isVariableDeclaration(node)) return node.initializer ? follow(node.initializer) : [null];
+  if (ts.isVariableDeclaration(node))
+    return node.initializer && node.parent.flags & ts.NodeFlags.Const ? follow(node.initializer) : [null];
   if (ts.isIdentifier(node)) {
     const declaration = liveValueDeclaration(checker, node);
     return declaration ? follow(declaration) : [null];
   }
   if (ts.isConditionalExpression(node)) return [...follow(node.whenTrue), ...follow(node.whenFalse)];
   if (ts.isBinaryExpression(node)) return [...follow(node.left), ...follow(node.right)];
-  if (!ts.isCallExpression(node)) return [null];
-  // An argument without any function is data, such as options. In one with a function, each other branch counts too.
-  const wrapped = node.arguments.map(follow).filter((parts) => parts.some((fn) => fn !== null));
-  return wrapped.length > 0 ? wrapped.flat() : [null];
+  return [null];
 }
 
 /** Whether every write of the action carries the reviewed premise. An action without a visible write does not. */
