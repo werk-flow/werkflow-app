@@ -123,19 +123,26 @@ export default async function DashboardPage() {
     );
   }
 
+  if (keepsToday) {
+    return (
+      <PageShell pattern="list-page">
+        <div className="shrink-0 md:sr-only">
+          <PageHeader pattern="list-page" title={<RoleName href="/dashboard" />} />
+        </div>
+        <FlashBanners />
+        <WorkerStart />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell>
       <PageHeader title={<RoleName href="/dashboard" />} />
       <FlashBanners />
       <PageBody className="space-y-4">
-        {/* Each start reads in the browser: every clock action renders this page again. */}
-        {keepsToday ? (
-          <WorkerStart />
-        ) : (
-          <Suspense fallback={<DashboardContentSkeleton />}>
-            <DashboardData activeOrgId={activeOrgId} />
-          </Suspense>
-        )}
+        <Suspense fallback={<DashboardContentSkeleton />}>
+          <DashboardData activeOrgId={activeOrgId} />
+        </Suspense>
       </PageBody>
     </PageShell>
   );

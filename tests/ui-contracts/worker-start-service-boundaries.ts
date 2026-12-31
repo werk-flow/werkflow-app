@@ -3,7 +3,7 @@
 // signal (E7's seam), the clock state and the attention counts the app layout
 // holds, and the on-call overview „Bereitschaft jetzt“ reads. The spec sets
 // each through `window.workerStartContract`.
-import { useSyncExternalStore } from 'react';
+import { use, useSyncExternalStore } from 'react';
 
 import type { AttentionCounts } from '@/lib/attention/types';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
@@ -11,7 +11,7 @@ import type { OnCallOverview } from '@/lib/on-call/types';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { answerReads } from './background-read-boundaries';
 
-type Scope = { userId: string; organizationId: string; role: 'employee' | 'buero' };
+type Scope = { firstName?: string; userId: string; organizationId: string; role: 'employee' | 'buero' };
 
 type ClockView = {
   state: LiveClockState | null;
@@ -117,11 +117,17 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useClockState(): ClockView {
-  return useSyncExternalStore(subscribe, () => clock);
+  if (window.workerStartPending) use(window.workerStartPending.promise);
+  const readClock = () => clock;
+  return useSyncExternalStore(subscribe, readClock, readClock);
 }
 
 export function useAttentionCounts(): AttentionCounts {
-  return useSyncExternalStore(subscribe, () => counts);
+  return useSyncExternalStore(
+    subscribe,
+    () => counts,
+    () => counts,
+  );
 }
 
 /** E7's refresh of the stored day; the spec saves the day through `window.workerStartContract.save`. */
@@ -129,12 +135,21 @@ export function TodayRefreshOnStart(): null {
   return null;
 }
 
-export function useUserProfile(): { profile: { id: string } } {
-  return { profile: { id: useSyncExternalStore(subscribe, () => scope).userId } };
+export function useUserProfile() {
+  const { userId, firstName } = useSyncExternalStore(
+    subscribe,
+    () => scope,
+    () => scope,
+  );
+  return { profile: { id: userId, firstName: firstName ?? null } };
 }
 
 export function useOrganization(): { activeOrg: { orgId: string; role: Scope['role'] } } {
-  const current = useSyncExternalStore(subscribe, () => scope);
+  const current = useSyncExternalStore(
+    subscribe,
+    () => scope,
+    () => scope,
+  );
   return { activeOrg: { orgId: current.organizationId, role: current.role } };
 }
 

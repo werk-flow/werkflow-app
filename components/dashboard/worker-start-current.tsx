@@ -4,12 +4,16 @@ import Link from 'next/link';
 
 import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
+import { FieldNext } from '@/components/shared/field-record-slots';
+import { LiveDot } from '@/components/ui/live-dot';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { PreviewTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { currentVisitDetails, workerStartRow } from './worker-start-rows';
 
 export function WorkerStartCurrent({ assignment }: { assignment: FieldSyncTodayAssignment }) {
+  const desktop = useMediaQuery('(min-width: 48rem)');
   const { href, place } = workerStartRow(assignment);
   const { window: scheduled, route, call } = currentVisitDetails(assignment);
   return (
@@ -63,12 +67,20 @@ export function WorkerStartCurrent({ assignment }: { assignment: FieldSyncTodayA
           )}
         </div>
       )}
-      <Button asChild size="touch" className="mt-3.5 max-md:w-full">
-        <Link href={href} prefetch={false}>
-          <ArrowUpRight aria-hidden />
-          Einsatz öffnen
-        </Link>
-      </Button>
+      <FieldNext active={!desktop}>
+        {!desktop && (
+          <div className="mb-2 flex items-center gap-2 text-action text-muted-foreground">
+            <LiveDot />
+            <span className="truncate">Jetzt: {assignment.title}</span>
+          </div>
+        )}
+        <Button asChild size={desktop ? 'touch' : 'form-submit'} className={desktop ? 'mt-3.5' : undefined}>
+          <Link href={href} prefetch={false}>
+            <ArrowUpRight aria-hidden />
+            Einsatz öffnen
+          </Link>
+        </Button>
+      </FieldNext>
     </section>
   );
 }

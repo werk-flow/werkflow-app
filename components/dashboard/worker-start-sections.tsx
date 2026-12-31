@@ -1,36 +1,65 @@
 'use client';
 
 import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
-import { ChevronRight, ListChecks, WifiOff } from 'lucide-react';
+import { Calendar, ChevronRight, ListChecks, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { memo, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
-import { DAY_TIME_TRACK, dayRowClass } from '@/components/shared/list-day';
+import { DAY_TIME_TRACK, PERSONAL_ICON, dayRowClass } from '@/components/shared/list-day';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { ReadFailure } from '@/hooks/use-client-read';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { cn, formatBerlinTime } from '@/lib/utils';
 import type { WorkerStartClockView } from './worker-start-clock';
 import { workerStartRow, visitTime } from './worker-start-rows';
-import { CLOCK_LINK, EinsaetzeSkeleton, TASK_LINK } from './worker-start-skeleton';
+import {
+  type StartSectionKind,
+  startHeadingClass,
+  CALENDAR_LABEL,
+  CLOCK_LINK,
+  clockSummaryRows,
+  ClockPlaceholder,
+  EinsaetzeSkeleton,
+  TASK_CONTENT,
+  TASK_LINK,
+  TASK_ROW,
+} from './worker-start-skeleton';
 
 // The three parts of a field worker's start page, from what the page hands
 // them; worker-start-content.tsx reads the device, the clock and the counts.
 // Links skip the prefetch in view: every clock action refreshes this page, and
 // a prefetch in view would read each work pack again after it.
 
-function StartSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function StartSection({
+  kind,
+  title,
+  count,
+  action,
+  children,
+}: {
+  kind: StartSectionKind;
+  title: string;
+  count?: string | undefined;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = `worker-start-${kind}`;
   return (
-    <section className="space-y-3" aria-labelledby={id}>
-      <SectionTitle as="h2" id={id} className="text-foreground">
-        {title}
-      </SectionTitle>
+    <section aria-labelledby={id}>
+      <div className={startHeadingClass(kind)}>
+        <div className="flex items-baseline gap-2.5">
+          <SectionTitle as="h2" id={id} className="text-foreground">
+            {title}
+          </SectionTitle>
+          {count && <span className="text-action tabular-nums text-muted-foreground">{count}</span>}
+        </div>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -193,19 +222,34 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
  */
 export const WorkerStartEinsaetze = memo(function WorkerStartEinsaetze(props: EinsaetzeProps): ReactElement {
   const { stored, failure, online } = props;
+  const count = stored?.snapshot.assignments.reduce((total, job) => total + job.visits.length, 0);
   return (
-    <StartSection id="worker-start-einsaetze" title="Deine Einsätze heute">
-      {stored && !online && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <WifiOff className="size-4 shrink-0" aria-hidden="true" />
-          Offline · Stand {formatBerlinTime(stored.confirmedAt)}
-        </p>
-      )}
-      {/* A failed re-read keeps the day it read before, with the failure and its retry above it. */}
-      {failure && stored && (
-        <SectionError title="Deine Einsätze von heute konnten nicht gelesen werden" failure={failure} />
-      )}
-      {stored ? <Schedule stored={stored} current={props.current} /> : noDayContent(props)}
+    <StartSection
+      kind="einsaetze"
+      title="Dein Tag"
+      count={count === undefined ? undefined : count === 1 ? '1 Einsatz' : `${count} Einsätze`}
+      action={
+        <Button asChild size="sm" variant="ghost" className="ml-auto">
+          <Link href="/kalender" prefetch={false}>
+            <Calendar aria-hidden />
+            {CALENDAR_LABEL}
+          </Link>
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        {stored && !online && (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <WifiOff className="size-4 shrink-0" aria-hidden="true" />
+            Offline · Stand {formatBerlinTime(stored.confirmedAt)}
+          </p>
+        )}
+        {/* A failed re-read keeps the day it read before, with the failure and its retry above it. */}
+        {failure && stored && (
+          <SectionError title="Deine Einsätze von heute konnten nicht gelesen werden" failure={failure} />
+        )}
+        {stored ? <Schedule stored={stored} current={props.current} /> : noDayContent(props)}
+      </div>
     </StartSection>
   );
 });
@@ -217,36 +261,30 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
   let status: ReactNode;
   let hours: ReactNode;
   if (view.kind === 'ready') {
-    status = <span className="truncate font-medium">{view.status}</span>;
+    status = <span className="font-semibold text-balance">{view.status}</span>;
     hours =
       view.workingMinutes === null ? (
         <span className="text-muted-foreground">Deine Stunden von heute siehst du in der Zeiterfassung.</span>
       ) : (
         <span className="tabular-nums text-muted-foreground">
           {view.asOf ? `Heute bis ${formatBerlinTime(view.asOf)} Uhr gearbeitet: ` : 'Heute gearbeitet: '}
-          <span className="text-foreground">{formatDuration(view.workingMinutes)}</span>
+          <span className="whitespace-nowrap text-foreground">{formatDuration(view.workingMinutes)}</span>
         </span>
       );
   } else if (view.kind === 'loading') {
-    status = <Skeleton className="h-4 w-36" />;
-    hours = <Skeleton className="h-4 w-44" />;
+    return <ClockPlaceholder />;
   } else {
     // The clock dock shows the failure and its retry; one failure gets one surface.
     status = <span className="text-muted-foreground">Die Uhr ist gerade nicht erreichbar.</span>;
     hours = <span className="text-muted-foreground">Deine Stunden siehst du in der Zeiterfassung.</span>;
   }
-  return (
-    <div className="min-w-0 space-y-1 text-sm">
-      <div className="flex min-h-5 items-center">{status}</div>
-      <div className="flex min-h-5 items-center">{hours}</div>
-    </div>
-  );
+  return clockSummaryRows(status, hours);
 }
 
 /** The clock part, linking to the Zeiterfassung; `children` are its `clockLines`. */
 export function WorkerStartClock({ children }: { children: ReactNode }): ReactElement {
   return (
-    <StartSection id="worker-start-clock" title="Zeiterfassung">
+    <StartSection kind="clock" title="Zeiterfassung">
       <Button asChild {...CLOCK_LINK}>
         <Link href="/zeiterfassung" prefetch={false} data-testid="worker-start-clock">
           {children}
@@ -257,27 +295,20 @@ export function WorkerStartClock({ children }: { children: ReactNode }): ReactEl
   );
 }
 
-/** The count of the own open Aufgaben, as a plain element; nothing while none is open. */
-export function taskCount(count: number): ReactElement | null {
-  return count > 0 ? <span className="text-sm font-medium tabular-nums">{count} offen</span> : null;
-}
-
-/** The person's own open Aufgaben, linking to them; `children` is their `taskCount`. */
-export function WorkerStartTasks({ children }: { children: ReactNode }): ReactElement {
+export function WorkerStartTasks({ count }: { count: number }): ReactElement {
   return (
-    <StartSection id="worker-start-tasks" title="Aufgaben">
-      <Button asChild {...TASK_LINK}>
-        <Link href="/aufgaben" prefetch={false} data-testid="worker-start-tasks">
-          <span className="flex min-w-0 items-center gap-2 text-sm">
-            <ListChecks className="size-4 shrink-0" aria-hidden="true" />
-            Deine Aufgaben
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {children}
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </span>
-        </Link>
-      </Button>
+    <StartSection kind="tasks" title="Für dich" count={count > 0 ? `${count} offen` : undefined}>
+      <div className={TASK_ROW}>
+        <Button asChild {...TASK_LINK}>
+          <Link href="/aufgaben" prefetch={false} data-testid="worker-start-tasks">
+            <span className={TASK_CONTENT}>
+              <ListChecks className={PERSONAL_ICON} aria-hidden />
+              Alle Aufgaben
+              <ChevronRight className={cn(PERSONAL_ICON, 'ml-auto')} aria-hidden />
+            </span>
+          </Link>
+        </Button>
+      </div>
     </StartSection>
   );
 }
