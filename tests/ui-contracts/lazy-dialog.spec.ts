@@ -359,7 +359,7 @@ test('a job number taken meanwhile closes the warning and gets the focus, and th
   expect(await page.evaluate(() => window.uiContractWarnings?.createdNumbers)).toEqual(['AUF-2026-157']);
 });
 
-for (const name of ['Urlaubsanträge', 'Freigaben', 'Verlauf', 'Zeitachse'])
+for (const name of ['Urlaubsanträge', 'Freigaben', 'Zeitkorrekturen', 'Verlauf', 'Zeitachse'])
   test(`the time area's „${name}“ loads on the retry once the signal is back, without a reload`, async ({
     page,
   }) => {
