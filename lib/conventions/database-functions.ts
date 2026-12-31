@@ -410,10 +410,10 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         if (!found) continue;
         // ALTER FUNCTION ... VOLATILE undoes a STABLE in its CREATE, and the reverse.
         const volatility = VOLATILITY.exec(outsideQuotes(statement))?.[1];
+        const isReadOnly = volatility ? volatility !== 'volatile' : found.isReadOnly;
         // Its reasons were judged for the other volatility, so they no longer count.
-        const existing = volatility
-          ? { ...found, isReadOnly: volatility !== 'volatile', file, reasons: [] }
-          : found;
+        const existing =
+          isReadOnly === found.isReadOnly ? found : { ...found, isReadOnly, file, reasons: [] };
         if (!renamed && !schema) {
           functions.set(found.signature, existing);
           continue;

@@ -509,6 +509,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],
   },
   {
+    path: 'lib/testing/drift/removed-views.json',
+    tests: ['lib/testing/publication/shrink-only-lists.test.ts'],
+  },
+  {
     path: 'lib/testing/runner/gateway-client-preload.mjs',
     tests: ['lib/testing/runner/gateway-client-preload.test.ts'],
   },

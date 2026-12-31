@@ -5,10 +5,10 @@
 // check:changed scans app/(app)/**
 // check:changed scans app/(support)/**
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 import convertedFiles from '../drift/converted-files.json' with { type: 'json' };
-import { withoutInnerGroups } from '../../conventions/route-groups';
+import { routeOfPage } from '../../conventions/route-groups';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
 import { SIZED_PARTS } from '../drift/grundlagen';
 import { grundlagenGlyphs, registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
@@ -20,10 +20,6 @@ import { CONVERTED_FILES as LINTED_FILES } from '../../../eslint-rules/ui-rules.
 const { COMPANY_SCREENS } = await importLoadingSaxon(
   () => import('../../../tests/audit/support/company/screens'),
 );
-
-/** The route a page file under app/(app) or app/(support) draws. */
-const routeOf = (file: string): string =>
-  withoutInnerGroups(dirname(file).replace(/^app\/\((?:app|support)\)/, ''));
 
 const ids = COMPANY_SCREENS.map(({ id }) => id);
 
@@ -58,7 +54,7 @@ test('rule 1 holds each converted screen, by files that exist, its page file amo
     ({ id, route, dialog }) =>
       id in listed &&
       !dialog &&
-      !listed[id]?.some((file) => file.endsWith('/page.tsx') && routeOf(file) === route),
+      !listed[id]?.some((file) => file.endsWith('/page.tsx') && routeOfPage(file) === route),
   ).map(({ id }) => id);
   expect(pageless).toEqual([]);
   expect([...LINTED_FILES].toSorted()).toEqual([...new Set(Object.values(listed).flat())].toSorted());
