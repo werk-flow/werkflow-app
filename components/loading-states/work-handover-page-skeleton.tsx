@@ -19,7 +19,7 @@ export function WorkHandoverPageSkeleton(): ReactElement {
       />
       <PageBody maxWidth="wide">
         <Card className="gap-0 border py-0" role="status" aria-label="Übergabe wird geladen">
-          <div className="space-y-6 p-4 sm:p-5">
+          <div className="space-y-5 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-semibold">Übergabe an das Büro</h2>
