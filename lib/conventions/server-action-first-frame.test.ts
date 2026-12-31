@@ -707,6 +707,16 @@ function fixtureClasses(name: string, body: string): string[] {
   return [...classifyWrites(fixtureUses(name, body), {}).values()];
 }
 
+test('pending state set after the write shows nothing in its first frame', () => {
+  const save = `export function Save() { const [isSaving, setIsSaving] = useState(false);`;
+  expect(
+    fixtureFindings(
+      'late-flag',
+      `${save} return async () => { await updateJob('j', {}); setIsSaving(true); }; }`,
+    ),
+  ).toEqual(['components/fixtures/late-flag.tsx::updateJob']);
+});
+
 test('a write named like a read is a write, and every reviewed read exists', () => {
   // A write named like a read is a write: only the registry and REVIEWED_READS name reads.
   const renamed = `import { getArchivedJob } from '@/lib/jobs/actions';\nexport const run = () => getArchivedJob();`;

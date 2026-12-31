@@ -56,6 +56,13 @@ describe('test-hygiene/no-polling-loop', () => {
     ].join('\n');
     expect(await reported('no-polling-loop', source, SUPPORT)).toEqual([1, 3, 7, 8, 9, 10]);
   });
+
+  test('refuses a poll inside a loop over items', async () => {
+    const source = ['for (const id of ids) {', '  while (Date.now() < deadline) await check(id);', '}'].join(
+      '\n',
+    );
+    expect(await reported('no-polling-loop', source, SUPPORT)).toEqual([2]);
+  });
 });
 
 describe('test-hygiene/no-per-test-timeout', () => {
