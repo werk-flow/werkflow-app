@@ -5,7 +5,7 @@ import { getMeasuredScenario } from './measured-scenarios';
 import { workloadDigest } from './performance-context';
 import { temporaryDirectory } from './temporary-directory';
 
-test('repeated fixed-date workloads have stable identity while changed dates or counts cannot compare', () => {
+test('a repeated fixed-date workload keeps its identity, and a changed count cannot compare', () => {
   const root = temporaryDirectory('werkflow-workload-identity-');
   const evidence = join(root, 'evidence');
   mkdirSync(join(root, 'tests/audit/support'), { recursive: true });

@@ -124,6 +124,7 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
 // Cleanup can cancel a run even after a component failed, and a stop job can be cancelled by its own request.
 test.each([
   ['skipped', undefined],
+  ['failure', 'failure'],
   ['success', 'success'],
   ['cancelled', 'success'],
 ])(
@@ -142,6 +143,13 @@ test.each([
     else expect(read('comment')).toBe('');
   },
 );
+
+test('a PR still queued on the failed commit hears of it, since the queue is about to take it out', () => {
+  pullRequest('OPEN', RUN_SHA);
+  jobs([{ name: 'Check', conclusion: 'failure' }]);
+  expect(comment().passed).toBe(true);
+  expect(read('comment')).toContain('- `Check`');
+});
 
 test('a PR behind a failed entry gets no comment, since the queue tests it again without that entry', () => {
   pullRequest('OPEN', RUN_SHA, 'UNMERGEABLE');
@@ -164,4 +172,9 @@ test('a PR the queue tests again on another commit, or that merged, gets no comm
     expect(run.output).toContain(reason);
     expect(read('comment')).toBe('');
   }
+});
+
+test('an unreadable PR state or job list still comments, so no thread sleeps', () => {
+  expect(comment().passed).toBe(true);
+  expect(read('comment')).toContain('- The failed jobs could not be read. The run names them.');
 });

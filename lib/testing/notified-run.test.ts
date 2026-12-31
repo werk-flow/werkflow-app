@@ -55,6 +55,11 @@ function runRecord(
 
 const noWait = (): Promise<void> => Promise.resolve();
 
+test('an explicit --thread wins over the thread of the environment', () => {
+  const parsed = parseRunArguments(['--began', 'b', '--thread', 'thread-flag', '--', 'x'], 'thread-env');
+  expect(parsed.kind === 'run' && parsed.options.thread).toBe('thread-flag');
+});
+
 test.each([
   [
     'a shell line that can hide a pipe',
@@ -63,6 +68,12 @@ test.each([
     'shell line',
   ],
   ['a clustered login flag', ['--began', 'b', '--', 'bash', '-lc', 'x | tail -1'], 'thread', 'shell line'],
+  [
+    'a shell by full path with an option before the flag',
+    ['--began', 'b', '--', '/bin/bash', '-o', 'pipefail', '-c', 'x'],
+    'thread',
+    'shell line',
+  ],
   [
     'a shell line behind timeout',
     ['--began', 'b', '--', 'timeout', '9', 'bash', '-c', 'x'],
@@ -106,6 +117,20 @@ test('a run still under its supervisor is left alone', () => {
   );
   expect(lines).toEqual([]);
   expect(existsSync(record.unheardPath)).toBe(true);
+});
+
+test('an unreadable entry is reported and stops no other run', () => {
+  const unheard = temporaryDirectory('notified-run-');
+  writeFileSync(join(unheard, 'broken.json'), '{');
+  const record = runRecord(temporaryDirectory('notified-run-'), unheard, { wake: 'failed' });
+  saveRecord(record);
+  const lines = resendUnheardRuns(
+    unheard,
+    () => null,
+    () => false,
+  );
+  expect(lines).toEqual([expect.stringContaining('broken.json')]);
+  expect(existsSync(record.unheardPath)).toBe(false);
 });
 
 test('a record whose supervisor has not saved its pid yet is starting, not dead, for a minute', () => {
@@ -235,6 +260,20 @@ test('runs that end one after another during one turn give one wake once the tur
     expect(readRecord(record.recordPath).wake).toBe('sent');
   }
   expect(readdirSync(unheard)).toEqual([]);
+});
+
+test('a thread that stays busy still gets its wake within a day', async () => {
+  const record = endedRun(temporaryDirectory('notified-run-'), 'run-1');
+  let clock = 0;
+  const { sent, dependencies } = wakeWorld(Number.POSITIVE_INFINITY, {
+    now: () => clock,
+    wait: (milliseconds) => {
+      clock += milliseconds;
+      return clock < 24 * 60 * 60_000 ? Promise.resolve() : Promise.reject(new Error('still no wake'));
+    },
+  });
+  await settleWake(record.recordPath, dependencies);
+  expect(sent).toHaveLength(1);
 });
 
 /** Starts a supervisor that takes its thread's send lock, finds the thread busy, and never acts again. */

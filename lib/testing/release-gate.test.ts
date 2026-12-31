@@ -39,21 +39,15 @@ afterEach(() => rmSync(stub, { recursive: true, force: true }));
 type Job = {
   conclusion: string | null;
   completed_at: string | null;
-  head_sha?: string;
 } & Record<string, unknown>;
 
-/** A nightly run on GitHub Actions on `head_sha` whose `Full run / Check` jobs, one per attempt, ended as given. */
-function actionsChecks(
-  jobs: readonly Job[],
-  head_sha = jobs[0]?.head_sha ?? '@commit',
-  path = '.github/workflows/nightly.yml',
-  total_count = jobs.length,
-) {
+/** A nightly run of the commit on GitHub Actions; its `Full run / Check` jobs, one per attempt, ended as given. */
+function actionsChecks(jobs: readonly Job[], total_count = jobs.length) {
   const nightly = {
     id: 1,
-    head_sha,
+    head_sha: '@commit',
     head_branch: 'main',
-    path,
+    path: '.github/workflows/nightly.yml',
     event: 'schedule',
   };
   writeFileSync(join(stub, 'runs.json'), JSON.stringify({ total_count: 1, workflow_runs: [nightly] }));
@@ -66,7 +60,7 @@ function actionsChecks(
         id: attempt + 1,
         run_attempt: attempt + 1,
         status: 'completed',
-        head_sha,
+        head_sha: '@commit',
         html_url: `https://github.test/attempt/${attempt + 1}`,
         ...job,
       })),
@@ -153,7 +147,7 @@ test('the former publisher, another app and a matching commit status cannot veri
 
 test('a later failure replaces a pass, on a page the Link header names', () => {
   // A short first page that names a next one: the failure is on page 2.
-  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], 2);
   writeFileSync(
     join(stub, 'jobs.2.json'),
     JSON.stringify({
@@ -182,6 +176,13 @@ test('a later failure replaces a pass, on a page the Link header names', () => {
   const manual = decide('manual');
   expect(manual.outputs).toContain('verified=false');
   expect(manual.outputs).toContain('release=true');
+});
+
+test('the end time decides, whatever order GitHub lists the attempts in', () => {
+  const passed = { conclusion: 'success', completed_at: T };
+  const failed = { conclusion: 'failure', completed_at: '2026-11-21T09:00:01Z' };
+  actionsChecks([failed, passed]);
+  expect(decide().outputs).toContain('skip=red-run');
 });
 
 test('a non-success that ends in the same second as a pass wins the tie, whatever its name sorts as', () => {
@@ -280,7 +281,7 @@ test('an unfinished check or a rerun still on Plan displaces an earlier green at
 });
 
 test('an incomplete list stops the gate even after a short intermediate page', () => {
-  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 101);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], 101);
   expectStopped(decide(), 'incomplete jobs list');
   writeFileSync(
     join(stub, 'jobs.2.json'),
@@ -328,7 +329,7 @@ test('a cancelled attempt without Check blocks an older pass but yields to a lat
 });
 
 test('a repeated page cannot supply a missing job or workflow even with the declared count', () => {
-  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], 2);
   for (const [file, key] of [
     ['jobs', 'jobs'],
     ['runs', 'workflow_runs'],

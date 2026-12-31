@@ -5,9 +5,8 @@ import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 
 // Chromium's system packages in CI (.github/actions/playwright/system-packages.sh), run against
-// stand-in sudo, timeout, apt-get, dpkg and bunx: a cached install never reaches the package
-// mirror, and a stalled mirror ends the step after a bounded fresh attempt with its own cause,
-// instead of holding the job until its timeout cancels it.
+// stand-in sudo, timeout, apt-get, dpkg and bunx: a stalled mirror gets one fresh attempt instead of
+// holding the job until its timeout cancels it.
 const script = resolve(import.meta.dir, '../../.github/actions/playwright/system-packages.sh');
 
 type Mirror = {
@@ -17,10 +16,7 @@ type Mirror = {
   upgrade?: string;
 };
 
-function run(
-  mode: 'install',
-  { mirror }: { mirror: Mirror },
-): {
+function install(mirror: Mirror): {
   status: number | null;
   output: string;
   apt: string[];
@@ -82,7 +78,7 @@ function run(
       'exit 1',
     ].join('\n'),
   );
-  const result = spawnSync('bash', [script, mode], {
+  const result = spawnSync('bash', [script, 'install'], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -101,7 +97,7 @@ function run(
 }
 
 test('one stall gets a fresh attempt, and the download fills the cache folder', () => {
-  const { status, apt, installed, debs } = run('install', { mirror: { stalls: 1 } });
+  const { status, apt, installed, debs } = install({ stalls: 1 });
   expect(status).toBe(0);
   expect(apt[0]).toBe('stalled: apt-get update');
   expect(apt[1]).toBe('update');
@@ -112,7 +108,7 @@ test('one stall gets a fresh attempt, and the download fills the cache folder', 
 });
 
 test('a library the mirror offers in a newer version does not fail the install', () => {
-  const { status, installed, output } = run('install', { mirror: { upgrade: 'libnss3' } });
+  const { status, installed, output } = install({ upgrade: 'libnss3' });
   expect(status).toBe(0);
   expect(installed).toBe(true);
   expect(output).toContain("Installed Chromium's packages from the package mirror.");

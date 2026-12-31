@@ -89,3 +89,12 @@ test('fails when the login page is open, or refused by anything but the firewall
     expect(status, login.headers).toBe(1);
   }
 });
+
+test('fails when the address gives no answer, or its firewall denies the phone route too', () => {
+  const lost = check({ status: '000' }, REFUSED_BY_APP);
+  expect(lost.printed).toContain('whether staging is closed is unknown');
+  expect(lost.status).toBe(1);
+  const denied = check(DENIED, DENIED);
+  expect(denied.printed).toContain("did not answer with the app's own refusal (HTTP 403)");
+  expect(denied.status).toBe(1);
+});

@@ -124,6 +124,9 @@ test('GitHub Actions allowed to bypass, or a production ruleset that stops refus
   expect(check(liveMain(), { ...liveProduction(), current_user_can_bypass: 'always' }).output).toContain(
     'production: lets GitHub Actions bypass nothing',
   );
+  expect(
+    check({ ...liveMain(), current_user_can_bypass: 'pull_requests_only' }, liveProduction()).output,
+  ).toContain('main: lets GitHub Actions bypass nothing');
   expect(check(liveMain(), { ...liveProduction(), enforcement: 'evaluate' }).output).toContain(
     'production: is active',
   );

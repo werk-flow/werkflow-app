@@ -51,7 +51,7 @@ function indexRuns(...runs: [string, string][]) {
       run_attempt: 1,
       head_sha,
       html_url: `https://github.test/${id}`,
-      status: 'completed',
+      status: conclusion === 'pending' ? 'queued' : 'completed',
       conclusion,
       completed_at: `2026-12-01T10:00:0${i}Z`,
     };
@@ -132,10 +132,13 @@ test('both kinds of red select by first-parent order, excluding side branches an
   }
 });
 
-test('a later failure defeats a green check even when its run is listed last', () => {
-  indexRuns([first, 'success'], [later, 'success'], [later, 'failure']);
-  expect(choose().output).toBe(`sha=${first}`);
-});
+test.each(['failure', 'cancelled', 'pending'])(
+  'a later %s defeats a green check even when its run is listed last',
+  (state) => {
+    indexRuns([first, 'success'], [later, 'success'], [later, state]);
+    expect(choose().output).toBe(`sha=${first}`);
+  },
+);
 
 test('the migration attempt is eligible but an earlier green is held and names the red run', () => {
   git('tag', '-f', 'prod-migrations-attempt', later);

@@ -87,6 +87,12 @@ function notify() {
   });
 }
 
+test('only a successful push run of main starts it', () => {
+  expect(notice.text('jobs', 'notice', 'if').replace(/\s+/g, ' ')).toBe(
+    "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'",
+  );
+});
+
 test('it holds the least permissions, checks nothing out and reads every event field as data', () => {
   expect(notice.at('permissions')).toEqual({});
   expect(notice.at('jobs', 'notice', 'permissions')).toEqual({

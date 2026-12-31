@@ -46,9 +46,11 @@ const input = {
   reviewedAt: '2026-09-08T10:10:00.000Z',
 };
 
-test('a failed run or mixed contexts cannot create a baseline', () => {
+test('a failed, diagnostic or stale run or mixed contexts cannot create a baseline', () => {
   for (const invalid of [
     { ...run, passed: false },
+    { ...run, diagnostic: true },
+    { ...run, currentInputs: false },
     {
       ...run,
       observations: run.observations.map((record, index) =>

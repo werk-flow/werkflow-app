@@ -61,7 +61,7 @@ test('the reviewed archive holds the typical profile the tree seeds', () => {
   expect(archivedWorkload.definition).toEqual(TYPICAL_PROFILE);
 });
 
-test('a lab reference on a moved workload digest names the re-key and the recalibration', () => {
+test('a lab reference on a moved workload digest fails with both digests', () => {
   const problems = labDigestProblems(repositoryRoot, same(labOnOldWorkload()), LAB_STEPS);
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain(`workload digest ${oldDigest}, but this tree gives ${typicalDigest}`);

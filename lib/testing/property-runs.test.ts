@@ -13,7 +13,8 @@ describe('property run settings', () => {
     });
   });
 
-  test('draw a fresh seed only when asked for one', () => {
-    expect(propertyRunSettings({ WERKFLOW_PROPERTY_SEED: 'random' }, () => 42).seed).toBe(42);
+  test('draw a fresh seed and more runs when asked for them', () => {
+    const asked = { WERKFLOW_PROPERTY_SEED: 'random', WERKFLOW_PROPERTY_RUNS: '2000' };
+    expect(propertyRunSettings(asked, () => 42)).toEqual({ seed: 42, numRuns: 2000 });
   });
 });

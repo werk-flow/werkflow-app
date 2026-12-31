@@ -76,6 +76,7 @@ test('a shift holds only when the shell, Bun and Postgres all show it', () => {
 
   expect(result.stderr).toBe('');
   expect(result.status).toBe(0);
+  expect(result.stdout).toContain('Shell: shown\nBun: shown\nPostgres: shown\n');
   expect(sudoCalls()).toContain('systemctl stop chrony');
   expect(sudoCalls()).toContain(`date --utc --set=@${INSTANT}`);
 });
@@ -87,6 +88,15 @@ test('a database on the real clock fails the leg instead of testing a mismatch',
 
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('Postgres does not show the shifted clock');
+});
+
+test('a runtime on a later clock fails the leg', () => {
+  clocksShow({ shell: INSTANT, bun: INSTANT + DAY, postgres: INSTANT });
+
+  const result = run(['set', `@${INSTANT}`]);
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('Bun does not show the shifted clock');
 });
 
 test('a clock that cannot be read fails the leg', () => {
