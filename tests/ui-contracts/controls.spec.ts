@@ -645,6 +645,14 @@ test('row action selection restores its trigger without stealing a newly opened 
   await page.addStyleTag({ path: css });
   const section = page.getByRole('region', { name: 'Zeilenaktionen' });
   const trigger = section.getByRole('button', { name: 'Aktionen öffnen' });
+  await expect(trigger, 'list results must expose the row menu as a registry button').toHaveAttribute(
+    'data-slot',
+    'button',
+  );
+  await trigger.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Markieren' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
   await trigger.click();
   await page.getByRole('menuitem', { name: 'Markieren' }).click();
   await expect(trigger).toBeFocused();

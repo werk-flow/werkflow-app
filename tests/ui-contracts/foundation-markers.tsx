@@ -1,6 +1,9 @@
 import {
   AlarmClock,
+  ArrowLeftRight,
   Bot,
+  BriefcaseBusiness,
+  CalendarCheck,
   CalendarClock,
   CalendarCog,
   CheckCheck,
@@ -8,6 +11,7 @@ import {
   CircleDashed,
   ClipboardCheck,
   Clock,
+  Coffee,
   CreditCard,
   Euro,
   ExternalLink,
@@ -20,6 +24,7 @@ import {
   FileText,
   FileType,
   Folder,
+  HelpCircle,
   House,
   KeyRound,
   Link as LinkIcon,
@@ -30,11 +35,14 @@ import {
   Palmtree,
   ParkingSquare,
   PhoneCall,
+  Play,
   Receipt,
+  Route,
   Send,
   Shield,
   ShieldCheck,
   Smartphone,
+  Thermometer,
   TriangleAlert,
   Truck,
   User,
@@ -98,6 +106,18 @@ const TASKS: readonly (readonly [LucideIcon, string])[] = [
   [Euro, 'Nachtrag'],
   [KeyRound, 'Zugang prüfen'],
   [CheckCheck, 'Alle gelesen'],
+];
+
+/** The signs on the buttons of the time views. */
+const TIME: readonly (readonly [LucideIcon, string])[] = [
+  [BriefcaseBusiness, 'Arbeit starten'],
+  [Route, 'Fahrt starten'],
+  [Coffee, 'Pause'],
+  [Play, 'Arbeit fortsetzen'],
+  [ArrowLeftRight, 'Auftrag wechseln'],
+  [HelpCircle, 'Rückfrage'],
+  [Thermometer, 'Krank melden'],
+  [CalendarCheck, 'Enddatum setzen'],
 ];
 
 /** The signs beside a link from one record to another. */
@@ -334,16 +354,41 @@ export function TaskSignBlock(): ReactNode {
   );
 }
 
-export function LinkSignBlock(): ReactNode {
+/** Bare signs with their words, as a button or a link shows them. */
+function SignBlock({
+  title,
+  purpose,
+  signs,
+}: {
+  title: string;
+  purpose: string;
+  signs: readonly (readonly [LucideIcon, string])[];
+}): ReactNode {
   return (
-    <Block title="Verknüpfungs-Symbole" purpose="An einer Verknüpfung mit einem anderen Datensatz.">
+    <Block title={title} purpose={purpose}>
       <Row>
-        {LINKS.map(([Icon, label]) => (
+        {signs.map(([Icon, label]) => (
           <Example key={label} label={label}>
             <Icon className="size-4" aria-hidden="true" />
           </Example>
         ))}
       </Row>
     </Block>
+  );
+}
+
+export function LinkSignBlock(): ReactNode {
+  return (
+    <SignBlock
+      title="Verknüpfungs-Symbole"
+      purpose="An einer Verknüpfung mit einem anderen Datensatz."
+      signs={LINKS}
+    />
+  );
+}
+
+export function TimeSignBlock(): ReactNode {
+  return (
+    <SignBlock title="Zeiterfassungs-Symbole" purpose="An einer Aktion der Zeiterfassung." signs={TIME} />
   );
 }

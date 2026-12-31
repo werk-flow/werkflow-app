@@ -1,6 +1,6 @@
 # Performance
 
-This doc owns how WerkFlow measures speed: journeys, lab counts, payload budgets, layout stability, and the procedure to make a flow faster. [Realtime and caching](realtime-and-caching.md) owns feedback, freshness and live-update targets. [Testing](testing.md#deadlines-and-measured-scenarios) owns wall-clock scenarios.
+This doc owns how WerkFlow measures speed: journeys, lab counts, payload budgets, layout stability, and making a flow faster. [Realtime and caching](realtime-and-caching.md) owns feedback, freshness and live-update targets. [Testing](testing.md#deadlines-and-measured-scenarios) owns wall-clock scenarios.
 
 Most cost sits in data loading: which reads a route render runs, how many renders one save causes, how many bytes reach the browser. The lab counts those, because a count repeats exactly between runs and a millisecond does not. A count never decides alone. Freshness comes first, and a person judges what the user sees.
 
@@ -8,7 +8,7 @@ Most cost sits in data loading: which reads a route render runs, how many render
 
 ### Add a journey
 
-A journey is a step one role repeats many times a day, measured from the user's action to the usable result.
+A journey is a step one role repeats many times daily, measured from the user's action to the usable result.
 
 1. Take the step from a feature spec and its catalog flows. Add it to `JOURNEYS` in `lib/testing/journeys.ts` with its role, start action, usable result and catalog flow ids. Wrong turn: a journey that starts when a component mounts. The span starts at the click, the tap or the navigation.
 2. Add a lab step: a row in `LAB_STEPS` in `lib/testing/lab-steps.ts` with its absolute budgets (such as one route render for a save), and one test in the role's spec under `tests/audit/lab/` that calls `recordLabStep` with that id and [counts its clicks](standards-audit.md#design-rubric). Locators and setup go to `tests/audit/support/lab-journeys.ts`.
@@ -34,7 +34,7 @@ Each lab group prints one table per step with reference, value, ceiling, floor a
 - `ratchet-pending`: less work than the floor allows. The change that lowered the count lowers its reference with the command the table names. When CI fails but your own run measures inside the tolerance, `accept` your run's value and name CI's value as the reason. An `accept` of `requests` also takes the shapes, except script files, whose request count your run moved: read the shapes it prints, and let the reason cover them too.
 - `grew` or `shrank`: bytes above the ceiling or below the floor (a deliberate cut, or missing data). With more requests than its reference, a shape prints its bytes `ungated`, except script files: `requests` judges that change. With fewer, bytes above the ceiling still fail. Open the response, then `bun scripts/lab-counts.ts accept --run <run key> --step <id> --target <shape> --reason "<what changed>"`. A framework upgrade can shrink every payload at once: compare `backendByPath` and rows with the last passing run, open one response, and accept each target naming that comparison.
 - `measurement-missing`: a bounded value was not recorded. It fails like a regression.
-- `script#requests` is `regressed`: the page split its code. Compare each route's `entryJSFiles` with `main`'s, and rebuild without the change's imports one by one.
+- `script#requests` is `regressed`: the page split its code. Compare the `chunks` of each route's client modules with `main`'s, and rebuild without the change's imports one by one.
 - `shape-added` or `shape-removed`: a new or stopped request. Either is a behavior change that needs its reason.
 
 ### Change a lab reference
@@ -133,7 +133,7 @@ Tier 3 defaults. Diverge after the owner tried the alternative.
 - Report a speedup as a percentage alone.
 - Re-export a library's whole namespace from a module the client imports. A namespace object keeps everything the library exports; name the members, as `packages/contracts/src/zod-members.ts` does.
 - Import `react-dom/client` in product code. Next's bootstrap owns it, and a second importer, even a lazy one, makes the bundler cut React's DOM renderer out of the start-up chunk: one more script on every cold start. Render into a host a layout mounts (`components/shared/unsent-work-host.tsx`).
-- Let the app shell's lazy dialogs or skeletons import a component the pages use but the shell does not, such as `ListRow`: the bundler regroups the shell's shared chunks, two more scripts per cold start. Compare the `(app)` layout's `entryJSFiles` in a production build's client reference manifest before and after (`components/search/global-search-dialog.tsx`).
+- Let the app shell's lazy dialogs or skeletons import a component the pages use but the shell does not, like `ListRow`: the bundler regroups the shell's shared chunks, two more scripts per cold start. Compare `components/sidebar/app-shell.tsx`'s `chunks` with `main`'s in a production build's client reference manifest; the layout's `entryJSFiles` is empty (`components/search/global-search-dialog.tsx`).
 - Render a client component inside a server primitive every page uses (`PageShell`, `PageBody`, the page headers). Its client reference and the route's chunk list ride in every route payload. Run page-wide client behavior once in the app shell.
 
 ## Verify your work

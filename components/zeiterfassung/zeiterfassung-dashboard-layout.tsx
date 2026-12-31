@@ -35,7 +35,11 @@ export function OverviewPart({ place, children }: { place?: keyof typeof PLACES;
  * this row moves up into it.
  */
 export function TimeViews({ children }: { children: ReactNode }) {
-  return <div className="-mt-3 flex min-w-0 flex-col gap-4">{children}</div>;
+  return (
+    <div data-pattern-region="results" className="-mt-3 flex min-w-0 flex-col gap-4">
+      {children}
+    </div>
+  );
 }
 
 /**

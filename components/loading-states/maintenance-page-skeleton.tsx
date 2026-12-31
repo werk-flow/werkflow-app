@@ -5,7 +5,7 @@ import {
   MaintenanceHeaderButtons,
   MaintenanceVisitsSection,
 } from '@/components/service/maintenance-page-parts';
-import { MaintenanceDueListSkeleton } from '@/components/service/maintenance-lists';
+import { MaintenanceDueListSkeleton } from '@/components/service/maintenance-due-list';
 import { ServiceReportListSkeleton } from '@/components/service/service-report-list-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';

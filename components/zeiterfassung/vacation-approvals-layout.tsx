@@ -119,6 +119,15 @@ export function ApprovalListSkeleton({
   );
 }
 
+/** The open decisions in one column. On a wide page it ends where a name and its buttons still read as one row. */
+export function ApprovalColumn({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-6 md:gap-7" style={{ maxWidth: 'calc(var(--spacing) * 294)' }}>
+      {children}
+    </div>
+  );
+}
+
 export function VacationApprovalsSkeleton({
   children,
   plansWork = true,
@@ -127,10 +136,10 @@ export function VacationApprovalsSkeleton({
   plansWork?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-6 md:gap-7">
+    <ApprovalColumn>
       <ApprovalListSkeleton pending plansWork={plansWork} />
       {children}
       <ApprovalListSkeleton pending={false} />
-    </div>
+    </ApprovalColumn>
   );
 }

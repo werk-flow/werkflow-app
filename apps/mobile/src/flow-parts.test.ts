@@ -29,6 +29,11 @@ test('each file runs in exactly one part, regardless of directory order, with on
   }
 });
 
+test('the two longest flows run in different parts', () => {
+  for (const { flows } of FLOW_PARTS.map((part) => flowPlan(actual, part, false)))
+    expect(flows.filter((name) => ['dictation.yaml', 'work-report.yaml'].includes(name))).toHaveLength(1);
+});
+
 test('a full run keeps both bars and checks the store after the last flow', () => {
   const { flows, gestures, checkStore } = flowPlan(actual, undefined, false);
   expect(flows.toSorted()).toEqual(actual.toSorted());

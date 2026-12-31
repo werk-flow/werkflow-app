@@ -38,6 +38,7 @@ if (process.env.PHONE_INSERTION_TEST !== '1') {
   };
   mock.module('expo', () => ({ requireNativeModule: () => native }));
   mock.module('react-native', () => ({
+    Text: words,
     TextInput,
     findNodeHandle: (input: unknown) => tagOf.get(input),
     View: words,
