@@ -6,7 +6,7 @@ Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 
 
 ### Add a table
 
-1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
+1. Copy `photo_case_rounds` (`supabase/migrations/20271222120122_ask_a_customer_for_what_is_missing.sql`): RLS enabled, full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
 2. Give the table `organization_id`, or list it as global in `supabase/tests/security_boundaries.sql`.
 3. Start server-only: grant `service_role` only. A client read grant comes with its limiting policy and omits columns the server hides from that reader. A client write joins the reviewed inventory.
 4. A table feeding the period calculation gets the closed-period trigger unless it holds only facts [a closed month accepts](../features/time-tracking.md#current-product-baseline). A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
