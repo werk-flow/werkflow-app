@@ -43,6 +43,170 @@ test('one organization binding ignores changes to tables outside the view', asyn
   await readCount(page, 1);
 });
 
+test.describe('calendar reads after a clock change', () => {
+  const counts = (page: Page) =>
+    page.evaluate(() => ({
+      board: window.calendarContract.boardSignals.length,
+      queues: window.calendarContract.parkedReads,
+    }));
+
+  async function clockChange(page: Page) {
+    await page.evaluate(() => {
+      window.calendarContract.emit('time_sessions');
+      window.calendarContract.emit('time_segments');
+    });
+    await page.clock.runFor(151);
+  }
+
+  async function finish(page: Page, index: number) {
+    await readCount(page, index + 1);
+    await resolveRead(page, index, `Stand ${index}`);
+    await expect(page.getByLabel('Daten')).toHaveText(`Stand ${index}`);
+  }
+
+  async function loadPlanning(page: Page) {
+    await finish(page, 0);
+    // This fixture loads the queues on refresh. Start with one complete planning answer.
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await finish(page, 1);
+    await expect(page.getByRole('button', { name: 'Aktualisieren' })).toBeEnabled();
+    expect(await counts(page)).toEqual({ board: 2, queues: 1 });
+  }
+
+  test('a clock change cannot replace a running full refresh with a window alone', async ({ page }) => {
+    await loadPlanning(page);
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await readCount(page, 3);
+    await clockChange(page);
+    await finish(page, 3);
+    await resolveRead(page, 2, 'überholt');
+    await expect(page.getByLabel('Daten')).toHaveText('Stand 3');
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
+
+  test('a failed board must recover before a clock change can skip it', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() => {
+      window.calendarContract.failBoard = true;
+      window.calendarContract.emit('planning_occurrences');
+    });
+    await page.clock.runFor(151);
+    await resolveRead(page, 2, 'fehlgeschlagen');
+    await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
+    await expect(page.getByLabel('Daten')).toHaveText('Stand 1');
+    await page.evaluate(() => {
+      window.calendarContract.failBoard = false;
+    });
+    await clockChange(page);
+    await finish(page, 3);
+    await expect(page.getByLabel('Zustand')).toHaveText('ready');
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+    await clockChange(page);
+    await finish(page, 4);
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
+
+  test('time rows alone refresh the window and keep the planning answers', async ({ page }) => {
+    await loadPlanning(page);
+    await clockChange(page);
+    await finish(page, 2);
+    await expect(page.getByLabel('Zustand')).toHaveText('ready');
+    expect(await counts(page)).toEqual({ board: 2, queues: 1 });
+  });
+
+  test('a moved visit in the same batch refreshes the board and both lists', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() =>
+      window.calendarContract.emit('planning_occurrences', { id: 'visit', version: 2 }),
+    );
+    await clockChange(page);
+    await finish(page, 2);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+
+  test('reconnecting with a time event still covers the entire gap', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() => {
+      window.calendarContract.status('CHANNEL_ERROR');
+      window.calendarContract.status('SUBSCRIBED');
+      window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+    });
+    await clockChange(page);
+    await finish(page, 2);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+
+  test('a time event held while typing catches up with every planning answer', async ({ page }) => {
+    await loadPlanning(page);
+    await page.getByLabel('Notiz').fill('Reparatur');
+    await clockChange(page);
+    await readCount(page, 2);
+    await page.getByLabel('Notiz').blur();
+    await page.clock.runFor(151);
+    await finish(page, 2);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+
+  test('a manual refresh cannot reuse a running window-only read as a full answer', async ({ page }) => {
+    await loadPlanning(page);
+    await clockChange(page);
+    await readCount(page, 3);
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await resolveRead(page, 2, 'überholt');
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 3, queues: 3 });
+  });
+
+  test('a clock change repairs the undated list even when the parked list succeeded', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() => {
+      window.calendarContract.failUndated = true;
+    });
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await finish(page, 2);
+    await expect(page.getByLabel('Geparkt')).toHaveText('Geparkt');
+    await page.evaluate(() => {
+      window.calendarContract.failUndated = false;
+    });
+    await clockChange(page);
+    await finish(page, 3);
+    await expect(page.getByLabel('Geparkt')).toHaveText('');
+    expect(await counts(page)).toEqual({ board: 3, queues: 3 });
+    await clockChange(page);
+    await finish(page, 4);
+    expect(await counts(page)).toEqual({ board: 3, queues: 3 });
+  });
+
+  test('a clock change lets the first running queue read land', async ({ page }) => {
+    await finish(page, 0);
+    await page.evaluate(() => {
+      window.calendarContract.holdParked = true;
+    });
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await finish(page, 1);
+    await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(1);
+    await clockChange(page);
+    await finish(page, 2);
+    await page.evaluate(() => window.calendarContract.resolveParked('Heizung warten'));
+    await expect(page.getByLabel('Geparkt')).toHaveText('Heizung warten');
+    expect(await page.evaluate(() => window.calendarContract.parkedReads)).toBe(1);
+  });
+
+  test('a time-only result held while typing requires a full catch-up', async ({ page }) => {
+    await loadPlanning(page);
+    await clockChange(page);
+    await page.getByLabel('Notiz').fill('Reparatur');
+    await resolveRead(page, 2, 'unterwegs');
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+      .toBe('true');
+    await page.getByLabel('Notiz').blur();
+    await page.clock.runFor(151);
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+});
+
 test('ordinary events share one feature debounce across tables', async ({ page }) => {
   await resolveRead(page, 0, 'vorher');
   await expect(page.getByLabel('Daten')).toHaveText('vorher');

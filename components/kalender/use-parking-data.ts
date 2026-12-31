@@ -39,36 +39,49 @@ export function useParkedJobs({
   });
   const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
+  // A time-only change can share the latest read, including the first one still in flight.
+  // Keep the resolved promise only while both queues are confirmed for this request.
+  const queues = useRef<{ id: number; result: Promise<boolean> } | null>(null);
   const readParkedJobs = useCallback(
-    async (onlyEvents: boolean): Promise<boolean> => {
+    async (onlyEvents: boolean, onlyTimeRows = false): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
+      if (onlyTimeRows && queues.current?.id === parkedJobsRequestIdRef.current) return queues.current.result;
       const requestId = ++parkedJobsRequestIdRef.current;
-      const result = await readInBackground('parked-jobs', { organizationId }).catch(() => null);
-      if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
-      // Nothing moves under a drag or the cursor, no failure notice either: the live view reads once after the hold.
-      if (onlyEvents && liveUpdatesHeld()) return true;
-      const read = result && 'undated' in result ? result.undated : undefined;
-      setUndated((current) => ({ shown: read ?? current.shown, failed: !read }));
-      if (!result?.success) {
-        setParkedJobsFailed(true);
-        return false;
-      }
-      setParkedJobsFailed(false);
-      setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
-      return true;
+      const load = async () => {
+        const result = await readInBackground('parked-jobs', { organizationId }).catch(() => null);
+        if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
+        // Nothing moves under a drag or the cursor, no failure notice either: the live view reads once after the hold.
+        if (onlyEvents && liveUpdatesHeld()) {
+          queues.current = null;
+          return true;
+        }
+        const read = result && 'undated' in result ? result.undated : undefined;
+        if (!read || !result?.success) queues.current = null;
+        setUndated((current) => ({ shown: read ?? current.shown, failed: !read }));
+        if (!result?.success) {
+          setParkedJobsFailed(true);
+          return false;
+        }
+        setParkedJobsFailed(false);
+        setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
+        return true;
+      };
+      const result = load();
+      queues.current = { id: requestId, result };
+      return result;
     },
     [isAdminOrManager, isScopeActive, organizationId],
   );
   const fetchParkedJobs = useCallback(() => readParkedJobs(false), [readParkedJobs]);
   const readPlanningExtras = useCallback<PlanningExtrasRead>(
-    async (onlyEvents = false) => (isAdminOrManager ? readParkedJobs(onlyEvents) : true),
+    async (onlyEvents = false, onlyTimeRows = false) =>
+      isAdminOrManager ? readParkedJobs(onlyEvents, onlyTimeRows) : true,
     [isAdminOrManager, readParkedJobs],
   );
-  const updateParkedJobs = useCallback(
-    (update: (previous: CalendarJob[]) => CalendarJob[]) =>
-      setParked((current) => ({ ...current, jobs: update(current.jobs), unconfirmed: true })),
-    [],
-  );
+  const updateParkedJobs = useCallback((update: (previous: CalendarJob[]) => CalendarJob[]) => {
+    queues.current = null;
+    setParked((current) => ({ ...current, jobs: update(current.jobs), unconfirmed: true }));
+  }, []);
   return {
     undated: isAdminOrManager ? { ...undated, retry: fetchParkedJobs } : undefined,
     parkedJobsFailed,
