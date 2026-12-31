@@ -51,6 +51,7 @@ test('GitHub collection reads need pagination even with per_page=100', () => {
     `gh('api', 'repos/a/b/issues/3/comments', '-f', 'body=ok')`,
     `gh('api', 'repos/a/b/pulls', '-X', 'POST')`,
     `gh('api', 'repos/a/b/issues', '--input', 'payload.json')`,
+    `gh('api', '--method=GET', '-f', 'per_page=100', '--paginate=true', 'repos/a/b/issues')`,
   ])
     expect(scriptReadBounds('scripts/probe.ts', command)).toEqual([]);
 });

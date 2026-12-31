@@ -647,6 +647,9 @@ test('client read failures stay reachable on first failure, refresh and retry', 
     'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
   ]);
+  expect(scan(base.replace('PLACEHOLDER', 'if (!data && read.loading) return <Skeleton />;'))).toEqual([
+    'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
+  ]);
 });
 
 test('destructured reads and a second region cannot conceal a hidden retry', () => {
