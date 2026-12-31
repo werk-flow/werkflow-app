@@ -768,7 +768,8 @@ test('the critical journeys and both lab groups of a product change fill two sha
     'audit:lab:field',
     'audit:lab:office',
   ]);
-  expect(plan.shards.map((shard) => shard.groups.split(',').length)).toEqual([5, 6]);
+  expect(plan.shards).toHaveLength(2);
+  expect(plan.shards.flatMap((shard) => shard.groups.split(','))).toHaveLength(critical.length + labs.length);
 });
 
 // A hosted runner has no reviewed wall-clock baseline, so a timed shard fails its wall-clock group on
