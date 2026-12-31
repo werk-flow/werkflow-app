@@ -195,8 +195,8 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     invoice.values = { ...invoice.values, order_number };
   }
   if (mode === 'thousand') {
-    const basis = { price_quantity: '1000', order_price_quantity: 1000 };
-    answer.lines = [comparedLine({ ...basis, received_quantity: '1', findings: ['more_than_received'] })];
+    const fewer = comparedLine({ received_quantity: '1', findings: ['more_than_received'] });
+    answer.lines = [{ ...fewer, price_quantity: '1000', order_price_quantity: 1000 }];
   }
   if (mode === 'unknown') {
     const prices = { unit_price_cents: null, order_price_cents: null };
