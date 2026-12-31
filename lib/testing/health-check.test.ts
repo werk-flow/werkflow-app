@@ -21,6 +21,7 @@ printf '%s\\n' "$*" >> "$STUB/arguments"
 previous=
 for argument in "$@"; do
   case "$previous" in
+    --config) cat "$argument" >> "$STUB/config" ;;
     --output) printf '%s' "$ANSWER_BODY" > "$argument" ;;
     --dump-header) printf '%s' "$ANSWER_HEADERS" > "$argument" ;;
   esac
@@ -66,6 +67,7 @@ function check(
     output: `${result.stdout}${result.stderr}`,
     arguments: read('arguments'),
     pgpassword: read('pgpassword'),
+    config: read('config'),
   };
 }
 
@@ -96,6 +98,16 @@ test('a connection string that could carry a credential elsewhere fails before p
     expect(result.status, value).toBe(1);
     expect(result.arguments, value).toBe('');
   }
+});
+
+test('a read-only query token posts select 1 with the token in its config only', () => {
+  const result = check('read-only-query', 'query-token-value', 'https://api.example.test/read-only');
+  expect(result.status, result.output).toBe(0);
+  expect(result.arguments).toContain('-X POST');
+  expect(result.arguments).toContain('{"query":"select 1"}');
+  expect(result.arguments).not.toContain('query-token-value');
+  expect(result.output).not.toContain('query-token-value');
+  expect(result.config).toBe('header = "Authorization: Bearer query-token-value"\n');
 });
 
 // The date recorded for a credential in credential-expiry.tsv, as the script reads it.

@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import { clockReadBytes, duplicateReads, scriptNameBytes } from './lab-shapes';
+import { clockReadBytes, duplicateReads, routePattern, scriptNameBytes } from './lab-shapes';
 
 describe('lab request shapes', () => {
+  test('a pathname maps to its inventory route; ids and numbers never enter a shape', () => {
+    expect(routePattern('/auftraege/PERF-1a2b3c-2500')).toBe('/auftraege/[jobNumber]');
+    expect(routePattern('/kunden/0f1e2d3c-1111-2222-3333-444455556666')).toBe('/kunden/[clientId]');
+  });
+
   // Two clock-out reads of one build, recorded by the field lab on 2026-12-18: they differ only in
   // the elapsed minutes, whose float digits follow how long the step took.
   const clockedOut = (minutes: string, fetchedAt: string): string =>

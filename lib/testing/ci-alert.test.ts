@@ -103,6 +103,14 @@ test('a red run opens one issue that names the failed job, its step and the run'
   expect(create).not.toContain('- Alert');
 });
 
+test('a second red run updates the open issue instead of opening another', () => {
+  writeOpenIssues([{ number: 12, title: TITLE }]);
+  const writes = issueWrites(['run', TITLE, 'failure']);
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toStartWith('issue edit 12 --body');
+  expect(writes[1]).toBe(`issue comment 12 --body Still failing: ${RUN_URL}\n`);
+});
+
 test('a green run closes the open issue of its own title only', () => {
   writeOpenIssues([
     { number: 12, title: 'CI alert: release' },
@@ -211,6 +219,25 @@ test('only the release, the rollback, the missed-run alert, the ruleset watch, t
   ]);
   for (const file of ['release.yml', 'rollback.yml', 'production-alert.yml', 'prod-inspect.yml'])
     expect(readFileSync(join(workflows, file), 'utf8'), file).toContain('AFFECTS_PRODUCTION: true\n');
+});
+
+test('every caller of the health check names its environment first', () => {
+  const callers = [
+    ...readdirSync(join(repositoryRoot, WORKFLOWS_FOLDER)).map((file) => `${WORKFLOWS_FOLDER}/${file}`),
+    ...readdirSync(join(repositoryRoot, '.github/scripts')).map((file) => `.github/scripts/${file}`),
+  ];
+  const calls = callers.flatMap((file) =>
+    [
+      ...readFileSync(join(repositoryRoot, file), 'utf8').matchAll(
+        /(?:\$CHECK|bash \.github\/scripts\/health-check\.sh) (\S+)/g,
+      ),
+    ].map((call) => ({ file, environment: call[1] ?? '' })),
+  );
+  expect(calls.filter((call) => call.file === `${WORKFLOWS_FOLDER}/health.yml`).length).toBeGreaterThan(0);
+  expect(calls.filter((call) => call.file === '.github/scripts/release-smoke.sh')).toEqual([
+    { file: '.github/scripts/release-smoke.sh', environment: 'prod' },
+  ]);
+  for (const call of calls) expect(call.environment, call.file).toMatch(/^(dev|prod)$/);
 });
 
 test('a health check step reports its environment even when it fails', () => {
