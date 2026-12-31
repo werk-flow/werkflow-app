@@ -160,36 +160,43 @@ export function PageActionButton({
 // content portals its actions into it: the title paints first, the actions
 // arrive with the data they need.
 
-interface PageHeaderSlotState {
-  slot: HTMLElement | null;
-  setSlot: (slot: HTMLElement | null) => void;
-  phoneSlot: HTMLElement | null;
-  setPhoneSlot: (slot: HTMLElement | null) => void;
-}
+type SlotElement = HTMLElement | null;
+type PageHeaderSlots = { slot: SlotElement; phoneSlot: SlotElement };
+type RegisterPageHeaderSlots = {
+  setSlot: (slot: SlotElement) => void;
+  setPhoneSlot: (slot: SlotElement) => void;
+};
 
-const PageHeaderSlotContext = createContext<PageHeaderSlotState | null>(null);
+const PageHeaderSlotContext = createContext<PageHeaderSlots | null>(null);
+// Only the slot registers itself, so its own element never draws the header again.
+const RegisterPageHeaderSlotContext = createContext<RegisterPageHeaderSlots | null>(null);
 
 export function PageHeaderSlotProvider({ children }: { children: ReactNode }) {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const [phoneSlot, setPhoneSlot] = useState<HTMLElement | null>(null);
-  const value = useMemo<PageHeaderSlotState>(
-    () => ({ slot, setSlot, phoneSlot, setPhoneSlot }),
-    [slot, phoneSlot],
+  const [slot, setSlot] = useState<SlotElement>(null);
+  const [phoneSlot, setPhoneSlot] = useState<SlotElement>(null);
+  const slots = useMemo<PageHeaderSlots>(() => ({ slot, phoneSlot }), [slot, phoneSlot]);
+  const register = useMemo<RegisterPageHeaderSlots>(() => ({ setSlot, setPhoneSlot }), []);
+  return (
+    <RegisterPageHeaderSlotContext.Provider value={register}>
+      <PageHeaderSlotContext.Provider value={slots}>{children}</PageHeaderSlotContext.Provider>
+    </RegisterPageHeaderSlotContext.Provider>
   );
-  return <PageHeaderSlotContext.Provider value={value}>{children}</PageHeaderSlotContext.Provider>;
 }
 
 /** A summary reserves its line before hydration and while the count is unavailable. */
 export function PageHeaderSlot({ phone = false, summary = false }: { phone?: boolean; summary?: boolean }) {
-  const state = useContext(PageHeaderSlotContext);
+  const register = useContext(RegisterPageHeaderSlotContext);
   return (
-    <div ref={phone ? state?.setPhoneSlot : state?.setSlot} className={summary ? 'min-h-5' : 'contents'} />
+    <div
+      ref={phone ? register?.setPhoneSlot : register?.setSlot}
+      className={summary ? 'min-h-5' : 'contents'}
+    />
   );
 }
 
 /** Renders its children into the header slot; nothing outside a provider (the org-switch overlay). */
 export function PageHeaderActions({ phone = false, children }: { phone?: boolean; children: ReactNode }) {
-  const state = useContext(PageHeaderSlotContext);
-  const slot = phone ? state?.phoneSlot : state?.slot;
+  const slots = useContext(PageHeaderSlotContext);
+  const slot = phone ? slots?.phoneSlot : slots?.slot;
   return slot ? createPortal(children, slot) : null;
 }

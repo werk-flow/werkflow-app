@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { RefreshButton } from '@/components/ui/refresh-button';
-import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Children, memo, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import type { AreaNav } from '@/components/shared/area-nav';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
 import { PageHeader, type PageBreadcrumb } from '@/components/shared/page-header';
@@ -28,7 +28,16 @@ type Primary = { label: string; docked?: boolean } &
     | { kind: 'link'; href: string }
   );
 
-function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
+/** `memo` keeps the action of a list with constant props still while a refresh draws the page again. */
+const ListAction = memo(function ListAction({
+  primary,
+  phone,
+  icon,
+}: {
+  primary: Primary;
+  phone: boolean;
+  icon: ReactElement;
+}) {
   const words = (
     <>
       {icon}
@@ -82,7 +91,7 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
       {control}
     </div>
   );
-}
+});
 
 /** The controls at the end of the phone's summary line. */
 function PhoneSummaryEnd({

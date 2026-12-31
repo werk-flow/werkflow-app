@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { ListFigures } from '@/components/shared/list-figures';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { JobListSummary, JobListSummarySkeleton } from './list/job-list-frame';
@@ -26,6 +26,8 @@ type WorkListFiguresProps =
       interruptedHref?: never;
     };
 
+const CALENDAR_ACTION = { label: 'Im Kalender', href: '/kalender', onIntent: true } as const;
+
 /**
  * The counts cover all active entries, independently of the search and page.
  * Plain values and `memo` keep them still while the list draws again on the way to a job (`lab.field.job-open`).
@@ -40,13 +42,15 @@ export const WorkListFigures = memo(function WorkListFigures({
   interrupted = 0,
   interruptedHref = '',
 }: WorkListFiguresProps) {
+  const plan = useMemo(() => ({ label: 'Planen', href: planHref }), [planHref]);
+  const review = useMemo(() => ({ label: 'Ansehen', href: interruptedHref }), [interruptedHref]);
   const first = (loading ? office : undated !== undefined)
     ? [
         {
           label: 'ohne Termin',
           value: undated ?? '–',
           family: 'waiting' as const,
-          action: { label: 'Planen', href: planHref },
+          action: plan,
         },
       ]
     : [];
@@ -71,13 +75,13 @@ export const WorkListFigures = memo(function WorkListFigures({
             label: 'unterbrochen',
             value: interrupted,
             family: 'waiting',
-            action: { label: 'Ansehen', href: interruptedHref },
+            action: review,
           },
           {
             label: 'in Ausführung',
             value: running,
             family: 'running',
-            action: { label: 'Im Kalender', href: '/kalender', onIntent: true },
+            action: CALENDAR_ACTION,
           },
         ]}
       />

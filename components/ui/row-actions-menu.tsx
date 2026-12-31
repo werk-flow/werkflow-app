@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -103,46 +104,6 @@ function handleMenuKeyDown(
   moveMenuItemFocus(event);
 }
 
-type RowActionsMenuTriggerProps = {
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  menuId: string;
-  open: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-  onArrowDown: () => void;
-};
-
-function RowActionsMenuTrigger({
-  triggerRef,
-  menuId,
-  open,
-  disabled,
-  onToggle,
-  onArrowDown,
-}: RowActionsMenuTriggerProps) {
-  return (
-    <Button
-      ref={triggerRef}
-      type="button"
-      variant="ghost"
-      size="icon"
-      label="Aktionen öffnen"
-      aria-haspopup="menu"
-      aria-expanded={open}
-      aria-controls={open ? menuId : undefined}
-      disabled={disabled}
-      onClick={onToggle}
-      onKeyDown={(event) => {
-        if (event.key !== 'ArrowDown') return;
-        event.preventDefault();
-        onArrowDown();
-      }}
-    >
-      {disabled ? <Spinner /> : <MoreHorizontal className="size-4" />}
-    </Button>
-  );
-}
-
 type RowActionsMenuListProps = {
   menuRef: RefObject<HTMLDivElement | null>;
   menuId: string;
@@ -194,6 +155,51 @@ function RowActionsMenuList({
   );
 }
 
+/** An open menu closes on a pointer outside it, a resize, and a scroll that moves its trigger. */
+function useCloseOnOutsideAction({
+  open,
+  menuRef,
+  triggerRef,
+  anchorRef,
+  closeMenu,
+}: {
+  open: boolean;
+  menuRef: RefObject<HTMLDivElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  anchorRef: RefObject<TriggerAnchor | null>;
+  closeMenu: CloseMenu;
+}): void {
+  const close = useEffectEvent(closeMenu);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: PointerEvent): void {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      close();
+    }
+
+    function handleViewportChange(): void {
+      close();
+    }
+
+    const handleScroll = (): void => {
+      if (!triggerInPlace(triggerRef.current, anchorRef.current)) close();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [open, menuRef, triggerRef, anchorRef]);
+}
+
 export function RowActionsMenu({ actions, disabled = false, onOpen }: RowActionsMenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -226,46 +232,29 @@ export function RowActionsMenu({ actions, disabled = false, onOpen }: RowActions
     if (open) menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    function handlePointerDown(event: PointerEvent): void {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      closeMenu();
-    }
-
-    function handleViewportChange(): void {
-      closeMenu();
-    }
-
-    const handleScroll = (): void => {
-      if (!triggerInPlace(triggerRef.current, anchorRef.current)) closeMenu();
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    window.addEventListener('resize', handleViewportChange);
-    window.addEventListener('scroll', handleScroll, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown, true);
-      window.removeEventListener('resize', handleViewportChange);
-      window.removeEventListener('scroll', handleScroll, true);
-    };
-  }, [open]);
+  useCloseOnOutsideAction({ open, menuRef, triggerRef, anchorRef, closeMenu });
 
   return (
     <>
-      <RowActionsMenuTrigger
-        triggerRef={triggerRef}
-        menuId={menuId}
-        open={open}
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant="ghost"
+        size="icon"
+        label="Aktionen öffnen"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         disabled={disabled}
-        onToggle={() => (open ? closeMenu() : openMenu())}
-        onArrowDown={() => {
+        onClick={() => (open ? closeMenu() : openMenu())}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowDown') return;
+          event.preventDefault();
           if (!open) openMenu();
         }}
-      />
+      >
+        {disabled ? <Spinner /> : <MoreHorizontal className="size-4" />}
+      </Button>
 
       {open &&
         createPortal(
