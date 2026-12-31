@@ -6,10 +6,12 @@ import { openContractFixture } from './open-fixture';
 // Include the sidebar, page insets and scrollbar. The office pane at 768 px is only 446 px wide.
 const officePane = '@media (min-width: 768px) { main { padding-inline: 280px 42px; } }';
 
-/** A resize resolves before the page has its new width, so a measurement must wait for that width. */
+/** A resize resolves before the page has its new width and layout, so a measurement must wait for both. */
 async function resizeTo(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  // `useMediaQuery` renders again after the width changes, and before the next animation frame.
+  await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
 async function historyFrame(corrections: Locator, entries: Locator): Promise<LoadingFrame> {
