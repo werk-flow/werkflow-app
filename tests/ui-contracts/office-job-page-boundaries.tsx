@@ -16,6 +16,7 @@ import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
+import { customerContractRow } from './customer-boundaries';
 import { contractDocument } from './document-upload-boundaries';
 import { job as firstJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
@@ -96,9 +97,14 @@ function serverAnswer() {
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
     return { readKey, failure: <RegionLoadError title="Der Auftrag konnte nicht geladen werden" /> };
-  const job: JobWithDetails = other
-    ? { ...firstJob, id: OTHER_JOB, jobNumber: readKey, title: 'Pumpe tauschen' }
-    : { ...firstJob, jobNumber: readKey };
+  const job: JobWithDetails = {
+    ...firstJob,
+    ...(other && { id: OTHER_JOB, title: 'Pumpe tauschen' }),
+    jobNumber: readKey,
+    // „Anrufen“ and „Route“ show only for a job with a phone number and an address.
+    client: { ...customerContractRow('Familie Beispiel'), phone: '030 000000' },
+    location: 'Werkstraße 12, 10115 Berlin',
+  };
   const name = other ? 'Zweiter' : 'Erster';
   const approved = approvedCustomerReport();
   const report = {
