@@ -83,6 +83,24 @@ function dayListBlock(
   );
 }
 
+/** Hiding visits is a filter, so it comes with its reset. Working hours are hidden by default. */
+export type HiddenDayLayers = { job?: () => void; block?: boolean };
+
+function emptyDay(row: DayRow, context: string | null, hidden: HiddenDayLayers) {
+  if (hidden.job && (row.untimed.length || row.items.some((item) => item.kind === 'job')))
+    return <EmptyState title="Keine Einträge gefunden" reason="Termine ausgeblendet" onReset={hidden.job} />;
+  const hiddenHours = hidden.block && row.items.some((item) => item.kind === 'block');
+  return (
+    <EmptyState
+      size="compact"
+      className="min-h-11"
+      title="Keine Einträge für diesen Tag."
+      reason={hiddenHours ? 'Arbeitszeiten ausgeblendet.' : context ? '' : 'Der Tag ist frei.'}
+      done
+    />
+  );
+}
+
 function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
   return (
     <EmptyState
@@ -114,6 +132,7 @@ export function DayViewList({
   changeRequestMap,
   onSessionClick,
   onResetFilters,
+  hiddenLayers = {},
 }: {
   dateIso: string;
   headerLabel: string | null;
@@ -124,6 +143,7 @@ export function DayViewList({
   changeRequestMap: EntryChangeRequestMap;
   onSessionClick: (session: InteractiveCalendarSession) => void;
   onResetFilters: () => void;
+  hiddenLayers?: HiddenDayLayers | undefined;
 }): React.JSX.Element {
   const clock = useClock();
   const { people } = useBoardAbsences();
@@ -142,8 +162,11 @@ export function DayViewList({
   return (
     <div data-day-view={dateIso} data-layout="list" aria-label="Tageskalender" className="px-4">
       {!personalDate && headerLabel && <p className="py-2 text-sm text-muted-foreground">{headerLabel}</p>}
-      {rows.map(({ model, boardDay, items, untimed }) => {
+      {rows.map((row) => {
+        const { model, boardDay } = row;
         const status = dayRowLabel(boardDay);
+        const untimed = hiddenLayers.job ? [] : row.untimed;
+        const items = row.items.filter((item) => !hiddenLayers[item.kind]);
         return (
           <section
             key={model.key}
@@ -157,7 +180,7 @@ export function DayViewList({
             )}
             {dayNote(status, personalDate, headerLabel)}
             {untimed.map((job) => visit(job, model))}
-            {[...items]
+            {items
               .sort((left, right) => left.startMinutes - right.startMinutes)
               .map((item) =>
                 item.kind === 'job'
@@ -168,15 +191,7 @@ export function DayViewList({
                       ),
                     ),
               )}
-            {items.length === 0 && untimed.length === 0 && (
-              <EmptyState
-                size="compact"
-                className="min-h-11"
-                title="Keine Einträge für diesen Tag."
-                reason={headerLabel || status ? '' : 'Der Tag ist frei.'}
-                done
-              />
-            )}
+            {items.length === 0 && untimed.length === 0 && emptyDay(row, headerLabel || status, hiddenLayers)}
           </section>
         );
       })}

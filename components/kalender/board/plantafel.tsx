@@ -5,6 +5,7 @@ import { PageHeaderActions } from '@/components/shared/page-action';
 import { VisitLegend } from '@/components/shared/calendar-visit';
 import { CalendarGrid, CalendarGridHead, CalendarGridRows } from '@/components/shared/calendar-grid';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { cn } from '@/lib/utils';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardArrowTarget } from '@/lib/calendar/board-row-filters';
@@ -24,7 +25,7 @@ import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
-import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
+import { CalendarPhoneQueueSlot } from '@/components/shared/calendar-page';
 import { loadingPhoneWeek, type PhoneSelection } from './phone-week-parts';
 import { EmbeddedCalendarContext } from '../embedded-calendar-context';
 import { PhoneBoard, phoneWeekPreview } from './phone-board';
@@ -125,42 +126,43 @@ function sharedRowProps(
   };
 }
 
-/** The team groups with their headers and rows; the row index runs across the groups for the arrow keys. */
-function boardTeamGroups(
-  { groups, jobsByRow, overlaps, running }: PlantafelModel,
+/** Only the office groups rows. Arrow keys count visible people across team boundaries. */
+function boardRows(
+  { groups, rowModels, jobsByRow, overlaps, running }: PlantafelModel,
   collapsedTeams: ReadonlySet<string>,
   setCollapsedTeams: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
   shared: BoardRowShared,
 ): React.JSX.Element[] {
-  let rowCounter = 0;
+  function renderRow(model: BoardRowProps['model'], rowIndex: number) {
+    return (
+      <BoardRow
+        key={model.key}
+        {...shared}
+        model={model}
+        rowIndex={rowIndex}
+        jobs={jobsByRow.get(model.key) ?? []}
+        overlaps={overlaps.rows.get(model.key)}
+        running={running.get(model.key)}
+      />
+    );
+  }
+  if (!shared.actions.isManager) return rowModels.map(renderRow);
+
+  let rowIndex = 0;
   return groups.map((group) => {
     const collapsed = collapsedTeams.has(group.key);
-    const showHeader = group.key !== 'unassigned';
     return (
       <div key={group.key} data-board-team={group.key}>
-        {showHeader && (
+        {group.key !== 'unassigned' && (
           <BoardTeamHeader group={group} collapsed={collapsed} setCollapsedTeams={setCollapsedTeams} />
         )}
-        {!collapsed &&
-          group.rows.map((model) => {
-            const rowIndex = rowCounter;
-            rowCounter += 1;
-            return (
-              <BoardRow
-                key={model.key}
-                {...shared}
-                model={model}
-                rowIndex={rowIndex}
-                jobs={jobsByRow.get(model.key) ?? []}
-                overlaps={overlaps.rows.get(model.key)}
-                running={running.get(model.key)}
-              />
-            );
-          })}
+        {!collapsed && group.rows.map((model) => renderRow(model, rowIndex++))}
       </div>
     );
   });
 }
+
+const NO_COLLAPSED_TEAMS: ReadonlySet<string> = new Set();
 
 /** The Plantafel's state, derived data and drag surface, in the order the board renders them. */
 function usePlantafelView(props: PlantafelProps) {
@@ -168,7 +170,7 @@ function usePlantafelView(props: PlantafelProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
   const { startDrag } = useCalendarDrag();
-  const [collapsedTeams, setCollapsedTeams] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedTeams, setCollapsedTeams] = useState(NO_COLLAPSED_TEAMS);
   const [hoveredOccurrenceId, setHoveredOccurrenceId] = useState<string | null>(null);
   const nowTick = useNowTick();
   const clock = useClock();
@@ -180,7 +182,7 @@ function usePlantafelView(props: PlantafelProps) {
     showActualTime: props.phone || props.showActualTime,
     nowTick,
     isManager: actions.isManager,
-    collapsedTeams,
+    collapsedTeams: actions.isManager ? collapsedTeams : NO_COLLAPSED_TEAMS,
   });
   const { columns, days, rowModels } = model;
   const { people } = useBoardAbsences();
@@ -227,8 +229,20 @@ function usePlantafelView(props: PlantafelProps) {
   };
 }
 
-/** No person and no visit is left for the board's filters and search, on either layout. */
-function NoBoardRows({ onReset }: { onReset: () => void }): React.JSX.Element {
+/**
+ * No person and no visit is left for the board's filters and search, on either layout. An employee has no filters:
+ * their own row is missing in a week outside their employment.
+ */
+function NoBoardRows({ office, onReset }: { office: boolean; onReset: () => void }): React.JSX.Element {
+  if (!office)
+    return (
+      <EmptyState
+        className="px-4"
+        title="Keine Wochenansicht für dich"
+        reason="Für diese Woche kann der Kalender dich nicht zuordnen."
+        nextStep="Wechsle oben mit den Pfeilen zu einer anderen Woche oder frag im Büro nach."
+      />
+    );
   return (
     <EmptyState
       className="px-4"
@@ -261,7 +275,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const { preferences, actions, phone } = props;
   const view = usePlantafelView(props);
   const embedded = useContext(EmbeddedCalendarContext);
-  const firstFrame = useContext(CalendarQueueContext)?.firstFrame;
+  const firstFrame = !useHydrated();
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
   const { columns, rowModels } = model;
@@ -270,7 +284,8 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const conflictLabel = conflicts ? `${conflicts} ${conflicts === 1 ? 'Konflikt' : 'Konflikte'}` : null;
   if (phone) {
     // Without rows the phone list would call every day free; it shows what the filters hid instead.
-    if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
+    if (rowModels.length === 0)
+      return <NoBoardRows office={actions.isManager} onReset={props.onResetFilters} />;
     // The day list stays, so its absences stay visible; the reset sits above it.
     return (
       <>
@@ -303,7 +318,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       >
         <CalendarGridHead columns={columns} labels={headerLabels} />
         <CalendarGridRows columns={columns}>
-          {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
+          {boardRows(model, collapsedTeams, setCollapsedTeams, shared)}
         </CalendarGridRows>
         <div
           ref={highlightRef}
@@ -334,10 +349,10 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       {preview}
       <div className={firstFrame ? 'hidden sm:block' : 'contents'}>{grid}</div>
       {!embedded && reset}
-      {empty && <NoBoardRows onReset={props.onResetFilters} />}
+      {empty && <NoBoardRows office={actions.isManager} onReset={props.onResetFilters} />}
     </>
   );
   // In the standalone week one reset follows the desktop grid but precedes the phone list.
-  if (embedded || !actions.isManager) return content;
+  if (embedded) return content;
   return <div className={preview && reset ? 'flex flex-col' : 'contents'}>{content}</div>;
 }

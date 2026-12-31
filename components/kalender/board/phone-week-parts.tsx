@@ -22,7 +22,10 @@ const GROUP = 'mt-4 flex min-w-0 flex-col gap-1.5';
 const HEADING = 'flex min-w-0 items-center gap-2 text-action';
 const VISIBLE_DAYS = 5;
 const DATE_STYLE = { height: 52, minWidth: `max(44px, calc((100% - 24px) / ${VISIBLE_DAYS}))` };
-const DATE_STRIP = cn('sticky top-0 bg-background px-4 pb-3.5', CALENDAR_LAYER_CLASS.sticky);
+const DATE_STRIP = cn('sticky top-0 bg-background px-4 pt-1 pb-2.5', CALENDAR_LAYER_CLASS.sticky);
+// The strip clips its content, so it keeps 4 px on every side for a date's focus outline.
+const DATE_SCROLLER = '-mx-1 -my-1 flex gap-1.5 p-1 [scrollbar-width:none]';
+const DATE_SCROLL_STYLE = { scrollPaddingInline: 4 };
 export const PHONE_DAY_OFFSET = DATE_STYLE.height + 14;
 // Keep a centered queue control clear of the strip even in a short Start pane.
 // Sticky inset percentages resolve against the calendar scrollport.
@@ -31,7 +34,7 @@ const QUEUE_STRIP = { top: `min(0px, 100% - ${3 * PHONE_DAY_OFFSET}px)` };
 export function phoneWeekPeriod(date: string, today: string, anchor: Date, weeks: number) {
   return (
     <div className="text-xs">
-      <div data-week-date="" className="text-sm font-semibold text-foreground">
+      <div data-week-date="" className="text-sm leading-normal font-bold text-foreground">
         {WEEKDAY_SHORT[getLocalWeekday(date)]} {formatRefusalDate(date)}
       </div>
       {calendarWeekPeriod(anchor, weeks).label} ·{' '}
@@ -55,11 +58,11 @@ export function PhoneGroup({ heading, children }: { heading: ReactNode; children
 
 function dateButtonClass(active: boolean, today: boolean) {
   return cn(
-    'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md border text-xs font-semibold',
+    'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md border text-xs leading-normal',
     active
       ? 'border-transparent bg-foreground text-background'
       : today
-        ? 'border-primary-text text-primary-text'
+        ? 'border-primary-text bg-card text-primary-text'
         : 'bg-card text-muted-foreground',
   );
 }
@@ -74,6 +77,37 @@ type DatesProps = { columns: readonly BoardColumn[] } & (
     }
 );
 
+function revealPhoneDate(tab: HTMLElement) {
+  const strip = tab.parentElement;
+  if (!strip) return;
+  const view = strip.getBoundingClientRect();
+  // The strip's own padding: a focused date keeps room for its outline.
+  const inset = 4;
+  strip.scrollLeft += inlineScrollDelta(
+    { left: view.left + inset, right: view.right - inset },
+    tab.getBoundingClientRect(),
+  );
+}
+
+export function revealSelectedPhoneDate(root: HTMLElement | null) {
+  const tab = root?.querySelector<HTMLElement>('[data-week-date][aria-pressed=true]');
+  if (tab) revealPhoneDate(tab);
+}
+
+/** A turned phone or a resized pane moves the date again. Keyboard focus on another date goes first. */
+function keepPhoneDateInView(strip: HTMLElement) {
+  let width = strip.clientWidth;
+  const observer = new ResizeObserver(() => {
+    if (strip.clientWidth === width) return;
+    width = strip.clientWidth;
+    const focused = strip.querySelector<HTMLElement>('[data-week-date]:focus');
+    if (focused) revealPhoneDate(focused);
+    else revealSelectedPhoneDate(strip);
+  });
+  observer.observe(strip);
+  return () => observer.disconnect();
+}
+
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
 export function PhoneDates(props: DatesProps) {
   const { columns, id, selection, loading } = props;
@@ -83,10 +117,10 @@ export function PhoneDates(props: DatesProps) {
   // Retry replaces the strip without changing the selection. Measure when the queue
   // reattaches, since reading layout before then can clamp the calendar's scrollTop.
   useLayoutEffect(() => {
-    const root = strip.current;
-    const tab = root?.querySelector<HTMLElement>('[aria-pressed=true]');
-    if (root && tab)
-      root.scrollLeft += inlineScrollDelta(root.getBoundingClientRect(), tab.getBoundingClientRect());
+    const node = strip.current;
+    if (!node) return;
+    revealSelectedPhoneDate(node);
+    return keepPhoneDateInView(node);
   }, [selected, columns, queue?.target]);
   if (queue?.inert && !loading) return null;
   // A prefetched week opens on Monday. Only the live strip needs the rest of the horizon.
@@ -100,7 +134,7 @@ export function PhoneDates(props: DatesProps) {
         aria-hidden={loading ? true : undefined}
         inert={Boolean(loading)}
       >
-        <ScrollRegion name="tab-strip" ref={strip} className="flex gap-1.5 [scrollbar-width:none]">
+        <ScrollRegion name="tab-strip" ref={strip} className={DATE_SCROLLER} style={DATE_SCROLL_STYLE}>
           {columns.length === 0 &&
             Array.from({ length: VISIBLE_DAYS }, (_, slot) => <Skeleton key={slot} style={DATE_STYLE} />)}
           {days.map(({ weekday, date, isToday }) => {
@@ -108,9 +142,9 @@ export function PhoneDates(props: DatesProps) {
             const content = (
               <>
                 {WEEKDAY_SHORT[weekday]}
-                <span className={cn('text-sm', !active && !isToday && 'text-foreground')}>
+                <b className={cn('text-sm leading-normal', !active && !isToday && 'text-foreground')}>
                   {Number(date.slice(8))}
-                </span>
+                </b>
               </>
             );
             const dateClass = dateButtonClass(active, isToday);
@@ -203,19 +237,22 @@ export function phonePreviewSpace(away = 0) {
 
 export function loadingPhoneGroup(
   { row, key }: BoardRowModel,
+  named: boolean,
   away: number,
   visits: PreviewVisit[],
   style?: CSSProperties,
 ) {
   return (
     <div key={key} className={GROUP} style={style}>
-      <div className={HEADING}>
-        {row && <div {...skeletonProps('size-6.5 shrink-0 rounded-full')} />}
-        <div {...skeletonProps(PHONE_NAME_CLASS)}>
-          <span className="invisible">{row?.displayName ?? UNASSIGNED_HEADING}</span>
+      {named && (
+        <div className={HEADING}>
+          {row && <div {...skeletonProps('size-6.5 shrink-0 rounded-full')} />}
+          <div {...skeletonProps(PHONE_NAME_CLASS)}>
+            <span className="invisible">{row?.displayName ?? UNASSIGNED_HEADING}</span>
+          </div>
+          {row && <div className="w-20 shrink-0" />}
         </div>
-        {row && <div className="w-20 shrink-0" />}
-      </div>
+      )}
       {Array.from({ length: visits.length ? away : Math.max(1, away) }, (_, index) => (
         <div key={index} {...skeletonProps('rounded-sm h-11')} />
       ))}
