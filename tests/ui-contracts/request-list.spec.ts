@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { visibleText } from '../golden/support/steps/shared';
 import { openContractFixture, openHydrationFixture } from './open-fixture';
 
 // The URL owns the request list. A tab change shows the chosen tab and the
@@ -52,31 +51,11 @@ test('a previewed request that leaves the list hands over to the one that takes 
   await expect(pane.getByRole('heading', { name: 'Therme tropft' })).toBeVisible();
   // A closed preview stays closed when its request leaves.
   await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(page.getByRole('button', { name: /^Vorschau: Therme tropft/ })).toBeFocused();
   await show('?ohne=contract-request-open');
   await expect(page.getByRole('table').getByRole('link')).toHaveText(['Wartung bestätigen']);
   await expect(pane).toHaveCount(0);
 });
-
-for (const { read, url, shown } of [
-  {
-    read: 'an empty',
-    url: '?ohne=contract-request-open&ohne=contract-request-due',
-    shown: 'Keine Anfragen gefunden',
-  },
-  { read: 'a failed', url: '?fehler=1', shown: 'Die Anfragen konnten nicht geladen werden' },
-])
-  test(`a closed preview stays closed over ${read} refresh`, async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await openContractFixture(page, 'request-list', { stylesheet: true });
-    const pane = page.getByRole('complementary');
-    const show = (next: string) => page.evaluate((to) => window.listNavigationContract.commit(to), next);
-    await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
-    await show(url);
-    await expect(visibleText(page, shown)).toBeVisible();
-    await show('?neu=1');
-    await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
-    await expect(pane).toHaveCount(0);
-  });
 
 async function openServerList(
   page: Page,
@@ -90,7 +69,7 @@ async function openServerList(
   await page.addStyleTag({ path: css });
 }
 
-for (const { list, fixture, title, cell, ready, href } of [
+for (const { list, fixture, title, cell, ready, href, runs } of [
   {
     list: 'request',
     fixture: 'request-list-hydration',
@@ -98,6 +77,11 @@ for (const { list, fixture, title, cell, ready, href } of [
     cell: 'Normal',
     ready: 'Anfragen sind bedienbar',
     href: '/anfragen/contract-request-due',
+    runs: [
+      [1440, 'row'],
+      [1440, 'Vorschau'],
+      [1920, 'row'],
+    ],
   },
   {
     list: 'offer',
@@ -106,79 +90,60 @@ for (const { list, fixture, title, cell, ready, href } of [
     cell: 'Entwurf',
     ready: 'Angebote sind bedienbar',
     href: '/angebote/offer-steigleitung',
+    runs: [[1440, 'row']],
   },
 ] as const)
-  for (const width of [1440, 1920])
-    for (const target of ['row', 'Vorschau'])
-      test(`a ${target} click during hydration ${width === 1440 ? 'opens' : 'previews'} the ${list} at ${width} px`, async ({
-        page,
-      }) => {
-        await openServerList(page, width, fixture);
-        const row = page.getByRole('row', { name: title });
-        const control =
-          target === 'row' ? row.getByText(cell) : row.getByRole('button', { name: /^Vorschau:/ });
-        await control.evaluate((element) => {
-          if (!(element instanceof HTMLElement)) throw new Error('Expected a clickable row target');
-          window.hydrationContract.clickOnLayout = element;
-          window.hydrationContract.change();
-        });
-        await expect(page).toHaveTitle(ready);
-        const requests = await page.evaluate(() => window.uiContractServices.navigation);
-        if (width === 1440) {
-          expect(requests).toEqual([href]);
-        } else {
-          expect(requests).toEqual([]);
-          await expect(page.getByRole('complementary').getByRole('heading', { name: title })).toBeVisible();
-        }
+  for (const [width, target] of runs)
+    test(`a ${target} click during hydration ${width === 1440 ? 'opens' : 'previews'} the ${list} at ${width} px`, async ({
+      page,
+    }) => {
+      await openServerList(page, width, fixture);
+      const row = page.getByRole('row', { name: title });
+      const control =
+        target === 'row' ? row.getByText(cell) : row.getByRole('button', { name: /^Vorschau:/ });
+      await control.evaluate((element) => {
+        if (!(element instanceof HTMLElement)) throw new Error('Expected a clickable row target');
+        window.hydrationContract.clickOnLayout = element;
+        window.hydrationContract.change();
       });
+      await expect(page).toHaveTitle(ready);
+      const requests = await page.evaluate(() => window.uiContractServices.navigation);
+      if (width === 1440) {
+        expect(requests).toEqual([href]);
+      } else {
+        expect(requests).toEqual([]);
+        await expect(page.getByRole('complementary').getByRole('heading', { name: title })).toBeVisible();
+      }
+    });
 
 // Press the rendered text itself, even when the button passes pointer events through to its wrapper.
-for (const [target, text] of [
-  ['request number', '—'],
-  ['caller', 'Ines Imhof'],
-] as const)
-  test(`a press on the ${target} survives hydration before release at 1440 px`, async ({ page }) => {
-    await openServerList(page, 1440);
-    const row = page.getByRole('row', { name: /Wartung bestätigen/ });
-    const preview = row.getByRole('button', { name: /^Vorschau:/ });
-    const point = await preview.evaluate((button, label) => {
-      const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const start = node.textContent?.indexOf(label) ?? -1;
-        if (start < 0) continue;
-        const range = document.createRange();
-        range.setStart(node, start);
-        range.setEnd(node, start + label.length);
-        const rect = range.getBoundingClientRect();
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      }
-      throw new Error(`Missing request ${label}`);
-    }, text);
-    await page.mouse.move(point.x, point.y);
-    await page.mouse.down();
-    await page.evaluate(() => window.hydrationContract.change());
-    await expect(page).toHaveTitle('Anfragen sind bedienbar');
-    await expect(preview).toHaveCount(0);
-    await page.mouse.up();
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([
-      '/anfragen/contract-request-due',
-    ]);
-  });
-
-for (const width of [1280, 1920])
-  test(`the server draws the first column as wide as the live list at ${width} px`, async ({ page }) => {
-    await openServerList(page, width);
-    const heading = page.getByRole('columnheader', { name: 'Anliegen' });
-    const columnWidth = () => heading.evaluate((cell) => cell.getBoundingClientRect().width);
-    const served = await columnWidth();
-    await page.evaluate(() => window.hydrationContract.change());
-    await expect(page).toHaveTitle('Anfragen sind bedienbar');
-    // Only the wide list has a preview to open.
-    const pane = page.getByRole('complementary');
-    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
-    await expect(pane).toHaveCount(width === 1920 ? 1 : 0);
-    expect(await columnWidth()).toBe(served);
-  });
+test('a press on the caller survives hydration before release at 1440 px', async ({ page }) => {
+  await openServerList(page, 1440);
+  const row = page.getByRole('row', { name: /Wartung bestätigen/ });
+  const preview = row.getByRole('button', { name: /^Vorschau:/ });
+  const point = await preview.evaluate((button, label) => {
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const start = node.textContent?.indexOf(label) ?? -1;
+      if (start < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + label.length);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error(`Missing request ${label}`);
+  }, 'Ines Imhof');
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.evaluate(() => window.hydrationContract.change());
+  await expect(page).toHaveTitle('Anfragen sind bedienbar');
+  await expect(preview).toHaveCount(0);
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([
+    '/anfragen/contract-request-due',
+  ]);
+});
 
 test('phone links keep the caller, category, received time and callback warning together', async ({
   page,

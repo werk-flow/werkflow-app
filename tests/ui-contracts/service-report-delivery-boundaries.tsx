@@ -2,7 +2,7 @@
 // yet, its read answered at once, its email and manual record held until the
 // spec answers (held-write-boundary.ts). The refusal `lost_answer` throws, as
 // when the request reached the server but its answer did not come back. The
-// spec can let the reads fail, or give the report an email without an answer.
+// spec can give the report an email without an answer.
 import { useState } from 'react';
 
 import { ServiceReportDeliveryDialog } from '@/components/service/service-report-delivery-dialog';
@@ -15,8 +15,6 @@ const REPORT_ID = '98300000-0000-4000-8000-000000000001';
 
 declare global {
   interface Window {
-    /** The reads of the sends fail while this is set. */
-    uiContractDeliveryReadFails?: boolean;
     /** The report's label is long, and its last email has no answer yet, while this is set. */
     uiContractDeliveryLong?: boolean;
   }
@@ -41,7 +39,6 @@ const UNANSWERED_EMAIL = {
 };
 
 function readServiceReportDeliveryContract(): unknown {
-  if (window.uiContractDeliveryReadFails) return { success: false, error: 'load_failed' };
   return {
     success: true,
     delivery: {

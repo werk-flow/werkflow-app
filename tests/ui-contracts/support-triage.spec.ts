@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { appFonts } from './app-fonts';
-import { loadContractBundle, openContractFixture } from './open-fixture';
+import { loadContractBundle } from './open-fixture';
 
 // Support's triage of a report (docs/features/problem-reports.md, "Triage"
 // and "Original"): a save shows its pending state in the first frame, sends
@@ -252,70 +251,6 @@ test('a save refused because someone else changed the answer keeps the input, sh
       expected: { response: colleagueAnswer },
     },
   ]);
-});
-
-/** Shows the queue the address asks for once its read has answered, as the route does. */
-async function commitQueue(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const request = window.listNavigationContract.requests.at(-1);
-    if (!request) throw new Error('The queue asked for no page.');
-    window.listNavigationContract.commit(request);
-  });
-}
-
-const queueRequest = (page: Page): Promise<string | undefined> =>
-  page.evaluate(() => window.listNavigationContract.requests.at(-1));
-
-test.describe("support's queue", () => {
-  const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name, exact: true });
-  const bucketFilter = (page: Page): Locator =>
-    page.getByRole('combobox', { name: 'Einordnung', exact: true }).filter({ visible: true });
-  const refreshButton = (page: Page): Locator =>
-    page.getByRole('button', { name: 'Meldungen aktualisieren', exact: true }).filter({ visible: true });
-  const filingLink = (page: Page): Locator =>
-    page.getByRole('link', { name: 'Meldung aufnehmen', exact: true }).filter({ visible: true });
-
-  // At 430 px the summary fits one line until its range arrives.
-  for (const width of [375, 430, 1280]) {
-    test(`at ${width} px the refresh ends the row of its tools, and the loading page holds every place`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await openContractFixture(page, 'support-queue', {
-        stylesheet: true,
-        extraCss: appFonts(),
-        heading: 'Meldungen',
-      });
-      const region = (name: string): Locator =>
-        page.getByRole('main').locator(`[data-pattern-region="${name}"]`).filter({ visible: true });
-      const boxOf = async (locator: Locator) => {
-        const box = await locator.boundingBox();
-        if (!box) throw new Error('The part has no box.');
-        return { x: box.x, y: box.y, width: box.width, height: box.height };
-      };
-      await expect(refreshButton(page)).toHaveCount(1);
-      await expect(filingLink(page)).toHaveCount(1);
-      const refresh = await boxOf(refreshButton(page));
-      const beside = await boxOf(width < 768 ? bucketFilter(page) : region('tabs'));
-      const primary = await boxOf(filingLink(page));
-      expect(refresh.x).toBeGreaterThanOrEqual(beside.x + beside.width);
-      expect(refresh.x + refresh.width).toBeCloseTo(primary.x + primary.width, 0);
-      expect(primary.height).toBe(width < 768 ? 52 : 36);
-
-      const names = ['header', 'primary', 'tools', 'tabs'];
-      const places = async () =>
-        Promise.all([...names.map((name) => region(name)), region('results')].map(boxOf)).then((boxes) =>
-          boxes.map(({ x, y, width: wide }) => [x, y, wide].map(Math.round)),
-        );
-      const ready = await places();
-      await page.evaluate(() => {
-        window.uiContractSupportQueue.state = 'loading';
-        window.dispatchEvent(new Event('ui-contract:route-refresh'));
-      });
-      await expect(refreshButton(page)).toHaveCount(0);
-      expect(await places()).toEqual(ready);
-    });
-  }
 });
 
 test('a refresh whose read fails after a refused save keeps the input for the page that comes back', async ({

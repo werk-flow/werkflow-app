@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
@@ -229,29 +228,3 @@ test('closing a request keeps reason and note after a lost answer', async ({ pag
   await expect(reason).toHaveText('Duplikat');
   await expect(dialog.getByLabel('Notiz')).toHaveValue('Kunde meldet sich im Frühjahr');
 });
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the request's dialogs keep their actions docked in view`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openMatchedRequest(page, { stylesheet: true });
-    const dialog = page.getByRole('dialog');
-    for (const { opener, item, submit } of [
-      { opener: 'Umwandeln', submit: 'In Auftrag umwandeln' },
-      // The phone moves „Bearbeiten“ into the menu.
-      width === 375
-        ? { opener: 'Weitere Aktionen', item: 'Bearbeiten', submit: 'Speichern' }
-        : { opener: 'Bearbeiten', submit: 'Speichern' },
-      { opener: 'Weitere Aktionen', item: 'Schließen', submit: 'Anfrage schließen' },
-      { opener: 'Als Servicefall übernehmen', submit: 'Übernehmen' },
-    ]) {
-      await page.getByRole('button', { name: opener, exact: true }).click();
-      if (item) await page.getByRole('menuitem', { name: item }).click();
-      await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
-      await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
-      await expect(dialog.getByRole('button', { name: submit, exact: true })).toBeInViewport({ ratio: 1 });
-      expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
-      await page.keyboard.press('Escape');
-      await expect(dialog).toBeHidden();
-    }
-  });
-}

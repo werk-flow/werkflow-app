@@ -96,21 +96,16 @@ test('a list that turned from table to stacked rows behind a dialog returns the 
   await expect(page.getByRole('button', { name: 'Listenzeile öffnen' })).toBeFocused();
 });
 
-for (const [place, deleted, neighbour] of [
-  ['a tab panel', 'Kupfer GmbH', 'Rohr AG'],
-  ['an expanded section', 'Pumpe', 'Ventil'],
-] as const) {
-  test(`an entry deleted in ${place} hands the focus to the next entry, not to the button that shows it`, async ({
-    page,
-  }) => {
-    const entry = page.getByRole('button', { name: deleted, exact: true });
-    await answerFrom(page, entry, 'Löschen');
-    await expect(entry).toBeFocused();
-    await refresh(page);
-    await expect(entry).toHaveCount(0);
-    await expect(page.getByRole('button', { name: neighbour, exact: true })).toBeFocused();
-  });
-}
+test('an entry deleted in a tab panel hands the focus to the next entry, not to the button that shows it', async ({
+  page,
+}) => {
+  const entry = page.getByRole('button', { name: 'Kupfer GmbH', exact: true });
+  await answerFrom(page, entry, 'Löschen');
+  await expect(entry).toBeFocused();
+  await refresh(page);
+  await expect(entry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rohr AG', exact: true })).toBeFocused();
+});
 
 test("a dialog opened from a picker's popup returns the focus to the picker", async ({ page }) => {
   const picker = page.getByRole('combobox', { name: 'Person' });

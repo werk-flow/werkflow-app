@@ -6,7 +6,6 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from '../audit/support/layout-measure';
-import { switchScheme } from '../../lib/testing/scheme';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
 test('loading geometry catches moved columns and a replaced tab header', async ({ page }) => {

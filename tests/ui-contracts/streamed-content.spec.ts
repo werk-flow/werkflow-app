@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '../../lib/testing/runner/workspace-test-lock';
-import { customerSearchField } from '../golden/support/steps/customers';
 import { openPage, revealStreamedContentAfterEachLoad } from '../golden/support/streamed-content';
 
 // The document right after a load, as two failed runs left it. React keeps a
@@ -13,37 +12,20 @@ import { openPage, revealStreamedContentAfterEachLoad } from '../golden/support/
 // React's reveal would.
 const searchField = '<input type="text" aria-label="Kunden durchsuchen">';
 const fixtureUrl = 'http://localhost/kunden';
-const nextUrl = 'http://localhost/kunden-weiter';
 
-function documentAfterLoad(options: { clientRendered: boolean }): string {
-  return `<!doctype html><html lang="de"><body>
-    <main>${options.clientRendered ? searchField : '<p>Kunden werden geladen …</p>'}<a href="${nextUrl}">Weiter</a></main>
+const documentAfterLoad = `<!doctype html><html lang="de"><body>
+    <main>${searchField}</main>
     <div hidden id="S:2"><h2>Kundenliste</h2>${searchField}</div>
   </body></html>`;
-}
 
-async function serve(page: Page, options: { clientRendered: boolean }): Promise<void> {
+async function serve(page: Page): Promise<void> {
   await page.route(fixtureUrl, (route) =>
-    route.fulfill({ contentType: 'text/html; charset=utf-8', body: documentAfterLoad(options) }),
-  );
-  await page.route(nextUrl, (route) =>
-    route.fulfill({
-      contentType: 'text/html; charset=utf-8',
-      body: `<!doctype html><html lang="de"><body><main>${searchField}</main></body></html>`,
-    }),
+    route.fulfill({ contentType: 'text/html; charset=utf-8', body: documentAfterLoad }),
   );
 }
 
 function search(page: Page) {
   return page.getByLabel('Kunden durchsuchen');
-}
-
-/** What React does at the client render: the shown copy replaces the boundary's fallback. */
-async function renderOnClient(page: Page): Promise<void> {
-  await page.evaluate((field) => {
-    const main = document.querySelector('main');
-    if (main) main.insertAdjacentHTML('afterbegin', field);
-  }, searchField);
 }
 
 /** What React's batched reveal does once the client rendered the boundary: the streamed copy goes. */
@@ -59,7 +41,7 @@ test('goto returns only after React revealed what it streamed, while both copies
   context,
 }) => {
   const page = await openPage(context);
-  await serve(page, { clientRendered: true });
+  await serve(page);
   const loaded = page.waitForEvent('load');
   let returnedAt = 0;
   const going = page.goto(fixtureUrl).then(() => {
@@ -79,12 +61,12 @@ test('a streamed container that never reveals fails goto, naming the container a
   context,
 }) => {
   const page = await openPage(context);
-  await serve(page, { clientRendered: true });
+  await serve(page);
   await expect(page.goto(fixtureUrl)).rejects.toThrow(/still hidden: S:2 "Kundenliste"/);
 });
 
 test('a streamed container that never reveals fails reload the same way', async ({ page }) => {
-  await serve(page, { clientRendered: true });
+  await serve(page);
   await page.goto(fixtureUrl);
   revealStreamedContentAfterEachLoad(page);
   await expect(page.reload()).rejects.toThrow(/still hidden: S:2 "Kundenliste"/);

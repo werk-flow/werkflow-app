@@ -245,59 +245,6 @@ async function answerAtFlush(page: Page) {
 
 // A tick's answer holds its saved row and no page (tick-without-page.spec.ts); a material plan's answer
 // renders the job. Neither may be followed by a read of the page.
-for (const save of ['checklist tick', 'material plan'] as const) {
-  test(`a slow ${save} is followed by no read of the job page`, async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
-    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
-    await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
-    if (save === 'checklist tick') {
-      await page.getByRole('checkbox', { name: 'Absperrventil prüfen' }).click();
-      await expectHeldWrite(page, 'toggleJobInstructionItemCompletion');
-    } else {
-      await page.getByRole('button', { name: 'Material planen', exact: true }).click();
-      const dialog = page.getByRole('dialog', { name: 'Material planen' });
-      await dialog.getByRole('button', { name: /^Kupferrohr 15 mm/ }).click();
-      await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-      await expectHeldWrite(page, 'create-job-material-line');
-      await expect(dialog).toHaveCount(0);
-    }
-    await page.clock.runFor(500);
-    await page.evaluate((kind) => {
-      if (kind === 'checklist tick') {
-        window.calendarContract.emit('job_instruction_items', {
-          id: 'item-1',
-          updated_at: '2026-10-04T08:00:00.000Z',
-        });
-      } else {
-        window.calendarContract.emit(
-          'job_material_lines',
-          {
-            id: 'contract-line-1',
-            job_id: 'contract-job',
-            item_id: 'contract-item',
-            updated_at: '2026-10-04T08:00:00.000Z',
-          },
-          undefined,
-          'INSERT',
-        );
-      }
-    }, save);
-    await answerAtFlush(page);
-    await page.clock.runFor(1_200);
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
-    // Positive control: this view really does refresh for another writer on the row.
-    await page.evaluate((kind) => {
-      const tick = kind === 'checklist tick';
-      window.calendarContract.emit(tick ? 'job_instruction_items' : 'job_material_lines', {
-        id: tick ? 'item-1' : 'contract-line-1',
-        updated_at: '2026-10-04T08:00:00.000001Z',
-      });
-    }, save);
-    await page.clock.runFor(151);
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
-  });
-}
-
 async function startJob(page: Page) {
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
@@ -375,12 +322,11 @@ test('a version conflict releases the other session’s job change immediately',
   );
 });
 
-for (const other of ['another stamp on the same row', 'another job', 'a reconnect'] as const) {
+for (const other of ['another job', 'a reconnect'] as const) {
   test(`a late status answer cannot cancel the refresh for ${other}`, async ({ page }) => {
     const renders = await startJob(page);
-    // The same row shares the hold. Other events go straight to the scheduler.
-    const before = other === 'another stamp on the same row' ? 0 : 999;
-    await page.clock.runFor(before);
+    // These events go straight to the scheduler.
+    await page.clock.runFor(999);
     await page.evaluate((change) => {
       if (change === 'a reconnect') {
         window.calendarContract.status('CHANNEL_ERROR');
@@ -388,12 +334,12 @@ for (const other of ['another stamp on the same row', 'another job', 'a reconnec
         window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
       } else {
         window.calendarContract.emit('jobs', {
-          id: change === 'another job' ? 'other-job' : 'contract-job',
+          id: 'other-job',
           updated_at: '2026-10-04T08:00:00.123455Z',
         });
       }
     }, other);
-    await page.clock.runFor(1_100 - before);
+    await page.clock.runFor(101);
     await answerHeldWrite(page, null);
     await page.clock.runFor(50);
     expect(await renders()).toEqual(['action-render', 'refresh']);

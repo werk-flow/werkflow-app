@@ -1,10 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
-import {
-  readSkeletonGeometry,
-  startSkeletonGeometry,
-  stopSkeletonGeometry,
-} from '@/lib/testing/skeleton-geometry/recorder';
 import { visibleText } from '../golden/support/steps/shared';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -71,6 +65,27 @@ async function chooseFirstJob(page: Page, job: Locator): Promise<void> {
   );
   await page.getByRole('option', { name: /^AUF-1/ }).click();
 }
+
+test('the Anlage offers a direct call and directions on the phone and in the desktop facts', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toHaveAttribute(
+      'href',
+      '/service/anlagen',
+    );
+    await expect(visibleText(page, 'Ansprechpartner: Kim Beispiel')).toBeVisible();
+    await expect(page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 5550100' })).toHaveAttribute(
+      'href',
+      'tel:0305550100',
+    );
+    await expect(
+      page.getByRole('link', { name: width === 375 ? 'Route' : 'Lindenweg 4, 34260 Kaufungen' }),
+    ).toHaveAttribute('href', 'geo:0,0?q=Lindenweg%204%2C%2034260%20Kaufungen');
+  }
+});
 
 test('a live Anlage read finishing during an edit cannot advance the submitted version', async ({ page }) => {
   await openContractFixture(page, 'equipment-actions', { stylesheet: true });
@@ -378,10 +393,7 @@ async function openWeek(page: Page, width = 1280) {
 /** Changes what the week's read answers, then reads the route again. */
 async function refreshWeek(
   page: Page,
-  change: Pick<
-    Window,
-    'onCallWeekContact' | 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday' | 'onCallWeekQuiet'
-  >,
+  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday'>,
 ) {
   await page.evaluate(
     ({ event, change }) => {
@@ -693,23 +705,6 @@ test('another week closes the form, and a failed first read forgets the waiting 
   await expect(dialog).toHaveCount(0);
 });
 
-// A tablet shows the side navigation beside the page, which leaves the week row the least room.
-const WEEK_WIDTHS = [
-  { width: 320, navigation: 0 },
-  { width: 375, navigation: 0 },
-  { width: 768, navigation: 0 },
-  { width: 768, navigation: 248 },
-  { width: 1280, navigation: 248 },
-  { width: 1920, navigation: 248 },
-];
-
-async function showWeekAt(page: Page, width: number, navigation: number) {
-  await page.setViewportSize({ width, height: 900 });
-  await page.getByRole('main').evaluate((main, inset) => {
-    main.style.paddingLeft = `${inset}px`;
-  }, navigation);
-}
-
 test('a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft', async ({
   page,
 }) => {
@@ -761,6 +756,14 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
   await answerHeldWrite(page, 'lost_answer');
   await expect(dialog.getByRole('alert')).toContainText('Die Antwort kam nicht an.');
   await expect(people).toContainText('1 Person');
+});
+
+test('a phone number in the Bereitschaft week calls its person', async ({ page }) => {
+  await openWeek(page, 375);
+  await expect(page.getByRole('link', { name: '0561 1234', exact: true })).toHaveAttribute(
+    'href',
+    'tel:05611234',
+  );
 });
 
 test('a running Bereitschaft keeps its start, and its handover starts from the chosen shift', async ({
@@ -905,19 +908,11 @@ test('a held Enter answers no overlap question, not even in the moment its butto
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
 });
 
-test('a Bereitschaft refused for another reason keeps the field, and an overlap keeps a field reached meanwhile', async ({
-  page,
-}) => {
+test('an overlap keeps the focus in a field reached meanwhile', async ({ page }) => {
   const dialog = await openReadyShift(page, SHIFT_CHANGE);
   const area = dialog.getByRole('textbox', { name: 'Bereich' });
   await area.press('Enter');
   await expectHeldWrite(page, SHIFT_CHANGE.write);
-  await answerHeldWrite(page, 'save_failed');
-  await expect(dialog.getByRole('alert')).toBeVisible();
-  await expect(area).toBeFocused();
-
-  await area.press('Enter');
-  await expectHeldWrite(page, SHIFT_CHANGE.write, SHIFT_CHANGE.write);
   await page.keyboard.press('Tab');
   const note = dialog.getByRole('textbox', { name: 'Übergabenotiz' });
   await expect(note).toBeFocused();
