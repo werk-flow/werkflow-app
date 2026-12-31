@@ -28,7 +28,7 @@ const COVERAGE_COLUMNS: readonly MaintenanceColumn[] = [
   { id: 'contract', header: 'Wartungsvertrag', className: 'max-w-0' },
   { id: 'client', header: 'Kunde & Einsatzort', className: 'max-w-0' },
   { id: 'review', header: 'Wiedervorlage', className: 'max-w-0', width: '12rem' },
-  { id: 'action', header: 'Aktion', className: 'max-w-0', width: '15.5rem' },
+  { id: 'action', header: 'Aktion', className: 'max-w-0', width: '16.5rem' },
 ];
 
 export type MaintenanceCoverage = MaintenanceWorkspace['coverages'][number];
