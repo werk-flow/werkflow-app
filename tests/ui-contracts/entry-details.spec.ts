@@ -187,6 +187,16 @@ test('the person and the job are links that show their whole name and close the 
   expect(await job.evaluate((link) => link.scrollWidth - link.clientWidth)).toBeLessThanOrEqual(0);
   const person = dialog.getByRole('link', { name: 'Alex Test' });
   await expect(person).toHaveAttribute('href', '/mitarbeiter/contract-worker');
+  for (const link of [job, person]) {
+    const ink = () => link.evaluate((element) => getComputedStyle(element).color);
+    await link.hover();
+    const before = await ink();
+    await page.mouse.down();
+    await expect.poll(ink, { message: 'a pressed name answers with its press colour' }).not.toBe(before);
+    // Released beside the link, the press opens nothing.
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
   const opened = await openedPages(page);
   await person.click();
   await expect(dialog).toHaveCount(0);

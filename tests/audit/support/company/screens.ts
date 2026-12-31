@@ -5,6 +5,7 @@ import { uploadInvoices, uploadLayer } from '../invoice-steps';
 import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { DesignState } from '../../../../lib/testing/drift/screen-comparison';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
 import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
 import { testBusinessDate } from '../../../../lib/testing/runner/business-date';
@@ -62,6 +63,8 @@ export type CompanyScreen = {
   member?: CompanyMember;
   /** The page's loading view, held while its server render waits (acceptance-states.ts), in place of its data. */
   state?: 'loading';
+  /** The state of the design this screen is compared with, where it is not the page with its data. */
+  designState?: DesignState;
   /** The words of an answer that runs on purpose: its one line stays busy, and nothing else on the page may. */
   running?: RegExp;
 } & ({ role: KiRole; dialog?: DialogOpener } | { role: 'support'; dialog?: never });
@@ -315,6 +318,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/buchhaltung/[monat]',
     at: () => '/rechnungen/buchhaltung/2025-11',
     state: 'loading',
+    designState: 'laedt',
     shows: ['Kontrollsummen'],
   },
   {
@@ -323,6 +327,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/buchhaltung/[monat]',
     at: () => '/rechnungen/buchhaltung/2025-11',
     state: 'loading',
+    designState: 'laedt',
     shows: ['Kontrollsummen'],
   },
   {
@@ -522,6 +527,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       role,
       route: '/ki',
       state: 'loading',
+      designState: 'laedt',
       // The greeting needs no read, so it stands while the chats and cards load.
       shows: [/^Guten (Morgen|Tag|Abend)\b/],
     }),
@@ -535,6 +541,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     check: checkKiStart,
     // Mehmet has not asked WerkFlow KI anything yet.
     empty: ['Noch keine Chats'],
+    designState: 'leer',
   },
   {
     id: 'employee-ki-chat-laedt',
@@ -545,6 +552,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     prepare: withRunningAnswer,
     shows: ['Was steht im Auftrag für Haus 4 und 5 noch aus?'],
     running: /Liest Auftrag AUF-\d{4}-104/,
+    designState: 'laedt',
   },
   {
     id: 'admin-ki',
@@ -566,6 +574,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'admin',
     route: '/ki',
     at: chat('fehler'),
+    designState: 'fehler',
     shows: [
       'Wie ist unsere Auslastung im nächsten Monat',
       'Die Antwort konnte nicht fertig werden',

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { RefreshButton } from '@/components/ui/refresh-button';
-import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Children, memo, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import type { AreaNav } from '@/components/shared/area-nav';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
 import { PageHeader, type PageBreadcrumb } from '@/components/shared/page-header';
@@ -28,7 +28,16 @@ type Primary = { label: string; docked?: boolean } &
     | { kind: 'link'; href: string }
   );
 
-function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
+/** `memo` keeps the action of a list with constant props still while a refresh draws the page again. */
+const ListAction = memo(function ListAction({
+  primary,
+  phone,
+  icon,
+}: {
+  primary: Primary;
+  phone: boolean;
+  icon: ReactElement;
+}) {
   const words = (
     <>
       {icon}
@@ -82,7 +91,7 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
       {control}
     </div>
   );
-}
+});
 
 /** The controls at the end of the phone's summary line. */
 function PhoneSummaryEnd({
@@ -109,8 +118,6 @@ interface ListPageFrameProps {
   /** The list this one belongs to: its path above the title. */
   back?: PageBreadcrumb;
   title: ReactNode;
-  /** A short header action that keeps its place beside the phone title. */
-  compactAction?: ReactNode;
   /** The area above the title, for a list outside the app shell. */
   eyebrow?: string;
   /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
@@ -133,7 +140,6 @@ interface ListPageFrameProps {
 /** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
 export function ListPageFrame({
   icon,
-  compactAction,
   back,
   title,
   eyebrow,
@@ -158,7 +164,7 @@ export function ListPageFrame({
   const frame = (
     <PageShell pattern="list-page">
       <PageHeader
-        {...(!compactAction && { pattern: 'list-page' as const })}
+        pattern="list-page"
         title={title}
         {...(back && { breadcrumbs: [back] })}
         {...(eyebrow && { eyebrow })}
@@ -181,13 +187,12 @@ export function ListPageFrame({
           )
         }
         actions={
-          compactAction ||
-          ((menu || primary) && (
+          (menu || primary) && (
             <>
               {menu}
               {primary && <ListAction icon={icon} primary={primary} phone={false} />}
             </>
-          ))
+          )
         }
       />
       {primary !== undefined ? (

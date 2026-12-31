@@ -1,4 +1,4 @@
-import { loadJobListPage } from '@/lib/jobs/list-server';
+import { readWorkList } from '@/lib/jobs/work-list-read';
 import {
   defaultJobListDirection,
   jobListHref,
@@ -40,7 +40,7 @@ async function AuftraegeData({
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
   const [list, people] = await Promise.allSettled([
-    loadJobListPage(queries, true),
+    readWorkList(queries, activeOrgId, userId),
     getOrgMembersForUser(activeOrgId, userId),
   ]);
   const page = list.status === 'fulfilled' ? list.value : null;
@@ -54,9 +54,15 @@ async function AuftraegeData({
         role: member.role,
       }))
     : null;
-  if (!page || !members)
+  // Only the office's read counts the work without a date, so the page never shows a list read for another role.
+  const readForOffice = page?.pagination.pages.active.statusCounts.undated !== undefined;
+  if (!page || !members || isAdminOrManager !== readForOffice)
     return (
-      <WorkListResults key={key} queries={queries} failedMembers={members ?? []}>
+      <WorkListResults
+        key={key}
+        queries={queries}
+        failure={{ members: members ?? [], officeColumns: isAdminOrManager ? initialVisibleColumns : null }}
+      >
         {null}
       </WorkListResults>
     );
@@ -68,7 +74,12 @@ async function AuftraegeData({
         jobAssignmentMap={page.jobAssignmentMap}
         clientMap={page.clientMap}
         pagination={page.pagination}
-        interruptedHref={isAdminOrManager ? undefined : jobListHref({ active: { status: 'interrupted' } })}
+        interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
+        office={
+          isAdminOrManager
+            ? { organizationId: activeOrgId, planHref: jobListHref({ active: { undated: true } }) }
+            : undefined
+        }
         isAdminOrManager={isAdminOrManager}
         visibleColumns={initialVisibleColumns}
         members={members}
