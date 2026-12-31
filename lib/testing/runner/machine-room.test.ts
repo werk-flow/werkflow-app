@@ -31,7 +31,11 @@ const watched = (
   available: number,
   floor: number,
   blocked: string | null = null,
-  load: { load: number; cores: number; normalLoad: number | null } = { load: 2, cores: 14, normalLoad: 21 },
+  load: { load: number; cores: number; normalLoad: number | null; onMac?: boolean } = {
+    load: 2,
+    cores: 14,
+    normalLoad: 21,
+  },
 ): RoomReading => ({
   room: { available: available * GIB, floor: floor * GIB, blocked, alerted: false, ...load },
 });
@@ -39,14 +43,15 @@ const UNWATCHED: RoomReading = { unwatched: 'no load watch at /nowhere', fix: 'I
 const admitted = (start: StartKind, reading: RoomReading, heavy: readonly number[] = []): boolean =>
   admission(start, reading, wholeCommands(...heavy.map((held) => held * GIB))).admitted;
 
+const mac = (available: number, floor = 1.8, blocked: string | null = null): RoomReading =>
+  watched(available, floor, blocked, { load: 2.8, cores: 11, normalLoad: 16.5, onMac: true });
+
 // The watch sets the floor at 10 % of RAM and raises it to 20 % while its alert is open or swap fills
 // (werk-flow/werkflow-planning ops/workstation-load.py). The costs are this module's: 9, 0.1, 0.5 and 3.5 GiB.
 test('each machine admits a start exactly when its cost fits above the floor', () => {
   for (const [machine, floor] of [
     ['the PC, 15.6 GiB', 1.56],
     ['the PC while its alert is open', 3.12],
-    ['the Mac, 18 GiB', 1.8],
-    ['the Mac while its alert is open', 3.6],
     ['the VM, 32 GiB', 3.2],
     ['the VM while its alert is open', 6.4],
   ] as const) {
@@ -61,6 +66,43 @@ test('each machine admits a start exactly when its cost fits above the floor', (
     expect([machine, admitted('device', at(floor + 3.51))]).toEqual([machine, true]);
     expect([machine, admitted('device', at(floor + 3.49))]).toEqual([machine, false]);
   }
+});
+
+test('a thread on the Mac needs 2.8 GiB free now, and 4.6 while the alert raises the floor', () => {
+  for (const [floor, needed] of [
+    [1.8, 2.8],
+    [3.6, 4.6],
+  ] as const) {
+    expect(admitted('thread', mac(needed + 0.01, floor))).toBe(true);
+    expect(admitted('thread', mac(needed - 0.01, floor))).toBe(false);
+  }
+  // What a running check holds counts for nothing: with so small a reserve a start would meet that check.
+  expect(admitted('thread', mac(2, 1.8), [4])).toBe(false);
+  expect(admission('thread', mac(2.3), []).reason).toStartWith(
+    '2.3 GiB available (no heavy command runs); a thread needs 2.8: the floor of 1.8, 0.5 for a check:changed',
+  );
+  // The other starts keep their cost there.
+  expect(admitted('device', mac(5.31))).toBe(true);
+  expect(admitted('device', mac(5.29))).toBe(false);
+});
+
+test('only a reading taken on macOS uses the numbers of the Mac', () => {
+  const script = join(temporaryDirectory('werkflow-machine-room-'), 'workstation-load.py');
+  writeFileSync(script, WATCH_SOURCE);
+  const answer = { available: 3 * GIB, floor: 1.8 * GIB, blocked: null, alerted: false, watching: true };
+  const thread = (platform: NodeJS.Platform): boolean =>
+    admission(
+      'thread',
+      readMachineRoom(
+        { WERKFLOW_LOAD_WATCH: script },
+        () => ({ status: 0, stdout: JSON.stringify(answer), stderr: '' }),
+        platform,
+        () => ({ load: 2, cores: 11 }),
+      ),
+      [],
+    ).admitted;
+  expect(thread('darwin')).toBe(true);
+  expect(thread('linux')).toBe(false);
 });
 
 test('the overload of 2026-11-11 replayed: one heavy command at a time, and no setup once the room is at the floor', () => {
@@ -191,22 +233,20 @@ test('the overload of 2026-11-17 replayed: above the normal line a further heavy
 });
 
 test('a macOS memory pressure of warn alone refuses nothing; the measured numbers decide', () => {
-  // werk-flow/werkflow-app#454: warn, 3.1 of 18 GiB available, load 2.8 on 11 cores, one agent, no
+  // werk-flow/werkflow-app#454: warn, about 3 of 18 GiB available, load 2.8 on 11 cores, one agent, no
   // heavy command. The floor is 10 % of RAM before the watch's alert opens.
-  const mac = (available: number, blocked: string): RoomReading =>
-    watched(available, 1.8, blocked, { load: 2.8, cores: 11, normalLoad: 16.5 });
-  const warn = mac(3.1, 'macOS reports memory pressure: warn');
+  const warn = mac(2.7, 1.8, 'macOS reports memory pressure: warn');
   expect(admitted('heavy', warn)).toBe(true);
   expect(admitted('setup', warn)).toBe(true);
-  // A thread still needs memory for its agent and its check:changed: 3.1 GiB holds neither, and the
-  // refusal names those numbers, never the pressure.
+  // A thread still needs memory for its agent and its check:changed, and the refusal names those
+  // numbers, never the pressure.
   const thread = admission('thread', warn, []);
   expect(thread.admitted).toBe(false);
-  expect(thread.reason).toStartWith('3.1 GiB available plus 0.0 held by heavy commands');
+  expect(thread.reason).toStartWith('2.7 GiB available (no heavy command runs)');
   expect(thread.reason).not.toContain('pressure');
-  expect(admitted('thread', mac(11.4, 'macOS reports memory pressure: warn'))).toBe(true);
+  expect(admitted('thread', mac(3.1, 1.8, 'macOS reports memory pressure: warn'))).toBe(true);
   // Critical still blocks every start.
-  expect(admitted('setup', mac(9, 'macOS reports memory pressure: critical'))).toBe(false);
+  expect(admitted('setup', mac(9, 1.8, 'macOS reports memory pressure: critical'))).toBe(false);
 });
 
 test('a wait for room returns once memory and load both hold', async () => {
@@ -393,6 +433,7 @@ test('the room is the answer of the load watch', () => {
       load: 17,
       cores: 14,
       normalLoad: 21,
+      onMac: false,
     },
   });
   const { room } = readRoom(
@@ -413,6 +454,7 @@ test('the room is the answer of the load watch', () => {
       load: 17,
       cores: 14,
       normalLoad: 21,
+      onMac: false,
     },
   });
 });
