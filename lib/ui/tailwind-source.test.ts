@@ -30,7 +30,7 @@ for (const [theme, token] of [
     const blocks = new RegExp(`^@theme ${theme} \\{\\n[^]*?^\\}`, 'gm');
     const declared = globalsCss.match(token) ?? [];
     expect(declared.length).toBeGreaterThan(0);
-    expect(globalsCss.match(blocks)?.join('').match(token)).toEqual(declared);
+    expect(globalsCss.match(blocks)?.join('').match(token) ?? []).toEqual(declared);
     expect(new Set(declared).size).toBe(declared.length);
   });
 }
