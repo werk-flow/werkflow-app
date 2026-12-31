@@ -10,7 +10,6 @@
   "public.assign_time_account_policy(uuid, uuid, uuid, date, date, text, uuid, uuid, text)",
   "public.attach_client_request_to_work(uuid, uuid, uuid, uuid, uuid, uuid, uuid)",
   "public.attach_work_artifact_draft(uuid, uuid, uuid, text, timestamp with time zone, timestamp with time zone, uuid, uuid, uuid, work_artifact_kind, work_artifact_visibility, timestamp with time zone, text, jsonb, jsonb)",
-  "public.cancel_invoice(uuid, uuid, uuid, uuid, text, boolean, text, date, uuid, text, text, bigint, text)",
   "public.close_offer(uuid, uuid, uuid, integer, uuid, text, text)",
   "public.close_time_period(uuid, uuid, uuid, uuid, text)",
   "public.close_time_period_p1_23_base(uuid, uuid, uuid, uuid, text)",
