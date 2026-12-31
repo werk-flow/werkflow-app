@@ -294,3 +294,18 @@ test('a failed read of an article that left the page keeps the refusal, offers a
   await answer('supplier-dropped');
   await expect(article.getByText(/Art\.-Nr\. NR-2/)).toBeVisible();
 });
+
+test('the supplier from before a failed read stays hidden while the next read runs', async ({ page }) => {
+  const { answer, article, confirmation, settle } = await confirmRemoval(page);
+  await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
+  await settle(null);
+  await answer('supplier-dropped');
+  await expect(confirmation).toHaveCount(0);
+  const failure = article.getByText('Die Lieferanten des Artikels konnten nicht geladen werden');
+  await expect(failure).toBeVisible();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'held'));
+  await answer('supplier-dropped');
+  await expect.poll(() => page.evaluate(() => window.uiContractHeldArticleReads)).toBe(1);
+  await expect(failure).toBeVisible();
+  await expect(article.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+});

@@ -24,7 +24,7 @@ import type { ArticleSupplierReference } from '@/lib/inventory/article-price-ter
 import { ARTICLE_TERMS_FAILURE_MESSAGES, ArticleSupplierDialog } from './article-supplier-dialog';
 import { describePack } from '@/lib/inventory/article-terms-format';
 
-type EditedReference = { reference: ArticleSupplierReference | null };
+type EditedReference = { reference: ArticleSupplierReference | null; isFirst: boolean };
 
 /**
  * The supplier references of one article in the article dialog: each with its
@@ -71,12 +71,16 @@ export function ArticleSuppliersPanel({
           references={references}
           baseUnit={baseUnit}
           supplierName={supplierName}
-          onEdit={(reference) => setEdited({ reference })}
+          onEdit={(reference) => setEdited({ reference, isFirst: false })}
           onRemove={setRemoving}
         />
       )}
       {references ? (
-        <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setEdited({ reference: null, isFirst: references.length === 0 })}
+        >
           Lieferant hinzufügen
         </Button>
       ) : null}
@@ -86,7 +90,7 @@ export function ArticleSuppliersPanel({
           itemId={itemId}
           baseUnit={baseUnit}
           reference={edited.reference}
-          isFirst={references?.length === 0}
+          isFirst={references ? references.length === 0 : edited.isFirst}
           orphanArticleNumber={orphanArticleNumber}
           suppliers={suppliers}
           onClose={() => setEdited(null)}
