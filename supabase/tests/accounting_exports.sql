@@ -172,7 +172,7 @@ $$;
 -- Reopens a supplier invoice and saves other values; `correct` approves them too.
 create function pg_temp.edit(invoice uuid, n integer, net bigint, changed jsonb default '{}') returns void language sql as $$
   select pg_temp.decide(invoice, 'reopen');
-  select app_private.review_supplier_invoice('10670000-0000-4000-8000-000000000002',
+  select public.review_supplier_invoice('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), 'typed', pg_temp.supplier_values(n, net, changed));
 $$;

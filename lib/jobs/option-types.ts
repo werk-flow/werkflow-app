@@ -8,7 +8,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
  * selected ids whose labels must stay known across searches. The server reads
  * one page of 50 in the whole permitted scope.
  */
-export const jobOptionRequestSchema = z.object({
+export const pickerOptionSchema = z.object({
   organizationId: uuidSchema,
   kind: z.enum([
     'clients',
@@ -17,6 +17,7 @@ export const jobOptionRequestSchema = z.object({
     'equipment',
     'service-cases',
     'inventory-items',
+    'inventory-suppliers',
     'coverages',
     'leistungen',
     'offer-packages',
@@ -58,7 +59,12 @@ export const jobOptionRequestSchema = z.object({
     .default('filter'),
 });
 
-export type JobOptionRequest = z.input<typeof jobOptionRequestSchema>;
+export const jobOptionRequestSchema = pickerOptionSchema.extend({
+  kind: pickerOptionSchema.shape.kind.exclude(['inventory-suppliers']),
+});
+export const supplierOptionSchema = pickerOptionSchema.extend({ kind: z.literal('inventory-suppliers') });
+
+export type JobOptionRequest = z.input<typeof pickerOptionSchema>;
 
 /** A picker choice. The optional fields carry what a form copies from the chosen record. */
 export type JobEntityOption = {
@@ -89,3 +95,7 @@ export type JobOptionResult = ActionResult<{
   selected: JobEntityOption[];
   hasMore: boolean;
 }>;
+
+export function supplierNamePattern(name: string): string {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
