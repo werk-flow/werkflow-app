@@ -127,7 +127,7 @@ export function jobListQuery(overrides: Partial<JobListQuery> = {}): JobListQuer
 /** What a section holds before its search and filters. Only the office's active section counts the entries without a date. */
 export type SectionCounts = Record<JobListQuery['status'], number> & { undated?: number | undefined };
 
-const idOf = (entry: UnifiedListEntry): string =>
+const listEntryId = (entry: UnifiedListEntry): string =>
   entry.type === 'project' ? entry.project.id : entry.job.id;
 
 /**
@@ -141,15 +141,15 @@ export function countedEntries(
   served: UnifiedListEntry[],
   createdOnRead: (id: string) => boolean,
 ): UnifiedListEntry[] {
-  const servedIds = new Set(served.map(idOf));
-  const shownIds = new Set(shown.map(idOf));
+  const servedIds = new Set(served.map(listEntryId));
+  const shownIds = new Set(shown.map(listEntryId));
   return [
     ...shown.filter(
       (entry) =>
         !(entry.type === 'standalone-job' && entry.job.projectId) &&
-        (servedIds.has(idOf(entry)) || createdOnRead(idOf(entry))),
+        (servedIds.has(listEntryId(entry)) || createdOnRead(listEntryId(entry))),
     ),
-    ...served.filter((entry) => entry.type === 'project' && !shownIds.has(idOf(entry))),
+    ...served.filter((entry) => entry.type === 'project' && !shownIds.has(listEntryId(entry))),
   ];
 }
 
@@ -199,7 +199,13 @@ export function retainPageEntries(
   const positions = new Map(selectedIds.map((id, index) => [id, index]));
   return entries
     .filter(
-      (entry) => positions.has(idOf(entry)) || !initialIds.has(idOf(entry)) || pendingIds.has(idOf(entry)),
+      (entry) =>
+        positions.has(listEntryId(entry)) ||
+        !initialIds.has(listEntryId(entry)) ||
+        pendingIds.has(listEntryId(entry)),
     )
-    .sort((first, second) => (positions.get(idOf(first)) ?? -1) - (positions.get(idOf(second)) ?? -1));
+    .sort(
+      (first, second) =>
+        (positions.get(listEntryId(first)) ?? -1) - (positions.get(listEntryId(second)) ?? -1),
+    );
 }
