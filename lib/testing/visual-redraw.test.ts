@@ -3,16 +3,17 @@
 // unexplained picture or a failed run leaves every reference as it was.
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { changedSinceHead } from './boat/verify-on-boat';
 import { readPng, writePng } from './playwright-png';
 import { temporaryDirectory } from './temporary-directory';
 import { REFERENCE_FOLDER, redrawReferences, redrawReport, type Redraw } from './visual-redraw';
 
 type Picture = Readonly<Record<number, 'black' | 'red'>>;
-/** What each reference shows: its ten blocks from left to right, and its lines. */
-type References = Readonly<Record<string, { blocks: Picture; text: string }>>;
+/** What each reference shows: its ten blocks from left to right, and its lines. `null` deletes it. */
+type References = Readonly<Record<string, { blocks: Picture; text: string } | null>>;
 
 const COLORS = { black: [0, 0, 0], red: [255, 0, 0] } as const;
 
@@ -25,17 +26,20 @@ function image(blocks: Picture): Buffer {
 }
 
 function put(repository: string, references: References): void {
-  for (const [name, { blocks, text }] of Object.entries(references)) {
-    writeFileSync(join(repository, REFERENCE_FOLDER, `${name}-linux.png`), image(blocks));
-    writeFileSync(join(repository, REFERENCE_FOLDER, `${name}-linux.txt`), text);
+  for (const [name, reference] of Object.entries(references)) {
+    const path = join(repository, REFERENCE_FOLDER, `${name}-linux`);
+    if (reference) {
+      writeFileSync(`${path}.png`, image(reference.blocks));
+      writeFileSync(`${path}.txt`, reference.text);
+    } else for (const type of ['png', 'txt']) rmSync(`${path}.${type}`);
   }
 }
 
-const START: References = {
+const START = {
   kunde: { blocks: {}, text: 'Kunde\nAlt\nOrt\nTelefon\nEnde\n' },
   shell: { blocks: {}, text: 'Start\nAufgaben\n' },
   inventar: { blocks: {}, text: 'Inventar\n' },
-};
+} as const;
 
 /** A branch and a main that each changed references, with main merged and any conflict left open. */
 function merged({ ours, theirs }: { ours: References; theirs: References }) {
@@ -74,14 +78,16 @@ function merged({ ours, theirs }: { ours: References; theirs: References }) {
     );
   const conflicts = (): string => git('ls-files', '-u');
   const text = (path: string): string => readFileSync(join(repository, path), 'utf8');
-  /** The update run: it rewrites each reference the merged tree draws otherwise. */
-  const redraw = (drawn: References, code = 0): Promise<Redraw> =>
+  /** The update run: it rewrites each reference the merged tree draws otherwise, while `meanwhile` happens. */
+  const redraw = (drawn: References, code = 0, meanwhile = (): void => {}): Promise<Redraw> =>
     redrawReferences({
       repository,
       main: 'main',
       run: 'run',
       render: async () => {
+        meanwhile();
         for (const [name, reference] of Object.entries(drawn)) {
+          if (!reference) continue;
           const path = join(repository, REFERENCE_FOLDER, `${name}-linux`);
           const pixels = Buffer.from(readPng(readFileSync(`${path}.png`)).data);
           const same =
@@ -179,4 +185,69 @@ test('a reference edited since the merge and a checkout without a merge are refu
   await expect(world.redraw(START)).rejects.toThrow('Commit or restore the references you changed');
   world.git('commit', '-q', '-a', '-m', 'Later');
   await expect(world.redraw(START)).rejects.toThrow('Merge main first');
+});
+
+test('a reference edited after the merge is refused, staged or committed with it', async () => {
+  const own = { blocks: { 6: 'red' }, text: 'Inventar\n' } as const;
+  for (const amend of [false, true]) {
+    const world = merged({ ours: { kunde: PAGE }, theirs: { shell: SHELL } });
+    put(world.repository, { inventar: own });
+    world.git('add', '-A');
+    if (amend) world.git('commit', '-q', '--amend', '--no-edit');
+    const before = world.files();
+    await expect(world.redraw({ ...START, kunde: PAGE, shell: SHELL, inventar: own })).rejects.toThrow(
+      /Neither side of the merge.*inventar-linux\.png/,
+    );
+    expect(world.files()).toEqual(before);
+  }
+});
+
+test('the render meets the open conflicts, and Boat lists the checkout’s changes as a clean one does', async () => {
+  const world = merged({ ours: { kunde: PAGE }, theirs: { kunde: RIVAL, shell: SHELL } });
+  const index = world.git('ls-files', '-s');
+  let during = '';
+  let changed: string[] = [];
+  await world.redraw({ ...START, kunde: RIVAL, shell: SHELL }, 0, () => {
+    during = world.git('ls-files', '-s');
+    changed = changedSinceHead(world.repository);
+  });
+  expect(during).toBe(index);
+  // Beside its conflict, `kunde` stands in this branch's version, so only main's shell differs from HEAD.
+  expect(changed).toEqual(['png', 'txt'].map((type) => `${REFERENCE_FOLDER}/shell-linux.${type}`));
+});
+
+test('an edit made during a render survives, whether the run fails or passes', async () => {
+  const edit = { blocks: { 7: 'red' }, text: 'Inventar von Hand\n' } as const;
+  for (const code of [0, 1]) {
+    const world = merged({ ours: { inventar: SHELL }, theirs: { shell: SHELL } });
+    const outcome = world.redraw({}, code, () => put(world.repository, { inventar: edit }));
+    if (code) await expect(outcome).rejects.toThrow('.agent-logs/visual-redraw/run/rendered');
+    else expect((await outcome).inspect).toEqual(['inventar']);
+    expect(world.text('.agent-logs/visual-redraw/run/rendered/inventar-linux.txt')).toBe(edit.text);
+    expect(world.text(`${REFERENCE_FOLDER}/inventar-linux.txt`)).toBe(SHELL.text);
+  }
+});
+
+test('a reference one side deleted and the other changed waits for a person with its conflict open', async () => {
+  // Only the picture changed, so git deletes the text alone and leaves half a pair.
+  const picture = { ...START.kunde, blocks: { 1: 'red' } } as const;
+  for (const sides of [
+    { ours: { kunde: null }, theirs: { kunde: picture } },
+    { ours: { kunde: picture }, theirs: { kunde: null } },
+  ]) {
+    const world = merged(sides);
+    const [before, index] = [world.files(), world.git('ls-files', '-s')];
+    const result = await world.redraw({ shell: START.shell, inventar: START.inventar });
+    expect(result).toMatchObject({ main: [], inspect: ['kunde'], deleted: ['kunde'], unexplained: [] });
+    expect(redrawReport(result)).toContain('kunde: one side deleted it, the other changed it');
+    expect(world.files()).toEqual(before);
+    expect(world.git('ls-files', '-s')).toBe(index);
+  }
+});
+
+test('a reference main deleted goes with the commit that explains it', async () => {
+  const world = merged({ ours: { kunde: PAGE }, theirs: { inventar: null } });
+  const result = await world.redraw({ kunde: PAGE, shell: START.shell });
+  expect(result).toMatchObject({ main: [{ name: 'inventar', over: 'main' }], inspect: [], unexplained: [] });
+  expect(Object.keys(world.files()).join()).not.toContain('inventar');
 });

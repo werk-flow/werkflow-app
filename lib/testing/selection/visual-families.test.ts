@@ -1,6 +1,6 @@
 // Rule test: every page of the inventories has a visual family, and every family has its desktop and phone references in both themes.
 // check:changed scans tests/audit/visual/references.spec.ts-snapshots/*
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 import {
@@ -71,6 +71,42 @@ function shellFiles(): string[] {
     ),
   );
 }
+
+test('the shell references cover every role, device and state', () => {
+  // Stated here, not derived: a role, device or state dropped from the table must fail.
+  expect(SHELL_REFERENCES.map(({ role, device, state }) => `${role} ${device} ${state}`).toSorted()).toEqual([
+    'admin desktop aufgaben',
+    'admin desktop einstellungen',
+    'admin desktop meldungen',
+    'admin desktop ruhe',
+    'admin phone aufgaben',
+    'admin phone ruhe',
+    'buero desktop aufgaben',
+    'buero phone aufgaben',
+    'employee desktop aufgaben',
+    'employee desktop einstellungen',
+    'employee desktop meldungen',
+    'employee desktop ruhe',
+    'employee phone aufgaben',
+    'employee phone ruhe',
+  ]);
+});
+
+test('the current entry has one accepted look per device and scheme', () => {
+  for (const device of ['desktop', 'phone'] as const)
+    for (const scheme of ['light', 'dark'] as const) {
+      const looks = (['admin', 'buero', 'employee'] as const).map((role) =>
+        readFileSync(
+          resolve(SNAPSHOTS, `${shellReferenceName(role, device, 'aufgaben', scheme)}${PLATFORM_SUFFIX}.txt`),
+          'utf8',
+        )
+          .split('\n')
+          .filter((line) => line.startsWith('Current entry: ')),
+      );
+      expect(looks[0], `${device} ${scheme}`).toHaveLength(1);
+      expect(looks, `${device} ${scheme}`).toEqual([looks[0], looks[0], looks[0]]);
+    }
+});
 
 test('every app family finds the reference of the shell around it', () => {
   const shells = SHELL_REFERENCES.map(({ role, device, state }) => `${role} ${device} ${state}`);

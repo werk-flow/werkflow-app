@@ -1,31 +1,22 @@
-import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 import { readPng, writePng } from './playwright-png';
 
 // Redraws the visual references after a merge of main (docs/technical/standards-audit.md, "Redraw
-// after merging main"). Each reference first takes its merged version: where only one side changed a
-// pixel or a line since the merge base, that side's. The ordinary update run then renders every page
-// against these. A reference it leaves alone is explained: the merged tree draws exactly what main
-// and this branch had each accepted. A reference it rewrites is not. If this branch had changed it,
-// the picture is this branch's to inspect and the new render waits beside the checkout. If not, the
-// merged tree draws something nobody accepted, and nothing is written at all.
+// after merging main"). Each reference first takes its merged version: git's, or a picture joined from
+// both sides where each changed other pixels. The ordinary update run then renders every page against
+// these. A reference it leaves alone is explained: the merged tree draws exactly what main and this
+// branch had each accepted. A reference it rewrites is not. If this branch had changed it, or both
+// sides changed one part of it, it is this branch's to inspect: it stays as it was, its conflict stays
+// open, and the new render waits beside the checkout. If not, the merged tree draws something nobody
+// accepted, and nothing is written at all.
 
 export const REFERENCE_FOLDER = 'tests/audit/visual/references.spec.ts-snapshots';
 const REDRAWS = '.agent-logs/visual-redraw';
 
 type File = Buffer | undefined;
-type Sides = { base: File; ours: File; theirs: File };
 
 const same = (one: File, other: File): boolean =>
   one === undefined || other === undefined ? one === other : one.equals(other);
@@ -46,36 +37,6 @@ function mergedImage(base: Buffer, ours: Buffer, theirs: Buffer): File {
   return writePng(own);
 }
 
-/** The text where each line comes from the side that changed it, or nothing where both did. */
-function mergedText(base: Buffer, ours: Buffer, theirs: Buffer): File {
-  const folder = mkdtempSync(join(tmpdir(), 'reference-merge-'));
-  try {
-    const paths = [ours, base, theirs].map((text, index) => {
-      const path = join(folder, String(index));
-      writeFileSync(path, text);
-      return path;
-    });
-    return execFileSync('git', ['merge-file', '-p', ...paths], { stdio: ['ignore', 'pipe', 'ignore'] });
-  } catch (error) {
-    // git answers the number of conflicts as its exit code, and 255 for its own failure.
-    const conflicts = error instanceof Error && 'status' in error ? Number(error.status) : NaN;
-    if (!(conflicts < 128)) throw error;
-    // -- The conflict is the answer: the caller hands this reference to a person.
-    return undefined;
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-}
-
-/** One reference file after the merge, or a conflict when both sides changed the same part of it. */
-function mergedReference(path: string, { base, ours, theirs }: Sides): { file: File } | 'conflict' {
-  if (same(ours, base) || same(ours, theirs)) return { file: theirs };
-  if (same(theirs, base)) return { file: ours };
-  if (!base || !ours || !theirs) return 'conflict';
-  const file = (path.endsWith('.png') ? mergedImage : mergedText)(base, ours, theirs);
-  return file ? { file } : 'conflict';
-}
-
 type Git = (...args: string[]) => Buffer;
 
 const gitIn =
@@ -89,13 +50,7 @@ const entriesOf = (answer: Buffer): string[] => answer.toString('utf8').split('\
 const pathOf = (entry: string): string => entry.split('\t')[1] ?? '';
 const lineOf = (answer: Buffer): string => answer.toString('utf8').trim();
 
-type Merge = {
-  ours: string;
-  theirs: string;
-  base: string;
-  /** The index entries of the references an open merge left in conflict. */
-  conflicts: string[];
-};
+type Merge = { ours: string; theirs: string; base: string; open: boolean };
 
 /** The merge of `main` this checkout just made: an open one, or the commit it stands on. */
 function findMerge(git: Git, repository: string, main: string): Merge {
@@ -109,34 +64,14 @@ function findMerge(git: Git, repository: string, main: string): Merge {
     throw new Error('Merge main first: this checkout neither stands on a merge nor has one open.');
   if (lineOf(git('merge-base', theirs, main)) !== theirs)
     throw new Error(`The merged commit ${theirs.slice(0, 10)} is not on ${main}.`);
-  return {
-    ours,
-    theirs,
-    base: lineOf(git('merge-base', ours, theirs)),
-    conflicts: entriesOf(git('ls-files', '-u', '-z')),
-  };
+  return { ours, theirs, base: lineOf(git('merge-base', ours, theirs)), open };
 }
 
-/** Refuses a checkout whose references are not what the merge left, or whose merge has other conflicts. */
-function requireMergedReferences(git: Git, conflicts: readonly string[]): void {
-  const open = new Set(conflicts.map(pathOf));
-  const foreign = [...open].filter((path) => !path.startsWith(`${REFERENCE_FOLDER}/`));
-  if (foreign.length) throw new Error(`Resolve these conflicts first: ${foreign.join(', ')}.`);
-  const edited = [
-    ...entriesOf(git('diff', '--name-only', '-z', '--', REFERENCE_FOLDER)),
-    ...entriesOf(git('ls-files', '--others', '--exclude-standard', '-z', '--', REFERENCE_FOLDER)),
-  ].filter((path) => !open.has(path));
-  if (edited.length) throw new Error(`Commit or restore the references you changed first: ${edited[0]}.`);
-}
-
-/** The references as files of a checkout, with the versions and the conflicts from before a run. */
+/** The references as files of a checkout, with their content from before a run. */
 class ReferenceFiles {
   readonly before: ReadonlyMap<string, Buffer>;
 
-  constructor(
-    private readonly repository: string,
-    private readonly conflicts: readonly string[],
-  ) {
+  constructor(private readonly repository: string) {
     this.before = this.read();
   }
 
@@ -151,70 +86,122 @@ class ReferenceFiles {
     else rmSync(path, { force: true });
   }
 
-  /** Stages an open merge's references: a run lists files from the index, where a conflict names each three times. */
-  stage(): void {
-    if (this.conflicts.length)
-      execFileSync('git', ['add', '-A', '--', REFERENCE_FOLDER], { cwd: this.repository });
-  }
-
-  /** Puts the files `chosen` names back as they were, with their conflicts open again. */
+  /** Puts the files `chosen` names back as they were. */
   restore(chosen: (file: string) => boolean): void {
     for (const file of new Set([...this.before.keys(), ...this.read().keys()]))
       if (chosen(file)) this.put(file, this.before.get(file));
-    // Staging the merged versions for the run also restaged texts git had merged beside their picture.
-    this.stage();
-    const entries = this.conflicts.filter((entry) => chosen(basename(pathOf(entry))));
-    if (!entries.length) return;
-    const closed = [...new Set(entries.map(pathOf))].map((path) => `0 ${'0'.repeat(40)}\t${path}`);
-    execFileSync('git', ['update-index', '-z', '--index-info'], {
-      cwd: this.repository,
-      input: [...closed, ...entries].map((entry) => `${entry}\0`).join(''),
-    });
   }
 }
 
 type Plan = {
-  /** Each reference as the merge should leave it; where both sides changed one part, this branch's. */
+  /** Each changed reference as the merge should leave it; where the sides conflict, this branch's. */
   files: ReadonlyMap<string, File>;
   conflicts: ReadonlySet<string>;
+  /** The conflicts in which one side deleted the reference. */
+  deleted: ReadonlySet<string>;
+  /** The references of each side and of git's merge, each with its blob. */
+  accepted: readonly ReadonlyMap<string, string>[];
   /** The references each side changed since the merge base. */
   ours: ReadonlySet<string>;
   theirs: ReadonlySet<string>;
 };
 
-function planReferences(git: Git, { base, ours, theirs }: Merge): Plan {
-  const tree = (commit: string): Map<string, string> =>
-    new Map(
-      entriesOf(git('ls-tree', '-r', '-z', commit, '--', REFERENCE_FOLDER)).map((entry) => [
-        basename(pathOf(entry)),
-        entry.split(/\s/)[2] ?? '',
-      ]),
-    );
-  const versions = { base: tree(base), ours: tree(ours), theirs: tree(theirs) };
-  const contentOf = (side: keyof typeof versions, file: string): File => {
-    const blob = versions[side].get(file);
+/** The references in a commit or tree, each with its blob. */
+const referencesIn = (git: Git, tree: string): Map<string, string> =>
+  new Map(
+    entriesOf(git('ls-tree', '-r', '-z', tree, '--', REFERENCE_FOLDER)).map((entry) => [
+      basename(pathOf(entry)),
+      entry.split(/\s/)[2] ?? '',
+    ]),
+  );
+
+/** What git itself merges: the tree, and the files it leaves in conflict. */
+function gitMerge(repository: string, { ours, theirs }: Merge): { tree: string; conflicts: Set<string> } {
+  const { status, stdout } = spawnSync(
+    'git',
+    ['merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', ours, theirs],
+    { cwd: repository, encoding: 'utf8', maxBuffer: 1 << 28 },
+  );
+  // Exit 1 names conflicts; anything above is git's own failure.
+  if (status !== 0 && status !== 1) throw new Error('git merge-tree could not merge the two sides.');
+  const [tree = '', ...paths] = stdout.split('\0').filter(Boolean);
+  return { tree, conflicts: new Set(paths) };
+}
+
+/** Decides each reference from git's merge of the two sides, and joins the pictures git cannot. */
+function planReferences(git: Git, repository: string, merge: Merge): Plan {
+  const merged = gitMerge(repository, merge);
+  const [base, ours, theirs, joined] = [merge.base, merge.ours, merge.theirs, merged.tree].map((tree) =>
+    referencesIn(git, tree),
+  );
+  if (!base || !ours || !theirs || !joined) throw new Error('A side of the merge has no references.');
+  const contentOf = (side: ReadonlyMap<string, string>, file: string): File => {
+    const blob = side.get(file);
     return blob ? git('cat-file', 'blob', blob) : undefined;
   };
-  const changed = (side: 'ours' | 'theirs'): string[] =>
-    [...new Set([...versions.base.keys(), ...versions[side].keys()])].filter(
-      (file) => versions.base.get(file) !== versions[side].get(file),
-    );
-  const [own, main] = [changed('ours'), changed('theirs')];
+  const changed = (side: ReadonlyMap<string, string>): string[] =>
+    [...new Set([...base.keys(), ...side.keys()])].filter((file) => base.get(file) !== side.get(file));
+  const [own, main] = [changed(ours), changed(theirs)];
   const files = new Map<string, File>();
   const conflicts = new Set<string>();
+  const deleted = new Set<string>();
   for (const file of new Set([...own, ...main])) {
-    const merged = mergedReference(file, {
-      base: contentOf('base', file),
-      ours: contentOf('ours', file),
-      theirs: contentOf('theirs', file),
-    });
-    if (merged === 'conflict') conflicts.add(nameOf(file));
-    else files.set(file, merged.file);
+    if (!merged.conflicts.has(`${REFERENCE_FOLDER}/${file}`)) {
+      files.set(file, contentOf(joined, file));
+      continue;
+    }
+    const [before, kept, taken] = [base, ours, theirs].map((side) => contentOf(side, file));
+    const image =
+      before && kept && taken && file.endsWith('.png') ? mergedImage(before, kept, taken) : undefined;
+    if (image) files.set(file, image);
+    else conflicts.add(nameOf(file));
+    if (!kept || !taken) deleted.add(nameOf(file));
   }
   // An image and its text move together: where one conflicts, both start from this branch's version.
   for (const file of new Set([...own, ...main]))
-    if (conflicts.has(nameOf(file))) files.set(file, contentOf('ours', file));
-  return { files, conflicts, ours: new Set(own.map(nameOf)), theirs: new Set(main.map(nameOf)) };
+    if (conflicts.has(nameOf(file))) files.set(file, contentOf(ours, file));
+  return {
+    files,
+    conflicts,
+    deleted,
+    ours: new Set(own.map(nameOf)),
+    theirs: new Set(main.map(nameOf)),
+    accepted: [ours, theirs, joined],
+  };
+}
+
+/**
+ * Refuses a checkout with other conflicts, or with a reference that is neither a side's version nor the
+ * merge's: the redraw would take an edit for accepted. It answers the references the index holds.
+ */
+function requireMergedReferences(git: Git, plan: Plan): ReadonlySet<string> {
+  const staged = new Map<string, string>();
+  const unmerged = new Set<string>();
+  for (const entry of entriesOf(git('ls-files', '-s', '-z'))) {
+    const [, blob = '', stage] = entry.split(/\s/);
+    const path = pathOf(entry);
+    if (stage !== '0') unmerged.add(path);
+    else if (path.startsWith(`${REFERENCE_FOLDER}/`)) staged.set(basename(path), blob);
+  }
+  const foreign = [...unmerged].filter((path) => !path.startsWith(`${REFERENCE_FOLDER}/`));
+  if (foreign.length) throw new Error(`Resolve these conflicts first: ${foreign.join(', ')}.`);
+  const edited = [
+    ...entriesOf(git('diff', '--name-only', '-z', '--', REFERENCE_FOLDER)),
+    ...entriesOf(git('ls-files', '--others', '--exclude-standard', '-z', '--', REFERENCE_FOLDER)),
+  ].filter((path) => !unmerged.has(path));
+  if (edited.length) throw new Error(`Commit or restore the references you changed first: ${edited[0]}.`);
+  const open = new Set([...unmerged].map((path) => basename(path)));
+  const known = [...plan.accepted.flatMap((side) => [...side.keys()]), ...staged.keys()];
+  const strangers = [...new Set(known)].filter((file) => {
+    const blob = staged.get(file);
+    if (open.has(file) || plan.accepted.some((side) => side.get(file) === blob)) return false;
+    return !same(blob ? git('cat-file', 'blob', blob) : undefined, plan.files.get(file));
+  });
+  if (strangers.length)
+    throw new Error(
+      `Neither side of the merge nor the merge itself has these versions: ${strangers.join(', ')}. Restore one side's version first.`,
+    );
+  return new Set([...staged.keys(), ...open]);
 }
 
 /** What a reference's name says without its file type: the image and its text are one reference. */
@@ -223,18 +210,24 @@ const nameOf = (file: string): string => file.replace(/-linux\.(png|txt)$/, '');
 export type Redraw = {
   /** Every reference main changed for this branch, with the commits that explain it. */
   main: { name: string; over: 'main' | 'both'; commits: string[] }[];
-  /** This branch's own references that draw something new: rendered, not written. */
+  /** References of this branch that conflict with main's or draw something new: left for a person. */
   inspect: string[];
+  /** Those of `inspect` that one side deleted while the other changed them. */
+  deleted: string[];
   /** References this branch never changed that draw something new: nothing was written. */
   unexplained: string[];
-  /** The report, the versions from before and the renders that were not written. */
+  /** The report, the references from before the run, and those the run left otherwise. */
   folder: string;
 };
 
+/** Where a redraw keeps its report and its copies, relative to the checkout. */
+export const redrawFolder = (run: string): string => join(REDRAWS, run);
+
 /**
  * Redraws the references of `repository` after its merge of `main`. `render` is the update run, which
- * rewrites each reference that its page no longer matches; it answers its exit code. A failed run puts
- * every reference back as it was and throws.
+ * rewrites each reference that its page no longer matches; it answers its exit code. The index stays
+ * untouched until the run has passed, so an interrupt never closes a conflict. A failed run puts every
+ * reference back as it was and throws. Whatever the run left otherwise is kept in the folder first.
  */
 export async function redrawReferences({
   repository,
@@ -250,13 +243,19 @@ export async function redrawReferences({
 }): Promise<Redraw> {
   const git = gitIn(repository);
   const merge = findMerge(git, repository, main);
-  requireMergedReferences(git, merge.conflicts);
-  const plan = planReferences(git, merge);
-  const files = new ReferenceFiles(repository, merge.conflicts);
-  const folder = join(REDRAWS, run);
-  const keep = (kind: string, kept: ReadonlyMap<string, Buffer>): void => {
+  const plan = planReferences(git, repository, merge);
+  const indexed = requireMergedReferences(git, plan);
+  const files = new ReferenceFiles(repository);
+  const folder = redrawFolder(run);
+  const keep = (kind: 'before' | 'rendered', kept: ReadonlyMap<string, Buffer>): void => {
     mkdirSync(join(repository, folder, kind), { recursive: true });
     for (const [file, content] of kept) writeFileSync(join(repository, folder, kind, file), content);
+  };
+  /** Copies every reference that is no longer as it was before the run, and answers all. */
+  const keepRendered = (): Map<string, Buffer> => {
+    const now = files.read();
+    keep('rendered', new Map([...now].filter(([file, content]) => !same(files.before.get(file), content))));
+    return now;
   };
   keep('before', files.before);
 
@@ -264,26 +263,36 @@ export async function redrawReferences({
   let rendered: Map<string, Buffer>;
   try {
     for (const [file, content] of plan.files) files.put(file, content);
-    files.stage();
     expected = files.read();
     const code = await render();
-    if (code !== 0) throw new Error(`The update run failed with exit code ${code}; no reference changed.`);
-    rendered = files.read();
+    if (code !== 0) throw new Error(`The update run failed with exit code ${code}`);
+    rendered = keepRendered();
   } catch (error) {
+    keepRendered();
     files.restore(() => true);
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `${reason}. Every reference is back as it was. What the run had left is in ${folder}/rendered.`,
+      { cause: error },
+    );
   }
 
   const redrawn = [...new Set([...expected.keys(), ...rendered.keys()])].filter(
     (file) => !same(expected.get(file), rendered.get(file)),
   );
-  const names = [...new Set(redrawn.map(nameOf))].sort();
+  const names = [...new Set([...redrawn.map(nameOf), ...plan.conflicts])].sort();
   const unexplained = names.filter((name) => !plan.ours.has(name));
-  keep('rendered', new Map([...rendered].filter(([file]) => names.includes(nameOf(file)))));
   files.restore((file) => unexplained.length > 0 || names.includes(nameOf(file)));
+  keep('rendered', new Map([...rendered].filter(([file]) => names.includes(nameOf(file)))));
+  // git refuses a path that neither the index nor the checkout holds.
+  const written = [...plan.files]
+    .filter(([file, content]) => !names.includes(nameOf(file)) && (content || indexed.has(file)))
+    .map(([file]) => file);
+  if (merge.open && !unexplained.length && written.length)
+    git('add', '-A', '--', ...written.map((file) => `${REFERENCE_FOLDER}/${file}`));
   return {
     main: [...plan.theirs]
-      .filter((name) => !names.includes(name) && !plan.conflicts.has(name))
+      .filter((name) => !names.includes(name))
       .sort()
       .map((name) => ({
         name,
@@ -291,6 +300,7 @@ export async function redrawReferences({
         commits: commitsThatChanged(git, merge, name),
       })),
     inspect: names.filter((name) => plan.ours.has(name)),
+    deleted: names.filter((name) => plan.deleted.has(name)),
     unexplained,
     folder,
   };
@@ -303,7 +313,7 @@ function commitsThatChanged(git: Git, { base, theirs }: Merge, name: string): st
 }
 
 /** The report of a redraw: why each reference changed, and what is left to do. */
-export function redrawReport({ main, inspect, unexplained, folder }: Redraw): string {
+export function redrawReport({ main, inspect, deleted, unexplained, folder }: Redraw): string {
   const list = (items: readonly string[]): string => items.map((item) => `- ${item}`).join('\n');
   const parts = unexplained.length
     ? [
@@ -319,7 +329,13 @@ export function redrawReport({ main, inspect, unexplained, folder }: Redraw): st
       ];
   if (inspect.length)
     parts.push(
-      `## Yours to inspect: ${inspect.length}\n\nThis branch changed these references and the merged tree draws them differently again. They were not written. Compare each picture in \`${folder}/rendered\` with \`${folder}/before\`. Copy each one you accept into \`${REFERENCE_FOLDER}\`.\n\n${list(inspect)}`,
+      `## Yours to inspect: ${inspect.length}\n\nThis branch changed these references, and main changed the same part or the merged tree draws them differently again. They were not written, and a conflict stays open. Compare each picture in \`${folder}/rendered\` with \`${folder}/before\`. Copy each one you accept into \`${REFERENCE_FOLDER}\`.\n\n${list(
+        inspect.map((name) =>
+          deleted.includes(name)
+            ? `${name}: one side deleted it, the other changed it. Keep it or delete it.`
+            : name,
+        ),
+      )}`,
     );
   return `# Visual references after merging main\n\n${parts.join('\n\n')}\n`;
 }

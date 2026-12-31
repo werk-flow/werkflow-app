@@ -120,7 +120,7 @@ test('the shell measure fails on each fault between the shell and the page, and 
   await page.getByRole('link', { name: '/kunden' }).evaluate((link) => link.removeAttribute('style'));
   await page.addStyleTag({ content: 'a{display:block}' });
   await expect(expectShellFit(page, 'Probe', { desktop: true, current: '/kunden' })).rejects.toThrow(
-    /the current entry „.*“ looks like the others/,
+    /the current entry looks unlike the others/,
   );
 });
 

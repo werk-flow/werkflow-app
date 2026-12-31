@@ -7,13 +7,15 @@ import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { VISUAL_REFERENCE_UPDATE_ENV } from '../lib/testing/runner/visual-reference-updates';
-import { redrawReferences, redrawReport } from '../lib/testing/visual-redraw';
+import { redrawFolder, redrawReferences, redrawReport } from '../lib/testing/visual-redraw';
 
 const repository = resolve(import.meta.dir, '..');
+const run = new Date().toISOString().replace(/[:.]/g, '-');
+console.log(`If this run is interrupted, the references from before it are in ${redrawFolder(run)}/before.`);
 const result = await redrawReferences({
   repository,
   main: 'origin/main',
-  run: new Date().toISOString().replace(/[:.]/g, '-'),
+  run,
   render: () =>
     Bun.spawn(['bun', 'run', 'test:audit:focused', '--grep', '@AUDIT-VISUAL rendered references'], {
       cwd: repository,

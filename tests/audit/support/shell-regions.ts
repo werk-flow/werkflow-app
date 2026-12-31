@@ -3,15 +3,15 @@ import { expect, type JSHandle, type Page } from '@playwright/test';
 // How a visual reference splits an app page (docs/technical/standards-audit.md, "Keep accepted
 // screens as visual references"). The page owns the main landmark. The app shell owns every element
 // marked `data-app-shell`: the desktop rail, the phone's tab bar, the phone's search and report, and
-// the clock dock. A capture of one lifts the other off (opacity 0), so a floating shell piece never
-// hides the page beneath it and never shows in the page's picture. An element that belongs to
+// the clock dock. A capture always takes the whole viewport and lifts the other off (opacity 0), so a
+// floating shell piece never hides the page beneath it, and paint of the page in the shell's place shows. An element that belongs to
 // neither, such as a banner, stays in both pictures. What only the two together prove is measured
 // here on every page: their boxes, the seams between them, what lies over what, and the entry the
 // shell marks as current.
 
 export type Region = 'page' | 'shell';
 
-const SHELL = '[data-app-shell]';
+export const SHELL = '[data-app-shell]';
 
 /** The elements of the other region. */
 export const otherSide = (region: Region): string => (region === 'page' ? SHELL : 'main');
@@ -44,14 +44,38 @@ export async function withOtherLifted(
   await thenUndo(undo, capture);
 }
 
+/** One entry of the navigation on screen. */
+type NavigationEntry = {
+  href: string | null;
+  current: boolean;
+  /** Its ground, word and symbol, as computed. */
+  look: string;
+};
+
+/** Runs in the page. */
+export function navigationEntries(shell: string): NavigationEntry[] {
+  return [...document.querySelectorAll(`${shell}[data-shell-region] a`)]
+    .filter((link) => link.closest('nav') && link.checkVisibility({ visibilityProperty: true }))
+    .map((link) => {
+      const [icon, word] = [link.children[0], link.children[1]].map((part) => getComputedStyle(part ?? link));
+      const ground = getComputedStyle(link).backgroundColor;
+      return {
+        href: link.getAttribute('href'),
+        current: link.getAttribute('aria-current') === 'page',
+        look: `ground ${ground}, word ${word?.color} ${word?.fontWeight} ${word?.opacity}, symbol ${icon?.color} ${icon?.opacity}`,
+      };
+    });
+}
+
 /**
- * Draws the navigation's current entry like the entries beside it during `capture`, so the shell of
- * any page compares with the reference in which no entry is current. `expectShellFit` has checked the
- * entry before.
+ * Draws and marks the navigation's current entry like the entries beside it during `capture`, so the
+ * shell of any page compares with the reference in which no entry is current. Its own look is held to
+ * the accepted one before (`expectAcceptedCurrentEntry`).
  */
 export async function withCurrentEntryAtRest(page: Page, capture: () => Promise<void>): Promise<void> {
   const undo = await page.evaluateHandle((selector) => {
     const changed: (readonly [Element, string])[] = [];
+    const marked: Element[] = [];
     const wear = (element: Element | undefined, model: Element | undefined): void => {
       if (!element || !model) return;
       changed.push([element, element.getAttribute('class') ?? '']);
@@ -64,25 +88,19 @@ export async function withCurrentEntryAtRest(page: Page, capture: () => Promise<
       // The icon and the label; a count behind them belongs to its entry alone.
       wear(current.children[0], other.children[0]);
       wear(current.children[1], other.children[1]);
+      current.removeAttribute('aria-current');
+      marked.push(current);
     }
     return () => {
+      for (const current of marked) current.setAttribute('aria-current', 'page');
       for (const [element, className] of changed) element.setAttribute('class', className);
     };
   }, SHELL);
   await thenUndo(undo, capture);
 }
 
-type Fit = {
-  /** What is wrong with how the shell and the page fit together, one sentence each. */
-  problems: string[];
-  /** The addresses of the entries the shell shows as current. */
-  current: (string | null)[];
-  /** Every address the visible navigation offers. */
-  entries: (string | null)[];
-};
-
-/** Runs in the page. */
-function measureFit({ shell, desktop }: { shell: string; desktop: boolean }): Fit {
+/** Runs in the page: what is wrong with how the shell and the page fit together, one sentence each. */
+function fitProblems({ shell, desktop }: { shell: string; desktop: boolean }): string[] {
   const problems: string[] = [];
   const [width, height] = [window.innerWidth, window.innerHeight];
   const shows = (element: Element): boolean => {
@@ -96,8 +114,7 @@ function measureFit({ shell, desktop }: { shell: string; desktop: boolean }): Fi
   const tabs = document.querySelector(`${shell}[data-shell-region="tabs"]`);
   const dock = document.querySelector(`${shell}[data-clock-fab]`);
   const tools = main?.parentElement?.querySelector(`:scope > ${shell}`);
-  if (!main || !rail || !tabs || !dock || !tools)
-    return { problems: ['the page lacks main or a piece of the shell'], current: [], entries: [] };
+  if (!main || !rail || !tabs || !dock || !tools) return ['the page lacks main or a piece of the shell'];
 
   for (const [name, piece, expected] of [
     ['the rail', rail, desktop],
@@ -110,7 +127,7 @@ function measureFit({ shell, desktop }: { shell: string; desktop: boolean }): Fi
   const [page, side, bar, clock, corner] = [main, rail, tabs, dock, tools].map((element) =>
     element.getBoundingClientRect(),
   );
-  if (!page || !side || !bar || !clock || !corner) return { problems, current: [], entries: [] };
+  if (!page || !side || !bar || !clock || !corner) return problems;
   const left = desktop ? side.right : 0;
   const bottom = desktop ? height : bar.top;
   const meets = (name: string, found: number, wanted: number): void => {
@@ -211,23 +228,7 @@ function measureFit({ shell, desktop }: { shell: string; desktop: boolean }): Fi
     }
   problems.push(...strangers);
 
-  // The current entry stands out, and all others look alike.
-  const look = (link: Element): string => {
-    const [own, icon] = [getComputedStyle(link), getComputedStyle(link.children[0] ?? link)];
-    return [own.backgroundColor, own.color, own.fontWeight, icon.color].join(' ');
-  };
-  const links = [...(desktop ? rail : tabs).querySelectorAll('nav a, :scope > a')];
-  const isCurrent = (link: Element): boolean => link.getAttribute('aria-current') === 'page';
-  const resting = new Set(links.filter((link) => !isCurrent(link)).map(look));
-  if (resting.size !== 1) problems.push(`the resting entries have ${resting.size} looks`);
-  for (const link of links)
-    if (isCurrent(link) && resting.has(look(link)))
-      problems.push(`the current entry „${name(link)}“ looks like the others`);
-  return {
-    problems: [...new Set(problems)],
-    current: links.filter(isCurrent).map((link) => link.getAttribute('href')),
-    entries: links.map((link) => link.getAttribute('href')),
-  };
+  return [...new Set(problems)];
 }
 
 /** The shell stands in its place around the page, neither covers the other, and it marks `current`. */
@@ -236,9 +237,19 @@ export async function expectShellFit(
   name: string,
   { desktop, current }: { desktop: boolean; current: string | null },
 ): Promise<void> {
-  const fit = await page.evaluate(measureFit, { shell: SHELL, desktop });
-  expect(fit.problems, `${name}: the shell and the page fit together`).toEqual([]);
+  const problems = await page.evaluate(fitProblems, { shell: SHELL, desktop });
+  expect(problems, `${name}: the shell and the page fit together`).toEqual([]);
+  const entries = await page.evaluate(navigationEntries, SHELL);
   // The phone's tab bar holds three entries; an area without a tab marks none there.
-  const expected = current !== null && (desktop || fit.entries.includes(current)) ? [current] : [];
-  expect(fit.current, `${name}: the navigation marks the area the page belongs to`).toEqual(expected);
+  const expected =
+    current !== null && (desktop || entries.some(({ href }) => href === current)) ? [current] : [];
+  const marked = entries.filter((entry) => entry.current);
+  expect(
+    marked.map(({ href }) => href),
+    `${name}: the navigation marks the area the page belongs to`,
+  ).toEqual(expected);
+  const resting = [...new Set(entries.filter((entry) => !entry.current).map(({ look }) => look))];
+  expect(resting, `${name}: the resting entries look alike`).toHaveLength(1);
+  for (const { look } of marked)
+    expect(resting, `${name}: the current entry looks unlike the others`).not.toContain(look);
 }
