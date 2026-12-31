@@ -99,6 +99,7 @@ async function refuseBlockWriter(
  * block, Büro an employee's; `entries` names every entry of the block with the
  * version the person saw, and a later one refuses the save.
  */
+// separate-writes: one-write-retried — save_time_entry_block writes the whole block in one transaction; a try refused with timeline_changed has written nothing, and the next one checks the time recorded since.
 export async function saveEntryBlock(
   rawInput: z.input<typeof saveEntryBlockInputSchema>,
 ): Promise<ActionResult | BlockRefusal> {

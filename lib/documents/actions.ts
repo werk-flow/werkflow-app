@@ -8,6 +8,7 @@ import { getOrgMembersForUser } from '@/lib/members/queries';
 import { createSignedDownloadUrl } from '@/lib/storage/r2';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { uuidSchema } from '@/lib/validation/uuid';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import {
   ensureClientManagerAccess,
   ensureEmployeeManagerAccess,
@@ -377,6 +378,7 @@ export async function updateDocumentLinks(
   });
 }
 
+// separate-writes: independent — each document is authorized and linked by its own update_document_links call; a refused document keeps the links of the others, and the answer counts both.
 export async function linkDocumentsToTarget(
   rawInput: LinkDocumentsToTargetInput,
 ): Promise<LinkDocumentsToTargetResult> {
@@ -532,18 +534,20 @@ export async function getDocumentDetails(rawDocumentId: string): Promise<Documen
 
   const releasedVersionNumbers = existing.protectedAccess?.releasedVersionNumbers ?? null;
 
-  const baseVersionsQuery = auth.context.admin
-    .from('document_versions')
-    .select('*')
-    .eq('document_id', existing.document.id)
-    .eq('organization_id', auth.context.orgId);
-  const scopedVersionsQuery = releasedVersionNumbers
-    ? baseVersionsQuery.in('version_number', releasedVersionNumbers)
-    : baseVersionsQuery;
   const versionsPromise =
     releasedVersionNumbers?.length === 0
       ? Promise.resolve({ data: [], error: null })
-      : scopedVersionsQuery.order('version_number', { ascending: false });
+      : readCompleteRows((from, to) => {
+          const versions = auth.context.admin
+            .from('document_versions')
+            .select('*')
+            .eq('document_id', existing.document.id)
+            .eq('organization_id', auth.context.orgId);
+          const released = releasedVersionNumbers
+            ? versions.in('version_number', releasedVersionNumbers)
+            : versions;
+          return released.order('version_number', { ascending: false }).range(from, to);
+        }, LIST_ROW_CAP);
   const [versionsResult, auditResult] = await Promise.all([
     versionsPromise,
     existing.protectedAccess && !existing.protectedAccess.managedByCaller
@@ -601,6 +605,7 @@ export async function permanentlyDeleteDocument(rawDocumentId: string): Promise<
   // the backup window, so a restored row still finds its file. A refusal (a
   // protected personnel document, a released handover or another `on delete
   // restrict` reference) queues nothing.
+  // unpaged-read: array-value — answers with one text[] of the document's storage paths, which this action does not read.
   const { error } = await auth.context.admin.rpc('permanently_delete_document', {
     p_actor_id: auth.context.userId,
     p_organization_id: auth.context.orgId,

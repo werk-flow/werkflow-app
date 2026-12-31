@@ -9,7 +9,7 @@
 // fails shows the job and project pages' failed state and decides no access.
 import assert from 'node:assert/strict';
 import type { ReactElement } from 'react';
-import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, shownElement, type Render } from './page-render';
 
 const projectId = '6b000000-0000-4000-8000-000000000001';
@@ -234,7 +234,7 @@ world.rpc = ({ name }) => {
       },
       error: null,
     };
-  return { data: null, error: null };
+  return UNANSWERED_RPC;
 };
 
 /** The props of the first rendered element that carries `prop`. */

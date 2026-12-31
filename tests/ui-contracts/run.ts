@@ -15,20 +15,29 @@ import { readUiContractReport } from './report';
 
 const repository = resolve(import.meta.dir, '../..');
 
-/** The fixtures this run's specs can open. A run of every spec builds, and so checks, every fixture. */
-async function fixturesToBuild(): Promise<string[]> {
+/** The file that lists, for each spec of the run, the fixtures it can open. */
+const openedPath = (directory: string): string => join(directory, 'opened-fixtures.json');
+
+/**
+ * The fixtures this run's specs can open. A run of every spec builds, and so checks, every fixture.
+ * Each spec's own fixtures go into the directory, where loadContractBundle holds the spec to them.
+ */
+async function fixturesToBuild(directory: string): Promise<string[]> {
   const listed = async (pattern: string) => Array.fromAsync(new Glob(pattern).scan(import.meta.dir));
   const fixtures = (await listed('fixtures/*.tsx')).map((file) => basename(file, '.tsx')).sort();
   const specs = await listed('*.spec.ts');
   const selected = specs.filter((spec) => selectsSpec(process.argv.slice(2), join(import.meta.dir, spec)));
+  const opened = openedFixtures(import.meta.dir, fixtures, selected);
+  const listing = Object.fromEntries([...opened].map(([spec, names]) => [spec, [...names]]));
+  await writeFile(openedPath(directory), JSON.stringify(listing));
   if (selected.length === specs.length) return fixtures;
-  return [...openedFixtures(import.meta.dir, fixtures, selected)].sort();
+  return [...new Set(Object.values(listing).flat())].sort();
 }
 
 /** Builds this run's fixtures into the directory and returns the digest of what a page can load. */
 async function buildFixtures(directory: string): Promise<string> {
   const digest = createHash('sha256');
-  const fixtures = await fixturesToBuild();
+  const fixtures = await fixturesToBuild(directory);
   // Some specs test browser code of their own and open no fixture.
   if (!fixtures.length) return digest.digest('hex');
   const build = await buildContractBundle(directory, fixtures);
@@ -87,7 +96,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     // The app's compiled stylesheet, for contracts that assert rendered
     // geometry (clipping, touch targets). Specs opt in with addStyleTag.
     const cssPath = join(directory, 'app.css');
-    await writeFile(cssPath, await buildContractStylesheet());
+    await writeFile(cssPath, (await buildContractStylesheet()).css);
     if (needsWebkit) {
       // Contracts measure, so their text keeps the image's own smoothing, as the visual references do.
       webkit = await startVisualBrowser(repository, 'subpixel');
@@ -108,6 +117,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           ...process.env,
           WERKFLOW_UI_CONTRACT_BUNDLES: directory,
           WERKFLOW_UI_CONTRACT_CSS: cssPath,
+          WERKFLOW_UI_CONTRACT_OPENED: openedPath(directory),
           WERKFLOW_UI_CONTRACT_RUN_DIRECTORY: runDirectory,
           WERKFLOW_UI_CONTRACT_WEBKIT: webkit?.environment.PW_TEST_CONNECT_WS_ENDPOINT,
         },

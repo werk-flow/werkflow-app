@@ -4,7 +4,8 @@ import type { BunPlugin } from 'bun';
 const repository = resolve(import.meta.dir, '../..');
 
 /**
- * The modules the contract bundle takes from a stand-in instead of the app.
+ * The modules the contract bundle takes from a stand-in instead of the app. The build's module graph
+ * names the stand-ins, so contract-comparison.ts (lib/testing/selection) needs no list of them.
  */
 export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
@@ -771,6 +772,9 @@ export const contractReplacements: BunPlugin = {
       path: join(import.meta.dir, 'account-deletion-service-boundaries.ts'),
     }));
     // The WerkFlow KI card switches through a held stand-in whose response renders the route.
+    builder.onResolve({ filter: /^@\/lib\/accounting\/month-actions$/ }, () => ({
+      path: join(import.meta.dir, 'accounting-month-boundaries.ts'),
+    }));
     builder.onResolve({ filter: /^@\/lib\/settings\/(accounting-actions|customer-number-actions)$/ }, () => ({
       path: join(import.meta.dir, 'accounting-boundaries.ts'),
     }));

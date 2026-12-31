@@ -7,6 +7,7 @@ import { resolveActiveOrgId } from '@/lib/org/cookies';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { OrgRole } from '@/lib/roles';
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { TimeEntryRow } from './types';
 
 // The shared steps of the time-tracking Server Actions (clock-state-actions,
@@ -56,17 +57,23 @@ export async function getUserEntriesForDay(
 ): Promise<TimeEntryRow[] | null> {
   const { start, end } = getDayBounds(date);
 
-  const { data, error } = await admin
-    .from('time_entries')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('organization_id', orgId)
-    .gte('timestamp', start.toISOString())
-    .lte('timestamp', end.toISOString())
-    .neq('status', 'rejected')
-    .neq('status', 'pending_delete')
-    .order('timestamp', { ascending: false })
-    .order('created_at', { ascending: false });
+  const { data, error } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('time_entries')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('organization_id', orgId)
+        .gte('timestamp', start.toISOString())
+        .lte('timestamp', end.toISOString())
+        .neq('status', 'rejected')
+        .neq('status', 'pending_delete')
+        .order('timestamp', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
 
   if (error) {
     logReadFailure('Error fetching user day entries:', error);

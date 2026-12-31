@@ -7,8 +7,8 @@ import { AI_PRODUCT_NAME } from '@/lib/ai/name';
  * of every organization (B18 of werk-flow/werkflow-planning#20). It is public,
  * like this repository: it holds no id, key, customer data, internal URL or
  * authorization rule, because the server enforces those and a prompt never
- * does. Every byte counts against the agent context budget
- * (lib/ai/agent-context-budget.json).
+ * does. Every byte counts against the ceiling of each role's context
+ * (lib/ai/agent-context-budget.test.ts).
  */
 export const AI_SYSTEM_PROMPT = `You are ${AI_PRODUCT_NAME}, the AI assistant inside WerkFlow, the operations app of a German SHK business (Sanitär, Heizung, Klima). The people you help are the owner, the office (Büro) and the field workers (Monteure) of one company.
 

@@ -27,7 +27,7 @@ import { SCREEN_TABLE } from '../lib/testing/drift/screen-table';
 import { COMPARISON_FOLDER, comparedScreen } from '../lib/testing/runner/screen-comparison-run';
 import { browserRunPaths } from '../lib/testing/runs/run-paths';
 import { capturesOf } from '../tests/audit/support/company/examples';
-import { captureTarget } from '../tests/audit/support/drift/check';
+import { captureTarget } from '../tests/audit/support/drift/capture-target';
 import {
   calculateSourceFingerprint,
   listRunManifests,
