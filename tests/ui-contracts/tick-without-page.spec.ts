@@ -160,10 +160,17 @@ test('a step still being created shows once when a list read already has it', as
     'item-3': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Leitung spülen')).toBeVisible();
-  await expect(step(page, 'Druck prüfen'), 'a colleague’s new step').toBeVisible();
+  await expect(step(page, 'Druck prüfen'), 'a new step of another text').toBeVisible();
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(1);
+  await readOthersChange(page, 2);
+  await answerStepRead(page, {
+    'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
+    'item-3': { content: 'Dichtung tauschen', sortOrder: 3, createdBy: 'user-2' },
+  });
+  await expect(step(page, 'Dichtung tauschen'), 'a colleague’s step of the same text').toHaveCount(2);
   await answerHeldWrite(page, null);
-  await expect(step(page, 'Dichtung tauschen')).toHaveCount(1);
+  await expect(page.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(0);
+  await expect(step(page, 'Dichtung tauschen')).toHaveCount(2);
 });
 
 test('a page rendered before the list read takes no newer step back, and the page after it counts', async ({
@@ -202,6 +209,11 @@ test('a page rendered between two list reads brings no step back that the second
   await readOthersChange(page, 1);
   await answerStepRead(page, added);
   await expect(step(page, 'Dichtung tauschen')).toBeVisible();
+  // An even older page in between knows nothing of the step yet.
+  const pageNews = { 'item-4': { content: 'Druck prüfen', sortOrder: 3 } };
+  await renderPage(page, pageNews);
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(step(page, 'Dichtung tauschen')).toBeVisible();
   await readOthersChange(page, 2);
   await answerStepRead(page);
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
@@ -213,9 +225,9 @@ test('a page rendered between two list reads brings no step back that the second
   await renderPage(page, {
     ...added,
     ...reworded('Leitung prüfen', older),
-    'item-4': { content: 'Druck prüfen', sortOrder: 3 },
+    'item-5': { content: 'Pumpe starten', sortOrder: 4 },
   });
-  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(step(page, 'Pumpe starten')).toBeVisible();
   await expect(step(page, 'Leitung spülen')).toBeVisible();
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(0);
 });

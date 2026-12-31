@@ -105,7 +105,7 @@ function inShownOrder(
 /**
  * The page's list without going back behind the rows shown now. A page refresh that ran beside a list
  * read can carry steps from before it: a step the read showed newer, brought or dropped stays so.
- * `lastPageItems` and `readIds`, the steps of every list read since, tell a step the page does not
+ * `lastPageItems` and `readIds`, the steps of every list read so far, tell a step the page does not
  * know yet from one that is gone. Both timestamps are the database's text, which sorts by time.
  */
 function withNewerSteps(
@@ -155,16 +155,19 @@ function isOthersStep(
 
 /**
  * The rows with what a list read learned of a colleague's change, in the order shown now. A new step
- * with the text of a running create is most likely that create's row, so its answer brings it.
+ * by this person with the text of a running create is that create's row, so its answer brings it.
  */
 function withOthersSteps(
   scope: string | null,
+  userId: string | undefined,
   serverItems: JobInstructionItemWithDetails[],
   currentItems: RenderedInstructionItem[],
 ): RenderedInstructionItem[] {
   const shownIds = new Set(currentItems.map((row) => row.id));
   const creating = new Set(currentItems.filter((row) => row.isOptimistic).map((row) => row.content.trim()));
-  const items = serverItems.filter((item) => shownIds.has(item.id) || !creating.has(item.content));
+  const items = serverItems.filter(
+    (item) => shownIds.has(item.id) || item.createdBy !== userId || !creating.has(item.content),
+  );
   return inShownOrder(withUnsavedRows(scope, items, currentItems), currentItems);
 }
 
@@ -214,6 +217,7 @@ export function useJobInstructionItemList({
   refreshSignal,
 }: JobInstructionItemListOptions) {
   const scope = useTickScope();
+  const userId = useUserProfile().profile?.id;
   const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(scope, initialItems));
   const rowChangesRef = useRef(0);
   const tickingIdsRef = useRef(new Set<string>());
@@ -224,12 +228,13 @@ export function useJobInstructionItemList({
   // copy on every render into a new array, and the page committed forever.
   const [renderedInitialItems, setRenderedInitialItems] = useState(initialItems);
   // Page refreshes run one after another, so only the first page after a live read can be older.
-  const [readIds, setReadIds] = useState<ReadonlySet<string> | null>(null);
+  const [isReadSincePage, setIsReadSincePage] = useState(false);
+  const [readIds, setReadIds] = useState<ReadonlySet<string>>(new Set());
   if (initialItems !== renderedInitialItems) {
     setRenderedInitialItems(initialItems);
-    setReadIds(null);
+    setIsReadSincePage(false);
     setRows((currentItems) => {
-      const pageItems = readIds
+      const pageItems = isReadSincePage
         ? withNewerSteps(initialItems, renderedInitialItems, readIds, currentItems)
         : initialItems;
       return withUnsavedRows(scope, pageItems, currentItems);
@@ -280,8 +285,9 @@ export function useJobInstructionItemList({
     isOthers: (event, isReadOpen) => isOthersStep(event, owner, items, tickingIdsRef.current, isReadOpen),
     readServerItems,
     show: (serverItems) => {
-      setReadIds((ids) => new Set([...(ids ?? []), ...serverItems.map((item) => item.id)]));
-      setRows((currentItems) => withOthersSteps(scope, serverItems, currentItems));
+      setIsReadSincePage(true);
+      setReadIds((ids) => new Set([...ids, ...serverItems.map((item) => item.id)]));
+      setRows((currentItems) => withOthersSteps(scope, userId, serverItems, currentItems));
     },
   });
 
