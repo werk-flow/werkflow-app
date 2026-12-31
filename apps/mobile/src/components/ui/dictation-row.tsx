@@ -1,5 +1,16 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   AccessibilityInfo,
   Linking,
@@ -12,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { dictation } from '@/dictation/phone-dictation';
-import type { DictationField, DictationRow as Row } from '@/dictation/session';
+import { isBusy, type DictationField, type DictationRow as Row } from '@/dictation/session';
 import {
   dictateInto,
   DICTATION_MESSAGES,
@@ -46,6 +57,7 @@ function stepsOf(row: Row, field: DictationField): readonly Step[] {
     case 'refused':
     case 'nothingHeard':
     case 'interrupted':
+    case 'failed':
       return [{ label: TRY_AGAIN, onPress: () => dictation.tap(field) }];
     case 'words':
       return [
@@ -58,9 +70,24 @@ function stepsOf(row: Row, field: DictationField): readonly Step[] {
     case 'addKeyboard':
     case 'dictationOff':
     case 'notAvailable':
-    case 'failed':
       return [];
   }
+}
+
+const FieldOfForm = createContext<((label: string) => DictationField) | null>(null);
+/**
+ * Around a form that hides a multi-line field and shows it again, as another answer needs it. Words the field
+ * refused then wait like the text the form keeps, until the form closes. Each label stands for one field.
+ */
+export function DictationForm({ children }: { children: ReactNode }) {
+  const [fields] = useState(() => new Map<string, DictationField>());
+  const [fieldOf] = useState(() => (label: string) => {
+    const field = fields.get(label) ?? { current: null };
+    fields.set(label, field);
+    return field;
+  });
+  useLayoutEffect(() => () => fields.forEach(dictation.leave), [fields]);
+  return <FieldOfForm value={fieldOf}>{children}</FieldOfForm>;
 }
 
 /**
@@ -79,20 +106,21 @@ export function DictationRow({
   input: RefObject<TextInputInstance | null>;
   limit: number | undefined;
 }) {
-  const latest = useRef(limit);
-  const [field] = useState<DictationField>(() => ({
-    input: () => input.current,
-    limit: () => latest.current,
-  }));
+  const fieldOf = useContext(FieldOfForm);
+  const [field] = useState<DictationField>(() => fieldOf?.(label) ?? { current: null });
   const row = useSyncExternalStore(dictation.subscribe, () => dictation.row(field));
   const usable = useIsFocused() && editable;
-  useLayoutEffect(() => {
-    latest.current = limit;
-  });
+  useImperativeHandle(field, () => ({ input, limit }), [input, limit]);
   useLayoutEffect(() => {
     if (!usable) dictation.cancel(field);
   }, [usable, field]);
-  useLayoutEffect(() => () => dictation.leave(field), [field]);
+  useLayoutEffect(
+    () => () => {
+      if (fieldOf) dictation.hide(field);
+      else dictation.leave(field);
+    },
+    [field, fieldOf],
+  );
 
   const message = row && messageOf(row);
   useEffect(() => {
@@ -100,7 +128,7 @@ export function DictationRow({
   }, [message]);
   const spoken = row?.at === 'words' ? row.words : row && 'heard' in row ? row.heard : '';
   // While the form saves, or the words are on their way into the field, no step may start.
-  const waits = !usable || (row?.at === 'words' && row.busy === true);
+  const waits = !usable || isBusy(row);
   return (
     <View style={styles.row}>
       {/* It looks like the lower half of the field, so a touch there starts typing. */}

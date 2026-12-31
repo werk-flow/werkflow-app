@@ -51,9 +51,10 @@ Work without signal has two results, and a screen never mixes them up ([decision
 
 ### Dictation
 
-Every multi-line `TextField` has the microphone; a screen adds nothing and cannot leave it out. The row under the text belongs to it from the start, so nothing jumps when it speaks.
+Every multi-line `TextField` has the microphone; a screen cannot leave it out. The row under the text belongs to it from the start, so nothing jumps when it speaks.
 
 - What was typed always stays. Words the field cannot take stand in its row until the person inserts or discards them, or the form closes. A look at another screen costs neither them nor what was typed.
+- A form that hides a multi-line field with one answer and shows it again with another stands in a `DictationForm` (`apps/mobile/src/components/ui/dictation-row.tsx`). Without it, words that wait in the row are gone with the field.
 - The row says what happened and offers the next step. A new state gets its sentence in `apps/mobile/src/dictation-messages.ts`, worded with the owner.
 - The person speaks German into the field they touched, on this phone alone ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)). So there is no setting, no choice of language, no level meter and no sound.
 - A phone that cannot dictate says so after the touch, not before. The button stays, because the answer can change with an update or a download.

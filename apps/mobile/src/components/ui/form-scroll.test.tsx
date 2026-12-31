@@ -86,7 +86,10 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   }));
   mock.module('@/components/notices', () => ({ PageNotices: () => null }));
   mock.module('@/components/ui/bar-buttons', () => ({ CLOCK_OVERLAP: 0 }));
-  mock.module('@/components/ui/dictation-row', () => ({ DictationRow: () => null }));
+  mock.module('@/components/ui/dictation-row', () => ({
+    DictationRow: () => null,
+    DictationForm: ({ children }: { children: ReactNode }) => children,
+  }));
   mock.module('@/components/ui/icon', () => ({ Icon: words }));
   mock.module('@/role-color', () => ({ useRoleColor: () => 'white' }));
   mock.module('@/session/phone-session', () => ({

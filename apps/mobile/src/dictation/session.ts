@@ -12,15 +12,20 @@ import {
 /** A touch let go sooner is a tap, and the dictation goes on. A longer one was held to speak. */
 const HOLD_MS = 300;
 
-/** A mounted multi-line field. Its identity keeps what one field shows apart from every other. */
+/**
+ * A multi-line field, as a reference to its input on the screen: null while its form hides it. Its identity
+ * keeps what one field shows apart from every other.
+ */
 export type DictationField = {
-  input: () => Parameters<typeof notePlace>[0];
-  /** The field's `maxLength` of now. */
-  limit: () => number | undefined;
+  current: {
+    input: { current: Parameters<typeof notePlace>[0] };
+    /** The field's `maxLength` of now. */
+    limit: number | undefined;
+  } | null;
 };
 
 /** What a field says once no attempt runs in it. */
-export type DictationNotice =
+type DictationNotice =
   | Exclude<DictationError, 'permission'>
   | 'refused'
   | 'blocked'
@@ -33,9 +38,12 @@ export type DictationNotice =
 export type DictationRow =
   | { at: 'starting' | 'asking' | DictationNotice }
   /** `heard` is the preview. It never enters the field. */
-  | { at: 'listening' | 'finishing'; heard: string }
+  | { at: 'listening' | 'finishing'; heard: string; busy?: true }
   /** Words the field refused. They live only here, until the person inserts or drops them. */
   | { at: 'words'; words: string; why: Refusal; busy?: true };
+/** The words are on their way into the field. Nothing can call them back, so no step is offered. */
+export const isBusy = (row: DictationRow | undefined): boolean =>
+  row !== undefined && 'busy' in row && row.busy === true;
 
 type Run = {
   field: DictationField;
@@ -148,7 +156,7 @@ export function dictationSession(parts: {
     usable = state;
     if (mine.over) return end(mine, { at: 'nothingHeard' });
     // Without a place the words stay in the row.
-    mine.place = parts.notePlace(mine.field.input()).catch(() => null);
+    mine.place = parts.notePlace(mine.field.current?.input.current ?? null).catch(() => null);
     mine.attempt = engine.start((event) => {
       if (mine === run) void receive(mine, event).catch(() => fail(mine));
     });
@@ -165,7 +173,11 @@ export function dictationSession(parts: {
       if (mine === run) end(mine, { at });
       return;
     }
-    if (event.type === 'final') return write(mine, event.text);
+    if (event.type === 'final') {
+      // A scroll can still take the touch, and with it the words.
+      await mine.meant.promise;
+      return write(mine, event.text);
+    }
     if (event.type === 'interim') mine.heard = event.text;
     if (event.type === 'processing') mine.over = true;
     show(mine.field, { at: mine.over ? 'finishing' : 'listening', heard: mine.heard });
@@ -181,11 +193,13 @@ export function dictationSession(parts: {
   }
 
   async function write(mine: Run, words: string): Promise<void> {
-    if (!words.trim()) return end(mine, { at: 'nothingHeard' });
     const place = (await mine.place) ?? null;
     if (mine !== run) return;
-    const row = await insert(mine.field, place, words);
-    if (mine === run) end(mine, row);
+    if (!words.trim()) return end(mine, { at: 'nothingHeard' });
+    const row: DictationRow = { at: 'finishing', heard: mine.heard, busy: true };
+    end(mine, row);
+    const next = await insert(mine.field, place, words).catch((): DictationRow => ({ at: 'failed' }));
+    if (rows.get(mine.field) === row) show(mine.field, next);
   }
   /** Returns the row that keeps refused words. */
   async function insert(
@@ -194,7 +208,7 @@ export function dictationSession(parts: {
     words: string,
   ): Promise<DictationRow | undefined> {
     if (!place) return { at: 'words', words, why: 'gone' };
-    const answer = await parts.insertWords(place, spaced(place, words), field.limit());
+    const answer = await parts.insertWords(place, spaced(place, words), field.current?.limit);
     return answer.outcome === 'refused' ? { at: 'words', words, why: answer.reason } : undefined;
   }
 
@@ -212,7 +226,8 @@ export function dictationSession(parts: {
       return;
     }
     // A new attempt would cost the words that wait in the row.
-    if (rows.get(field)?.at === 'words') return;
+    const row = rows.get(field);
+    if (row?.at === 'words' || isBusy(row)) return;
     if (run) cancel(run.field);
     const meant = Promise.withResolvers<void>();
     const hold = setTimeout(meant.resolve, HOLD_MS);
@@ -228,7 +243,10 @@ export function dictationSession(parts: {
     run.again = run.down = false;
     clearTimeout(run.hold);
     if (again) {
-      if (!taken || ms >= HOLD_MS) finish(run);
+      if (taken && ms < HOLD_MS) return;
+      // Ended before the phone could listen: it must not even ask for the microphone any more.
+      if (run.attempt) finish(run);
+      else end(run, { at: 'nothingHeard' });
     } else if (down) {
       if (ms >= HOLD_MS) finish(run);
       else if (taken) return cancel(field);
@@ -273,7 +291,7 @@ export function dictationSession(parts: {
       const row: DictationRow = { ...kept, busy: true };
       show(field, row);
       void parts
-        .notePlace(field.input())
+        .notePlace(field.current?.input.current ?? null)
         .then((place) => (rows.get(field) === row ? insert(field, place, kept.words) : undefined))
         .catch(() => kept)
         .then((next) => {
@@ -285,7 +303,13 @@ export function dictationSession(parts: {
       const row = rows.get(field);
       if (row?.at === 'words' && !row.busy) show(field);
     },
-    /** The field is no longer on the screen. */
+    /** The form hides the field. Only words that found no way in wait until it shows the field again. */
+    hide(field: DictationField): void {
+      cancel(field);
+      const row = rows.get(field);
+      if (row && row.at !== 'words' && !isBusy(row)) show(field);
+    },
+    /** The field and its form are closed. */
     leave(field: DictationField): void {
       cancel(field);
       show(field);
