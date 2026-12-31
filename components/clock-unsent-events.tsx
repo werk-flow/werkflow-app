@@ -129,7 +129,8 @@ function correctionPrefill(day: ClockDeviceView['events'], noteDay: string | und
 
 /**
  * Whether the filed request records the person's own time on the day of the kept session it replaces.
- * An end filed alone closes another session of that day, so it never covers a kept start.
+ * An end filed alone closes other time of that day: it records no kept start or switch, and a kept end
+ * asks for both times (correctionPrefill). So it covers nothing the phone holds.
  */
 function coversSession(
   filed: FiledManualTime,
@@ -137,7 +138,7 @@ function coversSession(
   session: ClockDeviceView['events'],
 ): boolean {
   const first = session[0];
-  if (!first || (first.action === 'start' && !filed.hasStart)) return false;
+  if (!first || !filed.hasStart) return false;
   return filed.userId === userId && filed.day === formatBerlinLocalDate(first.capturedAt);
 }
 
