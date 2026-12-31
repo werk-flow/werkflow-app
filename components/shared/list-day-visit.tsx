@@ -13,7 +13,8 @@ import { cn } from '@/lib/utils';
 /** Keeps the keyboard on a control that changes its place with the width: CSS can hide the old one before it goes. */
 function useKeptFocus() {
   const kept = useRef(false);
-  return useCallback((node: HTMLElement) => {
+  return useCallback((node: HTMLElement | null) => {
+    if (!node) return undefined;
     let hidden = false;
     if (kept.current && document.activeElement === document.body) node.focus();
     node.addEventListener('blur', () => (hidden = !node.checkVisibility()));

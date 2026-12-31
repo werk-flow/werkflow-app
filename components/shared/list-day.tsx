@@ -338,6 +338,11 @@ export function listDayRow({
   );
 }
 
+/** Each line of a wrapped text as its own bar. */
+const LINE_BARS = {
+  maskImage: 'repeating-linear-gradient(black 0 0.75lh, transparent 0.75lh 1lh)',
+};
+
 // Unseen words of a usual length, so a loading row wraps where a real one does.
 const USUAL_JOB = [
   'Wartung',
@@ -355,7 +360,7 @@ export function listDayRowsSkeleton() {
       </div>
       <div className="min-w-0 flex-1 text-xs wrap-anywhere">
         {USUAL_JOB.map((words, line) => (
-          <Skeleton key={words} className={line === 0 ? 'text-sm' : ''}>
+          <Skeleton key={words} className={line === 0 ? 'text-sm' : ''} style={LINE_BARS}>
             <span className="invisible">{words}</span>
           </Skeleton>
         ))}
