@@ -22,16 +22,19 @@ const TURN_BYTES = maxInputTokens - maxToolResultBytes - toolFramingBytes;
 const THREAD_BYTES: Readonly<Record<OrgRole, { bytes: number; reason: string }>> = {
   admin: { bytes: 4_000, reason: 'the last question and its answer stay beside the office’s many tools' },
   buero: { bytes: 4_000, reason: 'the last question and its answer stay beside the office’s many tools' },
-  employee: { bytes: 9_000, reason: 'the longest message a person may send fits, umlauts included' },
+  employee: {
+    bytes: 9_000,
+    reason: 'a message of ordinary sentences fits at the longest length, umlauts included',
+  },
 };
 const ROLES = Object.keys(ROLE_LABELS).filter(isOrgRole);
 
-// A note as people write it. One of quotes or backslashes alone is escaped twice and can pass the
-// ceiling; its only effect is that older messages drop earlier.
-const LINE =
-  '- Für Müller & Söhne gilt: Rückruf vor 9 Uhr, Schlüssel für die Heizungsräume beim Hausmeister.\n';
-/** Longer than each memory's cap, so the builder cuts it there. */
-const NOTE = LINE.repeat(50);
+/**
+ * A note of short lines, longer than each memory's cap, so the builder cuts it there. Each line break
+ * is escaped twice, so short lines take the most room. A note of mostly quotes, backslashes or still
+ * shorter lines can pass the ceiling; its only effect is that older messages drop earlier.
+ */
+const NOTE = '- Lager Süd: Tor 3\n'.repeat(200);
 
 type Turn = { padding?: number; thread?: readonly AiThreadMessage[]; inputTokenCap?: number };
 /** The role's context with every memory full. `padding` adds that many bytes to a tool's description. */
@@ -106,8 +109,10 @@ test.each(ROLES)(
   },
 );
 
-test('the longest message a person may send fits the room of the field worker’s thread', async () => {
-  const text = LINE.repeat(maxMessageCharacters).slice(0, maxMessageCharacters);
+test('a message of ordinary sentences at the longest length fits the field worker’s thread', async () => {
+  const sentence =
+    '- Für Müller & Söhne gilt: Rückruf vor 9 Uhr, Schlüssel für die Heizungsräume beim Hausmeister.\n';
+  const text = sentence.repeat(maxMessageCharacters).slice(0, maxMessageCharacters);
   const withMessage = sizeOf(await contextOf('employee', { thread: [{ role: 'user', text }] }));
   expect(withMessage - sizeOf(await contextOf('employee'))).toBeLessThanOrEqual(THREAD_BYTES.employee.bytes);
 });
