@@ -113,7 +113,6 @@ test('long names stay inside the page, and a job row opens the job through one l
 
 test('each job row names its date, time and team, or that it has no date', async ({ page }) => {
   await openProject(page);
-  const jobRow = (number: string) => main(page).locator('[data-slot="list-row"]').filter({ hasText: number });
   await expect(jobRow(page, 'AUF-2026-201')).toContainText('08:30');
   await expect(jobRow(page, 'AUF-2026-201')).toContainText('Alex Muster, Team Nord');
   await expect(jobRow(page, 'AUF-2026-202')).toContainText('Ganztägig');

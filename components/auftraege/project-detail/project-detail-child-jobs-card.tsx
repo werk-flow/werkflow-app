@@ -11,7 +11,7 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 
-type ProjectJobRowProps = { job: Job; project: Pick<Project, 'projectNumber'> };
+type ProjectJobRowProps = { job: Job; project: Pick<Project, 'id' | 'projectNumber'> };
 
 /** The jobs of the project an employee works on. */
 export function ProjectDetailChildJobsCard({
