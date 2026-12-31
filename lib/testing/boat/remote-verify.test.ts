@@ -155,7 +155,7 @@ test.skipIf(process.platform !== 'linux').each<[string, string | undefined, numb
     // The real check, a setup step and the two calls of machine-speed.ts, without the run between them.
     const script = [
       part('set -uo', 'phase "checking out'),
-      'echo "the check may take $((early_limit + early_grace)) s"',
+      'exec 3>&1; timeout() { echo "timeout $1 $2" >&3; command timeout "$@"; }',
       part('phase "checking out', "# The checkout takes the workstation's form"),
       'echo "the checkout begins"; setup_step "fetch main" 5 "$HOME/fetch.log" true',
       `bun() { "${process.execPath}" "${repository}/$1" "\${@:2}"; }`,
@@ -168,7 +168,8 @@ test.skipIf(process.platform !== 'linux').each<[string, string | undefined, numb
       env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH}` },
     });
     expect(status).toBe(0);
-    expect(stdout).toContain('the check may take 20 s\n');
+    // 18 s and 2 s until the kill: the check holds the checkout for at most 20 s.
+    expect(stdout).toContain('timeout --kill-after=2 18\n');
     expect(stdout).toContain('the checkout begins');
     const speed = speedSchema.parse(
       JSON.parse(readFileSync(join(home, report, 'machine-speed.json'), 'utf8')),

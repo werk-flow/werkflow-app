@@ -60,7 +60,7 @@ edge_limit=300
 kill_after=10
 
 setup_step() {
-  local step=$1 limit=$2 log=$3 started=$SECONDS pid code
+  local step=$1 limit=$2 log=$3 started=$SECONDS pid code took
   shift 3
   # Keep timeout's notices separate. A command can itself exit 124 or 137, and macOS also notes a normal end.
   timeout --verbose --kill-after="$kill_after" "$limit" bash -c 'exec "$@" 2>&1' bash "$@" \
@@ -68,8 +68,9 @@ setup_step() {
   pid=$!
   wait "$pid"
   code=$?
-  printf '[boat] %s took %ss\n' "$step" "$((SECONDS - started))"
-  printf '%s\t%s\n' "$step" "$((SECONDS - started))" >> "$HOME/setup-steps.txt"
+  took=$((SECONDS - started))
+  printf '[boat] %s took %ss\n' "$step" "$took"
+  printf '%s\t%s\n' "$step" "$took" >> "$HOME/setup-steps.txt"
   [ "$code" -ne 0 ] || return 0
   if grep -q 'sending signal' "$HOME/timeout.log" && { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; }; then
     # timeout stops watching when the parent exits on TERM. Kill children that ignored it.
