@@ -56,7 +56,7 @@ export function OfferRevisions({
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+            <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">
               <OfferRevisionDelivery
                 offerId={offerId}
                 revision={revision.revision}

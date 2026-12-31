@@ -14,7 +14,7 @@ export function offerFacts(offer: OfferDetail, phone: OfferPhone) {
       'angebotskopf',
       'Angebotskopf',
       <>
-        <p className="text-base font-semibold">{client.name}</p>
+        <p className="text-base font-semibold hyphens-auto">{client.name}</p>
         {site && (
           <>
             <p className="mt-1.5">{site.name}</p>
@@ -38,7 +38,7 @@ export function offerFacts(offer: OfferDetail, phone: OfferPhone) {
       'empfaenger',
       'Rechnungsempfänger',
       <>
-        <p className="font-semibold">{recipient.name}</p>
+        <p className="font-semibold hyphens-auto">{recipient.name}</p>
         {recipient.address && <p className="text-muted-foreground">{recipient.address}</p>}
       </>,
     ),
