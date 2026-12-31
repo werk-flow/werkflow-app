@@ -6260,10 +6260,30 @@
           "rows": { "reference": 0, "tolerance": 0 }
         },
         "background:parked-jobs": {
-          "requests": { "reference": 2, "tolerance": 0 },
-          "encodedBytes": { "reference": 2110, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 52, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "rows": { "reference": 0, "tolerance": 0 }
+          "changes": [
+            {
+              "kind": "ceiling-accept",
+              "target": "background:parked-jobs",
+              "from": {
+                "requests": { "reference": 2, "tolerance": 0 },
+                "encodedBytes": { "reference": 2110, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 52, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 0, "tolerance": 0 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 1449, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 827, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 6, "tolerance": 0 }
+              },
+              "runKeys": ["2026-12-31T013725920Z-1c1755"],
+              "reason": "The answer now carries the first six undated jobs of the queue"
+            }
+          ],
+          "requests": { "reference": 1, "tolerance": 0 },
+          "encodedBytes": { "reference": 1449, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 827, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "rows": { "reference": 6, "tolerance": 0 }
         }
       },
       "source": {

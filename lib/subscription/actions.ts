@@ -24,6 +24,7 @@ export type StartCheckoutResult = ActionResult<
  * subscription reserves the organization's id, and the caller creates the
  * organization after paying. A caller who already paid continues to that step.
  */
+// separate-writes: outside-system — begin_werkflow_checkout claims the attempt before Stripe creates the session, and finish_werkflow_checkout stores that session after; a subscription read again at Stripe is recorded on its own, as its signal would record it.
 export async function startOrganizationCheckout(): Promise<StartCheckoutResult> {
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
@@ -40,6 +41,7 @@ export async function startOrganizationCheckout(): Promise<StartCheckoutResult> 
  * which only an Admin of an organization the caller belongs to starts; it
  * reserves the new organization's id as for the first one.
  */
+// separate-writes: outside-system — begin_werkflow_checkout claims the attempt before Stripe creates the session, and finish_werkflow_checkout stores that session after; a subscription read again at Stripe is recorded on its own, as its signal would record it.
 export async function startFurtherOrganizationCheckout(organizationId: string): Promise<StartCheckoutResult> {
   const parsedOrganizationId = uuidSchema.safeParse(organizationId);
   if (!parsedOrganizationId.success) return { success: false, error: 'not_a_member' };
@@ -76,6 +78,7 @@ async function reservationCheckout(user: {
 }
 
 /** A Checkout for an existing organization, which only its Admin starts. */
+// separate-writes: outside-system — begin_werkflow_checkout claims the attempt before Stripe creates the session, and finish_werkflow_checkout stores that session after; a subscription read again at Stripe is recorded on its own, as its signal would record it.
 export async function startSubscriptionCheckout(organizationId: string): Promise<StartCheckoutResult> {
   const parsedOrganizationId = uuidSchema.safeParse(organizationId);
   if (!parsedOrganizationId.success) return { success: false, error: 'not_a_member' };

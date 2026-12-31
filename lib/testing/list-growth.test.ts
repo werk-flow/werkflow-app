@@ -1,10 +1,9 @@
-// The owner's growth labels, `approved: list growth` and `approved: context growth`, rerun Fast, and
-// with it Check, in the PR's own newest CI run on its head (.github/workflows/list-growth.yml).
+// The owner's growth label, `approved: list growth`, reruns Fast, and with it Check, in the PR's own newest CI run on its head (.github/workflows/list-growth.yml).
 import { expect, test } from 'bun:test';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readWorkflow } from './ci-workflow';
-import { GROWTH_APPROVAL_LABELS } from './publication/shrink-only-lists';
+import { GROWTH_APPROVAL_LABEL } from './publication/shrink-only-lists';
 import { temporaryDirectory } from './temporary-directory';
 
 const listGrowth = readWorkflow('list-growth.yml');
@@ -53,10 +52,9 @@ test("a growth label reruns Fast on the PR's newest run on this head, never anot
   expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toContain('run rerun 10 --job 77');
 });
 
-test('only growth labels rerun the approval check', () => {
+test('only the growth label reruns the approval check', () => {
   const condition = listGrowth.text('jobs', 'rerun', 'if');
-  const named = [...condition.matchAll(/github\.event\.label\.name == '([^']+)'/g)].map((match) => match[1]);
-  expect(named.toSorted()).toEqual([...GROWTH_APPROVAL_LABELS].toSorted());
+  expect(condition).toBe(`github.event.label.name == '${GROWTH_APPROVAL_LABEL}'`);
   expect(listGrowth.text('jobs', 'rerun', 'concurrency', 'group')).toBe(
     'list-growth-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
   );

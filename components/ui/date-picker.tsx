@@ -114,21 +114,20 @@ function DateGrid({ value, onSelect, popup }: DateSelection & { popup: RefObject
 function DatePickerCalendarPopover({
   trigger,
   picker,
-  onKeyboardEscape,
+  onEscape,
   size,
   disabled,
   value,
 }: {
   trigger: RefObject<HTMLButtonElement | null>;
   picker: Pick<ReturnType<typeof useDatePickerSegments>, 'open' | 'setOpen' | 'handleCalendarSelect'>;
-  onKeyboardEscape: () => void;
+  onEscape: () => void;
   size: DatePickerProps['size'];
   disabled: boolean;
   value: DatePickerProps['value'];
 }) {
   const popup = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<'top' | 'bottom'>('bottom');
-  const keyboard = useRef(false);
 
   function changeOpen(next: boolean) {
     if (next) calendar.preload();
@@ -156,7 +155,6 @@ function DatePickerCalendarPopover({
           onFocus={calendar.preload}
           onClick={(e) => {
             e.stopPropagation();
-            keyboard.current = e.detail === 0;
             // Radix caps the grid at the space it found for the shorter loading state.
             // Start on the roomier side so a six-week month can grow into that space.
             const { top, bottom } = e.currentTarget.getBoundingClientRect();
@@ -181,9 +179,9 @@ function DatePickerCalendarPopover({
           event.preventDefault();
           day.focus({ preventScroll: true });
         }}
-        onEscapeKeyDown={() => {
-          if (keyboard.current) onKeyboardEscape();
-        }}
+        // Radix returns the focus only when the closing popup has left the page. A key typed before
+        // that would be lost.
+        onEscapeKeyDown={onEscape}
       >
         <DateGrid popup={popup} value={value} onSelect={picker.handleCalendarSelect} />
       </PopoverContent>
@@ -265,7 +263,7 @@ export function DatePicker(props: DatePickerProps) {
       onBlur={handleBlur}
       onKeyDown={(event) => {
         // Keys in the portalled grid belong to the calendar, never to the segments. The calendar button
-        // holds the focus after a pointer opening and Escape, so its keys still edit them.
+        // can hold the focus after a click, so its keys still edit them.
         if (event.target instanceof Node && !event.currentTarget.contains(event.target)) return;
         if (event.altKey && event.key === 'ArrowDown' && !disabled) {
           event.preventDefault();
@@ -283,7 +281,7 @@ export function DatePicker(props: DatePickerProps) {
       <DatePickerCalendarPopover
         trigger={trigger}
         picker={picker}
-        onKeyboardEscape={() => containerRef.current?.focus()}
+        onEscape={() => containerRef.current?.focus()}
         size={size}
         disabled={disabled}
         value={value}

@@ -23,6 +23,7 @@ export type OrgMembersRead = ActionResult<{ members: OrgMemberInfo[] }, 'load_fa
  */
 export async function getOrgMembersForUser(organizationId: string, userId: string): Promise<OrgMembersRead> {
   const admin = createSupabaseAdminClient();
+  // unpaged-read: small-table — the function answers with one organization's rows of organization_members.
   const { data, error } = await admin.rpc('get_org_members_for_user', {
     p_org_id: organizationId,
     p_user_id: userId,

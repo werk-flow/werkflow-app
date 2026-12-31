@@ -2,7 +2,7 @@
 // nothing for a push whose tree already passed (lib/testing/ci/run-plan.ts).
 import { expect, test } from 'bun:test';
 import { ANDROID_SHARDS, type CiEvent } from './dag';
-import { jobShards, plannedGroups, planRun } from './run-plan';
+import { jobShards, plannedGroups, plannedSpecs, planRun } from './run-plan';
 
 const SHARDS = [
   { shard: 1, groups: 'audit:visual:one,audit:visual:two' },
@@ -56,6 +56,27 @@ test('a PR defers component contracts to integration without changing the select
     integrationRunsComponents: true,
     integrationShards: COMPONENT_SHARDS,
   });
+});
+
+test('an area runs the specs the plan names, and whole without an entry or without the output', () => {
+  const specs = { 'ui:contracts:work': ['tests/ui-contracts/work-board.spec.ts'] };
+  const narrowed = plan('integration', { outputs: { ...OUTPUTS, component_specs: JSON.stringify(specs) } });
+  expect(plannedSpecs(narrowed.outputs)).toEqual(specs);
+  expect(plannedSpecs(plan('integration').outputs)).toEqual({});
+});
+
+test('a plan that names specs of an area it does not select, or something that is no spec, plans nothing', () => {
+  for (const specs of [
+    { 'ui:contracts:sales': ['tests/ui-contracts/work-board.spec.ts'] },
+    { 'ui:contracts:work': [] },
+    { 'ui:contracts:work': ['tests/golden/p1-01.spec.ts'] },
+    { 'ui:contracts:work': ['tests/ui-contracts/work-board.spec.ts', 'tests/ui-contracts/offers.spec.ts'] },
+    { 'ui:contracts:work': ['tests/ui-contracts/a.spec.ts,tests/ui-contracts/b.spec.ts'] },
+  ])
+    expect(
+      () => plan('integration', { outputs: { ...OUTPUTS, component_specs: JSON.stringify(specs) } }),
+      JSON.stringify(specs),
+    ).toThrow();
 });
 
 test('the integration, main and full runs run the selected shards', () => {

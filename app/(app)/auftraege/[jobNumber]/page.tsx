@@ -90,6 +90,7 @@ function loadJobDetailReads(
       ? supabase
           .from('client_requests')
           .select('id, request_number, summary')
+          .eq('organization_id', activeOrgId)
           .eq('converted_job_id', result.job.id)
           .maybeSingle()
       : null,

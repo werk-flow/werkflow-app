@@ -210,6 +210,7 @@ export async function listSupportFilingOptions(
  * organization. The report saves once under the id the device chose; its
  * scrubbed copy is written after the answer.
  */
+// separate-writes: independent — file_problem_report_for_caller saves the whole report before the answer; record_problem_report_scrub adds the scrubbed copy after it, a failed scrub must leave the report as it is, and the daily run scrubs what is left.
 export async function fileProblemReportForCaller(
   rawInput: FileProblemReportForCallerInput,
 ): Promise<SubmitProblemReportResult> {

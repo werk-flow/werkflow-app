@@ -44,6 +44,7 @@ export function CalendarHeader({
   return (
     <>
       <CalendarPageHeader
+        officeWeek={isAdminOrManager && view === 'week'}
         summary={
           <>
             {formatDateDisplay(currentDate, view, horizonWeeks)}

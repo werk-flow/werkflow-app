@@ -20,7 +20,7 @@ writeFileSync(
 const OPENER = "import { openContractFixture } from './open-fixture';";
 const opened = (source: string): string[] => {
   writeFileSync(join(directory, 'one.spec.ts'), source);
-  return [...openedFixtures(directory, FIXTURES, ['one.spec.ts'])].sort();
+  return [...(openedFixtures(directory, FIXTURES, ['one.spec.ts']).get('one.spec.ts') ?? [])].sort();
 };
 
 test('a spec opens the fixtures it names, under any name of the opener', () => {
@@ -53,7 +53,9 @@ test('a support module counts when the directory is reached through a symlink', 
   const elsewhere = mkdtempSync(join(tmpdir(), 'werkflow-opened-fixtures-link-'));
   try {
     symlinkSync(directory, join(elsewhere, 'link'));
-    expect([...openedFixtures(join(elsewhere, 'link'), FIXTURES, ['one.spec.ts'])]).toEqual(['calendar-day']);
+    expect(openedFixtures(join(elsewhere, 'link'), FIXTURES, ['one.spec.ts'])).toEqual(
+      new Map([['one.spec.ts', new Set(['calendar-day'])]]),
+    );
   } finally {
     rmSync(elsewhere, { recursive: true, force: true });
   }
