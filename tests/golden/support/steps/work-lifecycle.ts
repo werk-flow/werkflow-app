@@ -34,6 +34,7 @@ export const LIFECYCLE_COPY = {
   savedBanner: 'Arbeitsstand wurde aktualisiert.',
   header: 'Arbeitsstand',
   readiness: 'Einsatzbereitschaft',
+  oneRequiredStepOpen: 'Ein erforderlicher Arbeitsschritt ist offen.',
   nextStepPrefix: 'Nächster Schritt: ',
   remoteUpdateHint: 'Während der Eingabe hat sich der Arbeitsstand geändert.',
   noMaterialDemand: 'Kein Materialbedarf geplant.',
@@ -156,6 +157,11 @@ export function lifecycleIntoExecutionAction(page: Page): Locator {
 /** The card header: state badge, planning badges and the next step. */
 function lifecycleHeader(page: Page): Locator {
   return workLifecycleCard(page).getByRole('region', { name: LIFECYCLE_COPY.header, exact: true });
+}
+
+/** The field card's line that one required checklist step is still open. */
+export function lifecycleOneStepOpen(page: Page): Locator {
+  return workLifecycleCard(page).getByText(LIFECYCLE_COPY.oneRequiredStepOpen).filter({ visible: true });
 }
 
 /** The execution state as the card header names it. */

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 
@@ -14,6 +15,7 @@ import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { casesWithoutReason } from '@/lib/conventions/register-reasons';
+import { inertRouter } from '@/lib/testing/inert-router';
 
 // Loading canon (werkflow-design skill): every route segment ships its own
 // `loading.tsx` whose skeleton mirrors that page. Without one, a page inherits
@@ -151,7 +153,15 @@ async function renderDefault(path: string): Promise<string> {
     });
   // An office skeleton can be a download of its own, so the check waits for the finished markup.
   const markup = await renderToReadableStream(
-    createElement(SearchParamsContext.Provider, { value: new URLSearchParams() }, createElement(inProviders)),
+    createElement(
+      AppRouterContext.Provider,
+      { value: inertRouter },
+      createElement(
+        SearchParamsContext.Provider,
+        { value: new URLSearchParams() },
+        createElement(inProviders),
+      ),
+    ),
   );
   await markup.allReady;
   return new Response(markup).text();

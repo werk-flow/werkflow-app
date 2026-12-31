@@ -1609,7 +1609,23 @@
           "tolerance": 0
         },
         "routeRenders": {
-          "reference": 1,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "routeRenders",
+              "from": {
+                "reference": 1,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 0,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-31T065558546Z-986a54"],
+              "reason": null
+            }
+          ],
+          "reference": 0,
           "tolerance": 0
         },
         "echoRenders": {
@@ -1667,9 +1683,23 @@
               },
               "runKeys": ["2026-12-29T095038340Z-d9ab44"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 43,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 15,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-31T065558546Z-986a54"],
+              "reason": null
             }
           ],
-          "reference": 43,
+          "reference": 15,
           "tolerance": 1
         }
       },
@@ -1705,17 +1735,17 @@
               },
               "to": {
                 "requests": { "reference": 1, "tolerance": 0 },
-                "encodedBytes": { "reference": 7554, "tolerance": { "relative": 0.01, "absolute": 512 } },
-                "decodedBytes": { "reference": 26815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "encodedBytes": { "reference": 1798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 1283, "tolerance": { "relative": 0.01, "absolute": 512 } },
                 "rows": null
               },
-              "runKeys": ["2026-12-31T062407285Z-afb2c1"],
-              "reason": "The office job page's loading skeleton no longer travels in a field worker's save answer; the answer names it by reference."
+              "runKeys": ["2026-12-31T065558546Z-986a54"],
+              "reason": "The tick no longer renders the page, so its answer carries only the saved step."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7554, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 26815, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 1798, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 1283, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "background:work-lifecycle-snapshot": {
