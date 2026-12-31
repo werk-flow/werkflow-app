@@ -146,10 +146,12 @@ export function projectHistory(projectId: string, cancelled: boolean): WorkLifec
   ];
 }
 
-/** The Übergabe of finished work, released to the office for its review. */
-export function releasedHandover(
+/** The Übergabe of finished work: still a draft for the office to review, or released to it. */
+export function exampleHandover(
   target: Pick<WorkHandoverWorkspace['targetSnapshot'], 'targetType' | 'targetId' | 'number' | 'title'>,
+  state: 'draft' | 'released',
 ): WorkHandoverWorkspace {
+  const released = state === 'released';
   return {
     targetType: target.targetType,
     targetId: target.targetId,
@@ -163,13 +165,14 @@ export function releasedHandover(
       siteName: null,
       siteAddress: null,
     },
-    executionState: 'execution_complete',
+    // Releasing it hands the project over.
+    executionState: released ? 'handed_over' : 'execution_complete',
     executionVersion: 1,
     packageId: 'package',
     packageVersion: 1,
-    packageState: 'released',
-    currentReleaseId: 'release',
-    currentReleaseNumber: 1,
+    packageState: state,
+    currentReleaseId: released ? 'release' : null,
+    currentReleaseNumber: released ? 1 : null,
     currentReleaseDocumentId: null,
     commercialReadiness: null,
     selectedSourceKeys: [],

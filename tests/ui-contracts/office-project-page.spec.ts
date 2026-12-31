@@ -24,7 +24,7 @@ async function openProject(page: Page, answer: Answer = { failed: [] }, drawn = 
     drawn ? { stylesheet: true, extraCss: appFonts() } : {},
   );
   // The page's code arrives after the first frame. A refresh before that has no earlier rows to keep.
-  if (!answer.loading && !answer.empty) await expect(jobRow(page, 'AUF-2026-202')).toBeVisible();
+  if (!answer.loading && !answer.empty) await expect(listRow(page, 'AUF-2026-202')).toBeVisible();
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -52,8 +52,8 @@ const row = (page: Page, project: 'Erster' | 'Zweiter', name: string) =>
     `${project} ${name}`,
     { exact: true },
   );
-const jobRow = (page: Page, number: string) =>
-  main(page).locator('[data-slot="list-row"]').filter({ hasText: number });
+const listRow = (page: Page, text: string) =>
+  main(page).locator('[data-slot="list-row"]').filter({ hasText: text });
 const staleRegions = (page: Page, content = '') =>
   main(page).locator('[data-stale]').filter({ hasText: content });
 
@@ -117,11 +117,11 @@ test('long names stay inside the page, and a job row opens the job through one l
 
 test('each job row names its date, time and team, or that it has no date', async ({ page }) => {
   await openProject(page);
-  await expect(jobRow(page, 'AUF-2026-201')).toContainText('08:30');
-  await expect(jobRow(page, 'AUF-2026-201')).toContainText('Alex Muster, Team Nord');
-  await expect(jobRow(page, 'AUF-2026-202')).toContainText('Ganztägig');
-  await expect(jobRow(page, 'AUF-2026-203')).toContainText('Ohne Termin');
-  await expect(jobRow(page, 'AUF-2026-203')).not.toContainText('Ganztägig');
+  await expect(listRow(page, 'AUF-2026-201')).toContainText('08:30');
+  await expect(listRow(page, 'AUF-2026-201')).toContainText('Alex Muster, Team Nord');
+  await expect(listRow(page, 'AUF-2026-202')).toContainText('Ganztägig');
+  await expect(listRow(page, 'AUF-2026-203')).toContainText('Ohne Termin');
+  await expect(listRow(page, 'AUF-2026-203')).not.toContainText('Ganztägig');
 });
 
 test('the next step updates when another session completes the last job', async ({ page }) => {
@@ -204,6 +204,10 @@ test('an outdated Arbeitsstand recommends no completion until its retry succeeds
   const next = nextStepPanel(page);
   await expect(next).toContainText('Nächster Schritt: Arbeitsstand prüfen');
   await expect(next).not.toContainText('Ausführung abschließen');
+  // The controls and the history below are outdated too; the next step alone says so.
+  await expect(page.getByRole('status').filter({ hasText: DEFAULT_STALE_NOTICE })).toHaveCount(1);
+  await expect(staleRegions(page, 'Abschlussprüfungen')).toHaveCount(1);
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(1);
 
   await answerWith(page, { failed: [] });
   await staleRegions(page, 'Arbeitsstand prüfen').getByRole('button', RETRY).click();
@@ -211,17 +215,24 @@ test('an outdated Arbeitsstand recommends no completion until its retry succeeds
 });
 
 test('an outdated Übergabe stays below and is no next step until its retry succeeds', async ({ page }) => {
-  await openProject(page, { failed: [], handedOver: true });
-  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe ansehen', includeHidden: true });
+  await openProject(page, { failed: [], handover: 'draft' });
+  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe prüfen', includeHidden: true });
   await expect(review).toBeVisible();
-  await refreshWith(page, { failed: ['handoverWorkspace'], handedOver: true });
+  await refreshWith(page, { failed: ['handoverWorkspace'], handover: 'draft' });
   await expect(review).toHaveCount(0);
   const kept = staleRegions(page, 'Übergabe an das Büro');
   await expect(kept).toHaveCount(1);
 
-  await answerWith(page, { failed: [], handedOver: true });
+  await answerWith(page, { failed: [], handover: 'draft' });
   await kept.getByRole('button', RETRY).click();
   await expect(review).toBeVisible();
+});
+
+test('a released Übergabe leaves no next step and stays open to look at', async ({ page }) => {
+  await openProject(page, { failed: [], handover: 'released' });
+  await expect(nextStepPanel(page)).toContainText('Keine offene Aktion');
+  await expect(nextStepPanel(page).getByRole('link', { name: 'Übergabe ansehen' })).toHaveCount(0);
+  await expect(main(page).getByRole('link', { name: 'Übergabe ansehen' })).toHaveCount(1);
 });
 
 test('a failed Übergabe shows its failure and retry where the last read had none to show', async ({
@@ -255,6 +266,37 @@ test('the request a project came from stays as outdated after a failed refresh',
   await expect(main(page).getByRole('link', { name: 'Anfrage AN-2026-042' })).toBeVisible();
 });
 
+test('„Anrufen“ dials the customer’s new number after another session corrected it', async ({ page }) => {
+  await openProject(page, { failed: [], customerPhone: '030 1111111' });
+  const call = main(page).getByRole('link', { name: 'Anrufen', exact: true });
+  await expect(call).toHaveAttribute('href', 'tel:0301111111');
+  await answerWith(page, { failed: [], customerPhone: '030 2222222' });
+  await page.evaluate(
+    (id) => window.calendarContract.emit('clients', { id }),
+    '10000000-0000-4000-8000-000000000003',
+  );
+  await expect(call).toHaveAttribute('href', 'tel:0302222222');
+});
+
+for (const failed of ['documents', 'project'] as const) {
+  test(`an open delete question waits while a failed ${failed} read leaves the files outdated`, async ({
+    page,
+  }) => {
+    await openProject(page);
+    await listRow(page, 'Erster Plan.pdf').getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+    await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
+    const question = page.getByRole('alertdialog');
+    const confirm = question.getByRole('button', { name: 'In Papierkorb verschieben' });
+    await expect(confirm).toBeEnabled();
+    await refreshWith(page, { failed: [failed] });
+    await expect(confirm).toBeDisabled();
+
+    await answerWith(page, { failed: [] });
+    await question.getByRole('button', RETRY).click();
+    await expect(confirm).toBeEnabled();
+  });
+}
+
 test('a project without jobs recommends its first job, and only assigning one while the team is unread', async ({
   page,
 }) => {
@@ -271,7 +313,7 @@ test('a project without jobs recommends its first job, and only assigning one wh
 
 test('without the team’s names the jobs stay, and creating a job waits for the retry', async ({ page }) => {
   await openProject(page, { failed: ['members', 'names'] });
-  await expect(jobRow(page, 'AUF-2026-202')).toBeVisible();
+  await expect(listRow(page, 'AUF-2026-202')).toBeVisible();
   const create = main(page).getByRole('button', { name: 'Auftrag hinzufügen', exact: true });
   await expect(main(page).getByRole('alert').filter({ hasText: PEOPLE_FAILED })).toBeVisible();
   await expect(create).toHaveCount(0);

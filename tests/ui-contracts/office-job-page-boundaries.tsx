@@ -20,7 +20,7 @@ import { contractDocument } from './document-upload-boundaries';
 import { job as firstJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
-import { releasedHandover } from './office-project-example';
+import { exampleHandover } from './office-project-example';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -42,8 +42,8 @@ declare global {
       /** The address names the second of two jobs. */
       other?: boolean;
       employee?: boolean;
-      /** The work is done and its Übergabe released; the office person reviews it. */
-      handedOver?: boolean;
+      /** The work is done and the office person reviews its Übergabe. */
+      handoverDue?: boolean;
     };
   }
 }
@@ -91,7 +91,7 @@ function serverAnswer() {
     other = false,
     employee = false,
     revised = false,
-    handedOver = false,
+    handoverDue = false,
   } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
@@ -135,7 +135,7 @@ function serverAnswer() {
     else if (read in reads) Object.assign(reads, { [read]: null });
   }
   // The page and the card's own read answer from one Arbeitsstand.
-  if (handedOver) window.uiContractLifecycle.snapshot.executionState = 'execution_complete';
+  if (handoverDue) window.uiContractLifecycle.snapshot.executionState = 'execution_complete';
   const { snapshot } = window.uiContractLifecycle;
   return {
     readKey,
@@ -158,8 +158,8 @@ function serverAnswer() {
       : { id: 'request', number: 'AN-2026-041', summary: 'Heizkörper werden nicht warm' },
     handoverWorkspace: failed.includes('handoverWorkspace')
       ? null
-      : handedOver
-        ? releasedHandover({ targetType: 'job', targetId: job.id, number: readKey, title: job.title })
+      : handoverDue
+        ? exampleHandover({ targetType: 'job', targetId: job.id, number: readKey, title: job.title }, 'draft')
         : ('not_reviewer' as const),
     requestEntries: [],
   };

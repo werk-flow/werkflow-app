@@ -176,15 +176,15 @@ test('the request a job came from stays as outdated after a failed refresh', asy
 });
 
 test('an outdated Übergabe stays below and is no next step until its retry succeeds', async ({ page }) => {
-  await openJob(page, { failed: [], handedOver: true });
-  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe ansehen', includeHidden: true });
+  await openJob(page, { failed: [], handoverDue: true });
+  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe prüfen', includeHidden: true });
   await expect(review).toBeVisible();
-  await refreshWith(page, { failed: ['handoverWorkspace'], handedOver: true });
+  await refreshWith(page, { failed: ['handoverWorkspace'], handoverDue: true });
   await expect(review).toHaveCount(0);
   const kept = staleRegions(page, 'Übergabe an das Büro');
   await expect(kept).toHaveCount(1);
 
-  await answerWith(page, { failed: [], handedOver: true });
+  await answerWith(page, { failed: [], handoverDue: true });
   await kept.getByRole('button', RETRY).click();
   await expect(review).toBeVisible();
 });

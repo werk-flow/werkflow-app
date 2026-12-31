@@ -192,7 +192,8 @@ export function workLifecycleCardSections(
   const history = (props.office?.work.completion ?? workLifecycleGatesAndHistory)(snapshot, record);
   const region = { stale: view.isStale, onRetry: view.replace, notice: view.staleNotice };
   const lifecycle = (
-    <StaleRegion {...region} className="flex flex-col gap-4">
+    // On the project page the next step above already shows the notice and the retry.
+    <StaleRegion {...region} {...(project && { notice: null })} className="flex flex-col gap-4">
       {!project && next?.panel}
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">

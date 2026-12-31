@@ -14,6 +14,7 @@ import {
   type JobInstructionItemWithDetails,
   type Project,
 } from '@/lib/jobs/types';
+import { isEventForRow } from '@/lib/realtime/events';
 import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -38,11 +39,12 @@ export type ProjectPageProps = ProjectServerReads & {
 
 type ProjectDetailRealtimeOptions = {
   router: ReturnType<typeof useRouter>;
-  liveProjectId: string;
+  liveProject: Project;
   office: boolean;
 };
 
-function useProjectDetailRealtime({ router, liveProjectId, office }: ProjectDetailRealtimeOptions) {
+function useProjectDetailRealtime({ router, liveProject, office }: ProjectDetailRealtimeOptions) {
+  const { id: liveProjectId, clientId } = liveProject;
   // Server props are the authority for project and job facts: Realtime
   // changes trigger a debounced route refresh, and useProjectDetailState
   // adopts the fresh props during render.
@@ -63,6 +65,7 @@ function useProjectDetailRealtime({ router, liveProjectId, office }: ProjectDeta
 
   useRealtimeRouterRefresh({
     tables: [
+      'clients',
       'client_sites',
       'client_contacts',
       'profile_signals',
@@ -73,6 +76,8 @@ function useProjectDetailRealtime({ router, liveProjectId, office }: ProjectDeta
       'inventory_locations',
     ],
     enabled: office,
+    // Another project's customer cannot show here.
+    eventFilter: (event) => event.table !== 'clients' || (!!clientId && isEventForRow(event, clientId)),
   });
 
   // Deliberate narrow event consumer: leaving the page of a project another
@@ -127,7 +132,7 @@ export function useProjectDetailState(content: ProjectPageProps, office: boolean
   const { timeView, projectTimeEntries, projectTimeSummary, isLoadingTime, timeLoadError } =
     useProjectDetailTime(liveProject.id, liveJobs);
 
-  useProjectDetailRealtime({ router, liveProjectId: liveProject.id, office });
+  useProjectDetailRealtime({ router, liveProject, office });
 
   const artifactOptions = useProjectArtifactOptions(reads.instructions.shown, projectTimeEntries);
 
