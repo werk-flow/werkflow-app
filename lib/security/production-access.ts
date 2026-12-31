@@ -219,8 +219,8 @@ const VERCEL_LOG_TOOL_NAME = /(?:^|_)(?:logs?|traces?|events)(?:_|$)/;
 /**
  * The metric dimensions a query may group or filter by: codes and ids, never a
  * path, a request, a client or a referrer. Vercel spells them two ways:
- * camelCase in `/metrics/v1`, snake_case in the `/v2/observability` API
- * behind the MCP tool. Every other name is refused,
+ * camelCase in `/metrics/v1` and the current MCP tool, snake_case in the
+ * `/v2/observability` API behind the deprecated one. Every other name is refused,
  * including ones Vercel adds later.
  */
 const SAFE_DIMENSIONS = new Set([
@@ -261,25 +261,37 @@ function safeAggregation(aggregation: string): boolean {
   return slash === -1 || SAFE_DIMENSIONS.has(aggregation.slice(slash + 1));
 }
 
+/** The deprecated tool asks for one metric, its successor for several, each with its own filter and dimensions. */
+const METRIC_QUERY_TOOLS = new Set(['create_observability_query', 'query_observability_metrics']);
+
+const metricSchema = z.object({
+  filter: z.string().optional(),
+  aggregation: z.string().optional(),
+  dimensions: z.array(z.string()).optional(),
+});
 const observabilityQuerySchema = z.object({
-  requestBody: z.object({
+  requestBody: metricSchema.extend({
     groupBy: z.array(z.string()).optional(),
-    filter: z.string().optional(),
-    aggregation: z.string().optional(),
+    metrics: z.record(z.string(), metricSchema).optional(),
   }),
 });
 
-/** Why an MCP observability query could return request data: a dimension, filter or aggregation outside the allowlist. */
+/** Why an MCP metrics query could return request data: a dimension, filter or aggregation outside the allowlist. */
 function observabilityQueryRefusal(input: unknown): string | undefined {
   const query = observabilityQuerySchema.safeParse(input);
   if (!query.success) return 'the guard could not read the query, so it cannot rule out request data.';
-  const { groupBy = [], filter, aggregation } = query.data.requestBody;
+  const { groupBy = [], metrics = {}, ...single } = query.data.requestBody;
   if (!groupBy.every((dimension) => SAFE_DIMENSIONS.has(dimension)))
     return `the query groups by a dimension outside ${[...SAFE_DIMENSIONS].join(', ')}.`;
-  if (filter !== undefined && filter.trim() !== '' && !safeFilter(filter))
-    return 'the query filters on a dimension outside the allowed ones, or in a form the guard cannot read.';
-  if (aggregation !== undefined && !safeAggregation(aggregation))
-    return 'the query aggregates over a dimension outside the allowed ones.';
+  for (const { filter, aggregation, dimensions = [] } of [single, ...Object.values(metrics)]) {
+    if (filter !== undefined && filter.trim() !== '' && !safeFilter(filter))
+      return 'the query filters on a dimension outside the allowed ones, or in a form the guard cannot read.';
+    if (
+      (aggregation !== undefined && !safeAggregation(aggregation)) ||
+      !dimensions.every((dimension) => SAFE_DIMENSIONS.has(dimension))
+    )
+      return 'the query aggregates over a dimension outside the allowed ones.';
+  }
   return undefined;
 }
 
@@ -521,6 +533,8 @@ function vercelLogToolRefusal(
   const logTool = VERCEL_LOG_TOOLS.has(tool) || (vercel && VERCEL_LOG_TOOL_NAME.test(tool));
   if (logTool && !(tool === 'get_runtime_logs' && preview))
     return refuse(`"${tool}" returns log text from production, not metadata.`);
-  const query = tool === 'create_observability_query' ? observabilityQueryRefusal(input) : undefined;
+  if (vercel && /(?:^|_)pageviews$/.test(tool))
+    return refuse(`"${tool}" breaks production visits down by request path.`);
+  const query = METRIC_QUERY_TOOLS.has(tool) ? observabilityQueryRefusal(input) : undefined;
   return query && refuse(query);
 }
