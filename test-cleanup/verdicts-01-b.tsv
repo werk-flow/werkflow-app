@@ -1,0 +1,222 @@
+lib/testing/publication/coderabbit-review-command.test.ts#1	delete	no	Argument list of an optional local pre-check; the review of record is the CodeRabbit app on the PR.	nothing, accepted
+lib/testing/publication/coderabbit-review-command.test.ts#2	delete	no	Legacy flag translation of an optional development command.	unknown CLI flag fails loudly
+lib/testing/publication/coderabbit-review-command.test.ts#3	delete	no	Pass-through of arguments for an optional development command.	nothing, accepted
+lib/testing/publication/coderabbit-review-command.test.ts#4	delete	no	Without our path rules only an optional pre-check gets noisier.	nothing, accepted
+lib/testing/publication/coderabbit-review-command.test.ts#5	delete	no	A wrong scope shows in the printed review of an optional pre-check.	nothing, accepted
+lib/testing/publication/coderabbit-review-command.test.ts#6	delete	no	Flag order and duplicates of an optional pre-check; repeats the branches of cases 1 and 2.	nothing, accepted
+lib/testing/publication/coderabbit-review-command.test.ts#7	delete	no	Legacy flag guard of a development command; the CLI refuses a scope it does not know.	CodeRabbit CLI fails loudly
+lib/testing/publication/coderabbit-review-command.test.ts#8	delete	no	A second directory left out of an optional pre-check loses no proof.	nothing, accepted
+lib/testing/publication/coderabbit-review-command.test.ts#9	delete	no	Help output of a development command.	loud failure on first use
+lib/testing/publication/coderabbit-review-command.test.ts#10	delete	no	Replaying stored findings fails visibly on first use.	loud failure on first use
+lib/testing/publication/coderabbit-review-command.test.ts#11	delete	no	Copies a constant path; a wrong one fails the script's access check.	accessSync check in scripts/run-coderabbit-review.ts
+lib/testing/publication/coderabbit-review-command.test.ts#12	delete	no	Without sign-in the CLI refuses the review itself.	CodeRabbit CLI fails loudly
+lib/testing/publication/coderabbit-review-command.test.ts#13	delete	no	Nothing writes a review record any more; the predicate only picks default arguments.	nothing, accepted
+lib/testing/publication/release-breaker.test.ts#1	delete	no	A breaker that refuses without a failed release blocks the local command loudly.	loud refusal in scripts/verify.ts on the next release-mode run
+lib/testing/publication/release-breaker.test.ts#2	keep	no	Only proof that a failed release group needs a later pass on current inputs before a costly full rerun.	-
+lib/testing/publication/release-breaker.test.ts#3	delete	no	Content reuse belongs to reusableGroupResult; a retired group would only be refused loudly.	lib/testing/evidence/group-evidence.test.ts "a pass recorded under a wider input set is reused when every current input is unchanged"; loud refusal
+lib/testing/publication/release-breaker.test.ts#4	keep	no	Catches the documented stop after two failed releases disappearing, so full runs repeat without a diagnosis.	-
+lib/testing/publication/shrink-only-lists.test.ts#1	keep	no	Real-tree rule: a list registered with a wrong file or name would be skipped silently and never ratchet.	-
+lib/testing/publication/shrink-only-lists.test.ts#2	keep	no	Real-tree rule: a moved unconverted or removed-views file reads as empty and lets converted screens leave silently.	-
+lib/testing/publication/shrink-only-lists.test.ts#3	keep	yes	Real-tree rule: a critical journey the parser cannot read could leave the every-change selection unseen.	-
+lib/testing/publication/shrink-only-lists.test.ts#4	keep	yes	The rule itself: exceptions, including security and money gaps, may not grow against the merge base.	-
+lib/testing/publication/shrink-only-lists.test.ts#5	keep	yes	Core comparison: catches an edit that lets a raised ceiling or new entry pass, and one that refuses lowered ones.	-
+lib/testing/publication/shrink-only-lists.test.ts#6	delete	no	Repeats entry growth for one nested array shape; a missed setter exception stays visible in the reviewed diff.	lib/testing/publication/shrink-only-lists.test.ts#5; #14 for array items; nested setters: nothing, accepted
+lib/testing/publication/shrink-only-lists.test.ts#7	delete	no	Its restore branch without heldBy or startedOn serves no registered list; losses on both real grow lists are tested.	lib/testing/publication/shrink-only-lists.test.ts#16 and #20; #8 for a list that is gone
+lib/testing/publication/shrink-only-lists.test.ts#8	keep	yes	Catches a renamed or computed list reading as empty, which would switch its ratchet off without a word.	-
+lib/testing/publication/shrink-only-lists.test.ts#9	rows	no	Keep the spread assertion. Drop the two UPLOAD_MS assertions (arithmetic and opaque ceiling), which repeat case 17.	lib/testing/publication/shrink-only-lists.test.ts#17
+lib/testing/publication/shrink-only-lists.test.ts#10	delete	no	The same array-item keying is proven with registered array lists.	lib/testing/publication/shrink-only-lists.test.ts#14 and #13 (array entries gained)
+lib/testing/publication/shrink-only-lists.test.ts#11	keep	no	Only proof of the reason filter: a write relabelled as baseline debt would otherwise join unseen.	-
+lib/testing/publication/shrink-only-lists.test.ts#12	keep	yes	Only proof of the SQL parser that keeps legacy definer breaches, a database security exception list, from growing.	-
+lib/testing/publication/shrink-only-lists.test.ts#13	rows	no	Keep the moved, copied, one-leaves-two-join, existing-file and count rows. Drop the string value, gone.tsx, negative and 0/-1/0.5 rows.	remaining rows; malformed numbers: nothing, accepted
+lib/testing/publication/shrink-only-lists.test.ts#14	rows	no	Keep the moving entry, the '::updateJob' row and the real-tree name scan. Drop the other four entries and the pending-write and create-placement assertions.	remaining rows; lib/testing/publication/shrink-only-lists.test.ts#19
+lib/testing/publication/shrink-only-lists.test.ts#15	delete	no	Shows that lists without movesWithFile never move; the real-tree scan refuses such keys on a moving list.	lib/testing/publication/shrink-only-lists.test.ts#14 (name scan) and #19
+lib/testing/publication/shrink-only-lists.test.ts#16	keep	yes	Catches a critical journey swapped out or dropped while its golden group still exists, so changes stop running it.	-
+lib/testing/publication/shrink-only-lists.test.ts#17	keep	no	Only proof that browser wait ceilings in exported constants cannot rise, join or hide behind a computed value.	-
+lib/testing/publication/shrink-only-lists.test.ts#18	delete	no	Nested numeric ceilings and underscored numbers are the same branches as other cases.	lib/testing/publication/shrink-only-lists.test.ts#5 (nested ceilings) and #17 (60_000)
+lib/testing/publication/shrink-only-lists.test.ts#19	keep	yes	Real-tree rule: a security, database or money exception list marked movable would let a gap change files unseen.	-
+lib/testing/publication/shrink-only-lists.test.ts#20	keep	no	Catches a converted file leaving the drift rules while it still exists or was only renamed.	-
+lib/testing/publication/shrink-only-lists.test.ts#21	keep	no	Catches one role's screen dropping out of the drift guard while its page stays.	-
+lib/testing/publication/shrink-only-lists.test.ts#22	rows	no	Keep accepted reason, missing reason and short reason. Drop the foreign names, the returned view and the two-change queue assertions.	remaining rows; stale reasons: nothing, accepted
+lib/testing/publication/shrink-only-lists.test.ts#23	delete	no	Checks repair wording in a message only.	nothing, accepted
+lib/testing/publication/shrink-only-lists.test.ts#24	delete	no	Edge cases of leaving screens (still waiting, shared page files); a wrong refusal is loud, a missed one costs only design drift.	lib/testing/publication/shrink-only-lists.test.ts#20 and #21
+lib/testing/publication/shrink-only-lists.test.ts#25	delete	no	Odd source shapes nobody writes; an unread critical journey fails the real-tree comparison.	lib/testing/publication/shrink-only-lists.test.ts#3; unread routes: nothing, accepted
+lib/testing/publication/shrink-only-lists.test.ts#26	keep	yes	Catches broken git rename parsing, which makes a renamed journey or converted file look deleted and free to leave.	-
+lib/testing/boat/boat-api.test.ts#1	keep	yes	Catches a new or changed client method that starts a paid machine past the Boat budget.	-
+lib/testing/boat/boat-api.test.ts#2	delete	no	A rare lost answer while the budget closes; the machine's time limit bounds the cost, and a new start stays refused.	lib/testing/boat/boat-api.test.ts#1; the leak: nothing, accepted
+lib/testing/boat/boat-api.test.ts#3	keep	no	Catches a create without the budgeted organization, which would bill a wallet the budget does not watch.	-
+lib/testing/boat/boat-api.test.ts#4	delete	no	Timer wiring of one upload deadline; a hung upload shows on the first run.	nothing, accepted
+lib/testing/boat/boat-api.test.ts#5	delete	no	A connection drop inside a refusal body is rare and only changes how often a read repeats.	nothing, accepted
+lib/testing/boat/boat-api.test.ts#6	delete	no	Cleanup of a response body after a failed download; the download still fails visibly.	loud failure of the download
+lib/testing/boat/boat-budget.test.ts#1	delete	no	Wording of an allowing verdict; a budget that wrongly refuses is loud.	lib/testing/boat/boat-budget.test.ts#3 (within rows)
+lib/testing/boat/boat-budget.test.ts#2	keep	no	Catches Boat starting machines on the wallet once the plan's reserve is reached.	-
+lib/testing/boat/boat-budget.test.ts#3	keep	no	Catches the daily share or stop no longer holding back runs, so one day spends the period's money.	-
+lib/testing/boat/boat-budget.test.ts#4	delete	no	Only the wording of two refusals; the refusals themselves are tested.	lib/testing/boat/boat-budget.test.ts#3
+lib/testing/boat/boat-budget.test.ts#5	keep	no	Catches an empty or arbitrary alert variable turning every run into one that ignores the daily stop.	-
+lib/testing/boat/boat-budget.test.ts#6	keep	no	Catches a stale spend reading counting as room, which would spend unseen while the counter is down.	-
+lib/testing/boat/boat-budget.test.ts#7	keep	no	Catches a future-dated or last-period reading counting as fresh, which opens the budget without a known spend.	-
+lib/testing/boat/boat-budget.test.ts#8	keep	no	Catches a missing or malformed budget being read as room instead of as used up.	-
+lib/testing/boat/boat-budget.test.ts#9	delete	no	A fetch that breaks makes Boat unavailable with a reason at once.	loud Boat-unavailable notice
+lib/testing/boat/boat-budget.test.ts#10	rows	no	Keep that an unfetchable lease refuses. Drop the once-a-minute cache and fetch-count assertions.	nothing, accepted
+lib/testing/boat/boat-budget.test.ts#11	delete	no	At most one minute of staleness at the 20-minute limit.	lib/testing/boat/boat-budget.test.ts#6; one minute: nothing, accepted
+lib/testing/boat/boat-budget.test.ts#12	delete	no	Any throw from the fetch takes the same catch branch.	lib/testing/boat/boat-budget.test.ts#10
+lib/testing/boat/boat-budget.test.ts#13	delete	no	Fallback for malformed caps; a wrong cap only changes how many machines run at once, and Boat enforces its own.	lib/testing/boat/start-queue.test.ts#5; Boat's own limit
+lib/testing/boat/boat-machine.test.ts#1	keep	no	Catches Ctrl-C also cancelling the deletion, which leaves a paid machine running after every interrupted run.	-
+lib/testing/boat/boat-machine.test.ts#2	keep	no	Catches the exit code read from the output being lost or read half (9 for 90), and a billed machine idling.	-
+lib/testing/boat/boat-machine.test.ts#3	keep	no	Catches a short Boat outage ending a run and losing its finished groups, as happened before.	-
+lib/testing/boat/boat-machine.test.ts#4	delete	no	A run that waits longer ends when the machine's time limit makes the read a 404.	machine time limit; nothing, accepted
+lib/testing/boat/boat-machine.test.ts#5	delete	no	A refused read that is repeated only wastes minutes, and the run still fails.	nothing, accepted
+lib/testing/boat/boat-machine.test.ts#6	delete	no	Same interrupt and deletion path as another case, from the retry wait.	lib/testing/boat/boat-machine.test.ts#1
+lib/testing/boat/boat-machine.test.ts#7	delete	no	Exact timer values of the cleanup after an interrupt; the lost start itself is tested.	lib/testing/boat/boat-machine.test.ts#8
+lib/testing/boat/boat-machine.test.ts#8	keep	no	Catches a lost start leaving a paid machine, or the search deleting another run's machine.	-
+lib/testing/boat/boat-plan.test.ts#1	delete	no	Which cheap plan runs here or on Boat is a schedule choice, and the chosen place is printed.	lib/testing/boat/boat-unavailable.test.ts#6 (same cheap-group pattern)
+lib/testing/boat/boat-plan.test.ts#2	delete	no	A machine that refuses the whole type check records the group as blocked, so the run fails visibly.	blocked group in scripts/verify.ts
+lib/testing/boat/boat-plan.test.ts#3	delete	no	More combinations of the cheap-plan schedule; a wrong choice costs minutes.	nothing, accepted
+lib/testing/boat/boat-plan.test.ts#4	rows	no	Keep drift sends a SQL plan to Boat and no drift keeps it here. Drop the ledger-read counts, the unreadable-stack row and the exact line.	remaining rows; wording and read counts: nothing, accepted
+lib/testing/boat/boat-plan.test.ts#5	delete	no	Checks the printed reason of a local run.	nothing, accepted
+lib/testing/boat/boat-plan.test.ts#6	delete	no	Same key reading as every Boat run.	lib/testing/boat/boat-unavailable.test.ts#5
+lib/testing/boat/boat-plan.test.ts#7	delete	no	Passes a returned value and two arguments through; a forwarded unknown flag fails loudly on the machine.	test:verify refuses an unknown option; the rest: nothing, accepted
+lib/testing/boat/boat-plan.test.ts#8	rows	no	Keep the failed plan, the REUSE row and the other SQL group. Drop the other seven malformed plans.	remaining rows
+lib/testing/boat/boat-plan.test.ts#9	delete	no	Same uncommitted-tree refusal on the same path.	lib/testing/boat/boat-plan.test.ts#14
+lib/testing/boat/boat-plan.test.ts#10	delete	no	A document written in the seconds between two checks changes no tested behavior.	lib/testing/boat/boat-plan.test.ts#14 (first check); the race: nothing, accepted
+lib/testing/boat/boat-plan.test.ts#11	keep	no	Catches a plan refused for an unclassified failure running here anyway, which skips the diagnosis gate.	-
+lib/testing/boat/boat-plan.test.ts#12	delete	no	The length refusal is decided in runLife and takes the same refused path.	lib/testing/boat/run-life.test.ts#1 and lib/testing/boat/boat-plan.test.ts#11
+lib/testing/boat/boat-plan.test.ts#13	delete	no	A full disk here that blocks a Boat run is refused with its reason.	loud refusal
+lib/testing/boat/boat-plan.test.ts#14	keep	no	Catches Boat testing HEAD while the workstation holds other files, a proof for a tree that was not tested.	-
+lib/testing/boat/boat-plan.test.ts#15	delete	no	A lost worker count only changes how fast the machine works.	nothing, accepted
+lib/testing/boat/boat-runs.test.ts#1	delete	no	Internal cost report of test machines; it gates nothing and customers never see it.	lib/testing/boat/run-machine.test.ts#4 (record read back)
+lib/testing/boat/boat-runs.test.ts#2	delete	no	A run counted to the wrong pull request only skews an internal cost report.	nothing, accepted
+lib/testing/boat/boat-runs.test.ts#3	delete	no	Best-effort record of an internal cost report.	nothing, accepted
+lib/testing/boat/boat-runs.test.ts#4	delete	no	Best-effort record of an internal cost report.	nothing, accepted
+lib/testing/boat/boat-runs.test.ts#5	delete	no	Strict reading of an internal cost log; an undercount would not stop work.	nothing, accepted
+lib/testing/boat/boat-runs.test.ts#6	delete	no	Splits old cumulative cost records that newer runs no longer write.	nothing, accepted
+lib/testing/boat/boat-transfer.test.ts#1	keep	no	Catches one dropped connection throwing away the results of a finished, paid run, as happened before.	-
+lib/testing/boat/boat-transfer.test.ts#2	delete	no	The retry count and waits; after the last failure the run reports Boat unavailable.	loud Boat-unavailable outcome
+lib/testing/boat/boat-transfer.test.ts#3	delete	no	One more retryable error on the same retry path; without it the run fails visibly.	lib/testing/boat/boat-transfer.test.ts#1; loud failure
+lib/testing/boat/boat-transfer.test.ts#4	delete	no	Holding a huge archive in memory ends with a loud out-of-memory failure.	loud failure
+lib/testing/boat/boat-transfer.test.ts#5	keep	no	Catches a remote pass counting here although no evidence came back.	-
+lib/testing/boat/boat-transfer.test.ts#6	delete	no	A truncated archive does not unpack, and a stall ends at the attempt deadline.	tar failure in unpackResults; attempt deadline
+lib/testing/boat/boat-transfer.test.ts#7	delete	no	A pointless retry after a refusal costs seconds.	nothing, accepted
+lib/testing/boat/boat-transfer.test.ts#8	delete	no	Upload stall timing; the upload still fails visibly.	loud failure of the upload
+lib/testing/boat/boat-transfer.test.ts#9	keep	no	Catches the machine testing a tree with missing or stale files, which fakes a proof.	-
+lib/testing/boat/boat-transfer.test.ts#10	rows	no	Keep the assume-unchanged edit, the filemode case and the clean checkout. Drop skip-worktree, CRLF and the changed link, which repeat the byte comparison.	remaining rows
+lib/testing/boat/boat-transfer.test.ts#11	delete	no	Timing of one stalled signing request.	nothing, accepted
+lib/testing/boat/boat-unavailable.test.ts#1	keep	no	Catches a retried start with a new key, which starts and bills a second machine.	-
+lib/testing/boat/boat-unavailable.test.ts#2	delete	no	One more retryable answer on the same path; without it the start fails visibly.	lib/testing/boat/boat-unavailable.test.ts#1
+lib/testing/boat/boat-unavailable.test.ts#3	delete	no	Retry count and wait times of a dead network.	loud Boat-unavailable outcome
+lib/testing/boat/boat-unavailable.test.ts#4	delete	no	Retrying a permanent refusal only delays the same failure.	nothing, accepted
+lib/testing/boat/boat-unavailable.test.ts#5	keep	no	Catches a missing or expired key silently sending every heavy group to the shared workstation.	-
+lib/testing/boat/boat-unavailable.test.ts#6	keep	no	Catches heavy groups running together on the shared PC when Boat is away, which overloaded it for hours.	-
+lib/testing/boat/boat-unavailable.test.ts#7	delete	no	One rare flag combination of the same rule.	lib/testing/boat/boat-unavailable.test.ts#6
+lib/testing/boat/boat-unavailable.test.ts#8	rows	no	Keep which groups are held back under a missing migration, or a pass proves the old schema. Drop the notice text assertion.	remaining assertion; wording: nothing, accepted
+lib/testing/boat/boat-unavailable.test.ts#9	delete	no	Checks the wording of a notice.	nothing, accepted
+lib/testing/boat/boat-unavailable.test.ts#10	delete	no	A lost answer followed by a refusal is rare; the machine's time limit bounds the cost.	lib/testing/boat/boat-machine.test.ts#8 (lost start lookup)
+lib/testing/boat/boat-unavailable.test.ts#11	delete	no	One-second edge of the queue deadline.	nothing, accepted
+lib/testing/boat/finished-groups.test.ts#1	rows	no	Keep the outage row: only finished groups may count as proof after a broken run. Drop the lost-command row, the same path.	remaining row
+lib/testing/boat/finished-groups.test.ts#2	delete	no	Nothing to fetch gives nothing; an empty archive is refused anyway.	lib/testing/boat/boat-transfer.test.ts#5
+lib/testing/boat/finished-groups.test.ts#3	delete	no	Wait limits while packing; the machine's time limit bounds the cost.	nothing, accepted
+lib/testing/boat/finished-groups.test.ts#4	delete	no	Failed packing leaves the run unavailable as before.	nothing, accepted
+lib/testing/boat/finished-groups.test.ts#5	delete	no	One useless request to a machine that is gone.	nothing, accepted
+lib/testing/boat/focused-on-boat.test.ts#1	delete	no	Sorts focused runs into kinds; a wrong kind shows on the first capture or update.	loud failure on first use
+lib/testing/boat/focused-on-boat.test.ts#2	delete	no	Same local reasons as test:verify; a run in the wrong place fails or prints where it runs.	lib/testing/boat/verify-on-boat.test.ts#2 (sibling rule); loud on first use
+lib/testing/boat/focused-on-boat.test.ts#3	delete	no	Without a key the command stops with a notice.	lib/testing/boat/boat-unavailable.test.ts#5 (shared withBoatKey)
+lib/testing/boat/focused-on-boat.test.ts#4	delete	no	The local test server itself refuses a stack whose migrations differ.	loud refusal of the local test server
+lib/testing/boat/focused-on-boat.test.ts#5	delete	no	Wording and quoting of a suggested command.	nothing, accepted
+lib/testing/boat/focused-on-boat.test.ts#6	delete	no	A replay takes the same branch as an ordinary focused run.	loud refusal of the local test server
+lib/testing/boat/focused-on-boat.test.ts#7	rows	no	Keep passed, failed, unmarked failed and locally edited runs. Drop both stray-folder runs, the code-1 run and the message text.	remaining rows
+lib/testing/boat/machine-speed.test.ts#1	delete	no	Speed numbers of a rented test machine, for information only.	nothing, accepted
+lib/testing/boat/machine-speed.test.ts#2	delete	no	Missing counters in an informational measurement.	nothing, accepted
+lib/testing/boat/machine-speed.test.ts#3	delete	no	Missing readings in an informational measurement.	nothing, accepted
+lib/testing/boat/reference-updates.test.ts#1	delete	no	More made-up paths for the filter that the import case drives end to end.	lib/testing/boat/reference-updates.test.ts#5 (lib/planted.ts refused)
+lib/testing/boat/reference-updates.test.ts#2	delete	no	A reference that is not collected fails the visual group again.	audit:visual fails loudly
+lib/testing/boat/reference-updates.test.ts#3	delete	no	An empty update; a wrong failure is loud.	nothing, accepted
+lib/testing/boat/reference-updates.test.ts#4	delete	no	Half a set of references fails the visual group afterwards.	audit:visual fails loudly
+lib/testing/boat/reference-updates.test.ts#5	rows	no	Keep the good set, lib/planted.ts, the source link, the linked destination and the destination hard link. Drop run.sh, the source hard link and folder.png.	remaining rows
+lib/testing/boat/reference-updates.test.ts#6	keep	no	Catches an update overwriting or restoring references someone changed here during the run, which loses their work.	-
+lib/testing/boat/reference-updates.test.ts#7	delete	no	A change in the milliseconds of the placement itself.	lib/testing/boat/reference-updates.test.ts#6; the race: nothing, accepted
+lib/testing/boat/reference-updates.test.ts#8	delete	no	The folder name only marks the failed run; its exit code decides.	lib/testing/boat/focused-on-boat.test.ts#7
+lib/testing/boat/reference-updates.test.ts#9	delete	no	An editor writing through an already open file is no realistic case for images.	nothing, accepted
+lib/testing/boat/reference-updates.test.ts#10	delete	no	The recovery folder has a fresh random name on each run, so it never exists before.	lib/testing/boat/reference-updates.test.ts#5 (linked destination)
+lib/testing/boat/remote-verify.test.ts#1	rows	no	Keep the row that ignores TERM: a hung install must end and free the billed machine. Drop the plain TERM row, which is easier.	remaining row
+lib/testing/boat/remote-verify.test.ts#2	delete	no	Checks the order of two commands in a script whose comment explains why; a failure shows as broken browser groups.	browser groups on Boat fail loudly
+lib/testing/boat/remote-verify.test.ts#3	delete	no	Wording of a log line.	nothing, accepted
+lib/testing/boat/remote-verify.test.ts#4	delete	no	A failed install misread as a timeout costs one more machine start and still fails.	nothing, accepted
+lib/testing/boat/remote-verify.test.ts#5	keep	no	Catches a run ending with exit 0 although part of its evidence could not be packed.	-
+lib/testing/boat/remote-verify.test.ts#6	delete	no	An informational speed measurement before the checkout.	nothing, accepted
+lib/testing/boat/result-files.test.ts#1	keep	no	Catches reports, manifests or a failed run's traces staying on a machine that is then deleted.	-
+lib/testing/boat/result-files.test.ts#2	delete	no	A second way to count a run as not passed; without the traces the group is run again.	nothing, accepted
+lib/testing/boat/result-files.test.ts#3	delete	no	An unreadable manifest is rare, and only its traces would be missing.	nothing, accepted
+lib/testing/boat/result-files.test.ts#4	delete	no	The import refuses links by itself, tested with a real archive.	lib/testing/boat/verify-on-boat.test.ts#16
+lib/testing/boat/result-files.test.ts#5	delete	no	Without a valid report the import brings back too much at worst.	nothing, accepted
+lib/testing/boat/run-life.test.ts#1	keep	no	Catches a plan longer than the machine's life starting anyway, which paid for and lost a 55-group run.	-
+lib/testing/boat/run-life.test.ts#2	delete	no	Pins the calibration of one estimate; a plan refused too early says so and can be split.	loud refusal; lib/testing/boat/run-life.test.ts#1 (four at once fits)
+lib/testing/boat/run-life.test.ts#3	delete	no	Pins a second calibration number; a plan refused too early says so.	loud refusal
+lib/testing/boat/run-machine.test.ts#1	keep	no	Catches a start deleting another checkout's running machine, which destroys that run.	-
+lib/testing/boat/run-machine.test.ts#2	delete	no	A Ctrl-C in the moment of the first listing.	nothing, accepted
+lib/testing/boat/run-machine.test.ts#3	delete	no	The create itself refuses a closed budget.	lib/testing/boat/boat-api.test.ts#1
+lib/testing/boat/run-machine.test.ts#4	rows	no	Keep the outcome 1 row: exit code returned, usage recorded, machine deleted. Drop the other three outcomes, the same path.	remaining row
+lib/testing/boat/run-machine.test.ts#5	keep	no	Catches a failed or interrupted run leaving its billed machine alive or answering with a result.	-
+lib/testing/boat/run-machine.test.ts#6	delete	no	A synchronous throw of the usage call does not happen with the real client.	lib/testing/boat/run-machine.test.ts#5
+lib/testing/boat/run-machine.test.ts#7	delete	no	Log text after a failed deletion; the machine's time limit ends it.	nothing, accepted
+lib/testing/boat/run-machine.test.ts#8	delete	no	Support for branches older than the present start path; no code here calls the script.	nothing, accepted
+lib/testing/boat/run-machine.test.ts#9	delete	no	Exact wait for a slow deletion answer.	nothing, accepted
+lib/testing/boat/run-machine.test.ts#10	delete	no	Exact wait and wiring of timers around the deletion.	nothing, accepted
+lib/testing/boat/run-machine.test.ts#11	delete	no	The commit named in an internal cost record.	nothing, accepted
+lib/testing/boat/run-machine.test.ts#12	keep	no	Catches a failed run being repeated on a second machine, which could turn red into green and pay twice.	-
+lib/testing/boat/start-queue.test.ts#1	delete	no	Order of starts on one workstation; Boat refuses a start beyond its limits.	lib/testing/runner/heavy-slot.test.ts (older waiter first)
+lib/testing/boat/start-queue.test.ts#2	delete	no	The shared ticket queue drops dead waiters in its own test.	lib/testing/runner/heavy-slot.test.ts (dead and zombie waiters)
+lib/testing/boat/start-queue.test.ts#3	delete	no	A ticket folder that disappears during a start does not happen; the time limit bounds the machine.	nothing, accepted
+lib/testing/boat/start-queue.test.ts#4	delete	no	Without the wait Boat refuses the start itself and the queue waits.	Boat's member limit (429)
+lib/testing/boat/start-queue.test.ts#5	delete	no	A second count for the same comparison.	Boat's member limit (429)
+lib/testing/boat/start-queue.test.ts#6	keep	no	Catches starts paid from the wallet, which the owner's rule leaves untouched.	-
+lib/testing/boat/start-queue.test.ts#7	delete	no	Which refusal waits how long; a wrong answer ends as Boat unavailable with its reason.	loud Boat-unavailable outcome
+lib/testing/boat/start-queue.test.ts#8	delete	no	Number of tries at a full house.	nothing, accepted
+lib/testing/boat/start-queue.test.ts#9	delete	no	Waiting costs nothing, and the line says why it waits.	nothing, accepted
+lib/testing/boat/start-queue.test.ts#10	delete	no	Cleanup of a queue ticket after Ctrl-C.	lib/testing/runner/heavy-slot.test.ts (aborted waiter removes its ticket)
+lib/testing/boat/start-queue.test.ts#11	delete	no	The create asks the budget again by itself.	lib/testing/boat/boat-api.test.ts#1
+lib/testing/boat/start-queue.test.ts#12	delete	no	Wait time after a rate limit on two reads.	nothing, accepted
+lib/testing/boat/start-queue.test.ts#13	delete	no	A cap lowered in the second before a start; Boat enforces its own.	Boat's member limit (429)
+lib/testing/boat/start-queue.test.ts#14	delete	no	A log line printed once instead of twice.	nothing, accepted
+lib/testing/boat/start-queue.test.ts#15	delete	no	Same deletion after an interrupted start as for a run machine.	lib/testing/boat/verify-on-boat.test.ts#18
+lib/testing/boat/types-on-boat.test.ts#1	delete	no	A ledger read on CI or Boat fails or slows visibly there.	loud failure
+lib/testing/boat/types-on-boat.test.ts#2	delete	no	Types from a stack with other migrations fail the required CI comparison.	CI step "Check the generated types"
+lib/testing/boat/types-on-boat.test.ts#3	delete	no	Without a key nothing is written, and wrong types fail CI.	CI step "Check the generated types"
+lib/testing/boat/types-on-boat.test.ts#4	delete	no	Types from another tree fail the required CI comparison after the next push.	CI step "Check the generated types"
+lib/testing/boat/types-on-boat.test.ts#5	keep	yes	Catches the staging comparison ignoring a table column that differs, so types and database drift apart unseen.	-
+lib/testing/boat/types-on-boat.test.ts#6	delete	no	Wording of a notice.	nothing, accepted
+lib/testing/boat/types-on-boat.test.ts#7	delete	no	Copied script and workflow text; a wrong path fails on first use.	loud "returned no file" outcome in typesOnBoat
+lib/testing/boat/verify-on-boat.test.ts#1	delete	no	Allowed routes to Boat; a wrong local run is printed with its reason.	nothing, accepted
+lib/testing/boat/verify-on-boat.test.ts#2	rows	no	Keep release mode, staging and the wall-clock group, which would measure the wrong machine. Drop the local, CI and Boat-machine assertions.	remaining rows; lib/testing/boat/boat-unavailable.test.ts#5 (CI and local)
+lib/testing/boat/verify-on-boat.test.ts#3	delete	no	A missing key file; the outcome for the run is tested.	lib/testing/boat/boat-unavailable.test.ts#5
+lib/testing/boat/verify-on-boat.test.ts#4	delete	no	Reminder date; an expired key says so.	nothing, accepted
+lib/testing/boat/verify-on-boat.test.ts#5	rows	yes	Keep the exposed key file: a key readable by others is refused. Drop expired, malformed and unreadable, which guard no secret.	remaining row; Boat refuses such keys loudly
+lib/testing/boat/verify-on-boat.test.ts#6	keep	yes	Catches the Boat key or a provider body reaching an error message and so a log.	-
+lib/testing/boat/verify-on-boat.test.ts#7	keep	no	Catches a lost exit code or memory kill, which would let a broken remote run count as passed.	-
+lib/testing/boat/verify-on-boat.test.ts#8	delete	no	Wording of refusals.	nothing, accepted
+lib/testing/boat/verify-on-boat.test.ts#9	keep	yes	Catches an untracked credential file being uploaded to a rented machine.	-
+lib/testing/boat/verify-on-boat.test.ts#10	delete	no	Only release mode or an explicit group selects a wall-clock group, and both stay local by argument.	lib/testing/boat/verify-on-boat.test.ts#2
+lib/testing/boat/verify-on-boat.test.ts#11	keep	yes	Catches proof reuse across different backends, and a workstation credential's digest leaving the machine.	-
+lib/testing/boat/verify-on-boat.test.ts#12	keep	yes	Catches staging passwords in a cloud run's world being uploaded to a rented machine.	-
+lib/testing/boat/verify-on-boat.test.ts#13	keep	yes	Catches a Boat proof counting for a workstation whose sign-in code secret is missing.	-
+lib/testing/boat/verify-on-boat.test.ts#14	delete	yes	The copy case drives the same check end to end with the same linked folders.	lib/testing/boat/verify-on-boat.test.ts#15
+lib/testing/boat/verify-on-boat.test.ts#15	keep	yes	Catches results written through a link to a place outside the checkout.	-
+lib/testing/boat/verify-on-boat.test.ts#16	keep	yes	Catches a results archive writing outside the evidence folder, or links and odd names coming in.	-
+lib/testing/boat/verify-on-boat.test.ts#17	delete	yes	Such names are refused before any destination is looked at.	lib/testing/boat/verify-on-boat.test.ts#16 (backslash and newline rows)
+lib/testing/boat/verify-on-boat.test.ts#18	keep	no	Catches Ctrl-C during a start leaving a billed machine behind.	-
+lib/testing/boat/verify-on-boat.test.ts#19	move	yes	Move noEnv: true for a run machine into the expected create body of run-machine #1; snapshots and monitoring are checked there already.	lib/testing/boat/run-machine.test.ts#1
+lib/testing/boat/verify-on-boat.test.ts#20	delete	yes	The same names through a real archive are refused as unsafe in the crafted-archive case.	lib/testing/boat/verify-on-boat.test.ts#16 (backslash and newline rows)
+lib/testing/boat/verify-on-boat.test.ts#21	delete	no	A local run after Ctrl-C is annoying, not harmful; heavy groups stay held back.	lib/testing/boat/verify-on-boat.test.ts#18 (interruption is rethrown)
+lib/testing/boat/verify-on-boat.test.ts#22	delete	no	The same fallback question at another moment.	lib/testing/boat/verify-on-boat.test.ts#18
+lib/testing/boat/verify-on-boat.test.ts#23	delete	no	The same fallback question during the cleanup.	lib/testing/boat/run-machine.test.ts#5 (interrupted run rejects)
+lib/testing/boat/verify-on-boat.test.ts#24	delete	no	A hard link inside the evidence folder is not realistic; the shared destination check is tested.	lib/testing/boat/reference-updates.test.ts#5 (destination hard link)
+lib/testing/boat/verify-on-boat.test.ts#25	keep	yes	Only case where an archive plants a file through its own link; guards the tar arguments against writing outside.	-
+lib/testing/boat/verify-on-boat.test.ts#26	delete	no	The same fallback question with a real signal.	lib/testing/boat/verify-on-boat.test.ts#18
+lib/testing/boat/verify-on-boat.test.ts#27	delete	no	The same fallback question with a real signal.	lib/testing/boat/verify-on-boat.test.ts#18
+lib/testing/boat/verify-on-boat.test.ts#28	delete	no	Rollback of copied evidence files after a disk error; the import still fails visibly.	loud import failure
+lib/testing/boat/verify-on-boat.test.ts#29	delete	no	A checkout path thousands of characters deep does not exist.	loud import failure
+lib/testing/boat/verify-on-boat.test.ts#30	delete	no	Copied tar options; extra macOS files make the machine refuse the tree.	scripts/boat/check-tree.ts refuses loudly; lib/testing/boat/verify-on-boat.test.ts#32
+lib/testing/boat/verify-on-boat.test.ts#31	delete	no	Same rebuild of a changed checkout with the real packing list, proven in the transfer file.	lib/testing/boat/boat-transfer.test.ts#9; mismatch in lib/testing/boat/verify-on-boat.test.ts#32
+lib/testing/boat/verify-on-boat.test.ts#32	keep	no	Only proof that a rebuilt tree that differs is reported at all, before the machine tests it.	-
+lib/testing/boat/verify-on-boat.test.ts#33	delete	no	Runs on macOS only, never in CI; extra files make the machine refuse the tree.	scripts/boat/check-tree.ts refuses loudly
+lib/testing/runner/app-listener.test.ts#1	delete	no	The real-listener case reads the same ss output on Linux.	lib/testing/runner/app-listener.test.ts#3
+lib/testing/runner/app-listener.test.ts#2	delete	no	macOS-only parsing; a wrong field makes the inspection fail loudly there.	loud failure in getAppListener
+lib/testing/runner/app-listener.test.ts#3	keep	no	Catches the wrong process or folder being named, so tests would run against another worktree's server.	-
