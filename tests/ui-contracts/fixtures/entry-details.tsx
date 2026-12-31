@@ -3,7 +3,7 @@ import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { Button } from '@/components/ui/button';
 import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
-import type { WorkSession } from '@/lib/time-tracking/types';
+import type { InteractiveCalendarSession, WorkSession } from '@/lib/time-tracking/types';
 import { monthCellItemsByDate } from '@/lib/calendar/month-cell-items';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { calendarWorkBlock, type RecordedWorkBlock } from '../time-approval-boundaries';
@@ -74,9 +74,14 @@ function MonthBlock({ recorded, onOpen }: { recorded: RecordedWorkBlock; onOpen:
     ));
 }
 
-function recordedSession(recorded: RecordedWorkBlock): WorkSession {
+function recordedSession(recorded: RecordedWorkBlock): InteractiveCalendarSession {
   const { block, settings } = calendarWorkBlock(recorded);
-  return createSessionFromCalendarBlock(block, new Date(), settings);
+  const session = createSessionFromCalendarBlock(block, new Date(), settings);
+  return {
+    ...session,
+    employeeName: recorded.employeeName ?? null,
+    jobId: recorded.jobId ?? session.jobId,
+  };
 }
 
 /** The calendar opens the dialog from a block; an open modal hides the page heading from the fixture check. */
@@ -93,8 +98,8 @@ function EntryDetailsHost(): React.JSX.Element {
         open={open}
         onOpenChange={setOpen}
         session={recorded ? recordedSession(recorded) : orphanClockIn}
-        currentUserRole="buero"
-        currentUserId="contract-office"
+        currentUserRole={recorded?.own ? 'employee' : 'buero'}
+        currentUserId={recorded?.own ? 'contract-worker' : 'contract-office'}
         entryUserRole="employee"
         onRefresh={() => setRefreshes((count) => count + 1)}
       />
