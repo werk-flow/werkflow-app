@@ -159,13 +159,15 @@ test('every part a layout names for a region is a registry part', () => {
   expect(strays).toEqual([]);
 });
 
-test('parts are named only for a region the layout shows', () => {
+test('parts are named only for a region the layout or its nested part shows', () => {
+  const bar = { ...BULK_BAR, rows: ['count'], components: { clear: ['button'] } } as const;
   const misplaced: Layout = {
     ...LIST,
-    1280: { ...LIST[1280], components: { figures: ['marker'] } },
+    1280: { ...LIST[1280], nested: { results: bar }, components: { figures: ['marker'] } },
   };
   expect(layoutProblems(misplaced)).toEqual([
     '1280 px: parts are named for figures, which the layout does not show',
+    '1280 px: parts are named for clear, which the layout does not show',
   ]);
 });
 
@@ -184,6 +186,25 @@ test('only the two Einsatz records use the field order, including layouts read f
   }
   for (const screen of ['admin-auftrag', 'buero-anfrage', 'admin-projekt'])
     expect(layoutProblems(page, screen)).toContain('1280 px: facts stands left of main in one row');
+});
+
+test('a field layout cannot leave out a width, a dock, a place or a control', () => {
+  const { pattern, 375: phone, 1280: desktop, 1920: wide } = field;
+  expect(layoutProblems({ pattern, 375: phone, 1280: desktop }, 'employee-auftrag')).toEqual([
+    '1920 px: the field record needs both work columns at 1920 px',
+  ]);
+  const bare = { ...field, 375: { rows: phone.rows }, 1920: { rows: wide.rows } };
+  expect(layoutProblems(bare, 'employee-auftrag')).toEqual([
+    '1920 px: next belongs in header and quick in facts',
+    '1920 px: main needs its tab strip',
+    '1920 px: quick needs a button',
+    '1920 px: next needs a button',
+    '1920 px: side needs a button',
+    '375 px: only next docks on the phone',
+    '375 px: main needs its tab strip',
+    '375 px: quick needs a button',
+    '375 px: next needs a button',
+  ]);
 });
 
 test('the record opens with work on phones and keeps next first in the middle on wide screens', () => {

@@ -22,6 +22,22 @@ test('never retries a submit which writes before its acknowledgement fails', asy
   expect(preparations).toBe(1);
 });
 
+test('a failed preparation is not repeated while its dialog is still open', async () => {
+  const failure = new Error('Validation control missing');
+  let preparations = 0;
+  await expect(
+    retryBeforeSubmit({
+      prepare: async () => {
+        preparations += 1;
+        throw failure;
+      },
+      canRetryPreparation: async () => false,
+      submit: async () => {},
+    }),
+  ).rejects.toBe(failure);
+  expect(preparations).toBe(1);
+});
+
 test('a vanished dialog cannot retry a failed measured opening or hide it behind a fast retry', async () => {
   const original = new Error('Dialog disappeared before its controls were ready');
   let clock = 0;

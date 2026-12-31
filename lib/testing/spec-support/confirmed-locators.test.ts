@@ -450,4 +450,14 @@ await expect(dayCard(row, title)).not.toBeVisible();
 await expectGone(card);`;
     expect(absenceFindings('probe.spec.ts', absence, names).map((finding) => finding.line)).toEqual([2, 3]);
   });
+
+  test('only a count of zero in an expectNo helper may read a record of the whole page unconfirmed', () => {
+    const absence = `async function expectNoTeamCard(page: Page): Promise<void> {
+  await expect(page.getByTestId('team-card')).toHaveCount(0);
+}`;
+    const count = (source: string) => supportFindings('probe.ts', source, new Set()).length;
+    expect(count(absence)).toBe(0);
+    expect(count(absence.replace('toHaveCount(0)', 'toHaveCount(1)'))).toBe(1);
+    expect(count(absence.replace('expectNoTeamCard', 'expectTeamCardGone'))).toBe(1);
+  });
 });

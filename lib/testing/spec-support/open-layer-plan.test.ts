@@ -34,6 +34,13 @@ test('a dialog opens at the audited width unless its opener declares a desktop-o
   expect(openingPlan({ viewport: PHONE }, 1280)).toEqual({ openAt: PHONE, narrowTo: null });
 });
 
+test('probe: a trigger off screen at its width fails, with no silent fallback to the desktop', () => {
+  const source = readFileSync(resolve(import.meta.dir, '../../../tests/audit/support/open-layer.ts'), 'utf8');
+  // The width of the plan and the narrowing after it, no third one.
+  expect(source.match(/setViewportSize\(/g)).toHaveLength(2);
+  expect(source).toContain('expect(trigger, offScreenTriggerMessage(plan.openAt.width)).toBeVisible()');
+});
+
 test('only the dialogs a phone user does not need open on the desktop at 375 px', () => {
   const sources = readdirSync(OPENERS).map((file) => readFileSync(resolve(OPENERS, file), 'utf8'));
   expect(sources.flatMap(desktopOnlyOpeners).sort()).toEqual(DESKTOP_ONLY_DIALOGS);
