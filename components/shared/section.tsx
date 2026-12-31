@@ -43,18 +43,19 @@ type SectionAction = {
   name?: string;
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   outline?: true;
-} & (
-  | { href: string }
-  | {
-      onClick: () => void;
-      pending?: boolean;
-      disabled?: boolean;
-      /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
-      focusKey?: string;
-    }
-  /** Its place beside a real heading while the page loads. */
-  | { loading: true }
-);
+} &
+  /** `prefetch: false` where the page refreshes often, and each refresh would read the target again. */
+  (| { href: string; prefetch?: false }
+    | {
+        onClick: () => void;
+        pending?: boolean;
+        disabled?: boolean;
+        /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
+        focusKey?: string;
+      }
+    /** Its place beside a real heading while the page loads. */
+    | { loading: true }
+  );
 
 /** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -69,7 +70,11 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
   if ('href' in action)
     return (
       <Button {...look} asChild>
-        <Link href={action.href} aria-label={action.name}>
+        <Link
+          href={action.href}
+          aria-label={action.name}
+          {...(action.prefetch === false && { prefetch: false })}
+        >
           {words}
         </Link>
       </Button>
@@ -118,7 +123,7 @@ type SectionHeading = {
    * A number, or a count in words („3 Einsätze“, „2 von 4“). Null reserves room for a short one while it is
    * unknown; pass a count that is already known while the content loads.
    */
-  count?: number | string | null;
+  count?: number | string | null | undefined;
   action?: SectionAction;
   /** Several steps of equal weight in place of the one `action`. */
   actions?: readonly SectionAction[] | undefined;
