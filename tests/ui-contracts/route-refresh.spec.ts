@@ -286,8 +286,10 @@ async function answerAtFlush(page: Page) {
   expect(await page.evaluate(() => window.uiContractWrites.answer === null)).toBe(true);
 }
 
+// A tick's answer holds its saved row and no page (tick-without-page.spec.ts); a material plan's answer
+// renders the job. Neither may be followed by a read of the page.
 for (const save of ['checklist tick', 'material plan'] as const) {
-  test(`a slow ${save} needs only the job render in its answer`, async ({ page }) => {
+  test(`a slow ${save} is followed by no read of the job page`, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
     await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
     await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
@@ -339,9 +341,7 @@ for (const save of ['checklist tick', 'material plan'] as const) {
   });
 }
 
-test('a hung tick releases another job at the save bound and the same item at the event bound', async ({
-  page,
-}) => {
+test('a hung tick leaves another job free and releases its own step at the event bound', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   await openContractFixture(page, 'office-job-refresh', { heading: 'Auftrag im Büro' });
@@ -356,11 +356,11 @@ test('a hung tick releases another job at the save bound and the same item at th
     });
   });
   const reads = () => page.evaluate(() => window.uiContractServices.navigation);
-  // One second from the press, then the shared debounce.
-  await page.clock.runFor(100 + REALTIME_DEBOUNCE_MS);
+  // A tick holds nothing but its own row, so the other job waits for the shared debounce only.
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
   expect(await reads()).toEqual(['refresh']);
   // One second from the same item's event, then the same debounce.
-  await page.clock.runFor(900);
+  await page.clock.runFor(1_000);
   expect(await reads()).toEqual(['refresh', 'refresh']);
   await page.clock.runFor(1_000);
   expect(await reads()).toEqual(['refresh', 'refresh']);
