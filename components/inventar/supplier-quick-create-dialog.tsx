@@ -22,12 +22,16 @@ export function SupplierQuickCreateDialog({
   open,
   onOpenChange,
   onCreated,
+  initialName = '',
+  description = 'Der Lieferant wird beim Speichern des Artikels angelegt.',
 }: {
+  initialName?: string;
+  description?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (supplier: { id: string; name: string }) => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [nameError, setNameError] = useState<string | null>(null);
 
   function handleSubmit(event: React.FormEvent) {
@@ -53,7 +57,7 @@ export function SupplierQuickCreateDialog({
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Neuen Lieferanten anlegen</DialogTitle>
-          <DialogDescription>Der Lieferant wird beim Speichern des Artikels angelegt.</DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <Field label="Name" htmlFor="inventory-new-supplier-name" required error={nameError}>

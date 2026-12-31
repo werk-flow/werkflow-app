@@ -234,3 +234,7 @@ DEV means [staging](../technical/environments.md#env-file-ownership). Use `bun r
 ## Amendment 2026-12-29: task branches
 
 Use `env:staging` for canaries and inspection, `env:local` for application tests.
+
+## Amendment 2026-12-30: No PR waits for the owner because of its files
+
+The owner withdrew the reservation on `AGENTS.md`, so rule 18 now holds only a "full stop" PR for the owner: if the necessary tests pass and the CI system is valid, agents may merge any file. The review level and the merge gate judge such a PR like any other. "Full stop" stays as the owner's way to keep one merge. Releases and the `production` branch keep their own rules.

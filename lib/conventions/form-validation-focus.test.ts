@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import { listProductSources, parseProductSource } from './product-sources';
+import { casesWithoutReason } from './register-reasons';
 
 // Tier 2 for "a submit with missing input marks the fields and focuses the
 // first" (AGENTS.md "1. UI and UX", design canon "Forms and Enter"). The Tier 1
@@ -44,7 +45,7 @@ const FOCUS_OWNER = 'focusFirstInvalidField';
 
 /**
  * Reviewed modules that write a field error without a submit to focus from.
- * Shrink-only: each entry names its reason, and a stale entry fails.
+ * Each entry names its reason, and a stale entry fails.
  */
 const REVIEWED_EXCEPTIONS: Readonly<Record<string, string>> = {
   'app/(auth)/signup/signup-form.tsx':
@@ -159,6 +160,7 @@ describe('form validation focus', () => {
 
   test('every reviewed exception still marks fields without focusing', () => {
     expect(Object.keys(REVIEWED_EXCEPTIONS).filter((file) => !findings.has(file))).toEqual([]);
+    expect(casesWithoutReason(REVIEWED_EXCEPTIONS)).toEqual([]);
   });
 
   test('probes: a form that marks fields without the owner is reported, the valid shapes are not', () => {

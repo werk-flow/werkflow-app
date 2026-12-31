@@ -50,7 +50,7 @@ $$;
 create function pg_temp.review(invoice uuid, version integer, given jsonb, key uuid default gen_random_uuid(),
   actor uuid default '13281000-0000-4000-8000-000000000001', org uuid default '13281000-0000-4000-8000-000000000010')
 returns integer language sql as $$
-  select app_private.review_supplier_invoice(actor, org, invoice, version, key, 'structured', given);
+  select public.review_supplier_invoice(actor, org, invoice, version, key, 'structured', given);
 $$;
 create function pg_temp.set_day(invoice uuid, version integer, day date, key uuid default gen_random_uuid(),
   actor uuid default '13281000-0000-4000-8000-000000000001', org uuid default '13281000-0000-4000-8000-000000000010')
