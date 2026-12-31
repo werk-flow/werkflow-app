@@ -43,6 +43,14 @@ test('every registered shrink-only list is found in the working tree', () => {
   expect(missing.map((list) => `${list.id}: ${list.file}`)).toEqual([]);
 });
 
+test('the files that say which screens may leave are where the registry looks for them', () => {
+  const { startedOn = '', removedViews, routes = '' } = registered('converted screen files');
+  // A missing file would read as no reason, no route and no screen still to convert.
+  expect(removedViews).toBe('lib/testing/drift/removed-views.json');
+  expect(workingTreeText('lib/testing/drift/removed-views.json')).not.toBeNull();
+  expect([startedOn, routes].filter((file) => !existsSync(resolve(repositoryRoot, file)))).toEqual([]);
+});
+
 test('no shrink-only list grew since the merge base with main', () => {
   const base = publicationBase(repositoryRoot);
   expect(
