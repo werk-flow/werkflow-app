@@ -157,6 +157,7 @@ const ALL_DETAIL_PAGES = [
 const TIME_OVERVIEWS = [
   'components/zeiterfassung/zeiterfassung-dashboard-layout.tsx',
   'components/zeiterfassung/time-list-frame.tsx',
+  'components/zeiterfassung/entry-history-skeleton.tsx',
 ];
 
 /** Pages that render columns but share a route whose skeleton mirrors another variant, with the reason. */
@@ -244,7 +245,7 @@ test('a detail page and its skeleton name the same column layouts', () => {
   }
 });
 
-test('both time overviews keep the main column and its aside in their shared frame', () => {
+test('time overviews keep the main column and its aside in their shared frame', () => {
   for (const frame of TIME_OVERVIEWS) expect(layoutsOf(read(frame)), frame).toEqual(['main-and-aside']);
 });
 

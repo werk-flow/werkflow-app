@@ -500,7 +500,8 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
       if (
         args.importer.endsWith('metadata-section.tsx') ||
-        args.importer.endsWith('use-job-list-filters.tsx')
+        args.importer.endsWith('use-job-list-filters.tsx') ||
+        args.importer.endsWith('/ui/date-picker.tsx')
       )
         return { path: join(import.meta.dir, 'field-editor-boundary.ts') };
     });
@@ -916,6 +917,10 @@ export const contractReplacements: BunPlugin = {
           : { path: join(import.meta.dir, 'lazy-section-service-boundaries.tsx') };
       },
     );
+    builder.onResolve({ filter: /^\.\/time-correction-requests$/ }, (args) => {
+      if (args.importer.endsWith('zeiterfassung-lazy-sections.tsx'))
+        return { path: join(import.meta.dir, 'lazy-correction-service-boundaries.tsx') };
+    });
     // The start page's refresh code, as a chunk that is gone after a deployment.
     builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-refresh$/ }, (args) => {
       if (args.importer.endsWith('today-refresh-on-start.tsx'))

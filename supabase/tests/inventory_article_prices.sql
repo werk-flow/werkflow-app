@@ -87,7 +87,8 @@ begin
     if has_function_privilege(v_role, 'public.read_inventory_item_prices_on_day(uuid,uuid[],date)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.add_inventory_item_price(uuid,uuid,uuid,text,text,integer,integer,date)', 'EXECUTE')
       or has_function_privilege(v_role, 'public.save_inventory_item_supplier(uuid,uuid,uuid,text,uuid,uuid,text,text,text,numeric,numeric,boolean)', 'EXECUTE')
-      or has_function_privilege(v_role, 'public.remove_inventory_item_supplier(uuid,uuid,uuid)', 'EXECUTE') then
+      or has_function_privilege(v_role, 'public.remove_inventory_item_supplier(uuid,uuid,uuid)', 'EXECUTE')
+      or has_function_privilege(v_role, 'public.remove_shown_inventory_item_supplier(uuid,uuid,uuid,uuid,text)', 'EXECUTE') then
       raise exception '% can execute an article price or supplier function', v_role;
     end if;
   end loop;
@@ -367,10 +368,41 @@ select pg_temp.expect_refusal('a reference removed by another organization',
   'select public.remove_inventory_item_supplier(''48000000-0000-4000-8000-000000000011'', ''48000000-0000-4000-8000-000000000004'', (select id from refs where name = ''nordrohr''))',
   'supplier_reference_not_found');
 
+select pg_temp.expect_refusal('a shown reference removed by another organization',
+  'select public.remove_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000011'', ''48000000-0000-4000-8000-000000000004'', (select id from refs where name = ''nordrohr''), ''48000000-0000-4000-8000-000000000030'', ''NR-4711'')',
+  'supplier_reference_not_found');
+select pg_temp.expect_refusal('an employee''s removal of a supplier reference',
+  'select public.remove_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000003'', (select id from refs where name = ''nordrohr''), ''48000000-0000-4000-8000-000000000030'', ''NR-4711'')',
+  'not_authorized');
+
+-- The removal names the supplier and article number that were shown. A
+-- reference that another person changed meanwhile is refused and stays.
+select pg_temp.expect_refusal('removing a reference whose supplier changed',
+  'select public.remove_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', (select id from refs where name = ''suedrohr''), ''48000000-0000-4000-8000-000000000030'', ''SR-0815'')',
+  'supplier_reference_changed');
+select pg_temp.expect_refusal('removing a reference whose article number changed',
+  'select public.remove_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', (select id from refs where name = ''suedrohr''), ''48000000-0000-4000-8000-000000000031'', ''SR-0816'')',
+  'supplier_reference_changed');
+select pg_temp.expect_refusal('removing a reference shown without its article number',
+  'select public.remove_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', (select id from refs where name = ''suedrohr''), ''48000000-0000-4000-8000-000000000031'', null)',
+  'supplier_reference_changed');
+do $$
+begin
+  if (select row(ref.supplier_id, ref.supplier_article_number, ref.is_preferred)
+      from public.inventory_item_suppliers ref where ref.id = (select id from refs where name = 'suedrohr'))
+    is distinct from row('48000000-0000-4000-8000-000000000031'::uuid, 'SR-0815'::text, true) then
+    raise exception 'a refused removal must leave the changed reference as it is';
+  end if;
+end;
+$$;
+
 -- Removing the preferred reference makes the oldest remaining one preferred;
 -- removing the last empties the article's supplier columns.
-select public.remove_inventory_item_supplier('48000000-0000-4000-8000-000000000010', '48000000-0000-4000-8000-000000000002',
-  (select id from refs where name = 'suedrohr'));
+select public.remove_shown_inventory_item_supplier('48000000-0000-4000-8000-000000000010', '48000000-0000-4000-8000-000000000002',
+  (select id from refs where name = 'suedrohr'), '48000000-0000-4000-8000-000000000031', 'SR-0815');
+select pg_temp.expect_refusal('a repeat of a removal that already happened',
+  'select public.remove_shown_inventory_item_supplier(''48000000-0000-4000-8000-000000000010'', ''48000000-0000-4000-8000-000000000002'', (select id from refs where name = ''suedrohr''), ''48000000-0000-4000-8000-000000000031'', ''SR-0815'')',
+  'supplier_reference_not_found');
 do $$
 begin
   if (select is_preferred from public.inventory_item_suppliers where id = (select id from refs where name = 'nordrohr'))
@@ -381,6 +413,7 @@ begin
   end if;
 end;
 $$;
+-- The previous release names the reference only.
 select public.remove_inventory_item_supplier('48000000-0000-4000-8000-000000000010', '48000000-0000-4000-8000-000000000002',
   (select id from refs where name = 'nordrohr'));
 do $$
