@@ -159,8 +159,9 @@ function dialogContentClassName({ placement, workspace, size, className }: Dialo
           'sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95',
         ]
       : [
-          // Desktop: anchored above the clock button
-          'sm:inset-auto sm:bottom-24 sm:right-6 sm:w-96 sm:max-w-[calc(100vw-3rem)] sm:p-6',
+          // Desktop: anchored above the clock button. 6rem stay free below and 1.5rem above, so a
+          // phone held sideways still shows the close button.
+          'sm:inset-auto sm:bottom-24 sm:right-6 sm:max-h-[calc(100dvh-7.5rem)] sm:w-96 sm:max-w-[calc(100vw-3rem)] sm:p-6',
           'sm:data-[state=closed]:slide-out-to-bottom-2 sm:data-[state=open]:slide-in-from-bottom-2',
         ],
     className,
