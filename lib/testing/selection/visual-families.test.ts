@@ -97,7 +97,11 @@ test('the current entry has one accepted look per device and scheme', () => {
     for (const scheme of ['light', 'dark'] as const) {
       const looks = (['admin', 'buero', 'employee'] as const).map((role) => {
         const name = `${shellReferenceName(role, device, 'aufgaben', scheme)}${PLATFORM_SUFFIX}.txt`;
-        return readFileSync(resolve(SNAPSHOTS, name), 'utf8').match(/^Current entry: .+$/gm)?.join() ?? role;
+        return (
+          readFileSync(resolve(SNAPSHOTS, name), 'utf8')
+            .match(/^Current entry: .+$/gm)
+            ?.join() ?? role
+        );
       });
       expect(looks[0], `${device} ${scheme}`).toMatch(/^Current entry: [^,]+/);
       expect(new Set(looks).size, `${device} ${scheme}`).toBe(1);
