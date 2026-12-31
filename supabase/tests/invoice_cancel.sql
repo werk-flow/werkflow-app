@@ -288,6 +288,14 @@ delete from app_private.write_attempts
 where organization_id = '38080000-0000-4000-8000-000000000010'
   and attempt_key = '38080000-0000-4000-8000-000000000301';
 set local role service_role;
+-- A changed first retry is refused too, and leaves no claim that would refuse the original request below.
+select pg_temp.expect_refusal(label, format('select pg_temp.cancel(%L, %L, %L, %L, %L, %L)',
+  '38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010', 'cancelled',
+  '38080000-0000-4000-8000-000000000301', reason, correct), 'attempt_changed')
+from (values
+  ('another reason for a cancellation predating claims', 'Menge falsch', false),
+  ('a correction draft for a cancellation predating claims', 'Falscher Rechnungsempfänger', true)
+) as cases(label, reason, correct);
 do $$
 begin
   if pg_temp.cancel('38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010',

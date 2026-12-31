@@ -49,6 +49,14 @@ begin
     if v_earlier.event_type <> 'cancelled' or v_earlier.invoice_id <> p_invoice_id then
       raise exception 'invalid_input';
     end if;
+    -- Without an earlier claim the comparison above saw nothing, so what the cancellation stored decides.
+    if (v_earlier.payload ->> 'correctionId' is not null) <> p_correct or not exists (
+      select 1 from public.invoices storno
+      where storno.id = (v_earlier.payload ->> 'stornoId')::uuid and storno.organization_id = p_organization_id
+        and storno.cancellation_reason = v_reason
+    ) then
+      raise exception 'attempt_changed';
+    end if;
     return v_earlier.payload || jsonb_build_object('originalDocumentId', (
       select storno.original_document_id from public.invoices storno
       where storno.id = (v_earlier.payload ->> 'stornoId')::uuid and storno.organization_id = p_organization_id

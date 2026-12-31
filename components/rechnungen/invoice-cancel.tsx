@@ -44,15 +44,15 @@ export type CancelMode = keyof typeof CANCEL_MODES;
 type CancelDialogProps = {
   invoice: { id: string; invoiceNumber: string };
   mode: CancelMode;
+  /** The invoice page's one key: a retry after closing or switching the mode still names the first request. */
+  attemptKey: string;
   onClose: () => void;
 };
 
 /** The reason, its error after a first press, and the cancel with its banner and next page. */
-function useCancelInvoice({ invoice, mode, onClose }: CancelDialogProps) {
+function useCancelInvoice({ invoice, mode, attemptKey, onClose }: CancelDialogProps) {
   const router = useRouter();
   const { showBanner } = useBanner();
-  // Keep the key across edits so the server can recognize a changed retry after a lost answer.
-  const [attemptKey] = useState(() => crypto.randomUUID());
   const [reason, setReason] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
