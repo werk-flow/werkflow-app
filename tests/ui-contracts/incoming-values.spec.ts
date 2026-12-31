@@ -339,7 +339,7 @@ test('an approval from elsewhere keeps the pending assignment open and then offe
   await expect(page.getByRole('region', { name: 'Zahlungen', includeHidden: true })).toHaveCount(1);
   await expect(dialog).toBeVisible();
   await answerHeldWrite(page, 'stale_version');
-  await dialog.getByRole('button', { name: 'Neue Fassung öffnen' }).click();
+  // An approved invoice takes no supplier any more, so the answered dialog closes itself.
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Zahlung erfassen' })).toBeEnabled();
   expect(await writes(page)).toHaveLength(1);
