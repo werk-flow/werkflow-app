@@ -53,7 +53,9 @@ export const contractReplacements: BunPlugin = {
       if (
         args.importer.endsWith('auth-url-boundaries.tsx') ||
         args.importer.endsWith('reset-password-form.tsx') ||
-        args.importer.endsWith('otp-form.tsx')
+        args.importer.endsWith('otp-form.tsx') ||
+        // „Eintrag Details“ reads the job it links to.
+        args.importer.endsWith('use-entry-details-resolved-job.ts')
       )
         return { path: join(repository, 'lib/supabase/client.ts') };
     });
@@ -484,6 +486,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
+        args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
         args.importer.endsWith('shared/section.tsx') ||
         args.importer.endsWith('client-duplicate-matches.tsx') ||

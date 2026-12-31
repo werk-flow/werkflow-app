@@ -65,14 +65,6 @@
     "components/inventar/job-material-selection-dialog.tsx:7961fd1e233bf903:1",
     "components/kalender/day-view/day-timeline-row.tsx:85692f53b27d0ffd:1",
     "components/kalender/drag-engine/drag-engine.tsx:15006d0d8929d419:1",
-    "components/kalender/entry-details-break-card.tsx:bce14ee82947f174:1",
-    "components/kalender/entry-details-clock-entry-card.tsx:bce14ee82947f174:1",
-    "components/kalender/entry-details-content.tsx:bce14ee82947f174:1",
-    "components/kalender/entry-details-content.tsx:bce14ee82947f174:2",
-    "components/kalender/entry-details-content.tsx:bce14ee82947f174:3",
-    "components/kalender/entry-details-content.tsx:bce14ee82947f174:4",
-    "components/kalender/entry-details-content.tsx:bce14ee82947f174:5",
-    "components/kalender/entry-details-summary.tsx:bce14ee82947f174:1",
     "components/loading-states/maintenance-contract-skeleton.tsx:6c733d370e0bdfb0:1",
     "components/mitarbeiter/personnel-lifecycle-handover.tsx:82c99dea36bb124c:1",
     "components/mitarbeiter/personnel-lifecycle-handover.tsx:82c99dea36bb124c:2",
@@ -85,8 +77,7 @@
     "components/rechnungen/invoice-release.tsx:6c733d370e0bdfb0:1",
     "components/rechnungen/invoice-release.tsx:6c733d370e0bdfb0:2",
     "components/settings/responsibility-delegation-dialog.tsx:82c99dea36bb124c:1",
-    "components/time-activity-fields.tsx:82c99dea36bb124c:1",
-    "components/zeiterfassung/time-correction-dialog-timeline.tsx:5d830fa8e4c19d15:1"
+    "components/time-activity-fields.tsx:82c99dea36bb124c:1"
   ],
   "headings": [
     "components/angebote/offer-skonto-tier-fields.tsx:0de689f68bec35cf:1",
@@ -123,8 +114,7 @@
     "components/search/global-search-dialog.tsx:0de689f68bec35cf:1",
     "components/service/maintenance-contract-detail.tsx:0de689f68bec35cf:1",
     "components/service/maintenance-contract-detail.tsx:87e86ce38eafb01f:1",
-    "components/settings/settings-shell.tsx:b94e17bef48cc857:1",
-    "components/zeiterfassung/time-correction-dialog-timeline.tsx:5b74312de4e4f715:1"
+    "components/settings/settings-shell.tsx:b94e17bef48cc857:1"
   ],
   "nestedCards": []
 }

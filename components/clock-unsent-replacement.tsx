@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState } from 'react';
 
 import { useClockState } from '@/components/clock-state-context';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
@@ -28,17 +28,7 @@ import { formatBerlin } from '@/lib/utils';
 
 /** The existing correction form, loaded when the person reaches it: it is far larger than this flow. */
 const ReplacementDialog = lazyDialog(() =>
-  import('@/components/zeiterfassung/time-correction-dialog').then(({ TimeCorrectionDialog }) => {
-    function SessionReplacementDialog(
-      props: Omit<ComponentProps<typeof TimeCorrectionDialog>, 'open' | 'onOpenChange'> & {
-        open: boolean;
-        onOpenChange: (open: boolean) => void;
-      },
-    ) {
-      return <TimeCorrectionDialog {...props} hideTrigger />;
-    }
-    return SessionReplacementDialog;
-  }),
+  import('@/components/zeiterfassung/time-correction-dialog').then((mod) => mod.TimeCorrectionDialog),
 );
 
 const KEPT = 'Deine Zeiten bleiben auf diesem Gerät.';
