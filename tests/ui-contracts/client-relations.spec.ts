@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { showAppFonts } from '../audit/support/app-fonts';
+import { appFonts } from './app-fonts';
 import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -97,6 +99,48 @@ test('the work of a customer filters by its state, and no filter asks for the cu
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test("the customer's work keeps its heading, tabs, tools and first row in place", async ({ page }) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true, extraCss: appFonts() });
+  await showAppFonts(page);
+  const regions = page.getByRole('region', { name: 'Aufträge & Projekte' });
+  await expect(regions).toHaveCount(2);
+  const conditions = page
+    .getByRole('group', { name: 'Kunde lädt' })
+    .getByRole('region', { name: 'Konditionen', exact: true });
+  await expect(conditions.locator('[data-pattern-region="heading"]')).toContainText('Ändern');
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const gap = await page.getByRole('button', { name: /1 Auftrag im Projekt/ }).evaluate((button) => {
+      const row = button.closest('li');
+      if (!row) throw new Error('Missing project row');
+      const label = document.createRange();
+      label.selectNodeContents(button);
+      return row.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom;
+    });
+    expect(gap, `${width} px below the project count`).toBeGreaterThanOrEqual(12);
+    const [loading, ready] = await regions.evaluateAll((all) =>
+      all.map((region) => {
+        const record = region.closest('[data-page-body]');
+        if (!record) throw new Error('Missing customer record');
+        const start = record.getBoundingClientRect().top - record.scrollTop;
+        return [
+          '[data-pattern-region="heading"]',
+          '[data-pattern-region="strip"]',
+          '[data-slot="input"], [data-pattern="page-tabs"] + div [data-slot="skeleton"]',
+          '[data-slot="list-row"]',
+        ].map((selector) => {
+          const part = region.querySelector(selector);
+          if (!part) throw new Error(selector);
+          return part.getBoundingClientRect().top - start;
+        });
+      }),
+    );
+    if (!loading || !ready) throw new Error('Missing customer work section');
+    for (const [index, top] of ready.entries())
+      expect(Math.abs(top - (loading[index] ?? NaN)), `${width} px`).toBeLessThanOrEqual(8);
+  }
+});
+
 test('a failed customer work refresh keeps the list, the filter and an open creation dialog', async ({
   page,
 }) => {
@@ -121,6 +165,22 @@ test('a failed customer work refresh keeps the list, the filter and an open crea
     .dispatchEvent('click');
   await expect(stale).toHaveAttribute('inert', '');
   await expect(dialog).toBeVisible();
+});
+
+test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {
+  await openContractFixture(page, 'employee-work', { stylesheet: true });
+  const headings = page
+    .getByRole('region', { name: 'Zugewiesene Aufträge' })
+    .locator('[data-pattern-region="heading"]');
+  await expect(headings).toHaveText([/Erstellen/, /1.*Erstellen/]);
+  // The step wraps at the first width only.
+  for (const width of [320, 340, 360, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [loading, ready] = await headings.evaluateAll((all) =>
+      all.map((heading) => [heading.clientWidth, heading.clientHeight]),
+    );
+    expect(loading, `${width} px`).toEqual(ready);
+  }
 });
 
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
@@ -173,14 +233,13 @@ async function refreshRelations(page: Page, fails: boolean): Promise<void> {
 const STALE_RELATIONS =
   'Ansprechpartner und Einsatzorte konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 
-for (const [entity, title, write, code, reason, failsFirst] of [
+for (const [entity, title, write, code, reason] of [
   [
     'Ansprechpartner',
     'Ansprechpartner',
     'update-client-contact',
     'contact_not_found',
     'Der Ansprechpartner wurde nicht gefunden.',
-    true,
   ],
   [
     'Einsatzort',
@@ -188,40 +247,41 @@ for (const [entity, title, write, code, reason, failsFirst] of [
     'update-client-site',
     'site_not_found',
     'Der Einsatzort wurde nicht gefunden.',
-    false,
   ],
 ] as const) {
-  const order = failsFirst ? 'pressed after' : 'pressed before';
-  test(`a refused ${entity} archive ${order} a failed refresh shows its reason`, async ({ page }) => {
-    const main = page.getByRole('main');
-    const section = main.getByRole('region', { name: title, exact: true });
-    const notice = main.getByText(STALE_RELATIONS, { exact: true });
-    const edit = section.locator(`button[aria-label="${entity} bearbeiten"]`);
-    await edit.click();
-    const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
-    if (failsFirst) await refreshRelations(page, true);
-    await dialog.getByRole('button', { name: 'Archivieren', exact: true }).click();
-    await expectHeldWrite(page, write);
-    if (!failsFirst) await refreshRelations(page, true);
-    // One read, one notice for both groups, and the archived row is still on its way.
-    await expect(notice).toHaveCount(1);
-    await expect(edit).toHaveCount(0);
+  for (const failsFirst of [true, false]) {
+    const order = failsFirst ? 'pressed after' : 'pressed before';
+    test(`a refused ${entity} archive ${order} a failed refresh shows its reason`, async ({ page }) => {
+      const main = page.getByRole('main');
+      const section = main.getByRole('region', { name: title, exact: true });
+      const notice = main.getByText(STALE_RELATIONS, { exact: true });
+      const edit = section.locator(`button[aria-label="${entity} bearbeiten"]`);
+      await edit.click();
+      const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+      if (failsFirst) await refreshRelations(page, true);
+      await dialog.getByRole('button', { name: 'Archivieren', exact: true }).click();
+      await expectHeldWrite(page, write);
+      if (!failsFirst) await refreshRelations(page, true);
+      // One read, one notice for both groups, and the archived row is still on its way.
+      await expect(notice).toHaveCount(1);
+      await expect(edit).toHaveCount(0);
 
-    await answerHeldWrite(page, code);
-    // The row is back in place, and the reason stands beside the inert rows, where it is announced.
-    await expect(edit).toBeVisible();
-    const refusal = section.getByRole('alert');
-    await expect(refusal).toHaveText(reason);
-    expect(await refusal.evaluate((element) => element.closest('[inert]'))).toBeNull();
+      await answerHeldWrite(page, code);
+      // The row is back in place, and the reason stands beside the inert rows, where it is announced.
+      await expect(edit).toBeVisible();
+      const refusal = section.getByRole('alert');
+      await expect(refusal).toHaveText(reason);
+      expect(await refusal.evaluate((element) => element.closest('[inert]'))).toBeNull();
 
-    await page.evaluate(() => {
-      window.uiContractClientRelationsReadFails = false;
+      await page.evaluate(() => {
+        window.uiContractClientRelationsReadFails = false;
+      });
+      await main.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+      await expect(notice).toHaveCount(0);
+      await expect(edit).toBeEnabled();
+      await expect(refusal).toHaveText(reason);
     });
-    await main.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-    await expect(notice).toHaveCount(0);
-    await expect(edit).toBeEnabled();
-    await expect(refusal).toHaveText(reason);
-  });
+  }
 
   test(`an open ${entity} editor keeps the typed text through a failed refresh and the next read`, async ({
     page,
@@ -277,6 +337,98 @@ test('a contact email that is not one address marks the field, focuses it and se
   await expectHeldWrite(page, 'update-client-contact');
 });
 
+for (const width of [375, 1280]) {
+  test(`contact and site fields pair on desktop and stack on phones at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const main = page.getByRole('main');
+    const dialog = page.getByRole('dialog');
+    for (const [action, first, second] of [
+      ['Ansprechpartner bearbeiten', 'Telefon', 'E-Mail'],
+      ['Einsatzort bearbeiten', 'PLZ', 'Ort'],
+    ] as const) {
+      await main.getByRole('button', { name: action, exact: true }).click();
+      const left = dialog.getByLabel(first, { exact: true });
+      const right = dialog.getByLabel(second, { exact: true });
+      await expect(left).toBeVisible();
+      const a = await left.evaluate(formPosition);
+      const b = await right.evaluate(formPosition);
+      expect(a.left).toBe(0);
+      expect(b.right).toBe(0);
+      if (width === 375) {
+        expect(b.left).toBe(0);
+        expect(b.top).toBeGreaterThan(a.top);
+      } else {
+        expect(a.top).toBe(b.top);
+        expect(b.left - a.width).toBe(24);
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+}
+
+function formPosition(control: Element) {
+  const form = control.closest('form');
+  if (!form) throw new Error('Missing customer form');
+  const bounds = form.getBoundingClientRect();
+  const field = control.getBoundingClientRect();
+  return {
+    left: field.left - bounds.left,
+    right: bounds.right - field.right,
+    top: field.top - bounds.top,
+    width: field.width,
+  };
+}
+
+for (const entity of ['Ansprechpartner', 'Einsatzort']) {
+  test(`closing the ${entity} dialog restores focus to its opener`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const dialog = page.getByRole('dialog');
+    for (const action of ['hinzufügen', 'bearbeiten']) {
+      const opener = page.getByRole('main').getByRole('button', { name: `${entity} ${action}`, exact: true });
+      for (const dismissal of ['Schließen', 'Escape', 'Abbrechen']) {
+        await opener.click();
+        await expect(dialog).toBeVisible();
+        if (dismissal === 'Escape') await page.keyboard.press('Escape');
+        else await dialog.getByRole('button', { name: dismissal, exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(opener).toBeFocused();
+      }
+    }
+  });
+}
+
+for (const choice of ['Keiner', 'Hinterhaus']) {
+  test(`changing a missing contact site to ${choice} clears its refusal`, async ({ page }) => {
+    await page.evaluate(() => {
+      const { sites } = window.uiContractClientRelations;
+      const original = sites[0];
+      if (!original) throw new Error('Missing contract site');
+      sites.push({ ...original, id: 'other-site', name: 'Hinterhaus', isPrimary: false });
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    });
+    await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+    const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
+    const error = dialog.getByText('Der Einsatzort wurde nicht gefunden.');
+    await site.click();
+    await page.getByRole('option', { name: /Heizungskeller/ }).click();
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expectHeldWrite(page, 'update-client-contact');
+    await answerHeldWrite(page, 'site_not_found');
+    await expect(error).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Petra Müller');
+    await expect(error).toBeVisible();
+    await site.click();
+    await page.getByRole('option', { name: choice }).click();
+    await expect(error).toHaveCount(0);
+    await expect(dialog.getByText('Rolle am Einsatzort', { exact: true })).toHaveCount(
+      choice === 'Keiner' ? 0 : 1,
+    );
+  });
+}
+
 test('a taken site number stays marked until the number changes', async ({ page }) => {
   const opener = page.getByRole('main').getByRole('button', { name: 'Einsatzort bearbeiten' });
   await opener.click();
@@ -296,6 +448,20 @@ test('a taken site number stays marked until the number changes', async ({ page 
   await expect(opener).toBeFocused();
 });
 
+test('the role list closes with an outlined action and has no form to submit', async ({ page }) => {
+  const dialog = await openRoles(page);
+  await expect(dialog.locator('form')).toHaveCount(0);
+  const close = dialog.locator('[data-slot="dialog-footer"]').getByRole('button', { name: 'Schließen' });
+  await expect(close).toHaveCSS(
+    'background-color',
+    await dialog.evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
+  await expect(close).toHaveCSS('border-top-width', '1px');
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
 test('the role editor focuses its first field and returns to the chosen role on cancel', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const dialog = await openRoles(page);
@@ -311,8 +477,36 @@ test('the role editor focuses its first field and returns to the chosen role on 
   const footer = dialog.locator('[data-slot="dialog-footer"]');
   const cancel = footer.getByRole('button', { name: 'Abbrechen' });
   await expect(footer.getByRole('button', { name: 'Speichern' })).toBeVisible();
+  await expect(cancel).toHaveCSS('border-top-width', '0px');
   await cancel.click();
   await expect(change).toBeFocused();
+});
+
+test('a refused holder still gets focus when the required change date is cleared', async ({ page }) => {
+  const dialog = await openRoles(page);
+  await dialog
+    .getByRole('region', { name: 'Hausverwaltung' })
+    .getByRole('button', { name: 'Wechseln' })
+    .click();
+  const holder = dialog.getByRole('combobox', { name: 'Kunde', exact: true });
+  await holder.click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate(() =>
+    window.optionContract.resolve(0, [{ value: 'contract-manager', label: 'Hausverwaltung Lindenhof GmbH' }]),
+  );
+  await page.getByRole('option', { name: 'Hausverwaltung Lindenhof GmbH' }).click();
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expectHeldWrite(page, 'assign-client-site-role');
+  await answerHeldWrite(page, 'holder_unchanged');
+  const refusal = dialog.getByText('Dieser Kunde hat die Rolle bereits.');
+  await expect(refusal).toBeVisible();
+  await dialog.getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await save.click();
+  await expect(dialog.getByText('Bitte gib ein Datum an.')).toBeVisible();
+  await expect(refusal).toBeVisible();
+  await expect(holder).toBeFocused();
 });
 
 test('the role dialog stays open while a role ends and shows the refusal in place', async ({ page }) => {
