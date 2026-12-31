@@ -66,8 +66,8 @@ test('week visits scale the title and time together without covering the place o
           return bounds && { width: bounds.width, right: bounds.right };
         });
         if (!icon) throw new Error('Missing visit icon');
-        const height = wide ? 65.5 : 58.9;
-        const minimum = compact ? height : wide ? 86.5 : 84;
+        const height = wide ? 65.25 : 58.75;
+        const minimum = compact ? height : wide ? 86.25 : 84;
         const samples = await loadingVisits(placeholder);
         expect(samples.length).toBeGreaterThan(0);
         for (const sample of samples) {
@@ -82,19 +82,19 @@ test('week visits scale the title and time together without covering the place o
         if (!cell) throw new Error('Missing visit day');
         expect(frame.x - cell.x).toBe(wide ? 7 : 6);
         expect(cell.x + cell.width - frame.x - frame.width).toBe(wide ? 6 : 5);
-        expect(heading.height).toBeCloseTo(wide ? 16.9 : 15.6, 1);
-        expect(address.height).toBeCloseTo(wide ? 15.6 : 14.3, 1);
+        expect(heading.height).toBeCloseTo(wide ? 16.25 : 15, 1);
+        expect(address.height).toBeCloseTo(wide ? 15 : 13.75, 1);
         expect(interval.height).toBe(wide ? 16 : 14);
-        expect(heading.y - frame.y).toBe(wide ? 7 : 6);
+        expect(heading.y - frame.y).toBe(7);
         if (compact) {
           expect(frame.height).toBeCloseTo(height, 1);
-          expect(frame.y + frame.height - interval.y - interval.height).toBeCloseTo(wide ? 8 : 7, 1);
+          expect(frame.y + frame.height - interval.y - interval.height).toBeCloseTo(wide ? 9 : 7, 1);
         } else {
           expect(frame.height).toBeGreaterThanOrEqual(minimum);
           if (width === 768) expect(frame.height).toBeGreaterThan(minimum);
         }
-        expect(icon.width).toBe(13);
-        expect(heading.x - icon.right).toBe(5);
+        expect(icon.width).toBe(14);
+        expect(heading.x - icon.right).toBe(4);
         expect(heading.width).toBeGreaterThan(18);
         expect(address.x - frame.x).toBe(wide ? 11 : 9);
         expect(heading.y + heading.height).toBeLessThan(address.y);

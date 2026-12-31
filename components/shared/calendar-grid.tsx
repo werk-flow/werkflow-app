@@ -56,7 +56,7 @@ function gridStyle(columns: readonly BoardColumn[], wide: boolean): GridStyle {
   return {
     minWidth: NAME_WIDTH + tracks * dayMinWidth,
     '--calendar-columns': `${nameWidth} repeat(${tracks}, minmax(${dayMinWidth}px, 1fr))`,
-    '--calendar-compact': wide ? '65.5px' : '58.9px',
+    '--calendar-compact': wide ? '65.25px' : '58.75px',
     '--calendar-inset': wide ? '6px' : '5px',
     '--calendar-gap': 'calc(var(--calendar-inset) - 1px)',
     // Today's frame is the edge of its own column.

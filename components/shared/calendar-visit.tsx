@@ -77,15 +77,14 @@ const VISIT_LAYOUT = {
   line: 'h-6 justify-center px-1.5',
   day: 'px-1.5 py-1 leading-tight',
   board: 'px-2 py-1.5 leading-4',
-  desktop: 'gap-px px-2 py-1.5 pt-1.25',
-  wide: 'gap-px px-2.5 pt-1.5 pb-1.75',
+  desktop: 'gap-px px-2 py-1.5',
+  wide: 'gap-px px-2.5 pt-1.5 pb-2',
 };
 export type WeekVisitSize = 'desktop' | 'wide';
 // The grid owns one breakpoint listener. Outside it the personal phone day uses the board placeholder.
 export const WeekVisitContext = createContext<WeekVisitSize | undefined>(undefined);
 
-const WEEK_ICON = 'mr-px size-3.25 shrink-0';
-const WEEK_LINE = 'h-lh leading-[1.3]';
+const WEEK_LINE = 'h-lh leading-tight';
 
 function weekTitle(week: WeekVisitSize) {
   return cn(week === 'wide' && 'text-action', WEEK_LINE);
@@ -123,7 +122,7 @@ function visitSkeleton(week: WeekVisitSize | undefined) {
       className={cn(VISIT_LAYOUT[week ?? 'board'], 'flex h-full flex-col rounded-sm border bg-card text-xs')}
     >
       <div className={cn(TITLE, week && weekTitle(week))}>
-        <Skeleton className={week ? WEEK_ICON : ICON} />
+        <Skeleton className={ICON} />
         <Skeleton className={cn('w-2/3', week ? 'h-full' : 'h-4')} />
       </div>
       <Skeleton className={cn('w-3/4', week ? visitPlace(week) : 'my-1 h-2')} />
@@ -189,10 +188,7 @@ export function calendarVisitTitle({
         number && compact && 'w-20 grow',
       )}
     >
-      <Icon
-        className={cn(week ? WEEK_ICON : ICON, day && 'size-3', !inactive && !note && VISITS[family].ink)}
-        aria-hidden
-      />
+      <Icon className={cn(ICON, day && 'size-3', !inactive && !note && VISITS[family].ink)} aria-hidden />
       <span
         className={cn('min-w-0 truncate', markedDay && 'w-8 grow', inactive && 'line-through')}
         title={title}
