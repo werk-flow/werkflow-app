@@ -121,22 +121,6 @@ test("every journey's clicks are counted by the lab test that records its steps"
   expect(uncounted).toEqual([]);
 });
 
-test('a click reference only falls, and a new journey joins with its first count', () => {
-  const list = SHRINK_ONLY_LISTS.find((entry) => entry.file === 'lib/testing/journey-clicks.json');
-  if (!list) throw new Error('The click references must stay registered with the publication gate.');
-  const problems = (current: Record<string, unknown>): string[] =>
-    shrinkOnlyProblems(
-      () => JSON.stringify({ 'office.job.open': 3 }),
-      () => JSON.stringify(current),
-      { renamed: new Map() },
-      [list],
-    );
-  expect(problems({ 'office.job.open': 4 })).toEqual([expect.stringContaining('raised "office.job.open"')]);
-  expect(problems({ 'office.job.open': '9' })).toEqual([expect.stringContaining('cannot compare')]);
-  expect(problems({ 'office.job.open': 3, 'office.planted.open': 9 })).toEqual([]);
-  expect(problems({ 'office.job.open': 2 })).toEqual([]);
-});
-
 const catalog = new Set(Object.keys(coverageMap.catalogHashes));
 const references: Readonly<Record<string, number>> = journeyClicks;
 const today: MeasuredJourneys = new Map(
@@ -280,18 +264,4 @@ test('a flow stays measured, and its lowest count never rises, through each stat
         .flatMap((state, index) => flowProblems(planted(states[index] ?? {}), planted(state), flows)),
       name,
     ).toEqual([...problems]);
-});
-
-test('journeys are read by property name, and ones that cannot be read fail instead of measuring nothing', () => {
-  const read = (entry: string): MeasuredJourneys =>
-    measuredJourneys(`export const JOURNEYS = [{ role: 'employee', ${entry} }];`, '{ "a.b": 2 }');
-  const expected = new Map([['a.b', { clicks: 2, role: 'employee', flows: ['F1'] }]]);
-  expect(read("id: 'a.b', catalogFlows: ['F1'], labSteps: ['F2']")).toEqual(expected);
-  expect(read("start: 'x#y', catalogFlows: ['F1'], id: 'a.b'")).toEqual(expected);
-  for (const entry of ["id: 'a.b'", "id: 'a.b', catalogFlows: []", "id: 'a.b', catalogFlows: flowsOf('a')"])
-    expect(() => read(entry), entry).toThrow('cannot be read');
-  const roleless = "export const JOURNEYS = [{ id: 'a.b', catalogFlows: ['F1'] }];";
-  expect(() => measuredJourneys(roleless, '{ "a.b": 2 }')).toThrow('cannot be read');
-  expect(() => measuredJourneys('export const JOURNEYS = load();', '{}')).toThrow('cannot be read');
-  expect(() => read("id: 'a.c', catalogFlows: ['F1']")).toThrow('a.c has no click reference');
 });

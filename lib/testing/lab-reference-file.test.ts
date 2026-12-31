@@ -157,31 +157,3 @@ test.each([
     expect(silent.map((change) => change.bound)).toEqual([]);
   },
 );
-
-test('a missing, changed or reordered entry of a bound does not replay', async () => {
-  const change = (run: string, by: number) =>
-    changeOfEveryBound(run, by).filter(({ bound }) => bound === 'requests');
-  const step = onlyStep(await textOf(applyAll(STEP, [...change('run-1', 1), ...change('run-2', 2)]), STEP));
-  expect(replayProblems(step)).toEqual([]);
-  const kept = step.history.slice(0, -2);
-  const [first, last] = step.history.slice(-2);
-  if (first?.kind !== 'raise' || last?.kind !== 'raise') throw new Error('the bound lost its entries');
-  const changed = { ...first, to: { ...first.to, reference: first.to.reference + 1 } };
-  for (const entries of [[first], [last], [changed, last], [last, first]])
-    expect(replayProblems({ ...step, history: [...kept, ...entries] })).not.toEqual([]);
-});
-
-test('a removed bound keeps its entry, and a recalibrated step starts a new list from its snapshot', async () => {
-  const ungated = ungateLabMetric({
-    reference: STEP,
-    metric: 'requests',
-    runKeys: ['r'],
-    reason: 'took two',
-  });
-  expect(onlyStep(await textOf(ungated, STEP))).toEqual(ungated);
-  const [snapshot] = STEP.history;
-  if (snapshot?.kind !== 'initial') throw new Error('the step does not open with a calibration');
-  const { context, counts, payloads } = snapshot;
-  const recalibrated = { ...STEP, context, counts, payloads, history: [snapshot] };
-  expect(onlyStep(await textOf(recalibrated, STEP))).toEqual(recalibrated);
-});

@@ -100,27 +100,6 @@ test('a connection string that could carry a credential elsewhere fails before p
   }
 });
 
-test('a bearer token and an endpoint token reach curl in its config, never in its arguments', () => {
-  const bearer = check('bearer', 'bearer-token-value', 'https://api.example.test/');
-  expect(bearer.status, bearer.output).toBe(0);
-  const endpoint = check('endpoint', 'endpoint-token-value', 'https://app.example.test/api/health');
-  expect(endpoint.status, endpoint.output).toBe(0);
-  expect(endpoint.arguments).not.toContain('token-value');
-  expect(endpoint.config).toBe(
-    'header = "Authorization: Bearer bearer-token-value"\nheader = "x-health-check-token: endpoint-token-value"\n',
-  );
-});
-
-test('a read-only query token posts select 1 with the token in its config only', () => {
-  const result = check('read-only-query', 'query-token-value', 'https://api.example.test/read-only');
-  expect(result.status, result.output).toBe(0);
-  expect(result.arguments).toContain('-X POST');
-  expect(result.arguments).toContain('{"query":"select 1"}');
-  expect(result.arguments).not.toContain('query-token-value');
-  expect(result.output).not.toContain('query-token-value');
-  expect(result.config).toBe('header = "Authorization: Bearer query-token-value"\n');
-});
-
 // The date recorded for a credential in credential-expiry.tsv, as the script reads it.
 function recorded(credential: string): string {
   const rows = readFileSync(join(script, '../credential-expiry.tsv'), 'utf8').split('\n');

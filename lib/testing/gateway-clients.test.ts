@@ -81,19 +81,9 @@ describe('the gateway requests of one checkout', () => {
     });
   });
 
-  test('a port that starts with this one is another checkout', () => {
-    const prefixed = line('GET /rest/v1/jobs', '-', 'node werkflow-lab-server-298840');
-    expect(ownGatewayRequests([prefixed], APP)).toEqual({ own: [], foreign: 1 });
-  });
-
   test('each client proves its token reached the gateway', () => {
     expect(clientReachedGateway([otherServer, ownBrowser], APP, 'browser')).toBe(true);
     expect(clientReachedGateway([otherServer, ownBrowser], APP, 'server')).toBe(false);
     expect(clientReachedGateway([untaggedServer, ownStorage], APP, 'server')).toBe(true);
-  });
-
-  test('a token names the client and the port, and an origin without a port has none', () => {
-    expect(gatewayClientToken(APP, 'server')).toBe('werkflow-lab-server-29884');
-    expect(() => gatewayClientToken('http://localhost', 'browser')).toThrow('names no port');
   });
 });

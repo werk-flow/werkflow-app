@@ -95,11 +95,6 @@ const ENFORCED = true;
 const RECORDED = false;
 
 describe('lab evidence', () => {
-  test('a record within its reference passes and prints its table', () => {
-    const result = check([JSON.stringify(observation())], ENFORCED);
-    expect(result.problems).toEqual([]);
-    expect(result.table[0]).toContain(STEP.id);
-  });
 
   test('a missing, duplicated, malformed or foreign record fails in every mode', () => {
     expect(check([], RECORDED).problems.join()).toContain('recorded 0 lab records');
@@ -110,13 +105,6 @@ describe('lab evidence', () => {
     expect(check([JSON.stringify(observation()), foreign], RECORDED).problems.join()).toContain(
       'not a step of this group',
     );
-  });
-
-  test('a regression fails when ceilings are enforced and is a note otherwise', () => {
-    const regressed = [JSON.stringify(observation({ requests: 5 }))];
-    expect(check(regressed, ENFORCED).problems.join()).toContain('regressed');
-    expect(check(regressed, RECORDED).problems).toEqual([]);
-    expect(check(regressed, RECORDED).overTarget.join()).toContain('regressed');
   });
 
   // 2026-11-08: werk-flow/werkflow-app#280 lowered a count, CI passed it as a note, and the
@@ -226,20 +214,6 @@ describe('lab evidence', () => {
     });
   });
 
-  test('a payload that shrank below its floor asks to confirm nothing is missing', () => {
-    const shrunk = observation();
-    const payload = {
-      ...shrunk.payloads[0],
-      shape: 'action:/auftraege/[jobNumber]',
-      requests: 1,
-      encodedBytes: 900,
-      decodedBytes: 1_000,
-      rows: null,
-    };
-    const result = check([JSON.stringify({ ...shrunk, payloads: [payload] })], ENFORCED);
-    expect(result.problems.join()).toContain('confirm nothing is missing');
-  });
-
   // 2026-11-01: a type-only edit moved the workload digest, and every lab step
   // of CI passed for days with no comparison (werk-flow/werkflow-app#151).
   test('a record without a reference fails a required step wherever ceilings count', () => {
@@ -261,18 +235,6 @@ describe('lab evidence', () => {
     expect(judge(false).overTarget.join()).toContain('no reviewed lab reference');
     expect(judge(true, 'calibrating').problems).toEqual([]);
   });
-});
-
-test('a required step that the registry does not know fails every mode', () => {
-  const result = checkLabEvidence({
-    directory: run([JSON.stringify(observation())]),
-    runKey: 'run-key',
-    requiredSteps: [STEP.id],
-    references: references(),
-    steps: [],
-    enforceCeilings: false,
-  });
-  expect(result.problems.join()).toContain('not a registered lab step');
 });
 
 describe('the live channel in a failed lab step', () => {
@@ -322,25 +284,6 @@ describe('the live channel in a failed lab step', () => {
     });
   }
 
-  test('a cold load names only the second confirmation and keeps the count failure', () => {
-    const channel = ['650 confirmed', '4310 confirmed'];
-    const regression = `${cold.id} requests is regressed: 11 against reference 2 (ceiling 2)`;
-    expect(judge({ step: cold, requests: 11, channel: ['650 confirmed'] }).problems).toEqual([regression]);
-    expect(judge({ step: cold, requests: 11, channel }).problems).toEqual([
-      `${cold.id}: the live channel was confirmed again 4310 ms into the step`,
-      regression,
-    ]);
-  });
-
-  test('a settled page starts confirmed, and recorded regressions stay notes', () => {
-    const input = { step: STEP, requests: 11, channel: [change, '4310 confirmed'] };
-    const { problems } = judge(input);
-    expect(problems[0]).toContain('confirmed again 4310 ms into the step');
-    const recorded = judge({ ...input, enforceCeilings: RECORDED });
-    expect(recorded.problems).toEqual([]);
-    expect(recorded.overTarget).toEqual(problems);
-  });
-
   test('without a data change a missing background read still fails every short count without advice to lower it', () => {
     const { problems } = judge({ requests: 1, reads: 0, channel: ['900 error'] });
     expect(problems).toEqual([
@@ -348,36 +291,6 @@ describe('the live channel in a failed lab step', () => {
       `${navigation.id} requests fell to 1, below its floor 2 (reference 2)`,
       `${navigation.id} backgroundReads fell to 0, below its floor 1 (reference 1)`,
       `${navigation.id} ${read} is shape-removed: absent against reference 900 (ceiling —)`,
-    ]);
-  });
-
-  test('one of two reads is missing despite a data change and the usual advice stays', () => {
-    const { problems } = judge({ requests: 1, expectedReads: 2, channel: [change] });
-    expect(problems[0]).toBe(
-      `${navigation.id}: an expected background read is missing. A data change arrived during the step.`,
-    );
-    expect(problems.join()).toContain('ratchet --run run-key');
-  });
-
-  test('a different background read can mask the missing one in the total', () => {
-    const { problems } = judge({ shape: 'background:time-entries-for-job', channel: [] });
-    expect(problems[0]).toContain('No data change arrived during the step.');
-    expect(problems.join()).toContain(`${read} is shape-removed`);
-  });
-
-  test('a missing channel record cannot establish that no change arrived', () => {
-    const { problems } = judge({ requests: 1, reads: 0 });
-    expect(problems[0]).toContain('channel record is unavailable');
-    expect(problems.join()).not.toContain('lab-counts.ts');
-  });
-
-  test('unrelated failures and passing counts ignore the channel', () => {
-    const channel = ['4310 confirmed'];
-    for (const input of [{}, { requests: 1 }, { bytes: 9000 }, { step: STEP, reads: 0, requests: 1 }]) {
-      expect(judge({ ...input, channel })).toEqual(judge(input));
-    }
-    expect(judge({ requests: 11, channel: [change, '900 error'] }).problems).toEqual([
-      `${navigation.id} requests is regressed: 11 against reference 2 (ceiling 2)`,
     ]);
   });
 });

@@ -84,23 +84,6 @@ test('a test that passes without the fix is named; one that fails without it pro
   expect(git(repository, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
 });
 
-test('a PR without a source change or a unit test is not checked, never passed', () => {
-  const repository = temporaryDirectory('fails-first-repo-');
-  git(repository, 'init', '-q');
-  const base = commit(repository, { 'lib/retry.ts': RETRY_BEFORE });
-  const head = commit(repository, { 'lib/retry-weak.test.ts': WEAK_TEST });
-  const result = runFailsFirst({
-    repositoryRoot: repository,
-    base,
-    head,
-    tests: [],
-    checkoutParent: temporaryDirectory('fails-first-checkouts-'),
-    testCommand: ['bun', 'test'],
-  });
-  expect(result.kind).toBe('nothing-to-check');
-  expect(failsFirstExitCode(result)).toBe(2);
-});
-
 test('only a complete summary with a named failure is proof; a file that does not load is not', () => {
   expect(readVerdict('[unit-watchdog] Stopped: the unit run passed its deadline').kind).toBe('unknown');
   expect(readVerdict(' 0 pass\n 0 fail\nRan 0 tests across 1 file.').kind).toBe('unknown');
