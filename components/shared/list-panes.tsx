@@ -116,7 +116,7 @@ export function ListPaneFailure({ children }: { children: ReactNode }) {
 }
 
 /** The rows bring the inset of their hover. It hangs over, so their text stands under the title. */
-export function SideRows({ children }: { children: ReactNode }) {
+function SideRows({ children }: { children: ReactNode }) {
   return (
     <div className="divide-y" style={{ marginInline: 'calc(var(--spacing) * -4)' }}>
       {children}
