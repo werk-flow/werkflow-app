@@ -5,7 +5,8 @@
     "app/(app)/zeiterfassung/(page)/loading.tsx",
     "components/loading-states/zeiterfassung-content-skeleton.tsx",
     "components/zeiterfassung/zeiterfassung-content.tsx",
-    "components/zeiterfassung/pending-approvals-list.tsx"
+    "components/zeiterfassung/pending-approvals-list.tsx",
+    "components/zeiterfassung/saved-absence-note.tsx"
   ],
   "layout": {
     "375": {

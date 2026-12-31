@@ -7,8 +7,7 @@
     "components/zeiterfassung/zeiterfassung-content.tsx",
     "components/zeiterfassung/vacation-section.tsx",
     "components/zeiterfassung/sickness-section-report-list.tsx",
-    "components/zeiterfassung/sickness-section-saved.tsx",
-    "components/zeiterfassung/saved-absence-note.tsx"
+    "components/time-activity-status-notice.tsx"
   ],
   "layout": {
     "375": {
