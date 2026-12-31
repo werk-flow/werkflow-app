@@ -137,6 +137,22 @@ if (hasFlock()) {
     expect(readdirSync(join(directory, 'groups-0'))).toEqual([]);
   });
 
+  // A cancelled owner kills its command's group and releases the slot. A gate inside that group dies with it,
+  // and the command that this gate started has a group of its own.
+  test('the command of a nested gate ends before a cancelled owner frees the slot', async () => {
+    const directory = slotDirectory();
+    const session = JSON.stringify(resolve(import.meta.dir, '../local-stack/test-session.ts'));
+    const cancelled = heavyRun(directory, [
+      process.execPath,
+      '-e',
+      `const { runSessionCommand } = await import(${session});
+      await runSessionCommand(['sh', '-c', ${JSON.stringify(`${RECORDED}; echo "command $$"; while :; do sleep 1; done`)}], { signal: new AbortController().signal });`,
+    ]);
+    const command = await commandOf(cancelled);
+    cancelled.kill('SIGTERM');
+    expect(await outlivesSlot(directory, command)).toBe(false);
+  });
+
   test('an ended command leaves no record, and a new owner of the slot never ends what an old record names', async () => {
     const directory = slotDirectory();
     expect(await exited(heavyRun(directory, ['true']))).toBe(0);

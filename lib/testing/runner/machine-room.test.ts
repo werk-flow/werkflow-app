@@ -54,6 +54,9 @@ test('each machine admits a start exactly when its cost fits above the floor', (
   // What a running heavy command has not used yet is no room for a boot, and one past its cost adds none.
   expect(admitted('device', at(floor + 12.49), [0])).toBe(false);
   expect(admitted('heavy', at(floor + 8.99), [10])).toBe(false);
+  // Heavy commands aside: 3 GiB available while a check holds 5.5 is the same machine as 8.5 available.
+  expect(admitted('thread', watched(3, 1.56), [5.5])).toBe(true);
+  expect(admitted('thread', watched(3, 1.56), [5])).toBe(false);
 });
 
 test('a thread on the Mac needs its room free now: what a running check holds counts for nothing', () => {

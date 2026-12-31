@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { execFileSync, spawn } from 'node:child_process';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -12,7 +12,13 @@ import {
   startedTogether,
   tryHeavySlot,
 } from './heavy-slot';
-import { type HeavyCommand, type RoomReading } from './machine-room';
+import {
+  type HeavyCommand,
+  heavyStarts,
+  type RoomReading,
+  runningHeavyCommands,
+  UNIT_PHASE_COST,
+} from './machine-room';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { temporaryDirectory } from '../temporary-directory';
 import { wholeCommands } from './heavy-command-fixture';
@@ -241,6 +247,25 @@ if (hasFlock()) {
     await held(directory, 0, owner().pid);
     expect(await tryHeavySlot(directory, 0, process.pid)).toBeNull();
     expect((await held(directory, 1, process.pid)).slot).toBe(1);
+  });
+
+  test('a slot in its unit phase keeps its owner and its start, and reserves less until it is released', async () => {
+    const directory = slotDirectory();
+    const { pid } = owner();
+    const slot = await held(directory, 0, pid);
+    const file = join(directory, 'slot-0');
+    const started = new Date(Date.UTC(2026, 11, 23, 10, 0, 0));
+    utimesSync(file, started, started);
+    const processTable = [{ pid, parent: 1, resident: 4 * GIB }];
+    expect(runningHeavyCommands(directory, processTable)).toEqual(wholeCommands(4 * GIB));
+    slot.enterUnitPhase();
+    expect(runningHeavyCommands(directory, processTable)).toEqual([{ held: 4 * GIB, cost: UNIT_PHASE_COST }]);
+    // A further start is spaced from when this one took its slot, not from its phase change.
+    expect(heavyStarts(directory, processTable)).toEqual(new Map([[0, started.getTime()]]));
+    slot.release();
+    await slot.released;
+    await held(directory, 0, pid);
+    expect(runningHeavyCommands(directory, processTable)).toEqual(wholeCommands(4 * GIB));
   });
 
   /** Holds as many slots as this machine has without the load watch. */

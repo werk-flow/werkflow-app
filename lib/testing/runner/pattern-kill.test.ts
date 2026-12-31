@@ -19,6 +19,7 @@ const refused = [
   'pgrep verify | xargs -reI kill',
   'pgrep verify | xargs --replace kill {}',
   'pgrep verify | xargs -n 1 command kill',
+  'pgrep verify | xargs -I {} kill {}',
   'pgrep verify | kill',
   'builtin kill "$pid"',
   '> /dev/null pkill bun',

@@ -13,6 +13,7 @@ import {
   heavyCommandRefusal,
   lintedFileCount,
   lintRuns,
+  typeChecksRepository,
   WHOLE_LINT_PARTS,
 } from './heavy-command';
 
@@ -101,6 +102,17 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
   expect(readFileSync(resolve(repositoryRoot, 'scripts/run-unit-tests.ts'), 'utf8')).toContain(
     "if (isBroadUnitRun(selected)) (await acquireHeavySlot('test:unit'))?.enterUnitPhase();",
   );
+});
+
+test('scripts/heavy.ts knows the type check of the whole repository among its commands', () => {
+  const checks = (...command: string[]): boolean => typeChecksRepository(command, repositoryRoot);
+  expect(checks('node', 'node_modules/typescript7/bin/tsc', '--noEmit', '--incremental', 'false')).toBe(true);
+  expect(checks('sh', '-c', 'cd lib && bunx tsc --noEmit')).toBe(true);
+  expect(checks('tsc', '--version')).toBe(false);
+  expect(checks('tsc', '-b', '--help')).toBe(false);
+  expect(checks('tsc', '-b', 'apps/mobile', '--force', 'false')).toBe(false);
+  expect(checks('tsc', '--noEmit', 'lib/utils.ts')).toBe(false);
+  expect(checks('next', 'build')).toBe(false);
 });
 
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
