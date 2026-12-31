@@ -21,18 +21,37 @@ export const CALL_REASON_ROOTS = {
 type CallReasonRule = keyof typeof CALL_REASON_ROOTS;
 
 /** Shorter than this, an explanation names a category at best, not why this case is right. */
-const MINIMUM_EXPLANATION_LENGTH = 30;
+export const MINIMUM_EXPLANATION_LENGTH = 30;
 
-type ReasonComment = LineComment & { reason: string; explanation: string };
+export type Reason = { reason: string; explanation: string };
+type ReasonComment = LineComment & Reason;
+
+/** The reason of the rule that a comment opens, complete or not; its text without the comment mark. */
+export function readReason(comment: string, rule: string): Reason | null {
+  const text = new RegExp(`^\\s*${rule}:\\s*(.*)$`).exec(comment)?.[1];
+  if (text === undefined) return null;
+  const [reason = '', ...explanation] = text.split(' — ');
+  return { reason: reason.trim(), explanation: explanation.join(' — ').trim() };
+}
+
+/** Why a reason excuses nothing: it is not in the rule's set, or does not say why. Null when it holds. */
+export function reasonProblem(
+  { reason, explanation }: Reason,
+  rule: string,
+  reasons: Readonly<Record<string, string>>,
+): string | null {
+  if (!Object.hasOwn(reasons, reason))
+    return `has the unknown ${rule} reason "${reason}"; use ${Object.keys(reasons).join(', ')}`;
+  return explanation.length < MINIMUM_EXPLANATION_LENGTH
+    ? `needs a "— <why>" of ${MINIMUM_EXPLANATION_LENGTH} or more characters`
+    : null;
+}
 
 /** The comments that open a reason of the rule, complete or not. */
 export function reasonComments(comments: readonly LineComment[], rule: string): ReasonComment[] {
-  const opening = new RegExp(`^//\\s*${rule}:\\s*(.*)$`);
   return comments.flatMap((comment) => {
-    const text = opening.exec(comment.text)?.[1];
-    if (text === undefined) return [];
-    const [reason = '', ...explanation] = text.split(' — ');
-    return [{ ...comment, reason: reason.trim(), explanation: explanation.join(' — ').trim() }];
+    const reason = readReason(comment.text.slice('//'.length), rule);
+    return reason ? [{ ...comment, ...reason }] : [];
   });
 }
 
@@ -65,11 +84,7 @@ export function callReasons(
       if (!comment) return `has no "// ${rule}: <reason> — <why>" comment directly above it`;
       if (used.has(comment.pos)) return `shares its ${rule} comment with another case; give each its own`;
       used.add(comment.pos);
-      if (!Object.hasOwn(reasons, comment.reason))
-        return `has the unknown ${rule} reason "${comment.reason}"; use ${Object.keys(reasons).join(', ')}`;
-      return comment.explanation.length < MINIMUM_EXPLANATION_LENGTH
-        ? `needs a "— <why>" of ${MINIMUM_EXPLANATION_LENGTH} or more characters`
-        : null;
+      return reasonProblem(comment, rule, reasons);
     },
     unused: () => comments.filter(({ pos }) => !used.has(pos)).map(({ line }) => line + 1),
   };

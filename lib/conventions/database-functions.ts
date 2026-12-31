@@ -1,7 +1,21 @@
 // check:changed scans supabase/migrations/*.sql
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type Reason, readReason } from './call-reasons';
 import { repositoryRoot } from './product-sources';
+
+/** The rules whose exceptions state their reason in the migration (sql-reasons.ts). */
+export const SQL_REASON_RULES = ['member-read', 'retry-key', 'state-read', 'version-bump'] as const;
+export type SqlReasonRule = (typeof SQL_REASON_RULES)[number];
+
+/** A `-- <rule>: <reason> — <why>` comment line of a function definition. */
+export type SqlReason = Reason & {
+  rule: SqlReasonRule;
+  /** Its line in the migration, 1-based. */
+  line: number;
+  /** Where it stands in `DatabaseFunction.body`; null directly above the `create function`. */
+  at: number | null;
+};
 
 /** One function as its latest committed migration defines it. */
 export type DatabaseFunction = {
@@ -19,8 +33,10 @@ export type DatabaseFunction = {
   body: string;
   /** The same body with quoted identifiers preserved for keyword-sensitive checks. */
   quotedBody: string;
-  /** The migration file that defines it. */
+  /** The migration file that defines it, or that last changed its volatility. */
   file: string;
+  /** The reasons in this definition. A later definition carries its own. */
+  reasons: readonly SqlReason[];
 };
 
 export type Migration = { file: string; sql: string };
@@ -37,8 +53,19 @@ export function committedMigrations(): Migration[] {
     }));
 }
 
-/** The SQL without `--` and block comments; quoted identifiers, string literals and dollar-quoted bodies kept. */
-export function withoutComments(sql: string): string {
+type CommentLine = { start: number; end: number };
+
+/**
+ * The SQL without `--` and block comments; quoted identifiers, string literals
+ * and dollar-quoted bodies kept. `mark` may leave a mark for a `--` comment of
+ * a statement or of a body; one inside a quote of a body is text, not a comment.
+ */
+export function withoutComments(
+  sql: string,
+  mark: (comment: CommentLine) => string = () => '',
+  offset = 0,
+  depth = 0,
+): string {
   let result = '';
   let index = 0;
   while (index < sql.length) {
@@ -46,7 +73,9 @@ export function withoutComments(sql: string): string {
     const dollar = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(rest);
     if (rest.startsWith('--')) {
       const newline = sql.indexOf('\n', index);
-      index = newline < 0 ? sql.length : newline;
+      const end = newline < 0 ? sql.length : newline;
+      if (depth < 2) result += mark({ start: offset + index, end: offset + end });
+      index = end;
     } else if (rest.startsWith('/*')) {
       const close = sql.indexOf('*/', index + 2);
       index = close < 0 ? sql.length : close + 2;
@@ -60,7 +89,8 @@ export function withoutComments(sql: string): string {
       // A body: keep its tags, strip comments inside it.
       const close = sql.indexOf(dollar[0], index + dollar[0].length);
       const end = close < 0 ? sql.length : close;
-      result += `${dollar[0]}${withoutComments(sql.slice(index + dollar[0].length, end))}${dollar[0]}`;
+      const from = index + dollar[0].length;
+      result += `${dollar[0]}${withoutComments(sql.slice(from, end), mark, offset + from, depth + 1)}${dollar[0]}`;
       index = end + dollar[0].length;
     } else {
       result += sql[index];
@@ -184,6 +214,67 @@ export function bodyTag(definition: string, listEnd: number): { index: number; t
 
 const qualified = (name: string): string => (name.includes('.') ? name : `public.${name}`);
 
+/** Stands for a reason comment while the SQL around it is normalized. */
+const MARK = '\uE000';
+
+type MarkedReason = Omit<SqlReason, 'at'> & { position: number };
+
+const withoutIdentifierQuotes = (sql: string): string => sql.replace(/"([a-z_][a-z_0-9]*)"/g, '$1');
+
+/**
+ * The reason a comment states, when it has its line to itself and the next
+ * line that is no comment holds the code it stands above.
+ */
+function reasonOf(raw: string, { start, end }: CommentLine): Omit<MarkedReason, 'position'> | null {
+  const before = raw.slice(raw.lastIndexOf('\n', start) + 1, start);
+  if (before.trim() !== '' || !/^\n(?:[ \t]*--[^\n]*\n)*[ \t]*[^\s-]/.test(raw.slice(end))) return null;
+  for (const rule of SQL_REASON_RULES) {
+    const reason = readReason(raw.slice(start + '--'.length, end), rule);
+    if (reason) return { ...reason, rule, line: raw.slice(0, start).split('\n').length };
+  }
+  return null;
+}
+
+/** The migration in lower case, without comments and simple identifier quotes, and where its reasons stood. */
+function normalized(raw: string): { sql: string; reasons: MarkedReason[] } {
+  const found: Omit<MarkedReason, 'position'>[] = [];
+  const marked = withoutComments(raw, (comment) => {
+    const reason = reasonOf(raw, comment);
+    if (!reason) return '';
+    found.push(reason);
+    return MARK;
+  })
+    .toLowerCase()
+    .replace(
+      /"([a-z_][a-z_0-9]*)"|'(?:[^']|'')*'|(\$(?:[a-z_][a-z0-9_]*)?\$)[\s\S]*?\2/g,
+      (quoted: string, identifier: string | undefined) => identifier ?? quoted,
+    );
+  if (found.length === 0) return { sql: marked, reasons: [] };
+  const parts = marked.split(MARK);
+  let position = 0;
+  const reasons = found.map((reason, index) => {
+    position += parts[index]?.length ?? 0;
+    return { ...reason, position };
+  });
+  return { sql: parts.join(''), reasons };
+}
+
+/** The lines of a migration's reason comments that belong to no function it defines, such as one above a `drop`. */
+export function strayReasons(migrations: readonly Migration[]): string[] {
+  return migrations.flatMap(({ file, sql }) => {
+    const opening = new RegExp(`^.*--\\s*(?:${SQL_REASON_RULES.join('|')}):`);
+    if (!SQL_REASON_RULES.some((rule) => sql.includes(`${rule}:`))) return [];
+    const placed = new Set(
+      latestDatabaseFunctions([{ file, sql }]).flatMap(({ reasons }) => reasons.map(({ line }) => line)),
+    );
+    return sql
+      .split('\n')
+      .flatMap((line, index) =>
+        opening.test(line) && !placed.has(index + 1) ? [`${file}:${index + 1}`] : [],
+      );
+  });
+}
+
 /**
  * The latest definition of every function in `public` and `app_private` that
  * no later migration drops, keyed by schema, name and parameter types.
@@ -191,12 +282,7 @@ const qualified = (name: string): string => (name.includes('.') ? name : `public
 export function latestDatabaseFunctions(migrations: readonly Migration[]): DatabaseFunction[] {
   const functions = new Map<string, DatabaseFunction>();
   for (const { file, sql: raw } of migrations) {
-    const sql = withoutComments(raw)
-      .toLowerCase()
-      .replace(
-        /"([a-z_][a-z_0-9]*)"|'(?:[^']|'')*'|(\$(?:[a-z_][a-z0-9_]*)?\$)[\s\S]*?\2/g,
-        (quoted: string, identifier: string | undefined) => identifier ?? quoted,
-      );
+    const { sql, reasons: marked } = normalized(raw);
     // A statement inside a literal or a body (a comment's text, an EXECUTE) is no definition.
     for (const match of outsideQuotes(sql).matchAll(EVENT)) {
       const [whole, verb = '', unqualified = '', open] = match;
@@ -221,7 +307,10 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         if (!found) continue;
         // ALTER FUNCTION ... VOLATILE undoes a STABLE in its CREATE, and the reverse.
         const volatility = VOLATILITY.exec(outsideQuotes(statement))?.[1];
-        const existing = volatility ? { ...found, isReadOnly: volatility !== 'volatile' } : found;
+        // Its reasons were judged for the other volatility, so they no longer count.
+        const existing = volatility
+          ? { ...found, isReadOnly: volatility !== 'volatile', file, reasons: [] }
+          : found;
         if (!renamed && !schema) {
           functions.set(found.signature, existing);
           continue;
@@ -243,6 +332,7 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
       if (!tag) continue;
       const close = after.indexOf(tag.tag, tag.index + tag.tag.length);
       const quotedBody = after.slice(tag.index + tag.tag.length, close < 0 ? undefined : close);
+      const bodyStart = start + tag.index + tag.tag.length;
       // The attributes stand before the body, or after it in the same statement.
       const attributes = `${after.slice(list.length, tag.index)} ${after.slice(close < 0 ? after.length : close).split(';')[0] ?? ''}`;
       functions.set(signature, {
@@ -251,9 +341,16 @@ export function latestDatabaseFunctions(migrations: readonly Migration[]): Datab
         parameters: (declarations ?? []).flatMap((item) => (item.name ? [item.name] : [])),
         isTrigger: /\breturns\s+trigger\b/.test(after.slice(list.length, tag.index)),
         isReadOnly: /(?<![.\w])(?:stable|immutable)\b/.test(outsideQuotes(attributes)),
-        body: quotedBody.replace(/"([a-z_][a-z_0-9]*)"/g, '$1'),
+        body: withoutIdentifierQuotes(quotedBody),
         quotedBody,
         file,
+        reasons: marked.flatMap(({ position, ...reason }): SqlReason[] => {
+          const within = position - bodyStart;
+          if (within >= 0 && within <= quotedBody.length)
+            return [{ ...reason, at: withoutIdentifierQuotes(quotedBody.slice(0, within)).length }];
+          const above = position <= match.index && sql.slice(position, match.index).trim() === '';
+          return above ? [{ ...reason, at: null }] : [];
+        }),
       });
     }
   }
