@@ -258,9 +258,7 @@ function discardRefusedBillingPage(
   view.rows.revert(jobId, 'Die Entscheidung wurde abgelehnt. Lade die Abrechnung neu.', (message) =>
     showBanner({ message, variant: 'error' }),
   );
-  view.live.invalidate();
-  view.live.setData(() => null);
-  void view.live.refresh();
+  view.discard();
 }
 
 /** A search without a match clears; the settled view points to the open one; an empty open view is done. */

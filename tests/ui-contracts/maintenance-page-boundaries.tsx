@@ -7,9 +7,12 @@ import {
 } from '@/components/loading-states/maintenance-page-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { MaintenanceContent } from '@/components/service/maintenance-content';
+import { MaintenanceVisitsSection } from '@/components/service/maintenance-page-parts';
+import { ServiceReportList } from '@/components/service/service-report-list';
 import { BannerProvider } from '@/components/ui/banner';
 import type { MaintenanceWorkspace } from '@/lib/maintenance/types';
 import { parseMaintenanceWorkspaceQuery } from '@/lib/maintenance/workspace-page';
+import type { CompletedVisitPage } from '@/lib/service-reports/types';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { answerReads } from './background-read-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -26,10 +29,14 @@ declare global {
       /** Whether the workspace read fails, the page's own included. */
       failing: boolean;
       loading: 'route' | 'switch' | false;
+      /** Whether the live reads of the open page are refused for lack of access. */
+      refused: boolean;
+      /** Whether the completed visits stand below the lists, as on the page itself. */
+      visits: boolean;
     };
   }
 }
-window.maintenancePageContract = { failing: false, loading: false };
+window.maintenancePageContract = { failing: false, loading: false, refused: false, visits: false };
 
 function workspace(input: Record<string, string>): MaintenanceWorkspace {
   const { search, overdueOnly, duePage, planPage, coveragePage } = parseMaintenanceWorkspaceQuery(input);
@@ -54,6 +61,30 @@ function workspace(input: Record<string, string>): MaintenanceWorkspace {
   };
 }
 
+const VISITS: CompletedVisitPage = {
+  items: [
+    {
+      dueWorkId: '47400000-0000-4000-8000-000000000060',
+      completedOn: '2037-10-08',
+      outcome: 'complete',
+      jobNumber: 'AUF-2037-10017',
+      planNumber: 'WPL-2037-1017',
+      clientName: 'Bäckerei Sonnental GmbH',
+      siteName: 'Backstube',
+      equipmentNames: ['Lüftungsanlage Backstube'],
+      latestReport: {
+        id: '47400000-0000-4000-8000-000000000061',
+        documentId: '47400000-0000-4000-8000-000000000062',
+        reportNumber: 1,
+        createdAt: '2037-10-08T12:00:00Z',
+      },
+    },
+  ],
+  total: 1,
+  page: 1,
+  pageSize: LIST_PAGE_SIZE,
+};
+
 /** The page's own read for the committed address. A route refresh runs it again. */
 export function MaintenancePageContractFixture() {
   const input = Object.fromEntries(useSearchParams());
@@ -62,7 +93,7 @@ export function MaintenancePageContractFixture() {
     window.addEventListener(ROUTE_REFRESH_EVENT, readAgain);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, readAgain);
   }, []);
-  const { failing, loading } = window.maintenancePageContract;
+  const { failing, loading, visits } = window.maintenancePageContract;
   return (
     <ContractPathname.Provider value="/service/wartung">
       <RealtimeProvider>
@@ -81,6 +112,11 @@ export function MaintenancePageContractFixture() {
                     query={parseMaintenanceWorkspaceQuery(input)}
                   />
                 )}
+                {visits && (
+                  <MaintenanceVisitsSection>
+                    <ServiceReportList initial={VISITS} />
+                  </MaintenanceVisitsSection>
+                )}
               </ServiceListsLayout>
             )}
           </main>
@@ -90,12 +126,22 @@ export function MaintenancePageContractFixture() {
   );
 }
 
+/** Why the open page's next live read brings nothing; null while it answers. */
+function liveReadFailure(failed: string): string | null {
+  const { failing, refused } = window.maintenancePageContract;
+  if (refused) return 'not_authorized';
+  return failing ? failed : null;
+}
+
 answerReads({
-  'maintenance-workspace': async () =>
-    window.maintenancePageContract.failing
-      ? { success: false, error: 'maintenance_load_failed' }
-      : {
-          success: true,
-          workspace: workspace(Object.fromEntries(new URLSearchParams(window.location.search))),
-        },
+  'maintenance-workspace': async () => {
+    const error = liveReadFailure('maintenance_load_failed');
+    if (error) return { success: false, error };
+    const input = Object.fromEntries(new URLSearchParams(window.location.search));
+    return { success: true, workspace: workspace(input) };
+  },
+  'completed-maintenance-visits': async () => {
+    const error = liveReadFailure('load_failed');
+    return error ? { success: false, error } : { success: true, page: VISITS };
+  },
 });

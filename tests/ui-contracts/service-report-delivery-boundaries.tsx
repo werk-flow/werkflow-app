@@ -104,3 +104,7 @@ export function ServiceReportDeliveryContractFixture(): React.JSX.Element {
 answerReads({
   'service-report-delivery': () => readServiceReportDeliveryContract(),
 });
+
+/** The list of completed visits files and opens no report in a contract. */
+export const createServiceReport = unexpectedWrite;
+export const getDocumentSignedUrl = unexpectedWrite;

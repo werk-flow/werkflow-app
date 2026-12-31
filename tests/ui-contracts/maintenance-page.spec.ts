@@ -154,6 +154,118 @@ test('a failed refresh keeps the rows and their preview, closed to actions until
   await expect(dueRow(page, '12.11.2037').getByRole('button', { name: 'Auftrag anlegen' })).toBeEnabled();
 });
 
+/** A return after a long absence reads every live view of the open page again, and not its route. */
+async function returnAfterAbsence(page: Page): Promise<void> {
+  await page.clock.setFixedTime(new Date('2037-11-20T10:00:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.clock.setFixedTime(new Date('2037-11-20T10:01:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
+
+test('a workspace read refused for lack of access takes the rows, their preview and the create with it', async ({
+  page,
+}) => {
+  await openPage(page, 1920);
+  const preview = page.getByRole('complementary');
+  await expect(preview).toContainText('WPL-2037-1042');
+  await refreshRoute(page, { refused: true });
+  await returnAfterAbsence(page);
+  await expect(
+    visibleText(page.getByRole('main'), 'Die Wartungsübersicht konnte nicht geladen werden'),
+  ).toBeVisible();
+  await expect(page.getByTestId('maintenance-due-row')).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  await expect(create(page)).toHaveCount(0);
+  await expect(region(page, 'figures').getByRole('button')).toHaveText([/Abrechnung offen/]);
+
+  await refreshRoute(page, { refused: false });
+  await expect(dueRow(page, '12.11.2037')).toBeVisible();
+  await expect(preview).toContainText('WPL-2037-1042');
+});
+
+test('completed visits whose read is refused leave the page and come back on retry', async ({ page }) => {
+  await openPage(page);
+  await refreshRoute(page, { visits: true });
+  const visit = page.getByTestId('service-report-row');
+  await expect(visit.filter({ visible: true })).toContainText('Bäckerei Sonnental GmbH');
+
+  await refreshRoute(page, { failing: true });
+  await returnAfterAbsence(page);
+  await expect(page.getByRole('main').locator('[inert]').filter({ has: visit })).toHaveCount(1);
+
+  await refreshRoute(page, { failing: false, refused: true });
+  await returnAfterAbsence(page);
+  const failure = page
+    .getByRole('main')
+    .getByRole('alert')
+    .filter({ hasText: 'Die abgeschlossenen Wartungsbesuche konnten nicht geladen werden' });
+  await expect(failure).toBeVisible();
+  await expect(visit).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.maintenancePageContract.refused = false;
+  });
+  await failure.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(visit.filter({ visible: true })).toContainText('Bäckerei Sonnental GmbH');
+});
+
+test('the open billing count belongs to the search it was read for and never outlives a failed or refused read', async ({
+  page,
+}) => {
+  await openPage(page);
+  let answered = Promise.resolve();
+  await answerBillingReads(page, () => answered);
+  const figures = region(page, 'figures');
+  const counted = figures.getByRole('button').filter({ hasText: 'Abrechnung offen' });
+  const expectCount = async () => {
+    await expect(counted).toHaveText(/^1\s*Abrechnung offen/);
+    await expect(tab(page, 'Abrechnung')).toHaveText(/1$/);
+  };
+  const expectNoCount = async (state: string) => {
+    await expect(counted, state).toHaveCount(0);
+    await expect(tab(page, 'Abrechnung'), state).not.toHaveText(/\d/);
+  };
+  /** Holds the next billing read, runs the step that asks for it and gives the function that lets it answer. */
+  const holdRead = async (step: () => Promise<void>) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    answered = promise;
+    const asked = page.waitForRequest(/background-read/);
+    await step();
+    await asked;
+    return resolve;
+  };
+  await expectCount();
+
+  const answerSearch = await holdRead(() =>
+    page.evaluate(() => window.listNavigationContract.commit('?q=Lindenhof')),
+  );
+  await expectNoCount('while the new search is read');
+  await expect(figures).toContainText('Abrechnung offen');
+  answerSearch();
+  await expectCount();
+
+  for (const error of ['load_failed', 'not_authorized']) {
+    await page.evaluate((failed) => window.maintenanceBillingAccess.failRead(failed), error);
+    await returnAfterAbsence(page);
+    await expectNoCount(`after ${error}`);
+    await page.evaluate(() => window.maintenanceBillingAccess.failRead(null));
+    await returnAfterAbsence(page);
+    await expectCount();
+  }
+
+  await tab(page, 'Abrechnung').click();
+  await expect(visibleText(page.getByRole('main'), 'Hausverwaltung Lindenhof GmbH')).toBeVisible();
+  await page.evaluate(() => window.maintenanceBillingAccess.failRead('not_authorized'));
+  await returnAfterAbsence(page);
+  await expect(
+    visibleText(page.getByRole('main'), 'Du hast keinen Zugriff auf die Abrechnung'),
+  ).toBeVisible();
+  const answerAfterRefusal = await holdRead(() => tab(page, 'Fälligkeiten').click());
+  await expect(dueRow(page, '12.11.2037')).toBeVisible();
+  await expectNoCount('while the read after the refusal runs');
+  answerAfterRefusal();
+});
+
 for (const width of [1536, 1920])
   test(`the chosen row stands beside its list and gives the focus back at ${width} px`, async ({ page }) => {
     await openPage(page, width);

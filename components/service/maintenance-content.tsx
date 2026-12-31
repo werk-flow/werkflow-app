@@ -12,6 +12,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
+import { isMaintenanceAccessRefusal } from '@/lib/maintenance/billing-types';
 import type { MaintenanceCatalogs, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import {
   MAINTENANCE_DUE_FILTER_PARAM,
@@ -156,6 +157,7 @@ type WorkspaceProps = Pick<
 > & {
   view: MaintenanceView;
   onCommit: (workspace: MaintenanceWorkspace | null) => void;
+  onRefused: () => void;
 };
 
 /** The three lists of one committed query, and their live read outside the dialogs' Server Action queue. */
@@ -164,6 +166,7 @@ function MaintenanceWorkspaceView({
   workspace,
   query,
   onCommit,
+  onRefused,
   ...props
 }: WorkspaceProps): ReactElement {
   const { activeOrgId } = useOrganization();
@@ -177,9 +180,14 @@ function MaintenanceWorkspaceView({
         { ...query, organizationId: activeOrgId },
         signal,
       );
-      return result.success
-        ? { ok: true as const, data: result.workspace, onCommit: () => onCommit(result.workspace) }
-        : { ok: false as const, error: result.error, onCommit: () => onCommit(null) };
+      if (result.success)
+        return { ok: true as const, data: result.workspace, onCommit: () => onCommit(result.workspace) };
+      const refused = isMaintenanceAccessRefusal(result.error);
+      return {
+        ok: false as const,
+        error: result.error,
+        onCommit: refused ? onRefused : () => onCommit(null),
+      };
     },
   });
   return (
@@ -230,6 +238,7 @@ function MaintenanceTabResults({
           stale={props.stale}
           pastEnd={props.pastEnd}
           onCommit={props.onCommit}
+          onRefused={props.onRefused}
           onCreatePlan={props.onCreatePlan}
         />
       ) : (
@@ -239,6 +248,15 @@ function MaintenanceTabResults({
   );
 }
 
+/** The way back to the first page, for an address behind the last one. */
+function pastEndState(
+  total: number | undefined,
+  page: number,
+  openPage: (page: number) => void,
+): WorkspaceProps['pastEnd'] {
+  return total !== undefined && page > lastListPage(total) ? pagePastTheEnd(() => openPage(1)) : null;
+}
+
 /** URL state owns server paging; the typed search and chosen tab survive pending navigation. */
 function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): ReactElement {
   const { open, setOpen } = usePageAction();
@@ -246,7 +264,7 @@ function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): R
   const view = useMaintenanceView(query);
   const { tab, billing, shown, page, openPage } = view;
   const key = `${query.search}|${query.overdueOnly}|${query.duePage}|${query.planPage}|${query.coveragePage}`;
-  const { page: workspace, stale, commitPage } = useCommittedPage(key, initial);
+  const { page: workspace, stale, commitPage, discardPage } = useCommittedPage(key, initial);
   const preview = useRowPreview<{ id: string }>(
     workspace && maintenancePreviewRows(workspace, tab),
     (item) => item.id,
@@ -255,8 +273,7 @@ function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): R
 
   const total = tab === 'billing' ? billing.live.data?.total : workspace?.totals[tab].total;
   const words = TAB_WORDS[tab];
-  const pastEnd =
-    total !== undefined && page > lastListPage(total) ? pagePastTheEnd(() => openPage(1)) : null;
+  const pastEnd = pastEndState(total, page, openPage);
   return (
     <>
       {!workspace && <PageActionUnavailable />}
@@ -293,6 +310,7 @@ function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): R
               stale={stale.stale}
               pastEnd={pastEnd}
               onCommit={commitPage}
+              onRefused={discardPage}
               onCreatePlan={() => setOpen(true)}
             />
           ),

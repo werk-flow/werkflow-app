@@ -129,11 +129,14 @@ export function MaintenanceRowsSkeleton({
   columns,
   rows,
   action,
+  interactive,
 }: {
   columns: readonly MaintenanceColumn[];
   rows: number;
   /** The placeholder of a stacked row's first button. */
   action: ReactNode;
+  /** Whether a click on a loaded table row does something. */
+  interactive?: boolean;
 }): ReactElement {
   return (
     <MaintenanceRows
@@ -151,7 +154,7 @@ export function MaintenanceRowsSkeleton({
         </div>
       ))}
     >
-      <SkeletonRows columns={columns} rows={rows} />
+      <SkeletonRows columns={columns} rows={rows} interactive={interactive} />
     </MaintenanceRows>
   );
 }

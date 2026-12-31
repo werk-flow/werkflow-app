@@ -757,6 +757,11 @@ export const contractReplacements: BunPlugin = {
       )
         return { path: join(import.meta.dir, 'organization-settings-service-boundaries.ts') };
     });
+    // The completed visits' list files and opens reports; its contract does neither.
+    builder.onResolve({ filter: /^@\/lib\/(?:service-reports|documents)\/actions$/ }, (args) => {
+      if (args.importer.endsWith('service-report-list.tsx'))
+        return { path: join(import.meta.dir, 'service-report-delivery-boundaries.tsx') };
+    });
     // A Servicebericht's „Versand“ sends and records through held stand-ins.
     builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {
       if (args.importer.endsWith('service-report-delivery-dialog.tsx'))

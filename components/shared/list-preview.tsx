@@ -31,6 +31,12 @@ function useKeptRow<T>(rows: readonly T[] | null, keyOf: (row: T) => string, sco
 
 const NARROW_LIST = '(width < 96rem)';
 
+/** Whether a row can open beside its list, for the rows and their placeholders. */
+export function useRowPreviewFits(): boolean {
+  // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
+  return !useMediaQuery(NARROW_LIST);
+}
+
 /**
  * The row open beside a list that `ListContentFrame` draws, with a button to close it. Below its 2xl width
  * no row is open, and `preview` is missing: a row then opens its page. A window made narrow and wide again
@@ -41,8 +47,7 @@ export function useRowPreview<T, Opener extends HTMLElement = HTMLButtonElement>
   keyOf: (row: T) => string,
   scope: string,
 ) {
-  // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
-  const narrow = useMediaQuery(NARROW_LIST);
+  const narrow = !useRowPreviewFits();
   const opener = useRef<Opener>(null);
   const { current, choose } = useKeptRow(rows, keyOf, scope);
   // A closed preview stays closed until the scope changes or a row is chosen.

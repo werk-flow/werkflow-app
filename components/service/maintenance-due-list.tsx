@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 
-import { PreviewOpener } from '@/components/shared/list-preview';
+import { PreviewOpener, useRowPreviewFits } from '@/components/shared/list-preview';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,9 +41,15 @@ const DUE_COLUMNS: readonly MaintenanceColumn[] = [
 ];
 
 export function MaintenanceDueListSkeleton(): ReactElement {
+  const previewFits = useRowPreviewFits();
   return (
     <div aria-hidden="true">
-      <MaintenanceRowsSkeleton columns={DUE_COLUMNS} rows={6} action={CREATE_VISIT} />
+      <MaintenanceRowsSkeleton
+        columns={DUE_COLUMNS}
+        rows={6}
+        action={CREATE_VISIT}
+        interactive={previewFits}
+      />
     </div>
   );
 }
