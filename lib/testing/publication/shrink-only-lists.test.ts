@@ -51,6 +51,7 @@ test('no shrink-only list grew since the merge base with main', () => {
     shrinkOnlyProblems((file) => committedFileText(repositoryRoot, base, file), workingTreeText, {
       growthApproved: GROWTH_APPROVED,
       renamed: renamedFiles(repositoryRoot, base),
+      exists: (file) => existsSync(resolve(repositoryRoot, file)),
     }),
     `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, move it with its entry into a new file, or ask the owner (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
@@ -348,20 +349,16 @@ function refused(
   }: { held: string[]; now: string[]; renamed?: Record<string, string>; waiting?: string[] },
 ): string[] {
   const list = registered(id);
-  const tree =
-    (files: string[], entries: Tree | string[]) =>
-    (path: string): string | null =>
-      path === list.file
-        ? JSON.stringify(entries)
-        : path === list.startedOn
-          ? JSON.stringify(waiting)
-          : files.includes(path)
-            ? ''
-            : null;
   return shrinkOnlyProblems(
-    tree(held, base),
-    tree(now, current),
-    { renamed: new Map(Object.entries(renamed)) },
+    (path) => (path === list.file ? JSON.stringify(base) : held.includes(path) ? '' : null),
+    (path) => {
+      if (path === list.file) return JSON.stringify(current);
+      if (path === list.startedOn) return JSON.stringify(waiting);
+      if (path === list.folder) return null;
+      // The unit run refuses a test that reads a file it does not declare.
+      throw new Error(`${path} was read`);
+    },
+    { renamed: new Map(Object.entries(renamed)), exists: (path) => now.includes(path) },
     [list],
   ).map((problem) => problem.replace(/^.*?\) /, ''));
 }

@@ -688,10 +688,13 @@ export function shrinkOnlyProblems(
   readCurrent: (file: string) => string | null,
   {
     renamed,
+    exists = (file) => readCurrent(file) !== null,
     growthApproved = false,
     againstParent = false,
   }: {
     renamed: ReadonlyMap<string, string>;
+    /** Whether the current tree holds a file; a unit test may ask that of a file it may not read. */
+    exists?: (file: string) => boolean;
     growthApproved?: boolean;
     againstParent?: boolean;
   },
@@ -708,13 +711,13 @@ export function shrinkOnlyProblems(
     if (list.direction === 'grow')
       return lossProblems(list, base, current, {
         growthApproved,
-        isGone: (file) => readBase(file) !== null && readCurrent(file) === null,
+        isGone: (file) => readBase(file) !== null && !exists(file),
         renamed,
         waiting: list.startedOn ? jsonEntries(readCurrent(list.startedOn) ?? '[]', []) : null,
       });
     const moved =
       base && list.movesWithFile
-        ? movedEntries(base, current, (file) => readBase(file) === null && readCurrent(file) !== null)
+        ? movedEntries(base, current, (file) => readBase(file) === null && exists(file))
         : new Set<string>();
     return growthProblems(
       list,
