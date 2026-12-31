@@ -57,6 +57,7 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
   const lifecycle = useGroupRead(content.pageStale ? null : content.lifecycleSnapshot, liveProject.id);
   const handoverRead = useGroupRead(content.handoverWorkspace, liveProject.id);
   const handover = projectHandover(handoverRead.shown, liveProject);
+  const handoverFailed = content.handoverWorkspace === null;
 
   // Creating a job needs the current team. An open form keeps the last one and its draft.
   const membersFailed = state.reads.membersFailure !== null;
@@ -80,7 +81,8 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
         office={{
           work: OFFICE_WORK,
           projectSteps: {
-            handover: handover?.step ?? null,
+            // An outdated Übergabe may have moved on too: it stays below, but is no next step.
+            handover: (!handoverFailed && !content.pageStale && handover?.step) || null,
             firstJob: liveJobs.length === 0 && !membersFailed ? firstJob : null,
             record: (work) => (
               <ProjectRecord
@@ -98,8 +100,8 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                 }
                 details={<ProjectFields {...props} />}
               >
-                <OriginRequestLine originRequest={content.originRequest} />
-                {handoverRead.shown === null && (
+                <ProjectOrigin originRequest={content.originRequest} projectId={liveProject.id} />
+                {handoverFailed && !handover && (
                   <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />
                 )}
                 {handover && (
@@ -118,6 +120,24 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
       />
       <ProjectDialogs {...props} />
     </HeldUntilHydrated>
+  );
+}
+
+/** The request the project came from. After a failed refresh the last one stays, marked as outdated. */
+function ProjectOrigin({
+  originRequest,
+  projectId,
+}: Pick<OfficeProjectContentProps, 'originRequest'> & { projectId: string }) {
+  const { shown, stale } = useGroupRead<Exclude<OriginRequestLink, 'failed' | null> | 'none'>(
+    originRequest === 'failed' ? null : (originRequest ?? 'none'),
+    projectId,
+  );
+  if (!shown || (stale.stale && shown === 'none')) return <OriginRequestLine originRequest="failed" />;
+  if (shown === 'none') return null;
+  return (
+    <StaleRegion {...stale}>
+      <OriginRequestLine originRequest={shown} />
+    </StaleRegion>
   );
 }
 

@@ -185,6 +185,7 @@ test('a failed project read keeps the last page of this project below one notice
     includeHidden: true,
   });
   await expect(complete).toHaveCount(0);
+  await expect(nextStepPanel(page)).not.toContainText('Ausführung abschließen');
 
   await answerWith(page, { failed: [] });
   await notice.getByRole('button', RETRY).click();
@@ -195,6 +196,59 @@ test('a failed project read keeps the last page of this project below one notice
   await refreshWith(page, { failed: ['project'], other: true });
   await expect(page.getByRole('alert')).toContainText('Das Projekt konnte nicht geladen werden');
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
+});
+
+test('an outdated Arbeitsstand recommends no completion until its retry succeeds', async ({ page }) => {
+  await openProject(page);
+  await refreshWith(page, { failed: ['lifecycleSnapshot'] });
+  const next = nextStepPanel(page);
+  await expect(next).toContainText('Nächster Schritt: Arbeitsstand prüfen');
+  await expect(next).not.toContainText('Ausführung abschließen');
+
+  await answerWith(page, { failed: [] });
+  await staleRegions(page, 'Arbeitsstand prüfen').getByRole('button', RETRY).click();
+  await expect(next).toContainText('Ausführung abschließen');
+});
+
+test('an outdated Übergabe stays below and is no next step until its retry succeeds', async ({ page }) => {
+  await openProject(page, { failed: [], handedOver: true });
+  const review = nextStepPanel(page).getByRole('link', { name: 'Übergabe ansehen', includeHidden: true });
+  await expect(review).toBeVisible();
+  await refreshWith(page, { failed: ['handoverWorkspace'], handedOver: true });
+  await expect(review).toHaveCount(0);
+  const kept = staleRegions(page, 'Übergabe an das Büro');
+  await expect(kept).toHaveCount(1);
+
+  await answerWith(page, { failed: [], handedOver: true });
+  await kept.getByRole('button', RETRY).click();
+  await expect(review).toBeVisible();
+});
+
+test('a failed Übergabe shows its failure and retry where the last read had none to show', async ({
+  page,
+}) => {
+  await openProject(page);
+  const failure = main(page)
+    .getByRole('alert')
+    .filter({ hasText: 'Die Übergabe konnte nicht geladen werden' });
+  await refreshWith(page, { failed: ['handoverWorkspace'] });
+  await expect(failure).toBeVisible();
+  await answerWith(page, { failed: [] });
+  await failure.getByRole('button', RETRY).click();
+  await expect(failure).toHaveCount(0);
+});
+
+test('the request a project came from stays as outdated after a failed refresh', async ({ page }) => {
+  await openProject(page);
+  const kept = staleRegions(page, 'Anfrage AN-2026-042');
+  await expect(main(page).getByRole('link', { name: 'Anfrage AN-2026-042' })).toBeVisible();
+  await refreshWith(page, { failed: ['originRequest'] });
+  await expect(kept).toHaveCount(1);
+  await expect(main(page).getByRole('alert')).toHaveCount(0);
+  await answerWith(page, { failed: [] });
+  await kept.getByRole('button', RETRY).click();
+  await expect(kept).toHaveCount(0);
+  await expect(main(page).getByRole('link', { name: 'Anfrage AN-2026-042' })).toBeVisible();
 });
 
 test('a project without jobs recommends its first job, and only assigning one while the team is unread', async ({

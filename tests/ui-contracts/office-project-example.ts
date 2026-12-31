@@ -3,7 +3,9 @@
 import type { ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { ChargingBasisVersion } from '@/lib/orders/charging-basis';
 import type { WorkOrder } from '@/lib/orders/types';
+import type { Project } from '@/lib/jobs/types';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
+import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { job } from './example-job';
 import { materialContractLocation, takenContractLine } from './material-boundaries';
@@ -143,4 +145,40 @@ export function projectHistory(projectId: string, cancelled: boolean): WorkLifec
       resulting_version: 1,
     },
   ];
+}
+
+export function releasedHandover({ id, name, projectNumber }: Project): WorkHandoverWorkspace {
+  return {
+    targetType: 'project',
+    targetId: id,
+    targetSnapshot: {
+      targetType: 'project',
+      targetId: id,
+      number: projectNumber,
+      title: name,
+      customerName: 'Familie Beispiel',
+      contactName: null,
+      contactRole: null,
+      contactEmail: null,
+      contactPhone: null,
+      siteName: null,
+      siteAddress: null,
+    },
+    executionState: 'execution_complete',
+    executionVersion: 1,
+    packageId: 'package',
+    packageVersion: 1,
+    packageState: 'released',
+    currentReleaseId: 'release',
+    currentReleaseNumber: 1,
+    currentReleaseDocumentId: null,
+    commercialReadiness: null,
+    selectedSourceKeys: [],
+    staleSourceCount: 0,
+    availableSources: [],
+    gateSnapshot: {},
+    gateFingerprint: 'contract-gates',
+    releases: [],
+    events: [],
+  };
 }

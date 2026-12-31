@@ -401,6 +401,8 @@ async function projectReadFailure(readKey: string | null) {
   return <OfficeProjectPage readKey={readKey} failure={failure} />;
 }
 
+// Every answer returns its page alone: a sibling on one path only would move `OfficeProjectPage`, and React
+// would start it anew after a failed refresh instead of keeping its last project.
 async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
   const { user, membership } = await resolvePageMembership();
   if (!membership) redirect('/auftraege');
@@ -454,27 +456,14 @@ async function ProjectDetailData({ projectNumber }: { projectNumber: string }) {
     ...projectDetailRegions(reads, isAdminOrManager),
   };
   if (!readKey) {
-    return (
-      <>
-        <DeletedJobBanner />
-        <ProjectDetailContent {...page} ledOverview={ledOverview} />
-      </>
-    );
+    return <ProjectDetailContent {...page} ledOverview={ledOverview} />;
   }
   const [officeFacts, originRequest] = await Promise.all([
     readProjectOfficeFacts(membership, result.details),
     readProjectOriginRequest({ admin: createSupabaseAdminClient(), activeOrgId, projectId: project.id }),
   ]);
   return (
-    <>
-      <DeletedJobBanner />
-      <OfficeProjectPage
-        {...page}
-        readKey={readKey}
-        officeFacts={officeFacts}
-        originRequest={originRequest}
-      />
-    </>
+    <OfficeProjectPage {...page} readKey={readKey} officeFacts={officeFacts} originRequest={originRequest} />
   );
 }
 
@@ -493,6 +482,7 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
     <>
       <OfficeProjectDownload />
       <ProjectDetailData projectNumber={projectNumber} />
+      <DeletedJobBanner />
     </>
   );
 }

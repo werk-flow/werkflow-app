@@ -30,6 +30,7 @@ import {
   projectLead,
   projectMaterial,
   projectOrder,
+  releasedHandover,
 } from './office-project-example';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -38,11 +39,21 @@ declare global {
   interface Window {
     uiContractOfficeProject?: {
       /** The reads that fail in the next answer; `project` fails the whole page. */
-      failed: (keyof ProjectServerReads | 'project' | 'lifecycleSnapshot' | 'location' | 'names')[];
+      failed: (
+        | keyof ProjectServerReads
+        | 'project'
+        | 'lifecycleSnapshot'
+        | 'location'
+        | 'names'
+        | 'originRequest'
+        | 'handoverWorkspace'
+      )[];
       /** The address names the second of two projects. */
       other?: boolean;
       employee?: boolean;
       cancelled?: boolean;
+      /** The work is done and its Übergabe released; the office person reviews it. */
+      handedOver?: boolean;
       /** Names as long as customers and offices write them. */
       long?: boolean;
       /** A new project: no job, file, report, step or material yet. */
@@ -117,6 +128,7 @@ function serverAnswer() {
     failed = [],
     other = false,
     cancelled = false,
+    handedOver = false,
     long = false,
     empty = false,
   } = window.uiContractOfficeProject ?? {};
@@ -209,7 +221,13 @@ function serverAnswer() {
       targetType: 'project',
       targetId: project.id,
       isLegacy: !cancelled,
-      executionState: cancelled ? 'cancelled' : empty ? 'not_started' : 'in_progress',
+      executionState: cancelled
+        ? 'cancelled'
+        : handedOver
+          ? 'execution_complete'
+          : empty
+            ? 'not_started'
+            : 'in_progress',
       history: empty ? [] : projectHistory(project.id, cancelled),
       // Two jobs are still open, which the busiest example names before it may be completed.
       gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: long ? 2 : 0 },
@@ -222,10 +240,18 @@ function serverAnswer() {
     currentUserId: exampleJob.createdBy,
     ...reads,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...lifecycle.snapshot },
-    handoverWorkspace: 'not_reviewer' as const,
+    handoverWorkspace: failed.includes('handoverWorkspace')
+      ? null
+      : handedOver
+        ? releasedHandover(project)
+        : ('not_reviewer' as const),
   };
   const office = {
-    originRequest: null,
+    originRequest: failed.includes('originRequest')
+      ? ('failed' as const)
+      : empty
+        ? null
+        : { label: 'Anfrage AN-2026-042', href: '/anfragen/request' },
     scopeSection: empty ? null : scopeSections(project.id, client.name, project.name),
     officeFacts: {
       location: failed.includes('location') ? null : { site, contact },

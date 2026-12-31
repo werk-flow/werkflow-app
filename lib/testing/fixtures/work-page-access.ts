@@ -411,6 +411,8 @@ const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-de
 const { OfficeProjectDownload, OfficeProjectPage } = await import(
   '@/components/auftraege/project-detail/office-project-loader'
 );
+const { ProjectDetailContent } = await import('@/components/auftraege/project-detail/project-detail-content');
+const { PageShell } = await import('@/components/shared/page-shell');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
@@ -450,7 +452,15 @@ async function shownWhile(page: Render, failing: number): Promise<Shown> {
     return field(root.props, 'failure') ? 'failed' : 'work';
   }
   if (root.type === LedProjectPage) return 'lead page';
-  return root.type === RouteRedirect ? 'sent away' : 'work';
+  if (root.type === RouteRedirect) return 'sent away';
+  // A page that is none of these is no proof that the work shows. A field worker's job page has no component
+  // of its own: it draws its shell or its record. Nothing may stand before the office's page either, because
+  // a sibling on its successful path alone would restart it after a failed refresh.
+  assert.ok(
+    root.type === ProjectDetailContent || root.type === PageShell || root.type === 'div',
+    'the page shows an unknown element first',
+  );
+  return 'work';
 }
 
 const jobPage = pages['/auftraege/[jobNumber]'];

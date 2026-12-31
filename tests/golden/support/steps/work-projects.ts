@@ -1,6 +1,6 @@
 // The project page: its jobs, dialogs and schedule.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { SHARED_COPY, visibleText } from './shared';
+import { SHARED_COPY } from './shared';
 import { jobDetailTrigger } from './work-detail';
 import { fillJobNumber, jobFormField, workCreateSubmit } from './work-creation';
 
@@ -87,5 +87,6 @@ export async function createJobOnProjectPage(
   await workCreateSubmit(dialog, 'job').click();
   // This dialog closes only after the save.
   await expect(dialog).toHaveCount(0);
-  await expect(visibleText(page, options.jobNumber, true)).toBeVisible();
+  const name = `${options.jobNumber} · ${options.title}`;
+  await expect(page.getByRole('main').getByRole('link').filter({ hasText: name })).toBeVisible();
 }
