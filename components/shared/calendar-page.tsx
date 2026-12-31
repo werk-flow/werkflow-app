@@ -281,7 +281,7 @@ export function CalendarPageHeader({
           {...(embedded ? {} : { pattern: 'list-page' })}
           title="Kalender"
           actions={embedded ? action : <div data-pattern-region="primary">{action}</div>}
-          phoneAction={phoneAction}
+          phoneAction={embedded ? phoneAction : <div data-pattern-region="primary">{phoneAction}</div>}
           subtitle={calendarSubtitle(summary, slot?.total)}
         />
       </div>

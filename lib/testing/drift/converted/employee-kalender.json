@@ -14,7 +14,11 @@
     "pattern": "list-page",
     "375": {
       "rows": ["header", "tools", ["tabs", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
       "components": {
+        "primary": ["button"],
         "tools": ["button"],
         "tabs": ["tabs-list", "tabs-trigger"],
         "filters": ["popover-trigger"]

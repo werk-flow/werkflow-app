@@ -15,9 +15,11 @@
     "375": {
       "rows": ["header", "tools", ["tabs", "filters"], "results"],
       "inside": {
+        "header": ["primary"],
         "results": ["figures"]
       },
       "components": {
+        "primary": ["button"],
         "tools": ["button"],
         "tabs": ["tabs-list", "tabs-trigger"],
         "filters": ["popover-trigger"]
