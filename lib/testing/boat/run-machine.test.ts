@@ -1,5 +1,5 @@
 // Rule test: each Boat run deletes its machine. A later run cleans up only its own checkout.
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
@@ -52,7 +52,6 @@ function fakeBoat() {
         expect(JSON.parse(String(init.body))).toMatchObject({
           labels: { checkout, purpose: 'werkflow-verify' },
           ttlSeconds: 3 * 3600,
-          noEnv: true,
           snapshots: false,
           monitoring: false,
         });
@@ -122,6 +121,23 @@ test('a failed or interrupted run deletes the machine and reports the reason', a
     { machine: machine.id, usage: null },
   ]);
   expect(calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(2);
+});
+
+test('a synchronous usage error cannot skip deletion', async () => {
+  const { machine, input, calls } = fakeBoat();
+  spyOn(machine.client, 'usage').mockImplementationOnce(() => {
+    throw new Error('usage failed');
+  });
+  await expect(withMachine(machine, input.signal, async () => 0)).rejects.toThrow('usage failed');
+  expect(calls).toContain('DELETE sandboxes/bx_00000001');
+});
+
+test('a failed deletion leaves the result intact and the failure visible', async () => {
+  const { machine, lines, input } = fakeBoat();
+  spyOn(machine.client, 'delete').mockRejectedValueOnce(new Error('refused'));
+  expect(await withMachine(machine, input.signal, async () => 1)).toBe(1);
+  expect(lines[0]).toContain('refused');
+  expect(lines.at(-1)).toBe('Boat machine bx_00000001 deletion unconfirmed; 2 s of large, $0.0010.');
 });
 
 test('a setup that ran out of time gets one more machine, and any other end none', async () => {

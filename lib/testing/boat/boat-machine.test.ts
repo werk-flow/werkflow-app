@@ -120,42 +120,52 @@ test('a run waits out a Boat outage of 14 minutes, and each outage counts from i
 });
 
 // werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
-test('a start whose answer was lost deletes the machine Boat started for it, and only that one', async () => {
-  const deleted: string[] = [];
-  let start = '';
-  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-    const { pathname, searchParams } = new URL(url);
-    if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
-      start = String(new Headers(init.headers).get('idempotency-key'));
-      throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
-    }
-    if (init?.method === 'DELETE') {
-      deleted.push(pathname.split('/').at(-1) ?? '');
-      return Response.json({ operation: { id: 'op_1', status: 'pending' } });
-    }
-    if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
-    if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
-      return Response.json({ sandboxes: [] });
-    if (searchParams.has('label'))
-      return Response.json({
-        sandboxes: [
-          { id: 'bx_lost', state: 'provisioning', labels: { start } },
-          { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
-        ],
-      });
-    return Response.json({ code: 'not_found' }, { status: 404 });
-  });
-  const lines: string[] = [];
-  const failure = await createMachine(client, {
-    from: undefined,
-    signal: new AbortController().signal,
-    records: temporaryDirectory('boat-start-'),
-    name: 'verify-test',
-    ttlSeconds: 600,
-    purpose: 'run',
-    log: (line) => lines.push(line),
-  }).catch((error: unknown) => error);
-  expect(String(failure)).toContain('socket closed');
-  expect(deleted).toEqual(['bx_lost']);
-  expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
-});
+// A Ctrl-C during the start loses its answer the same way, so the search and the deletion must outlive it.
+test.each([
+  [false, 'socket closed'],
+  [true, 'interrupted'],
+])(
+  'a lost start, interrupted: %p, deletes the machine Boat started for it, and only that one',
+  async (interrupted, reason) => {
+    const interrupt = new AbortController();
+    const deleted: string[] = [];
+    let start = '';
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
+        start = String(new Headers(init.headers).get('idempotency-key'));
+        if (interrupted) interrupt.abort(new Error('interrupted'));
+        throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
+      }
+      init?.signal?.throwIfAborted();
+      if (init?.method === 'DELETE') {
+        deleted.push(pathname.split('/').at(-1) ?? '');
+        return Response.json({ operation: { id: 'op_1', status: 'pending' } });
+      }
+      if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
+      if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
+        return Response.json({ sandboxes: [] });
+      if (searchParams.has('label'))
+        return Response.json({
+          sandboxes: [
+            { id: 'bx_lost', state: 'provisioning', labels: { start } },
+            { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
+          ],
+        });
+      return Response.json({ code: 'not_found' }, { status: 404 });
+    });
+    const lines: string[] = [];
+    const failure = await createMachine(client, {
+      from: undefined,
+      signal: interrupt.signal,
+      records: temporaryDirectory('boat-start-'),
+      name: 'verify-test',
+      ttlSeconds: 600,
+      purpose: 'run',
+      log: (line) => lines.push(line),
+    }).catch((error: unknown) => error);
+    expect(String(failure)).toContain(reason);
+    expect(deleted).toEqual(['bx_lost']);
+    expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
+  },
+);

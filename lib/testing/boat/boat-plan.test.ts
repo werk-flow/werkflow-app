@@ -16,6 +16,10 @@ const plan = (...runs: string[]) =>
     ...runs.map((id) => `RUN   ${id} | Explicit selection | 9 proof inputs | no pass`),
   ].join('\n');
 
+test('a plan that runs nothing never starts a machine', () => {
+  expect(cheapLocalReason(plan(), () => undefined)).toContain('runs no group');
+});
+
 test('a cheap plan that reads the drifted shared stack goes to Boat', () => {
   const drift = {
     stackOnly: ['another_branch'],

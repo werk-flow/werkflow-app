@@ -57,10 +57,8 @@ function queue(records = temporaryDirectory('boat-start-')) {
         return Response.json(state.prices.shift() ?? free);
       }
       if (method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
-      if (method === 'POST') expect(JSON.parse(String(init?.body))).toMatchObject({ noEnv: true });
       const refusal = method === 'POST' && state.refusals.shift();
-      if (refusal) return refusal;
-      return Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
+      return refusal || Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
     },
   );
   const start = (

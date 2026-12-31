@@ -25,6 +25,7 @@ import {
   rebuiltTreeProblem,
   unavailable,
   unpackResults,
+  linkedDestination,
   withheldFile,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
@@ -54,10 +55,19 @@ test('an expired, malformed or exposed key falls back to local with the reason',
     now,
   );
   expect(expired.kind === 'unusable' && expired.reason).toContain('expired on 2026-11-08');
+  expect(expired.kind === 'unusable' && expired.reason).toContain('Renew it');
   const malformed = readBoatKey(keyFolder({ 'boat-api-key': 'boat_abc\nsecond line' }), now);
   expect(malformed.kind).toBe('unusable');
   const exposed = readBoatKey(keyFolder({ 'boat-api-key': 'boat_abc' }, 0o700, 0o644), now);
   expect(exposed.kind === 'unusable' && exposed.reason).toContain('chmod');
+  // A key file the read fails on, such as one being replaced. A directory fails the read for every
+  // user; a mode-200 file does not where the process may read any file, as on a Boat machine.
+  const unreadable = keyFolder({});
+  mkdirSync(join(unreadable, 'boat-api-key'), { mode: 0o700 });
+  expect(readBoatKey(unreadable, now)).toEqual({
+    kind: 'unusable',
+    reason: 'the key file could not be read.',
+  });
 });
 
 test('a Boat refusal keeps its status and code, and the key never appears in a message', async () => {
@@ -207,6 +217,16 @@ test('a Boat proof stands for a workstation only where its code-hash secret is u
     expect(missing).not.toBe(boat);
 });
 
+test('results never unpack through a symbolic link that already exists in the checkout', () => {
+  const repository = temporaryDirectory('boat-links-');
+  const outside = temporaryDirectory('boat-outside-');
+  mkdirSync(join(repository, '.agent-logs', 'verification'), { recursive: true });
+  const report = ['.agent-logs/verification/r1/report.json'];
+  expect(linkedDestination(repository, report)).toBeUndefined();
+  symlinkSync(outside, join(repository, '.agent-logs', 'verification', 'r1'));
+  expect(linkedDestination(repository, report)).toContain('.agent-logs/verification/r1 is a symbolic link');
+});
+
 test('results are copied from outside the checkout and never through a symbolic link', () => {
   const unpacked = () => {
     const staging = temporaryDirectory('boat-staging-');
@@ -281,6 +301,20 @@ test('a crafted results archive is refused whole and writes nothing into the che
   }
 });
 
+test('an existing destination link whose name holds a backslash or a newline is never written through', () => {
+  for (const name of ['a\\b', 'a\nb']) {
+    const staging = temporaryDirectory('boat-staging-');
+    mkdirSync(join(staging, '.agent-logs', name), { recursive: true });
+    writeFileSync(join(staging, '.agent-logs', name, 'report.json'), '{}');
+    const checkout = temporaryDirectory('boat-checkout-');
+    const outside = temporaryDirectory('boat-outside-');
+    mkdirSync(join(checkout, '.agent-logs'));
+    symlinkSync(outside, join(checkout, '.agent-logs', name));
+    expect(() => copyResults(staging, checkout), JSON.stringify(name)).toThrow();
+    expect(existsSync(join(outside, 'report.json')), JSON.stringify(name)).toBe(false);
+  }
+});
+
 test('a Ctrl-C while a machine starts deletes it and never falls back to a local run', async () => {
   const interrupt = new AbortController();
   const calls: string[] = [];
@@ -311,6 +345,66 @@ test('a Ctrl-C while a machine starts deletes it and never falls back to a local
   expect(unavailable(new BoatError(503, 'no_ready_machine', ''), new AbortController().signal)).toEqual({
     unavailable: 'Boat answered 503 no_ready_machine.',
   });
+});
+
+test('a run machine keeps no snapshot and no monitoring; only the snapshot build keeps both', async () => {
+  const created = async (purpose: 'run' | 'snapshot') => {
+    let body: unknown;
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+      if (url.includes('/limits?')) return Response.json({ nextStartDollars: 0 });
+      if (url.includes('/sandboxes?')) return Response.json({ sandboxes: [] });
+      if (init?.method === 'POST') {
+        body = JSON.parse(String(init.body));
+        return Response.json({ sandbox: { id: 'bx_test', state: 'provisioning' } });
+      }
+      return Response.json({ sandbox: { id: 'bx_test', state: 'ready' } });
+    });
+    await createMachine(client, {
+      from: undefined,
+      records: temporaryDirectory('boat-start-'),
+      name: 'verify-test',
+      ttlSeconds: 60,
+      purpose,
+      signal: new AbortController().signal,
+      log: () => undefined,
+    });
+    return body;
+  };
+  // Without monitoring Boat keeps none of a run's output after the run; without snapshots a stop erases it.
+  expect(await created('run')).toMatchObject({
+    failFast: true,
+    noEnv: true,
+    snapshots: false,
+    monitoring: false,
+  });
+  expect(await created('snapshot')).toMatchObject({
+    failFast: true,
+    noEnv: true,
+    snapshots: true,
+    monitoring: true,
+  });
+});
+
+test('a crafted archive imported over an existing link with a backslash or newline name writes nothing', () => {
+  for (const name of ['a\\b', 'a\nb']) {
+    // The archive targets the linked name. It is built from the folder, so tar reads the name from
+    // disk: no rename or unquote option, the same on GNU tar and bsdtar.
+    const work = temporaryDirectory('boat-crafted-link-');
+    mkdirSync(join(work, '.agent-logs', name), { recursive: true });
+    writeFileSync(join(work, '.agent-logs', name, 'report.json'), '{}');
+    const archive = join(work, 'results.tgz');
+    execFileSync('tar', ['-czf', archive, '.agent-logs'], { cwd: work });
+    const checkout = temporaryDirectory('boat-checkout-');
+    const outside = temporaryDirectory('boat-outside-');
+    mkdirSync(join(checkout, '.agent-logs'));
+    symlinkSync(outside, join(checkout, '.agent-logs', name));
+    const staging = temporaryDirectory('boat-staging-');
+    expect(() => unpackResults(archive, staging, checkout), JSON.stringify(name)).toThrow(
+      'The Boat results archive was refused',
+    );
+    expect(readdirSync(outside), JSON.stringify(name)).toEqual([]);
+    expect(readdirSync(join(checkout, '.agent-logs')), JSON.stringify(name)).toEqual([name]);
+  }
 });
 
 // A link member followed by a file member below it. GNU tar (1.35 measured) creates an escaping

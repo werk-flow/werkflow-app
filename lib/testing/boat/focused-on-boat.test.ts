@@ -36,6 +36,18 @@ test('a capture or update always asks Boat; without a usable key it reports Boat
   expect(update).toEqual({ unavailable: 'it expired.' });
 });
 
+test("an ordinary focused run and a replay start no machine while the stack has this tree's migrations", async () => {
+  const readKey = () => {
+    throw new Error('the key is read only when the run goes to Boat');
+  };
+  const noDrift = () => ({ stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] });
+  for (const argv of [
+    ['iteration', 'golden', '--grep', 'P1-07'],
+    ['diagnostic', 'golden', '--fresh-for', 'run-1'],
+  ])
+    expect(await focusedOnBoat(argv, '/nowhere', {}, readKey, noDrift)).toBeUndefined();
+});
+
 test('only a passed update run places its references, and a reference changed here meanwhile fails the command', () => {
   const SNAPSHOTS = 'tests/audit/visual/references.spec.ts-snapshots';
   const write = (root: string, path: string, text: string) => {

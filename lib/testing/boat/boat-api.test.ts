@@ -102,6 +102,29 @@ test('over the budget, no method of the client sends a start, and a create says 
   });
 });
 
+test('a retry of an accepted start learns its machine after the budget closed; a new start is refused', async () => {
+  let within = true;
+  const budget: BoatBudget = () =>
+    within ? { within: true, line: 'room left' } : { within: false, line: OVER };
+  const requests: string[] = [];
+  let lost = true;
+  const client = boatClient('boat_secret', budget, async (url, init) => {
+    requests.push(`${new URL(url).pathname} ${new Headers(init?.headers).get('idempotency-key')}`);
+    if (!lost) return Response.json({ sandbox: { id: 'bx_accepted', state: 'running' } });
+    // Boat accepted the start, its answer was lost, and the budget closed meanwhile.
+    lost = false;
+    within = false;
+    throw new TypeError('fetch failed');
+  });
+  await expect(client.create({ type: 'large' }, 'start-1')).rejects.toThrow('fetch failed');
+  expect(await client.create({ type: 'large' }, 'start-1')).toBe('bx_accepted');
+  // A refused key stays unasked: asking again with it asks the budget again.
+  const refused = new BoatBudgetRefusal(OVER);
+  await expect(client.create({ type: 'large' }, 'start-2')).rejects.toEqual(refused);
+  await expect(client.create({ type: 'large' }, 'start-2')).rejects.toEqual(refused);
+  expect(requests).toEqual(['/api/v1/sandboxes start-1', '/api/v1/sandboxes start-1']);
+});
+
 test("within the budget, a create reaches Boat and bills the budget's organization", async () => {
   const { client, requests, bodies } = recordingClient(withinBudget);
   // The empty answer holds no sandbox, so the create fails after its request went out.

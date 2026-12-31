@@ -55,7 +55,8 @@ test("from the day's share on Boat takes only finished PRs and production proble
 
 test('only the number of an alert makes a run one for a production problem', () => {
   expect(boatUse('other', { WERKFLOW_BOAT_ALERT: '1217' })).toBe('production');
-  expect(boatUse('finished', { WERKFLOW_BOAT_ALERT: '0' })).toBe('finished');
+  for (const value of ['0', 'yes'])
+    expect(boatUse('finished', { WERKFLOW_BOAT_ALERT: value })).toBe('finished');
 });
 
 test('a spend read over 20 minutes ago counts as over the budget, with the last spend and read failure', () => {
@@ -71,7 +72,8 @@ test('a spend read over 20 minutes ago counts as over the budget, with the last 
   });
 });
 
-test('a reading from an ended billing period counts as over the budget', () => {
+test('a reading from beyond the clock or from an ended billing period counts as over the budget', () => {
+  expect(budgetVerdict(lease(reading(1, '2026-12-05T10:02:01Z')), NOW).within).toBe(false);
   const ended = { ...reading(1), period_end: '2026-12-05T10:00:00Z' };
   expect(budgetVerdict(lease(ended), NOW).within).toBe(false);
   expect(budgetVerdict(lease(ended), new Date(NOW.getTime() - 1)).within).toBe(true);

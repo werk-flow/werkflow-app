@@ -574,6 +574,48 @@ test('a converted screen leaves with its page once the unconverted list no longe
   expect(leave(cases, 'admin-servicefaelle', {})).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
 });
 
+test('a shape that a parser cannot read is refused where it joins, or its route is unknown', () => {
+  const equipment = 'app/(app)/service/anlagen/page.tsx';
+  const files = ['app/(app)/service/faelle/page.tsx', equipment];
+  const both = { 'admin-servicefaelle': files, 'admin-anlagen': files };
+  const plain = "{ id: 'admin-servicefaelle', route: '/service/faelle' }";
+  const screens = (entry: string): string => `const COMPANY_SCREENS = [${entry}];`;
+  const change = (routes: string, current: Tree, now: string[]) =>
+    refused('converted screen files', [both, current], { held: files, now, routes });
+  const unread = [
+    screens("{ ...faelle, id: 'admin-servicefaelle' }"),
+    screens(plain.replace(' }', ', ...anlagen }')),
+    screens('...built()'),
+    'const COMPANY_SCREENS = built();',
+    'const SCREENS = [];',
+  ];
+  // Only the base is read: the plain one when a spread joins, the spread one for each later change and the revert.
+  for (const routes of [screens(plain), ...unread]) expect(change(routes, both, files), routes).toEqual([]);
+  const left = { 'admin-anlagen': [equipment] };
+  expect(change(screens(plain), left, [equipment])).toEqual([]);
+  for (const routes of unread)
+    expect(change(routes, left, [equipment]), routes).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
+
+  const list = registered('critical journeys');
+  const critical = (entries: string): string => `const CRITICAL_JOURNEYS = { ${entries} };`;
+  const join = (entry: string) => () =>
+    shrinkOnlyProblems(
+      () => critical("'golden:p1-21': {}"),
+      () => critical(`'golden:p1-21': {}, ${entry}`),
+      NO_RENAMES,
+      [list],
+    );
+  for (const [entry, key] of [
+    ['...MORE', '...MORE'],
+    ['[CLOSE]: {}', '[CLOSE]'],
+  ] as const)
+    expect(join(entry), entry).toThrow(`"${key}" is no golden group`);
+  const reasons = { 'buero-anlagen': ['gone'] };
+  expect(() => refused('converted screen files', [both, both], { held: files, now: files, reasons })).toThrow(
+    'A removed view needs its reason as text.',
+  );
+});
+
 test('a renamed file is known by its old name, a new and a deleted one are not', () => {
   const root = temporaryDirectory('renamed-files-');
   const git = (...args: string[]): void => {
