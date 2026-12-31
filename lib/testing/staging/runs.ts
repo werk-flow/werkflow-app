@@ -116,7 +116,7 @@ export type RunRows = {
 
 // --- Retirement: a run the app keeps ---
 
-/** The app metadata key that marks a retired run's actor; nothing removes it. */
+/** The app metadata key that marks a retired run's actor. Nothing removes the mark from an account. */
 export const RETIRED_MARKER = 'werkflow_agent_retired';
 
 /**
@@ -124,7 +124,9 @@ export const RETIRED_MARKER = 'werkflow_agent_retired';
  * holds recorded working time (`lib/org/deletion-scope.ts`), and recorded time is never erased.
  */
 const RETIRE_REASON = 'has_time_records' satisfies OrganizationRetentionRefusal;
-export type RetireReason = typeof RETIRE_REASON;
+/** Marks a complete business the owner tests by hand. Only a cleanup that names its run removes it. */
+export const OWNER_TEST = 'owner_test';
+export type RetireReason = typeof RETIRE_REASON | typeof OWNER_TEST;
 
 /** The refusal codes the organization's deletion dialog names in `data-retention-refusals`. */
 export function retentionRefusals(attribute: string | null): string[] {
@@ -135,7 +137,7 @@ export function retentionRefusals(attribute: string | null): string[] {
  * The reason to retire a run, when the app's refusals are exactly the one for recorded working time.
  * Any other refusal, alone or beside it, is none: that cleanup fails.
  */
-export function retireReason(refusals: readonly string[]): RetireReason | null {
+export function retireReason(refusals: readonly string[]): typeof RETIRE_REASON | null {
   return refusals.length === 1 && refusals[0] === RETIRE_REASON ? RETIRE_REASON : null;
 }
 
@@ -145,20 +147,28 @@ export function retireReason(refusals: readonly string[]): RetireReason | null {
  */
 export function retiredAs(marker: unknown): RetireReason | 'unknown' | null {
   if (marker === null || marker === undefined) return null;
-  return marker === RETIRE_REASON ? RETIRE_REASON : 'unknown';
+  return marker === RETIRE_REASON || marker === OWNER_TEST ? marker : 'unknown';
+}
+
+/** Whether a cleanup leaves a run with this mark. `named`: the cleanup names the run. */
+export function keepsRetired(retired: RunRows['retired'], named: boolean): boolean {
+  return retired !== null && !(named && retired === OWNER_TEST);
 }
 
 /**
- * What a cleanup does with its selected runs: it skips each retired one and cleans the rest, an Admin's
+ * What a cleanup does with its selected runs: it skips each one it keeps and cleans the rest, an Admin's
  * run first, since its organization's deletion ends its members' memberships, which their account
  * deletion waits for.
  */
-export function sweepPlan(runs: readonly RunRows[]): { clean: RunRows[]; retired: RunRows[] } {
+export function sweepPlan(
+  runs: readonly RunRows[],
+  named: boolean,
+): { clean: RunRows[]; retired: RunRows[] } {
   return {
     clean: runs
-      .filter((run) => run.retired === null)
+      .filter((run) => !keepsRetired(run.retired, named))
       .sort((first, second) => second.organizationIds.length - first.organizationIds.length),
-    retired: runs.filter((run) => run.retired !== null),
+    retired: runs.filter((run) => keepsRetired(run.retired, named)),
   };
 }
 

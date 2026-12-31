@@ -26,6 +26,7 @@ import {
   type StripeFacts,
 } from '../../lib/testing/staging/readers';
 import {
+  OWNER_TEST,
   RETIRED_MARKER,
   RUN_ORGANIZATION_PATTERN,
   StagingFailure,
@@ -34,6 +35,7 @@ import {
   factLine,
   originsFact,
   isRunId,
+  keepsRetired,
   namedStep,
   retentionRefusals,
   retireReason,
@@ -344,6 +346,25 @@ function newPassword(): string {
   return `${randomBytes(24).toString('base64url')}-Aa1`;
 }
 
+/** Writes one file into the run's private folder and answers its path, the only part a line may print. */
+export function writePrivate(runId: string, name: string, content: string | Uint8Array): string {
+  const file = join(runFolder(runId), name);
+  writeFileSync(file, content, { mode: 0o600 });
+  return file;
+}
+
+/** The kit whose next Admin the staging app releases automations for (lib/org/photo-journey-release.ts). */
+function withPhotoClaim(kit: Kit): Kit & { photoClaim: PhotoClaim } {
+  const photoClaim: PhotoClaim = { marker: randomBytes(24).toString('hex') };
+  kit.secrets.push(photoClaim.marker);
+  return { ...kit, photoClaim };
+}
+
+/** An Admin like the photo journey's own. The caller cleans its run with the plain kit. */
+export async function createPhotoAdmin(kit: Kit, runId: string): Promise<Actor> {
+  return createActor(withPhotoClaim(kit), runId);
+}
+
 /**
  * A confirmed actor with a simulated delivery address for Admin billing mail or a member invitation.
  */
@@ -374,7 +395,7 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
   if (created.email !== email || !matchesRun(created, runId, claim))
     throw new StagingFailure('The created user carries another address or no run marker.');
   const actor = issue({ runId, id: created.id, email, password });
-  writeFileSync(join(runFolder(runId), 'actor.json'), JSON.stringify(actor), { mode: 0o600 });
+  writePrivate(runId, 'actor.json', JSON.stringify(actor));
   return actor;
 }
 
@@ -394,11 +415,11 @@ async function checkedActor(kit: Kit, actorId: string, runId: string) {
  * The run's actor with a new password set through the secret key, so a cleanup works from any machine
  * and after any other machine's attempt. The user must still carry the run's address and run marker.
  */
-async function actorFor(kit: Kit, run: RunRows): Promise<Actor | 'retired'> {
+async function actorFor(kit: Kit, run: RunRows, named: boolean): Promise<Actor | 'retired'> {
   const user = await checkedActor(kit, run.actorId, run.runId);
   // Another machine's cleanup retired it after this one queried staging.
   const retired = retiredAs(user.app_metadata[RETIRED_MARKER]);
-  if (retired !== null) {
+  if (keepsRetired(retired, named)) {
     kit.log('retired', { run: run.runId, actor: run.actorId, reason: retired });
     return 'retired';
   }
@@ -716,6 +737,17 @@ async function markRetired(kit: Kit, actorId: string, runId: string, reason: Ret
 }
 
 /**
+ * Keeps a complete business for the owner's own test: the sweep of old runs leaves its actors, and
+ * `staging:cleanup -- --run <run id>` still removes each. The Admin comes last, as in `retireRun`.
+ */
+export async function keepForOwner(kit: Kit, members: readonly Actor[], admin: Actor): Promise<void> {
+  for (const actor of [...members, admin]) {
+    if (!issuedActors.has(actor)) throw new StagingFailure('Use the actor createActor made.');
+    await markRetired(kit, actor.id, actor.runId, OWNER_TEST);
+  }
+}
+
+/**
  * Retires the run whose organization the app keeps for `reason`. It cancels the organization's sandbox
  * subscriptions, then marks each member that is a run's actor, and the Admin last, so a cleanup after a
  * failed step repeats the whole retirement. The organization and recorded time stay intact.
@@ -816,9 +848,10 @@ async function cleanUpRun(
   run: RunRows,
   organizationNames: ReadonlyMap<string, string>,
   runActors: readonly ActorRow[],
+  named: boolean,
 ): Promise<void> {
   // A member of an organization retired earlier in this cleanup, or by another machine, went with it.
-  const actor = await actorFor(kit, run);
+  const actor = await actorFor(kit, run, named);
   if (actor === 'retired') return;
   const kept = await withStagingBrowser(kit, async (page) => {
     await signIn(page, actor);
@@ -851,7 +884,10 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
   const solo = kit.photoClaim ? runId : null;
   try {
     const before = await readRunRows(kit, solo);
-    const plan = sweepPlan(selectRuns(before.actors, before.organizations, runId, new Date()));
+    const plan = sweepPlan(
+      selectRuns(before.actors, before.organizations, runId, new Date()),
+      runId !== null,
+    );
     for (const run of plan.retired)
       kit.log('retired', { run: run.runId, actor: run.actorId, reason: run.retired });
     const names = new Map(before.organizations.map((row) => [row.id, row.name]));
@@ -859,7 +895,7 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
     for (const run of plan.clean) {
       try {
         if (solo !== null) await requireSoloActor(kit, run.actorId, run.organizationIds, solo);
-        await cleanUpRun(kit, run, names, before.actors);
+        await cleanUpRun(kit, run, names, before.actors, runId !== null);
       } catch (error) {
         passed = false;
         kit.log('cleanup failed', { run: run.runId, actor: run.actorId, reason: failureLine(kit, error) });
@@ -868,6 +904,7 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
     const after = await readRunRows(kit, solo);
     const { clean: left, retired } = sweepPlan(
       selectRuns(after.actors, after.organizations, runId, new Date()),
+      runId !== null,
     );
     const missing = solo !== null && !before.actors.length && !after.actors.length;
     if (
@@ -905,9 +942,7 @@ export async function runPhotoJourney(
   journey: (actor: Actor) => Promise<void>,
 ): Promise<boolean> {
   kit.log('run', { run: runId });
-  const claim: PhotoClaim = { marker: randomBytes(24).toString('hex') };
-  kit.secrets.push(claim.marker);
-  const scoped = { ...kit, photoClaim: claim };
+  const scoped = withPhotoClaim(kit);
   let creation: 'pending' | 'attempted' | 'confirmed' = 'pending';
   let passed = false;
   try {
@@ -931,7 +966,10 @@ export async function runPhotoJourney(
   } finally {
     if (creation !== 'pending') {
       if (creation === 'attempted')
-        kit.log('possible actor left on staging', { run: runId, actor: claim.actorId ?? 'unknown' });
+        kit.log('possible actor left on staging', {
+          run: runId,
+          actor: scoped.photoClaim.actorId ?? 'unknown',
+        });
       passed = (await cleanUp(scoped, runId)) && passed;
     }
   }

@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  keepsRetired,
   StagingFailure,
   actorRunId,
   factLine,
@@ -223,7 +224,7 @@ describe('retirement', () => {
   const organizations = [organization('org-kept', runOrganizationName(RUN), 'actor-retired')];
 
   test('a retired run is skipped by the sweep and by its own cleanup, and every other run is cleaned', () => {
-    const plan = sweepPlan(selectRuns([member, stale, retired], organizations, null, NOW));
+    const plan = sweepPlan(selectRuns([member, stale, retired], organizations, null, NOW), false);
     expect(plan.clean).toEqual([
       { runId: '20261125-1400-0a0b0c', actorId: 'actor-stale', organizationIds: [], retired: null },
     ]);
@@ -231,7 +232,23 @@ describe('retirement', () => {
       { runId: RUN, actorId: 'member-retired', organizationIds: [], retired: 'has_time_records' },
       { runId: RUN, actorId: 'actor-retired', organizationIds: ['org-kept'], retired: 'has_time_records' },
     ]);
-    expect(sweepPlan(selectRuns([retired], organizations, RUN, NOW)).clean).toEqual([]);
+    expect(sweepPlan(selectRuns([retired], organizations, RUN, NOW), true).clean).toEqual([]);
+  });
+
+  test("the owner's test business outlives every sweep and goes when a cleanup names its run", () => {
+    const kept = { ...retired, retiredMarker: 'owner_test' };
+    const swept = sweepPlan(selectRuns([kept], organizations, null, NOW), false);
+    expect(swept.clean).toEqual([]);
+    expect(swept.retired.map((run) => run.retired)).toEqual(['owner_test']);
+    const named = sweepPlan(selectRuns([kept], organizations, RUN, NOW), true);
+    expect(named.clean.map((run) => run.actorId)).toEqual(['actor-retired']);
+    expect(named.retired).toEqual([]);
+  });
+
+  test('a named cleanup still leaves a run with recorded time or an unknown mark', () => {
+    for (const reason of ['has_time_records', 'unknown'] as const)
+      expect(keepsRetired(reason, true)).toBe(true);
+    expect(keepsRetired(null, false)).toBe(false);
   });
 
   test("an actor's metadata without a retired marker leaves its run unretired", () => {
@@ -252,10 +269,9 @@ describe('retirement', () => {
     const admin = actor('admin', RUN, OLD);
     const plain = { ...actor('member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
     const orgs = [organization('org-run', runOrganizationName(RUN), 'admin')];
-    expect(sweepPlan(selectRuns([plain, admin], orgs, null, NOW)).clean.map((run) => run.actorId)).toEqual([
-      'admin',
-      'member',
-    ]);
+    expect(
+      sweepPlan(selectRuns([plain, admin], orgs, null, NOW), false).clean.map((run) => run.actorId),
+    ).toEqual(['admin', 'member']);
   });
 });
 

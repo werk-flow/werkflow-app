@@ -5,8 +5,6 @@ import { expect, type Page } from '@playwright/test';
 
 import { readOriginal } from '../../lib/testing/staging/original';
 import { MEMBER_ROLES, StagingFailure, newRunId, type MemberRole } from '../../lib/testing/staging/runs';
-import { SEND_INVITE_MESSAGES } from '../../components/mitarbeiter/invite-messages';
-import { ROLE_LABELS } from '../../lib/roles';
 import { DEFAULT_SETTINGS_SECTION_SLUG, getSettingsHref } from '../../lib/settings/sections';
 import { hydrated } from '../../tests/golden/support/steps/interaction';
 import {
@@ -14,7 +12,6 @@ import {
   createActor,
   failureLine,
   loadKit,
-  pendingInviteCode,
   readDev,
   readStripe,
   signIn,
@@ -24,6 +21,7 @@ import {
   type CheckoutMethod,
   type RunOrganization,
 } from './kit';
+import { inviteMembers, joinOrganization } from './members';
 import { onboardAdmin } from './onboarding';
 
 // `bun run staging:invoice` (.claude/skills/staging-journey/SKILL.md): E13's sandbox invoice end to
@@ -226,45 +224,11 @@ async function billingPageAndOriginal(page: Page, method: CheckoutMethod, issued
   });
 }
 
-/** Invites each member role through the Admin's Mitarbeiter page, as an Admin does. */
-async function inviteMembers(page: Page, members: ReadonlyMap<MemberRole, Actor>): Promise<void> {
-  for (const [role, member] of members) {
-    await page.goto('/mitarbeiter');
-    await hydrated(page);
-    await page.getByRole('button', { name: 'Mitarbeiter einladen' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Mitarbeiter einladen' });
-    await dialog.getByRole('textbox', { name: /^E-Mail-Adresse/ }).fill(member.email);
-    await dialog.getByRole('combobox', { name: /^Rolle/ }).click();
-    await page.getByRole('option', { name: ROLE_LABELS[role], exact: true }).click();
-    await dialog.getByRole('button', { name: 'Einladung senden' }).click();
-    const banner = page.getByText(/^Einladung an .+ (?:wurde gesendet\.|konnte nicht gesendet werden: .+)$/);
-    await expect(banner).toBeVisible({ timeout: 30_000 });
-    const outcome = await banner.innerText();
-    if (!outcome.endsWith('wurde gesendet.')) {
-      // The banner names the invitee's address: only the code of its known reason is printed.
-      const reason = Object.entries(SEND_INVITE_MESSAGES).find(([, message]) => outcome.endsWith(message));
-      throw new StagingFailure(`The ${role} invite failed: ${reason?.[0] ?? 'unknown reason'}.`);
-    }
-  }
-}
-
 /** Step 7: a member joins through its invite and is refused the billing page on the server. */
 async function memberRefused(member: Actor, role: MemberRole, organization: RunOrganization): Promise<void> {
   begin(`${role}: refused`, 'readSettingsSectionMembership');
-  const code = await pendingInviteCode(kit, organization, role);
   await withStagingBrowser(kit, async (page) => {
-    await signIn(page, member);
-    await page.goto(`/login?invite_code=${code}`);
-    await hydrated(page);
-    await page.getByRole('button', { name: 'Einladung annehmen' }).click();
-    // Joined the run's organization, with the role its role-scoped invite code grants.
-    await expect(page).toHaveURL(`/dashboard?joined=${organization.id}`, { timeout: 30_000 });
-    const memberships = await readDev(kit, organization, {
-      table: 'organization_members',
-      columns: ['user_id', 'role'],
-    });
-    if (!memberships.some((row) => row.user_id === member.id && row.role === role))
-      throw new StagingFailure(`Member ${member.id} holds no ${role} membership in the run organization.`);
+    await joinOrganization(kit, page, member, role, organization);
     await page.goto(BILLING_PATH);
     // The server sends a role the section is closed to to its profile (lib/settings/section-access.ts).
     await expect(page).toHaveURL(getSettingsHref(DEFAULT_SETTINGS_SECTION_SLUG));
