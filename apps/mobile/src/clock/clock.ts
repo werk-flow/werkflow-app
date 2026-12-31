@@ -1,7 +1,6 @@
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { keptClockAt } from '@werkflow/domain/kept-clock';
-import { withPausedJob } from '@werkflow/domain/paused-job';
 import { advanceShownClock, NOTHING_SHOWN, type ShownClock } from '@werkflow/domain/shown-clock-rule';
 import { outboxWithClock } from '@werkflow/domain/time-outbox';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
@@ -190,11 +189,6 @@ export function createClock({
   function update(): void {
     adopt();
     const { view, answeredAt, elsewhere, failed: storeFailed, kept, recordedAt } = unsent.state();
-    if (facts.server) {
-      // The store may answer after the server, and only the kept clock knows the job from before a restart.
-      const named = withPausedJob(facts.server.state, kept);
-      if (named !== facts.server.state) facts = { ...facts, server: { ...facts.server, state: named } };
-    }
     const { server, answer, failedFrom, patient } = facts;
     const known = confirmed()?.state ?? null;
     const retained = retainedTaps();
@@ -285,11 +279,10 @@ export function createClock({
       return learn({ answer: 'offline' });
     }
     if (answer.kind !== 'ok') return learn({ answer: 'failed', failedFrom: from });
-    const answered = withPausedJob(answer.value, facts.server?.state ?? null);
-    learn({ answer: 'ok', server: { state: answered, readAt, from } });
+    learn({ answer: 'ok', server: { state: answer.value, readAt, from } });
     // The next start without signal then shows an older clock, or none.
     const kept = store.change(owner, (current) =>
-      outboxWithClock(current, owner, { state: answered, readAt }, NO_WIPE_SIGNAL),
+      outboxWithClock(current, owner, { state: answer.value, readAt }, NO_WIPE_SIGNAL),
     );
     await inTime(kept, STORE_WAIT_MS).catch(() => undefined);
   }

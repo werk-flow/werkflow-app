@@ -2,7 +2,6 @@ import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { contactTelHref } from '@werkflow/domain/contact-phone';
-import { pausedJobOf } from '@werkflow/domain/paused-job';
 
 // What „Heute“ shows of one of today's visits. The order is the server's: by the first start.
 
@@ -21,8 +20,8 @@ export const visitTimes = ({ visits }: Pick<FieldSyncTodayAssignment, 'visits'>)
  */
 export function visitState(jobId: string, clock: LiveClockState | null): 'work' | 'travel' | 'break' | null {
   if (!clock?.isClockedIn) return null;
-  const { currentActivity } = clock;
-  if (currentActivity?.kind === 'break') return pausedJobOf(clock) === jobId ? 'break' : null;
+  const { currentActivity, resumeActivity } = clock;
+  if (currentActivity?.kind === 'break') return resumeActivity?.jobId === jobId ? 'break' : null;
   if (currentActivity?.jobId !== jobId) return null;
   return currentActivity.kind === 'travel' ? 'travel' : 'work';
 }

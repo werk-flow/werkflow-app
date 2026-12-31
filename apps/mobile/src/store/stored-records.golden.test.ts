@@ -290,27 +290,6 @@ async function writeRereadRows(device: DeviceStore) {
   await tap(anna, BREAK);
 }
 
-// A break keeps the job it interrupted once the server no longer names it.
-async function writeWithheldBreakRows(device: DeviceStore) {
-  await createDayStore(device).save(keptOf(anna.userId));
-  const { keep } = outboxWriters(device);
-  const paused: LiveClockState = {
-    ...working,
-    status: 'on_break',
-    isOnBreak: true,
-    breakStartTime: '2026-12-23T10:00:00.000Z',
-    statusStartedAt: '2026-12-23T10:00:00.000Z',
-    sessionVersion: (working.sessionVersion ?? 0) + 1,
-    currentSegmentId: '60000000-0000-4000-8000-000000000002',
-    currentActivity: BREAK,
-    resumeActivity: { kind: 'work', ...job },
-    activeJobId: null,
-    activeJobInfo: null,
-  };
-  await keep(anna, paused);
-  await keep(anna, { ...paused, resumeActivity: { kind: 'work', ...unallocated } });
-}
-
 function fullPack(): ReturnType<typeof packOf> {
   const pack = packOf('c0000000-0000-4000-8000-000000000002', anna);
   const list = <Item>(item: Item) => ({ items: [item], overflow: false });
@@ -478,7 +457,6 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'c6f33e178081ca0d64f4d09530f65032d308fb91c40f402a94b0a8d482bf3700',
     '70a9da8c353c079bffe394ccef709c3f857c1f210fb2cd912ee0de8f4a68a1bd',
     'edaf3032e4de28912bfd5d0c3c2a4cb2a365c13fd2d2f1e1fbc7dcbc3cb23c78',
-    'a2ec59baef59e74e88f3df1804ac3a02c365519d81648b6c9c3ab2c8712ec83b',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
@@ -518,7 +496,6 @@ test('every table and every row written today has a matching golden record', asy
         writeRows,
         writeOtherRows,
         writeRereadRows,
-        writeWithheldBreakRows,
         writePacks,
         writeRefusal,
         writeRefusalWithoutDay,

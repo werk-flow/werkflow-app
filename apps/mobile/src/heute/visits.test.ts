@@ -39,17 +39,6 @@ describe('a visit’s state', () => {
     expect(visitState(visit.jobId, paused)).toBe('break');
     expect(visitState(visit.jobId, { ...paused, isClockedIn: false })).toBeNull();
   });
-
-  test('stays a break when the server no longer names the interrupted job', () => {
-    const currentActivity = createActivitySelection('break');
-    const withheld = on({
-      activeJobId: null,
-      currentActivity,
-      resumeActivity: createActivitySelection('work'),
-    });
-    expect(visitState(visit.jobId, { ...withheld, pausedJobId: visit.jobId })).toBe('break');
-    expect(visitState(visit.jobId, withheld)).toBeNull();
-  });
 });
 
 describe('the ways out of a visit', () => {

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { z } from '@werkflow/contracts/zod';
-import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import {
   accepted,
   app,
@@ -14,7 +13,6 @@ import {
 } from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { chainPill, chainSteps, pillOf } from '../clock-messages';
-import { visitState } from '../heute/visits';
 import { entryOf, ownTimeAnswer } from '../own-time/fixtures';
 import { ownClockAnswer } from './fixtures';
 import { readOwnClock } from './own-clock';
@@ -428,95 +426,6 @@ describe('without signal', () => {
     expect(after.clock.state()).toMatchObject({ ready: false, shown: { state: { status: 'working' } } });
     jest.advanceTimersByTime(3000);
     expect(after.clock.state().ready).toBe(true);
-  });
-});
-
-describe('a break whose job the server withholds', () => {
-  const BREAK_SEGMENT = '60000000-0000-4000-8000-000000000003';
-  const withheld = {
-    status: 'on_break',
-    currentSegmentId: BREAK_SEGMENT,
-    currentActivity: BREAK,
-    currentJob: null,
-    resumeActivity: { kind: 'work', allocationKind: 'unallocated', jobId: null },
-    resumeJob: null,
-  };
-  /** What „Heute“ marks on the interrupted visit. */
-  const mark = ({ clock }: Phone) => visitState(ownClockAnswer.resumeJob.id, clock.state().shown.state);
-
-  /** Anna took a break on this phone, and the server's next read names no job. */
-  async function onBreak(): Promise<Phone> {
-    const phone = await signedIn();
-    phone.server.reply = () => {
-      phone.server.clock = (...asked) => clockOf(...asked, 4, withheld);
-      const answer = accepted(4);
-      return { ...answer, state: { ...answer.state, segmentId: BREAK_SEGMENT } };
-    };
-    await phone.clock.act(BREAK);
-    await quiet();
-    return phone;
-  }
-
-  test('keeps the job for the phone alone, through reads and a restart with and without signal', async () => {
-    const phone = await onBreak();
-    expect(phone.clock.state().shown).toMatchObject({ marker: null, settling: false });
-    expect(mark(phone)).toBe('break');
-    await phone.clock.refresh();
-    await quiet();
-    expect(mark(phone)).toBe('break');
-    expect(phone.clock.state().shown.state?.resumeActivity?.jobId).toBeNull();
-
-    const offline = await restarted(phone, false);
-    expect(mark(offline)).toBe('break');
-    const online = app(phone.phone);
-    online.server.clock = (...asked) => clockOf(...asked, 4, withheld);
-    await online.session.restore();
-    await online.client.checkAccess();
-    await quiet();
-    expect(online.clock.state().shown.marker).toBeNull();
-    expect(mark(online)).toBe('break');
-  });
-
-  test('keeps the job of a break taken in the browser once the phone read it with its job', async () => {
-    const phone = await signedIn();
-    const { resumeActivity, resumeJob } = ownClockAnswer;
-    for (const change of [{ resumeActivity, resumeJob }, {}]) {
-      phone.server.clock = (...asked) => clockOf(...asked, 4, { ...withheld, ...change });
-      await phone.clock.refresh();
-      await quiet();
-      expect(mark(phone)).toBe('break');
-    }
-    expect(phone.clock.state().shown.state?.resumeActivity?.jobId).toBeNull();
-  });
-
-  test('names no job for a break the phone first reads without one, as a correction may have moved the work', async () => {
-    const phone = await signedIn();
-    phone.server.clock = (...asked) => clockOf(...asked, 4, withheld);
-    await phone.clock.refresh();
-    await quiet();
-    expect(phone.clock.state().shown.state?.status).toBe('on_break');
-    expect(mark(phone)).toBeNull();
-  });
-
-  test('forgets the job once the break ends, and never sends it', async () => {
-    const phone = await onBreak();
-    phone.server.reply = () => 'cut';
-    await phone.clock.act(createActivitySelection('work'));
-    await quiet();
-    await phone.clock.act(BREAK);
-    await quiet();
-    expect(mark(phone)).toBeNull();
-    expect(JSON.stringify(phone.server.sent)).not.toContain(ownClockAnswer.resumeJob.id);
-  });
-
-  test('is nothing the next person sees', async () => {
-    const phone = await onBreak();
-    phone.session.signOutHere();
-    phone.server.clock = (...asked) => clockOf(...asked, 4, withheld);
-    await phone.signIn('ben');
-    await quiet();
-    expect(phone.clock.state().shown.state?.status).toBe('on_break');
-    expect(mark(phone)).toBeNull();
   });
 });
 
