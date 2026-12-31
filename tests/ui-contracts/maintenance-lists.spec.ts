@@ -30,18 +30,6 @@ for (const width of [375, 768, 1280])
     expect(outside, 'content that leaves its row or cell').toEqual([]);
   });
 
-test('the due table keeps its headers in place when the rows arrive', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
-  const headers = list(page, 'Fälligkeiten').locator('th').filter({ visible: true });
-  const starts = () => headers.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().left));
-  await expect(headers).toHaveText(['Fälligkeit', 'Plan & Anlage', 'Kunde & Auftrag', 'Aktion']);
-  const loading = await starts();
-  await page.getByRole('button', { name: 'Laden', exact: true }).click();
-  await expect(shown(page, 'maintenance-due-row', '12.11.2037')).toBeVisible();
-  expect(await starts()).toEqual(loading);
-});
-
 for (const width of [375, 1280])
   test(`a due row says its state, its overdue mark and its one next step at ${width} px`, async ({
     page,

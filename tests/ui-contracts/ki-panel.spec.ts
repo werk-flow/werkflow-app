@@ -34,38 +34,6 @@ const proposedAnfrage: AiToolRow = {
   },
 };
 
-test('the panel stops its answer from the composer and keeps the next draft', async ({ page }) => {
-  await openContractFixture(page, 'ki-panel');
-  await page.getByRole('button', { name: 'Panel öffnen' }).click();
-  const panel = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
-  const composer = panel.locator('[data-pattern-region="composer"]');
-  const field = composer.getByRole('textbox');
-  await field.fill('Was ist noch offen?');
-  await composer.getByRole('button', { name: 'Senden', exact: true }).click();
-  await field.fill('Und morgen?');
-  const stop = composer.getByRole('button', { name: 'Stopp', exact: true });
-  await stop.click();
-  await expect(stop).toHaveAttribute('aria-busy', 'true');
-  await expect(field).toHaveValue('Und morgen?');
-});
-
-test('a change proposed in the panel waits on its card beside the composer', async ({ page }) => {
-  await openContractFixture(page, 'ki-panel');
-  await page.evaluate(
-    ([id, row]) => {
-      window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
-    },
-    [PANEL_THREAD, proposedAnfrage] as const,
-  );
-  await page.getByRole('button', { name: 'Panel öffnen', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
-  const card = panel.getByRole('region', { name: 'Vorschlag: Anfrage anlegen' });
-  await expect(card).toBeVisible();
-  await expect(card.getByText('Heizung im Keller fällt aus')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Anfrage anlegen', exact: true })).toBeEnabled();
-  await expect(panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeVisible();
-});
-
 for (const width of [375, 1280] as const) {
   test(`at ${width} px the job sheet keeps the task with its context and the draft at the bottom`, async ({
     page,

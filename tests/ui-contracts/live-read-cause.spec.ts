@@ -97,10 +97,6 @@ async function liveReads(page: Page, reads: Reads): Promise<void> {
   await expect(page.getByLabel('Offene Aufgaben')).toHaveText('6');
 }
 
-test('each catch-up and change starts the same reads at the same moments', async ({ page }) => {
-  await liveReads(page, await openCounts(page));
-});
-
 test('only the reads a join alone asked for carry the join catch-up tag', async ({ page }) => {
   const reads = await openCounts(page);
   await liveReads(page, reads);

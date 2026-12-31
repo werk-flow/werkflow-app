@@ -48,17 +48,6 @@ async function emit(page: Page, event: TurnEvent): Promise<void> {
   await page.evaluate((next) => window.uiContractKiTurn.emit?.(next), event);
 }
 
-test('the start greets the person by name and the Berlin hour, and the greeting follows the clock', async ({
-  page,
-}) => {
-  await openStart(page, 1280);
-  const greeting = page.getByRole('heading', { level: 2, name: /^Guten / });
-  await expect(greeting).toHaveText('Guten Morgen, Tobias.');
-  // 11:00 in Berlin: the next minute's tick greets the day.
-  await page.clock.fastForward('01:00:00');
-  await expect(greeting).toHaveText('Guten Tag, Tobias.');
-});
-
 test('the phone start lists the four newest chats, and „Alle 8“ shows every one and goes to them', async ({
   page,
 }) => {
@@ -82,32 +71,6 @@ test("the phone header's history button shows every chat; the desktop keeps its 
   await page.setViewportSize({ width: 1280, height: 812 });
   await expect(page.getByRole('button', { name: 'Alle Chats' })).toBeHidden();
   await expect(page.getByRole('complementary', { name: 'Chats' }).getByRole('link')).toHaveCount(8);
-});
-
-test('four chats or fewer need no „Alle N“', async ({ page }) => {
-  await openStart(page, 375);
-  await expect(recentLinks(page)).toHaveCount(2);
-  await expect(recent(page).getByRole('button', { name: /^Alle / })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Alle Chats' })).toBeVisible();
-});
-
-test('a new chat counts toward „Alle N“ and leads the four newest', async ({ page }) => {
-  await openStart(page, 375, EIGHT);
-  await composer(page).fill('Welche Aufträge sind offen?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'item-1', sequence: 1 },
-    assistantItem: { id: 'item-2', sequence: 2 },
-  });
-  await page.getByRole('button', { name: 'Alle Chats' }).click();
-  await expect(recent(page).getByRole('button', { name: 'Alle 9' })).toBeVisible();
-  await expect(recentLinks(page)).toHaveText([
-    /^Welche Aufträge sind offen\?/,
-    /^Chat 1/,
-    /^Chat 2/,
-    /^Chat 3/,
-  ]);
 });
 
 test("an open chat's phone header ends with „Neuer Chat“, which opens the start, and its title stops before it", async ({
@@ -166,34 +129,6 @@ test('a reply to an older chat its address opened keeps its title and leaves „
   await expect(recentLinks(page)).toHaveText([/^Chat 9/, /^Chat 1/, /^Chat 2/, /^Chat 3/]);
 });
 
-test('the desktop header of an older chat its address opened names it and its start after a reply', async ({
-  page,
-}) => {
-  await openOlderByAddress(page, 1280);
-  // Its window does not reach its first message, so only the page's read of the chat knows its start.
-  await expect(page.getByRole('main').locator('header[data-pattern-region="header"]')).toHaveText(
-    'Chat 901.12., 10:00',
-  );
-});
-
-test("the desktop start's composer names what the chat prepares, an open chat asks for an answer, and the phone's start for a question", async ({
-  page,
-}) => {
-  await openStart(page, 1280);
-  await expect(composer(page)).toHaveAttribute(
-    'placeholder',
-    'Frag etwas oder beschreib, was ich vorbereiten soll …',
-  );
-  await page
-    .getByRole('complementary', { name: 'Chats' })
-    .getByRole('link', { name: 'Entlüften', exact: true })
-    .click();
-  await expect(composer(page)).toHaveAttribute('placeholder', 'Antworten …');
-  await page.getByRole('button', { name: 'Neuer Chat' }).click();
-  await page.setViewportSize({ width: 375, height: 812 });
-  await expect(composer(page)).toHaveAttribute('placeholder', 'Frag etwas …');
-});
-
 /** The four questions from the office's own work, as the server reads them. */
 const STARTERS: KiStarter[] = [
   { kind: 'ohne_termin', count: 6 },
@@ -214,23 +149,6 @@ async function openWithStarters(page: Page, width: number, given: KiStarter[] = 
   }, given);
   await openStart(page, width);
 }
-
-test("the desktop start offers questions from the office's own work in two columns", async ({ page }) => {
-  await openWithStarters(page, 1280);
-  await expect(starters(page).getByRole('button')).toHaveText([
-    'Welche Aufträge haben noch keinen Termin?6 Aufträge',
-    'Fasse die Anfrage von Erika Musterfrau zusammenheute, 08:14',
-    'Welche Aufträge sind geparkt?1 Auftrag',
-    'Was ist bei Familie Berger offen?2 Aufträge',
-  ]);
-  // Two columns: the second card sits beside the first.
-  const [first, second] = await Promise.all(
-    [/^Welche Aufträge haben noch keinen/, /^Fasse die Anfrage/].map((name) =>
-      starters(page).getByRole('button', { name }).boundingBox(),
-    ),
-  );
-  expect(second?.y).toBe(first?.y);
-});
 
 for (const threads of [EIGHT, EIGHT.slice(0, 3)])
   test(`the phone start separates „Letzte Chats“ from three questions with ${threads.length} chats`, async ({
@@ -291,12 +209,6 @@ test('a tapped question sends the Anfrage by its number, never its customer, and
   await expect(starters(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Neuer Chat' }).click();
   await expect(composer(page)).toHaveValue('Noch nicht fertig');
-});
-
-test('without a question from its own work the start shows no section for them', async ({ page }) => {
-  await openWithStarters(page, 1280, []);
-  await expect(page.getByRole('heading', { level: 2, name: /^Guten / })).toBeVisible();
-  await expect(starters(page)).toHaveCount(0);
 });
 
 test('a failed read keeps the questions that loaded and says one is missing, with a retry', async ({

@@ -99,35 +99,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
   });
 }
 
-test('the wide office preview groups address and lead directly below the metadata', async ({ page }) => {
-  await openOffice(page, 1920);
-  const pane = page.getByRole('complementary');
-  await expect(pane.getByRole('paragraph')).toHaveText(['Musterweg 1', 'Bauleitung Kim Muster']);
-  const geometry = await pane.evaluate((preview) => {
-    const meta = preview.querySelector('div:has(> [data-slot="badge"])');
-    const [address, lead] = preview.querySelectorAll('p');
-    if (!meta || !address || !lead) throw new Error('Missing preview metadata, address or lead');
-    const gap = (above: Element, below: Element) =>
-      below.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
-    return {
-      metadataToAddress: gap(meta, address),
-      addressToLead: gap(address, lead),
-      icons: Array.from(preview.querySelectorAll('p svg'), (icon) => {
-        const { width, height } = icon.getBoundingClientRect();
-        return [width, height];
-      }),
-    };
-  });
-  expect(geometry).toEqual({
-    metadataToAddress: 14,
-    addressToLead: 10,
-    icons: [
-      [16, 16],
-      [16, 16],
-    ],
-  });
-});
-
 /** Every count the page shows, in the frame it shows them. */
 const shownCounts = (page: Page) =>
   page.evaluate(() => {

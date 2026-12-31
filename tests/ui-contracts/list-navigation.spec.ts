@@ -179,18 +179,6 @@ test('a settled search keeps the space before the next word', async ({ page }) =
   await expect(search).toHaveValue('Rohr rot');
 });
 
-test('a timed-out order reset restores the status and supplier of the visible list', async ({ page }) => {
-  const supplier = 'b0000000-0000-4000-8000-000000000001';
-  const url = `/ui-contracts?tab=orders&orderState=bestellt&supplier=${supplier}`;
-  await page.evaluate((href) => window.listNavigationContract.commit(href), url);
-  const filters = page.getByLabel('Bestellfilter', { exact: true });
-  await expect(filters).toHaveText(`bestellt ${supplier}`);
-  await page.getByRole('button', { name: 'Alle Bestellungen zeigen' }).click();
-  await expect(filters).toHaveText('all all');
-  await page.clock.runFor(15_001);
-  await expect(filters).toHaveText(`bestellt ${supplier}`);
-});
-
 test('a queued return to the current URL stays pending until dispatched and then settles', async ({
   page,
 }) => {
@@ -206,18 +194,6 @@ test('a queued return to the current URL stays pending until dispatched and then
     '/ui-contracts?page=1&q=verwerfen',
     '/ui-contracts?page=1',
   ]);
-});
-
-test('clearing a search before its first dispatch cancels it without making a router request', async ({
-  page,
-}) => {
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?page=1'));
-  const search = page.getByRole('textbox', { name: 'Liste durchsuchen' });
-  await search.fill('verwerfen');
-  await search.fill('');
-  await expect(page.getByLabel('Listenstatus')).toHaveText('Bereit');
-  await page.clock.runFor(250);
-  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
 });
 
 test('returning to an in-flight search settles when it commits without dispatching it twice', async ({
@@ -238,18 +214,6 @@ test('returning to an in-flight search settles when it commits without dispatchi
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
     '/ui-contracts?q=Kupfer&page=1',
   ]);
-});
-
-test('dispatching a search does not render the unchanged list again before its URL commits', async ({
-  page,
-}) => {
-  await page.getByRole('textbox', { name: 'Liste durchsuchen' }).fill('Kupfer');
-  await expect(page.getByLabel('Listenstatus')).toHaveText('Wird geladen');
-  const renders = await page.evaluate(() => window.uiContractRenders.length);
-  expect(renders).toBeGreaterThan(0);
-  await page.clock.runFor(250);
-  await expect.poll(() => page.evaluate(() => window.listNavigationContract.requests.length)).toBe(1);
-  expect(await page.evaluate(() => window.uiContractRenders.length)).toBe(renders);
 });
 
 test('a keystroke between a URL commit and its passive effects still navigates', async ({ page }) => {

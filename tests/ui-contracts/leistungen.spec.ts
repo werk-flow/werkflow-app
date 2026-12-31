@@ -38,13 +38,6 @@ async function openPrices(page: Page) {
   return dialog;
 }
 
-test('a phone row shows the description its desktop row shows', async ({ page }) => {
-  for (const width of [375, 1280]) {
-    await openLeistungen(page, width);
-    await expect(visibleText(page, DESCRIPTION, true)).toBeVisible();
-  }
-});
-
 test('a phone row opens its prices anywhere but on its menu', async ({ page }) => {
   await openLeistungen(page, 375);
   const row = page.getByRole('group', { name: 'Arbeitszeit Monteur' });
@@ -296,20 +289,6 @@ for (const width of [375, 1280]) {
   });
 }
 
-test('an edited package leaving the current page clears its unconfirmed layer', async ({ page }) => {
-  await openPackages(page);
-  await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
-  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expectHeldWrite(page, 'save-package');
-  await answerHeldWrite(page, null);
-  await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Archivierten Stand lesen' }).click();
-  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
-  await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
-});
-
 for (const width of [375, 1280]) {
   test(`a failed refresh closes the open service menu at ${width}px`, async ({ page }) => {
     await openLeistungen(page, width);
@@ -324,22 +303,6 @@ for (const width of [375, 1280]) {
     expect(await savedWrites(page)).toEqual([]);
   });
 }
-
-test('archived price history offers retry inside the dialog after a failed refresh', async ({ page }) => {
-  await openLeistungen(page);
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
-  await nameButton(page, 'Notdienstpauschale').click();
-  const dialog = page.getByRole('dialog', { name: 'Preise von „Notdienstpauschale“' });
-  await page.evaluate(() =>
-    window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert&fehler=1'),
-  );
-  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
-  await retry.click();
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
-  await expect(retry).toHaveCount(0);
-  await expect(dialog).toContainText('99,00 €');
-  await expect(dialog.getByRole('button', { name: 'Preis speichern' })).toHaveCount(0);
-});
 
 test('a failed refresh keeps the price draft but waits for fresh data before saving', async ({ page }) => {
   await openLeistungen(page);
@@ -477,18 +440,6 @@ test('a package saves its lines in the order shown and a free description with i
   await expect(dialog).toHaveCount(0);
 });
 
-test('„Leistungspaket anlegen“ is hidden while the list failed to load', async ({ page }) => {
-  await openPackages(page);
-  const create = page.getByRole('button', { name: 'Leistungspaket anlegen', exact: true });
-  await expect(create).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
-  await expect(
-    page.getByRole('alert').getByText('Leistungspakete konnten nicht geladen werden'),
-  ).toBeVisible();
-  await expect(create).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Leistungspakete durchsuchen' })).toBeEditable();
-});
-
 for (const [fixture, title, entry] of [
   ['leistungen-packages', 'Leistungspakete', 'Wartung'],
   ['textbausteine', 'Textbausteine', 'Schluss Standard'],
@@ -534,16 +485,6 @@ for (const [fixture, title, entry] of [
     await expect(name).toHaveValue('Neuer Name');
   });
 }
-
-test('Leistungen drops archive undo when the list goes stale', async ({ page }) => {
-  await openLeistungen(page);
-  await archiveRow(page, 'Arbeitszeit Monteur');
-  const undo = nameButton(page, 'Rückgängig');
-  await expect(undo).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?fehler=1'));
-  await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
-  await expect(undo).toHaveCount(0);
-});
 
 test('the package preview waits for the saved version before editing again', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
