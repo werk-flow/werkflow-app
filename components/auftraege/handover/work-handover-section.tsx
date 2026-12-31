@@ -4,9 +4,9 @@ import { useState, type ReactElement } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
 import { usePendingTask } from '@/hooks/use-server-action';
 import {
@@ -34,25 +34,25 @@ export function WorkHandoverSummary({
   office?: 'promoted' | 'secondary';
 }): ReactElement {
   return (
-    <Card className="gap-0 border py-0" data-testid="work-handover-summary">
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-        <div>
-          <h2 className="font-semibold">Übergabe an das Büro</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {WORK_HANDOVER_STATE_LABELS[workspace.packageState]}
-            {workspace.currentReleaseNumber ? ` · Freigabe ${workspace.currentReleaseNumber}` : ''}
-          </p>
-        </div>
-        {office !== 'promoted' && (
-          <Button
-            asChild
-            variant={!office && workspace.executionState === 'execution_complete' ? 'default' : 'outline'}
-          >
-            <Link href={href}>{workHandoverActionLabel(workspace)}</Link>
-          </Button>
-        )}
+    <div className="flex flex-wrap items-center justify-between gap-3" data-testid="work-handover-summary">
+      <div>
+        <SectionTitle as="h2" className="text-foreground">
+          Übergabe an das Büro
+        </SectionTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {WORK_HANDOVER_STATE_LABELS[workspace.packageState]}
+          {workspace.currentReleaseNumber ? ` · Freigabe ${workspace.currentReleaseNumber}` : ''}
+        </p>
       </div>
-    </Card>
+      {office !== 'promoted' && (
+        <Button
+          asChild
+          variant={!office && workspace.executionState === 'execution_complete' ? 'default' : 'outline'}
+        >
+          <Link href={href}>{workHandoverActionLabel(workspace)}</Link>
+        </Button>
+      )}
+    </div>
   );
 }
 
