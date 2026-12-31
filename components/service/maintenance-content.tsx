@@ -68,13 +68,18 @@ export function MaintenanceContent({ initial, catalogs, query }: ContentProps): 
 function useMaintenanceView(query: MaintenanceWorkspaceQuery) {
   const { busy, navigate } = useListNavigation();
   const [tab, setTab] = useState<MaintenanceTab>('due');
-  const billing = useMaintenanceBilling(query.search, tab === 'billing');
+  const read = useMaintenanceBilling(query.search, tab === 'billing');
   const [edit, setEdit] = useState<Edit | null>(null);
   if (!busy && edit) setEdit(null);
+  // The other state's visits, and what they allow, never stand under the state just chosen.
+  const billing =
+    edit && edit.settled !== read.settled
+      ? { ...read, live: { ...read.live, data: undefined, isLoading: true } }
+      : read;
   const shown: Edit = edit ?? {
     search: query.search,
     overdueOnly: query.overdueOnly,
-    settled: billing.settled,
+    settled: read.settled,
   };
   const page = {
     due: query.duePage,
@@ -128,24 +133,35 @@ function useMaintenanceView(query: MaintenanceWorkspaceQuery) {
 
 type MaintenanceView = ReturnType<typeof useMaintenanceView>;
 
+/** The numbers of the last read that succeeded. Null after a failed one: only the rows say they are stale. */
+type Totals = MaintenanceWorkspace['totals'] | null;
+
+/** How many rows the chosen tab has in all. */
+function TabTotal({ view: { tab, billing }, totals }: { view: MaintenanceView; totals: Totals }) {
+  const total =
+    tab === 'billing' ? (billing.live.isStale ? undefined : billing.live.data?.total) : totals?.[tab].total;
+  return <ServiceListCount total={total} noun={total === 1 ? TAB_WORDS[tab].one : TAB_WORDS[tab].many} />;
+}
+
 /** Only two tabs have a filter. Without any due work, or without access, there is nothing to filter. */
 function tabFilter(
   { tab, shown, billing, ...view }: MaintenanceView,
   workspace: MaintenanceWorkspace | null,
+  totals: Totals,
 ) {
   if (tab === 'due' && workspace?.totals.due.hasAny)
-    return dueFilter(shown.overdueOnly, workspace.totals.due.overdue, view.changeOverdueOnly);
+    return dueFilter(shown.overdueOnly, totals?.due.overdue, view.changeOverdueOnly);
   if (tab === 'billing' && billing.live.data !== null)
     return billingFilter(shown.settled, billing.openCount ?? undefined, view.changeSettled);
   return null;
 }
 
-function tabCounts({ billing }: MaintenanceView, workspace: MaintenanceWorkspace | null) {
+function tabCounts({ billing }: MaintenanceView, totals: Totals) {
   return {
-    ...(workspace && {
-      due: workspace.totals.due.total,
-      plans: workspace.totals.plans.total,
-      coverages: workspace.totals.coverages.total,
+    ...(totals && {
+      due: totals.due.total,
+      plans: totals.plans.total,
+      coverages: totals.coverages.total,
     }),
     ...(typeof billing.openCount === 'number' && { billing: billing.openCount }),
   };
@@ -199,6 +215,7 @@ function MaintenanceWorkspaceView({
       tab={view.tab}
       preview={props.preview}
       stale={props.stale || live.isStale}
+      switching={view.tab === 'due' && view.shown.overdueOnly !== query.overdueOnly}
       pastEnd={props.pastEnd}
       onOpenPlans={() => view.setTab('plans')}
       onClearSearch={view.clearSearch}
@@ -272,7 +289,7 @@ function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): R
   );
 
   const total = tab === 'billing' ? billing.live.data?.total : workspace?.totals[tab].total;
-  const words = TAB_WORDS[tab];
+  const totals = workspace && !stale.stale ? workspace.totals : null;
   const pastEnd = pastEndState(total, page, openPage);
   return (
     <>
@@ -285,18 +302,18 @@ function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): R
           onSubmitted={maintenanceSubmissions.announce}
         />
       )}
-      <ServiceListCount total={total} noun={total === 1 ? words.one : words.many} />
+      <TabTotal view={view} totals={totals} />
       <MaintenanceContentFrame
         figures={maintenanceFigures({
-          totals: workspace?.totals ?? null,
+          totals,
           openCount: billing.openCount,
           onOpen: view.openFigure,
         })}
         controls={{
           search: { value: shown.search, onChange: view.changeSearch },
-          tabs: { value: tab, onChange: view.setTab, counts: tabCounts(view, workspace) },
+          tabs: { value: tab, onChange: view.setTab, counts: tabCounts(view, totals) },
         }}
-        filter={tabFilter(view, workspace)}
+        filter={tabFilter(view, workspace, totals)}
         results={{
           kind: 'ready',
           content: (
@@ -319,7 +336,7 @@ function MaintenanceOfficeContent({ initial, catalogs, query }: ContentProps): R
           total !== undefined &&
           !pastEnd && (
             <ListPagePager
-              label={words.pager}
+              label={TAB_WORDS[tab].pager}
               page={page}
               total={total}
               busy={view.busy}

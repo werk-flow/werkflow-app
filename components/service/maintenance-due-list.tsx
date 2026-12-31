@@ -216,8 +216,8 @@ export function MaintenanceDueFilter({
   onChange,
 }: {
   overdueOnly: boolean;
-  /** Overdue due work the search matches. */
-  overdueCount: number;
+  /** Overdue due work the search matches; unknown after a failed read. */
+  overdueCount: number | undefined;
   onChange: (overdueOnly: boolean) => void;
 }): ReactElement {
   return (

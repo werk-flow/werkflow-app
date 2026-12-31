@@ -19,7 +19,7 @@ const BILLING_OPTIONS = [
 /** Buttons beside each other from `md`, the same choice in the phone's sheet, and a chip while it narrows. */
 export function dueFilter(
   overdueOnly: boolean,
-  overdueCount: number,
+  overdueCount: number | undefined,
   onChange: (overdueOnly: boolean) => void,
 ) {
   const filters = [

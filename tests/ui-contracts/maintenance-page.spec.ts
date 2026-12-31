@@ -154,6 +154,63 @@ test('a failed refresh keeps the rows and their preview, closed to actions until
   await expect(dueRow(page, '12.11.2037').getByRole('button', { name: 'Auftrag anlegen' })).toBeEnabled();
 });
 
+test('a failed refresh takes every number of the lists away instead of leaving a zero', async ({ page }) => {
+  await openPage(page);
+  const main = page.getByRole('main');
+  const figures = region(page, 'figures').getByRole('button');
+  const overdue = main.getByRole('group', { name: 'Fälligkeiten filtern' }).getByRole('button', {
+    name: /^Überfällig/,
+  });
+  const total = page.getByRole('status').filter({ hasText: /^\d+ Fälligkeiten?$/, visible: true });
+  await page.evaluate(() => window.listNavigationContract.commit('?q=Niemand'));
+  await expect(figures.filter({ hasText: 'Pläne' })).toHaveText(/^0/);
+  await expect(overdue).toHaveText(/0$/);
+  await expect(total).toHaveText('0 Fälligkeiten');
+
+  await refreshRoute(page, { failing: true });
+  await expect(main.locator('[data-stale]')).toBeVisible();
+  await expect(figures).toHaveText([/Abrechnung offen/]);
+  for (const name of ['Fälligkeiten', 'Pläne', 'Verträge'] as const)
+    await expect(tab(page, name)).not.toHaveText(/\d/);
+  await expect(overdue).not.toHaveText(/\d/);
+  await expect(total).toHaveCount(0);
+
+  await refreshRoute(page, { failing: false });
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(total).toHaveText('0 Fälligkeiten');
+  await expect(tab(page, 'Pläne')).toHaveText(/0$/);
+});
+
+test('rows of the filter before allow no action while the chosen filter is read', async ({ page }) => {
+  await openPage(page);
+  const main = page.getByRole('main');
+  const figures = region(page, 'figures').getByRole('button');
+  const held = main.locator('[inert]');
+  await expect(dueRow(page, '03.12.2037')).toBeVisible();
+  await expect(held).toHaveCount(0);
+  await figures.filter({ hasText: 'Überfällig' }).click();
+  await expect(main.getByRole('button', { name: /^Überfällig/, pressed: true })).toBeVisible();
+  await expect(held.filter({ has: dueRow(page, '03.12.2037') })).toHaveCount(1);
+  await commitNavigation(page);
+  await expect(dueRow(page, '03.12.2037')).toHaveCount(0);
+  await expect(held).toHaveCount(0);
+
+  await tab(page, 'Abrechnung').click();
+  await main.getByRole('button', { name: 'Erledigt', exact: true }).click();
+  await commitNavigation(page);
+  const invoice = visibleText(main, 'Rechnung RE-2037-42');
+  await expect(invoice).toBeVisible();
+  // Nothing answers this navigation yet, so the settled visit would stand under „Offen“ for as long.
+  await figures.filter({ hasText: 'Abrechnung offen' }).click();
+  await expect(main.getByRole('button', { name: /^Offen/, pressed: true })).toBeVisible();
+  await expect(invoice).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Zurücknehmen', exact: true })).toHaveCount(0);
+  await commitNavigation(page);
+  await expect(
+    main.getByRole('button', { name: 'In Sykasoft abgerechnet', exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+});
+
 /** A return after a long absence reads every live view of the open page again, and not its route. */
 async function returnAfterAbsence(page: Page): Promise<void> {
   await page.clock.setFixedTime(new Date('2037-11-20T10:00:00Z'));

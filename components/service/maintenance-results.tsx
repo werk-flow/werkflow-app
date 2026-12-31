@@ -107,6 +107,8 @@ type ResultsProps = {
   tab: MaintenanceTab;
   preview: MaintenanceRowPreview;
   stale: boolean;
+  /** The rows still follow the filter before the one just chosen. */
+  switching: boolean;
   pastEnd: RegionState | null;
   live: Pick<LiveViewState<MaintenanceWorkspace>, 'replace' | 'refresh' | 'invalidate'>;
   onOpenPlans: () => void;
@@ -202,20 +204,22 @@ export function MaintenanceResults(props: ResultsProps): ReactElement {
           {pastEnd && pendingCount === 0 ? (
             <RegionContent state={pastEnd} />
           ) : (
-            <ResultRows
-              list={tab}
-              workspace={workspace}
-              query={query}
-              preview={props.preview}
-              pending={pending}
-              targets={targets}
-              isBusy={settling.isBusy}
-              onOpenPlans={props.onOpenPlans}
-              onClearSearch={props.onClearSearch}
-              onClearDueFilters={props.onClearDueFilters}
-              onCreatePlan={props.onCreatePlan}
-              onCreateCoverage={() => setCreateCoverage(true)}
-            />
+            <div inert={props.switching} aria-busy={props.switching}>
+              <ResultRows
+                list={tab}
+                workspace={workspace}
+                query={query}
+                preview={props.preview}
+                pending={pending}
+                targets={targets}
+                isBusy={settling.isBusy}
+                onOpenPlans={props.onOpenPlans}
+                onClearSearch={props.onClearSearch}
+                onClearDueFilters={props.onClearDueFilters}
+                onCreatePlan={props.onCreatePlan}
+                onCreateCoverage={() => setCreateCoverage(true)}
+              />
+            </div>
           )}
         </StaleRegion>
       )}

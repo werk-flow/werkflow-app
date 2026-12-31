@@ -715,7 +715,9 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /maintenance-(?:billing(?:-dialog)?|content|menu|results)\.tsx$/.test(args.importer) ||
+          /(?:maintenance-(?:billing(?:-dialog)?|content|menu|results)|service-report-list)\.tsx$/.test(
+            args.importer,
+          ) ||
           /\/(?:use-maintenance-billing|use-client-option)\.ts$/.test(args.importer)
         )
           return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
