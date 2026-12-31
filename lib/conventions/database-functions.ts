@@ -5,7 +5,7 @@ import { type Reason, readReason } from './call-reasons';
 import { repositoryRoot } from './product-sources';
 
 /** The rules whose exceptions state their reason in the migration (sql-reasons.ts). */
-export const SQL_REASON_RULES = ['member-read', 'retry-key', 'state-read', 'version-bump'] as const;
+const SQL_REASON_RULES = ['member-read', 'retry-key', 'state-read', 'version-bump'] as const;
 export type SqlReasonRule = (typeof SQL_REASON_RULES)[number];
 
 /** A `-- <rule>: <reason> — <why>` comment line of a function definition. */
@@ -132,6 +132,24 @@ export function openBlocks(code: string): number {
     count(/(?:^|;|\bthen\b|\belse\b|\bloop\b|\bbegin\b)\s*case\b/g) -
     count(/\bend\s+case\b/g)
   );
+}
+
+/**
+ * Where the statement that holds `at` starts. `then` and `else` open a statement, except those of a
+ * `case` expression, which stands inside one and closes with a bare `end`.
+ */
+export function statementStart(code: string, at: number): number {
+  let start = 0;
+  let expressions = 0;
+  for (const token of code
+    .slice(0, at)
+    .matchAll(/;|\bend\s+(?:if|case)\b|\b(?:end|case|then|else|loop|begin|declare)\b/g)) {
+    const isInside = code.slice(start, token.index).trim() !== '';
+    if (token[0] === 'case') expressions += isInside ? 1 : 0;
+    else if (token[0] === 'end') expressions = Math.max(0, expressions - 1);
+    else if (expressions === 0 && !token[0].startsWith('end')) start = token.index + token[0].length;
+  }
+  return start;
 }
 
 /** The statement with every parenthesized part blanked: a subquery adds no outer source or term. */

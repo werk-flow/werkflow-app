@@ -119,6 +119,15 @@ describe('a reason', () => {
     const both = `perform (select 1 from public.organization_members), (select 2 from public.organization_members);`;
     expect(problems(`${MEMBER}\n${both}`)).toHaveLength(1);
     expect(problems(`${MEMBER}\n${MEMBER}\n${both}`)).toEqual([]);
+    // A CASE expression before the case is part of its statement; a CASE statement opens new ones.
+    const role = `case when m.role = 'admin' then 1 else 0 end`;
+    for (const body of [
+      `perform ${role} from public.organization_members m;`,
+      `for v_n in 1..${role.replace('m.role', 'v_role')} loop\n${MEMBER}\n${READ}\nend loop;`,
+      `case when p_id is null then\n${MEMBER}\n${READ}\nelse perform 1; end case;`,
+      `perform 1;\n${MEMBER}\nif ${role.replace('m.role', 'v_role')} = 1 and exists (select 1 from public.organization_members) then return; end if;`,
+    ])
+      expect(problems(body.includes(MEMBER) ? body : `${MEMBER}\n${body}`), body).toEqual([]);
     // Quoted names before the case do not move it.
     expect(problems(`perform "a"."b", "c"."d";\n${MEMBER}\n${READ}`)).toEqual([]);
   });
@@ -130,6 +139,8 @@ describe('a reason', () => {
       `${MEMBER}\n\n${READ}`,
       `perform 1; ${MEMBER}\n${READ}`,
       `${READ} ${MEMBER}`,
+      `perform 1\n${MEMBER}\nfrom public.organization_members;`,
+      `case when p_id is null then perform 1; else perform 2;\n${MEMBER}\nend case; ${READ}`,
       `perform '\n${MEMBER}\n';\n${READ}`,
       `perform $q$\n${MEMBER}\n${READ}$q$;\n${READ}`,
       `/*\n${MEMBER}\n*/\n${READ}`,
@@ -257,11 +268,38 @@ describe('a state read', () => {
     for (const condition of [
       "(select status from jobs where id = p_id) = 'fertig'",
       "exists (select 1 from jobs where id = p_id and status = 'fertig')",
+      "exists (select from public.jobs where id = p_id and status = 'fertig')",
+      "exists (select status is distinct from 'offen' from public.jobs where id = p_id)",
+      "exists (select (select 1 from public.clients) from public.jobs where id = p_id and status = 'fertig')",
     ]) {
       const body = `if ${condition} then return; end if;\n${WRITE}`;
       expect(check('state-read', [member(body)]), condition).toHaveLength(1);
       expect(check('state-read', [member(`${LOCK}\n${body}`)]), condition).toEqual([]);
     }
+  });
+
+  test('counts once, however many queries wrap it', () => {
+    const wrapped = (inner: string): string =>
+      `if exists (select 1 from (select status from public.jobs where id = p_id) j${inner} where status = 'fertig') then return; end if;\n${WRITE}`;
+    const REASON = `-- state-read: final-state — ${WHY}\n`;
+    expect(check('state-read', [member(wrapped(''))])).toHaveLength(1);
+    expect(check('state-read', [member(REASON + wrapped(''))])).toEqual([]);
+    const second = ', (select status from public.jobs where id = p_id) k';
+    expect(check('state-read', [member(REASON + wrapped(second))])).toHaveLength(1);
+  });
+
+  test('still counts after an assignment that may keep the old state', () => {
+    const first = 'select status into v_status from public.jobs where id = p_id;';
+    const other = "(select 'geparkt' from public.work_blockers where job_id = p_id limit 1)";
+    for (const [next, count] of [
+      [`v_status := ${other};`, 0],
+      [`v_status := coalesce(${other}, v_status);`, 1],
+      [`v_status := case when p_id is null then ${other} else v_status end;`, 1],
+      [`select coalesce(b.note, v_status) into v_status from public.work_blockers b;`, 1],
+      [`if p_id is null then v_status := ${other}; end if;`, 1],
+      [`begin perform 1; exception when others then v_status := ${other}; end;`, 1],
+    ] as const)
+      expect(check('state-read', [decides(`${first}\n${next}`)]), next).toHaveLength(count);
   });
 
   test('of a query named like a table, or of another schema, is none', () => {

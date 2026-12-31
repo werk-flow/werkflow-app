@@ -141,11 +141,16 @@ describe('the probes catch the flagged code', () => {
       'create function public.alias_locked(p_id uuid, p_expected_version bigint) returns void language plpgsql as $$ begin',
       '  perform 1 from public.plans plan join public.requirements r on r.plan_id = plan.id where plan.id = p_id for update of plan;',
       '  update public.plans set version = version + 1 where id = p_id; end $$;',
+      // A bump asks only for a lock on the table, so the bare name, which proves no more, stays out.
+      'create function public.bare_locked(p_id uuid, p_source_id uuid, p_expected_version bigint) returns void language plpgsql as $$ begin',
+      '  perform 1 from plans where id = p_source_id for update;',
+      '  update public.plans set version = version + 1 where id = p_id; end $$;',
     ].join('\n');
     expect(keysOf(unguardedVersionBumps(planted(sql)))).toEqual([
       'public.unkeyed(uuid)::plans',
       'public.unlocked(uuid, bigint)::plans',
       'public.other_locked(uuid, bigint)::plans',
+      'public.bare_locked(uuid, uuid, bigint)::plans',
     ]);
   });
 

@@ -5,6 +5,7 @@ import {
   outsideQuotes,
   type SqlReason,
   type SqlReasonRule,
+  statementStart,
 } from './database-functions';
 import { repositoryRoot } from './product-sources';
 import { MINIMUM_REASON_LENGTH } from './register-reasons';
@@ -26,7 +27,7 @@ import { MINIMUM_REASON_LENGTH } from './register-reasons';
 //   the migration: one that a change adds can still carry the comment.
 // - debt: the number of cases a function had when its rule came. It only falls.
 
-export const SQL_REASONS: Readonly<Record<SqlReasonRule, Readonly<Record<string, string>>>> = {
+const SQL_REASONS: Readonly<Record<SqlReasonRule, Readonly<Record<string, string>>>> = {
   'member-read': {
     'access-predicate': 'the function is itself the predicate that answers who has access',
     'refuses-only': 'the row can only refuse; a suspended member gains nothing from it',
@@ -80,12 +81,11 @@ export function migrationsAt(commit: string): Set<string> {
   return new Set(files.split('\n').filter(Boolean).map(versionOf));
 }
 
-/** Whether the comment stands above the statement that holds the case, with no other statement between. */
+/** Whether the comment stands directly above the statement that holds the case, not inside it. */
 function standsBefore(comment: SqlReason, { fn, at }: SqlCase): boolean {
   if (comment.at === null || at === null) return comment.at === at;
-  return (
-    comment.at <= at && !/;|\b(?:then|else|loop|begin)\b/.test(outsideQuotes(fn.body).slice(comment.at, at))
-  );
+  const start = statementStart(outsideQuotes(fn.body), at);
+  return comment.at >= start && fn.body.slice(start, comment.at).trim() === '';
 }
 
 /** What is wrong with a reviewed entry, judged by itself; null when it excuses a case. */

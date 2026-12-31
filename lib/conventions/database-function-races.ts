@@ -23,15 +23,17 @@ export function isQueryName(statement: string, name: string): boolean {
   return new RegExp(String.raw`\b${name}\s+as\s+(?:(?:not\s+)?materialized\s+)?\(`).test(statement);
 }
 
-/** Whether the statement locks rows of `public.<table>`, named with or without its schema, with the given clause. */
-export function locksTable(statement: string, table: string, clause: RegExp = ROW_LOCK): boolean {
+/** Whether the statement locks rows of `public.<table>`, named as `reference` allows, with the given clause. */
+export function locksTable(
+  statement: string,
+  table: string,
+  clause: RegExp = ROW_LOCK,
+  reference = String.raw`public\.`,
+): boolean {
   const lock = clause.exec(statement);
   const reads = [
     ...statement.matchAll(
-      new RegExp(
-        String.raw`\b(?:public\.|(?:from|join|only)\s+)${table}\b(?!\s*[.(])(?:\s+(?:as\s+)?([a-z_][a-z_0-9]*))?`,
-        'g',
-      ),
+      new RegExp(String.raw`\b${reference}${table}\b(?!\s*[.(])(?:\s+(?:as\s+)?([a-z_][a-z_0-9]*))?`, 'g'),
     ),
   ];
   if (!lock || reads.length === 0 || isQueryName(statement, table)) return false;
