@@ -62,15 +62,17 @@ function fieldText(key: PropertyKey, value: unknown): unknown {
 }
 
 /**
- * What an edit sends: the changed fields, and the stored value each had when the dialog opened, which
- * the server compares. The fields in `together` mean nothing without each other, so a change of one
- * sends them all. Null when nothing changed.
+ * The edit of a stored row: `input` is what the save sends, the changed fields and the stored value each
+ * had when the dialog opened, which the server compares; `echo` is the row the list shows until then,
+ * with what a colleague changed since. The fields in `together` mean nothing without each other, so a
+ * change of one sends them all. Null when nothing changed.
  */
-export function changedFields<Row extends ClientContact | ClientSite>(
+export function relationEdit<Row extends ClientContact | ClientSite>(
   opened: Row,
   edited: Row,
   together: ReadonlyArray<keyof Row>,
-): { changes: Partial<Row>; expected: Partial<Row> } | null {
+  rows: readonly Row[],
+): { input: Partial<Row> & { expected: Partial<Row> }; echo: Row } | null {
   const isChanged = (key: keyof Row): boolean => fieldText(key, opened[key]) !== fieldText(key, edited[key]);
   const changes: Partial<Row> = { ...edited };
   const expected: Partial<Row> = { ...opened };
@@ -79,7 +81,9 @@ export function changedFields<Row extends ClientContact | ClientSite>(
     delete changes[key];
     delete expected[key];
   }
-  return Object.keys(changes).length > 0 ? { changes, expected } : null;
+  if (Object.keys(changes).length === 0) return null;
+  const stored = rows.find((row) => row.id === opened.id) ?? edited;
+  return { input: { ...changes, expected }, echo: { ...stored, ...changes } };
 }
 
 export const getRelationId = (relation: { id: string }): string => relation.id;

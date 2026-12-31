@@ -13,11 +13,11 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 import {
   EMPTY_SITE,
-  changedFields,
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
   provisionalRelationId,
+  relationEdit,
   type SiteDialogState,
 } from './client-relation-drafts';
 import { SITE_PLACEMENT } from './list-placements';
@@ -86,6 +86,17 @@ function adoptedAddressDialogState(clientAddress: string, isPrimary: boolean): S
   };
 }
 
+/** The row a save shows until the server confirms it, and the edit it sends; no edit for a new or unchanged site. */
+function siteSave(
+  { opened, draft }: SiteDialogState,
+  clientId: string,
+  sites: ClientSite[],
+): { edit: ReturnType<typeof relationEdit<ClientSite>>; echo: ClientSite } {
+  const edited = buildSiteEcho(opened ?? { id: provisionalRelationId(), clientId }, draft);
+  const edit = opened && relationEdit(opened, edited, ['street', 'postalCode', 'city'], sites);
+  return { edit, echo: edit?.echo ?? edited };
+}
+
 /** The optimistic work-site list of one customer with its dialog and row actions. */
 export function useClientSites({
   clientId,
@@ -126,34 +137,27 @@ export function useClientSites({
     const invalidDialog = siteDialogWithNameError(siteDialog);
     if (invalidDialog) return setSiteDialog(invalidDialog);
     const { siteId, opened, draft } = siteDialog;
-    const echoId = siteId ?? provisionalRelationId();
-    const edited = buildSiteEcho(opened ?? { id: echoId, clientId }, draft);
-    const edit = opened && changedFields(opened, edited, ['street', 'postalCode', 'city']);
+    const { edit, echo } = siteSave(siteDialog, clientId, sites);
     if (opened && !edit) return setSiteDialog(null);
-    // The row keeps what a colleague changed since the dialog opened, as the save does.
-    const stored = sites.find((site) => site.id === siteId);
-    const echo = { ...(stored ?? edited), ...edit?.changes };
     const demoted = demotePrimaryHolders(siteList, echo);
     // The opened id decides, never the list: a site missing from it must not become a second one.
-    if (siteId) siteList.update(echoId, echo);
-    else siteList.insert(echoId, echo);
+    if (siteId) siteList.update(echo.id, echo);
+    else siteList.insert(echo.id, echo);
     setSiteDialog(null);
     void (async () => {
       const result = await (
-        siteId && edit
-          ? updateClientSite(siteId, { ...edit.changes, expected: edit.expected })
-          : createClientSite(clientId, draft)
+        siteId && edit ? updateClientSite(siteId, edit.input) : createClientSite(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
         const reopen = (error: string) => setSiteDialog({ siteId, opened, draft, error });
-        siteList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
+        siteList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
       for (const id of demoted) siteList.settle(id);
-      if (siteId) return rowTasks.settleRow(siteList, echoId, waitForSites);
-      siteList.commit(echoId, result.site);
+      if (siteId) return rowTasks.settleRow(siteList, echo.id, waitForSites);
+      siteList.commit(echo.id, result.site);
       router.refresh();
     })();
   }
