@@ -6,8 +6,22 @@ import {
   calendarReady,
   correctionRequestCard,
   realtimeSubscribed,
+  settleLiveShell,
 } from '../support/performance-steps';
-import { enableWorkingHours } from '../../golden/support/plantafel';
+import {
+  calendarViewTab,
+  calendarWorkTimeBlock,
+  dayRow,
+  enableWorkingHours,
+} from '../../golden/support/plantafel';
+import { seedJob, seedJobAssignment } from '../../golden/support/db/work';
+import {
+  clockInConfirmationButton,
+  clockInLauncher,
+  clockOut,
+  runningClockLauncher,
+} from '../../golden/support/steps/time-clock';
+import { switchClockJob } from '../../golden/support/steps/time-activities';
 import { showPlanningMonth } from '../../golden/support/steps/calendar';
 import { withdrawCorrectionButton } from '../../golden/support/steps/time-corrections';
 import { addClosureDayViaSettings, removeClosureDayViaSettings } from '../../golden/support/steps/personnel';
@@ -20,6 +34,74 @@ const closureDate = ownedBerlinDateAtOffset('performance-calendar-live', 130);
 const correctionDate = ownedBerlinDateAtOffset('performance-calendar-live', -7);
 
 test.describe('Already-open calendar updates @AUDIT-PERFORMANCE-LIVE', () => {
+  test('both office dashboards show a colleague starting work without rereading either clock or active jobs @FRESHNESS @AUDIT-PERFORMANCE-LIVE-CLOCK', async ({
+    adminPage,
+    bueroPage,
+    employeePage,
+    world,
+  }) => {
+    const userId = world.users.employee.id;
+    const actor = { orgId: world.orgId, actorId: world.users.admin.id };
+    const title = `Kalender Zeitwechsel ${world.runId}`;
+    const jobId = await seedJob({ ...actor, title, jobNumber: `LIVE-${world.runId}` });
+    await seedJobAssignment({ ...actor, jobId, userId });
+    const offices = [adminPage, bueroPage];
+    await Promise.all(
+      offices.map(async (page) => {
+        await page.goto('/dashboard');
+        await calendarViewTab(page, 'day').click();
+        await enableWorkingHours(page);
+        await expect(dayRow(page, userId)).toBeVisible();
+        await settleLiveShell(page);
+      }),
+    );
+    await employeePage.goto('/dashboard');
+    await clockInLauncher(employeePage).click();
+    const start = clockInConfirmationButton(employeePage);
+    await expect(start).toBeEnabled();
+
+    const reads: string[] = [];
+    for (const page of offices) {
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/time-tracking-state')
+          reads.push(url.searchParams.get('kind') ?? 'unknown');
+      });
+    }
+    // Both observations must be armed before the one clock-in.
+    let ready = 0;
+    await Promise.all(
+      offices.map((page) =>
+        expectCalendarChangeWithin(calendarWorkTimeBlock(dayRow(page, userId), '\\d{2}:\\d{2}', 'jetzt'), {
+          state: 'visible',
+          receiverReady: calendarReady(page, 'day'),
+          label: `colleague starts work on the open ${page === adminPage ? 'Admin' : 'Büro'} dashboard`,
+          mutation: async (beforeSubmit) => {
+            await beforeSubmit();
+            if (++ready === offices.length) await start.click();
+          },
+        }),
+      ),
+    );
+    await expect(runningClockLauncher(employeePage)).toBeVisible();
+    await Promise.all(offices.map(settleLiveShell));
+    expect(reads).toEqual([]);
+
+    await Promise.all([
+      ...offices.map(async (page) => {
+        const response = await page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return (
+            url.pathname === '/api/time-tracking-state' && url.searchParams.get('kind') === 'active-jobs'
+          );
+        });
+        expect(await response.json()).toMatchObject({ activeJobIds: expect.arrayContaining([jobId]) });
+      }),
+      switchClockJob(employeePage, title),
+    ]);
+    await clockOut(employeePage);
+  });
+
   test('closure creation and removal reach the already-open calendar @FRESHNESS @AUDIT-PERFORMANCE-LIVE-CLOSURE', async ({
     adminPage,
     bueroPage,
