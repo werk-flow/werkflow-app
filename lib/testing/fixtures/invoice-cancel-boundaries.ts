@@ -424,6 +424,11 @@ world.tables.invoice_events = [{ ...cancelEvent, actor_id: foreignInvoiceId }];
 assert.deepEqual(await cancelInvoice(changed), { success: false, error: 'attempt_changed' });
 assert.deepEqual(revalidatedPaths, []);
 world.tables.invoice_events = [cancelEvent];
+// A failed read of that history is a failure the office can retry; the next press gets the link.
+world.failingTables.add('invoice_events');
+assert.deepEqual(await cancelInvoice(changed), { success: false, error: 'cancel_failed' });
+world.failingTables.delete('invoice_events');
+assert.deepEqual(revalidatedPaths, []);
 assert.deepEqual(await cancelInvoice(changed), { success: false, error: 'attempt_changed', stornoId });
 assert.deepEqual(revalidatedPaths, [`/rechnungen/${invoiceId}`]);
 assert.equal(stored.length, 0);

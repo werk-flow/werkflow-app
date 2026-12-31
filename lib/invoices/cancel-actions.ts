@@ -111,7 +111,9 @@ async function cancelChecked(
       .eq('attempt_key', input.attemptKey)
       .eq('event_type', 'cancelled')
       .maybeSingle();
-    if (event.error) logError('cancelInvoice: replay history read failed', event.error);
+    if (event.error) {
+      return refusal(event.error, 'cancel_failed', 'cancelInvoice: replay history read failed');
+    }
     if (event.data) {
       const { stornoId } = cancelledSchema.pick({ stornoId: true }).parse(event.data.payload);
       return { success: false, error: 'attempt_changed', stornoId };
