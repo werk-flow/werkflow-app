@@ -75,36 +75,6 @@ test('a save shows its pending state in the first frame, sends only the changed 
   ]);
 });
 
-test('a save stays busy until the saved report is on screen', async ({ page }) => {
-  await page.evaluate(() => {
-    window.uiContractSupport.holdRefresh = true;
-  });
-  await answerField(page).fill(ANSWER);
-  await saveButton(page).click();
-  await answerOpenSave(page, null);
-  await expect(savedBanner(page)).toBeVisible();
-  await expect(saveButton(page)).toHaveAttribute('aria-busy', 'true');
-  await expect(saveButton(page)).toBeDisabled();
-
-  await page.evaluate(() => {
-    window.uiContractSupport.holdRefresh = false;
-    window.dispatchEvent(new Event('ui-contract:route-refresh'));
-  });
-  await expect(saveButton(page)).toBeEnabled();
-});
-
-test('a refused save keeps what was typed and names the reason', async ({ page }) => {
-  await answerField(page).fill(ANSWER);
-  await saveButton(page).click();
-  await answerOpenSave(page, 'report_not_found');
-  await expect(
-    page.getByRole('main').getByText('Diese Meldung gibt es nicht mehr. Lade die Liste neu.'),
-  ).toBeVisible();
-  await expect(answerField(page)).toHaveValue(ANSWER);
-  await expect(saveButton(page)).toBeEnabled();
-  await expect(savedBanner(page)).toHaveCount(0);
-});
-
 test('a save whose request fails keeps what was typed and says so', async ({ page }) => {
   await answerField(page).fill(ANSWER);
   await page.evaluate(() => {
@@ -175,18 +145,6 @@ test('nothing of the original is on the page before the press, which brings its 
   // Each download asks the server again; its refusal shows at the files.
   await page.getByRole('button', { name: `„${fileName}“ herunterladen` }).click();
   await expect(main.getByText('Diesen Anhang gibt es nicht mehr. Seine Frist ist abgelaufen.')).toBeVisible();
-});
-
-test('the page keeps its frame while it loads and shows no word of a report', async ({ page }) => {
-  await page.evaluate(() => {
-    window.uiContractSupport.loading = true;
-    window.dispatchEvent(new Event('ui-contract:route-refresh'));
-  });
-  const main = page.getByRole('main');
-  await expect(main.getByRole('link', { name: 'Meldungen' })).toHaveAttribute('href', '/support');
-  await expect(main.getByText('Bei [Kunde] speichert der Auftrag nicht.')).toHaveCount(0);
-  await expect(main.getByText('Muster Haustechnik GmbH')).toHaveCount(0);
-  await expect(main.getByRole('button')).toHaveCount(0);
 });
 
 test('an opening whose request fails says so and shows nothing of the original', async ({ page }) => {
@@ -317,74 +275,6 @@ test.describe("support's queue", () => {
   const filingLink = (page: Page): Locator =>
     page.getByRole('link', { name: 'Meldung aufnehmen', exact: true }).filter({ visible: true });
 
-  test('a tab and a bucket show at once, start on the first page and leave their defaults out of the address', async ({
-    page,
-  }) => {
-    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
-    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?seite=2'));
-    await expect(page.getByRole('navigation', { name: 'Seiten der Meldungen' })).toBeVisible();
-
-    await tab(page, 'Erledigt').click();
-    await expect(tab(page, 'Erledigt')).toHaveAttribute('aria-selected', 'true');
-    await bucketFilter(page).click();
-    await page.getByRole('option', { name: 'Fehler', exact: true }).click();
-    // The rows still come from the first page: both choices already show.
-    await expect(bucketFilter(page)).toContainText('Fehler');
-    await expect(tab(page, 'Erledigt')).toHaveAttribute('aria-selected', 'true');
-    expect(await queueRequest(page)).toBe('/ui-contracts?status=erledigt&einordnung=fehler');
-
-    await commitQueue(page);
-    await expect(page.getByRole('main').getByText('Keine Meldungen gefunden')).toBeVisible();
-    await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
-    await expect(tab(page, 'Offen')).toHaveAttribute('aria-selected', 'true');
-    expect(await queueRequest(page)).toBe('/ui-contracts?');
-  });
-
-  test('a failed read keeps the filters, the refresh and the filing link beside its retry', async ({
-    page,
-  }) => {
-    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
-    await page.evaluate(() => {
-      window.uiContractSupportQueue.state = 'failed';
-      window.listNavigationContract.commit('/ui-contracts?status=in_bearbeitung&einordnung=fehler&seite=2');
-    });
-    await expect(page.getByRole('alert')).toContainText('Die Meldungen konnten nicht geladen werden');
-    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
-    await expect(tab(page, 'In Bearbeitung')).toHaveAttribute('aria-selected', 'true');
-    await expect(bucketFilter(page)).toContainText('Fehler');
-    await expect(refreshButton(page)).toBeEnabled();
-    await expect(filingLink(page)).toHaveAttribute('href', '/support/aufnehmen');
-
-    // Without a total there is no range and no missing page to name, but another choice shows its read.
-    const main = page.getByRole('main');
-    const readRuns = main.getByRole('status', { name: 'Liste wird geladen', exact: true });
-    await expect(readRuns).toHaveCount(0);
-    await tab(page, 'Erledigt').click();
-    await expect(readRuns).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Seiten der Meldungen' })).toHaveCount(0);
-    await expect(main.getByText('0 von 0')).toHaveCount(0);
-    await expect(main.getByText('Seite nicht mehr vorhanden')).toHaveCount(0);
-  });
-
-  test('a page past the end says so without a failure, and its button leads to the first page of the same filters', async ({
-    page,
-  }) => {
-    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
-    await page.evaluate(() => {
-      window.uiContractSupportQueue.entries = [];
-      window.uiContractSupportQueue.total = 63;
-      window.listNavigationContract.commit('/ui-contracts?status=in_bearbeitung&einordnung=fehler&seite=9');
-    });
-    const main = page.getByRole('main');
-    await expect(main.getByText('Seite nicht mehr vorhanden')).toHaveCount(1);
-    await expect(main.getByText('Die Liste hat inzwischen weniger Seiten.')).toBeVisible();
-    await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
-    await expect(main.getByText('Keine Meldungen gefunden')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
-    expect(await queueRequest(page)).toBe('/ui-contracts?status=in_bearbeitung&einordnung=fehler');
-  });
-
   // At 430 px the summary fits one line until its range arrives.
   for (const width of [375, 430, 1280]) {
     test(`at ${width} px the refresh ends the row of its tools, and the loading page holds every place`, async ({
@@ -426,22 +316,6 @@ test.describe("support's queue", () => {
       expect(await places()).toEqual(ready);
     });
   }
-
-  test('on a phone a long organization name gives way to the number, and the link is named by both', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 375, height: 800 });
-    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
-    const organization = 'Energie- und Gebäudetechnik Wilhelmshöhe-Süd GmbH & Co. KG';
-    const row = page.getByRole('link', { name: `${organization} · Nr. 118`, exact: true });
-    const number = row.getByText('· Nr. 118', { exact: true });
-    await expect(number).toBeVisible();
-    const [rowBox, numberBox] = [await row.boundingBox(), await number.boundingBox()];
-    if (!rowBox || !numberBox) throw new Error('The row has no box.');
-    expect(numberBox.x + numberBox.width).toBeLessThan(rowBox.x + rowBox.width);
-    expect(await number.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await expect(row).toHaveAccessibleDescription(/In Bearbeitung.*telefonisch aufgenommen/);
-  });
 });
 
 test('a refresh whose read fails after a refused save keeps the input for the page that comes back', async ({

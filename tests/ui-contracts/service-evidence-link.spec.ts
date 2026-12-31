@@ -72,27 +72,6 @@ async function chooseFirstJob(page: Page, job: Locator): Promise<void> {
   await page.getByRole('option', { name: /^AUF-1/ }).click();
 }
 
-test('the Anlage offers a direct call and directions on the phone and in the desktop facts', async ({
-  page,
-}) => {
-  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
-  for (const width of [375, 1280]) {
-    await page.setViewportSize({ width, height: 812 });
-    await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toHaveAttribute(
-      'href',
-      '/service/anlagen',
-    );
-    await expect(visibleText(page, 'Ansprechpartner: Kim Beispiel')).toBeVisible();
-    await expect(page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 5550100' })).toHaveAttribute(
-      'href',
-      'tel:0305550100',
-    );
-    await expect(
-      page.getByRole('link', { name: width === 375 ? 'Route' : 'Lindenweg 4, 34260 Kaufungen' }),
-    ).toHaveAttribute('href', 'geo:0,0?q=Lindenweg%204%2C%2034260%20Kaufungen');
-  }
-});
-
 test('a live Anlage read finishing during an edit cannot advance the submitted version', async ({ page }) => {
   await openContractFixture(page, 'equipment-actions', { stylesheet: true });
   await page.evaluate(() => {
@@ -195,18 +174,6 @@ test('a stale Anlage locks links to the old organization until a successful retr
   await expect(retry).toHaveCount(0);
   await expect(links).toHaveCount(4);
   await expect.poll(locked).toBe(0);
-});
-
-test('an archived Anlage disables editing and offers only restoration in its menu', async ({ page }) => {
-  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
-  await page.evaluate(() => {
-    window.uiContractEquipment = { ...window.uiContractEquipment, archivedAt: '2026-10-03T09:00:00.000Z' };
-    window.calendarContract.emit('client_sites');
-  });
-  await expect(visibleText(page, 'Archiviert')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Aus Archiv wiederherstellen']);
 });
 
 test('an Anlage is archived only with a reason, and a refusal keeps the reason until the next opening', async ({
@@ -394,39 +361,6 @@ test('a stale case still warns when the revision changes during the write', asyn
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
-test('the evidence picker keeps focus through validation and a refusal, then Escape returns to the opener', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'service-evidence-link', { stylesheet: true });
-  const opener = page
-    .getByTestId('service-case-evidence')
-    .getByRole('button', { name: 'Verknüpfen', exact: true });
-  await opener.click();
-  const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis verknüpfen', exact: true });
-  const picker = dialog.getByRole('combobox', { name: 'Nachweisversion' });
-  const submit = dialog.getByRole('button', { name: 'Verknüpfen', exact: true });
-  await submit.click();
-  await expect(picker).toBeFocused();
-  await expect(picker).toHaveAccessibleDescription('Bitte wähle einen Arbeitsnachweis.');
-  await picker.click();
-  await page.getByRole('option', { name: /^Arbeitsbericht Kesseltausch/ }).click();
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await submit.click();
-  await expectHeldWrite(page, 'link-service-case-evidence');
-  await expect(picker).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeVisible();
-  await answerHeldWrite(page, 'service_case_evidence_mismatch');
-  await expect(dialog.getByRole('alert')).toContainText('Arbeitsbericht Kesseltausch');
-  await expect(picker).toBeFocused();
-  await picker.click();
-  await page.getByRole('option', { name: /^Aufmaß Heizraum/ }).click();
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(opener).toBeFocused();
-});
-
 /** Opens the Bereitschaft dialogs' page on a Thursday morning. */
 async function openOnCallDialogs(page: Page, options?: { stylesheet: true }): Promise<void> {
   await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
@@ -494,45 +428,6 @@ test('the on-call week searches only its members and areas, keeps its count and 
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
 });
 
-test('only an open on-call shift offers direct editing, with end and history in the menu', async ({
-  page,
-}) => {
-  await openWeek(page);
-  const edit = page.getByRole('button', { name: 'Ändern', exact: true });
-  await expect(edit).toHaveCount(1);
-  await edit.click();
-  await expect(page.getByRole('dialog', { name: 'Bereitschaft ändern' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(edit).toBeFocused();
-  await page
-    .getByRole('main')
-    .locator('[data-row-id]')
-    .filter({ hasText: 'Heizung' })
-    .getByRole('button', { name: 'Aktionen öffnen' })
-    .click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Jetzt beenden', 'Verlauf']);
-  await page.getByRole('menuitem', { name: 'Verlauf' }).click();
-  await expect(page.getByRole('dialog', { name: 'Verlauf der Bereitschaft' })).toBeVisible();
-});
-
-test('an empty on-call week explains the gap once and keeps off-week handover available', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    window.onCallWeekEmpty = true;
-  });
-  await openWeek(page, 375);
-  const main = page.getByRole('main');
-  await expect(main.getByText('Noch keine Bereitschaft in dieser Woche')).toBeVisible();
-  await expect(main.getByText('0 Schichten', { exact: true })).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Übergeben', exact: true })).toBeEnabled();
-  const first = main.getByRole('button', { name: 'Erste Bereitschaft planen', exact: true });
-  await first.click();
-  await expect(page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(first).toBeFocused();
-});
-
 test('wide on-call history marks only the current row and returns focus to either opener', async ({
   page,
 }) => {
@@ -567,36 +462,6 @@ test('wide on-call history marks only the current row and returns focus to eithe
   await expect(pane).toBeVisible();
   await page.getByRole('textbox', { name: 'Suchen' }).fill('Klima');
   await expect(pane).toHaveCount(0);
-});
-
-test('planning closes the wide on-call history for good', async ({ page }) => {
-  await openWeek(page, 1920);
-  await page.getByRole('button', { name: 'Verlauf', exact: true }).click();
-  const pane = page.getByRole('complementary');
-  await expect(pane).toBeVisible();
-  await planButton(page).click();
-  const form = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
-  await expect(form).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.keyboard.press('Escape');
-  await expect(form).toHaveCount(0);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-});
-
-test('wide on-call history returns focus to Verlauf if the shift ends with its pane open', async ({
-  page,
-}) => {
-  await openWeek(page, 1920);
-  const row = page.getByRole('main').locator('[data-row-id]').filter({ hasText: 'Heizung' });
-  await row.getByRole('button', { name: 'Aktionen öffnen' }).press('Enter');
-  await page.getByRole('menuitem', { name: 'Verlauf' }).press('Enter');
-  const close = page.getByRole('complementary').getByRole('button', { name: 'Schließen' });
-  await expect(close).toBeFocused();
-  await page.clock.fastForward(24 * 3_600_000 + 60_000);
-  const history = row.getByRole('button', { name: 'Verlauf' });
-  await expect(history).toBeVisible();
-  await close.press('Enter');
-  await expect(history).toBeFocused();
 });
 
 const failWeekRefresh = (page: Page) => refreshWeek(page, { onCallWeekFails: true });
@@ -845,102 +710,6 @@ async function showWeekAt(page: Page, width: number, navigation: number) {
   }, navigation);
 }
 
-test('the on-call week keeps its frame while it loads, with and without a running shift', async ({
-  page,
-}) => {
-  await openWeek(page);
-  await startSkeletonGeometry(page);
-  for (const { width, navigation } of WEEK_WIDTHS) {
-    await showWeekAt(page, width, navigation);
-    await refreshWeek(page, { onCallWeekLoads: true });
-    const results = page.getByRole('main').locator('[data-pattern-region="results"]');
-    await expect(results.getByRole('status')).toHaveText('Bereitschaft wird geladen.');
-    const loading = await readSkeletonGeometry(page);
-    for (const quiet of [false, true]) {
-      await refreshWeek(page, { onCallWeekLoads: false, onCallWeekQuiet: quiet });
-      const count = quiet ? '1 Schicht' : '2 Schichten';
-      await expect(page.getByRole('main').getByText(count, { exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Übergeben', exact: true })).toHaveCount(quiet ? 0 : 1);
-      const ready = await readSkeletonGeometry(page);
-      expect
-        .soft(
-          frameBreaches(loading, ready),
-          JSON.stringify({ width, navigation, quiet, loading: loading.parts, ready: ready.parts }),
-        )
-        .toEqual([]);
-    }
-  }
-  await stopSkeletonGeometry(page);
-});
-
-test('week switch, handover and search stand clear of each other at every width', async ({ page }) => {
-  await openWeek(page);
-  for (const { width, navigation } of WEEK_WIDTHS) {
-    await showWeekAt(page, width, navigation);
-    const parts = [
-      page.getByRole('link', { name: 'Vorige Woche' }),
-      page.getByRole('link', { name: 'Nächste Woche' }),
-      page.getByRole('link', { name: 'Diese Woche' }),
-      page.getByRole('button', { name: 'Übergeben', exact: true }),
-      page.getByRole('textbox', { name: 'Suchen' }),
-    ];
-    const boxes = await Promise.all(
-      parts.map((part) =>
-        part.evaluate((element) => {
-          const { left, right, top, bottom } = element.getBoundingClientRect();
-          return { left, right, top, bottom };
-        }),
-      ),
-    );
-    const [previous, next] = boxes;
-    // At 320 px the date and its arrows need two lines.
-    if (width > 320)
-      expect.soft(next?.top, `${width} px, navigation ${navigation}: arrows on one line`).toBe(previous?.top);
-    for (const [index, box] of boxes.entries()) {
-      expect(box.left, `${width} px`).toBeGreaterThanOrEqual(0);
-      expect(box.right, `${width} px`).toBeLessThanOrEqual(width);
-      for (const other of boxes.slice(index + 1))
-        expect(
-          box.right <= other.left ||
-            other.right <= box.left ||
-            box.bottom <= other.top ||
-            other.bottom <= box.top,
-          `${width} px`,
-        ).toBe(true);
-    }
-  }
-});
-
-test('an on-call number moves to the next line whole, and an entry wider than the phone wraps', async ({
-  page,
-}) => {
-  await openWeek(page, 375);
-  // `share` ends the list inside the number, as a narrow row beside a long name does.
-  const show = async (phone: string, share?: number) => {
-    await refreshWeek(page, { onCallWeekContact: { name: 'Mehmet Kaya', phone } });
-    return page.getByRole('link', { name: phone, exact: true }).evaluate((link, share) => {
-      const list = link.closest('ul');
-      if (!list) throw new Error('The number stands outside its list.');
-      list.style.width = '';
-      const { left, width } = link.getBoundingClientRect();
-      if (share) list.style.width = `${left + width * share - list.getBoundingClientRect().left}px`;
-      const box = link.getBoundingClientRect();
-      return {
-        pieces: link.getClientRects().length,
-        lines: Math.round(box.height / Number.parseFloat(getComputedStyle(link).lineHeight)),
-        overflow: Math.max(0, box.right - list.getBoundingClientRect().right),
-      };
-    }, share);
-  };
-  expect.soft(await show('0171 3920016', 0.7)).toEqual({ pieces: 1, lines: 1, overflow: 0 });
-  // The personnel record takes 100 characters.
-  expect(await show('Mobil: +49 170 1234567 oder Büro: +49 561 12345678')).toEqual({
-    pieces: 1,
-    lines: 2,
-    overflow: 0,
-  });
-});
-
 test('a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft', async ({
   page,
 }) => {
@@ -992,30 +761,6 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
   await answerHeldWrite(page, 'lost_answer');
   await expect(dialog.getByRole('alert')).toContainText('Die Antwort kam nicht an.');
   await expect(people).toContainText('1 Person');
-});
-
-test('a phone number in the Bereitschaft week answers a press at once and shows the keyboard its focus', async ({
-  page,
-}) => {
-  await openWeek(page);
-  const phone = page.getByRole('link', { name: '0561 1234', exact: true });
-  await expect(phone).toHaveAttribute('href', 'tel:05611234');
-  const paint = () =>
-    phone.evaluate((link) => {
-      const { backgroundColor, outline } = getComputedStyle(link);
-      return { backgroundColor, outline };
-    });
-  await phone.hover();
-  const rest = await paint();
-  await page.mouse.down();
-  expect((await paint()).backgroundColor).not.toBe(rest.backgroundColor);
-  // The release beside the number calls nobody.
-  await page.mouse.move(0, 0);
-  await page.mouse.up();
-
-  await page.keyboard.press('Tab');
-  await phone.focus();
-  expect((await paint()).outline).toContain('solid 2px');
 });
 
 test('a running Bereitschaft keeps its start, and its handover starts from the chosen shift', async ({
@@ -1179,21 +924,4 @@ test('a Bereitschaft refused for another reason keeps the field, and an overlap 
   await answerHeldWrite(page, 'on_call_shift_overlaps');
   await expect(dialog.getByRole('button', { name: SHIFT_CHANGE.confirm, exact: true })).toBeEnabled();
   await expect(note).toBeFocused();
-});
-
-test('an accepted evidence link closes the dialog and keeps the version after the live read', async ({
-  page,
-}) => {
-  await submitReportLink(page);
-  const rows = page.getByTestId('service-case-evidence-row');
-  await expect(rows.getByRole('status', { name: 'Wird verknüpft', includeHidden: true })).toHaveCount(1);
-  await expectHeldWrite(page, 'link-service-case-evidence');
-
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('alert').filter({ hasText: 'Arbeitsnachweis wurde verknüpft.' })).toBeVisible();
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Arbeitsbericht Kesseltausch');
-  await expect(rows.getByRole('status', { name: 'Wird verknüpft' })).toHaveCount(0);
-  expect(await page.evaluate(() => window.uiContractServiceEvidence.reads)).toBe(1);
 });

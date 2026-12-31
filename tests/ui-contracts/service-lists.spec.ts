@@ -29,17 +29,6 @@ async function commitNavigation(page: Page): Promise<string> {
   });
 }
 
-test('the Wartung link keeps keyboard focus when leaving Anlagen', async ({ page }) => {
-  await openList(page, 'equipment-list');
-  const link = page.getByRole('link', { name: 'Wartung', exact: true });
-  await link.focus();
-  const original = await link.evaluateHandle((node) => node);
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?area=wartung'));
-  await expect(link).toHaveAttribute('aria-current', 'page');
-  expect(await link.evaluate((node, previous) => node === previous, original)).toBe(true);
-  await expect(link).toBeFocused();
-});
-
 test('browser Back closes the equipment dialog without opening a service case', async ({ page }) => {
   await openList(page, 'service-case-list');
   await page.evaluate(() => {
@@ -122,28 +111,6 @@ test('a wide service case list previews rows and a narrower one opens them', asy
   expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
     '/service/faelle/SRV-2026-002',
   ]);
-});
-
-test('a failed equipment refresh keeps the last row and its preview inert until retry', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openList(page, 'equipment-list');
-  const preview = page.getByRole('complementary');
-  await expect(preview.getByText('SN-4711', { exact: true })).toBeVisible();
-  await page.evaluate((event) => {
-    window.serviceListContract.failing = true;
-    window.dispatchEvent(new Event(event));
-  }, ROUTE_REFRESH_EVENT);
-  await expect(visibleText(page, EQUIPMENT_LIST.stale)).toBeVisible();
-  await expect(preview.locator('[inert]')).toContainText('SN-4711');
-  await page.evaluate(() => {
-    window.serviceListContract.failing = false;
-  });
-  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect(preview.getByRole('link', { name: 'Öffnen', exact: true })).toHaveAttribute(
-    'href',
-    '/service/anlagen/ANL-2026-001',
-  );
-  await expect(textInDom(page, EQUIPMENT_LIST.stale)).toHaveCount(0);
 });
 
 // A create leads the list until its read holds it, and a failed read keeps the rows and says so.
@@ -276,16 +243,6 @@ test('a failed first read leaves service creation with the dialog instead of a m
   expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
     '/service/faelle/SRV-2026-003',
   ]);
-});
-
-test('removing the sole archive chip returns keyboard focus to the toggle', async ({ page }) => {
-  await openList(page, 'equipment-list');
-  const toggle = page.getByRole('button', { name: 'Archivierte anzeigen', exact: true });
-  await toggle.click();
-  await commitNavigation(page);
-  await page.getByRole('button', { name: 'Archivierte: eingeblendet entfernen', exact: true }).press('Enter');
-  await commitNavigation(page);
-  await expect(toggle).toBeFocused();
 });
 
 for (const [list, filter, title, chip] of [

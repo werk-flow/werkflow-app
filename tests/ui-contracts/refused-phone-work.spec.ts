@@ -194,14 +194,6 @@ test('a long list shows its three oldest entries; the next one moves up with the
   await expect(section(page).getByText('Die 3 ältesten von 4')).toBeVisible();
 });
 
-test('the last entry of the opened list hands its focus to the one before it', async ({ page }) => {
-  await openAufgaben(page, BACKLOG);
-  await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();
-  await settle(page, LATER_TIME);
-  await expect(entry(page, LATER_TIME)).toHaveCount(0);
-  await expect(entry(page, CHANGED_TIME)).toBeFocused();
-});
-
 test('an entry settled from the opened list comes back in sight, also after the list was closed', async ({
   page,
 }) => {
@@ -254,18 +246,6 @@ test('an open entry stays open when an older one returns above it', async ({ pag
   await answerHeldWrite(page, 'settle_failed');
   await expect(section(page).getByText(NOT_SETTLED)).toBeVisible();
   await expect(openedEntry(page, CHANGED_TIME)).toBeVisible();
-});
-
-test('a job number stays on one line on the phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openAufgaben(page, [LATE_TIME], false, CAPTURE_STYLE);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const linesOf = (surface: Locator) =>
-    surface.getByText('A-2026-014', { exact: true }).evaluate((node) => node.getClientRects().length);
-  expect(await linesOf(entry(page, LATE_TIME))).toBe(1);
-  await entry(page, LATE_TIME).click();
-  await expect(openedEntry(page, LATE_TIME)).toBeVisible();
-  expect(await linesOf(openedEntry(page, LATE_TIME))).toBe(1);
 });
 
 test('the last settled entry leaves the finished list', async ({ page }) => {

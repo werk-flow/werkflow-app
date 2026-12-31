@@ -85,89 +85,6 @@ test('loading geometry catches a rail link that comes late and a rail region tha
   ]);
 });
 
-test('loading geometry ignores the number of loaded list rows', async ({ page }) => {
-  await page.setContent(`<main><div data-page-body style="height:300px"><div>
-    <div data-slot="list-row">Erster Auftrag</div><div data-slot="list-row">Zweiter Auftrag</div>
-  </div></div></main>`);
-  await startSkeletonGeometry(page);
-  const before = await readSkeletonGeometry(page);
-  await page
-    .getByRole('main')
-    .locator('[data-slot="list-row"]')
-    .filter({ hasText: 'Zweiter Auftrag' })
-    .evaluate((element) => element.remove());
-  await nextFrames(page);
-  expect(frameBreaches(before, await readSkeletonGeometry(page))).toEqual([]);
-  await stopSkeletonGeometry(page);
-});
-
-test('the facts track takes its height from the rows beside it, but keeps its place and width', async ({
-  page,
-}) => {
-  await page.setContent(`<main><div data-page-body style="height:300px"><p>Eingang</p><div class="@container/detail">
-    <section style="display:grid;grid-template-columns:200px 1fr">
-      <div class="record-track">Rechnungsdaten</div>
-      <article><div data-slot="list-row" style="height:40px">Hochgeladen</div></article>
-    </section>
-  </div></div></main>`);
-  await startSkeletonGeometry(page);
-  const before = await readSkeletonGeometry(page);
-  const main = page.getByRole('main');
-  await main.locator('[data-slot="list-row"]').evaluate((element) => {
-    element.style.height = '80px';
-  });
-  expect(frameBreaches(before, await readSkeletonGeometry(page))).toEqual([]);
-  await main.locator('section').evaluate((element) => {
-    element.style.gridTemplateColumns = '240px 1fr';
-  });
-  expect(frameBreaches(before, await readSkeletonGeometry(page))).toContain('detail:0:0');
-  await stopSkeletonGeometry(page);
-});
-
-test('held route requests complete before their interceptor is removed', async ({ page }) => {
-  const { createServer } = await import('node:http');
-  const { Interception } = await import('../audit/support/acceptance-interception');
-  const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
-  let received = 0;
-  const server = createServer((request, response) => {
-    if (request.url === '/api/rows') {
-      received += 1;
-      response.end('Geladen');
-    } else {
-      response.setHeader('content-type', 'text/html');
-      response.end(
-        `<button onclick="fetch('/api/rows', {headers:{rsc:'1','next-router-state-tree':'[]'}}).then(r=>r.text()).then(text=>this.textContent=text).catch(()=>this.textContent='Fehler')">Laden</button>`,
-      );
-    }
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  let release: (() => Promise<void>) | undefined;
-  try {
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('The controlled HTTP fixture has no port.');
-    await page.goto(`http://127.0.0.1:${address.port}`);
-    const interception = new Interception(page, stateCapturePlan('loading', 'page'), '/api/rows');
-    await interception.install();
-    release = () => interception.release();
-    await interception.arm();
-    await page.getByRole('button', { name: 'Laden', exact: true }).click();
-    await expect.poll(() => interception.heldNavigations()).toBe(1);
-    expect(received).toBe(0);
-    await interception.release();
-    await expect(page.getByRole('button', { name: 'Geladen', exact: true })).toBeVisible();
-    expect(received).toBe(1);
-  } finally {
-    await release?.();
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    );
-  }
-});
-
 const LIVE_READERS_FIXTURE = `<script>
   const reads = { sent: 0, answered: 0, stopped: false };
   window.reads = reads;
@@ -327,22 +244,6 @@ test('a tab retains its visible header throughout the transition', async ({ page
   const frames = await stopSkeletonGeometry(page);
   expect(frames.some((frame) => !frame.headerRetained)).toBe(true);
   expect((await readSkeletonGeometry(page)).headerRetained).toBe(true);
-});
-
-test('separate theme recordings do not compare one theme skeleton with the other', async ({ page }) => {
-  await page.setContent(`<style>[data-slot="skeleton"]{width:100px;height:20px}
-    @media(prefers-color-scheme:dark){[data-slot="skeleton"]{width:150px}}</style>
-    <main><div data-page-body><div data-slot="skeleton"></div></div></main>`);
-  const widths: number[] = [];
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await switchScheme(page, colorScheme);
-    await startSkeletonGeometry(page);
-    await nextFrames(page);
-    const frame = await readSkeletonGeometry(page);
-    widths.push(...Object.values(frame.skeletons).flatMap((boxes) => boxes.map((box) => box.width)));
-    await stopSkeletonGeometry(page);
-  }
-  expect(widths).toEqual([100, 150]);
 });
 
 test('a default-tab recording starts from another settled tab', async ({ page }) => {

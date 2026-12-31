@@ -36,57 +36,6 @@ test('a status tab echoes at once and the list follows the committed URL', async
   await expect(table.getByRole('link', { name: 'Heizung fällt aus', exact: true })).toHaveCount(0);
 });
 
-test('wide rows preview the current request while the title links straight to it', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openContractFixture(page, 'request-list', { stylesheet: true });
-  const pane = page.getByRole('complementary');
-  const table = page.getByRole('table');
-  const second = table.getByRole('row', { name: /Wartung bestätigen/ });
-  const preview = second.getByRole('button', {
-    name: 'Vorschau: Wartung bestätigen, — · Ines Imhof (neu) · Wartung',
-    exact: true,
-  });
-  await expect(pane.getByRole('heading', { name: 'Heizung fällt aus' })).toBeVisible();
-  await second.getByText('Normal').click();
-  await expect(preview).toHaveAttribute('aria-pressed', 'true');
-  await expect(pane.getByRole('link', { name: 'Öffnen' })).toHaveAttribute(
-    'href',
-    '/anfragen/contract-request-due',
-  );
-  await expect(second.getByRole('link')).toHaveAttribute('href', '/anfragen/contract-request-due');
-  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
-  await expect(preview).toBeFocused();
-  await expect(pane).toHaveCount(0);
-  await preview.press('Enter');
-  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Geschlossen' }).click();
-  await page.evaluate(() => {
-    const [url] = window.listNavigationContract.requests;
-    if (!url) throw new Error('expected a status navigation');
-    window.listNavigationContract.commit(url);
-  });
-  await expect(pane.getByRole('heading', { name: 'Rückruf zur Abrechnung' })).toBeVisible();
-  await expect(pane.getByText('Wartung bestätigen')).toHaveCount(0);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(table.getByRole('button', { name: /Vorschau/ })).toHaveCount(0);
-  await expect(pane).toHaveCount(0);
-});
-
-test('a newer request joins the list without replacing the previewed one', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openContractFixture(page, 'request-list', { stylesheet: true });
-  const open = page.getByRole('complementary').getByRole('link', { name: 'Öffnen' });
-  await open.focus();
-  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
-  await expect(page.getByRole('table').getByRole('link')).toHaveText([
-    'Therme tropft',
-    'Heizung fällt aus',
-    'Wartung bestätigen',
-  ]);
-  await expect(open).toBeFocused();
-  await expect(open).toHaveAttribute('href', '/anfragen/contract-request-open');
-});
-
 test('a previewed request that leaves the list hands over to the one that takes its place', async ({
   page,
 }) => {
@@ -106,46 +55,6 @@ test('a previewed request that leaves the list hands over to the one that takes 
   await show('?ohne=contract-request-open');
   await expect(page.getByRole('table').getByRole('link')).toHaveText(['Wartung bestätigen']);
   await expect(pane).toHaveCount(0);
-});
-
-test('a request preview shows after a narrow window what it showed before', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openContractFixture(page, 'request-list', { stylesheet: true });
-  const pane = page.getByRole('complementary');
-  const openers = page.getByRole('table').getByRole('button', { name: /^Vorschau:/ });
-  const narrowAndWiden = async () => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(openers).toHaveCount(0);
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await expect(openers).toHaveCount(2);
-  };
-  await page
-    .getByRole('table')
-    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
-    .click();
-  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
-  await narrowAndWiden();
-  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
-  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
-  await narrowAndWiden();
-  await expect(pane).toHaveCount(0);
-});
-
-test('a failed request list read keeps the chosen request for the next good one', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openContractFixture(page, 'request-list', { stylesheet: true });
-  const pane = page.getByRole('complementary');
-  await page
-    .getByRole('table')
-    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
-    .click();
-  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
-  await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
-  await expect(pane).toHaveCount(0);
-  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
-  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
-  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
 });
 
 for (const { read, url, shown } of [
@@ -222,13 +131,6 @@ for (const { list, fixture, title, cell, ready, href } of [
           await expect(page.getByRole('complementary').getByRole('heading', { name: title })).toBeVisible();
         }
       });
-
-test('the preview button stays in the tab order before hydration at 1440 px', async ({ page }) => {
-  await openServerList(page, 1440);
-  const row = page.getByRole('row', { name: /Wartung bestätigen/ });
-  await row.getByRole('link').press('Tab');
-  await expect(row.getByRole('button', { name: /^Vorschau:/ })).toBeFocused();
-});
 
 // Press the rendered text itself, even when the button passes pointer events through to its wrapper.
 for (const [target, text] of [

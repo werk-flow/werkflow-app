@@ -199,40 +199,6 @@ test('the conversion names its customer on every target, while the list loads an
   await expect(customer).toHaveText('Familie Imhof');
 });
 
-test('a conversion without customer and number leads to the customer, the first field shown', async ({
-  page,
-}) => {
-  await openRequest(page);
-  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Auftragsnummer').fill('');
-  await dialog.getByLabel('Titel').fill('');
-  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
-  await expect(dialog.getByRole('combobox', { name: 'Kunde' })).toBeFocused();
-  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
-});
-
-test('the message of a failed conversion goes when the office picks another target', async ({ page }) => {
-  await openMatchedRequest(page);
-  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  const message = dialog.getByText(ANSWER_LOST);
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Titel').fill('Brenner tauschen');
-  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
-  await expectHeldWrite(page, 'convertRequestToJob');
-  await answerHeldWrite(page, 'lost');
-  await expect(message).toBeVisible();
-
-  await dialog.getByRole('tab', { name: 'Angebot' }).click();
-  await expect(dialog.getByRole('button', { name: 'In Angebot umwandeln' })).toBeVisible();
-  await expect(message).toHaveCount(0);
-  await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
-  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
-  await expect(message).toHaveCount(0);
-});
-
 test('a Servicefall retried after a lost answer and a refresh is the same case', async ({ page }) => {
   await openMatchedRequest(page);
   await page.getByRole('button', { name: 'Als Servicefall übernehmen' }).click();

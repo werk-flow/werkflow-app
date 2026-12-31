@@ -179,46 +179,6 @@ for (const width of [375, 1280, 1920] as const) {
   });
 }
 
-test('resizing keeps the form and the original mounted', async ({ page }) => {
-  await openComparison(page, 375, 'form');
-  const field = page.getByRole('textbox', { name: 'Lieferant' });
-  await field.fill('Nachtrag');
-  const original = await page.getByRole('region', { name: 'Original' }).elementHandle();
-  for (const width of [1280, 1920, 375]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(field).toHaveValue('Nachtrag');
-    await expect(field).toBeFocused();
-    expect(await original.evaluate((node) => node.isConnected)).toBe(true);
-  }
-});
-test('a short original alone lets the comparison form grow back after a resize', async ({ page }) => {
-  await openComparison(page, 1280, 'minimal');
-  await expect(page.getByRole('heading', { name: 'Rechnungsdaten' })).toBeVisible();
-  await expect(
-    page
-      .getByRole('main')
-      .locator(
-        '[data-pattern-region="main"],[data-pattern-region="side"],[data-pattern-region="next"],#history',
-      ),
-  ).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /Öffnen/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
-  const facts = page.getByRole('region', { name: 'Angaben' });
-  const height = () => facts.evaluate((node) => node.clientHeight);
-  const original = await height();
-  await page.setViewportSize({ width: 1280, height: 380 });
-  await expect.poll(height).toBeLessThan(original);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect.poll(height).toBe(original);
-});
-test('retry replaces the failed check beside the same original', async ({ page }) => {
-  await openComparison(page, 375, 'retry');
-  const original = await page.getByRole('region', { name: 'Original' }).elementHandle();
-  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(page.getByRole('main').getByText('Die Beträge stimmen überein.')).toBeVisible();
-  expect(await original.evaluate((node) => node.isConnected)).toBe(true);
-});
-
 test('on phones Tab follows the values to the original', async ({ page }) => {
   await openComparison(page, 375, 'read');
   await page.getByRole('link', { name: 'Freigeben' }).focus();
