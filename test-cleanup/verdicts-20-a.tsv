@@ -1,0 +1,190 @@
+tests/ui-contracts/ki-panel.spec.ts#1	delete	no	The panel mounts the same chat and composer as /ki, where the stop and the kept draft are tested in full.	ki-chat.spec.ts "the stop asks the server to end the answer, holds it still at once and shows what the server kept"
+tests/ui-contracts/ki-panel.spec.ts#2	delete	no	The same card from the same timeline is tested on /ki; the panel adds no own approval code.	ki-approval.spec.ts "the waiting card stands in the thread beside the composer, its values plain text with their lines"
+tests/ui-contracts/ki-panel.spec.ts#3	delete	no	Mostly widths, border, font size and token colours; the journey opens, asks, closes and reopens the real panel on both sizes.	tests/golden/e5.spec.ts panel journeys (desktop and phone); drift layout admin-ki-auftrag; the task hiding while typing: nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#1	keep	no	A collapsed row must read no result and an opened one reads it exactly once; no unit test sees the read.	-
+tests/ui-contracts/ki-rows.spec.ts#2	keep	no	Record text that looks like a link must stay text inside the toggle and the source chip; only this renders both.	-
+tests/ui-contracts/ki-rows.spec.ts#3	keep	no	Keyboard focus would fall to the page when the read folds into the card; only this drives the move.	-
+tests/ui-contracts/ki-rows.spec.ts#4	keep	no	The focus move must not steal focus from the composer while a person types.	-
+tests/ui-contracts/ki-rows.spec.ts#5	delete	no	When reads fold and which running tool is named is pure grouping, tested on the function.	lib/ui/ki-rows.test.ts "a running answer names its running tool on its own line, so the tool shows as its row only once done"; "two or more reads of a turn share one card of checks…"
+tests/ui-contracts/ki-rows.spec.ts#6	delete	no	Ellipsis and icon geometry of one row at 375 px; a fault is a cosmetic flaw.	nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#7	delete	no	Old summaries are rewritten by a pure function with its own test; the button name only prints it.	lib/ui/ki-rows.test.ts "old stored reads show their results first without changing the saved summary"
+tests/ui-contracts/ki-rows.spec.ts#8	delete	no	Font size and muted colour of one line; the wording comes from the tested function.	lib/ui/ki-rows.test.ts "old stored reads show their results first without changing the saved summary"; the style: nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#9	delete	no	Disc and text positions in pixels at 375 px; no action or state depends on them.	nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#10	delete	no	A very long record number in one chip could overflow; minor and visible, nobody is blocked.	nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#11	delete	no	Broken-off state is unit tested; the rest checks icons and marker classes of a refused read.	lib/ui/ki-rows.test.ts "a tool row left running by a turn that ended shows as broken off"; the word „Nicht erlaubt“: nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#12	keep	no	One tap must send the answer as a new command in the same chat and stay disabled while the turn runs.	-
+tests/ui-contracts/ki-rows.spec.ts#13	delete	no	Only the order of sources and „Kopieren“ around a question; both are still shown when it breaks.	lib/ui/ki-rows.test.ts "a turn's tool rows stand above its answer, and its question below it"; "„Kopieren“ copies only the final turn's whole answer…"
+tests/ui-contracts/ki-rows.spec.ts#14	delete	no	Marker position and text wrap of a plan in pixels at 375 px.	nothing, accepted
+tests/ui-contracts/ki-rows.spec.ts#15	delete	no	A newer row replacing the older in place is the live-window function's rule, tested there.	lib/ai/live/follow.test.ts "a live row lands at its place, and a later save of it replaces it while an older one never does"
+tests/ui-contracts/ki-rows.spec.ts#16	keep	no	A refused tap must keep the typed draft, show why, and retry as the same command, or the answer is sent twice.	-
+tests/ui-contracts/ki-rows.spec.ts#17	delete	no	The named step is a pure function with tests; the rest compares the line's pixel position.	lib/ui/ki-rows.test.ts "a running answer names its turn's running tool"
+tests/ui-contracts/ki-rows.spec.ts#18	delete	no	Whether a failed turn made something and may be resent is decided and tested in the pure functions.	lib/ui/ki-rows.test.ts "only a failure a second try may get past, of a turn that made nothing, offers to send its question again"; "a failed answer says whether its question is kept…"
+tests/ui-contracts/ki-start.spec.ts#1	delete	no	Hour and name rules are unit tested with every boundary; a greeting that is stale by an hour stops no work.	packages/copy/src/greeting.test.ts "greeting"; the minute tick: nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#2	keep	no	On the phone this is the only way to chats beyond the four newest, and focus moves to the list.	-
+tests/ui-contracts/ki-start.spec.ts#3	delete	no	The history button calls the same show-all action as „Alle 8“; the rest is an icon width.	ki-start.spec.ts "the phone start lists the four newest chats, and „Alle 8“ shows every one and goes to them"
+tests/ui-contracts/ki-start.spec.ts#4	delete	no	A needless „Alle 2“ button would harm nobody.	nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#5	delete	no	Checks a count in a button label after sending; the chat itself stays reachable.	nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#6	rows	no	Drop the icon widths and the title box comparison; keep that „Neuer Chat“ leaves an open phone chat for the start.	the kept part of this case; the dropped widths: nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#7	delete	no	A second route to the kept title of an old chat; the count „Alle 9“ is decoration.	ki-chat.spec.ts "a reply in an older chat the list has not read keeps the chat’s title and its start from its first message"; the opened-by-address source: nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#8	delete	no	The same header rule with the start date from another read; a wrong date there blocks nobody.	ki-chat.spec.ts "a reply in an older chat the list has not read keeps the chat’s title and its start from its first message"
+tests/ui-contracts/ki-start.spec.ts#9	delete	no	Three placeholder wordings; the field's accessible name stays the same.	nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#10	delete	no	Card texts come from the tested function; the rest is that two cards share a row.	lib/ui/ki-starters.test.ts "a count card names its Aufträge, one in the singular"; "the Anfrage card shows its customer…"
+tests/ui-contracts/ki-start.spec.ts#11	delete	no	Pixel distances between the cards, the heading and the composer in two near-identical states.	tests/ui-contracts/ki-navigation.spec.ts "the phone shows recent history above the composer with the … clock and navigation"
+tests/ui-contracts/ki-start.spec.ts#12	keep	yes	Privacy: the tap must send the Anfrage number and never the customer's name, and keep the typed draft.	-
+tests/ui-contracts/ki-start.spec.ts#13	delete	no	An empty titled section would look odd but blocks nothing.	nothing, accepted
+tests/ui-contracts/ki-start.spec.ts#14	keep	no	A failed read must keep the questions that loaded and offer a retry instead of silently showing fewer.	-
+tests/ui-contracts/ki-start.spec.ts#15	delete	no	The same failure line with an empty list; the case beside it proves the notice and its retry.	ki-start.spec.ts "a failed read keeps the questions that loaded and says one is missing, with a retry"
+tests/ui-contracts/ki-start.spec.ts#16	rows	no	Keep the inert textarea, which would lose typed text; drop the placeholders, links, texts and skeleton counts.	lib/ui/ki-loading-screens.test.tsx for the placeholders per release; lib/ui/chat-page.test.tsx "loading a chat keeps the reading column…"
+tests/ui-contracts/lazy-dialog.spec.ts#1	keep	no	Every office dialog loads this way: nothing may download without intent, and an early press must show a waiting window.	-
+tests/ui-contracts/lazy-dialog.spec.ts#2	keep	no	Focus must return to the opener after the loading window is swapped for the form, with and without a Tab inside.	-
+tests/ui-contracts/lazy-dialog.spec.ts#3	keep	no	A second choice must win over a waiting first one, or the wrong row's form opens and gets edited.	-
+tests/ui-contracts/lazy-dialog.spec.ts#4	delete	no	The latest-open rule is one module variable; the cases before and after it already cross rows and cross dialogs.	lazy-dialog.spec.ts "an edit chosen while its form downloads shows a busy row, and only the latest choice opens"; "opening a loaded dialog closes an edit still waiting for its download"
+tests/ui-contracts/lazy-dialog.spec.ts#5	keep	no	A late download must not open a second form over the one a person is already filling in.	-
+tests/ui-contracts/lazy-dialog.spec.ts#6	keep	no	A page refresh must not close a waiting dialog; the effect once depended on the caller's new callback.	-
+tests/ui-contracts/lazy-dialog.spec.ts#7	keep	no	A failed download must say so, free the button and work on the next press, or the form is unreachable.	-
+tests/ui-contracts/lazy-dialog.spec.ts#8	rows	no	Both warnings run the same hook; keep the planning row here and drop the qualification row.	lazy-dialog.spec.ts "a qualification warning that cannot download keeps the chosen crew, and the next save asks"
+tests/ui-contracts/lazy-dialog.spec.ts#9	rows	no	Both warnings run the same hook; keep the qualification row here and drop the planning row.	lazy-dialog.spec.ts "a planning warning that cannot download leaves the typed value unsaved in its field, and the next save asks"
+tests/ui-contracts/lazy-dialog.spec.ts#10	keep	no	Taking a warning back must save nothing, and a running save must not be cancellable meanwhile.	-
+tests/ui-contracts/lazy-dialog.spec.ts#11	keep	no	A failed save behind a warning must say so and keep the typed reason; edit and create are separate forms.	-
+tests/ui-contracts/lazy-dialog.spec.ts#12	keep	no	A taken job number must close the warning and put focus in the field, or the person is stuck behind it.	-
+tests/ui-contracts/lazy-dialog.spec.ts#13	rows	no	Five sections run one helper; keep „Freigaben“ and drop the other four, which repeat the same three clicks.	lazy-dialog.spec.ts "the time area's „Freigaben“ loads on the retry once the signal is back, without a reload"; one section wired without it: nothing, accepted
+tests/ui-contracts/lazy-dialog.spec.ts#14	delete	no	The hover download and the single load are the shared dialog's rule, tested first in this file.	lazy-dialog.spec.ts "a lazy dialog downloads on intent only, and an early open shows pending until it lands"
+tests/ui-contracts/lazy-dialog.spec.ts#15	delete	no	Resizing from phone to desktop while this form is open is rare; the focus key mechanism has its own spec.	return-focus.spec.ts "a list that turned from table to stacked rows behind a dialog returns the focus to the stacked row"
+tests/ui-contracts/lazy-dialog.spec.ts#16	delete	no	The waiting window before the form is the shared dialog's behaviour, already shown twice in this file.	lazy-dialog.spec.ts "a lazy dialog downloads on intent only, and an early open shows pending until it lands"
+tests/ui-contracts/lazy-dialog.spec.ts#17	keep	yes	Writes recorded time: the form must stay until the save ends, then read the clock again and return focus.	-
+tests/ui-contracts/lazy-dialog.spec.ts#18	move	no	Same shared failure path; only the focus returning to the opener after a failed download is new.	move „opener focused after the failed download“ to lazy-dialog.spec.ts "a failed download closes the open with an error, and the next open retries"
+tests/ui-contracts/leistungen.spec.ts#1	delete	no	Only asserts one description text at two widths; a missing secondary line would not stop other work.	nothing, accepted
+tests/ui-contracts/leistungen.spec.ts#2	keep	no	Phone row must open its prices on a press anywhere while its menu still edits; no journey or audit presses this row.	-
+tests/ui-contracts/leistungen.spec.ts#3	keep	yes	A refused price keeps the typed amount and reason, a saved one closes; this is the sales price write.	-
+tests/ui-contracts/leistungen.spec.ts#4	keep	yes	Unit of an existing service must stay fixed because its recorded prices apply in it; edits must save without a unit.	-
+tests/ui-contracts/leistungen.spec.ts#5	keep	yes	A new service without price must save nothing and lead to the first missing field.	-
+tests/ui-contracts/leistungen.spec.ts#6	keep	no	Creating from a failed list would work on unread data; the button must hide, then return and work after retry.	-
+tests/ui-contracts/leistungen.spec.ts#7	keep	yes	An archived service must not accept a new sales price; archive filter and way back are proved here too.	-
+tests/ui-contracts/leistungen.spec.ts#8	keep	yes	Preview tells which price applies today, which is coming and which is past; swapped states mislead pricing.	-
+tests/ui-contracts/leistungen.spec.ts#9	rows	no	Same optimistic archive and rollback at two widths; drop the 375 row of the width table, keep 1280.	same case at 1280px
+tests/ui-contracts/leistungen.spec.ts#10	rows	no	Same refusal and kept name at two widths; drop the 375 row, keep 1280.	same case at 1280px
+tests/ui-contracts/leistungen.spec.ts#11	rows	no	Same projection and confirmation at two widths; drop the 375 row, keep 1280.	same case at 1280px
+tests/ui-contracts/leistungen.spec.ts#12	delete	no	Layer clears when the saved record leaves the page; the shared settlement hook is proved the same way for text blocks.	textbausteine.spec.ts "a saved text block beyond page one leaves the list on the first read"
+tests/ui-contracts/leistungen.spec.ts#13	rows	no	One CatalogList stale rule at two widths; drop the 375 row, keep 1280.	same case at 1280px
+tests/ui-contracts/leistungen.spec.ts#14	delete	no	Archived price dialog uses the same stale guard and retry as the active one; only the missing save button differs, proved in case 7.	leistungen.spec.ts "a failed refresh keeps the price draft but waits for fresh data before saving"
+tests/ui-contracts/leistungen.spec.ts#15	keep	yes	A price must not be saved against stale data, and the typed amount must survive the failed read.	-
+tests/ui-contracts/leistungen.spec.ts#16	keep	no	The empty list's own button is the first step of a new company; no other case presses it.	-
+tests/ui-contracts/leistungen.spec.ts#17	delete	no	Compares loading and ready positions of three lists at five widths; the skeleton audit measures these routes at phone and desktop.	tests/audit/layout/skeletons-commercial*.spec.ts for /angebote/leistungen, /leistungspakete, /textbausteine
+tests/ui-contracts/leistungen.spec.ts#18	rows	no	Keep lines, archived-line warning and dialog opening; drop aria-pressed and the final close-and-focus block, which the shared preview already proves.	textbausteine.spec.ts "from 1536 px the preview shows the whole text with its line breaks and gives the focus back"
+tests/ui-contracts/leistungen.spec.ts#19	keep	yes	Package lines carry prices; order, version and unit price in cents must be written exactly as entered.	-
+tests/ui-contracts/leistungen.spec.ts#20	delete	no	Same CatalogList branch as services and text blocks: create action hides while the read failed.	leistungen.spec.ts "„Leistung anlegen“ is hidden while the list failed to load and opens its dialog once the list loads"
+tests/ui-contracts/leistungen.spec.ts#21	rows	no	Same shared banner rule in both rows; drop the textbausteine row, keep Leistungspakete.	same case for Leistungspakete
+tests/ui-contracts/leistungen.spec.ts#22	rows	no	Same useStaleRecordGuard in both rows; drop the textbausteine row for this case, keep Leistungspakete.	same case for Leistungspakete
+tests/ui-contracts/leistungen.spec.ts#23	delete	no	Third list on the shared useCatalogBanners stale rule.	leistungen.spec.ts "Leistungspakete drops archive undo when the list goes stale"
+tests/ui-contracts/leistungen.spec.ts#24	keep	no	After an edit the preview must reopen with the new version; otherwise the next save is refused as outdated.	-
+tests/ui-contracts/leistungen.spec.ts#25	keep	no	Late archive answer after a failed refresh must not offer an undo; a different order from the stale-undo case.	-
+tests/ui-contracts/leistungen.spec.ts#26	keep	no	Page read landing before the answer must not leave the row locked or on the old version.	-
+tests/ui-contracts/leistungen.spec.ts#27	rows	no	Same create guard for three lists; drop the leistungen-packages and textbausteine rows, keep Leistungen.	same case for Leistungen
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#1	keep	no	An open gate without its name or explanation leaves the office with a dead completion button and no way forward.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#2	keep	yes	A colleague's running time must block completion and never be ended by the wrong viewer.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#3	keep	yes	One press ends the own recorded time and completes; a break loses or doubles a time entry.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#4	keep	yes	A clock ended without a confirmed answer must not complete the job.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#5	keep	yes	Ending own time while another gate is open must record the time without completing.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#6	keep	yes	A refused clock end must stay visible and retry, or running time goes unnoticed.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#7	keep	yes	A refused completion after the clock ended must not hide that the time was already written.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#8	keep	yes	The dock must report a refused clock end; otherwise time keeps running unseen.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#9	keep	no	The dispatch card must offer the retry before the primary action when its read failed.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#10	keep	no	A failed live read must keep its retry, or the person is stuck with old gates.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#11	keep	no	A withdrawn visit must never offer two competing primaries, and the typed text must survive.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#12	keep	no	A visit changed during the query takes a different message branch than the withdrawal.	-
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#13	keep	no	Two waiting visits must each be confirmed on their own card, not on the wrong one.	-
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#1	keep	no	A closed dialog must read nothing and a pick must survive while the choices load.	-
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#2	keep	no	A live change under the open dialog must not drop the pick or the focus.	-
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#3	keep	no	A failed read must move focus to its retry, or keyboard users are stuck.	-
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#4	keep	no	Each kind must read its own choices, and a searched pick must keep its name.	-
+tests/ui-contracts/lifecycle-transition.spec.ts#1	keep	no	A refused status change must restore the old state and name the rule after its dialog closed.	-
+tests/ui-contracts/lifecycle-transition.spec.ts#2	keep	no	A late read must neither replace the open dialog nor get lost on close.	-
+tests/ui-contracts/lifecycle-transition.spec.ts#3	keep	no	A refresh the person asked for must show under the dialog and ask for the newer reason.	-
+tests/ui-contracts/lifecycle-transition.spec.ts#4	delete	no	Runs the same jobStatusPill branch, work state before legacy status, only with another label.	tests/ui-contracts/controls.spec.ts "office lifecycle success reconciles route metadata from the action's own render, with no second client refresh and no Realtime"
+tests/ui-contracts/list-navigation.spec.ts#1	keep	no	A finished page change must not show pending again after another control changes the address.	-
+tests/ui-contracts/list-navigation.spec.ts#2	keep	no	Fast typing must end on the last search, not on an earlier commit.	-
+tests/ui-contracts/list-navigation.spec.ts#3	keep	no	A filter pressed while a search is being cleared must not bring the old search back.	-
+tests/ui-contracts/list-navigation.spec.ts#4	keep	no	The reset must clear search and filters at once; otherwise a list filtered to nothing keeps the person stuck.	-
+tests/ui-contracts/list-navigation.spec.ts#5	keep	no	A figure must open exactly the articles it counts, and a tab must keep the filters.	-
+tests/ui-contracts/list-navigation.spec.ts#6	keep	no	A tab whose read was given up must not return with the next filter.	-
+tests/ui-contracts/list-navigation.spec.ts#7	keep	no	A settled search must not swallow the space typed before the next word.	-
+tests/ui-contracts/list-navigation.spec.ts#8	delete	no	The restore after a timeout is the same filterKey reset in useInventoryFilters; order reset is only another trigger.	tests/ui-contracts/list-navigation.spec.ts "a tab whose read was given up does not come back with the next filter"
+tests/ui-contracts/list-navigation.spec.ts#9	keep	no	A queued return to the current address could stay pending for ever.	-
+tests/ui-contracts/list-navigation.spec.ts#10	delete	no	If it broke, one superfluous request for the unchanged list would be sent; the shown result stays right.	nothing, accepted
+tests/ui-contracts/list-navigation.spec.ts#11	keep	no	Returning to a search in flight must settle, otherwise the list stays busy.	-
+tests/ui-contracts/list-navigation.spec.ts#12	delete	no	Counts renders of an unchanged list; a break costs one render and changes nothing a person sees.	nothing, accepted
+tests/ui-contracts/list-navigation.spec.ts#13	keep	no	A keystroke between commit and effects must still navigate, or typed text is ignored.	-
+tests/ui-contracts/list-navigation.spec.ts#14	keep	no	Back must cancel a queued search, or the page jumps away again.	-
+tests/ui-contracts/list-navigation.spec.ts#15	keep	no	Another control must replace an unfinished request and its follow-up.	-
+tests/ui-contracts/list-navigation.spec.ts#16	keep	no	Screen readers rely on the pager's count announcement and its truthful busy state.	-
+tests/ui-contracts/live-read-cause.spec.ts#1	delete	no	Runs only the liveReads helper; the next case runs the same helper with the same assertions and checks the tags as well.	tests/ui-contracts/live-read-cause.spec.ts "only the reads a join alone asked for carry the join catch-up tag"
+tests/ui-contracts/live-read-cause.spec.ts#2	keep	no	Without the tag on exactly the join reads, the lab's duplicate-read guard counts wrongly; unit tests cover only the pure part.	-
+tests/ui-contracts/live-read-cause.spec.ts#3	delete	no	The repeat lives in repeatBrokenRead; if this provider lost its wrapper, the badge would wait for the next event, accepted.	lib/data/repeat-broken-read.test.ts "repeats a read whose connection broke once, after the pause"
+tests/ui-contracts/locator-observation.spec.ts#1	keep	no	Journeys measure with this helper; a hidden or ambiguous element must not count as visible.	-
+tests/ui-contracts/locator-observation.spec.ts#2	keep	no	The measured time must end in the browser, not when the producer confirms.	-
+tests/ui-contracts/locator-observation.spec.ts#3	keep	no	A failed producer or navigation must never turn a visible result green.	-
+tests/ui-contracts/locator-observation.spec.ts#4	keep	no	A result over the target must be recorded as such and not fail inside the limit.	-
+tests/ui-contracts/locator-observation.spec.ts#5	delete	no	completeRecordedObservation has no branch for the limit; the slow path runs the same code as the case before.	lib/testing/responsiveness-tolerance.test.ts "a recorded slow result permits remaining checks; correctness failures still stop the task"
+tests/ui-contracts/maintenance-contract.spec.ts#1	rows	no	Drop the rows 320, 768 and 1920; 375 and 1280 show both layouts, and only this case sees late files.	tests/audit/layout/skeletons-service*.spec.ts for /service/wartung/vertraege/[coverageNumber] at 1280 and 375 px
+tests/ui-contracts/maintenance-contract.spec.ts#2	delete	no	Measures in pixels how far groups move for a contract without a site; nobody would stop work for that jump.	nothing, accepted
+tests/ui-contracts/maintenance-contract.spec.ts#3	rows	no	Drop the screenshots, which nothing compares, and 15 of 16 rows; keep buero, 375, light with its texts for failed and empty states.	tests/audit/visual/references.spec.ts (service-vertrag) for the ready look
+tests/ui-contracts/maintenance-contract.spec.ts#4	keep	no	Wrong phone, map or plan links, or a count of only the shown page, mislead the office.	-
+tests/ui-contracts/maintenance-contract.spec.ts#5	keep	no	A contract for every site must not offer a call or directions to nowhere.	-
+tests/ui-contracts/maintenance-contract.spec.ts#6	keep	no	After a failed refresh old contact data must not be usable, and the retry must bring it back.	-
+tests/ui-contracts/maintenance-contract.spec.ts#7	keep	no	A renamed file must show its new name with the save, even when the contract read fails.	-
+tests/ui-contracts/maintenance-contract.spec.ts#8	keep	no	A failed contact read must hide neither contract nor plans, and needs its own retry.	-
+tests/ui-contracts/maintenance-contract.spec.ts#9	keep	no	Files must fail and retry alone, and stale files must not accept uploads.	-
+tests/ui-contracts/maintenance-contract.spec.ts#10	keep	yes	Files and plans of one contract must never show under another contract.	-
+tests/ui-contracts/maintenance-lists.spec.ts#1	rows	no	Drop the row 768; 375 and 1280 show the stacked and the table form with long names.	tests/audit/layout/surfaces-service.spec.ts, tabs of /service/wartung at every width
+tests/ui-contracts/maintenance-lists.spec.ts#2	delete	no	Compares header positions before and after loading; a shift would be a small visual jump.	nothing, accepted
+tests/ui-contracts/maintenance-lists.spec.ts#3	rows	no	Drop the row 1280; state, overdue mark and next step come from the same data in both forms.	tests/ui-contracts/maintenance-lists.spec.ts, the 375 row of the same case
+tests/ui-contracts/maintenance-lists.spec.ts#4	rows	no	Drop the row 375; link, dates and the locked saving row come from the same data in both forms.	tests/ui-contracts/maintenance-lists.spec.ts, the 1280 row of the same case
+tests/ui-contracts/maintenance-lists.spec.ts#5	keep	no	A plan must offer only the steps of its state, and none while it is being saved.	-
+tests/ui-contracts/maintenance-settings.spec.ts#1	keep	no	Wrong input must take the focus, and a refused save must keep the typed value.	-
+tests/ui-contracts/maintenance-settings.spec.ts#2	keep	no	A live refresh must not overwrite an unsaved value, also after a refusal.	-
+tests/ui-contracts/maintenance-settings.spec.ts#3	keep	no	An unrelated refresh must not drop unsaved columns, while a changed saved choice must arrive.	-
+tests/ui-contracts/maintenance-settings.spec.ts#4	keep	no	A late refreshed value after a save must not overwrite the next edit.	-
+tests/ui-contracts/maintenance-settings.spec.ts#5	keep	no	An empty column choice must be refused with focus and message and send nothing.	-
+tests/ui-contracts/maintenance-settings.spec.ts#6	keep	no	One failed read must block only its own form and keep the draft.	-
+tests/ui-contracts/maintenance-settings.spec.ts#7	keep	no	A retry whose answer gets lost must become usable again, or the person is stuck.	-
+tests/ui-contracts/maintenance-settings.spec.ts#8	keep	no	An old error must not stand beside the outcome of the next save.	-
+tests/ui-contracts/markers.spec.ts#1	delete	no	A wrong charset fails the pill case loudly, because its region name with an umlaut is not found.	tests/ui-contracts/markers.spec.ts "a pill does not cut its glyph in the ${scheme} theme"
+tests/ui-contracts/markers.spec.ts#2	delete	no	Checks exact disc size and line height; the audit measures every marker's 22 px on real pages, line growth is accepted.	tests/audit/support/layout-measure.ts cutMarkers, run by tests/audit/layout/surfaces-*.spec.ts
+tests/ui-contracts/markers.spec.ts#3	delete	no	Checks to half a pixel that a sign stands in the middle of its first line.	nothing, accepted
+tests/ui-contracts/markers.spec.ts#4	rows	no	Drop the dark rows; clipping does not depend on colour. WebKit light keeps the iPhone fault, Chromium light the accepting case.	tests/ui-contracts/markers.spec.ts, the light rows of the same case
+tests/ui-contracts/markers.spec.ts#5	rows	no	Drop the dark rows; whether a pill cuts its glyph does not depend on the theme.	tests/ui-contracts/markers.spec.ts, the light rows of the same case
+tests/ui-contracts/markers.spec.ts#6	keep	no	Only this sample proves that the edge measure finds a cut disc; without it the pixel check could pass blindly.	-
+tests/ui-contracts/markers.spec.ts#7	rows	no	Drop the Chromium row, which only shows that Chromium does not cut; WebKit proves the catching case.	tests/ui-contracts/markers.spec.ts, the webkit row of the same case
+tests/ui-contracts/markers.spec.ts#8	keep	no	Only WebKit with the app font shows this overflow, and no other check runs that engine here.	-
+tests/ui-contracts/member-role.spec.ts#1	rows	no	Drop the rows without a tab and with a doubled tab; the unknown tab proves the fallback in directoryTab.	tests/ui-contracts/member-role.spec.ts "one press on a tab adds one step to go back" (starts without a tab)
+tests/ui-contracts/member-role.spec.ts#2	keep	no	Back and forward must restore the tab, and a search must not hide join requests.	-
+tests/ui-contracts/member-role.spec.ts#3	keep	no	A press asks twice; without the guard the person needs two steps back.	-
+tests/ui-contracts/member-role.spec.ts#4	keep	no	The tab strip remounts when the invitation action leaves, and the focus would be lost.	-
+tests/ui-contracts/member-role.spec.ts#5	keep	no	Keyboard users would lose their place in the tabs at the same remount.	-
+tests/ui-contracts/member-role.spec.ts#6	keep	yes	A failed refresh must not close the confirmation of a role that opens personnel data.	-
+tests/ui-contracts/member-role.spec.ts#7	keep	yes	The preview must forget the previous organization's member and follow the visible rows.	-
+tests/ui-contracts/member-role.spec.ts#8	keep	yes	Raising a role opens personnel files; nothing may be sent before the confirmation.	-
+tests/ui-contracts/member-role.spec.ts#9	keep	yes	Taking a role away must apply at once, and a refusal must be reported.	-
+tests/ui-contracts/member-role.spec.ts#10	delete	no	Checks only that one long text wraps on a phone, in an area unrelated to roles.	nothing, accepted
+tests/ui-contracts/member-role.spec.ts#11	keep	yes	The detail menu is its own way to raise a role and must ask first.	-
+tests/ui-contracts/member-role.spec.ts#12	keep	yes	The profile field is its own way to raise a role and must ask first.	-
+tests/ui-contracts/member-role.spec.ts#13	delete	no	Measures where the invite button stands; that it opens the invitation dialog runs in the journey.	tests/golden/p1-03.spec.ts through sendInviteFromPersonnelRecord
+tests/ui-contracts/next-queue.spec.ts#1	keep	no	A Next update could change the order of queued refresh and action result, and saved values would show late without any error.	-
+tests/ui-contracts/offer-delivery.spec.ts#1	keep	yes	A replaced offer revision must not be sent, and a send must not run twice or change its recipient.	-
+tests/ui-contracts/offer-delivery.spec.ts#2	keep	yes	The retry must name the failed delivery and attempt, or the customer gets a second offer.	-
+tests/ui-contracts/offer-delivery.spec.ts#3	delete	no	Checks a minimum width of 160 px for one address line in the dialog.	nothing, accepted
+tests/ui-contracts/offer-delivery.spec.ts#4	keep	yes	A stale page must not send a revision that a later one has replaced.	-
+tests/ui-contracts/office-job-list.spec.ts#1	delete	no	Compares region positions of loading and ready list; the audit does this on the real page, inner boxes are accepted.	tests/audit/layout/skeletons-work*.spec.ts and skeletons-field*.spec.ts for /auftraege
+tests/ui-contracts/office-job-list.spec.ts#2	rows	no	Drop the rows 320, 768 and 1280; 375 proves no preview and no reads, 1920 the preview without the internal note.	tests/ui-contracts/office-job-list.spec.ts, the 375 and 1920 rows of the same case
+tests/ui-contracts/office-job-list.spec.ts#3	delete	no	Checks exact gaps and icon sizes; the texts of address and lead are asserted at 1920 px in the case before.	tests/ui-contracts/office-job-list.spec.ts "office navigation, create and the global undated list at ${width} px"
+tests/ui-contracts/office-job-list.spec.ts#4	keep	no	Counts must follow an own create in the first frame and go back when it fails.	-
+tests/ui-contracts/office-job-list.spec.ts#5	keep	no	A read before the save answers must not count the new job twice.	-
+tests/ui-contracts/office-job-list.spec.ts#6	keep	no	A job under a project outside the page must not change the counts wrongly.	-
+tests/ui-contracts/office-job-list.spec.ts#7	keep	no	Without the list's own read, a deleted project would leave wrong counts.	-
+tests/ui-contracts/office-job-list.spec.ts#8	rows	no	Drop the row 1920; it runs the same branch as 1280, table headings with one retry.	tests/ui-contracts/office-job-list.spec.ts, the 1280 row of the same case
+tests/ui-contracts/office-job-list.spec.ts#9	keep	no	Old facts of one job must never show beside another row, and the preview must retry alone.	-
+tests/ui-contracts/office-job-list.spec.ts#10	keep	no	The open preview must follow a changed lead and lock stale facts until the retry.	-
+tests/ui-contracts/office-job-list.spec.ts#11	keep	no	An unconfirmed row must not open the preview of a different job.	-
+tests/ui-contracts/offline-clock.spec.ts#1	keep	yes	Recorded time must not be saved under the wrong person after a sign-out elsewhere.	-
+tests/ui-contracts/offline-clock.spec.ts#2	keep	yes	Unsent time must be announced without naming the person it belongs to.	-
+tests/ui-contracts/offline-clock.spec.ts#3	keep	yes	A late draft must carry its mark, or recorded time is judged wrongly.	-
