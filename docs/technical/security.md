@@ -171,7 +171,7 @@ Owner-accepted, until closed.
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves the app's access control. | The owner decides lawful purpose, recipients and retention. Ended access never authorizes deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Dictated speech | Stays on the phone ([0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)); the form sends its text. | None; refused words until the field closes. |
+| Dictated speech | Stays on the phone ([0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)); the form sends its text. | None; refused words until the form closes. |
 | Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Periods](../features/automations.md#current-product-baseline). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |

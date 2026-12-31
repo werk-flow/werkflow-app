@@ -67,7 +67,7 @@ function phone() {
     },
   };
 }
-const fieldOf = (limit?: number): DictationField => ({ input: () => null, limit: () => limit });
+const fieldOf = (limit?: number): DictationField => ({ current: { input: { current: null }, limit } });
 type Phone = ReturnType<typeof phone>;
 /** A tap that already listens. */
 async function listening(on: Phone, field: DictationField, attempt = 1) {
@@ -192,6 +192,55 @@ test('a scroll gets no message, however fast the phone answers', async () => {
   expect(on.session.row(field)).toBeUndefined();
 });
 
+test('a scroll keeps the words out, also when they are final before it takes the touch', async () => {
+  const on = phone();
+  const field = fieldOf();
+  on.session.press(field);
+  await settled();
+  on.say(1, { type: 'final', text: 'Ventil' });
+  await settled();
+  expect(on.calls.join()).not.toContain('insert');
+  on.session.taken(field, 120);
+  await settled();
+  expect(on.calls.join()).not.toContain('insert');
+  expect(on.session.row(field)).toBeUndefined();
+
+  // The same words of a finger that stays, or was lifted as a tap, enter.
+  for (const attempt of [2, 3]) {
+    on.calls.length = 0;
+    on.session.press(field);
+    await settled();
+    on.say(attempt, { type: 'final', text: 'Ventil' });
+    if (attempt === 2) jest.advanceTimersByTime(HOLD_MS);
+    else on.session.release(field, 120);
+    await settled();
+    expect(on.calls.at(-1)).toBe('insert "Ventil"');
+    on.session.release(field, HOLD_MS);
+  }
+});
+
+test('a tap that ends it before the phone could listen asks for nothing and starts nothing', async () => {
+  for (const permission of ['askable', 'granted'] as const) {
+    const on = phone();
+    const field = fieldOf();
+    const state = Promise.withResolvers<ModelState>();
+    on.answers.permission = async () => permission;
+    on.answers.state = () => state.promise;
+    on.session.tap(field);
+    await settled();
+    // A scroll over the button is no such tap.
+    on.session.press(field);
+    on.session.taken(field, HOLD_MS - 1);
+    expect(on.session.row(field)).toEqual({ at: 'starting' });
+    on.session.tap(field);
+    expect(on.session.row(field)).toEqual({ at: 'nothingHeard' });
+    state.resolve({ model: 'installed' });
+    await settled();
+    expect(on.calls, permission).toEqual(['state']);
+    expect(on.session.row(field)).toEqual({ at: 'nothingHeard' });
+  }
+});
+
 test('a finger that stays down hears what is wrong once it is no scroll any more', async () => {
   const on = phone();
   const field = fieldOf();
@@ -231,11 +280,10 @@ test('the preview follows the phone and never enters the field', async () => {
 
 test('the final words enter once, at the place noted at the start, with the limit of that moment', async () => {
   const on = phone();
-  let limit = 100;
-  const field = { input: () => null, limit: () => limit };
+  const field = fieldOf(100);
   await listening(on, field);
   expect(on.calls.filter((call) => call === 'note')).toHaveLength(1);
-  limit = 40;
+  field.current = { input: { current: null }, limit: 40 };
   on.say(1, { type: 'final', text: 'Zwei Dichtungen' });
   await settled();
   expect(on.calls.filter((call) => call.startsWith('insert'))).toEqual(['insert "Zwei Dichtungen" up to 40']);
@@ -671,19 +719,56 @@ test('the reason of an error that comes too late leaves a newer attempt alone', 
   expect(on.calls.at(-1)).toBe('finish 2');
 });
 
-test('an insertion that answers after a cancel changes nothing', async () => {
+test('words on their way into the field cannot be cancelled, and a refusal still keeps them', async () => {
   const on = phone();
-  const field = fieldOf();
+  const [field, other] = [fieldOf(), fieldOf()];
   const late = Promise.withResolvers<Insertion>();
   on.answers.insert = () => late.promise;
   await listening(on, field);
+  on.say(1, { type: 'interim', text: 'Ventil' });
   on.say(1, { type: 'final', text: 'Ventil' });
   await settled();
+  const arriving = { at: 'finishing', heard: 'Ventil', busy: true } as const;
   on.session.cancel(field);
-  await listening(on, field, 2);
+  on.session.tap(field);
+  expect(on.session.row(field)).toEqual(arriving);
+  // Another field may start meanwhile.
+  await listening(on, other, 2);
+  expect(on.session.row(field)).toEqual(arriving);
   late.resolve({ outcome: 'refused', reason: 'moved', words: 'Ventil' });
   await settled();
-  expect(on.session.row(field)).toEqual({ at: 'listening', heard: '' });
+  expect(on.session.row(field)).toEqual({ at: 'words', words: 'Ventil', why: 'moved' });
+  expect(on.session.row(other)).toEqual({ at: 'listening', heard: '' });
+  expect(on.calls).not.toContain('cancel 1');
+});
+
+test('a field that its form hides keeps only words that found no way in', async () => {
+  const on = phone();
+  const field = fieldOf();
+  await listening(on, field);
+  on.session.hide(field);
+  expect(on.calls.at(-1)).toBe('cancel 1');
+  expect(on.session.row(field)).toBeUndefined();
+  await listening(on, field, 2);
+  on.say(2, { type: 'error', reason: 'nothingHeard', code: '' });
+  await settled();
+  on.session.hide(field);
+  expect(on.session.row(field)).toBeUndefined();
+
+  const late = Promise.withResolvers<Insertion>();
+  on.answers.insert = () => late.promise;
+  await listening(on, field, 3);
+  on.say(3, { type: 'final', text: 'Ventil' });
+  await settled();
+  on.session.hide(field);
+  late.resolve({ outcome: 'refused', reason: 'gone', words: 'Ventil' });
+  await settled();
+  const kept = { at: 'words', words: 'Ventil', why: 'gone' } as const;
+  expect(on.session.row(field)).toEqual(kept);
+  on.session.hide(field);
+  expect(on.session.row(field)).toEqual(kept);
+  on.session.leave(field);
+  expect(on.session.row(field)).toBeUndefined();
 });
 
 test('a field that leaves takes its attempt and its words along', async () => {

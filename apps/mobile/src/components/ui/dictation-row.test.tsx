@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { act, useImperativeHandle, type ComponentProps, type ReactNode, type Ref } from 'react';
 
 // The other screen tests replace the registry's fields. Mount the real one in a fresh module registry.
@@ -47,7 +47,23 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
   mock.module('expo', () => ({
     requireNativeModule: (name: string) => (name === 'WerkFlowDictation' ? speech : insertion),
   }));
-  mock.module('expo-router', () => ({ useIsFocused: () => focused }));
+  mock.module('expo-router', () => ({ useIsFocused: () => focused, useRouter: () => ({}) }));
+  // What the outcome form asks for beside its fields.
+  mock.module('@/session/phone-session', () => ({
+    prepareEnd: mock(),
+    pressOutcome: mock(),
+    useClock: () => ({ shown: { state: null } }),
+  }));
+  mock.module('@/components/outcome-gates', () => ({ OutcomeGates: () => null }));
+  mock.module('@/components/worker-feedback', () => ({ announceToWorker: mock(), forWorker: mock() }));
+  mock.module('@/components/visit-section', () => ({ VisitSection: words }));
+  mock.module('@/components/ui/banner', () => ({ Banner: words }));
+  mock.module('@/components/ui/list-row', () => ({
+    ChoiceRow: ({ label, onPress }: { label: string; onPress: () => void }) => {
+      buttons.set(label, onPress);
+      return label;
+    },
+  }));
 
   type Touch = { nativeEvent: { timestamp: number } };
   type ViewProps = {
@@ -98,6 +114,8 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
   mock.module('@/role-color', () => ({ useRoleColor: () => 'white' }));
   const { buttons, tap } = await import('../fixtures');
   const { TextField } = await import('./text-field');
+  const { dictation } = await import('@/dictation/phone-dictation');
+  const { OutcomeEditor } = await import('../outcome-editor');
 
   let host: ReturnType<typeof textHost>;
   const onChange = mock<(text: string) => void>();
@@ -255,6 +273,47 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  test('refused words come back with a field that another answer of the form hid, and go with the form', async () => {
+    const form = () =>
+      act(async () =>
+        host.root.render(
+          <OutcomeEditor jobId="job" pack={null} held={null} canSubmit onSave={async () => 'not_saved'} />,
+        ),
+      );
+    const answer = async (label: string) => {
+      microphones = [];
+      await step(() => tap(label));
+    };
+    const [open, note] = ['Was ist noch offen?', 'Notiz'];
+    await form();
+    await answer('Teilweise erledigt');
+    refuses = 'moved';
+    await quickly(open);
+    await say({ type: 'final', text: 'Ventil' });
+    await answer('Nicht möglich');
+    expect(host.text()).not.toContain('Ventil');
+    await answer('Kunde nicht angetroffen');
+    await quickly(note);
+    await say({ type: 'final', text: 'Niemand da' });
+    await answer('Teilweise erledigt');
+    expect(host.text()).toContain('Ventil');
+    expect(host.text()).not.toContain('Niemand da');
+    refuses = null;
+    await step(() => tap('Diktat einfügen'));
+    expect(host.text()).not.toContain('Ventil');
+    await answer('Nicht möglich');
+    expect(host.text()).toContain('Niemand da');
+
+    const left = spyOn(dictation, 'leave');
+    await show();
+    expect(left).toHaveBeenCalledTimes(2);
+    left.mockRestore();
+    await form();
+    await answer('Nicht möglich');
+    await answer('Kunde nicht angetroffen');
+    expect(host.text()).not.toContain('Niemand da');
+  });
+
   test('while the form saves, no step starts, and refused words wait for it', async () => {
     await show({});
     await quickly();
@@ -330,6 +389,7 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     for (const [reason, sentence] of [
       ['nothingHeard', 'Nichts verstanden.'],
       ['interrupted', 'Das Diktat wurde unterbrochen.'],
+      ['failed', 'Das Diktat konnte nicht übernommen werden.'],
     ] as const) {
       await quickly();
       await say({ type: 'error', reason, code: '' });
