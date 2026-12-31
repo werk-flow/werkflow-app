@@ -124,9 +124,12 @@ const wideList = (wide: Partial<WideList>): Layout => ({
   1920: { ...LIST[1280], detailBeside: ['tabs', 'results'], ...wide },
 });
 
-test('a preview stands beside rows that the layout shows and that follow each other', () => {
+test('a preview stands beside two or more rows that the layout shows and that follow each other', () => {
   expect(layoutProblems(wideList({ detailBeside: ['tabs', 'figures'] }))).toEqual([
     '1920 px: detail stands beside figures, which is in no row',
+  ]);
+  expect(layoutProblems(wideList({ detailBeside: ['results'] }))).toEqual([
+    '1920 px: detail stands beside fewer than two rows',
   ]);
   expect(layoutProblems(wideList({ detailBeside: ['header', 'results'] }))).toEqual([
     '1920 px: the rows beside detail do not follow each other',

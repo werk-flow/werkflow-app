@@ -76,6 +76,7 @@ describe('browser spec conventions (testing.md)', () => {
     expect(problems).toEqual([]);
   });
   test('serial configuration is rejected across whitespace and property order', () => {
+    expect('test.describe.configure({ mode: "serial" })').toMatch(serialConfiguration);
     expect('test . describe . configure ( { timeout: 30000,\n mode: "serial" } )').toMatch(
       serialConfiguration,
     );
