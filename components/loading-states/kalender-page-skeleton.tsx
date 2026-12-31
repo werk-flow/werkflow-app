@@ -20,12 +20,9 @@ import {
   CalendarQueueContext,
   useCalendarQueue,
 } from '@/components/shared/calendar-page';
-import {
-  CalendarPaneSkeleton,
-  CalendarPeriodSkeleton,
-  CalendarWeekPeriodSkeleton,
-} from '@/components/shared/calendar-page-skeleton';
+import { CalendarPaneSkeleton, CalendarWeekPeriodSkeleton } from '@/components/shared/calendar-page-skeleton';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { SkeletonWords } from '@/components/ui/skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { calendarActionLabel, formatDateDisplay } from '@/lib/calendar/header-labels';
@@ -57,7 +54,7 @@ export function CalendarHeaderSkeleton({ office, layout }: { office: boolean; la
   const view = firstCalendarView(office);
   const date = calendarAnchorDate(useHydrated() ? getBusinessTodayIso() : '2026-12-16');
   const period = (compact: boolean) => (
-    <CalendarPeriodSkeleton>{formatDateDisplay(date, view, 1, compact)}</CalendarPeriodSkeleton>
+    <SkeletonWords>{formatDateDisplay(date, view, 1, compact)}</SkeletonWords>
   );
   return (
     <CalendarPageHeader

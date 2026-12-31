@@ -11,15 +11,6 @@ export function CalendarPaneSkeleton({ children }: { children: ReactNode }) {
   );
 }
 
-/** The period's words, unseen, so the placeholder has their width. */
-export function CalendarPeriodSkeleton({ children }: { children: ReactNode }) {
-  return (
-    <Skeleton className="w-fit">
-      <span className="invisible">{children}</span>
-    </Skeleton>
-  );
-}
-
 /** A phone's week names the selected day above its period. */
 export function CalendarWeekPeriodSkeleton() {
   return (
