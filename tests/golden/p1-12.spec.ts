@@ -29,7 +29,8 @@ import {
   startBatchRescheduleInPanel,
 } from './support/steps/dispatch';
 import { expectGone, testData } from './support/steps/shared';
-import { createJob, parkJobOnJobPage } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
+import { parkJobOnJobPage } from './support/steps/work-field-pack';
 
 // P1-12 — the dispatch journeys an office walks: parked backlog work sent and
 // later scheduled, a dispatch acknowledged, invalidated and re-confirmed, a

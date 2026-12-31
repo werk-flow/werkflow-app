@@ -48,7 +48,7 @@ import {
   uploadDocumentOnRequestDetail,
 } from '../../golden/support/steps/requests';
 import { SHARED_COPY, testData, textInDom, visibleText } from '../../golden/support/steps/shared';
-import { lifecycleBadge } from '../../golden/support/steps/work';
+import { lifecycleBadge } from '../../golden/support/steps/work-lifecycle';
 import { formatBerlinDateTimeInput } from '@werkflow/domain/berlin';
 import { JOB_PRIORITY_LABELS } from '../../../lib/jobs/types';
 import {

@@ -28,7 +28,7 @@ import {
   uploadDocumentOnRequestDetail,
 } from './support/steps/requests';
 import { testData, visibleText, textInDom } from './support/steps/shared';
-import { createJob } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
 import { artifactsDirectory } from './support/world';
 
 // GG-01 — Customer Request To Work (@GG-01)

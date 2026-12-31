@@ -48,6 +48,15 @@ export const START_COST = { heavy: 9 * GIB, setup: 0.1 * GIB, thread: 0.5 * GIB,
  * all convention tests 3.9.
  */
 export const UNIT_PHASE_COST = 6 * GIB;
+/**
+ * What a thread leaves free on the Mac for its next `check:changed`. macOS compresses and swaps idle memory
+ * as a check grows, so a check takes little more than it finds free. On 2026-12-30, 6 of the Mac's 20 runs
+ * started with 3.0 GiB or less: they took at most 0.4 more, one added 1.5 GiB of swap, and memory pressure
+ * never reached critical. With UNIT_PHASE_COST the guard refused every thread that day (werk-flow/werkflow-planning#1511).
+ * The PC keeps UNIT_PHASE_COST: that day one `test:unit` took 3.0 GiB there, and one test server held 4.6 GB
+ * while the agents had 0.12 GiB left (werk-flow/werkflow-app#2029).
+ */
+const MAC_CHECK_RESERVE = 0.5 * GIB;
 /** A type-aware lint of up to BROAD_LINT_FILES files (heavy-command.ts): 1.80 GiB for 148 on the PC. */
 const SMALL_LINT_COST = 1.9 * GIB;
 export type StartKind = keyof typeof START_COST;
@@ -77,6 +86,7 @@ type MachineRoom = Omit<WatchAnswer, 'watching'> & {
    * thread, which needs the line, is refused.
    */
   readonly normalLoad: number | null;
+  readonly onMac?: boolean;
 };
 /** The 15-minute load and the logical cores: the kernel numbers the load watch reads. */
 export type MachineLoad = { readonly load: number; readonly cores: number };
@@ -234,7 +244,8 @@ export function readMachineRoom(
   const { load, cores } = measureLoad();
   const { available, floor, agentLimit, blocked, alerted } = room;
   const normalLoad = perCore === undefined ? null : perCore * cores;
-  return { room: { available, floor, agentLimit, blocked, alerted, load, cores, normalLoad } };
+  const onMac = platform === 'darwin';
+  return { room: { available, floor, agentLimit, blocked, alerted, load, cores, normalLoad, onMac } };
 }
 
 /**
@@ -398,6 +409,7 @@ const blocksStarts = (blocked: string | null): boolean => blocked !== null && bl
  *   after the thread, because every implementation thread ends in one. Its large steps
  *   take turns where the room is short, so it counts UNIT_PHASE_COST: the 16 GB PC grants
  *   all agent work 9.6 GiB and never fits a whole one above the floor.
+ *   On the Mac it counts MAC_CHECK_RESERVE, and only what is free now: 2.8 GiB for one thread.
  *   A thread that leaves no room for it only adds a waiter. `threads` started in one call
  *   each cost an agent and share that one heavy command, since heavy commands take turns.
  *   Its 15-minute load must also be under the watch's normal line: on 2026-11-14 the VM ran
@@ -415,7 +427,7 @@ export function admission(
     const reason = `This machine's memory is not measured: ${reading.unwatched}. ${reading.fix}`;
     return { admitted: start !== 'thread', measured: false, unwatched: true, reason };
   }
-  const { available, floor, load, cores, normalLoad, blocked } = reading.room;
+  const { available, floor, load, cores, normalLoad, blocked, onMac } = reading.room;
   if (blocksStarts(blocked))
     return {
       admitted: false,
@@ -437,14 +449,15 @@ export function admission(
         reason:
           "This machine's load is not measured: its load watch names no normal load line (CLEAR_LOAD_PER_CORE). Update werkflow-planning (git -C ~/code/werkflow-planning pull) so the watch has it.",
       };
-    const held = heavy.reduce((sum, command) => sum + command.held, 0);
-    const needed = floor + UNIT_PHASE_COST + cost * threads;
+    const held = onMac ? 0 : heavy.reduce((sum, command) => sum + command.held, 0);
+    const reserve = onMac ? MAC_CHECK_RESERVE : UNIT_PHASE_COST;
+    const needed = floor + reserve + cost * threads;
     const fits = available + held >= needed && load < normalLoad;
     return {
       admitted: fits,
       measured: fits,
       unwatched: false,
-      reason: `${gib(available)} GiB available plus ${gib(held)} held by heavy commands (${running}); ${threads === 1 ? 'a thread needs' : `${threads} threads need`} ${gib(needed)}: the floor of ${gib(floor)}, ${gib(UNIT_PHASE_COST)} for a check:changed and ${gib(cost)} for each agent. The 15-minute load is ${load.toFixed(1)} on ${plural(cores, 'core')}; a thread needs it under ${normalLoad.toFixed(1)}, the load watch's normal line.`,
+      reason: `${gib(available)} GiB available${onMac ? '' : ` plus ${gib(held)} held by heavy commands`} (${running}); ${threads === 1 ? 'a thread needs' : `${threads} threads need`} ${gib(needed)}: the floor of ${gib(floor)}, ${gib(reserve)} for a check:changed and ${gib(cost)} for each agent. The 15-minute load is ${load.toFixed(1)} on ${plural(cores, 'core')}; a thread needs it under ${normalLoad.toFixed(1)}, the load watch's normal line.`,
     };
   }
   const lineReason =

@@ -56,10 +56,6 @@ const FIXTURES = {
 };
 export type AuthUrlFixtureName = keyof typeof FIXTURES;
 
-export function isAuthUrlFixture(name: string): name is AuthUrlFixtureName {
-  return name in FIXTURES;
-}
-
 export function AuthUrlContractFixture({ name }: { name: AuthUrlFixtureName }): React.JSX.Element {
   return (
     <main>

@@ -32,7 +32,7 @@ import {
   updateServiceCaseViaDialog,
 } from './support/steps/service';
 import { testData, visibleText } from './support/steps/shared';
-import { openFieldWorkPack } from './support/steps/work';
+import { openFieldWorkPack } from './support/steps/work-field-pack';
 
 test.describe('P1-19 reactive service vertical slice @P1-19 @GG-05', () => {
   test('takes a reported fault from intake to a dispatched visit with evidence @P1-19-journey', async ({

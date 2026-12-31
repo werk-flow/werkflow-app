@@ -1,5 +1,6 @@
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
 import type { BillingWorkKind } from '@/lib/billing-parties/types';
+import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 const weg = {
   id: 'contract-client-weg',
@@ -16,7 +17,7 @@ export const initialParties: ResolvedBillingVersion = {
 };
 
 let caseBillingReads = 0;
-export function readCaseBillingContract() {
+function readCaseBillingContract() {
   if (++caseBillingReads === 1) return { success: false, error: 'background_read_failed' };
   const site = { id: 'contract-site', name: 'Werk', street: null, city: null, postalCode: null };
   return {
@@ -53,7 +54,7 @@ export async function setWorkBillingParties(input: {
     : { success: true };
 }
 
-export async function readSiteBillingRecipientContract(): Promise<{
+async function readSiteBillingRecipientContract(): Promise<{
   success: true;
   recipient: { id: string; name: string };
 }> {
@@ -62,3 +63,11 @@ export async function readSiteBillingRecipientContract(): Promise<{
     recipient: { id: 'contract-client-lindenhof', name: 'Hausverwaltung Lindenhof GmbH' },
   };
 }
+
+answerReads({
+  'work-billing-parties': (input) =>
+    window.uiContractFixture === 'billing-parties'
+      ? readCaseBillingContract()
+      : unexpectedRead('work-billing-parties', input),
+  'site-billing-recipient': () => readSiteBillingRecipientContract(),
+});
