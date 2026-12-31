@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { z } from 'zod';
 import {
   EMPTY_OUTPUTS,
   fixture,
@@ -335,6 +336,36 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
     const second = { ...integration, CI_RUN_ATTEMPT: '2' };
     expect(runJob(root, 'components', { ...second, CI_SHARD: '1' })).toBe(0);
     expect(runJob(root, 'check', second)).toBe(0);
+  });
+});
+
+test('a component shard runs the specs its plan names, and only a run with component contracts asks for them', () => {
+  inFolder((folder) => {
+    const root = fixture(folder);
+    const head = git(root, 'rev-parse', 'HEAD');
+    const work = 'tests/ui-contracts/work-board.spec.ts';
+    const areas = 'ui:contracts:work,ui:contracts:sales';
+    const integration = integrationAttempt(root, folder, head, {
+      jobs: ['plan', 'components', 'check'],
+      skips: {},
+      shards: [],
+      outputs: {
+        ...EMPTY_OUTPUTS,
+        selected_components: areas,
+        component_shards: JSON.stringify([{ shard: 1, groups: areas }]),
+        component_specs: JSON.stringify({ 'ui:contracts:work': [work] }),
+      },
+    });
+    const argumentsOf = (name: string): string[] =>
+      z
+        .array(z.string())
+        .parse(JSON.parse(readFileSync(join(integration.ENV_DUMP_DIR, `${name}.arguments.json`), 'utf8')));
+    expect(runJob(root, 'components', { ...integration, CI_SHARD: '1' })).toBe(0);
+    expect(argumentsOf(areas).join(' ')).toContain(`--specs ${work}`);
+    for (const event of ['integration', 'pr']) {
+      expect(runJob(root, 'plan', { ...integration, CI_EVENT: event, CI_BASE_SHA: head })).toBe(0);
+      expect(argumentsOf('plan').includes('--component-specs'), event).toBe(event === 'integration');
+    }
   });
 });
 

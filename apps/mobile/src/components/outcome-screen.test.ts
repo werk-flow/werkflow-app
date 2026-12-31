@@ -156,6 +156,7 @@ mock.module('@/components/ui/screen', () => ({
     createElement(Fragment, null, children, footer),
   useShowPart: () => () => undefined,
 }));
+mock.module('@/components/ui/dictation-row', () => ({ DictationForm: words }));
 mock.module('@/components/ui/text-field', () => ({
   TextField: (props: Field) => {
     field = { ...props, instance: useRef(null) };

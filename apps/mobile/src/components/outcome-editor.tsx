@@ -9,6 +9,7 @@ import { needsReview } from '@/clock/clock';
 import { OutcomeGates } from '@/components/outcome-gates';
 import { announceToWorker, forWorker } from '@/components/worker-feedback';
 import { tell } from '@/components/questions';
+import { DictationForm } from '@/components/ui/dictation-row';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
@@ -152,7 +153,7 @@ export function OutcomeEditor({
     running.current = false;
   };
   return (
-    <>
+    <DictationForm>
       <Choices
         title={OUTCOME_QUESTION}
         choices={OUTCOMES}
@@ -218,7 +219,7 @@ export function OutcomeEditor({
           onPress={() => void submit()}
         />
       )}
-    </>
+    </DictationForm>
   );
 }
 

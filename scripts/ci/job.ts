@@ -15,9 +15,9 @@ import { type CiRun, checkRun, parseScheduler, runPlanOf } from '../../lib/testi
 import { verifyDesignComparison } from '../../lib/testing/ci/design-comparison';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
 import { isMidnightProof, onShardClock, shardClock } from '../../lib/testing/ci/midnight-clock';
-import { ANDROID_STEP, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
+import { ANDROID_STEP, CI_DAG, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
 import { type CiResult, readResult, resultFileName, type RunPlan } from '../../lib/testing/ci/results';
-import { isStep, jobShards, plannedGroups, planRun } from '../../lib/testing/ci/run-plan';
+import { isStep, jobShards, plannedGroups, plannedSpecs, planRun } from '../../lib/testing/ci/run-plan';
 import { committedFileText } from '../../lib/testing/publication/shrink-only-lists';
 import { workspaceAppOrigin, workspacePorts } from '../../lib/testing/runner/app-port';
 import { guardTestServer } from '../../lib/testing/ci/test-server-stop';
@@ -150,7 +150,9 @@ async function plannerOutputs(): Promise<Record<string, string>> {
     ci.event === 'full' ? ['--full', environment.CI_FULL_REASON] : ['--base', environment.CI_BASE_SHA];
   if (!value)
     throw new Error(ci.event === 'full' ? 'A full run needs CI_FULL_REASON.' : 'The plan needs CI_BASE_SHA.');
-  const { code } = await run(process.execPath, ['scripts/ci-plan.ts', flag, value], {
+  // Only a run that runs the contracts pays for the comparison of their builds.
+  const narrows = CI_DAG.components.events.includes(ci.event) ? ['--component-specs'] : [];
+  const { code } = await run(process.execPath, ['scripts/ci-plan.ts', flag, value, ...narrows], {
     GITHUB_OUTPUT: outputFile,
   });
   if (code !== 0) throw new Error(`scripts/ci-plan.ts ended with ${code}.`);
@@ -304,7 +306,14 @@ async function sql(): Promise<boolean> {
 }
 
 async function components(): Promise<boolean> {
-  recordVerify(await verify(verificationGroups(), stopAtFailure));
+  const planned = plannedSpecs(runPlan().outputs);
+  const specs = verificationGroups().flatMap((area) => planned[area] ?? []);
+  recordVerify(
+    await verify(verificationGroups(), [
+      ...stopAtFailure,
+      ...(specs.length ? ['--specs', specs.join()] : []),
+    ]),
+  );
   return everyGroupPassed();
 }
 

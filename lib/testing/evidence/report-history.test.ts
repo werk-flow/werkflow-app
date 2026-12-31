@@ -74,6 +74,27 @@ test('the history holds every report in start order with its snapshot and result
   expect(JSON.parse(readFileSync(cache, 'utf8')).snapshots).toHaveLength(2);
 });
 
+test('a pass of some specs of a group is no result of the group, while their failure is', () => {
+  const narrowed = (id: string, status: 'passed' | 'failed') => ({
+    ...report(id, status),
+    results: [
+      { ...result('ui:contracts:work', status), snapshot, specs: ['tests/ui-contracts/work-board.spec.ts'] },
+    ],
+  });
+  const { archive, cache } = archiveWith([
+    report('2026-10-23T1000-a', 'failed'),
+    narrowed('2026-10-23T1100-b', 'passed'),
+    narrowed('2026-10-23T1200-c', 'failed'),
+  ]);
+  // Read twice: from the reports, then from the cache.
+  for (const history of [readReportHistory(archive, cache), readReportHistory(archive, cache)])
+    expect(history.map(({ results }) => results.map(({ groupId, status }) => [groupId, status]))).toEqual([
+      [['unit:all', 'failed']],
+      [],
+      [['ui:contracts:work', 'failed']],
+    ]);
+});
+
 test('probe: a rewritten, removed or added report and a damaged cache never serve stale history', () => {
   const { archive, cache } = archiveWith([report('r1', 'failed'), report('r2', 'passed')]);
   readReportHistory(archive, cache);

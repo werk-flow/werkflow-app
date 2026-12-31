@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { VisitLegend } from '@/components/shared/calendar-visit';
 import { CalendarGrid, CalendarGridHead, CalendarGridRows } from '@/components/shared/calendar-grid';
@@ -24,8 +24,10 @@ import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
-import type { PhoneSelection } from './phone-week-parts';
-import { PhoneBoard } from './phone-board';
+import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
+import { loadingPhoneWeek, type PhoneSelection } from './phone-week-parts';
+import { EmbeddedCalendarContext } from '../embedded-calendar-context';
+import { PhoneBoard, phoneWeekPreview } from './phone-board';
 import type { CalendarSurfaceActions } from './types';
 import { useBoardSurface } from './use-board-surface';
 import { usePlantafelModel, type PlantafelModel } from './use-plantafel-model';
@@ -258,6 +260,8 @@ function NoBoardVisits({ onReset }: { onReset: () => void }): React.JSX.Element 
 export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const { preferences, actions, phone } = props;
   const view = usePlantafelView(props);
+  const embedded = useContext(EmbeddedCalendarContext);
+  const firstFrame = useContext(CalendarQueueContext)?.firstFrame;
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
   const { columns, rowModels } = model;
@@ -278,7 +282,9 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
 
   const shared = sharedRowProps(props, model, view.rowView);
   const { peopleCount, visitCount } = model.summary;
-  return (
+  const empty = rowModels.length === 0;
+  const reset = !empty && model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />;
+  const grid = (
     <>
       <PageHeaderActions>
         {actions.isManager && ` · ${peopleCount} Mitarbeiter`}
@@ -311,8 +317,27 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
           )}
         />
       </CalendarGrid>
-      {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
-      {rowModels.length > 0 && model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
+      {embedded && reset}
     </>
   );
+  const preview =
+    firstFrame &&
+    (empty ? (
+      <CalendarPhoneQueueSlot empty />
+    ) : embedded ? (
+      loadingPhoneWeek(columns, 6, props.phoneSelection.date)
+    ) : (
+      phoneWeekPreview({ ...props, model, headerLabels, nowMs: view.rowView.nowMs })
+    ));
+  const content = (
+    <>
+      {preview}
+      <div className={firstFrame ? 'hidden sm:block' : 'contents'}>{grid}</div>
+      {!embedded && reset}
+      {empty && <NoBoardRows onReset={props.onResetFilters} />}
+    </>
+  );
+  // In the standalone week one reset follows the desktop grid but precedes the phone list.
+  if (embedded || !actions.isManager) return content;
+  return <div className={preview && reset ? 'flex flex-col' : 'contents'}>{content}</div>;
 }

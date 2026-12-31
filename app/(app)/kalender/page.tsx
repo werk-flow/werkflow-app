@@ -6,8 +6,8 @@ import { readCalendarPage } from '@/components/kalender/calendar-page-read';
 import { CalendarContainer } from '@/components/kalender/calendar-container';
 import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { CalendarNotice } from '@/components/shared/calendar-page';
+import { EmptyState } from '@/components/ui/empty-state';
 import type { OrgRole } from '@/lib/roles';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
@@ -38,12 +38,13 @@ export default async function KalenderPage({
 
   if (!membership) {
     return (
-      <PageShell>
-        <PageHeader title="Kalender" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
+      <CalendarNotice>
+        <EmptyState
+          title="Keine Organisation ausgewählt"
+          reason="Der Kalender gehört zu einer Organisation."
+          nextStep="Bitte wähle zuerst eine Organisation aus."
+        />
+      </CalendarNotice>
     );
   }
 
