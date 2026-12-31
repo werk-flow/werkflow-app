@@ -345,12 +345,20 @@ test("a refused read takes Admin's figures away, even while the page still knows
   await expect(page.getByRole('main').getByText('Rohrprüfung')).toBeVisible();
 });
 
-test("Admin's figures leave with the role and never show another organization's numbers", async ({
+test("Admin's figures and their way to the Wochenzahlen leave with the role and never show another organization's numbers", async ({
   page,
 }) => {
   const figures = await openFigures(page);
-  await page.evaluate(() => window.weeklyFiguresContract.setMembership?.({ orgId: 'org-a', role: 'buero' }));
-  await expect(figures).toHaveCount(0);
+  const link = page.getByRole('link', { name: 'Wochenzahlen' });
+  await expect(link).toHaveAttribute('href', '/kennzahlen');
+  for (const role of ['buero', 'employee'] as const) {
+    await page.evaluate(
+      (next) => window.weeklyFiguresContract.setMembership?.({ orgId: 'org-a', role: next }),
+      role,
+    );
+    await expect(figures, role).toHaveCount(0);
+    await expect(link, role).toHaveCount(0);
+  }
   await page.evaluate(() => window.calendarContract.emit('client_requests'));
   await page.clock.runFor(2_000);
   expect(await page.evaluate(() => window.weeklyFiguresContract.reads), 'no read without the role').toBe(1);

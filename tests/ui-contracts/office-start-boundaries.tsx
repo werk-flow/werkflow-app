@@ -111,7 +111,7 @@ const CASES = [
 ] as const;
 
 /** The person's membership as the page knows it, which can be older than the server's. */
-type Membership = { orgId: string; role: 'admin' | 'buero' };
+type Membership = { orgId: string; role: 'admin' | 'buero' | 'employee' };
 /** Six overdue callbacks at first, one more after each read. `failure` is the error every read gets while it is set. */
 const weekly: {
   reads: number;
