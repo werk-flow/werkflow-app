@@ -591,11 +591,27 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
       },
     );
-    // The office job page's own download, loaded in the browser.
+    // The office job and project pages' own downloads, loaded in the browser.
     builder.onResolve({ filter: /^next\/dynamic$/ }, (args) => {
-      if (/\/(?:job-detail-content-loader|work-billing-parties-bare-loader)\.tsx$/.test(args.importer))
+      if (
+        /\/(?:job-detail-content-loader|office-project-loader|work-billing-parties-bare-loader)\.tsx$/.test(
+          args.importer,
+        )
+      )
         return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
     });
+    // The project page's writes that no contract submits.
+    builder.onResolve(
+      { filter: /^@\/lib\/(?:jobs|projects|qualifications)\/(?:requirement-)?actions$/ },
+      (args) => {
+        if (
+          /\/(?:project-detail-(?:dialogs|metadata-fields)|project-qualification-section)\.tsx$/.test(
+            args.importer,
+          )
+        )
+          return { path: join(import.meta.dir, 'office-project-service-boundaries.ts') };
+      },
+    );
     // The office job page's writes that no contract submits.
     builder.onResolve(
       {

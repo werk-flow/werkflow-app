@@ -1,0 +1,206 @@
+// The project page with its real regions and pickers. The spec fails reads of the page, and a route
+// refresh, from a region's own retry too, renders the page again with what the server then answers.
+import { useEffect, useState } from 'react';
+
+import { OfficeProjectPage } from '@/components/auftraege/project-detail/office-project-loader';
+import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
+import { ProjectRecordLoading } from '@/components/auftraege/project-detail/project-record-loading';
+import type { ProjectServerReads } from '@/components/auftraege/project-detail/use-project-reads';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { BannerProvider } from '@/components/ui/banner';
+import type { Job, Project } from '@/lib/jobs/types';
+import { contractDocument } from './document-upload-boundaries';
+import { customerContractRow } from './customer-boundaries';
+import { job as exampleJob } from './example-job';
+import { instructionSteps } from './instruction-service-boundaries';
+import './lifecycle-boundaries';
+import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
+import { approvedCustomerReport } from './work-artifact-boundaries';
+
+declare global {
+  interface Window {
+    uiContractOfficeProject?: {
+      /** The reads that fail in the next answer; `project` fails the whole page. */
+      failed: (keyof ProjectServerReads | 'project' | 'lifecycleSnapshot' | 'location' | 'names')[];
+      /** The address names the second of two projects. */
+      other?: boolean;
+      employee?: boolean;
+      cancelled?: boolean;
+      /** Names as long as customers and offices write them. */
+      long?: boolean;
+      loading?: boolean;
+    };
+  }
+}
+
+const LONG =
+  'Erneuerung der Heizzentrale mit Warmwasserbereitung und Donaudampfschifffahrtsverwaltungsgebäude';
+
+function projectJobs(project: Project, long: boolean): Job[] {
+  const job = { ...exampleJob, projectId: project.id, title: long ? LONG : exampleJob.title };
+  return [
+    {
+      ...job,
+      id: 'job-1',
+      jobNumber: 'AUF-2026-201',
+      executionState: 'execution_complete',
+      status: 'fertig',
+      plannedDate: '2027-01-15',
+      plannedTime: '08:30:00',
+    },
+    {
+      ...job,
+      id: 'job-2',
+      jobNumber: 'AUF-2026-202',
+      executionState: 'in_progress',
+      status: 'in_bearbeitung',
+      plannedDate: '2027-01-18',
+    },
+    { ...job, id: 'job-3', jobNumber: 'AUF-2026-203' },
+  ];
+}
+
+function serverAnswer() {
+  const {
+    failed = [],
+    other = false,
+    cancelled = false,
+    long = false,
+  } = window.uiContractOfficeProject ?? {};
+  const name = other ? 'Zweiter' : 'Erster';
+  const client = { ...customerContractRow(long ? LONG : 'Familie Beispiel'), phone: '030 000000' };
+  const project: Project = {
+    id: other ? 'other-project' : 'project',
+    organizationId: exampleJob.organizationId,
+    clientId: client.id,
+    projectNumber: other ? 'PRO-2026-008' : 'PRO-2026-007',
+    name: long ? LONG : other ? 'Lüftung Süd' : 'Heizzentrale Nord',
+    description: null,
+    statusOverride: null,
+    executionStateOverride: cancelled ? 'cancelled' : null,
+    executionOverrideReason: null,
+    executionVersion: 1,
+    siteId: 'site',
+    contactId: null,
+    plannedStartDate: '2027-01-15',
+    plannedEndDate: '2027-02-22',
+    createdBy: exampleJob.createdBy,
+    createdAt: exampleJob.createdAt,
+    updatedAt: exampleJob.updatedAt,
+  };
+  const readKey = `org-a/user/${project.projectNumber}`;
+  if (failed.includes('project'))
+    return { readKey, failure: <RegionLoadError title="Das Projekt konnte nicht geladen werden" /> };
+  const report = approvedCustomerReport();
+  const revision = report.revisions[0];
+  const reads: Omit<ProjectServerReads, 'workLeadPanel'> = {
+    instructionItems: instructionSteps
+      .slice(0, 1)
+      .map((step) => ({ ...step, content: `${name} Arbeitsschritt` })),
+    initialArtifacts: revision
+      ? [{ ...report, currentRevision: { ...revision, title: `${name} Bericht` } }]
+      : [],
+    documents: [contractDocument(`plan-${name}`, `${name} Plan.pdf`)],
+    jobDocumentGroups: [],
+    materialSummary: {
+      directLines: [
+        { ...takenContractLine, itemName: `${name} Heizkörper`, status: 'planned', takenQuantity: 0 },
+      ],
+      jobGroups: [],
+      totals: [],
+    },
+    inventoryItems: [materialContractItem],
+    inventoryLocations: [materialContractLocation],
+    members: [{ userId: exampleJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
+  };
+  for (const read of failed) if (read in reads) Object.assign(reads, { [read]: null });
+  const site = {
+    id: 'site',
+    street: 'Musterweg 1',
+    postalCode: '10115',
+    city: 'Berlin',
+    name: 'Werkhalle Nord',
+    accessNotes: 'Schlüssel beim Hausmeister',
+  };
+  const { snapshot } = window.uiContractLifecycle;
+  const page = {
+    project,
+    client,
+    jobs: projectJobs(project, long),
+    derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
+    currentUserId: exampleJob.createdBy,
+    ...reads,
+    lifecycleSnapshot: failed.includes('lifecycleSnapshot')
+      ? null
+      : {
+          ...snapshot,
+          targetType: 'project' as const,
+          targetId: project.id,
+          isLegacy: !cancelled,
+          executionState: cancelled ? ('cancelled' as const) : ('in_progress' as const),
+          readiness: null,
+        },
+    handoverWorkspace: 'not_reviewer' as const,
+    scopeSection: null,
+  };
+  const office = {
+    originRequest: null,
+    officeFacts: {
+      location: failed.includes('location') ? null : { site, contact: null },
+      names: failed.includes('names') ? null : { 'job-1': ['Alex Muster', 'Team Nord'] },
+    },
+    workLeadPanel: failed.includes('workLeadPanel') ? ('failed' as const) : { current: null, history: [] },
+  };
+  return { readKey, page, office };
+}
+
+function ProjectPage({ answer }: { answer: ReturnType<typeof serverAnswer> }) {
+  if (window.uiContractOfficeProject?.loading) return <ProjectRecordLoading />;
+  const employee = !!window.uiContractOfficeProject?.employee;
+  if ('failure' in answer)
+    return employee ? (
+      answer.failure
+    ) : (
+      <OfficeProjectPage readKey={answer.readKey} failure={answer.failure} />
+    );
+  const { readKey, page, office } = answer;
+  if (!employee) return <OfficeProjectPage {...page} {...office} readKey={readKey} />;
+  // The server gives an employee only their own jobs, and neither the team nor the material.
+  return (
+    <ProjectDetailContent
+      {...page}
+      jobs={page.jobs.slice(1, 2)}
+      members={[]}
+      materialSummary={null}
+      ledOverview={null}
+    />
+  );
+}
+
+export function OfficeProjectPageFixture(): React.JSX.Element {
+  const [answer, setAnswer] = useState(() => serverAnswer());
+  useEffect(() => {
+    const refresh = () => setAnswer(serverAnswer());
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <OrganizationProvider
+          initialMemberships={[]}
+          initialActiveOrgId={null}
+          initialActiveOrgCookieNeedsSync={false}
+        >
+          <RealtimeProvider>
+            <ProjectPage answer={answer} />
+          </RealtimeProvider>
+        </OrganizationProvider>
+      </main>
+    </BannerProvider>
+  );
+}

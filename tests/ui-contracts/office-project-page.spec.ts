@@ -1,0 +1,258 @@
+import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
+import { textInDom } from '../golden/support/steps/shared';
+import { appFonts } from './app-fonts';
+import { nextStepPanel, openContractFixture } from './open-fixture';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
+
+type Answer = NonNullable<Window['uiContractOfficeProject']>;
+const RETRY = { name: 'Erneut versuchen', exact: true } as const;
+const REGIONS = ['instructionItems', 'initialArtifacts', 'documents', 'materialSummary'] as const;
+const ROWS = ['Arbeitsschritt', 'Bericht', 'Plan.pdf', 'Heizkörper'];
+const PEOPLE_FAILED = 'Die Mitarbeiterliste konnte nicht geladen werden';
+const MATERIAL_FAILED = 'Material und Inventar konnten nicht geladen werden';
+const WIDTHS = [320, 375, 768, 1280, 1920];
+
+/** The project page after its first server answer; `drawn` with the app's stylesheet and fonts. */
+async function openProject(page: Page, answer: Answer = { failed: [] }, drawn = false) {
+  await page.addInitScript((first) => {
+    window.uiContractOfficeProject = first;
+  }, answer);
+  await openContractFixture(
+    page,
+    'office-project-page',
+    drawn ? { stylesheet: true, extraCss: appFonts() } : {},
+  );
+  // The page's code arrives after the first frame. A refresh before that has no earlier rows to keep.
+  if (!answer.loading) await expect(jobRow(page, 'AUF-2026-202')).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+}
+
+/** What the server answers from now on; a retry reads it. */
+async function answerWith(page: Page, answer: Answer) {
+  await page.evaluate((next) => {
+    window.uiContractOfficeProject = next;
+  }, answer);
+}
+
+/** Someone else's change renders the page again with this answer. */
+async function refreshWith(page: Page, answer: Answer) {
+  await answerWith(page, answer);
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+}
+
+const routeReads = (page: Page) =>
+  page.evaluate(() => window.uiContractServices.navigation.filter((call) => call === 'refresh').length);
+const main = (page: Page) => page.getByRole('main');
+const row = (page: Page, project: 'Erster' | 'Zweiter', name: string) =>
+  main(page).getByText(`${project} ${name}`, { exact: true });
+const jobRow = (page: Page, number: string) =>
+  main(page).locator('[data-slot="list-row"]').filter({ hasText: number });
+const staleRegions = (page: Page, content = '') =>
+  main(page).locator('[data-stale]').filter({ hasText: content });
+
+/** Where the page's regions stand, and each block of the main column. */
+async function layout(page: Page) {
+  return main(page).evaluate((root) => {
+    const boxes: Record<string, number[]> = {};
+    for (const key of ['header', 'quick', 'next', 'main', 'facts']) {
+      const node = root.querySelector(`[data-pattern-region="${key}"]`);
+      if (!node) throw new Error(`The page has no region ${key}.`);
+      const { x, y, width, height } = node.getBoundingClientRect();
+      // The material and document lists precede the facts on small screens, and a real project has
+      // more or fewer jobs than the loading view.
+      boxes[key] = key === 'facts' ? [x, width] : key === 'main' ? [x, y, width] : [x, y, width, height];
+      if (key === 'main')
+        boxes.blocks = Array.from(node.children, (block) => block.getBoundingClientRect().y).slice(0, 3);
+    }
+    return boxes;
+  });
+}
+
+test('the project page holds its header, next step, progress and jobs in place as it loads', async ({
+  page,
+  context,
+}) => {
+  const ready = await context.newPage();
+  await openProject(page, { failed: [], loading: true }, true);
+  await openProject(ready, { failed: [] }, true);
+  for (const width of WIDTHS) {
+    const size = { width, height: 900 };
+    await page.setViewportSize(size);
+    await ready.setViewportSize(size);
+    const loading = await layout(page);
+    for (const [name, box] of Object.entries(await layout(ready)))
+      for (const [index, value] of box.entries())
+        expect
+          .soft(Math.abs(value - (loading[name]?.[index] ?? NaN)), `${name}[${index}] at ${width}`)
+          .toBeLessThanOrEqual(8);
+  }
+});
+
+test('long names stay inside the page, and a job row opens the job through one link', async ({ page }) => {
+  await openProject(page, { failed: [], long: true }, true);
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await main(page).evaluate((root) => {
+      const limit = document.documentElement.clientWidth;
+      return Array.from(root.querySelectorAll('h1, h2, a, button, p, [data-slot="list-row"]'))
+        .filter((node) => {
+          const { width: shown, right } = node.getBoundingClientRect();
+          return shown > 1 && right > limit + 1;
+        })
+        .map((node) => node.textContent);
+    });
+    expect(overflow, `outside the page at ${width}`).toEqual([]);
+  }
+  const link = jobRow(page, 'AUF-2026-201').getByRole('link');
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute('href', '/auftraege/projekt/PRO-2026-007/AUF-2026-201');
+});
+
+test('each job row names its date, time and team, or that it has no date', async ({ page }) => {
+  await openProject(page);
+  const jobRow = (number: string) => main(page).locator('[data-slot="list-row"]').filter({ hasText: number });
+  await expect(jobRow(page, 'AUF-2026-201')).toContainText('08:30');
+  await expect(jobRow(page, 'AUF-2026-201')).toContainText('Alex Muster, Team Nord');
+  await expect(jobRow(page, 'AUF-2026-202')).toContainText('Ganztägig');
+  await expect(jobRow(page, 'AUF-2026-203')).toContainText('Ohne Termin');
+  await expect(jobRow(page, 'AUF-2026-203')).not.toContainText('Ganztägig');
+});
+
+test('the next step updates when another session completes the last job', async ({ page }) => {
+  await openProject(page);
+  const next = nextStepPanel(page);
+  await expect(next).toContainText('Ausführung abschließen');
+  await page.evaluate(() => {
+    window.uiContractLifecycle.snapshot = {
+      ...window.uiContractLifecycle.snapshot,
+      targetType: 'project',
+      targetId: 'project',
+      isLegacy: true,
+      readiness: null,
+      executionState: 'execution_complete',
+    };
+    window.calendarContract.emit('jobs');
+  });
+  await expect(next).toContainText('Nächster Schritt: Ausführung abgeschlossen');
+});
+
+test('a failed refresh keeps the same project’s rows as outdated, and one retry clears every region', async ({
+  page,
+}) => {
+  await openProject(page);
+  await refreshWith(page, { failed: [...REGIONS] });
+  const notices = page.getByRole('status').filter({ hasText: DEFAULT_STALE_NOTICE });
+  for (const name of ROWS) {
+    const kept = row(page, 'Erster', name);
+    await expect(kept).toBeVisible();
+    expect(await kept.evaluate((node) => node.closest('[inert]') !== null)).toBe(true);
+  }
+  await expect(notices).toHaveCount(REGIONS.length);
+
+  await answerWith(page, { failed: [] });
+  await staleRegions(page, 'Erster Heizkörper').getByRole('button', RETRY).click();
+  await expect(notices).toHaveCount(0);
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a failed read of another project shows failures instead of the last project’s rows', async ({
+  page,
+}) => {
+  await openProject(page);
+  await refreshWith(page, { failed: [...REGIONS], other: true });
+  await expect(page.getByRole('heading', { name: 'Lüftung Süd' })).toBeVisible();
+  for (const project of ['Erster', 'Zweiter'] as const)
+    for (const name of ROWS) await expect(row(page, project, name)).toHaveCount(0);
+  await expect(staleRegions(page)).toHaveCount(0);
+
+  await answerWith(page, { failed: [], other: true });
+  await main(page).getByRole('alert').filter({ hasText: MATERIAL_FAILED }).getByRole('button', RETRY).click();
+  for (const name of ROWS) await expect(row(page, 'Zweiter', name)).toBeVisible();
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a failed project read keeps the last page of this project below one notice', async ({ page }) => {
+  await openProject(page);
+  await refreshWith(page, { failed: ['project'] });
+  const notice = page.getByRole('status').filter({ hasText: DEFAULT_STALE_NOTICE });
+  await expect(notice).toHaveCount(1);
+  for (const name of ROWS) await expect(row(page, 'Erster', name)).toBeVisible();
+  await expect(nextStepPanel(page).getByRole('button', { name: 'Ausführung abschließen' })).toHaveCount(0);
+
+  await answerWith(page, { failed: [] });
+  await notice.getByRole('button', RETRY).click();
+  await expect(notice).toHaveCount(0);
+  await expect(main(page).locator('[inert]')).toHaveCount(0);
+
+  await refreshWith(page, { failed: ['project'], other: true });
+  await expect(page.getByRole('alert')).toContainText('Das Projekt konnte nicht geladen werden');
+  for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
+});
+
+test('without the team’s names the jobs stay, and creating a job waits for the retry', async ({ page }) => {
+  await openProject(page, { failed: ['members', 'names'] });
+  await expect(jobRow(page, 'AUF-2026-202')).toBeVisible();
+  const create = main(page).getByRole('button', { name: 'Auftrag hinzufügen', exact: true });
+  await expect(main(page).getByRole('alert').filter({ hasText: PEOPLE_FAILED })).toBeVisible();
+  await expect(create).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Zuweisen', exact: true })).toBeVisible();
+
+  await answerWith(page, { failed: [] });
+  await main(page)
+    .getByRole('alert')
+    .filter({ hasText: 'Die Zuweisungen konnten nicht geladen werden' })
+    .getByRole('button', RETRY)
+    .click();
+  await expect(create).toBeVisible();
+  await expect(main(page).getByRole('alert')).toHaveCount(0);
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('failed picker reads stay inside their pickers and recover there', async ({ page }) => {
+  await openProject(page, { failed: ['inventoryItems', 'inventoryLocations'] });
+  await expect(textInDom(page, MATERIAL_FAILED)).toHaveCount(0);
+  const material = page.getByRole('dialog', { name: 'Material planen' });
+  await main(page).getByRole('button', { name: 'Material planen', exact: true }).click();
+  await expect(material.getByRole('alert')).toContainText(MATERIAL_FAILED);
+  await answerWith(page, { failed: [] });
+  await material.getByRole('button', RETRY).click();
+  await expect(material.getByRole('alert')).toHaveCount(0);
+  await expect(material.getByRole('button', { name: /Kupferrohr 15 mm/ })).toBeVisible();
+  expect(await routeReads(page)).toBe(1);
+});
+
+test('a failed document read keeps the link action of a report and its retry inside the picker', async ({
+  page,
+}) => {
+  await openProject(page, { failed: ['documents'] });
+  await row(page, 'Erster', 'Bericht').click();
+  const report = page.getByRole('dialog');
+  await report.getByRole('button', { name: 'Dokument verknüpfen' }).click();
+  await report.getByRole('combobox', { name: 'Dokument auswählen' }).click();
+  // The dialog hides the page behind it from the accessibility tree, so this is the picker's own.
+  await expect(page.getByRole('alert')).toContainText('Dokumente und Bilder konnten nicht geladen werden');
+  await answerWith(page, { failed: [] });
+  await page.getByRole('button', RETRY).click();
+  await expect(page.getByRole('option', { name: 'Erster Plan.pdf' })).toBeVisible();
+});
+
+test('a cancelled project offers no next execution step and no material plan', async ({ page }) => {
+  await openProject(page, { failed: [], cancelled: true });
+  for (const action of ['Ausführung starten', 'Ausführung abschließen', 'Material planen'])
+    await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+});
+
+test('an assigned employee sees their own job and none of the office’s facts or actions', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [], employee: true });
+  await expect(textInDom(page, 'AUF-2026-201')).toHaveCount(0);
+  for (const office of ['Schlüssel beim Hausmeister', 'Alex Muster, Team Nord', 'Projektleitung'])
+    await expect(textInDom(page, office)).toHaveCount(0);
+  for (const action of ['Auftrag hinzufügen', 'Zuweisen', 'Material planen', 'Bearbeiten'])
+    await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+});
