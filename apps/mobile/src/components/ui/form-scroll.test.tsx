@@ -209,17 +209,23 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       );
       await act(async () => {
         onInput.onBlur?.();
+        keyboardTop = undefined;
         onInput.onFocus?.();
-        keyboard?.();
       });
+      expect(scrollTo).not.toHaveBeenCalled();
+      keyboardTop = 500;
+      await act(async () => keyboard?.());
       return scrollTo.mock.lastCall?.[0]?.y;
     };
     try {
-      keyboardTop = 500;
       // Its end at 800 comes to 484, a gap above the keyboard.
       expect(await opened('lines', [600, 200], [630, 60])).toBe(316);
       // It speaks and grows past the room of 400: the text stays in view, from the label on.
       expect(await opened('lines', [600, 450], [630, 60])).toBe(500);
+      // Android's keyboard ends the page itself, here at 450.
+      frames.page = [100, 350];
+      expect(await opened('lines', [600, 200], [630, 60])).toBe(366);
+      frames.page = [100, 700];
       expect(await opened('lines', [150, 200], [180, 60])).toBeUndefined();
       expect(await opened('lines', [150, 700], [180, 560])).toBeUndefined();
       expect(await opened('line', [600, 80], [630, 48])).toBeUndefined();

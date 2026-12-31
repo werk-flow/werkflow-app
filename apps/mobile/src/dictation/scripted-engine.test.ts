@@ -112,10 +112,12 @@ if (!VARIANT) {
   });
 
   test('the last words come only after the person ended the dictation, and each step waits for the flow', async () => {
-    script('until=listening&words=Ventil');
+    script('words=Ven');
     const { events, until, finish } = attempt();
-    expect(await until('interim')).toMatchObject({ text: 'Ventil' });
-    expect(events.map(({ type }) => type)).toEqual(['listening', 'interim']);
+    expect(await until('interim')).toMatchObject({ text: 'Ven' });
+    script('until=listening&words=Ventil');
+    while (events.length < 4) await until('interim').then(settled);
+    expect(events.map(({ type }) => type)).toEqual(['listening', 'interim', 'listening', 'interim']);
     finish();
     await until('processing');
     script('words=Ventil klemmt');
