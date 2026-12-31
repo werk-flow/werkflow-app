@@ -74,6 +74,9 @@ test('it names a process that outlived its launcher and holds the output open', 
     },
     onStdout: (chunk) => orphan.resolve(chunk.toString().trim()),
   }).catch((error: unknown) => error);
+  void settled.then((result) =>
+    orphan.reject(new Error(`The command ended without a helper: ${String(result)}`)),
+  );
   try {
     const pid = await orphan.promise;
     if (!started) throw new Error('The command reported no start.');

@@ -120,7 +120,8 @@ test('a closed terminal (SIGHUP) cancels the session and stops its owned command
 test('a start callback that throws leaves the command stoppable through its signal', async () => {
   const controller = new AbortController();
   let pid = 0;
-  const run = runSessionCommand(command('setInterval(() => {}, 1000);'), {
+  // The command looks for this process, so it also ends when this process is killed.
+  const run = runSessionCommand(command(`setInterval(() => process.kill(${process.pid}, 0), 500);`), {
     signal: controller.signal,
     stdio: 'ignore',
     onStarted: (started) => {
@@ -128,8 +129,8 @@ test('a start callback that throws leaves the command stoppable through its sign
       throw new Error('Callback failed');
     },
   });
-  await expect(run).rejects.toThrow('Callback failed');
   try {
+    await expect(run).rejects.toThrow('Callback failed');
     controller.abort();
     expect(await groupGone(pid)).toBe(true);
   } finally {
