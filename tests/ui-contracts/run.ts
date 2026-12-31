@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { calculateCandidateFingerprint } from '@/lib/testing/evidence/candidate-identity';
 import { withWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { runWithLogCleanup } from '@/lib/testing/runner/command-log';
-import { selectsSpec, startVisualBrowser, warmWebkit } from '@/lib/testing/runner/visual-browser';
+import { selectsSpec, startVisualBrowser } from '@/lib/testing/runner/visual-browser';
 import { openedFixtures } from '@/lib/testing/selection/opened-fixtures';
 import { buildContractBundle, buildContractStylesheet } from './bundle';
 import { readUiContractReport } from './report';
@@ -90,9 +90,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
     if (needsWebkit) {
       // Contracts measure, so their text keeps the image's own smoothing, as the visual references do.
       webkit = await startVisualBrowser(repository, 'subpixel');
-      // WebKit's first start in a new container took 5 s on netcup and 8 s on a Boat machine, more than half of
-      // the 15 s a test's setup has. So it happens here, before any test's time runs.
-      await warmWebkit(webkit.environment.PW_TEST_CONNECT_WS_ENDPOINT);
     }
     const child = Bun.spawn(
       [
