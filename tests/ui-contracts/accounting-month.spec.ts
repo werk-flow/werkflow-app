@@ -176,6 +176,7 @@ for (const width of [375, 1280, 1920])
         await answerHeldWrite(page, 'account_number_taken');
         await expect(bakery).toHaveAccessibleDescription(/schon vergeben/);
         await expect(family).toHaveAccessibleDescription(/schon vergeben/);
+        await expect(dialog.getByText(/konnten nicht gespeichert werden/)).toHaveCount(0);
         await capture('taken');
         await bakery.fill('10188');
         await family.fill('10189');
