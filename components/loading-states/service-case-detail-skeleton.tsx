@@ -1,5 +1,6 @@
 'use client';
 
+import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
@@ -74,6 +75,14 @@ const equipment = (
       <Skeleton className="h-3 w-24" />
     </div>
   </ListRow>
+);
+/** A case that has just been taken in has no files yet. */
+const noDocuments = (
+  <Skeleton>
+    <div className="invisible">
+      <ContextualDocumentsEmptyState canUpload canAttach context={{}} />
+    </div>
+  </Skeleton>
 );
 /** The sections of the work, with the fixed words of the case that has just been taken in. */
 const work = [
@@ -153,6 +162,7 @@ export function ServiceCaseDetailSkeleton() {
                     canAttach
                     emphasizeUpload={false}
                     bare
+                    placeholder={noDocuments}
                   />,
                 ),
               },
