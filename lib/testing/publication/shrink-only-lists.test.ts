@@ -410,6 +410,11 @@ test('a debt follows its code into a new file, for the same thing in the same am
     'gained "gone.tsx"',
   ]);
   expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': -1, 'b.tsx': 6 }], split)).toEqual(['gained "b.tsx"']);
+  // A count that holds no case moved nothing.
+  for (const none of [0, -1, 0.5])
+    expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': 4, 'b.tsx': none }], split)).toEqual([
+      'gained "b.tsx"',
+    ]);
 });
 
 test('only an entry that counts each case moves: a name or a whole file can hold two', () => {
@@ -525,7 +530,29 @@ test('a converted file leaves its screen only when it is gone, and its new name 
   ).toEqual([`lost "admin-ki#${chat}", which was not deleted`]);
 });
 
-test('a converted screen leaves once the unconverted list no longer names it, whatever became of its files', () => {
+test('a page that stays keeps the screen of every role and state', () => {
+  const months = ['app/buchhaltung/page.tsx', 'components/months.tsx', 'components/filter.tsx'];
+  const base = { 'admin-buchhaltung': months, 'buero-buchhaltung': months };
+  const lost = 'lost "buero-buchhaltung", whose page was not deleted';
+  const change = (now: string[], renamed: Record<string, string> = {}) =>
+    refused('converted screen files', [base, { 'admin-buchhaltung': now }], { held: months, now, renamed });
+  expect(change(months)).toEqual([lost]);
+  // A deleted component or a renamed page is no deleted page.
+  expect(change(months.slice(0, 2))).toEqual([lost]);
+  const moved = 'app/monate/page.tsx';
+  expect(change([moved, ...months.slice(1)], { 'app/buchhaltung/page.tsx': moved })).toEqual([lost]);
+  // A screen without a page of its own leaves with a file of it.
+  const dialog = { 'dialog-auftrag': ['components/dialog.tsx', 'components/fields.tsx'], 'admin-start': [] };
+  const close = (now: string[]) =>
+    refused('converted screen files', [dialog, { 'admin-start': ['components/fields.tsx'] }], {
+      held: dialog['dialog-auftrag'],
+      now,
+    });
+  expect(close(['components/fields.tsx'])).toEqual([]);
+  expect(close(dialog['dialog-auftrag'])).toContain('lost "dialog-auftrag", whose page was not deleted');
+});
+
+test('a converted screen leaves with its page once the unconverted list no longer names it', () => {
   const page = (list: string): string => `app/(app)/${list}/page.tsx`;
   const old = 'app/(app)/anfragen/(page)/page.tsx';
   const requests = { 'admin-anfragen': [old], 'admin-kunden': [page('kunden')] };
