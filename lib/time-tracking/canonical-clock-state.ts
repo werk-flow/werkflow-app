@@ -103,7 +103,10 @@ export async function readCanonicalClockDay(
   };
 }
 
-/** A job's labels, and whether the caller may clock on it: an employee only while assigned to it. */
+/**
+ * A job's labels, and whether the caller may clock on it: nobody on a parked, finished or missing job,
+ * an employee only while assigned to it.
+ */
 type ClockJob = { info: ClockJobInfo | null; mayClockOn: boolean };
 
 async function readClockJobInfo(
@@ -122,7 +125,8 @@ async function readClockJobInfo(
       .maybeSingle(),
   );
   if (jobError) return { success: false, error: 'fetch_failed' };
-  if (!job) return { success: true, info: null, mayClockOn: isManagerOrAbove };
+  if (!job) return { success: true, info: null, mayClockOn: false };
+  const isOpen = job.status !== 'fertig' && job.status !== 'geparkt';
   // Best effort: the job row fails closed, a failed project or customer name only drops its label.
   const [projectData, clientData] = await Promise.all([
     job.project_id
@@ -154,14 +158,15 @@ async function readClockJobInfo(
       projectName: projectData.data?.name ?? null,
       clientName: clientData.data?.name ?? null,
     },
-    mayClockOn: isManagerOrAbove || job.job_assignments.length > 0,
+    mayClockOn: isOpen && (isManagerOrAbove || job.job_assignments.length > 0),
   };
 }
 
 /**
  * The job context of a running activity and of the one to go on with, each read once. An activity goes
- * on without its job when the caller may not clock on it: the database refuses such a switch
- * (`time_transition_job_not_assigned`), after a correction as after a lost assignment.
+ * on without its job when the caller may not clock on it: the database refuses such a switch, for every
+ * role on a parked, finished or missing job (`time_transition_job_unavailable`), for an employee also
+ * after a lost assignment (`time_transition_job_not_assigned`). What runs keeps its job.
  */
 export async function readClockJobs(
   admin: AdminClient,
