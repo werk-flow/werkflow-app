@@ -205,16 +205,10 @@ export function JobMaterialsSection({
       </StaleRegion>
 
       {office && inheritedJobGroups.length > 0 && (
-        <office.JobGroups
-          groups={inheritedJobGroups}
-          locations={locations}
-          isAdminOrManager={isAdminOrManager}
-        />
+        <office.JobGroups groups={inheritedJobGroups} locations={locations} />
       )}
 
-      {office && isProjectContext && totals.length > 0 && (
-        <office.ProjectTotals totals={totals} isAdminOrManager={isAdminOrManager} />
-      )}
+      {office && isProjectContext && totals.length > 0 && <office.ProjectTotals totals={totals} />}
 
       <ErrorText className="mt-3">{materialDialog.sectionError}</ErrorText>
 

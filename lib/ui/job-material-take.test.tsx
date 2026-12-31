@@ -121,6 +121,10 @@ describe('a booked material line', () => {
     expect(markup).toContain('2 Stück entnommen · 1 Stück verbraucht · 1 Stück zurück');
     expect(markup).not.toContain('noch offen');
   });
+
+  test('a field worker sees no billing figure', () => {
+    expect(renderLine({ ...takenLine, billableQuantity: 2 })).not.toContain('Abrechenbar');
+  });
 });
 
 describe('the material search', () => {
