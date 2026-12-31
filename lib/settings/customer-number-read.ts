@@ -7,7 +7,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 
-export const datevDetails = z.object({
+const datevDetails = z.object({
   holder_kind: z.enum(['company', 'person']),
   name: z.string().nullable(),
   first_name: z.string().nullable(),
@@ -17,6 +17,17 @@ export const datevDetails = z.object({
   city: z.string().nullable(),
   country_code: z.string().nullable(),
   vat_id: z.string().nullable(),
+});
+export const customerNumberInputSchema = z.object({
+  organizationId: uuidSchema,
+  clientId: uuidSchema,
+  attemptKey: uuidSchema,
+  version: z.number().int().min(0).max(2147483646),
+  number: z
+    .string()
+    .trim()
+    .regex(/^[1-9]\d{4,8}$/),
+  details: datevDetails.nullable(),
 });
 const customer = z.object({
   client_id: uuidSchema,
@@ -29,6 +40,7 @@ const customer = z.object({
     .extend({ version: z.number().int().positive(), account_number: z.string() })
     .nullable(),
 });
+export const proposedCustomer = customer.extend({ proposed_number: z.string().nullable() });
 export type AccountingCustomer = z.infer<typeof customer>;
 const results = z.object({
   numbered_count: z.number().int().nonnegative(),
