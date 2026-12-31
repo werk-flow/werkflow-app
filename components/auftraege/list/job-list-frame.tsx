@@ -54,7 +54,11 @@ export function failedJobListResults(officeColumns: AuftraegeColumnId[] | null):
     content: (
       <div className="@container">
         <AuftraegeTableSkeleton standalone count={0} visibleColumns={officeColumns} showActions />
-        <div className="@3xl:border-b @3xl:px-3 @3xl:py-2">
+        {/* Shown once, by the same pair of classes as the rows it stands for. */}
+        <div className="@3xl:hidden">
+          <RegionContent state={failure} />
+        </div>
+        <div className="hidden border-b px-3 py-2 @3xl:block">
           <RegionContent state={failure} />
         </div>
       </div>
@@ -168,7 +172,7 @@ export function JobListSummarySkeleton() {
 }
 
 export function JobPreviewFacts({ children }: { children: ReactNode }) {
-  return <div className="mt-1 grid gap-2.5 empty:hidden [&_svg]:size-3.75">{children}</div>;
+  return <div className="mt-1 grid gap-2.5 empty:hidden">{children}</div>;
 }
 
 export function JobPreviewFactsSkeleton() {

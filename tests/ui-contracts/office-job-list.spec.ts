@@ -81,8 +81,8 @@ test('the wide office preview groups address and lead directly below the metadat
     metadataToAddress: 14,
     addressToLead: 10,
     icons: [
-      [15, 15],
-      [15, 15],
+      [16, 16],
+      [16, 16],
     ],
   });
 });
