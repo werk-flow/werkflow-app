@@ -94,6 +94,20 @@ export function revealSelectedPhoneDate(root: HTMLElement | null) {
   if (tab) revealPhoneDate(tab);
 }
 
+/** A turned phone or a resized pane moves the date again. Keyboard focus on another date goes first. */
+function keepPhoneDateInView(strip: HTMLElement) {
+  let width = strip.clientWidth;
+  const observer = new ResizeObserver(() => {
+    if (strip.clientWidth === width) return;
+    width = strip.clientWidth;
+    const focused = strip.querySelector<HTMLElement>('[data-week-date]:focus');
+    if (focused) revealPhoneDate(focused);
+    else revealSelectedPhoneDate(strip);
+  });
+  observer.observe(strip);
+  return () => observer.disconnect();
+}
+
 /** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
 export function PhoneDates(props: DatesProps) {
   const { columns, id, selection, loading } = props;
@@ -102,22 +116,11 @@ export function PhoneDates(props: DatesProps) {
   const strip = useRef<HTMLDivElement>(null);
   // Retry replaces the strip without changing the selection. Measure when the queue
   // reattaches, since reading layout before then can clamp the calendar's scrollTop.
-  // A turned phone or a resized pane then moves the date again. Keyboard focus on another
-  // date goes first.
   useLayoutEffect(() => {
     const node = strip.current;
     if (!node) return;
     revealSelectedPhoneDate(node);
-    let width = node.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (node.clientWidth === width) return;
-      width = node.clientWidth;
-      const focused = node.querySelector<HTMLElement>('[data-week-date]:focus');
-      if (focused) revealPhoneDate(focused);
-      else revealSelectedPhoneDate(node);
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
+    return keepPhoneDateInView(node);
   }, [selected, columns, queue?.target]);
   if (queue?.inert && !loading) return null;
   // A prefetched week opens on Monday. Only the live strip needs the rest of the horizon.
