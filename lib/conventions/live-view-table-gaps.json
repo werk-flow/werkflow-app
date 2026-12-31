@@ -437,7 +437,6 @@
   "app/(app)/auftraege/[jobNumber]/page.tsx": [
     "client_requests",
     "employee_capabilities",
-    "employee_records",
     "employment_conditions",
     "installed_equipment",
     "inventory_categories",
@@ -462,7 +461,6 @@
     "planning_dispatch_acknowledgements",
     "planning_occurrence_assignments",
     "planning_occurrences",
-    "profiles",
     "school_days",
     "service_cases",
     "sickness_reports",
@@ -516,7 +514,6 @@
   "app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page.tsx": [
     "client_requests",
     "employee_capabilities",
-    "employee_records",
     "employment_conditions",
     "installed_equipment",
     "inventory_categories",
@@ -541,7 +538,6 @@
     "planning_dispatch_acknowledgements",
     "planning_occurrence_assignments",
     "planning_occurrences",
-    "profiles",
     "school_days",
     "service_cases",
     "sickness_reports",

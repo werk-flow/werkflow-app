@@ -25,6 +25,7 @@ import { JobChargingBasisSection, JobOrdersSection } from './job-order-sections'
 import { WorkLeadSection } from '../project-detail/work-lead-section';
 import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-detail-content-dialogs';
 import { HeldUntilHydrated } from './held-until-hydrated';
+import { ProjectLeadFact, type ProjectLead } from './job-record-facts';
 import { JobRecord } from './job-record';
 import { JobDetailHeader } from './job-detail-header';
 import type { JobSteps } from '../lifecycle/work-lifecycle-office';
@@ -92,6 +93,7 @@ function useJobDetailTimeEntries(jobId: string) {
 
 interface JobDetailContentProps extends JobServerReads {
   job: JobWithDetails;
+  projectLead?: ProjectLead;
   parentProject?: Pick<Project, 'id' | 'name' | 'projectNumber'>;
   /** The page's own refresh failed: everything here is its last read, inert below its notice. */
   pageStale: boolean;
@@ -139,7 +141,7 @@ function useJobDetailContentView({
     liveJob,
     displayTitle,
     isAdminOrManager,
-    record: isAdminOrManager && !parentProject,
+    record: isAdminOrManager,
     applyLiveJobPatch,
   });
   const { recordedTime, timeEntries, isLoadingTime, isTimeStale, retryTime } = useJobDetailTimeEntries(
@@ -176,28 +178,28 @@ function useJobDetailContentView({
 
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
-function useJobSections(
-  content: JobDetailContentProps,
-  reads: JobReads,
-  view: JobDetailContentView,
-  record: boolean,
-) {
-  const data = { ...content, ...view, ...view.dialogs, reads, record };
+function useJobSections(content: JobDetailContentProps, reads: JobReads, view: JobDetailContentView) {
+  const data = { ...content, ...view, ...view.dialogs, reads, record: content.isAdminOrManager };
   const { billingParties, ordersSection } = content;
   const main = useJobMainParts({ ...data, ...view.assignment, billingParties, ordersSection });
   const side = jobSideParts({
     ...data,
-    workLeadSection: reads.lead && (
-      <StaleRegion {...reads.lead.stale}>
-        <WorkLeadSection
-          targetType="job"
-          targetId={view.liveJob.id}
-          panel={reads.lead.shown}
-          members={reads.members}
-          membersFailure={reads.membersFailure}
-        />
-      </StaleRegion>
-    ),
+    workLeadSection:
+      content.parentProject && content.projectLead ? (
+        <ProjectLeadFact projectId={content.parentProject.id} lead={content.projectLead} />
+      ) : (
+        reads.lead && (
+          <StaleRegion {...reads.lead.stale}>
+            <WorkLeadSection
+              targetType="job"
+              targetId={view.liveJob.id}
+              panel={reads.lead.shown}
+              members={reads.members}
+              membersFailure={reads.membersFailure}
+            />
+          </StaleRegion>
+        )
+      ),
   });
   return { ...main, ...side };
 }
@@ -235,9 +237,9 @@ export function JobDetailContent(props: JobDetailContentProps) {
   const view = useJobDetailContentView({ job, parentProject, members, isAdminOrManager });
   const { liveJob, displayTitle, dialogs, projectInfo } = view;
 
-  const record = isAdminOrManager && !parentProject;
-  const parts = useJobSections(props, reads, view, record);
+  const parts = useJobSections(props, reads, view);
   const recordProps = {
+    parentNumber: parentProject?.projectNumber,
     job: liveJob,
     title: displayTitle,
     active: view.isJobActive,
@@ -248,7 +250,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
   const renderRecord: JobSteps['record'] = (work) => <JobRecord {...recordProps} {...work} />;
   const overview = (
     <JobDetailOverview
-      record={record ? renderRecord : undefined}
+      record={isAdminOrManager ? renderRecord : undefined}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       editing={dialogs.showEditDialog}
       liveJob={liveJob}
@@ -262,7 +264,7 @@ export function JobDetailContent(props: JobDetailContentProps) {
       requestEntries={props.requestEntries}
     />
   );
-  const page = record ? (
+  const page = isAdminOrManager ? (
     overview
   ) : (
     <PageShell>

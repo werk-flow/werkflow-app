@@ -16,24 +16,21 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import * as labels from './job-record-labels';
 
-const materialActions = (
-  <div className="flex flex-wrap gap-2">
-    {['Entnahme buchen', 'Verbraucht', 'Zurücklegen', 'Reservieren'].map((label) => (
-      <ButtonSkeleton key={label} size="sm" variant="outline" buttonClassName="px-2.5">
-        <span className="size-4" />
-        {label}
-      </ButtonSkeleton>
-    ))}
-    <IconButtonSkeleton />
-    <IconButtonSkeleton />
-  </div>
-);
 const stock = Array.from({ length: 4 }, (_, index) => (
-  <div key={index} className="border-b py-3 last:border-b-0">
-    <RecordRow kind="quantity" loading title="" quantity="" status={null} />
-    {materialActions}
+  <div key={index} className="border-b pb-2 last:border-b-0">
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <RecordRow kind="quantity" loading title="" quantity="" status="Nicht entnommen" />
+      </div>
+      <div className="flex shrink-0">
+        <IconButtonSkeleton />
+        <IconButtonSkeleton />
+      </div>
+    </div>
+    {workPlaceholder('Material · Lager Hauptlager', 'w-fit text-xs')}
   </div>
 ));
+
 function fileRow(key: number) {
   return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
 }
@@ -83,30 +80,8 @@ function JobKiPlaceholder() {
   );
 }
 
-const loading = {
-  kind: 'loading',
-  action: labels.JOB_EDIT,
-  menu: true,
-  badges: 'pair',
-  customer: true,
-  address: true,
-  utility: <JobKiPlaceholder />,
-  quick: [labels.JOB_CALL, labels.JOB_ROUTE],
-  companion: labels.JOB_INVOICE,
-  main: [
-    { id: 'overview', region: officeWorkLoading },
-    {
-      id: 'visits',
-      title: 'Einsätze',
-      count: null,
-      action: { ...labels.JOB_BOARD, loading: true },
-      state: {
-        kind: 'loading',
-        skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
-      },
-    },
-  ],
-  facts: [
+function jobLoadingFacts(nested: boolean) {
+  return [
     jobFactPlaceholder(
       'client',
       'Kunde',
@@ -130,20 +105,56 @@ const loading = {
     jobFactPlaceholder(
       'project',
       'Projekt',
-      <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>,
+      nested ? (
+        <>
+          {workPlaceholder('Heizzentrale Nord', 'w-fit text-action font-semibold')}
+          {workPlaceholder('PRO-2026-007', 'w-fit text-action')}
+        </>
+      ) : (
+        <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
+      ),
     ),
     jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
     jobPlaceholder(
       'lead',
       'Projektleitung',
-      <div className="space-y-3">
-        <Skeleton className="h-16" />
-        <ButtonSkeleton variant="outline" size="sm">
-          Projektleitung benennen
-        </ButtonSkeleton>
-      </div>,
+      nested ? (
+        workPlaceholder('Alex Beispiel', 'w-fit text-action')
+      ) : (
+        <div className="space-y-3">
+          <Skeleton className="h-16" />
+          <ButtonSkeleton variant="outline" size="sm">
+            Projektleitung benennen
+          </ButtonSkeleton>
+        </div>
+      ),
     ),
     { id: 'parties', region: <WorkBillingPartiesSkeleton bare /> },
+  ];
+}
+
+const loading = {
+  kind: 'loading',
+  action: labels.JOB_EDIT,
+  menu: true,
+  badges: 'pair',
+  customer: true,
+  address: true,
+  utility: <JobKiPlaceholder />,
+  quick: [labels.JOB_CALL, labels.JOB_ROUTE],
+  companion: labels.JOB_INVOICE,
+  main: [
+    { id: 'overview', region: officeWorkLoading },
+    {
+      id: 'visits',
+      title: 'Einsätze',
+      count: null,
+      action: { ...labels.JOB_BOARD, loading: true },
+      state: {
+        kind: 'loading',
+        skeleton: <RecordRow kind="dated" visit loading date="" time=" " title="" status={null} />,
+      },
+    },
   ],
   side: {
     afterMain: [
@@ -221,6 +232,13 @@ const loading = {
   history: [jobPlaceholder('history', 'Verlauf', history)],
 } satisfies StandardRecord['state'];
 
-export function JobRecordLoading() {
-  return <RecordPageFrame variant="standard" back={labels.JOB_BACK} number="Auftrag" state={loading} />;
+export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
+  return (
+    <RecordPageFrame
+      variant="standard"
+      back={labels.JOB_BACK}
+      number="Auftrag"
+      state={{ ...loading, facts: jobLoadingFacts(nested) }}
+    />
+  );
 }

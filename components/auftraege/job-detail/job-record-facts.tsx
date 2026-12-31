@@ -1,3 +1,7 @@
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -8,6 +12,7 @@ import { formatSiteAddress } from '@/lib/clients/types';
 import { KeyRound, MapPin, Phone, UserRound } from 'lucide-react';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { TextLink } from '@/components/ui/text-link';
 import { CLIENT_TYPE_LABELS, type JobWithDetails } from '@/lib/jobs/types';
 import { phoneHref } from '@/lib/ui/contact-links';
@@ -108,5 +113,27 @@ export function JobProjectFact({
         {NO_PROJECT}
       </Button>
     ),
+  );
+}
+
+export type ProjectLead = { name: string | null } | 'failed';
+
+export function ProjectLeadFact({ projectId, lead }: { projectId: string; lead: ProjectLead }) {
+  useRealtimeRouterRefresh({ tables: ['work_leads'] });
+  const { shown, stale } = useGroupRead(lead === 'failed' ? null : lead, projectId);
+  if (!shown) return <RegionLoadError title="Die Projektleitung konnte nicht geladen werden" />;
+  return (
+    <StaleRegion {...stale}>
+      {shown.name === null ? (
+        <EmptyState
+          size="compact"
+          title="Noch keine Projektleitung."
+          reason="Für dieses Projekt wurde noch niemand benannt."
+          nextStep="Öffne das Projekt, um die Leitung zu benennen."
+        />
+      ) : (
+        <p className="text-action wrap-anywhere">{shown.name}</p>
+      )}
+    </StaleRegion>
   );
 }

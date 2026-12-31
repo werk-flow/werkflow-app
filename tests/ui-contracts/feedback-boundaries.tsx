@@ -87,6 +87,7 @@ const FEEDBACK_FIXTURES = [
   'entry-details',
   'manual-entry',
   'material-plan',
+  'material-cancelled-project',
   'material-use',
   'material-use-off-page',
   'request-list',
@@ -425,7 +426,9 @@ export function MaterialPlanHost({
   const lines = useRouteProps(readMaterialLines);
   return (
     <JobMaterialsSection
-      jobId="contract-job"
+      {...(window.uiContractFixture === 'material-cancelled-project'
+        ? { projectId: 'contract-project', workCancelled: true }
+        : { jobId: 'contract-job' })}
       initialLines={lines}
       inventoryItems={items}
       locations={MATERIAL_LOCATIONS}
@@ -806,6 +809,7 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
           </TimeAreaFrame>
         </RealtimeProvider>
       );
+    case 'material-cancelled-project':
     case 'material-plan':
     case 'material-use':
       return <MaterialPlanHost />;

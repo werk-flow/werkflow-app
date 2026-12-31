@@ -40,7 +40,7 @@ export function JobQualificationCoverageList({
         reason="Für diesen Auftrag kannst du jeden einteilen."
         nextStep={
           canEdit
-            ? 'Braucht die Arbeit einen Nachweis, trag ihn unten ein.'
+            ? 'Braucht die Arbeit einen Nachweis, trag ihn ein.'
             : 'Braucht die Arbeit einen Nachweis, trägt das Büro ihn ein.'
         }
       />

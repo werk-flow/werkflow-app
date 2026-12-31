@@ -6,7 +6,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { appFonts } from './app-fonts';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
-async function openRecord(page: Page, state: 'loading' | 'ready') {
+async function openRecord(page: Page, state: NonNullable<Window['uiContractJobRecord']>) {
   const { dimensions, unplannedReason } = composeReadiness({
     planning: { state: 'assessed', localDate: '2027-01-15', conflicts: [] },
     site: { known: true, name: 'Werkhalle Nord', accessNotes: null },
@@ -63,49 +63,55 @@ test('the first visit opens its date without sending the staffing action to a pa
   );
 });
 
-test('the office record holds its header, next action, readiness and visit in place as it loads', async ({
-  page,
-  context,
-}) => {
-  const ready = await context.newPage();
-  await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
-  await Promise.all([openRecord(page, 'loading'), openRecord(ready, 'ready')]);
-  const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
-  const time = visits.getByText('08:30', { exact: true });
-  await expect(time).toHaveCSS('font-weight', '400');
-  await expect(visits.getByText('Geplanter Termin', { exact: true })).toBeVisible();
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    const size = { width, height: 900 };
-    await page.setViewportSize(size);
-    await ready.setViewportSize(size);
-    const loading = await layout(page);
-    const loaded = await layout(ready);
-    const date = visits.getByText(/15\.01\.2027$/).filter({ visible: true });
-    await expect(date).toHaveCSS('font-weight', '400');
-    const lines = await time.evaluate((node) => {
-      const day = node.previousElementSibling?.getBoundingClientRect();
-      if (!day) throw Error('Missing date above the scheduled start');
-      const start = node.getBoundingClientRect();
-      return {
-        offset: start.left - day.left,
-        gap: start.top - day.bottom,
-        height: day.height,
-        width: start.width,
-      };
-    });
-    expect(lines, 'date and time at ' + width).toEqual({
-      offset: 0,
-      gap: 2,
-      height: 20,
-      width: width < 640 ? 92 : 110,
-    });
-    for (const [name, box] of Object.entries(loaded)) {
-      for (const [i, n] of box.entries()) {
-        expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
+for (const project of [false, true])
+  test(`the ${project ? 'project' : 'standalone'} office record holds its header, next action, readiness and visit in place as it loads`, async ({
+    page,
+    context,
+  }) => {
+    const ready = await context.newPage();
+    await ready.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'));
+    await Promise.all([
+      openRecord(page, project ? 'project-loading' : 'loading'),
+      openRecord(ready, project ? 'project' : 'ready'),
+    ]);
+    const visits = ready.getByRole('region', { name: 'Einsätze', exact: true });
+    const time = visits.getByText('08:30', { exact: true });
+    await expect(time).toHaveCSS('font-weight', '400');
+    await expect(
+      visits.getByText(project ? 'Mehrere Termine' : 'Geplanter Termin', { exact: true }),
+    ).toBeVisible();
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      const size = { width, height: 900 };
+      await page.setViewportSize(size);
+      await ready.setViewportSize(size);
+      const loading = await layout(page);
+      const loaded = await layout(ready);
+      const date = visits.getByText(/15\.01\.2027$/).filter({ visible: true });
+      await expect(date).toHaveCSS('font-weight', '400');
+      const lines = await time.evaluate((node) => {
+        const day = node.previousElementSibling?.getBoundingClientRect();
+        if (!day) throw Error('Missing date above the scheduled start');
+        const start = node.getBoundingClientRect();
+        return {
+          offset: start.left - day.left,
+          gap: start.top - day.bottom,
+          height: day.height,
+          width: start.width,
+        };
+      });
+      expect(lines, 'date and time at ' + width).toEqual({
+        offset: 0,
+        gap: 2,
+        height: 20,
+        width: width < 640 ? 92 : 110,
+      });
+      for (const [name, box] of Object.entries(loaded)) {
+        for (const [i, n] of box.entries()) {
+          expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
+        }
       }
     }
-  }
-});
+  });
 
 async function officeHeader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -131,6 +137,19 @@ async function officeHeader(page: Page, width: number) {
     return { parts, skeletons: {}, headerRetained: false };
   }, width);
 }
+
+test('the project job keeps the next step below the full title beside the tablet sidebar', async ({
+  page,
+  context,
+}) => {
+  const ready = await context.newPage();
+  await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
+  const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
+  expect(frameBreaches(loading, loaded)).toEqual([]);
+  const { title, tools, next } = loaded.parts;
+  expect(title.width).toBe(next.width);
+  expect(title.y).toBeGreaterThan(tools.y + tools.height);
+});
 
 test('the tablet scrollbar leaves the next action and visit in place', async ({ page, context }) => {
   const ready = await context.newPage();
@@ -312,4 +331,77 @@ test('legacy completion stays distinct from a recorded handover state', async ({
   });
   await openContractFixture(page, 'edit-job');
   await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
+});
+
+test('the project job links to its parent, names its lead read-only and sends multiple visits to the board', async ({
+  page,
+}) => {
+  await openRecord(page, 'project');
+  const main = page.getByRole('main');
+  const href = '/auftraege/projekt/PRO-2026-007';
+  await expect(main.getByRole('link', { name: 'PRO-2026-007', exact: true })).toHaveAttribute('href', href);
+  await expect(main.getByRole('link', { name: 'Zur Plantafel', exact: true })).toHaveAttribute(
+    'href',
+    '/kalender?date=2027-01-15',
+  );
+  await page.setViewportSize({ width: 375, height: 844 });
+  await expect(main.getByRole('link', { name: 'Heizzentrale Nord', exact: true })).toHaveAttribute(
+    'href',
+    href,
+  );
+  await expect(main.getByText('PRO-2026-007', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(main.getByText('Alex Beispiel', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: /Projektleitung/ })).toHaveCount(0);
+});
+
+test('a project lead failure offers a retry beside the working parent link', async ({ page }) => {
+  await openRecord(page, 'project-failed');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: 'Heizzentrale Nord', exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+});
+
+test('a project job refreshes when the lead changes or either source of the name changes', async ({
+  page,
+}) => {
+  await openRecord(page, 'project');
+  await expect(
+    page
+      .getByRole('region', { name: 'Projektleitung', exact: true })
+      .getByText('Alex Beispiel', { exact: true }),
+  ).toBeVisible();
+  const refreshes = () =>
+    page.evaluate(() => window.uiContractServices.navigation.filter((n) => n === 'refresh').length);
+  for (const table of ['profile_signals', 'employee_records', 'work_leads'] as const) {
+    const before = await refreshes();
+    await page.evaluate((source) => window.calendarContract.emit(source), table);
+    await expect.poll(refreshes, { message: table }).toBe(before + 1);
+  }
+});
+
+for (const record of [false, true]) {
+  const label = record ? 'Hinzufügen' : 'Voraussetzung hinzufügen';
+  test(`the prerequisite hint names its visible button “${label}”`, async ({ page }) => {
+    if (record) await openRecord(page, 'project');
+    else await openContractFixture(page, 'lifecycle');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: 'Voraussetzung hinzufügen', exact: true })).toHaveText(
+      label,
+    );
+    await expect(main.getByText('Diese Arbeit wartet auf keine andere.')).toContainText(`„${label}“`);
+  });
+}
+
+test('a failed refresh retains the last project lead until a new read succeeds', async ({ page }) => {
+  await openRecord(page, 'project');
+  const main = page.getByRole('main');
+  const lead = main.getByText('Alex Beispiel', { exact: true });
+  await expect(lead).toBeVisible();
+  await routeRead(page, true);
+  const stale = main.locator('[data-stale]').filter({ hasText: 'Alex Beispiel' });
+  await expect(stale.locator('[inert]')).toContainText('Alex Beispiel');
+  await expect(stale.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  await routeRead(page, false);
+  await expect(stale).toHaveCount(0);
+  await expect(lead).toBeVisible();
 });

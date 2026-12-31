@@ -25,6 +25,9 @@ const JOB_DETAIL_TABLES = [
 // organization's inventory signal. The office alone may select customers, sites and contacts.
 const OFFICE_JOB_DETAIL_TABLES = [
   ...JOB_DETAIL_TABLES,
+  // Both the job lead and the parent project's lead use profile names with a personnel fallback.
+  'profile_signals',
+  'employee_records',
   'inventory_page_signals',
   'clients',
   'client_sites',

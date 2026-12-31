@@ -86,6 +86,7 @@ export function workLifecycleDependenciesSection({
   openDialog,
 }: WorkLifecycleDependenciesSectionProps) {
   const add = { 'aria-label': 'Voraussetzung hinzufügen', ...openDialog({ type: 'dependency' }) };
+  const label = record ? 'Hinzufügen' : add['aria-label'];
   return (
     <section>
       <div className={pointHeader(record)}>
@@ -97,7 +98,7 @@ export function workLifecycleDependenciesSection({
         {isManager && (
           <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />
-            {record ? 'Hinzufügen' : 'Voraussetzung hinzufügen'}
+            {label}
           </Button>
         )}
       </div>
@@ -108,7 +109,7 @@ export function workLifecycleDependenciesSection({
           reason={NO_DEPENDENCIES.reason}
           nextStep={
             isManager
-              ? NO_DEPENDENCIES.nextStep
+              ? NO_DEPENDENCIES.nextStep(label)
               : 'Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.'
           }
         />

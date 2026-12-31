@@ -89,7 +89,7 @@ export const officeWorkLoading = (
       {openPoint('Blocker & Parkplatz', [NO_BLOCKERS.title, NO_BLOCKERS.reason].join(' '))}
       {openPoint(
         'Voraussetzungen',
-        [NO_DEPENDENCIES.title, NO_DEPENDENCIES.reason, NO_DEPENDENCIES.nextStep].join(' '),
+        [NO_DEPENDENCIES.title, NO_DEPENDENCIES.reason, NO_DEPENDENCIES.nextStep('Hinzufügen')].join(' '),
       )}
     </div>
     <FormDisclosureSkeleton className="w-40" />
