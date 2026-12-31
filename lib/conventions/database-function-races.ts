@@ -19,7 +19,7 @@ const ROW_LOCK = /\bfor\s+(?:no\s+key\s+)?update\b(?:\s+of\s+([a-z_0-9]+(?:\s*,\
 export const SHARE_OR_STRONGER =
   /\bfor\s+(?:share|no\s+key\s+update|update)\b(?:\s+of\s+([a-z_0-9]+(?:\s*,\s*[a-z_0-9]+)*))?/;
 export const NOT_AN_ALIAS =
-  /^(?:where|join|inner|left|right|cross|on|using|for|order|group|limit|set|returning|natural)$/;
+  /^(?:where|join|inner|left|right|full|cross|on|using|for|order|group|limit|set|into|returning|natural|union|except|intersect)$/;
 export const UPDATE =
   /\bupdate\s+(?:only\s+)?(?:public\.)?([a-z_][a-z_0-9]*)(?:\s+(?:as\s+)?(?!set\b)[a-z_][a-z_0-9]*)?\s+set\b/g;
 const VERSION_BUMP = /\b(?:[a-z_]+_)?(?:version|revision)\s*=\s*[^,;]*?\+\s*1\b/;

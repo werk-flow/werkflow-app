@@ -353,6 +353,7 @@ describe('a state read', () => {
     for (const [next, count] of [
       [into, 0],
       [`if p_id is null then ${into} end if;`, 1],
+      [`begin perform 1; exception when others then ${into} end;`, 1],
       [into.replace('public.', ''), 1],
       // A query named like the start of a table is none, and the old value may survive in the new one.
       [
@@ -370,6 +371,101 @@ describe('a state read', () => {
       ],
     ] as const)
       expect(check('state-read', [decides(`${first}\n${next}`)]), next).toHaveLength(count);
+    // One arm may return the old value, here in a variable that is not named like a state.
+    const kept = `${first}\n${into.replace(';', ' union all select v_status from public.clients;')}`;
+    expect(check('state-read', [decides(kept).replaceAll('v_status', 'v_old')])).toHaveLength(1);
+  });
+
+  test("is locked only while nothing gives the lock's row variable another row", () => {
+    const lockOf = (row: string): string => `perform 1 from public.jobs where id = ${row} for update;`;
+    const decided = (row: string): string =>
+      `select planned_date is null, status into v_unplanned, v_status from public.jobs where id = ${row};
+      if v_status = 'fertig' or v_unplanned then return; end if;
+      update public.jobs set updated_at = now() where id = ${row};`;
+    const jobs = 'select id from public.jobs where project_id = p_id';
+    for (const [row, around] of [
+      ['v_id', `for v_id in ${jobs} loop @ end loop;`],
+      ['v_id', 'foreach v_id in array p_ids loop @ end loop;'],
+      // The loop runs its body again, so a later assignment moves the row too.
+      ['v_id', 'while p_id is not null loop @ v_id := p_ids[1]; end loop;'],
+      ['v_id', `${jobs} into v_id; @`],
+      ['v_id', 'insert into public.jobs (number) values (1) returning number, id into v_number, v_id; @'],
+      ['v_job.id', `for v_job in select * from public.jobs loop @ end loop;`],
+      ['v_job.id', 'v_job.id := p_id; @'],
+    ] as const)
+      expect(
+        check('state-read', [member(`${lockOf(row)}\n${around.replace('@', decided(row))}`)]),
+        around,
+      ).toHaveLength(1);
+    const own = 'select parent_id into v_id from public.jobs where id = v_id for update;';
+    expect(check('state-read', [member(`${own}\n${decided('v_id')}`)])).toHaveLength(1);
+    for (const around of [
+      'v_id := p_id; # @',
+      `# for v_other in ${jobs} loop @ end loop;`,
+      `# insert into v_id (id) values (p_id); perform public.f(v_id := p_id); @`,
+      `for v_id in ${jobs} loop null; end loop; # @`,
+    ])
+      expect(
+        check('state-read', [member(around.replace('#', lockOf('v_id')).replace('@', decided('v_id')))]),
+        around,
+      ).toEqual([]);
+  });
+
+  test('is locked by a block with a handler only inside the same part of that block', () => {
+    const nowait = LOCK.replace(';', ' nowait;');
+    const handler = 'exception when lock_not_available then null;';
+    const rest = `${FORMS[0]}\n${DECISION}\n${WRITE}`;
+    for (const body of [
+      `begin ${nowait} ${handler} end;\n${rest}`,
+      `begin begin ${nowait} ${handler} end;\n${rest} end;`,
+      `begin ${nowait} v_x := case when p_id is null then 1 end; case when p_id is null then null; end case; ${handler}\n${rest} end;`,
+      `begin perform 1; ${handler} ${nowait} end;\n${rest}`,
+      `begin perform 1; exception when no_data_found then ${nowait} when others then\n${rest} end;`,
+    ])
+      expect(check('state-read', [member(body)]), body).toHaveLength(1);
+    for (const body of [
+      `begin ${nowait} end;\n${rest}`,
+      `begin ${nowait}\n${rest} ${handler} end;`,
+      `${nowait} begin perform 1; ${handler} end;\n${rest}`,
+      `begin perform 1; exception when others then ${nowait} exit when p_id is null;\n${rest} end;`,
+    ])
+      expect(check('state-read', [member(body)]), body).toEqual([]);
+  });
+
+  test('takes the alias of its own table, not that of a subquery over the same table', () => {
+    for (const table of ['public.jobs', 'jobs']) {
+      const sibling = `exists (select 1 from ${table} s where s.project_id = j.project_id and s.id <> j.id)`;
+      for (const [columns, variables] of [
+        [`j.status, ${sibling}`, 'v_status, v_sibling'],
+        [`${sibling}, j.status`, 'v_sibling, v_status'],
+      ]) {
+        const read = `select ${columns} into ${variables} from public.jobs j where j.id = p_id;`;
+        expect(check('state-read', [decides(read)]), read).toHaveLength(1);
+        expect(check('state-read', [decides(read, `${LOCK}\n`)]), read).toEqual([]);
+        const compared = decides(read).replace(WRITE, WRITE.replace(';', ' and status = v_status;'));
+        expect(check('state-read', [compared]), read).toEqual([]);
+      }
+      const condition = `(select case when ${sibling} then j.status end from public.jobs j where j.id = p_id) = 'fertig'`;
+      const branch = `if ${condition} then return; end if;\n${WRITE}`;
+      expect(check('state-read', [member(branch)]), condition).toHaveLength(1);
+    }
+  });
+
+  test('is one case for each arm of a union, with the lock and the reason of its own', () => {
+    const REASON = `-- state-read: final-state — ${WHY}\n`;
+    const arms = (second: string): string[] => [
+      `select status into v_status from public.jobs where id = p_id union all ${second};`,
+      `select status from public.jobs where id = p_id union all ${second} into v_status;`,
+      `v_status := (select status from public.jobs where id = p_id union all ${second});`,
+    ];
+    const other = 'select status from public.jobs where id = p_other';
+    for (const read of [...arms(other), ...arms(`(${other})`)]) {
+      expect(check('state-read', [decides(REASON + read)]), read).toHaveLength(1);
+      expect(check('state-read', [decides(REASON + REASON + read)]), read).toEqual([]);
+      expect(check('state-read', [decides(read, `${LOCK}\n`)]), read).toHaveLength(1);
+      const both = `${LOCK}\n${LOCK.replace('p_id', 'p_other')}\n`;
+      expect(check('state-read', [decides(read, both)]), read).toEqual([]);
+    }
   });
 
   test('of a query named like a table, or of another schema, is none', () => {
