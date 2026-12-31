@@ -179,7 +179,7 @@ tests/ui-contracts/inventory-ids-shop.spec.ts#5	keep	no	An incomplete form opens
 tests/ui-contracts/inventory-import.spec.ts#1	keep	yes	A rejected row is cut from a long result, so the office believes everything was booked.	-
 tests/ui-contracts/inventory-import.spec.ts#2	keep	yes	A second Enter books stock nobody has previewed, or closes the result unread.	-
 tests/ui-contracts/inventory-import.spec.ts#3	keep	yes	The preview shows another mode than the booking uses, so stock is booked by surprise.	-
-tests/ui-contracts/inventory-import.spec.ts#4	keep	no	On a phone a long preview opens in its middle, so the counts of new and rejected rows are missed; #5 is too short to show it.	-
+tests/ui-contracts/inventory-import.spec.ts#4	keep	no	On a phone a long preview opens in its middle, so the counts of rejected rows are missed; #5 is too short for it.	-
 tests/ui-contracts/inventory-import.spec.ts#5	rows	no	Keep cancel locked while loading, Escape, totals in view after scrolling, back and nothing booked; drop borders, widths, edges and column counts.	spacing: nothing, accepted
 tests/ui-contracts/inventory-import.spec.ts#6	keep	yes	After an unclear failure the same file is booked twice without a warning.	-
 tests/ui-contracts/inventory-import.spec.ts#7	keep	yes	The preview hides or misstates which purchase and sales prices the import changes.	-
