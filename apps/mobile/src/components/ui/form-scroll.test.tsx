@@ -274,20 +274,24 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     const host = textHost();
     const marked = createRef<{ focus: () => void }>();
     const { useShowPart } = await import('./form-scroll');
-    const { View } = await import('react-native');
-    let showCard: () => void = () => undefined;
-    const Card = () => {
-      const card = useRef<ViewInstance>(null);
+    const { VisitSection } = await import('../visit-section');
+    const card = createRef<{ show: () => void }>();
+    const Card = ({ ref }: { ref: Ref<{ show: () => void }> }) => {
+      const part = useRef<ViewInstance>(null);
       const showPart = useShowPart();
-      showCard = () => showPart(card.current);
-      return <View ref={card} />;
+      useImperativeHandle(ref, () => ({ show: () => showPart(part.current) }), [showPart]);
+      return (
+        <VisitSection ref={part} title="Abschluss">
+          {null}
+        </VisitSection>
+      );
     };
     try {
       await act(async () =>
         host.root.render(
           <Screen testID="report">
             <TextField ref={marked} label="Notiz" kind="lines" onChange={mock()} />
-            <Card />
+            <Card ref={card} />
           </Screen>,
         ),
       );
@@ -303,7 +307,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       await draw();
       expect(scrollTo).toHaveBeenLastCalledWith({ y: 538, animated: false });
       // Another part that the page holds, such as a report's card, stays.
-      act(() => showCard());
+      act(() => card.current?.show());
       await act(async () => grow());
       await draw();
       expect(scrollTo).toHaveBeenLastCalledWith({ y: 624, animated: false });
