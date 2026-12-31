@@ -44,58 +44,33 @@ const ENTRY_HISTORY_COLUMNS: readonly (SkeletonColumn & { width?: string })[] = 
   },
 ];
 
-// A sideways scroller traps CSS sticky. Move the real head only vertically, leaving its
-// columns and horizontal scrolling to the table. Fitting tables keep native sticky.
-function pinOverflowHeader(head: HTMLTableSectionElement | null) {
-  const historyTable = head?.closest('table');
-  const region = historyTable?.closest('[data-scroll-region]');
-  const body = region?.closest('[data-page-body]');
-  if (!head || !historyTable || !region || !body) return;
-
-  const pin = () => {
-    const rect = historyTable.getBoundingClientRect();
-    const offset = Math.min(body.getBoundingClientRect().top - rect.top, rect.height - head.offsetHeight);
-    head.style.translate = offset > 0 ? `0 ${offset}px` : '';
-  };
-  const observer = new ResizeObserver(() => {
-    if (region.scrollWidth > region.clientWidth) {
-      body.addEventListener('scroll', pin);
-      pin();
-    } else {
-      body.removeEventListener('scroll', pin);
-      head.style.translate = '';
-    }
-  });
-  observer.observe(historyTable);
-  observer.observe(region);
-  // Resolving the corrections above the table can move it without resizing it.
-  if (body.firstElementChild) observer.observe(body.firstElementChild);
-  return () => {
-    observer.disconnect();
-    body.removeEventListener('scroll', pin);
-  };
-}
-
-// Let the shared header size the columns, even when the page has no review dates or long actions.
-export function OfficeHistoryTable({ children }: { children: ReactNode }) {
+/**
+ * The office entries: the table from `xl` on, where its seven columns (952 px) fit beside the sidebar, else
+ * the same entries as stacked rows, so no column is cut off. The shared header sizes the columns, even
+ * without review dates or long actions.
+ */
+export function OfficeHistory({ stacked, children }: { stacked: ReactNode; children: ReactNode }) {
   return (
-    <div className="hidden md:block">
-      <Table list className="table-fixed">
-        <TableHeader ref={pinOverflowHeader} className="relative z-10 bg-background">
-          <TableRow>
-            {ENTRY_HISTORY_COLUMNS.map((column) => (
-              <TableHead
-                key={column.id}
-                className={column.className}
-                style={column.width ? { width: column.width } : undefined}
-              >
-                {column.header}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
+    <div>
+      <div className="divide-y xl:hidden">{stacked}</div>
+      <div className="hidden xl:block">
+        <Table list className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              {ENTRY_HISTORY_COLUMNS.map((column) => (
+                <TableHead
+                  key={column.id}
+                  className={column.className}
+                  style={column.width ? { width: column.width } : undefined}
+                >
+                  {column.header}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>{children}</TableBody>
+        </Table>
+      </div>
     </div>
   );
 }
@@ -108,6 +83,10 @@ export const HISTORY_NAME = { maxWidth: 'calc(var(--spacing) * 50)' };
 export const MEMBER_FILTER = { inline: true, label: 'Mitarbeiter', icon: Users, value: 'Alle Mitarbeiter' };
 export const STATUS_FILTER = { inline: true, label: 'Status', icon: Clock, value: 'Alle' };
 
+/**
+ * The corrections stand beside the entries, or above them. Above, their height is unknown until they are
+ * read, so the entries wait for it (`data-unread`) and never move.
+ */
 export function HistoryColumns({
   office,
   corrections,
@@ -120,14 +99,14 @@ export function HistoryColumns({
   if (office)
     return (
       <div className="space-y-6">
-        {corrections}
-        {children}
+        <div className="peer">{corrections}</div>
+        <div className="peer-has-data-unread:hidden">{children}</div>
       </div>
     );
   return (
     <DetailColumns layout="main-and-aside">
-      <div className="min-w-0 @4xl/detail:order-last">{corrections}</div>
-      <div className="min-w-0">{children}</div>
+      <div className="peer min-w-0 @4xl/detail:order-last">{corrections}</div>
+      <div className="min-w-0 @max-4xl/detail:peer-has-data-unread:hidden">{children}</div>
     </DetailColumns>
   );
 }
@@ -265,12 +244,9 @@ export function EntryHistorySkeleton({ layout }: { layout: HistoryLayout }) {
   return (
     <div className="space-y-4">
       <Skeleton className="h-5 w-36" />
-      <div className="divide-y md:hidden">
-        {Array.from({ length: 6 }, (_, index) => loadingRow(index, true))}
-      </div>
-      <OfficeHistoryTable>
+      <OfficeHistory stacked={Array.from({ length: 6 }, (_, index) => loadingRow(index, true))}>
         <SkeletonRows columns={ENTRY_HISTORY_COLUMNS} rows={8} />
-      </OfficeHistoryTable>
+      </OfficeHistory>
     </div>
   );
 }
