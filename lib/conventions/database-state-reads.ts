@@ -48,13 +48,16 @@ type StateRead = {
   isPlain: boolean;
   /** Where the table's name stands: one name is one read, however many queries wrap it. */
   source: number;
-  /** What the variables receive: one that names its own variable may keep the old value. */
-  value: string;
+  /**
+   * A later read of this form replaces the variable's old value: `select … into … from public.<table>`. An
+   * assignment never counts: it may keep that value, fail inside a block that goes on, or be a comparison.
+   */
+  replaces: boolean;
 };
 
 // A table, with or without `public.`; another schema's table and a function are none.
 const TABLE = String.raw`(?:public\.)?([a-z_][a-z_0-9]*)(?![a-z_0-9.]|\s*\()`;
-const FIRST_TABLE = new RegExp(String.raw`^\s*${TABLE}`);
+const FROM_TABLE = new RegExp(String.raw`(?<!\bdistinct\s+)\bfrom\s+${TABLE}`, 'g');
 const SELECT_INTO = new RegExp(
   String.raw`\bselect\s+([^;]*?)\s+into\s+(?:strict\s+)?([^;]*?)\s+from\s+${TABLE}[^;]*`,
   'g',
@@ -68,33 +71,37 @@ const SELECT_INTO_LAST = new RegExp(
 const ASSIGNMENT =
   /(?:^|\b(?:begin|then|else|loop|declare)\b)\s*(?!(?:begin|case|declare|delete|else|elsif|for|if|insert|perform|raise|return|select|then|update|when|where|while|with)\b)([a-z_][a-z_0-9]*(?:\.[a-z_][a-z_0-9]*)?)(?:\s+constant)?(?:\s+[a-z_][a-z_0-9.%]*(?:\([^)]*\))?)?\s*(?::=|=|\bdefault\b)/g;
 
-type Source = { selection: string; table: string; at: number };
-/** The first table a query reads at its own depth, or the one inside its derived table; `at` is its name's place. */
-function tableReadBy(query: string): Source | undefined {
-  const [opening] = /^\s*select\b[^;]*?(?<!\bdistinct)\s+from\b/.exec(outerLevel(query)) ?? [];
-  if (!opening) return undefined;
-  const rest = query.slice(opening.length);
-  const found = FIRST_TABLE.exec(rest);
-  const derived = /^\s*(?:lateral\s*)?\(/.exec(rest)?.[0].length;
-  const inner = derived ? tableReadBy(insideParentheses(rest, derived)) : undefined;
-  if (!found?.[1] && !inner) return undefined;
-  const at = opening.length + (inner && derived ? derived + inner.at : (found?.[0].length ?? 0));
-  return {
-    selection: query.slice(0, inner ? at : opening.length).replace(/^\s*select\b|\bfrom\s*$/g, ''),
-    table: inner?.table ?? found?.[1] ?? '',
-    at,
-  };
+type NamedTable = { table: string; from: number; at: number };
+/** Every table that follows a `from` in the text; `at` is where its name ends. */
+const tablesIn = (text: string): NamedTable[] =>
+  [...text.matchAll(FROM_TABLE)].map((match) => ({
+    table: match[1] ?? '',
+    from: match.index,
+    at: match.index + match[0].length,
+  }));
+/** The tables a query reads at its own depth, in each arm of a `union`, `except` or `intersect`. */
+function tablesOf(query: string): NamedTable[] {
+  const outer = outerLevel(query);
+  return tablesIn(query).filter(({ from }) => outer.startsWith('from', from));
 }
 
-/** The subqueries of an expression that read a table, each with the text before it. */
-function subqueries(expression: string): (Source & { index: number; text: string; before: string })[] {
-  return [...expression.matchAll(/\(\s*(?=select\b)/g)].flatMap((open) => {
-    const index = open.index + 1;
-    const text = insideParentheses(expression, index);
-    const source = tableReadBy(text);
-    return source
-      ? [{ ...source, at: index + source.at, index, text, before: expression.slice(0, open.index) }]
-      : [];
+/** The subqueries of an expression, each with the text before it. */
+function subqueries(expression: string): { index: number; text: string; before: string }[] {
+  return [...expression.matchAll(/\(\s*(?=select\b)/g)].map((open) => ({
+    index: open.index + 1,
+    text: insideParentheses(expression, open.index + 1),
+    before: expression.slice(0, open.index),
+  }));
+}
+/** The subqueries whose value an expression takes, each with its first table, or the first one inside it. */
+function valueReads(
+  expression: string,
+): (NamedTable & ReturnType<typeof subqueries>[number] & { selection: string })[] {
+  return subqueries(expression).flatMap((query) => {
+    const first = tablesOf(query.text)[0] ?? tablesIn(query.text)[0];
+    if (!first) return [];
+    const selection = query.text.slice(0, first.from).replace(/^\s*select\b/, '');
+    return [{ ...query, ...first, selection, at: query.index + first.at }];
   });
 }
 
@@ -106,8 +113,7 @@ function assignedReads(code: string): StateRead[] {
     start += statement.length + 1;
     return [...statement.matchAll(ASSIGNMENT)].flatMap((assignment) => {
       const from = assignment.index + assignment[0].length;
-      const value = statement.slice(from);
-      return subqueries(value).map(({ index, text, selection, table, at, before }) => ({
+      return valueReads(statement.slice(from)).map(({ index, text, selection, table, at, before }) => ({
         index: offset + from + index,
         text,
         selection,
@@ -115,7 +121,7 @@ function assignedReads(code: string): StateRead[] {
         targets: [assignment[1] ?? ''],
         isPlain: before.trim() === '',
         source: offset + from + at,
-        value,
+        replaces: false,
       }));
     });
   });
@@ -127,6 +133,7 @@ const intoRead = (
   selection: string,
   table: string,
   targets: string,
+  replaces: boolean,
 ): StateRead => ({
   index,
   text,
@@ -135,18 +142,18 @@ const intoRead = (
   targets: splitTopLevel(targets),
   isPlain: true,
   source: index,
-  value: selection,
+  replaces,
 });
 
 /** Every read of a table's columns into variables. */
 function readsIntoVariables(code: string): StateRead[] {
   const into = [...code.matchAll(SELECT_INTO)].map((match) => {
     const [text, selection = '', targets = '', table = ''] = match;
-    return intoRead(match.index, text, selection, table, targets);
+    return intoRead(match.index, text, selection, table, targets, text.includes(`from public.${table}`));
   });
   const intoLast = [...code.matchAll(SELECT_INTO_LAST)].map((match) => {
     const [text, selection = '', table = '', targets = ''] = match;
-    return intoRead(match.index, text, selection, table, targets);
+    return intoRead(match.index, text, selection, table, targets, false);
   });
   return [...into, ...intoLast, ...assignedReads(code)].filter(
     ({ text, table }) => text.includes(`public.${table}`) || !isQueryName(text, table),
@@ -242,9 +249,6 @@ function stateComparedOnWrite(tail: string, read: string, table: string, state: 
   );
 }
 const STATE_WRITE_GLOBAL = new RegExp(STATE_WRITE.source, 'g');
-/** A lock on the table, named with or without its schema: `stateRowsCovered` then proves the row. */
-const locksState = (statement: string, table: string): boolean =>
-  locksTable(statement, table, SHARE_OR_STRONGER, String.raw`(?:public\.|(?:from|join|only)\s+)`);
 /** A top-level lock before the read protects the state, even when that read has no lock clause. */
 function stateLockedBefore(code: string, index: number, table: string, read: string): boolean {
   let start = 0;
@@ -255,7 +259,7 @@ function stateLockedBefore(code: string, index: number, table: string, read: str
       const locked =
         openBlocks(code.slice(0, start) + statement.slice(0, statement.search(/\b(?:select|perform)\b/))) ===
           0 &&
-        locksState(statement, table) &&
+        locksTable(statement, table, SHARE_OR_STRONGER) &&
         stateRowsCovered(statement, read, table);
       start += statement.length + 1;
       return locked;
@@ -267,15 +271,9 @@ function isLocked(
   { index, text, table }: Pick<StateRead, 'index' | 'text' | 'table'>,
 ): boolean {
   // A skipped row leaves the state null, and the later write waits for that row and writes.
-  const lockedHere = locksState(text, table) && !/\bskip\s+locked\b/.test(text);
+  const lockedHere = locksTable(text, table, SHARE_OR_STRONGER) && !/\bskip\s+locked\b/.test(text);
   return lockedHere || stateLockedBefore(code, index, table, text);
 }
-
-/** Whether the later read always runs and leaves nothing of the variable's old value. */
-const surelyReplaces = ({ value }: StateRead, variable: string, before: string): boolean =>
-  openBlocks(before) === 0 &&
-  !/\bexception\s+when\b/.test(before) &&
-  !new RegExp(String.raw`(?<![a-z_0-9.])${variable.replace('.', String.raw`\.`)}\b`).test(value);
 
 /** Whether a branch depends on a state the read took, with no write that compares the same state. */
 function decidesOnRead(fn: DatabaseFunction, code: string, read: StateRead): boolean {
@@ -286,7 +284,7 @@ function decidesOnRead(fn: DatabaseFunction, code: string, read: StateRead): boo
     const rereads = readsIntoVariables(after).filter((next) => next.targets.includes(state.variable));
     const replaced = rereads
       .toSorted((left, right) => left.index - right.index)
-      .find((next) => surelyReplaces(next, state.variable, code.slice(0, end + next.index)));
+      .find((next) => next.replaces && openBlocks(code.slice(0, end + next.index)) === 0);
     const tail = after.slice(0, replaced?.index);
     const decided = [...tail.matchAll(/\b(?:if|elsif|when)\b([^;]*?)\bthen\b/g)].some((condition) =>
       new RegExp(state.reference).test(condition[1] ?? ''),
@@ -302,31 +300,56 @@ function decidesOnRead(fn: DatabaseFunction, code: string, read: StateRead): boo
   });
 }
 
+type ConditionRead = Pick<StateRead, 'index' | 'text' | 'table' | 'source'> & { isExists: boolean };
+/** The text of an `if` or `elsif` up to its own `then`, not the one of a CASE expression in parentheses. */
+function conditionAt(code: string, start: number): string {
+  const statement = statementAt(code, start);
+  const end = outerLevel(statement).search(/\bthen\b/);
+  return end < 0 ? statement : statement.slice(0, end);
+}
+/** The tables an `exists (…)` condition asks about, each with the query that may name their state. */
+function existsReads(condition: string): (NamedTable & { index: number; text: string })[] {
+  const index = condition.search(/\bselect\b/);
+  const text = condition.slice(index);
+  const named = tablesIn(text);
+  // The first table answers for the whole condition: a derived table or CTE may name the state outside.
+  const first = named.find(({ from }) => /^from\s+public\./.test(text.slice(from))) ?? named[0];
+  return [
+    ...(first ? [{ ...first, index, text }] : []),
+    ...subqueries(condition).flatMap((query) =>
+      tablesOf(query.text).map((read) => ({ ...read, index: query.index, text: query.text })),
+    ),
+  ];
+}
 /** Conditions that read the state themselves: `if exists (select 1 … status …)`, `if (select status …) = 'x'`. */
-function readsInConditions(fn: DatabaseFunction, code: string): (StateRead & { isExists: boolean })[] {
-  return [...code.matchAll(/\b(?:if|elsif)\b([^;]*?)\bthen\b/g)].flatMap((condition) => {
-    if (!fn.isTrigger && !STATE_WRITE.test(code.slice(condition.index + condition[0].length))) return [];
-    const from = condition.index + condition[0].indexOf(condition[1] ?? '');
-    const opensWithExists = /^\s*(?:not\s+)?exists\s*\(/.test(condition[1] ?? '');
-    return subqueries(condition[1] ?? '').flatMap(({ index, text, selection, table, at, before }) => {
-      // An EXISTS behind another term is no case: most of what it asks about is history that never changes.
-      if (!opensWithExists && /\bexists\s*$/.test(before)) return [];
-      if (!text.includes(`public.${table}`) && isQueryName(code, table)) return [];
-      if (!stateIn(opensWithExists ? text : selection, stateReadAlias(text, table))) return [];
-      return [
-        {
+function readsInConditions(fn: DatabaseFunction, code: string): ConditionRead[] {
+  return [...code.matchAll(/(?<!\bend\s+)\b(?:if|elsif)\b/g)].flatMap((opening): ConditionRead[] => {
+    const from = opening.index + opening[0].length;
+    const condition = conditionAt(code, from);
+    if (!fn.isTrigger && !STATE_WRITE.test(code.slice(from + condition.length))) return [];
+    const isTable = (table: string): boolean =>
+      condition.includes(`public.${table}`) || !isQueryName(code, table);
+    if (/^\s*(?:not\s+)?exists\s*\(\s*select\b/.test(condition))
+      return existsReads(condition)
+        .filter(({ text, table }) => isTable(table) && stateIn(text, stateReadAlias(text, table)))
+        .map(({ index, text, table, at }) => ({
           index: from + index,
           text,
-          selection,
           table,
-          targets: [],
-          isPlain: false,
-          source: from + at,
-          value: '',
-          isExists: opensWithExists,
-        },
-      ];
-    });
+          source: from + index + at,
+          isExists: true,
+        }));
+    // An EXISTS behind another term is no case: most of what it asks about is history that never changes.
+    return valueReads(condition)
+      .filter(({ before, table }) => !/\bexists\s*$/.test(before) && isTable(table))
+      .filter(({ selection, text, table }) => stateIn(selection, stateReadAlias(text, table)))
+      .map(({ index, text, table, at }) => ({
+        index: from + index,
+        text,
+        table,
+        source: from + at,
+        isExists: false,
+      }));
   });
 }
 

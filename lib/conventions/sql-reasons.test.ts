@@ -258,7 +258,8 @@ describe('a state read', () => {
     for (const read of FORMS) {
       expect(check('state-read', [decides(read)]), read).toHaveLength(1);
       expect(check('state-read', [decides(read, `${LOCK}\n`)]), read).toEqual([]);
-      expect(check('state-read', [decides(read, `${LOCK.replace('public.', '')}\n`)]), read).toEqual([]);
+      // As on main, only a lock that names its schema counts.
+      expect(check('state-read', [decides(read, `${LOCK.replace('public.', '')}\n`)]), read).toHaveLength(1);
     }
     const declared = decides('').replace(
       'begin',
@@ -270,7 +271,8 @@ describe('a state read', () => {
       "exists (select 1 from jobs where id = p_id and status = 'fertig')",
       "exists (select from public.jobs where id = p_id and status = 'fertig')",
       "exists (select status is distinct from 'offen' from public.jobs where id = p_id)",
-      "exists (select (select 1 from public.clients) from public.jobs where id = p_id and status = 'fertig')",
+      "exists (select status is distinct\n from 'offen' from public.jobs where id = p_id)",
+      "exists (select case when p_id is null then 1 end from public.jobs where id = p_id and status = 'fertig')",
     ]) {
       const body = `if ${condition} then return; end if;\n${WRITE}`;
       expect(check('state-read', [member(body)]), condition).toHaveLength(1);
@@ -278,7 +280,24 @@ describe('a state read', () => {
     }
   });
 
-  test('counts once, however many queries wrap it', () => {
+  test('is found wherever an EXISTS names its table', () => {
+    const READS_STATE = "select j.id from public.jobs j where j.status = 'fertig'";
+    for (const query of [
+      ...['union all', 'except', 'intersect'].map(
+        (operator) => `select x from unnest(array[p_id]) x ${operator} ${READS_STATE}`,
+      ),
+      `select x from unnest(array[p_id]) x where x in (${READS_STATE})`,
+      `select (select 1 from public.clients) from public.jobs where status = 'fertig'`,
+      `select 1 from (with p as (select * from public.jobs) select * from p) q where status = 'fertig'`,
+      `select 1 from (select * from public.jobs) q where status = 'fertig'`,
+    ])
+      expect(
+        check('state-read', [member(`if exists (${query}) then return; end if;\n${WRITE}`)])[0],
+        query,
+      ).toContain('public.f(uuid)::jobs');
+  });
+
+  test('counts once, however many queries wrap it, and once per arm of a set operation', () => {
     const wrapped = (inner: string): string =>
       `if exists (select 1 from (select status from public.jobs where id = p_id) j${inner} where status = 'fertig') then return; end if;\n${WRITE}`;
     const REASON = `-- state-read: final-state — ${WHY}\n`;
@@ -286,18 +305,31 @@ describe('a state read', () => {
     expect(check('state-read', [member(REASON + wrapped(''))])).toEqual([]);
     const second = ', (select status from public.jobs where id = p_id) k';
     expect(check('state-read', [member(REASON + wrapped(second))])).toHaveLength(1);
+    const arm = "select 1 from public.jobs where status = 'fertig'";
+    const arms = `if exists (${arm} union all ${arm}) then return; end if;\n${WRITE}`;
+    expect(check('state-read', [member(REASON + arms)])).toHaveLength(1);
+    expect(check('state-read', [member(REASON + REASON + arms)])).toEqual([]);
   });
 
-  test('still counts after an assignment that may keep the old state', () => {
+  test('still counts after an assignment; only a select into the variable that always runs replaces it', () => {
     const first = 'select status into v_status from public.jobs where id = p_id;';
     const other = "(select 'geparkt' from public.work_blockers where job_id = p_id limit 1)";
+    const locked = 'from public.jobs where id = p_id for update nowait';
+    const guarded = (read: string): string =>
+      `begin ${read}; exception when lock_not_available then null; end;`;
+    const into = "select 'geparkt' into v_status from public.work_blockers where job_id = p_id;";
     for (const [next, count] of [
-      [`v_status := ${other};`, 0],
+      [into, 0],
+      [`if p_id is null then ${into} end if;`, 1],
+      [into.replace('public.', ''), 1],
+      [`v_status := ${other};`, 1],
       [`v_status := coalesce(${other}, v_status);`, 1],
-      [`v_status := case when p_id is null then ${other} else v_status end;`, 1],
-      [`select coalesce(b.note, v_status) into v_status from public.work_blockers b;`, 1],
-      [`if p_id is null then v_status := ${other}; end if;`, 1],
-      [`begin perform 1; exception when others then v_status := ${other}; end;`, 1],
+      [guarded(`v_status := (select status ${locked})`), 1],
+      [guarded(`select status into v_status ${locked}`), 0],
+      [
+        "v_ok := case when p_id is not null then v_status = 'geparkt' and exists (select 1 from public.clients) else false end;",
+        1,
+      ],
     ] as const)
       expect(check('state-read', [decides(`${first}\n${next}`)]), next).toHaveLength(count);
   });
