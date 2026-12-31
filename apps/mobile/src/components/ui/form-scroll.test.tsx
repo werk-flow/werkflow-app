@@ -311,8 +311,10 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       await act(async () => grow());
       await draw();
       expect(scrollTo).toHaveBeenLastCalledWith({ y: 624, animated: false });
+      // The save is refused again. The field still has the cursor, so the phone tells of no new focus.
       act(() => marked.current?.focus());
       await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 538, animated: false });
       scrollTo.mockClear();
       keyboardTop = undefined;
       await act(async () => grow());

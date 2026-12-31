@@ -28,9 +28,9 @@ export function useParts<View extends Scrolls, Content>() {
     return part;
   }, []);
   const show = useCallback(
-    (part: Part<Content> | null): void => {
+    (part: Part<Content> | null): Part<Content> | null => {
       shown.current = part;
-      contentChanged();
+      return contentChanged();
     },
     [contentChanged],
   );

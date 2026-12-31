@@ -73,17 +73,28 @@ export function FormScroll({
 }: ScrollViewProps & { active?: boolean }) {
   const { view, content, show, contentChanged, touched } = useParts<ScrollViewInstance, ViewInstance>();
   const typed = useRef<TypedField | null>(null);
-  const changed = useCallback((): void => {
-    const held = contentChanged();
-    // The label of the typed field may hold the page, but not push its microphone behind the keyboard.
-    if (!typed.current || (held && held !== typed.current.whole)) return;
-    // The app hears of a new layout before the phone draws it, and the phone would end a scroll where the old
-    // one ends. The next frame has the new one.
-    requestAnimationFrame(() => {
-      if (typed.current && view.current && content.current)
-        void showWhole(typed.current, view.current, content.current);
-    });
-  }, [contentChanged, view, content]);
+  /** The label of the typed field may hold the page, but not push its microphone behind the keyboard. */
+  const freeMicrophone = useCallback(
+    (held: ReturnType<typeof contentChanged>): void => {
+      if (!typed.current || (held && held !== typed.current.whole)) return;
+      // The app hears of a new layout before the phone draws it, and the phone would end a scroll where the old
+      // one ends. The next frame has the new one.
+      requestAnimationFrame(() => {
+        if (typed.current && view.current && content.current)
+          void showWhole(typed.current, view.current, content.current);
+      });
+    },
+    [view, content],
+  );
+  const changed = useCallback((): void => freeMicrophone(contentChanged()), [contentChanged, freeMicrophone]);
+  const showPart = useCallback(
+    (part: ViewInstance | null): void => {
+      const held = show(part);
+      // A field refused twice keeps the cursor, so nothing else tells that the page went back to its label.
+      if (held) freeMicrophone(held);
+    },
+    [show, freeMicrophone],
+  );
   const typing = useCallback(
     (field: TypedField | null): void => {
       typed.current = field;
@@ -95,7 +106,8 @@ export function FormScroll({
   useLayoutEffect(() => {
     if (!active) {
       pending.current = null;
-      return show(null);
+      show(null);
+      return;
     }
     // iOS changes the scroll inset when the keyboard opens, without resizing the view.
     const keyboard = Keyboard.addListener('keyboardDidShow', changed);
@@ -118,7 +130,7 @@ export function FormScroll({
       <View ref={content} collapsable={false} onLayout={changed} style={contentContainerStyle}>
         <PendingField value={active ? pending : null}>
           <Typing value={typing}>
-            <ShowPart value={show}>{children}</ShowPart>
+            <ShowPart value={showPart}>{children}</ShowPart>
           </Typing>
         </PendingField>
       </View>
