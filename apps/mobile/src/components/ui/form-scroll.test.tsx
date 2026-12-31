@@ -15,7 +15,17 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   const scrollTo = mock();
   const focus = mock();
   const sendAccessibilityEvent = mock();
-  const input = { focus };
+  /** Where each thing stands in the window: its top and its height. */
+  const frames = { page: [100, 700], content: [100, 900], field: [600, 200], text: [630, 60] };
+  let keyboardTop: number | undefined;
+  const at = (name: keyof typeof frames) => ({
+    measureInWindow: (found: (x: number, y: number, width: number, height: number) => void) => {
+      const [y = 0, height = 0] = frames[name];
+      found(0, y, 300, height);
+    },
+  });
+  const input = { focus, ...at('text') };
+  let onInput: { onFocus?: () => void; onBlur?: () => void } = {};
   const choice = {
     focus: mock(),
     measureLayout: (_content: object, found: (x: number, y: number) => void) => found(0, top + 48),
@@ -27,6 +37,8 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   const dismiss = mock(() => moveCursor());
   const signIn = mock(async () => null);
   type Entry = {
+    onFocus?: () => void;
+    onBlur?: () => void;
     returnKeyType?: string;
     submitBehavior?: string;
     onSubmitEditing: () => void;
@@ -59,6 +71,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     },
     Keyboard: {
       dismiss,
+      metrics: () => keyboardTop && { screenY: keyboardTop },
       addListener: (event: string, handler: () => void) => {
         if (event === 'keyboardDidShow') keyboard = handler;
         return { remove: mock() };
@@ -68,16 +81,19 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     ScrollView: ({ ref, children, onTouchStart }: Props & { onTouchStart: () => void }) => {
       touch = onTouchStart;
       // Native parents keep their refs during the child's layout effect on updates.
-      useImperativeHandle(ref, () => ({ scrollTo }), []);
+      useImperativeHandle(ref, () => ({ scrollTo, ...at('page') }), []);
       return children;
     },
-    View: ({ ref, children }: Props) => {
-      useImperativeHandle(ref, () => field, []);
+    View: ({ ref, children, style }: Props & { style?: { gap?: number } }) => {
+      // The gap between a field's label and its box tells it from the page's content.
+      const name = style?.gap === 8 ? 'field' : 'content';
+      useImperativeHandle(ref, () => ({ ...field, ...at(name) }), [name]);
       return children;
     },
     TextInput: ({ ref, ...props }: Props & Entry) => {
       const key = props.returnKeyType;
       if (key) entries.set(key, props);
+      onInput = props;
       useImperativeHandle(ref, () => (key ? { focus: () => moveCursor(key) } : input), [key]);
       return null;
     },
@@ -170,6 +186,47 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
         expect(scrollTo).not.toHaveBeenCalled();
       }
     } finally {
+      host.close();
+    }
+  });
+
+  test('the open keyboard leaves the microphone under a typed text free, as long as the text fits', async () => {
+    const { TextField } = await import('./text-field');
+    const host = textHost();
+    /** Where the page went once the keyboard was there. */
+    const opened = async (kind: 'lines' | 'line', field: number[], text: number[]) => {
+      Object.assign(frames, { field, text });
+      scrollTo.mockClear();
+      await act(async () =>
+        host.root.render(
+          <Screen testID="report">
+            <TextField label="Notiz" kind={kind} onChange={mock()} />
+          </Screen>,
+        ),
+      );
+      await act(async () => {
+        onInput.onBlur?.();
+        onInput.onFocus?.();
+        keyboard?.();
+      });
+      return scrollTo.mock.lastCall?.[0]?.y;
+    };
+    try {
+      keyboardTop = 500;
+      // Its end at 800 comes to 484, a gap above the keyboard.
+      expect(await opened('lines', [600, 200], [630, 60])).toBe(316);
+      // It speaks and grows past the room of 400: the text stays in view, from the label on.
+      expect(await opened('lines', [600, 450], [630, 60])).toBe(500);
+      expect(await opened('lines', [150, 200], [180, 60])).toBeUndefined();
+      expect(await opened('lines', [150, 700], [180, 560])).toBeUndefined();
+      expect(await opened('line', [600, 80], [630, 48])).toBeUndefined();
+      await opened('lines', [600, 200], [630, 60]);
+      act(() => onInput.onBlur?.());
+      scrollTo.mockClear();
+      await act(async () => keyboard?.());
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      keyboardTop = undefined;
       host.close();
     }
   });

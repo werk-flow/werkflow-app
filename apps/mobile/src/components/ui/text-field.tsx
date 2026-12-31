@@ -9,7 +9,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { DictationRow } from '@/components/ui/dictation-row';
-import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
+import { useFieldFocus, useTyping, type FieldHandle } from '@/components/ui/form-scroll';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useRoleColor } from '@/role-color';
@@ -89,6 +89,7 @@ export function TextField({
 }) {
   const { field, control } = useFieldFocus<TextInputInstance>(ref, 'text');
   const [focused, setFocused] = useState(false);
+  const typing = useTyping();
   // React Native writes a changed defaultValue back to the keyboard. Freeze it for this input's
   // lifetime. Lock and unlock mount a new input, and the old one reports no blur.
   const [snapshot, setSnapshot] = useState({ editable, initial });
@@ -130,8 +131,15 @@ export function TextField({
           ref={control}
           defaultValue={snapshot.initial}
           onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            setFocused(true);
+            if (lines && field.current && control.current)
+              typing({ whole: field.current, text: control.current });
+          }}
+          onBlur={() => {
+            setFocused(false);
+            typing(null);
+          }}
           accessibilityLabel={optional ? label : `${label}, Pflichtfeld`}
           accessibilityHint={error}
           secureTextEntry={isPassword && !shown}

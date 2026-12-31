@@ -1,4 +1,12 @@
-import { createContext, useContext, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type Ref,
+} from 'react';
 import {
   AccessibilityInfo,
   Keyboard,
@@ -10,10 +18,46 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { PendingField } from '@/components/ui/marked-fields';
-import { useParts } from '@/components/ui/show-part';
+import { GAP, useParts } from '@/components/ui/show-part';
 
 const ShowPart = createContext<(part: ViewInstance | null) => void>(() => undefined);
 export const useShowPart = () => useContext(ShowPart);
+
+type Measured = Pick<ViewInstance, 'measureInWindow'>;
+/** A field of several lines that has the cursor: all of it with its label, and the text alone. */
+type TypedField = { whole: Measured; text: Measured };
+const Typing = createContext<(field: TypedField | null) => void>(() => undefined);
+export const useTyping = () => useContext(Typing);
+
+const frameOf = (part: Measured): Promise<{ top: number; height: number }> =>
+  new Promise((found) => part.measureInWindow((_x, top, _width, height) => found({ top, height })));
+
+/**
+ * Keeps what stands under the text of the typed field, such as its microphone, above the open keyboard. The
+ * phone itself brings only the text there. A text too long to show whole is left to it, for the cursor's sake.
+ */
+async function showWhole(
+  field: TypedField,
+  page: Measured & Pick<ScrollViewInstance, 'scrollTo'>,
+  content: Measured,
+): Promise<void> {
+  const keyboard = Keyboard.metrics();
+  if (!keyboard) return;
+  const [view, all, whole, text] = await Promise.all([
+    frameOf(page),
+    frameOf(content),
+    frameOf(field.whole),
+    frameOf(field.text),
+  ]);
+  // Android's keyboard shrinks the page, an iPhone's lies over it.
+  const bottom = Math.min(view.top + view.height, keyboard.screenY);
+  const room = bottom - view.top;
+  const isCovered = whole.top + whole.height > bottom;
+  if (!isCovered || text.top + text.height - whole.top > room) return;
+  // Its end stands a gap above the keyboard. A field taller than the room starts at the top.
+  const end = whole.top - all.top + Math.min(whole.height + GAP, room);
+  page.scrollTo({ y: end - room, animated: false });
+}
 
 /** Measure against the whole content, including its padding and anything above the form. */
 export function FormScroll({
@@ -23,6 +67,18 @@ export function FormScroll({
   ...props
 }: ScrollViewProps & { active?: boolean }) {
   const { view, content, show, contentChanged, touched } = useParts<ScrollViewInstance, ViewInstance>();
+  const typed = useRef<TypedField | null>(null);
+  const changed = useCallback((): void => {
+    if (contentChanged() || !typed.current || !view.current || !content.current) return;
+    void showWhole(typed.current, view.current, content.current);
+  }, [contentChanged, view, content]);
+  const typing = useCallback(
+    (field: TypedField | null): void => {
+      typed.current = field;
+      changed();
+    },
+    [changed],
+  );
   const pending = useRef<symbol | null>(null);
   useLayoutEffect(() => {
     if (!active) {
@@ -30,15 +86,15 @@ export function FormScroll({
       return show(null);
     }
     // iOS changes the scroll inset when the keyboard opens, without resizing the view.
-    const keyboard = Keyboard.addListener('keyboardDidShow', contentChanged);
+    const keyboard = Keyboard.addListener('keyboardDidShow', changed);
     return () => keyboard.remove();
-  }, [active, contentChanged, show]);
+  }, [active, changed, show]);
   return (
     <ScrollView
       {...props}
       ref={view}
-      onContentSizeChange={contentChanged}
-      onLayout={contentChanged}
+      onContentSizeChange={changed}
+      onLayout={changed}
       onTouchStart={() => {
         pending.current = null;
         touched();
@@ -49,7 +105,9 @@ export function FormScroll({
     >
       <View ref={content} collapsable={false} style={contentContainerStyle}>
         <PendingField value={active ? pending : null}>
-          <ShowPart value={show}>{children}</ShowPart>
+          <Typing value={typing}>
+            <ShowPart value={show}>{children}</ShowPart>
+          </Typing>
         </PendingField>
       </View>
     </ScrollView>
