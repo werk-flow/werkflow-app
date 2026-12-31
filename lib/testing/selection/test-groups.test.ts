@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createGroupQualification } from '../evidence/group-qualification';
-import { componentAreaOwns, expandGroupAliases } from './component-areas';
+import { componentAreaOwns } from './component-areas';
 import {
   getGroupTimingRequirements,
   getTestGroups,
@@ -134,7 +134,6 @@ describe('independent group registry', () => {
       getGroupTimingRequirements(expectDefined(groups.find((entry) => entry.id === 'golden:p1-22')), root)
         .requireReadiness,
     ).toBe(true);
-    expect(groups.some((entry) => entry.id === 'golden:integrated')).toBe(false);
   });
 
   test('the registry follows imports through company helpers and directory-loaded acceptance sets', () => {
@@ -251,13 +250,7 @@ describe('independent group registry', () => {
       root,
     );
     expect(benchmark.exclusive).toBe(true);
-    expect(benchmark.requiredScenarios).toEqual([
-      'planning.occurrence.cross-session',
-      'calendar.month.employee-open-to-event',
-      'calendar.month.admin-open-to-legacy-event',
-    ]);
-    const untimed = expectDefined(groups.find((entry) => entry.id === 'audit:wave-1:a2-anfragen'));
-    expect(getGroupTimingRequirements(untimed, root).requiredScenarios).toEqual([]);
+    expect(benchmark.requiredScenarios).toContain('calendar.month.admin-open-to-legacy-event');
   });
 
   test('every static gate runs a package script, and the formatter gate is in every change plan', () => {

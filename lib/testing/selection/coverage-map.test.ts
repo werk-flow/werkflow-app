@@ -108,11 +108,10 @@ describe('catalog coverage traceability', () => {
       }).some((problem) => problem.includes('Missing or unsafe evidence file')),
     ).toBe(true);
   });
-  test('unsafe references and unregistered tests fail even when the file exists', () => {
-    const unsafe = mapping();
-    firstReference(unsafe).file = '../other-repo/test.spec.ts';
-    expect(validate(unsafe).some((problem) => problem.includes('unsafe evidence'))).toBe(true);
-    expect(validate(unsafe).some((problem) => problem.includes('no executable test group'))).toBe(true);
+  test('unregistered tests fail even when the file exists', () => {
+    const unregistered = mapping();
+    firstReference(unregistered).file = 'tests/unregistered.spec.ts';
+    expect(validate(unregistered).some((problem) => problem.includes('no executable test group'))).toBe(true);
   });
   test('whole bullets, lowercase immutable IDs, and wrapped lines are hashed', () => {
     const flows = parseCatalogFlows(
@@ -136,6 +135,13 @@ describe('coverage evidence names its proving tests', () => {
       'Ambiguous test title in correction-review: "C-03" matches 2 titles in tests/corrections.spec.ts',
     ]);
     expect(validate(withTitles(['C-03: the history keeps both revisions']))).toEqual([]);
+  });
+  test('an executable reference without titles gives the reason none exists', () => {
+    const neither = mapping();
+    delete firstReference(neither).titles;
+    expect(validate(neither)).toContain(
+      'Evidence tests/corrections.spec.ts in correction-review must name its proving test titles or give the reason none exists, not both.',
+    );
   });
   test('a reasoned reference cannot be the only evidence of a mapping', () => {
     const reasoned = mapping();

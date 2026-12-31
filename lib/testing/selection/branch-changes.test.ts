@@ -1,6 +1,6 @@
 // Rule test: a checkout without a baseline report selects from its whole branch, committed or not,
 // so a clean tree verified after its commit still selects the groups that commit touched.
-import { expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

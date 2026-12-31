@@ -1,6 +1,6 @@
 // Rule test: every page outside the app shell is in the standalone inventory, so the standalone audit opens it.
 // check:changed scans app/**/page.tsx app/not-found.tsx
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 import { STANDALONE_REDIRECTS, STANDALONE_SCREENS } from './standalone-route-inventory';

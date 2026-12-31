@@ -84,8 +84,8 @@ test("the field worker's own dialogs are audited with the employee session", () 
   }
 });
 
-// Planted defects: a dialog without an entry, a skipped create dialog, a stale
-// entry, a route of the wrong role and a shared opener are each reported.
+// Planted defects: a dialog without an entry, a skipped create dialog and a
+// shared opener are each reported.
 function fixture(source: string): DialogContract[] {
   return inspectDialogs(new Map([['components/kunden/probe.tsx', source]]));
 }
@@ -96,5 +96,25 @@ test('a new dialog without an entry is reported by its key', () => {
   );
   expect(dialogInventoryProblems(dialogs, {})).toEqual([
     'components/kunden/probe.tsx#Probe|Neue Probe anlegen: no audit entry and no recorded reason in dialog-inventory.ts',
+  ]);
+});
+
+test('a skipped create dialog and an opener that two dialogs share are reported', () => {
+  const dialogs = fixture(
+    'function Probe(){ return <><DialogContent><DialogTitle>Neue Probe anlegen</DialogTitle></DialogContent><SheetContent><SheetTitle>Filter</SheetTitle></SheetContent><AlertDialogContent><AlertDialogTitle>Probe löschen?</AlertDialogTitle></AlertDialogContent></> }',
+  );
+  const audits = [{ route: '/kunden', role: 'admin', opener: 'customers.filter' }] as const;
+  expect(
+    dialogInventoryProblems(dialogs, {
+      'components/kunden/probe.tsx#Probe|Neue Probe anlegen': {
+        skip: 'never-opens',
+        note: 'A placeholder that the owner never opens at all.',
+      },
+      'components/kunden/probe.tsx#Probe|Filter': { audits },
+      'components/kunden/probe.tsx#Probe|Probe löschen?': { audits },
+    }),
+  ).toEqual([
+    'components/kunden/probe.tsx#Probe|Neue Probe anlegen: a create or edit dialog is audited, never skipped',
+    'components/kunden/probe.tsx#Probe|Probe löschen?: opener customers.filter already opens components/kunden/probe.tsx#Probe|Filter',
   ]);
 });

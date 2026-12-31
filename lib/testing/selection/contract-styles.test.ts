@@ -85,6 +85,10 @@ test('a layer that a rule names inside itself counts in the order of the layers'
   expect(sheet('one', 'two')?.text).toBe('@layer one, two');
 });
 
+test('a property that one rule defines twice counts with both definitions', () => {
+  expect(differs(BASE.replace('--brand: red;', '--brand: red; --brand: green;'), ['bg-brand'])).toBe(true);
+});
+
 test('a cascade layer named earlier counts for every page, for unchanged rules then win in another order', () => {
   const rule = '@layer components { .new { color: red; } }';
   expect(differs(`${BASE}${rule}`.replace('@layer theme', '@layer utilities, base;\n@layer theme'), [])).toBe(

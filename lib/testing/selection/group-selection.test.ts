@@ -2,14 +2,7 @@
 // check:changed scans tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
-import {
-  CORE_SELECTION,
-  changedTestTier,
-  groupSelections,
-  measuredGroupsForChange,
-  passedSinceSelection,
-  selectionBaseline,
-} from './group-selection';
+import { CORE_SELECTION, groupSelections, passedSinceSelection, selectionBaseline } from './group-selection';
 import { testExecutionClosure } from '../evidence/group-qualification';
 import type { ChangeTrigger } from './change-triggers';
 import { getTestGroups } from './test-groups';
