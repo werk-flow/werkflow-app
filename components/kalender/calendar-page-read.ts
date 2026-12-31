@@ -18,7 +18,7 @@ import {
   getBerlinMonthFetchRange,
 } from '@/lib/calendar/business-range';
 import { getCalendarPreferencesForPage } from '@/lib/calendar/preferences-server';
-import type { CalendarPreferences } from '@/lib/calendar/preferences';
+import { shownCalendarPreferences, type CalendarPreferences } from '@/lib/calendar/preferences';
 import { logError } from '@/lib/logging';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
@@ -184,7 +184,8 @@ export async function readCalendarPage({
     return { kind: 'preferences_failed' };
   }
   const landingView = preferences.view ?? firstCalendarView(isAdminOrManager);
-  const window = landingFetchWindow(landingView, businessDate, preferences.horizonWeeks);
+  const { horizonWeeks } = shownCalendarPreferences(preferences, isAdminOrManager);
+  const window = landingFetchWindow(landingView, businessDate, horizonWeeks);
   const range = { start: window.start, end: window.end };
   // A cached reader throws when it fails (lib/data/cached.ts): the calendar shows the failure with
   // a retry, and the rest of the page stays, such as the tasks beside it on the office start.

@@ -1,4 +1,4 @@
-import { WORK_EXECUTION_LABELS, type WorkExecutionState } from '@/lib/work-lifecycle/types';
+import type { WorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
   effectiveProjectStatus,
   getJobDisplayTitle,
@@ -21,11 +21,6 @@ export type UnifiedListEntry =
   | { type: 'project'; project: ProjectWithDetails; childJobs: Job[] };
 
 export type UnifiedStatus = WorkExecutionState | 'parked';
-
-export const UNIFIED_STATUS_LABELS: Record<UnifiedStatus, string> = {
-  ...WORK_EXECUTION_LABELS,
-  parked: 'Geparkt',
-};
 
 /**
  * Map a Job's status to the abstract unified status used for filtering.
@@ -78,6 +73,21 @@ export function getEntryUnifiedStatus(entry: UnifiedListEntry): UnifiedStatus {
   return entry.type === 'standalone-job'
     ? getJobUnifiedStatus(entry.job)
     : getProjectUnifiedStatus(entry.project);
+}
+
+/** The entries of a section by status, and those without a date. */
+export function countEntries(
+  entries: UnifiedListEntry[],
+): Record<'alle' | 'not_started' | 'in_progress' | 'interrupted' | 'undated', number> {
+  const counts = { alle: entries.length, not_started: 0, in_progress: 0, interrupted: 0, undated: 0 };
+  for (const entry of entries) {
+    const status = getEntryUnifiedStatus(entry);
+    if (status === 'not_started' || status === 'in_progress' || status === 'interrupted') counts[status] += 1;
+    // The entry's own date, as the server counts: a project without a start stays undated although its jobs have dates.
+    if (!(entry.type === 'project' ? entry.project.plannedStartDate : entry.job.plannedDate))
+      counts.undated += 1;
+  }
+  return counts;
 }
 
 /**

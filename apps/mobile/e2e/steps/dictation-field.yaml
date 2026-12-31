@@ -1,0 +1,47 @@
+# Starts the app with the microphone as MICROPHONE says, opens the report „Teilweise erledigt“ from „Heute“ and
+# types two lines into its field. The cursor then stands behind the first, in the middle of the text. EMPTY
+# names a picture of the empty field.
+appId: ${APP_ID}
+---
+- stopApp
+# Maestro grants everything at a start that names no permission.
+- launchApp:
+    permissions:
+      microphone: ${MICROPHONE}
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- runFlow:
+    file: open-visit.yaml
+    env:
+      JOB: c0000000-0000-4000-8000-000000000001
+- assertVisible: Stand ..:..
+- tapOn: Einsatz abschließen
+- assertVisible:
+    id: screen-abschluss
+- tapOn: Teilweise erledigt
+- scrollUntilVisible:
+    element: Was ist noch offen\?, Pflichtfeld
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${EMPTY != null}
+    commands:
+      - takeScreenshot: "pic-${EMPTY}"
+- tapOn: Was ist noch offen\?, Pflichtfeld
+- waitForAnimationToEnd
+# Words no phone's keyboard corrects.
+- inputText: Keller 12
+- pressKey: Enter
+- tapOn:
+    text: Was ist noch offen\?, Pflichtfeld
+    point: 90%,90%
+- waitForAnimationToEnd
+- inputText: Dichtung fehlt noch
+- assertVisible: Keller 12\sDichtung fehlt noch
+- tapOn:
+    text: Was ist noch offen\?, Pflichtfeld
+    point: 90%,25%
+- waitForAnimationToEnd

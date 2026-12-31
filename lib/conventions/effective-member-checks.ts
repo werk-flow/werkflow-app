@@ -21,7 +21,9 @@ const READ_ONLY_PREDICATE =
 /** The text with whitespace removed around `.`, `=`, commas and parentheses. */
 const tight = (text: string): string => text.replace(/\s*([.=,()])\s*/g, '$1').trim();
 
-type Level = { start: number; end: number; parent: number; text: string; negated: boolean };
+/** One pair of parentheses, or one arm of a `union`, `intersect` or `except`, which is a query of its own. */
+type Level = { start: number; end: number; parent: number; text: string; negated: boolean; isArm: boolean };
+const LEVEL_EDGE = /[()]|\b(?:union|intersect|except)\b(?:\s+(?:all|distinct)\b)?/g;
 
 /** Whether the text ends in a `not` (or `not exists`) that negates what follows it. */
 const endsInNot = (text: string): boolean => /\bnot(?:\s+exists)?\s*$/.test(text);
@@ -31,37 +33,41 @@ const NEGATIVE_USE =
   /^\s*(?:is\s+(?:not\s+true|false|null|unknown|distinct\b)|is\s+not\s+distinct\s+from\s+false\b|=\s*false\b|<>|!=|not\s+in\b)/;
 
 /**
- * The parenthesis levels of the statement: where each spans, which encloses
- * it, its text with nested groups blanked, and whether a `not` negates it.
+ * The levels of the statement: where each spans, which encloses it, its text
+ * with nested groups blanked, and whether a `not` negates it.
  */
 function parenLevels(statement: string): Level[] {
-  const levels: Level[] = [{ start: 0, end: statement.length, parent: -1, text: '', negated: false }];
+  const end = statement.length;
+  const levels: Level[] = [{ start: 0, end, parent: -1, text: '', negated: false, isArm: false }];
   const own: string[][] = [[]];
   const open = [0];
   let from = 0;
-  for (let index = 0; index < statement.length; index += 1) {
-    const char = statement[index];
-    if (char !== '(' && char !== ')') continue;
+  for (const { 0: edge, index } of statement.matchAll(LEVEL_EDGE)) {
     const current = open.at(-1) ?? 0;
+    const level = levels[current];
     own[current]?.push(statement.slice(from, index));
-    if (char === '(') {
+    if (edge === '(') {
       levels.push({
         start: index + 1,
-        end: statement.length,
+        end,
         parent: current,
         text: '',
         negated: endsInNot(statement.slice(from, index)),
+        isArm: false,
       });
       open.push(own.push([]) - 1);
+    } else if (edge !== ')' && level) {
+      Object.assign(level, { end: index, isArm: true });
+      levels.push({ ...level, start: index + edge.length, end });
+      open.splice(-1, 1, own.push([]) - 1);
     } else if (open.length > 1) {
-      const closed = levels[current];
-      if (closed) {
-        closed.end = index;
-        if (NEGATIVE_USE.test(statement.slice(index + 1))) closed.negated = true;
+      if (level) {
+        level.end = index;
+        if (NEGATIVE_USE.test(statement.slice(index + 1))) level.negated = true;
       }
       open.pop();
     }
-    from = index + 1;
+    from = index + edge.length;
   }
   own[open.at(-1) ?? 0]?.push(statement.slice(from));
   return levels.map((level, index) => ({ ...level, text: own[index]?.join(' ') ?? '' }));
@@ -87,8 +93,9 @@ function queryOf(levels: readonly Level[], level: number): number {
 function levelAt(levels: readonly Level[], position: number): number {
   let level = 0;
   levels.forEach((candidate, index) => {
-    if (candidate.start <= position && position < candidate.end && isNestedIn(levels, index, level))
-      level = index;
+    const isInside = candidate.start <= position && position < candidate.end;
+    // The statement's own arms have no level around them.
+    if (isInside && (candidate.parent < 0 || isNestedIn(levels, index, level))) level = index;
   });
   return level;
 }
@@ -113,14 +120,18 @@ function conjunctive(levels: readonly Level[], level: number): boolean {
 
 /**
  * The names the query's own `a = b` equalities make equal to `name`, itself
- * included. A nested subquery may reuse an alias for its own rows, so its
- * equalities stay its own.
+ * included. Only a clause that filters rows makes them equal. A nested subquery
+ * may reuse an alias for its own rows, so its equalities stay its own.
  */
-function equalTo(levels: readonly Level[], query: number, name: string): Set<string> {
+function equalTo(statement: string, levels: readonly Level[], query: number, name: string): Set<string> {
   const pairs = levels
-    .filter((_, level) => queryOf(levels, level) === query && conjunctive(levels, level))
-    .flatMap((level) =>
-      [...tight(level.text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)].filter(
+    .flatMap((level, index) => {
+      if (queryOf(levels, index) !== query || !conjunctive(levels, index)) return [];
+      if (index === query) return filterClauses(level.text);
+      return inFilterClause(statement, levels, level.start) ? [level.text] : [];
+    })
+    .flatMap((text) =>
+      [...tight(text).matchAll(/(?<![\w.])([a-z_][\w.]*)=([a-z_][\w.]*)(?![\w.])/g)].filter(
         // `not a = b` reads as `not (a = b)`.
         // `a = b is not true` reads as `(a = b) is not true`.
         (pair) =>
@@ -160,8 +171,21 @@ function shadowed(levels: readonly Level[], from: number, to: number, alias: str
   return false;
 }
 
+const CLAUSE =
+  /\b(select|from|where|on|having|group|order|limit|returning|into|values|set|if|elsif|while|then|else|when)\b/g;
+const isFilter = (clause: string | undefined): boolean =>
+  ['where', 'on', 'having', 'if', 'elsif', 'while'].includes(clause ?? '');
+
+/** The parts of a query's own text that filter its rows, each up to the next clause. */
+function filterClauses(text: string): string[] {
+  const clauses = [...text.matchAll(CLAUSE)];
+  return clauses.flatMap(({ index, 1: clause }, at) =>
+    isFilter(clause) ? [text.slice(index, clauses[at + 1]?.index)] : [],
+  );
+}
+
 /**
- * Whether the call at `position` stands in a clause that filters rows: the
+ * Whether the text at `position` stands in a clause that filters rows: the
  * last clause keyword before it on its query's own level is `where`, `on`,
  * `having`, or PL/pgSQL's `if`, `elsif` or `while`, not a select list.
  */
@@ -181,25 +205,20 @@ function inFilterClause(statement: string, levels: readonly Level[], position: n
       return kept;
     })
     .join('');
-  const clauses = [
-    ...own.matchAll(
-      /\b(select|from|where|on|having|group|order|limit|returning|into|values|set|if|elsif|while|then|else|when)\b/g,
-    ),
-  ];
-  return ['where', 'on', 'having', 'if', 'elsif', 'while'].includes(clauses.at(-1)?.[1] ?? '');
+  return isFilter([...own.matchAll(CLAUSE)].at(-1)?.[1]);
 }
 
 /**
  * Whether a condition at `level` filters the rows of the enclosing `query`:
  * no `or` and no negation from it up to that query, across the subqueries
- * between, so a check inside `not exists (...)` or one branch of an `or`
- * filters nothing.
+ * between, so a check inside `not exists (...)`, one branch of an `or` or one
+ * arm of a `union` filters nothing.
  */
 function filtersUpTo(levels: readonly Level[], level: number, query: number): boolean {
   for (let current = level; current >= 0; current = levels[current]?.parent ?? -1) {
     if (/\bor\b/.test(levels[current]?.text ?? '')) return false;
     if (current === query) return true;
-    if (levels[current]?.negated) return false;
+    if (levels[current]?.negated || levels[current]?.isArm) return false;
   }
   return true;
 }
@@ -209,7 +228,7 @@ function filtersUpTo(levels: readonly Level[], level: number, query: number): bo
  * about. A call asks about the row when it stands in that row's query, nested in it or enclosing it: the
  * call's organization and person equal the row's organization_id and user_id,
  * and the call filters the query's rows, under no `or` or `not`. A query
- * keeps its own aliases, so a check in one subquery covers no row read in a
+ * keeps its own aliases, so a check in one subquery or arm covers no row read in a
  * sibling, a nested query that names the alias again asks about its own rows,
  * and an enclosing query cannot see the row's alias.
  */
@@ -239,7 +258,8 @@ function rowsNotAskedAbout(statement: string, predicate: RegExp): number[] {
   const unasked = [...statement.matchAll(MEMBERSHIP_READ)].filter((read) => {
     const query = queryAt(levels, read.index);
     const alias = read[1] && !NOT_AN_ALIAS.test(read[1]) ? read[1] : null;
-    const column = (name: string): Set<string> => equalTo(levels, query, alias ? `${alias}.${name}` : name);
+    const column = (name: string): Set<string> =>
+      equalTo(statement, levels, query, alias ? `${alias}.${name}` : name);
     const organizations = column('organization_id');
     const people = column('user_id');
     // A qualified argument names the row its call's scope sees: no query between them may name its alias again.

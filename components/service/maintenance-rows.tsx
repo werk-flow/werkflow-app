@@ -1,13 +1,21 @@
 import type { ReactElement, ReactNode } from 'react';
+import { MapPin } from 'lucide-react';
 
-import { ColumnsTableHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell } from '@/components/ui/table';
+import { formatGermanDate } from '@/lib/utils';
 
 /**
  * A column with its own width; the one without takes the rest. `max-w-0` keeps every cell's content from
  * widening its column, so the headers stay in place when the rows replace their placeholders.
  */
 export type MaintenanceColumn = SkeletonColumn & { width?: string; className: 'max-w-0' };
+
+export function formatMaintenanceDate(value: string | null): string {
+  return formatGermanDate(value, { empty: 'Nicht festgelegt' });
+}
 
 const RECORD_NUMBER = /(\p{Lu}+(?:-\d+)+)/u;
 
@@ -24,6 +32,30 @@ export function RecordText({ children }: { children: string | null }): ReactNode
     ) : (
       part
     ),
+  );
+}
+
+/** Where the work is, and the job that carries it once there is one. */
+export function MaintenanceSite({
+  siteName,
+  jobNumber,
+}: {
+  siteName: string;
+  jobNumber: string | null;
+}): ReactElement {
+  return (
+    <span className="flex items-start gap-1">
+      <MapPin aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">
+        {siteName}
+        {jobNumber && (
+          <>
+            {' · '}
+            <span className="inline-block max-w-full">Auftrag {jobNumber}</span>
+          </>
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -66,5 +98,45 @@ export function MaintenanceRows({
         </Table>
       </div>
     </div>
+  );
+}
+
+/** The placeholder of a cell with a first and a second line. */
+export const TWO_LINES = (
+  <>
+    <Skeleton className="h-4 w-40 max-w-full" />
+    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
+  </>
+);
+
+/** The rows of a list on the Wartung page while they load, in the frame of the loaded ones. */
+export function MaintenanceRowsSkeleton({
+  columns,
+  rows,
+  action,
+}: {
+  columns: readonly MaintenanceColumn[];
+  rows: number;
+  /** The placeholder of a stacked row's first button. */
+  action: ReactNode;
+}): ReactElement {
+  return (
+    <MaintenanceRows
+      columns={columns}
+      stacked={Array.from({ length: rows }, (_, row) => (
+        <div key={row}>
+          <ListResultRow
+            loading
+            title=""
+            status={<Skeleton className="h-5 w-16" />}
+            subtitle=" "
+            meta={<span>&nbsp;</span>}
+          />
+          <div className="py-3.5 pt-0">{action}</div>
+        </div>
+      ))}
+    >
+      <SkeletonRows columns={columns} rows={rows} />
+    </MaintenanceRows>
   );
 }

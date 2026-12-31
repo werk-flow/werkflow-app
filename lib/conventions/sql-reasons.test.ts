@@ -174,7 +174,8 @@ describe('a reason', () => {
     expect(check('member-read', [excused, 'alter function public.f(uuid) stable;'])).toEqual([
       expect.stringContaining(`${NEW}_planted.sql cannot lock`),
     ]);
-    expect(check('member-read', [excused, 'alter function public.f(uuid) owner to postgres;'])).toEqual([]);
+    for (const same of ['owner to postgres', 'volatile'])
+      expect(check('member-read', [excused, `alter function public.f(uuid) ${same};`]), same).toEqual([]);
   });
 });
 
