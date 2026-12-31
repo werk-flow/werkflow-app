@@ -20,16 +20,12 @@
   "admin-projektauftrag-uebergabe",
   "admin-wartung",
   "admin-wartungsvertrag",
-  "admin-zeiterfassung",
   "buero-angebot-entwurf",
   "buero-angebot-positionen",
   "buero-rechnung-entwurf",
   "buero-uebergabe-auftrag",
   "buero-uebergabe-projekt",
-  "buero-zeiterfassung-antraege",
   "employee-auftrag",
   "employee-kalender",
-  "employee-projektauftrag",
-  "employee-zeiterfassung",
-  "employee-zeiterfassung-verlauf"
+  "employee-projektauftrag"
 ]

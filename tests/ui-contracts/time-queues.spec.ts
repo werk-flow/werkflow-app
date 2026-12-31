@@ -93,6 +93,17 @@ for (const width of [320, 375, 768, 1280, 1920])
         return row.getBoundingClientRect().top - title.getBoundingClientRect().top;
       });
     }
+    // On a wide page a row ends where its name and its buttons still read as one.
+    function rowWidths() {
+      return main.evaluate((page) => [
+        ...new Set(
+          Array.from(page.getElementsByTagName('li'), (row) => Math.round(row.getBoundingClientRect().width)),
+        ),
+      ]);
+    }
+    const room = await main.evaluate((page) => page.getBoundingClientRect().width);
+    const rowWidth = Math.min(Math.round(room), 1176);
+    expect(await rowWidths()).toEqual([rowWidth]);
     const loading = await offset();
     await page.evaluate(() => {
       const state = window.uiContractTimeApprovals;
@@ -102,6 +113,7 @@ for (const width of [320, 375, 768, 1280, 1920])
       for (const release of window.holdApprovalDownloads ?? []) release();
     });
     await expect(main.getByRole('button', { name: 'Alle genehmigen', exact: true })).toBeEnabled();
+    expect(await rowWidths()).toEqual([rowWidth]);
     expect(Math.abs((await offset()) - loading)).toBeLessThanOrEqual(8);
     const submission = main.getByTestId('pending-session-second');
     const sizes = await submission.getByRole('button').evaluateAll((buttons) =>

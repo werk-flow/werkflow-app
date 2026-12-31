@@ -99,7 +99,6 @@ const PAIRS = [
     'components/service/service-list-rows.tsx',
     'components/service/service-list-frame.tsx',
   ],
-  ['components/service/maintenance-lists.tsx'],
   ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
   ['components/zeiterfassung/time-period-list.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
@@ -110,12 +109,18 @@ const PAIRS = [
   ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 
+// The row lists of the Wartung page and their one skeleton. A row is a component of its own, in a table
+// and stacked, so no key, identity or click marks it: every row of these files counts.
+const MAINTENANCE_ROWS = 'components/service/maintenance-rows.tsx';
+const MAINTENANCE_LISTS = [
+  'components/service/maintenance-due-list.tsx',
+  'components/service/maintenance-billing.tsx',
+  'components/service/service-report-list.tsx',
+];
+
 // This tab renders the page's personnel payload synchronously. The route's
 // initial member tab owns its skeleton; personnel rows still require cards.
 const SYNCHRONOUS_TABLES = [
-  // The frame of both row lists on the Wartung page. Their rows open nothing on click, and each
-  // list's skeleton fills the same frame from the same columns.
-  'components/service/maintenance-rows.tsx',
   'components/mitarbeiter/personnel-records-section.tsx',
   // A table of input fields, rendered from its page's payload; the route's
   // loading.tsx owns the skeleton of the whole page.
@@ -196,6 +201,42 @@ function rowInteractions(source: string): Array<{ kind: string; skeleton: boolea
   }
   visit(syntax);
   return rows;
+}
+
+type MaintenanceRow = { kind: 'table' | 'stacked'; skeleton: boolean; value: string };
+
+function maintenanceRows(source: string): MaintenanceRow[] {
+  const syntax = ts.createSourceFile('contract.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const rows: MaintenanceRow[] = [];
+  function visit(node: ts.Node): void {
+    if (isOpening(node)) {
+      const name = node.tagName.getText();
+      if (name === 'TableRow' || name === 'SkeletonRows')
+        rows.push({ kind: 'table', skeleton: name === 'SkeletonRows', value: interaction(node) });
+      // A stacked row opens what its link names, or what stands below it.
+      if (name === 'ListResultRow')
+        rows.push({
+          kind: 'stacked',
+          skeleton: Boolean(attribute(node, 'loading')),
+          value: String(Boolean(attribute(node, 'link') ?? attribute(node, 'onToggle'))),
+        });
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(syntax);
+  return rows;
+}
+
+/** The renderings of a list on the Wartung page whose loaded rows are missing or act unlike their skeleton. */
+function maintenanceMismatches(list: string, skeleton: string): string[] {
+  const live = maintenanceRows(list).filter((row) => !row.skeleton);
+  const loading = maintenanceRows(skeleton).filter((row) => row.skeleton);
+  const values = (rows: MaintenanceRow[], kind: string) =>
+    [...new Set(rows.filter((row) => row.kind === kind).map((row) => row.value))].join();
+  return ['table', 'stacked'].filter((kind) => {
+    const value = values(live, kind);
+    return !value || value !== values(loading, kind);
+  });
 }
 
 const ROW_TAGS = ['TableRow', 'ListRow'];
@@ -386,8 +427,22 @@ describe('row interaction and mobile-table contracts', () => {
     });
   }
 
+  for (const file of MAINTENANCE_LISTS) {
+    test(`${file} matches live and skeleton interaction, in the table and stacked`, () => {
+      const list = sources.get(file) ?? '';
+      const skeleton = sources.get(MAINTENANCE_ROWS) ?? '';
+      expect(maintenanceMismatches(list, skeleton)).toEqual([]);
+      // One rendering that starts to act on a click without its skeleton is found.
+      const table = list.replaceAll('<TableRow', '<TableRow interactive');
+      expect(maintenanceMismatches(table, skeleton)).toEqual(['table']);
+      const stacked = list.replaceAll('<ListResultRow', '<ListResultRow link={link}');
+      expect(maintenanceMismatches(stacked, skeleton)).toEqual(['stacked']);
+      expect(maintenanceMismatches('', skeleton)).toEqual(['table', 'stacked']);
+    });
+  }
+
   test('every product Table is accounted for, including unannotated new tables', () => {
-    const accounted = new Set<string>([...PAIRS.flat(), ...SYNCHRONOUS_TABLES]);
+    const accounted = new Set<string>([...PAIRS.flat(), MAINTENANCE_ROWS, ...SYNCHRONOUS_TABLES]);
     const unaccounted: string[] = [];
     const mobileTables: string[] = [];
     for (const [file, source] of sources) {
