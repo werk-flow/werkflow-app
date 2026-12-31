@@ -42,9 +42,14 @@ import {
   visibleMatchingText,
 } from '../../golden/support/steps/shared';
 import {
-  createAndPublishWorkTemplate,
   createJob,
   createProject,
+  workCreateButton,
+  workCreateTab,
+  workTemplatePicker,
+  workTemplateSelect,
+} from '../../golden/support/steps/work-creation';
+import {
   evidenceCategoryOption,
   instructionPrerequisiteText,
   jobInstructionDetailsButtons,
@@ -52,8 +57,9 @@ import {
   jobInstructionItem,
   jobInstructionToggle,
   openLastJobInstructionDetails,
-  workCreateButton,
-  workCreateTab,
+} from '../../golden/support/steps/work-instructions';
+import {
+  createAndPublishWorkTemplate,
   workTemplateCreateButton,
   workTemplateCreateDialog,
   workTemplateCreateField,
@@ -69,11 +75,9 @@ import {
   workTemplateItemNames,
   workTemplateItemPrerequisites,
   workTemplateOpenButton,
-  workTemplatePicker,
   workTemplateProjectTargetOption,
   workTemplateSearch,
-  workTemplateSelect,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-templates';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import {
