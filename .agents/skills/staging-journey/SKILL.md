@@ -75,6 +75,6 @@ A member is an actor of its own run, invited through the Admin's Mitarbeiter pag
 - Print, log, commit, screenshot or forward a key, the actor's password or a response body. Read the key file only through `lib/security/staging-agent-keys.ts`.
 - Touch unmarked users or organizations. The beta partner also uses staging.
 - Write to staging around the app: the token is read-only on purpose, and the secret key only creates, re-keys, reads and retires the run's actor.
-- Remove a retired run's mark: a retired run is never cleaned again.
+- Remove a retired run's mark. A run retired for recorded working time is never cleaned again.
 - Leave a run behind that is not retired, or an owner's test business the owner is done with. When a cleanup fails, rerun `bun run staging:cleanup -- --run <run id>` and report the run if it still fails.
 - Treat a passing journey as a test group's proof, or a failing one as a flaky group: it is a finding about staging.
