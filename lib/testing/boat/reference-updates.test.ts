@@ -4,7 +4,7 @@
 // checkout while the run went keeps its local version, and each version a placement replaced stays
 // as recovery data. A failed update run's references come back marked.
 import { expect, test } from 'bun:test';
-import { linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { applyReferenceUpdates, referenceHashes } from './reference-updates';
@@ -43,7 +43,9 @@ test('rewritten references are placed in the checkout, and any bad entry refuses
   expect(good.files).toEqual([`${SNAPSHOTS}/kept.png`, `${SNAPSHOTS}/new.txt`]);
   expect(readFileSync(join(good.repository, SNAPSHOTS, 'kept.png'), 'utf8')).toBe('new');
 
-  expect(placed((update) => write(update, 'lib/planted.ts', 'x')).error).toContain('"lib/planted.ts" is no');
+  expect(placed((update) => write(update, 'lib/planted.png', 'x')).error).toContain(
+    '"lib/planted.png" is no',
+  );
   expect(placed((update) => write(update, `${SNAPSHOTS}/run.sh`, 'x')).error).toContain('is no .png');
   expect(
     placed((update) => symlinkSync('/etc/hostname', join(update, SNAPSHOTS, 'link.png'))).error,
@@ -63,4 +65,20 @@ test('rewritten references are placed in the checkout, and any bad entry refuses
       linkSync(join(repository, SNAPSHOTS, 'kept.png'), join(repository, SNAPSHOTS, 'twin-of-kept.png')),
     ).error,
   ).toContain('hard link in the checkout');
+});
+
+test('a recovery folder reached through a symbolic link refuses the set before anything moves', () => {
+  const repository = temporaryDirectory('reference-apply-');
+  const update = temporaryDirectory('reference-update-');
+  const outside = temporaryDirectory('reference-outside-');
+  write(repository, `${SNAPSHOTS}/a.png`, 'old');
+  write(update, `${SNAPSHOTS}/a.png`, 'boat');
+  mkdirSync(join(repository, '.agent-logs'));
+  symlinkSync(outside, join(repository, '.agent-logs/replaced'));
+  const before = referenceHashes(repository);
+  expect(() =>
+    applyReferenceUpdates(repository, update, { before, recovery: '.agent-logs/replaced/run' }),
+  ).toThrow('were refused');
+  expect(readFileSync(join(repository, SNAPSHOTS, 'a.png'), 'utf8')).toBe('old');
+  expect(readdirSync(outside)).toEqual([]);
 });

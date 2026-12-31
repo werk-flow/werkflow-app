@@ -413,6 +413,14 @@ test('a new or longer browser wait is growth, also as the second constant of a s
   expect(change(upload('60_000') + 'export const EXPORT_MS = slowest();\n')).toEqual(['gained "EXPORT_MS"']);
 });
 
+test('a raised KI transfer ceiling is growth', () => {
+  const ceilings = (bytes: string): string =>
+    `const TRANSFER_CEILINGS = { 'live turn': { bytes: ${bytes}, messages: 48 } };`;
+  expect(growth(registered('KI transfer ceilings'), ceilings('9_600'), ceilings('11_170'))).toEqual([
+    'KI transfer ceilings (lib/ai/live/transfer-budget.test.ts) raised "live turn.bytes" from 9600 to 11170',
+  ]);
+});
+
 test('no list that guards the database, a permission or money lets an entry move', () => {
   const guarded = (list: ShrinkOnlyList): boolean =>
     /^(?:supabase|lib\/security|lib\/ai)\/|reviewed-set|forbidden-action|unclaimed-retry-keys|unchecked-member-reads|database-|effective-member|tenant-scope|read-error-visibility/.test(

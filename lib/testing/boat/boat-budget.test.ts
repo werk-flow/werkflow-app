@@ -3,7 +3,7 @@
 // cannot read counts as over the budget (owner decision 2026-12-23: the wallet stays untouched).
 import { expect, test } from 'bun:test';
 
-import { budgetVerdict as verdictFor, readingBoatBudget } from './boat-budget';
+import { boatUse, budgetVerdict as verdictFor, readingBoatBudget } from './boat-budget';
 
 const NOW = new Date('2026-12-05T10:00:00Z');
 const budgetVerdict = (published: unknown, now: Date) => verdictFor(published, now, 'finished');
@@ -53,6 +53,11 @@ test("from the day's share on Boat takes only finished PRs and production proble
   expect(takes(9, '')).toEqual([]);
 });
 
+test('only the number of an alert makes a run one for a production problem', () => {
+  expect(boatUse('other', { WERKFLOW_BOAT_ALERT: '1217' })).toBe('production');
+  expect(boatUse('finished', { WERKFLOW_BOAT_ALERT: '0' })).toBe('finished');
+});
+
 test('a spend read over 20 minutes ago counts as over the budget, with the last spend and read failure', () => {
   expect(budgetVerdict(lease(reading(1, '2026-12-05T09:40:00Z')), NOW).within).toBe(true);
   expect(
@@ -64,6 +69,12 @@ test('a spend read over 20 minutes ago counts as over the budget, with the last 
     within: false,
     line: "the Boat budget was last read at 2026-12-05 09:39 UTC, not within the last 20 minutes, when $1.00 of the plan's $20.00 of Boat time was used and $19.00 was left in the billing period that ends on 2026-12-17 00:00 UTC (Boat answered 403 to the limits read); a spend this run cannot read counts as over the budget.",
   });
+});
+
+test('a reading from an ended billing period counts as over the budget', () => {
+  const ended = { ...reading(1), period_end: '2026-12-05T10:00:00Z' };
+  expect(budgetVerdict(lease(ended), NOW).within).toBe(false);
+  expect(budgetVerdict(lease(ended), new Date(NOW.getTime() - 1)).within).toBe(true);
 });
 
 test('a budget never read, or a lease without one, counts as over the budget', () => {
@@ -99,4 +110,21 @@ test('a lease it cannot fetch is a budget it cannot read', () => {
     within: false,
     line: "the Boat budget could not be read from werkflow-planning's refs/leases/boat-starts; a spend this run cannot read counts as over the budget.",
   });
+});
+
+test('a fetched lease is judged at each ask, so a reading turns stale inside the minute it is kept', () => {
+  let now = NOW;
+  let fetches = 0;
+  const budget = readingBoatBudget(
+    'finished',
+    () => {
+      fetches += 1;
+      return lease(reading(2, '2026-12-05T09:40:30Z'));
+    },
+    () => now,
+  );
+  expect(budget().within).toBe(true);
+  now = new Date(NOW.getTime() + 31_000);
+  expect(budget().within).toBe(false);
+  expect(fetches).toBe(1);
 });

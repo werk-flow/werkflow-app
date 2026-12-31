@@ -55,10 +55,10 @@ const failedReadSchema = z.object({ error: z.string() });
 /** What a command says its run is for: a finished PR's `test:verify`, or anything else. */
 export type OwnBoatUse = 'finished' | 'other';
 /** What a run is for. As the day's share runs out, `other` runs stop first, `production` runs last. */
-type BoatUse = 'production' | OwnBoatUse;
+export type BoatUse = 'production' | OwnBoatUse;
 
 /** `production` when WERKFLOW_BOAT_ALERT names the `ci-alert` issue the run is for, else `own`. */
-function boatUse(own: OwnBoatUse, env: Readonly<Record<string, string | undefined>>): BoatUse {
+export function boatUse(own: OwnBoatUse, env: Readonly<Record<string, string | undefined>>): BoatUse {
   return /^[1-9]\d*$/.test(env.WERKFLOW_BOAT_ALERT ?? '') ? 'production' : own;
 }
 

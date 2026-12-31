@@ -1,12 +1,12 @@
 // Rule test: only the first live run on a workstation may request a Boat start, after checking
 // the member's capacity, the quoted price and the budget (werk-flow/werkflow-planning#1053).
-import { expect, test } from 'bun:test';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { expect, spyOn, test } from 'bun:test';
+import { readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
 
-import { boatClient, type BoatClient } from './boat-api';
+import { BoatError, boatClient, type BoatClient } from './boat-api';
 import { budgetVerdict } from './boat-budget';
 import { createMachine } from './boat-machine';
 
@@ -34,6 +34,7 @@ function queue() {
   const calls: string[] = [];
   const lines: string[] = [];
   const waits: number[] = [];
+  const controller = new AbortController();
   const state = {
     listings: new Array<Awaited<ReturnType<BoatClient['list']>>>(),
     prices: new Array<Awaited<ReturnType<BoatClient['limits']>>>(),
@@ -55,13 +56,15 @@ function queue() {
         expect(searchParams.get('org')).toBe('WerkFlow');
         return Response.json(state.prices.shift() ?? free);
       }
+      if (method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
+      if (method === 'POST') expect(JSON.parse(String(init?.body))).toMatchObject({ noEnv: true });
       return Response.json({ sandbox: { id: 'bx_created', state: 'ready' } });
     },
   );
-  const start = () =>
+  const start = (purpose: 'run' | 'snapshot' = 'run') =>
     createMachine(client, {
       records,
-      signal: new AbortController().signal,
+      signal: controller.signal,
       now: () => epoch + state.elapsed,
       wait: async (ms) => {
         waits.push(ms);
@@ -71,10 +74,10 @@ function queue() {
       name: 'test',
       from: undefined,
       ttlSeconds: 600,
-      purpose: 'run',
+      purpose,
     });
   const starts = () => calls.filter((call) => call === 'POST sandboxes').length;
-  return { state, records, calls, lines, waits, starts, start };
+  return { state, records, calls, lines, waits, starts, start, controller, client };
 }
 
 test('a full house waits without starting until a place frees, counting only this member across all labels', async () => {
@@ -107,4 +110,30 @@ test('a start the wallet would pay for waits until one is free, also before the 
   expect(run.waits).toEqual([5000, 5000]);
   expect(run.lines[0]).toContain(freesAt);
   expect(run.lines[0]).toContain('$0.03 from the wallet');
+});
+
+test('a failed ticket release deletes the machine Boat already accepted', async () => {
+  const run = queue();
+  const { create } = run.client;
+  run.client.create = async (...args) => {
+    const id = await create(...args);
+    renameSync(join(run.records, 'starts', 'queue'), join(run.records, 'moved'));
+    return id;
+  };
+  spyOn(run.client, 'sandbox').mockRejectedValue(new BoatError(404, 'not_found', 'gone'));
+  await expect(run.start()).rejects.toThrow('ENOENT');
+  expect(run.starts()).toBe(1);
+  expect(run.calls.filter((call) => call.startsWith('DELETE'))).toEqual(['DELETE sandboxes/bx_created']);
+});
+
+test('cancellation during the final readiness read deletes the snapshot machine', async () => {
+  const run = queue();
+  run.client.sandbox = async (id) => {
+    if (run.controller.signal.aborted) throw new BoatError(404, 'not_found', 'gone');
+    run.controller.abort(new Error('interrupted'));
+    return { id, state: 'ready' };
+  };
+  await expect(run.start('snapshot')).rejects.toThrow('interrupted');
+  expect(run.starts()).toBe(1);
+  expect(run.calls.at(-1)).toBe('DELETE sandboxes/bx_created');
 });
