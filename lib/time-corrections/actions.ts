@@ -150,7 +150,7 @@ export async function withdrawTimeCorrection(rawInput: {
   const input = parsedInput.data;
   const user = await getAuthenticatedUser();
   if (!user) return { success: false, error: 'not_authenticated' };
-  // tenant-scope: own-user-row — the function refuses any change by an actor who is not the request's author; a repeated operation id is answered before that check and changes nothing
+  // tenant-scope: own-user-row — the function refuses an actor who is not the request's author before it changes or answers anything, a repeated operation id included
   const { data, error } = await createSupabaseAdminClient().rpc('withdraw_time_correction', {
     p_request_id: input.requestId,
     p_actor_id: user.id,
@@ -179,14 +179,16 @@ export async function resubmitTimeCorrection(rawInput: {
   const { data: request, error: requestError } = await loggedRead(
     'resubmitTimeCorrection: time_correction_requests read failed',
     admin
-      // tenant-scope: by-id-then-verified — revise_time_correction_request refuses any change by an actor who is not the request's author, and the rows read here only feed that call
+      // tenant-scope: by-id-then-verified — the request's author is compared with the signed-in person below, before anything else is answered
       .from('time_correction_requests')
-      .select('organization_id, source_scope_key, current_revision, kind, subject_user_id')
+      .select('organization_id, source_scope_key, current_revision, kind, subject_user_id, requested_by')
       .eq('id', input.requestId)
       .maybeSingle(),
   );
   if (requestError) return { success: false, error: 'load_failed' };
-  if (!request || request.current_revision !== input.expectedRevision) {
+  // Another person's request answers like one that does not exist.
+  if (!request || request.requested_by !== user.id) return { success: false, error: 'request_not_found' };
+  if (request.current_revision !== input.expectedRevision) {
     return { success: false, error: 'time_correction_stale_revision' };
   }
   const caller = await resolveActionContextFor(request.organization_id);
@@ -227,7 +229,7 @@ export async function resubmitTimeCorrection(rawInput: {
     const sourceId = correctionSourceId(source);
     return sourceId ? [{ kind: source.source_kind, id: sourceId, version: source.source_version }] : [];
   });
-  // tenant-scope: by-id-then-verified — the caller is resolved in the request's organization above, and the function refuses any change by an actor who is not the author; a repeated operation id is answered before that check and changes nothing
+  // tenant-scope: by-id-then-verified — the request's author and the caller's membership in its organization are checked above, and the function refuses any other actor before it changes or answers anything
   const { data, error } = await admin.rpc('revise_time_correction_request', {
     p_request_id: input.requestId,
     p_actor_id: user.id,

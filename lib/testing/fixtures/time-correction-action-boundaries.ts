@@ -30,6 +30,7 @@ const coworkerRecordId = '85000000-0000-4000-8000-000000000008';
 const ownEntryId = '85000000-0000-4000-8000-000000000009';
 const ownReassignRequestId = '85000000-0000-4000-8000-000000000010';
 const legacyEditRequestId = '85000000-0000-4000-8000-000000000011';
+const colleagueRequestId = '85000000-0000-4000-8000-000000000013';
 
 const world = installActionWorld({
   employee_records: [
@@ -49,6 +50,17 @@ const world = installActionWorld({
       subject_user_id: foreignUserId,
       requested_by: foreignUserId,
       source_scope_key: 'scope',
+      current_revision: 1,
+    },
+    // A coworker's edit in the caller's organization, returned with a question.
+    {
+      id: colleagueRequestId,
+      organization_id: ORGANIZATION_A,
+      subject_user_id: colleagueId,
+      requested_by: colleagueId,
+      kind: 'edit',
+      status: 'clarification_required',
+      source_scope_key: 'colleague-scope',
       current_revision: 1,
     },
     // The caller's own reassignment, returned with a question.
@@ -75,6 +87,14 @@ const world = installActionWorld({
     },
   ],
   time_correction_request_revisions: [
+    {
+      organization_id: ORGANIZATION_A,
+      request_id: colleagueRequestId,
+      revision: 1,
+      source_fingerprint: 'colleague',
+      before_snapshot: { schemaVersion: 1, facts: [] },
+      proposed_snapshot: { schemaVersion: 1, facts: [] },
+    },
     {
       organization_id: ORGANIZATION_A,
       request_id: legacyEditRequestId,
@@ -123,8 +143,8 @@ world.tables = new Proxy(tables, {
     return Reflect.get(target, table);
   },
 });
-// withdraw_time_correction refuses an actor who did not file the request
-// (supabase/tests/p1_22_*.sql); here only that check.
+// withdraw_time_correction refuses an actor who did not file the request, before
+// it answers a repeated operation id (supabase/tests/p1_22_*.sql); here only that check.
 world.rpc = ({ name, args }) => {
   if (name === 'create_time_correction_request')
     return { data: null, error: { code: 'P0001', message: 'unexpected_submission' } };
@@ -181,16 +201,7 @@ assert.deepEqual(await submission(ORGANIZATION_A, foreignRecordId), {
   error: 'subject_not_found',
 });
 
-// A request of another organization is refused before a revision or decision is written.
-assert.deepEqual(
-  await resubmitTimeCorrection({
-    requestId: foreignRequestId,
-    expectedRevision: 1,
-    reason: 'Neu eingereicht',
-    operationId,
-  }),
-  notAMember,
-);
+// A request of another organization is refused before a decision is written.
 assert.deepEqual(
   await reviewTimeCorrectionsBatch({
     requests: [{ requestId: foreignRequestId, expectedRevision: 1 }],
@@ -209,14 +220,29 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls.length, 0);
 
-// A withdrawal names the session user, so another person's request is refused by its one call.
-assert.deepEqual(await withdrawTimeCorrection({ requestId: foreignRequestId, operationId }), {
-  success: false,
-  error: 'time_correction_not_requester',
-});
+// Another person's request answers like an id that does not exist, in another
+// organization and in the own one, for an admin too: nobody learns which ids exist.
+const missing = { success: false, error: 'request_not_found' };
+for (const [requestId, whose] of [
+  [unknownRequestId, 'unknown'],
+  [foreignRequestId, 'foreign'],
+  [colleagueRequestId, 'coworker'],
+] as const) {
+  assert.deepEqual(await withdrawTimeCorrection({ requestId, operationId }), missing, `withdraws ${whose}`);
+  for (const expectedRevision of [1, 2])
+    assert.deepEqual(
+      await resubmitTimeCorrection({ requestId, expectedRevision, reason: 'Neu eingereicht', operationId }),
+      missing,
+      `resubmits ${whose} at revision ${expectedRevision}`,
+    );
+}
+// Only the withdrawal asks the database, and it names the signed-in person.
 assert.deepEqual(
-  world.rpcCalls.map((call) => [call.name, call.args.p_actor_id]),
-  [['withdraw_time_correction', CALLER_ID]],
+  world.rpcCalls.splice(1).map((call) => [call.name, call.args.p_request_id, call.args.p_actor_id]),
+  [
+    ['withdraw_time_correction', foreignRequestId, CALLER_ID],
+    ['withdraw_time_correction', colleagueRequestId, CALLER_ID],
+  ],
 );
 
 // An employee reads no colleague's provisional summary.

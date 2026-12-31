@@ -40,12 +40,15 @@ import {
 import { uploadDocumentOnJobPage } from './support/steps/documents';
 import { planMaterialOnJobPage, takeMaterialOnJobPage } from './support/steps/inventory';
 import { testData, typeIntoDatePickerById } from './support/steps/shared';
+import { createJob } from './support/steps/work-creation';
 import {
   changeTimeOnWorkPack,
-  completeExecutionAsManager,
-  confirmLifecycleReason,
-  createJob,
   fieldPackButton,
+  openFieldWorkPack,
+  fieldPackTab,
+  parkJobOnJobPage,
+} from './support/steps/work-field-pack';
+import {
   handoverAction,
   handoverField,
   handoverMessage,
@@ -53,14 +56,15 @@ import {
   handoverReviewLink,
   handoverStateLabel,
   HANDOVER_TEXT,
-  openFieldWorkPack,
-  fieldPackTab,
-  parkJobOnJobPage,
   selectAllHandoverSources,
-  setInstructionCompletionOnJobPage,
-  transitionWork,
   workHandoverSection,
-} from './support/steps/work';
+} from './support/steps/work-handover';
+import { setInstructionCompletionOnJobPage } from './support/steps/work-instructions';
+import {
+  completeExecutionAsManager,
+  confirmLifecycleReason,
+  transitionWork,
+} from './support/steps/work-lifecycle';
 
 async function completeWithManagerOverride(page: Page, jobNumber: string): Promise<void> {
   await page.goto(`/auftraege/${encodeURIComponent(jobNumber)}`);

@@ -4,7 +4,7 @@ import {
   lifecycleReadiness,
   readinessStateBadges,
   type ReadinessState,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-lifecycle';
 
 export function representativeReadinessState(page: Page, state: ReadinessState): Locator {
   // Readiness repeats the same state badge across dimensions. This assertion
