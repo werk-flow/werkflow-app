@@ -1,0 +1,56 @@
+# The microphone in a multi-line field: at rest, while the phone asks for permission, after a refusal and
+# without a German model. What was typed is still there each time. No words are spoken: a CI device
+# has no German model, and one without on-device recognition says so in place of the question.
+# LOOK names the pictures after the look the device is set to.
+appId: ${APP_ID}
+name: Dictation in a field
+tags:
+  - E16-F11
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+# Maestro grants everything at the first start.
+- stopApp
+- launchApp:
+    permissions:
+      microphone: unset
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- runFlow:
+    file: ../steps/dictation-answer.yaml
+    env:
+      BEFORE: dictation-rest
+- takeScreenshot: "pic-${LOOK || 'light'}-dictation-question"
+- runFlow:
+    when:
+      visible: Don.t [aA]llow
+    commands:
+      - tapOn: Don.t [aA]llow
+      - extendedWaitUntil:
+          visible: WerkFlow darf das Mikrofon nicht nutzen\..*
+          timeout: 60000
+      - takeScreenshot: "pic-${LOOK || 'light'}-dictation-refused"
+- assertVisible: .*Dichtung fehlt noch.*
+- stopApp
+- launchApp:
+    permissions:
+      microphone: allow
+- extendedWaitUntil:
+    visible:
+      id: screen-heute
+    timeout: 60000
+- runFlow:
+    file: ../steps/dictation-answer.yaml
+    env:
+      BEFORE: dictation-allowed
+- assertNotVisible: Don.t [aA]llow
+- takeScreenshot: "pic-${LOOK || 'light'}-dictation-model"
+- assertVisible:
+    id: screen-abschluss
+- assertVisible: .*Dichtung fehlt noch.*

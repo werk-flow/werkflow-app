@@ -102,4 +102,10 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     screens: { '(app)/(heute)/einsatz/abschluss/[jobId].tsx': 'screen-abschluss' },
     flows: ['visit-outcome.yaml'],
   },
+  'E16-F11': {
+    does: 'Taps the microphone of a multi-line field, refuses it, and keeps what was typed',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/abschluss/[jobId].tsx': 'screen-abschluss' },
+    flows: ['dictation.yaml'],
+  },
 };
