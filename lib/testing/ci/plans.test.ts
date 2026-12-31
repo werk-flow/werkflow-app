@@ -119,6 +119,7 @@ function planOf(input: {
     selectedInvoices: invoices ? E_INVOICE_STEP : '',
     selectedDevices: devices ? ANDROID_STEP : '',
     componentShards: componentShards(fast.components, DURATIONS),
+    componentSpecs: {},
   });
   return planRun({ event: input.event, outputs, passedTree: input.passedTree });
 }

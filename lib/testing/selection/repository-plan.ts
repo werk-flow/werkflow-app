@@ -16,6 +16,7 @@ import {
 import type { DependencyChange } from './dependency-change';
 import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
+import { wholeAreasReason } from './component-specs';
 import { browserPlannedFiles, fastTierGraphRoots, prepareFastTier, tailwindScan } from './fast-tier';
 import {
   declaredComponentTests,
@@ -42,6 +43,8 @@ type RepositoryPlan = {
   fast: ReturnType<ReturnType<typeof prepareFastTier>>;
   invoices: ReturnType<typeof eInvoiceReason>;
   devices: ReturnType<typeof deviceReason>;
+  /** Why the selected component areas run whole (component-specs.ts), or undefined. */
+  wholeAreas: string | undefined;
   durations: ReturnType<typeof readGroupDurations>;
 };
 
@@ -237,6 +240,15 @@ function repositoryDiffPlanner(
           changedFiles,
           dependency: change?.phoneDependency,
           actionJobs,
+        });
+      },
+      get wholeAreas() {
+        return wholeAreasReason({
+          graph,
+          changedFiles,
+          lintOnly: plan.tooling.lintOnly,
+          fullReason: plan.fullReason,
+          toolingReason: plan.tooling.fast.ui,
         });
       },
     };

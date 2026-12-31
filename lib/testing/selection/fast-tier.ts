@@ -147,7 +147,9 @@ export function closure(
 /**
  * The contract runner, the fixtures it bundles and their stand-ins. The build finds fixtures by file
  * name and puts stand-ins in place of app modules, and a spec opens its fixture by name, so no import
- * leads to them: whatever any of them reaches can break any area.
+ * leads to them: whatever any of them reaches can break any area. The merge queue then compares the
+ * builds before and after the change and keeps the specs whose own fixture differs
+ * (component-specs.ts).
  */
 const isContractHarness = (file: string): boolean =>
   file.startsWith('tests/ui-contracts/') && !file.endsWith('.spec.ts');

@@ -71,6 +71,7 @@ function fixturePlan(
       }),
       invoices: undefined,
       devices: undefined,
+      wholeAreas: undefined,
       durations,
     }),
     { jobInputs: new Set<string>() },
