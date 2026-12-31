@@ -23,7 +23,7 @@ export type WeeklyNumbers = {
 };
 
 /** A cell: the number, and the counts behind a share. */
-export type WeeklyCell = { value: string; detail?: string };
+type WeeklyCell = { value: string; detail?: string };
 
 type WeeklyNumberRow = {
   id: string;

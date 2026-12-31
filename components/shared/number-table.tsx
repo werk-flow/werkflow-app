@@ -25,8 +25,21 @@ type NumberGroup = { id: string; title: string; hint: string; rows: readonly Num
 const LABEL_CLASS = 'sticky left-0 min-w-56 bg-background px-0 pr-3';
 /** A label stays on one line where the table has room for it, and wraps on a narrow tablet. */
 const LABEL_LINE = { width: 'max-content', maxWidth: '30vw' };
-/** Every period takes the same width, the running one with its „bis jetzt“ too. */
-const PERIOD_WIDTH = { minWidth: 'calc(var(--spacing) * 26)' };
+/**
+ * Every period takes the same width: room for the running one's „bis jetzt“, and for the longest counts of
+ * any period, which would otherwise widen their own column alone. A character of counts takes under 0.6em.
+ */
+function periodWidth(groups: readonly NumberGroup[]) {
+  const longest = Math.max(
+    0,
+    ...groups.flatMap(({ rows }) =>
+      rows.flatMap(({ cells }) => cells.map(({ detail }) => detail?.length ?? 0)),
+    ),
+  );
+  return {
+    minWidth: `max(var(--spacing) * 26, var(--text-xs) * ${(longest * 0.6).toFixed(1)} + var(--spacing) * 4)`,
+  };
+}
 /** As many panels as fill a phone while the numbers load. */
 const LOADING_PANELS = 2;
 
@@ -178,6 +191,7 @@ export function NumberTable({
   groups: readonly NumberGroup[];
   loading?: boolean;
 }): ReactElement {
+  const width = periodWidth(groups);
   return (
     <>
       <div className="grid gap-3.5 md:hidden">
@@ -200,7 +214,7 @@ export function NumberTable({
             <TableRow>
               <TableHead className={LABEL_CLASS}>{rowHeader}</TableHead>
               {periods.map(({ id, title, range, running }) => (
-                <TableHead key={id} numeric className="h-auto py-2" style={PERIOD_WIDTH}>
+                <TableHead key={id} numeric className="h-auto py-2" style={width}>
                   {shown(
                     loading,
                     <>

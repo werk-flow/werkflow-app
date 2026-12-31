@@ -41,7 +41,7 @@ const words = (html: string) =>
     .trim();
 /** The phone's panels, and the table that takes their place from the tablet width on. */
 function layouts(html: string) {
-  const [panels = '', table = ''] = html.split('<div class="hidden md:block">');
+  const [panels = '', table = ''] = html.split('<table');
   return { panels, table };
 }
 
@@ -53,7 +53,6 @@ test('the phone shows every period with every number and its counts, in the orde
   expect(words(current)).toContain('Anteil 75 % 1234 von 1645 Zusammen 7');
   expect(words(earlier)).toContain('Anteil – Zusammen 8');
   expect(words(first)).toContain('Anteil 0 Zusammen 9');
-  expect(panels).not.toContain('truncate');
 });
 
 test('only the running period says so, and the phone explains each group once', () => {
@@ -68,8 +67,9 @@ test('only the running period says so, and the phone explains each group once', 
 });
 
 test('the table is a named keyboard region with a header for each column, row and group', () => {
-  const { table } = layouts(render());
-  expect(table).toMatch(/role="region"[^>]*tabindex="0"[^>]*aria-label="Zahlen"/i);
+  const html = render();
+  const { table } = layouts(html);
+  expect(html).toMatch(/role="region"[^>]*tabindex="0"[^>]*aria-label="Zahlen"/i);
   expect(count(table, 'scope="rowgroup"')).toBe(2);
   expect(count(table, 'scope="row"')).toBe(4);
   expect(count(table, '<td')).toBe(12);

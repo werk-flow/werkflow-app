@@ -111,6 +111,12 @@ for (const { width, whole } of [
     expect(Math.max(...shown.periods) - Math.min(...shown.periods)).toBeLessThanOrEqual(1);
   });
 
+test('a week with five-digit counts is as wide as the week beside it without any', async ({ page }) => {
+  await open(page, 1280, 'long');
+  const { periods } = await columns(page);
+  expect(Math.max(...periods) - Math.min(...periods)).toBeLessThanOrEqual(1);
+});
+
 test('the keyboard scrolls the weeks while the labels stay in view', async ({ page }) => {
   await open(page, 1280);
   const region = page.getByRole('region', { name: REGION, exact: true });

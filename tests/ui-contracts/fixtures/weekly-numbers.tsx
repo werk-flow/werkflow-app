@@ -33,7 +33,7 @@ function twelveWeeks(size: number): WeeklyNumbers[] {
 
 const STATES = {
   ready: () => <WeeklyNumbersPage weeks={twelveWeeks(3)} />,
-  long: () => <WeeklyNumbersPage weeks={twelveWeeks(1234)} />,
+  long: () => <WeeklyNumbersPage weeks={twelveWeeks(3456)} />,
   empty: () => <WeeklyNumbersPage weeks={twelveWeeks(0)} />,
   loading: () => <KennzahlenPageSkeleton />,
   failed: () => <WeeklyNumbersPage weeks={null} />,
