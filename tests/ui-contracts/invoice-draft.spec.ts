@@ -334,6 +334,36 @@ for (const width of [320, 375, 768, 1280]) {
   });
 }
 
+test('beside the navigation at 1024 px the amounts share one line and the longest net amount fits', async ({
+  page,
+}) => {
+  await openDraft(page, 'long', { width: 1024 });
+  // The app's rail takes 248 px of the window.
+  await page.addStyleTag({ content: 'main { width: 776px }' });
+  const line = firstLine(page);
+  const fields = [
+    line.getByRole('textbox', { name: 'Menge' }),
+    line.getByRole('combobox', { name: 'Einheit' }),
+    line.getByRole('textbox', { name: 'Einzelpreis netto' }),
+    line.getByRole('combobox', { name: 'USt.' }),
+  ];
+  const tops = await Promise.all(fields.map(async (field) => (await box(field)).y));
+  expect(new Set(tops).size).toBe(1);
+  const net = await line.getByText('998.999.990,01 €').evaluate((cell) => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    const { left, right } = text.getBoundingClientRect();
+    return { left, right };
+  });
+  const tax = await box(line.getByRole('combobox', { name: 'USt.' }));
+  expect(net.left).toBeGreaterThan(tax.x + tax.width);
+  // The fields use the full column under the page's floating menu.
+  const menu = await box(main(page).getByRole('button', { name: 'Weitere Aktionen' }));
+  const save = await box(saveButton(page));
+  expect(Math.round(net.right)).toBe(Math.round(save.x + save.width));
+  expect(Math.round(save.x + save.width)).toBe(Math.round(menu.x + menu.width));
+});
+
 test('on a phone the save comes last, over the full width', async ({ page }) => {
   await openDraft(page, 'draft', { width: 375 });
   const actions = main(page).locator('[data-pattern-region="actions"]');

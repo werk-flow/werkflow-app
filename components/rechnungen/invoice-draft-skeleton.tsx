@@ -60,7 +60,7 @@ function LoadingLines() {
             amounts={AMOUNTS.map((label) => (
               <LoadingField key={label} label={label} />
             ))}
-            net={<Skeleton className="h-5" />}
+            net={<Skeleton className="h-5 w-full" />}
           >
             <LoadingField label="Beschreibung" />
           </DraftLineFrame>

@@ -52,9 +52,10 @@ export function DraftLineFrame({
             {remove && <div className="mt-6.5 shrink-0">{remove}</div>}
           </div>
           {children}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 sm:gap-x-6 lg:grid-cols-5">
             {amounts}
-            <div className="pt-0.5 text-right text-sm font-semibold whitespace-nowrap tabular-nums lg:mt-8">
+            {/* An amount wider than its column grows into the gap, never past the edge. */}
+            <div className="flex justify-end pt-0.5 text-sm font-semibold whitespace-nowrap tabular-nums lg:mt-8">
               {net}
             </div>
           </div>
