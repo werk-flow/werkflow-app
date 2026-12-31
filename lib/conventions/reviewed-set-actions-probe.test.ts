@@ -217,9 +217,8 @@ test('a JSON predicate must compare the reviewed field or the whole value, not j
   const database = (where: string): string =>
     `create function public.remove_rows(p_input jsonb) returns void language sql as $$ delete from public.items where ${where} $$;`;
   expect(scan(query, database("batch_id = p_input ->> 'importId'"))).toEqual(finding);
-  expect(scan(query, database("batch_id = (p_input::jsonb)::pg_catalog.jsonb ->> 'importId'"))).toEqual(
-    finding,
-  );
+  expect(scan(query, database("batch_id = (p_input) ->> 'importId'"))).toEqual(finding);
+  expect(scan(query, database("batch_id = p_input::jsonb ->> 'importId'"))).toEqual(finding);
   expect(scan(query, database("batch_id = p_input['importId']"))).toEqual(finding);
   expect(scan(query, database("digest = p_input ->> 'priceFingerprint'"))).toEqual([]);
   expect(scan(query, database("(p_input ->> 'priceFingerprint')::text = digest"))).toEqual([]);
@@ -260,6 +259,17 @@ test('an assignment subquery cannot supply the mutation predicate', () => {
   expect(scan(query, database)).toEqual(finding);
 });
 
+test('qualified or repeated casts still leave an id-only JSON extraction', () => {
+  const query = action(`await db.rpc('remove_rows', { p_input: parsed.data });`);
+  for (const expression of [
+    "p_input::pg_catalog.jsonb ->> 'importId'",
+    "(p_input::jsonb)::pg_catalog.jsonb ->> 'importId'",
+  ]) {
+    const database = `create function public.remove_rows(p_input jsonb) returns void language sql as $$ delete from public.items where batch_id = ${expression} $$;`;
+    expect(scan(query, database)).toEqual(finding);
+  }
+});
+
 test('a rebound builder cannot borrow a later mutation filter', () => {
   const query = `let q = db.from('items').delete();
     await q.eq('id', parsed.data.importId);
@@ -298,7 +308,11 @@ test('an action is found however it is declared and exported', () => {
     'missing module': `export { discardX } from './gone';`,
     'wrapped, since the wrapper may run something else': `${SCHEMA}export const discardX = wrap(async (raw: unknown) => { ${GUARDED} });`,
     reassigned: `${SCHEMA}let chosen = async (raw: unknown) => { ${GUARDED} };\nchosen = async (id: string) => { ${DISCARD} };\nexport { chosen as discardX };`,
+    conditional: `export const discardX = on ? async (id: string) => { ${DISCARD} } : async () => {};`,
+    nullish: `export const discardX = given ?? (async (id: string) => { ${DISCARD} });`,
+    'unreadable branch': `${SCHEMA}async function safe(raw: unknown) { ${GUARDED} }\nexport const discardX = on ? safe : actions.drop;`,
     'unreadable value': `export const discardX = actions.discard;`,
+    'quoted rpc': `export async function discardX(id: string) { await db['rpc']('discard_x', { p_id: id }); }`,
     'local function': `async function drop(id: string) { ${DISCARD} }\nexport async function discardX(id: string) { await drop(id); }`,
     overload: `${SCHEMA}export async function discardX(raw: string): Promise<void>;\nexport async function discardX(raw: unknown) { ${GUARDED} }`,
   })) {
@@ -365,6 +379,19 @@ test('a star export states no reason: its action must be exported by name', () =
     'unused 2',
   ]);
   expect(problems(`${discard('removeY')}\nexport * from './other';`)).toEqual([star, `removeY ${MISSING}`]);
+});
+
+test('a type-only export runs nothing and needs no reason', () => {
+  for (const source of [
+    `export type { discardX } from './other';`,
+    `export { type discardX } from './other';`,
+    `import type { discardX } from './other';\nexport { discardX };`,
+    `import { type discardX } from './other';\nexport { discardX };`,
+    `export type * from './other';`,
+    `export type discardX = string;`,
+  ])
+    expect(problems(source), source).toEqual([]);
+  expect(problems(`export { discardX } from './other';`)).toEqual([`discardX ${MISSING}`]);
 });
 
 test('one comment above two actions excuses the first one only', () => {

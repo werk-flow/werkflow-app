@@ -187,11 +187,12 @@ test('a wrong tag, a second tag and a row without a screen fail', () => {
 /** False while the map's type refuses a flow file Maestro would skip; the type check fails otherwise. */
 const takesDisabled: 'x.yaml.disabled' extends FieldFlow['flows'][number] ? true : false = false;
 
-test('what Maestro would run or skip outside the map fails', () => {
+test('what Maestro would run or skip outside the map fails: another file, a folder, a config', () => {
   expect(takesDisabled).toBe(false);
-  expect(problemsOf({ files: new Map([...tree.files, ['new.yaml', '']]) })).toEqual([
-    'e2e/flows/new.yaml is in no row',
-  ]);
+  for (const name of ['new.yaml', 'old.yml', 'config.yaml', 'folder'])
+    expect(problemsOf({ files: new Map([...tree.files, [name, '']]) })).toEqual([
+      `e2e/flows/${name} is in no row`,
+    ]);
 });
 
 test('a screen no row names fails, and a layout is no screen', () => {

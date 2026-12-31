@@ -120,20 +120,31 @@ test('SQL calendar expressions use clock_timestamp() in Europe/Berlin', () => {
 describe('direct clock expressions', () => {
   test.each([
     'current_date',
+    'CURRENT_DATE',
     'localtimestamp',
+    "localtimestamp(3) at time zone 'Europe/Berlin'",
     'now()::date',
+    'pg_catalog."now"()::date',
     '"pg_catalog"."now"()::date',
     '(now() at time zone p_zone)::date',
+    'timezone(p_zone, now())::date',
     "(clock_timestamp() at time zone coalesce(p_zone, 'UTC'))::date",
     "timezone(coalesce(p_zone, 'UTC'), clock_timestamp())::date",
+    "date_part('year', now())",
     "date_part('year', clock_timestamp())",
     '((now()))::date',
+    'pg_catalog.now()::date',
     'cast(now() as date)',
     'date(now())',
+    "date_trunc('month', now())",
+    'date_trunc(p_grain, now())',
+    "date_trunc('day', now(), p_zone)",
+    "date_trunc('day', clock_timestamp(), p_zone)",
     "date_trunc('day', clock_timestamp() at time zone 'Europe/Berlin', p_zone)",
     "date_trunc(coalesce(p_grain, 'day'), now())",
     "date_trunc('day', clock_timestamp())",
     "date_trunc('month', now() at time zone 'Europe/Berlin')",
+    'extract(year from now())',
     "extract(year from (now() at time zone 'Europe/Berlin'))",
     "(transaction_timestamp() at time zone 'Europe/Berlin')::date",
     "(statement_timestamp() at time zone 'Europe/Berlin')::date",
@@ -143,26 +154,56 @@ describe('direct clock expressions', () => {
     "date_trunc('day', clock_timestamp(), 'Europe/Berlin')::date",
     "(clock_timestamp() at time zone 'UTC' at time zone 'Europe/Berlin')::date",
     "(clock_timestamp() at time zone 'UTC')::date",
+    "(timezone('UTC', clock_timestamp()))::date",
   ])('refuses %s', (expression) => {
     expect(planted(`select ${expression};`).has('public.probe')).toBe(true);
   });
 
   test.each([
     "(clock_timestamp() at time zone 'Europe/Berlin')::date",
+    "(\n CLOCK_TIMESTAMP ( )\n AT TIME ZONE 'Europe/Berlin'\n ) :: DATE",
+    "cast((clock_timestamp() at time zone 'Europe/Berlin') as date)",
+    "date(timezone('Europe/Berlin', clock_timestamp()))",
+    "(pg_catalog.timezone('Europe/Berlin', pg_catalog.clock_timestamp()))::pg_catalog.date",
+    "date_trunc('month', clock_timestamp() at time zone 'Europe/Berlin')",
     "date_trunc('day', clock_timestamp(), 'Europe/Berlin')",
+    "(date_trunc('day', clock_timestamp(), 'Europe/Berlin') at time zone 'Europe/Berlin')::date",
+    "extract(year from (clock_timestamp() at time zone 'Europe/Berlin'))",
     // Audit instants and elapsed durations do not decide a calendar date.
     'now()',
+    'app_private.business_date(clock_timestamp())',
+    'app_private."business_date"(clock_timestamp())',
+    "date_part('epoch', now())",
+    "date_part('year', clock_timestamp() at time zone 'Europe/Berlin')",
+    `(pg_catalog."clock_timestamp"() at time zone 'Europe/Berlin')::date`,
+    '1 as "current_date"',
+    '1 as "localtimestamp"',
+    "date_trunc(p_grain, clock_timestamp() at time zone 'Europe/Berlin')",
+    'current_timestamp',
+    'extract(epoch from now())',
+    "date_trunc('day', p_instant at time zone 'Europe/Berlin')",
     "'current_date now()::date localtimestamp date_trunc(''day'', now())'",
+    '$text$current_date now()::date$text$',
   ])('accepts %s', (expression) => {
     expect([...planted(`select ${expression};`)]).toEqual([]);
   });
 
-  test.each(['where', 'if'])('parentheses after %s still expose a calendar conversion', (keyword) => {
-    expect(
-      planted(`select 1 ${keyword} (now() at time zone 'Europe/Berlin')::date = date '2026-01-01';`).has(
-        'public.probe',
-      ),
-    ).toBe(true);
+  test.each(['where', 'having', 'and', 'or', 'on', 'if', 'elsif'])(
+    'parentheses after %s still expose a calendar conversion',
+    (keyword) => {
+      expect(
+        planted(`select 1 ${keyword} (now() at time zone 'Europe/Berlin')::date = date '2026-01-01';`).has(
+          'public.probe',
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test.each([
+    "select case (now() at time zone 'Europe/Berlin')::date when date '2026-01-01' then date '2026-01-02' end;",
+    "select all (now() at time zone 'Europe/Berlin')::date;",
+  ])('SQL grouping keeps its direct clock visible: %s', (sql) => {
+    expect(planted(sql).has('public.probe')).toBe(true);
   });
 
   test('comments do not count as clocks or supply a missing zone', () => {
@@ -190,7 +231,17 @@ begin
 end;
 $$;`;
 
-test('only the effective definition of each overload is checked', () => {
+test('the historical invoice initializers fail despite their explicit Berlin zone', () => {
+  const problems = unsafeBusinessDateFunctions(
+    latestDatabaseFunctions([{ file: 'invoice.sql', sql: INVOICE_BEFORE }]),
+  );
+  expect(problems.get('public.issue_invoice')).toEqual([
+    "(now() at time zone 'europe/berlin')::date",
+    "extract(year from (now() at time zone 'europe/berlin'))",
+  ]);
+});
+
+test('only the effective definition of each overload is checked, drops included', () => {
   const functions = latestDatabaseFunctions([
     { file: '1.sql', sql: INVOICE_BEFORE },
     {
@@ -203,5 +254,13 @@ test('only the effective definition of each overload is checked', () => {
     { file: '3.sql', sql: INVOICE_BEFORE.replace('issue_invoice()', 'issue_invoice(p_id uuid)') },
   ]);
   expect(unsafeBusinessDateFunctions(functions).has('public.issue_invoice')).toBe(true);
+  expect([
+    ...unsafeBusinessDateFunctions(
+      latestDatabaseFunctions([
+        { file: '1.sql', sql: INVOICE_BEFORE },
+        { file: '2.sql', sql: 'drop function public.issue_invoice();' },
+      ]),
+    ),
+  ]).toEqual([]);
   expect([...unsafeBusinessDateFunctions(functions.filter((fn) => fn.parameters.length === 0))]).toEqual([]);
 });

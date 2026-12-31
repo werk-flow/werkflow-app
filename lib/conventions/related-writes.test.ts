@@ -438,6 +438,23 @@ describe('an action states why its writes stay separate', () => {
     ]);
   });
 
+  test('a reason above two declarations counts for the first one only', () => {
+    const declared = (first: string, second: string): string[] => {
+      const text = `'use server';\n// separate-writes: outside-system — ${WHY}\nexport const first = async () => { ${first} }, second = async () => { ${second} };`;
+      return separateWriteProblems(['lib/probe/actions.ts'], (file) =>
+        file === 'lib/probe/actions.ts' ? text : null,
+      );
+    };
+    const missing =
+      'lib/probe/actions.ts::second has no "// separate-writes: <reason> — <why>" comment directly above it';
+    expect(declared(TWO_WRITES, '')).toEqual([]);
+    expect(declared(TWO_WRITES, TWO_WRITES)).toEqual([missing]);
+    expect(declared('', TWO_WRITES)).toEqual([
+      missing,
+      'lib/probe/actions.ts:2 excuses no action that writes twice; remove the comment',
+    ]);
+  });
+
   test('an action re-exported from another module needs its reason above the export', () => {
     const exported = (comment: string): string[] => {
       const host: Record<string, string> = {
@@ -452,7 +469,13 @@ describe('an action states why its writes stay separate', () => {
     expect(exported(`// separate-writes: outside-system — ${WHY}`)).toEqual([]);
   });
 
-  test('a reason without two writes is refused', () => {
+  test('an unknown reason, a missing explanation and a reason without two writes are refused', () => {
+    expect(problems([`// separate-writes: reviewed — ${WHY}`, TWO_WRITES])[0]).toContain(
+      'has the unknown separate-writes reason "reviewed"',
+    );
+    expect(problems(['// separate-writes: independent — by design', TWO_WRITES])).toEqual([
+      'lib/probe/actions.ts::act0 needs a "— <why>" of 30 or more characters',
+    ]);
     expect(problems([`// separate-writes: independent — ${WHY}`, "await db.rpc('settle_mail');"])).toEqual([
       'lib/probe/actions.ts:2 excuses no action that writes twice; remove the comment',
     ]);
@@ -461,8 +484,15 @@ describe('an action states why its writes stay separate', () => {
   test('a write through a variable, a local function or a quoted name is a write', () => {
     const insert = "await db.from('jobs').insert(job);";
     for (const second of [
+      "const q = db.from('job_assignments'); await q.insert(row);",
+      "let q; q = db.from('job_assignments'); await q.insert(row);",
+      "const base = () => db.from('job_assignments'); await base().insert(row);",
       "await db.from('job_assignments')['insert'](row);",
+      "await db['from']('job_assignments').insert(row);",
       "await (db.from('job_assignments').insert)(row);",
+      "await (cached ?? db.from('job_assignments')).insert(row);",
+      "await (cached ?? db.from('job_assignments')).delete().eq('id', row);",
+      "function table() { return db.from('job_assignments'); } await table().insert(row);",
       "function table() { return db.from('job_assignments'); } await table().update(row).eq('id', row);",
       'await assignments.upsert(row);',
       "await assignments(db).delete().eq('id', row);",
