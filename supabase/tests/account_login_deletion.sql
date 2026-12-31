@@ -117,7 +117,6 @@ begin
     v_thread := gen_random_uuid();
     v_file := gen_random_uuid();
     insert into public.organization_user_preferences (organization_id, user_id) values (v_org, v_person);
-    insert into public.organization_join_attempts (user_id) values (v_person);
     insert into public.organization_join_requests (organization_id, user_id) values (v_org, v_person);
     insert into public.account_deletion_requests (organization_id, user_id) values (v_org, v_person);
     insert into public.email_change_challenges (user_id, current_email) values (v_person, 'alt@example.test');
