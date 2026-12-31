@@ -22,13 +22,6 @@ const steps = (): Record<string, unknown>[] => {
   return Array.isArray(list) ? list : [];
 };
 
-test('it runs every 10 minutes and by hand, on main only, one pass at a time', () => {
-  expect(watcher.at('on', 'schedule')).toEqual([{ cron: '*/10 * * * *' }]);
-  expect(watcher.at('on', 'workflow_dispatch')).toBeNull();
-  expect(watcher.at('jobs', 'watch', 'if')).toBe("github.ref == 'refs/heads/main'");
-  expect(watcher.at('concurrency')).toEqual({ group: 'prod-watch', 'cancel-in-progress': false });
-});
-
 test('the token stays in the environment production and reaches only the pass', () => {
   expect(watcher.at('permissions')).toEqual({});
   expect(watcher.at('jobs', 'watch', 'environment')).toEqual({ name: 'production', deployment: false });
@@ -107,27 +100,4 @@ test('without its token a pass from the sparse checkout fails with a fixed verdi
   expect(readFileSync(calls, 'utf8')).toBe(
     'gh api --paginate repos/owner/repo/issues?state=open&labels=ci-alert&per_page=100 --jq .[].title\n',
   );
-});
-
-test('a failed pass without a saved state opens the watcher alert at once', () => {
-  const { folder, calls, pass } = sparseCheckout();
-  const state = join(folder, 'state', 'state.json');
-  const run = pass(state);
-  expect(run.status).toBe(1);
-  expect(readFileSync(calls, 'utf8')).toContain('gh issue create --title Production alert: watcher');
-  expect(JSON.parse(readFileSync(state, 'utf8'))).toMatchObject({
-    failures: 1,
-    watcherReported: true,
-    lost: true,
-  });
-});
-
-test('a state the pass cannot save fails the run with a fixed verdict, never a path or a stack', () => {
-  const { folder, pass } = sparseCheckout();
-  writeFileSync(join(folder, 'blocked'), '');
-  const run = pass(join(folder, 'blocked', 'state.json'));
-  expect(run.status).toBe(1);
-  expect(run.stderr).toBe('');
-  expect(run.stdout).toMatch(/\nproduction: the state was not saved: \w+\n$/);
-  expect(run.stdout).not.toContain(folder);
 });

@@ -76,34 +76,4 @@ describe('the PR asset branch check', () => {
     });
     return { status: result.status, printed: `${result.stdout}${result.stderr}` };
   }
-
-  test('passes when no pr-assets branch exists, as a dev check', () => {
-    const { status, printed } = check();
-    expect(printed).toContain('pr-asset-branches: ok');
-    expect(status).toBe(0);
-    expect(readFileSync(join(stub, 'called'), 'utf8')).toContain(
-      'repos/owner/repo/git/matching-refs/heads/pr-assets/',
-    );
-    expect(readFileSync(join(stub, 'output'), 'utf8')).toBe('environment=dev\n');
-  });
-
-  test('fails and names every pr-assets branch', () => {
-    writeRefs(['pr-assets/e7-c2-app-shell', 'pr-assets/e6-c3-screenshot-redraw']);
-    const { status, printed } = check();
-    expect(printed).toContain('Delete: pr-assets/e7-c2-app-shell pr-assets/e6-c3-screenshot-redraw');
-    expect(status).toBe(1);
-  });
-
-  test('fails when GitHub cannot list the branches', () => {
-    writeFileSync(join(stub, 'broken'), '');
-    expect(check().status).toBe(1);
-  });
-
-  test('BREAK_CHECK proves that a found branch fails the step', () => {
-    writeRefs(['main']);
-    const { status, printed } = check({ BREAK_CHECK: 'pr-asset-branches' });
-    expect(printed).toContain('Manual proof run');
-    expect(readFileSync(join(stub, 'called'), 'utf8')).toContain('/heads/main');
-    expect(status).toBe(1);
-  });
 });

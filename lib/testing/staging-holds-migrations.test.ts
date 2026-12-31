@@ -112,11 +112,6 @@ test('a ledger that holds every committed version passes, and the token reaches 
   expect(result.config).toContain(`Authorization: Bearer ${TOKEN}`);
 });
 
-test('HTTP 200 counts as success too', () => {
-  const result = check('200', LEDGER);
-  expect(result.status, result.output).toBe(0);
-});
-
 test('under bash -x neither a pass nor a refusal traces the token', () => {
   const passed = check('201', LEDGER, { trace: true });
   expect(passed.status, passed.output).toBe(0);

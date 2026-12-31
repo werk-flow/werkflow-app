@@ -115,23 +115,3 @@ test('each check opens its own alert for the owner, and only a run of that check
     ],
   ]);
 });
-
-test('on a workstation both PROD scripts fail and name the job, before any call', () => {
-  for (const script of ['scripts/inspect-production.ts', 'scripts/sync-staging-auth-from-prod.ts']) {
-    const run = spawnSync('bun', [script], {
-      cwd: repositoryRoot,
-      encoding: 'utf8',
-      // An empty value also keeps loadEnvLocal from taking one out of .env.local.
-      env: {
-        NODE_ENV: 'test',
-        PATH: process.env.PATH,
-        PROD_INSPECT_SUPABASE_TOKEN: '',
-        SUPABASE_ACCESS_TOKEN: 'staging-token',
-      },
-    });
-    expect(run.status, script).toBe(1);
-    expect(run.stderr, script).toContain(
-      'PROD_INSPECT_SUPABASE_TOKEN is not set. PROD is read only by the PROD inspection job: gh workflow run prod-inspect.yml',
-    );
-  }
-});

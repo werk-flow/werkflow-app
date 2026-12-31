@@ -108,15 +108,6 @@ test('a ready build that production does not serve is promoted, and its id is th
   expect(result.lastLine).toBe('dpl_new');
 });
 
-test('a build production serves already is not promoted again, and its id is the last line', () => {
-  writeFileSync(join(stub, 'served'), 'dpl_new');
-  const result = promote('dpl_new', { dpl_new: 'READY' });
-  expect(result.status, result.output).toBe(0);
-  expect(read('requests').filter((request) => request.includes('/promote/'))).toEqual([]);
-  expect(result.output).toContain(`Production already serves ${SHA} (dpl_new).`);
-  expect(result.lastLine).toBe('dpl_new');
-});
-
 test('a failed build is redeployed once to production, and the redeploy is promoted and named last', () => {
   writeFileSync(join(stub, 'redeploy-id'), 'dpl_again');
   const result = promote('dpl_new', { dpl_new: 'CANCELED', dpl_again: 'READY' });

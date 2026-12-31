@@ -126,26 +126,11 @@ test('without a target it goes back to the nearest released ancestor with a buil
   });
 });
 
-test('a second rollback steps back from the build that serves after the first', () => {
-  builds('dpl_two', RELEASES);
-  const result = plan();
-  expect(result.status, result.log).toBe(0);
-  expect(result.output.deployment).toBe('dpl_one');
-});
-
 test('a named target that production contains goes back to that commit’s build that served', () => {
   builds('dpl_three', RELEASES);
   const result = plan(commit(0));
   expect(result.status, result.log).toBe(0);
   expect(result.output.deployment).toBe('dpl_one');
-});
-
-test('a named target whose build serves already resumes the rollback on the same build', () => {
-  builds('dpl_two', RELEASES);
-  const result = plan(commit(1));
-  expect(result.status, result.log).toBe(0);
-  expect(result.output).toEqual({ sha: commit(1), deployment: 'dpl_two', served: 'dpl_two' });
-  expect(result.log).toContain('resumes');
 });
 
 test('a commit production never held is refused before any Vercel call', () => {

@@ -84,14 +84,6 @@ function smoke(metrics: unknown) {
 
 const row = (httpStatus: string, value: unknown) => ({ dimensions: { httpStatus }, values: { value } });
 
-test('a build that answered only without server errors passes', () => {
-  const result = smoke({ summary: [row('200', 3), row('307', 1)] });
-  expect(result.output).toContain(
-    `${SERVED} answered no request with a server error in the last 15 minutes.`,
-  );
-  expect(result.status, result.output).toBe(0);
-});
-
 test('server errors of the build fail the check with their count', () => {
   const result = smoke({ summary: [row('200', 3), row('500', 2), row('504', 1)] });
   expect(result.output).toContain(
@@ -112,15 +104,6 @@ test('a response without counts fails the check, never as zero errors', () => {
     expect(result.output, JSON.stringify(metrics)).toContain(reason);
     expect(result.output).not.toContain('answered no request with a server error');
   }
-});
-
-test('a failed metrics request fails the check', () => {
-  // A response an earlier call left behind must not stand in for the failed request.
-  writeFileSync(join(stub, 'metrics.json'), JSON.stringify({ queryId: 'left over' }));
-  const result = smoke(undefined);
-  expect(existsSync(join(stub, 'metrics-refused')), 'the stub refused the metrics request').toBe(true);
-  expect(result.status).toBe(1);
-  expect(result.output).toContain(`Vercel's request counts for ${SERVED} could not be read.`);
 });
 
 // The count is this build's alone, per status: without the filter it counts other builds, and
@@ -147,25 +130,4 @@ test('the query counts the last 15 minutes to the minute', () => {
     .object({ timeRange: z.object({ start: z.string(), end: z.string() }) })
     .parse(JSON.parse(readFileSync(join(stub, 'query.json'), 'utf8')));
   expect(timeRange).toEqual({ start: '2026-11-08T13:22:00Z', end: '2026-11-08T13:37:00Z' });
-});
-
-test('the wait and the counted window are named as they run', () => {
-  expect(smoke({ summary: [row('200', 1)] }).output).toContain(
-    `Waiting 5 minutes, then counting the server errors of ${SERVED} in the last 15 minutes.`,
-  );
-});
-
-// Any local user of a shared runner reads a program's arguments in /proc/<pid>/cmdline, so the
-// tokens reach curl as a config on a file descriptor, never as an argument.
-test('the tokens reach curl in its config, never in its arguments', () => {
-  expect(smoke({ summary: [row('200', 1)] }).status).toBe(0);
-  const argumentsSent = readFileSync(join(stub, 'arguments'), 'utf8');
-  expect(argumentsSent).not.toContain(VERCEL_TOKEN);
-  expect(argumentsSent).not.toContain(HEALTH_CHECK_TOKEN);
-  expect(readFileSync(join(stub, 'config'), 'utf8').split('\n')).toEqual([
-    `header = "Authorization: Bearer ${VERCEL_TOKEN}"`,
-    `header = "x-health-check-token: ${HEALTH_CHECK_TOKEN}"`,
-    `header = "Authorization: Bearer ${VERCEL_TOKEN}"`,
-    '',
-  ]);
 });

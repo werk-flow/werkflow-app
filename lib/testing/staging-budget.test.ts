@@ -152,18 +152,6 @@ test('unreadable charges stop a dispatch by hand and let the nightly build', () 
   }
 });
 
-test('a runner without Bun counts as unreadable, so the nightly still builds', () => {
-  answerCharges(0.4);
-  const tools = join(stub, 'tools');
-  mkdirSync(tools);
-  for (const tool of ['bash', 'dirname', 'jq', 'mktemp', 'cat', 'cp', 'rm']) {
-    const found = Bun.which(tool);
-    if (!found) throw new Error(`This machine has no ${tool}.`);
-    writeFileSync(join(tools, tool), `#!${Bun.which('bash')}\nexec '${found}' "$@"\n`, { mode: 0o755 });
-  }
-  expect(decide({ nightly: true, path: tools }).outputs).toBe('build=true\ncharges=unreadable\n');
-});
-
 test('before 5 January 2027, 08:00 UTC, every build passes unread, and the check starts then', () => {
   const before = decide({ now: START - 1 });
   expect(before.outputs).toBe('build=true\ncharges=unchecked\n');

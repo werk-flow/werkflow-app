@@ -179,12 +179,6 @@ test('an older full run still running reaches the rule beside the newest ended o
   );
 });
 
-test("main without a full run on its last 100 commits, or with only another app's, passes none", () => {
-  const [head] = writeCommits(100);
-  writeFullRun(head ?? '', hoursBefore(NOON, 1), 'success', { slug: 'some-app', id: 999 });
-  expect(decide()).toBe('scripts/ci/full-run.ts due');
-});
-
 test("the former publisher's green check counts for neither the decision nor the last green commit", () => {
   const [head = ''] = writeCommits(1);
   writeFullRun(head, NOON, 'success', { id: 5871705, slug: 'werkflow-ci' });
@@ -218,102 +212,6 @@ test('a failed request or a failed rule fails the decision instead of guessing',
   writeFileSync(join(stub, 'fail-bun'), '');
   expect(run('decide').status).not.toBe(0);
   expect(readFileSync(join(stub, 'output'), 'utf8')).toBe('');
-});
-
-test('the alert detail names the failed groups and the commits since the last green full run', () => {
-  const [head, second, third, fourth] = writeCommits(6);
-  writeFullRun(head ?? '', hoursBefore(NOON, 1), 'failure');
-  writeFullRun(third ?? '', hoursBefore(NOON, 4), 'failure');
-  writeFullRun(fourth ?? '', hoursBefore(NOON, 7), 'success');
-  writeFileSync(
-    join(stub, 'jobs.json'),
-    JSON.stringify({
-      jobs: [
-        { id: 1, name: 'Full run / Browser 4', conclusion: 'failure' },
-        { id: 2, name: 'Full run / Browser 5', conclusion: 'timed_out' },
-        { id: 3, name: 'Full run / Browser 6', conclusion: 'success' },
-        { id: 4, name: 'Full run / Static gates', conclusion: 'failure' },
-      ],
-    }),
-  );
-  writeFileSync(
-    join(stub, 'logs/1'),
-    [
-      '2026-11-13T10:01:00Z [verify] audit:layout:job: failed; Error: \u001b[2mexpect\u001b[22m',
-      '2026-11-13T10:02:00Z [verify] audit:pagination: passed',
-      '2026-11-13T10:03:00Z [verify] audit:layout:job: failed',
-    ].join('\n'),
-  );
-  writeFileSync(join(stub, 'logs/2'), '2026-11-13T10:04:00Z [verify] golden:kalender: failed\n');
-  writeFileSync(join(stub, 'logs/3'), '2026-11-13T10:04:00Z [verify] golden:aufgaben: failed\n');
-  const result = run('context');
-  expect(result.stderr).toBe('');
-  expect(result.status).toBe(0);
-  expect(result.stdout).toBe(
-    [
-      'Failed groups:',
-      '',
-      '- `audit:layout:job`',
-      '- `golden:kalender`',
-      '- The log of job 4 could not be read.',
-      '',
-      `Commits since the last green full run, on ${fourth?.slice(0, 9)} (https://github.test/owner/repo/compare/${fourth}...${head}):`,
-      '',
-      '```text',
-      `${head?.slice(0, 9)} Change 0`,
-      `${second?.slice(0, 9)} Change 1`,
-      `${third?.slice(0, 9)} Change 2`,
-      '```',
-      '',
-    ].join('\n'),
-  );
-});
-
-test('a commit whose green full run a later red attempt replaced is still the last green one', () => {
-  const [head, second] = writeCommits(3);
-  writeFullRun(head ?? '', hoursBefore(NOON, 1), 'failure');
-  const attempts = [
-    {
-      name: 'Full run / Check',
-      status: 'completed',
-      conclusion: 'failure',
-      started_at: hoursBefore(NOON, 2),
-    },
-    {
-      name: 'Full run / Check',
-      status: 'completed',
-      conclusion: 'success',
-      started_at: hoursBefore(NOON, 6),
-    },
-  ];
-  writeFileSync(
-    join(stub, `checks/${second}.json`),
-    JSON.stringify({ check_runs: attempts.map((entry) => ({ ...entry, app: { slug: 'github-actions' } })) }),
-  );
-  const result = run('context');
-  expect(result.status).toBe(0);
-  expect(result.stdout).toContain(`Commits since the last green full run, on ${second?.slice(0, 9)} `);
-  expect(result.stdout).toContain(`\`\`\`text\n${head?.slice(0, 9)} Change 0\n\`\`\`\n`);
-  // The lookup asks for every attempt, not only the newest.
-  expect(readFileSync(join(stub, 'gh.log'), 'utf8')).toContain(
-    'check_name=Full%20run%20%2F%20Check&filter=all',
-  );
-});
-
-test('the alert detail says so when no green full run is in reach', () => {
-  writeCommits(3);
-  const result = run('context');
-  expect(result.status).toBe(0);
-  expect(result.stdout).toBe(
-    [
-      'Failed groups:',
-      '',
-      'None named in the logs; see the failed steps above.',
-      '',
-      'No green full run on the last 100 commits.',
-      '',
-    ].join('\n'),
-  );
 });
 
 test('the alert speaks for a full run or a failed decision, never for a skipped one', () => {

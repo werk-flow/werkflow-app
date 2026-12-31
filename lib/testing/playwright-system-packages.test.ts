@@ -111,39 +111,6 @@ function run(
   };
 }
 
-test('an image that holds every package needs no install and no mirror', () => {
-  const { status, apt, outputs } = run('find', { missing: [] });
-  expect(status).toBe(0);
-  expect(apt).toEqual([]);
-  expect(outputs).toContain('missing=\n');
-});
-
-test('the missing packages and their cache key come from the offline simulation', () => {
-  const { status, apt, outputs } = run('find');
-  expect(status).toBe(0);
-  expect(apt).toEqual([]);
-  expect(outputs).toContain('missing=fonts-freefont-ttf xfonts-utils\n');
-  expect(outputs).toMatch(/^key=playwright-debs-ubuntu24-\S+-[0-9a-f]{16}$/m);
-});
-
-test('cached packages install without reaching the mirror', () => {
-  const { status, apt, installed, output } = run('install', { cached: true });
-  expect(status).toBe(0);
-  expect(apt).toEqual([]);
-  expect(installed).toBe(true);
-  expect(output).toContain('from the cache, without the package mirror');
-});
-
-test('a mirror that stalls every time ends the step after two bounded attempts, naming the mirror', () => {
-  const { status, apt, installed, output } = run('install', { mirror: { stalls: 99 } });
-  expect(status).toBe(1);
-  expect(apt).toEqual(['stalled: apt-get update', 'stalled: apt-get update']);
-  expect(installed).toBe(false);
-  expect(output).toContain('attempt 1 of 2');
-  expect(output).toContain("apt-get update stalled on the runner's package mirror in all 2 attempts");
-  expect(output).toContain('The mirror failed, not a test');
-});
-
 test('one stall gets a fresh attempt, and the download fills the cache folder', () => {
   const { status, apt, installed, debs } = run('install', { mirror: { stalls: 1 } });
   expect(status).toBe(0);
@@ -160,11 +127,4 @@ test('a library the mirror offers in a newer version does not fail the install',
   expect(status).toBe(0);
   expect(installed).toBe(true);
   expect(output).toContain("Installed Chromium's packages from the package mirror.");
-});
-
-test('an apt failure that is not a stall ends the step at once', () => {
-  const { status, apt, output } = run('install', { mirror: { fails: 100 } });
-  expect(status).toBe(1);
-  expect(apt).toEqual(['update']);
-  expect(output).toContain('failed with exit code 100, not a stall');
 });

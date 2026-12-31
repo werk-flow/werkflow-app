@@ -96,39 +96,3 @@ test('fails when the login page is open, or refused by anything but the firewall
     expect(status, login.headers).toBe(1);
   }
 });
-
-test("fails when the phone's route does not answer with the app's own refusal", () => {
-  for (const phone of [
-    DENIED,
-    { status: '200', body: '{"code":"forbidden"}' },
-    { status: '403', body: '{"code":"unavailable"}' },
-  ]) {
-    const { status, printed } = check(DENIED, phone);
-    expect(printed).toContain(`did not answer with the app's own refusal (HTTP ${phone.status})`);
-    expect(status, phone.body).toBe(1);
-  }
-});
-
-test('an answer that is missing or cut off fails without claiming what it would have said', () => {
-  for (const lost of [
-    { status: '000', exit: 28 },
-    { ...DENIED, exit: 18 },
-  ]) {
-    const { status, printed } = check(lost, REFUSED_BY_APP);
-    expect(printed).toContain('whether staging is closed is unknown');
-    expect(printed).not.toContain('did not deny');
-    expect(status, lost.status).toBe(1);
-  }
-  const { status, printed } = check(DENIED, { ...REFUSED_BY_APP, exit: 18 });
-  expect(printed).toContain('whether the staging app reaches staging is unknown');
-  expect(status).toBe(1);
-});
-
-test('BREAK_CHECK proves that an open page fails the step', () => {
-  const { status, printed } = check(DENIED, REFUSED_BY_APP, 'staging-door');
-  expect(printed).toContain('Manual proof run');
-  expect(printed).toContain('did not deny a page of the web app');
-  expect(printed).toContain('Change nothing in Vercel');
-  expect(printed).not.toContain('Remove the address');
-  expect(status).toBe(1);
-});

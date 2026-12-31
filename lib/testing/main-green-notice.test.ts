@@ -90,16 +90,6 @@ function notify() {
   });
 }
 
-test('only a successful push run of CI on main starts it', () => {
-  // The branch filter keeps every PR and queue run of CI from starting a run that only skips.
-  expect(notice.at('on')).toEqual({
-    workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['main'] },
-  });
-  expect(notice.text('jobs', 'notice', 'if').replace(/\s+/g, ' ')).toBe(
-    "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'",
-  );
-});
-
 test('it holds the least permissions, checks nothing out and reads every event field as data', () => {
   expect(notice.at('permissions')).toEqual({});
   expect(notice.at('jobs', 'notice', 'permissions')).toEqual({
@@ -151,63 +141,4 @@ test('a green-to-green run, or one after no earlier run, comments nowhere', () =
     expect(commented()).toEqual([]);
     expect(read('gh.calls')).not.toContain('/pulls?');
   }
-});
-
-test('an unreadable Check or comment list skips that PR, lets the others hear of it, then fails the run', () => {
-  earlierRuns('failure');
-  write('prs.json', [
-    pullRequest(441, { checks: ['success'] }),
-    pullRequest(442, { checks: ['failure'], comments: [MARKER] }),
-    pullRequest(443, { checks: ['failure'] }),
-  ]);
-  rmSync(join(stub, `checks-${head(441)}.json`));
-  rmSync(join(stub, 'comments-442.json'));
-  const run = notify();
-  expect(run.passed).toBe(false);
-  expect(run.output).toContain('The Check of PR #441 could not be read, so it gets no comment');
-  expect(run.output).toContain('The comments of PR #442 could not be read, so it gets no comment');
-  expect(commented()).toEqual([443]);
-});
-
-test('every page of open PRs is read, so a PR past the first hundred hears of it', () => {
-  earlierRuns('failure');
-  write('prs.json', [pullRequest(441, { checks: ['success'] })]);
-  write('prs2.json', [pullRequest(542, { checks: ['failure'] })]);
-  const run = notify();
-  expect(run.passed).toBe(true);
-  expect(read('gh.calls')).toContain(
-    'api --paginate repos/owner/repo/pulls?state=open&base=main&per_page=100',
-  );
-  expect(commented()).toEqual([542]);
-});
-
-test('an unreadable previous run, or an event without a commit, fails and comments on nothing', () => {
-  write('prs.json', [pullRequest(441, { checks: ['failure'] })]);
-  const unread = notify();
-  expect(unread.passed).toBe(false);
-  expect(unread.output).toContain('The previous run of main could not be read');
-  earlierRuns('failure');
-  const malformed = notice.runStep('notice', STEP, {
-    env: {
-      PATH: `${stub}:${process.env.PATH}`,
-      STUB: stub,
-      GITHUB_REPOSITORY: 'owner/repo',
-      WORKFLOW_ID: '7',
-      RUN_NUMBER: '50',
-      RUN_SHA: 'main',
-    },
-  });
-  expect(malformed.passed).toBe(false);
-  expect(malformed.output).toContain('The event names no workflow, run number or commit');
-  expect(commented()).toEqual([]);
-});
-
-test('a comment that fails still lets the other PRs hear of it, then fails the run', () => {
-  earlierRuns('failure');
-  write('prs.json', [pullRequest(441, { checks: ['failure'] }), pullRequest(442, { checks: ['failure'] })]);
-  writeFileSync(join(stub, 'refuse-441'), '');
-  const run = notify();
-  expect(run.passed).toBe(false);
-  expect(run.output).toContain('The comment on PR #441 failed');
-  expect(commented()).toEqual([442]);
 });

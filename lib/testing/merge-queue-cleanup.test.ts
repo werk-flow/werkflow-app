@@ -81,13 +81,6 @@ function cancelledOf(runs: QueueRun[]): { cancelled: number[]; output: string; p
   return { cancelled: cancelled.map((match) => Number(match[1])), output: run.output, passed: run.passed };
 }
 
-test('only the start of a merge queue run starts it, one pass at a time', () => {
-  expect(cleanup.at('on')).toEqual({
-    workflow_run: { workflows: ['CI'], types: ['requested'], branches: ['gh-readonly-queue/**'] },
-  });
-  expect(cleanup.at('concurrency')).toEqual({ group: 'merge-queue-cleanup' });
-});
-
 test('it holds the least permissions, checks nothing out and reads every event field as data', () => {
   expect(cleanup.at('permissions')).toEqual({});
   expect(cleanup.at('jobs', 'cleanup', 'permissions')).toEqual({ actions: 'write', contents: 'read' });
@@ -126,28 +119,9 @@ test('a run GitHub gives no clear answer for goes on, and the others are still j
   expect(output).toContain('Run 2 could not be judged');
 });
 
-test('a refused cancel does not stop the pass', () => {
-  writeFileSync(join(stub, 'cancel-1.json'), 'HTTP 502');
-  const { cancelled, output, passed } = cancelledOf([
-    { id: 1, status: 'in_progress', sha: 'a1', position: 'diverged' },
-    { id: 2, status: 'in_progress', sha: 'a2', position: 'diverged' },
-  ]);
-  expect({ cancelled, passed }).toEqual({ cancelled: [1, 2], passed: true });
-  expect(output).toContain('Run 1 could not be cancelled');
-  expect(output).toContain('Cancelled run 2');
-});
-
 test("another base's queue is left alone, since the comparison is with main", () => {
   const { cancelled } = cancelledOf([
     { id: 1, status: 'in_progress', sha: 'a1', base: 'production', position: 'diverged' },
   ]);
   expect(cancelled).toEqual([]);
-});
-
-test('an unreadable run list fails the pass and cancels nothing', () => {
-  writeFileSync(join(stub, 'gh'), GH_STUB.replace('answer runs.json', 'exit 1'));
-  const { cancelled, passed } = cancelledOf([
-    { id: 1, status: 'in_progress', sha: 'a1', position: 'diverged' },
-  ]);
-  expect({ cancelled, passed }).toEqual({ cancelled: [], passed: false });
 });

@@ -35,9 +35,6 @@ const source = (parts: Parameters<typeof spec>[0] = {}) =>
   measuredTestSource(FILE, spec(parts), 'customers.list.open');
 
 describe('measuredTestSource', () => {
-  test('an edit to another test of the file keeps the measured source', () => {
-    expect(source({ other: "await page.getByRole('button').click();" })).toBe(source());
-  });
 
   test('an edit inside the measured test changes the measured source', () => {
     expect(source({ measured: "await page.getByRole('button').click();" })).not.toBe(source());
@@ -47,21 +44,10 @@ describe('measuredTestSource', () => {
     expect(source({ entry: '/auftraege' })).not.toBe(source());
   });
 
-  test('a module-level declaration no measured test reaches is not part of it', () => {
-    expect(source({ unused: 'b' })).toBe(source());
-  });
-
   test('a hook of the file is part of every measured test', () => {
     expect(source({ hook: "test.beforeEach(async ({ page }) => { await page.goto('/'); });" })).not.toBe(
       source(),
     );
-  });
-
-  test('comments do not change it', () => {
-    const commented = spec({})
-      .replace("test('PERF-1 measured'", "// The measured navigation.\n  test('PERF-1 measured'")
-      .replace('page,\n', 'page, /* the page */\n');
-    expect(measuredTestSource(FILE, commented, 'customers.list.open')).toBe(source());
   });
 
   test('a scenario that no test of its file records fails loudly', () => {

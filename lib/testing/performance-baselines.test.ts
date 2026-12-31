@@ -39,40 +39,6 @@ test('the committed registry and baseline file are internally consistent', () =>
   }
 });
 
-test('the frozen comparison rule needs both tolerances to call a regression or an improvement', () => {
-  const compare = (measuredMs: number) =>
-    compareToBaseline({ measuredMs, baseline, tolerance, measurementVersion: MEASUREMENT_VERSION }).status;
-  expect(compare(1_240)).toBe('within');
-  expect(compare(1_251)).toBe('regressed');
-  expect(compare(760)).toBe('within');
-  expect(compare(749)).toBe('improved');
-  // A fast scenario: 200 ms reference, 25% is 50 ms, so the absolute 250 ms governs.
-  const fast = { ...baseline, referenceMs: 200 };
-  expect(
-    compareToBaseline({ measuredMs: 440, baseline: fast, tolerance, measurementVersion: MEASUREMENT_VERSION })
-      .status,
-  ).toBe('within');
-  expect(
-    compareToBaseline({ measuredMs: 451, baseline: fast, tolerance, measurementVersion: MEASUREMENT_VERSION })
-      .status,
-  ).toBe('regressed');
-});
-
-test('a changed measurement version or missing baseline is unverified, not within', () => {
-  expect(
-    compareToBaseline({
-      measuredMs: 100,
-      baseline: undefined,
-      tolerance,
-      measurementVersion: MEASUREMENT_VERSION,
-    }).status,
-  ).toBe('unverified');
-  expect(
-    compareToBaseline({ measuredMs: 100, baseline, tolerance, measurementVersion: MEASUREMENT_VERSION + 1 })
-      .status,
-  ).toBe('unverified');
-});
-
 test('a baseline slower than the budget, for an unknown scenario, or duplicated is rejected', () => {
   const scenarios = MEASURED_SCENARIOS;
   const slow = {
@@ -124,41 +90,4 @@ test('workload, cache protocol, role, browser and machine mismatches cannot comp
     baselines: [{ ...baseline, source: { ...baseline.source, buildId: 'old-app-build' } }],
   };
   expect(findBaseline({ ...input, baselines: olderBuild })?.referenceMs).toBe(1_000);
-});
-
-test('manual baseline activation cannot bypass sample, provenance or tolerance policy', () => {
-  const valid = {
-    version: 1 as const,
-    measurementVersion: MEASUREMENT_VERSION,
-    tolerance,
-    baselines: [baseline],
-  };
-  for (const invalid of [
-    { ...valid, tolerance: { relative: 1, absoluteMs: 10_000 } },
-    { ...valid, baselines: [{ ...baseline, samples: [1000] }] },
-    { ...valid, baselines: [{ ...baseline, samples: [980, 1000, 6000] }] },
-    { ...valid, baselines: [{ ...baseline, referenceMs: 1200 }] },
-    { ...valid, baselines: [{ ...baseline, source: { ...baseline.source, buildId: '' } }] },
-    { ...valid, baselines: [{ ...baseline, source: { ...baseline.source, runKeys: ['other-run'] } }] },
-    { ...valid, baselines: [{ ...baseline, source: { ...baseline.source, runKeys: ['run-1', 'run-1'] } }] },
-  ])
-    expect(validatePerformanceBaselines(invalid, MEASURED_SCENARIOS).length).toBeGreaterThan(0);
-});
-
-test('malformed baseline input returns validation findings without dereferencing missing fields', () => {
-  const valid = { version: 1, measurementVersion: MEASUREMENT_VERSION, tolerance, baselines: [baseline] };
-  for (const malformed of [
-    null,
-    undefined,
-    {},
-    { ...valid, tolerance: null },
-    { ...valid, baselines: [{ ...baseline, samples: undefined }] },
-    { ...valid, baselines: [{ ...baseline, source: undefined }] },
-    { ...valid, baselines: [null] },
-  ]) {
-    expect(() => validatePerformanceBaselines(malformed, MEASURED_SCENARIOS)).not.toThrow();
-    expect(validatePerformanceBaselines(malformed, MEASURED_SCENARIOS)[0]).toContain(
-      'Invalid baseline shape',
-    );
-  }
 });

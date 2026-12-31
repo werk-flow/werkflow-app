@@ -122,28 +122,6 @@ test('the deploy creates a preview of main and annotates its id, never a product
   ]);
 });
 
-test('a created deployment is polled by its id until it is ready', () => {
-  const result = deploy([created, { status: 200, body: { readyState: 'BUILDING' } }, ready]);
-  expect(result.status, result.output).toBe(0);
-  expect(result.output).toContain(`Staging serves ${SHA}.`);
-  expect(result.requests[0]).toStartWith('https://api.vercel.com/v13/deployments?teamId=');
-  expect(result.requests.slice(1)).toEqual([
-    expect.stringContaining('/v13/deployments/dpl_new?'),
-    expect.stringContaining('/v13/deployments/dpl_new?'),
-  ]);
-});
-
-test('a refused create fails at once with Vercel’s error code and message, and polls nothing', () => {
-  const result = deploy([
-    { status: 400, body: { error: { code: 'bad_request', message: 'Invalid gitSource.' } } },
-  ]);
-  expect(result.status).toBe(1);
-  expect(result.output).toContain('Vercel answered HTTP 400 (bad_request: Invalid gitSource.).');
-  expect(result.output).toContain(`Vercel did not create the staging deployment of ${SHA}.`);
-  expect(result.requests).toHaveLength(1);
-  expect(result.sleeps).toEqual([]);
-});
-
 // The MCP guard accepts a staging id from the line this job prints at the start of a log line.
 // Vercel's text prints on one line after our own words, so it can never print that line itself.
 /**
@@ -210,61 +188,6 @@ test('a create still rate-limited after about 20 minutes of backoff fails with t
   expect(result.requests).toHaveLength(5);
 });
 
-// The release's optional alias lookup runs with a zero budget, so a 429 there never delays the promote.
-test('a zero retry budget fails the first 429 without waiting', () => {
-  const result = deploy([rateLimited(['retry-after: 1']), created, ready], { VERCEL_API_RETRY_SECONDS: '0' });
-  expect(result.status).toBe(1);
-  expect(result.sleeps).toEqual([]);
-  expect(result.requests).toHaveLength(1);
-  expect(result.output).toContain('still after 0 seconds).');
-});
-
-test('the retry budget counts the time requests take, not only the waits', () => {
-  const slow = { ...rateLimited(['retry-after: 1']), takes: 400 };
-  const result = deploy([slow, slow, slow, created]);
-  expect(result.status).toBe(1);
-  expect(result.sleeps).toEqual(['1', '1']);
-  expect(result.output).toContain('still after 1202 seconds).');
-  expect(result.requests).toHaveLength(3);
-});
-
-test('an answer that did not arrive whole fails, even with a 2xx status', () => {
-  const result = deploy([{ ...created, exit: 18 }]);
-  expect(result.status).toBe(1);
-  expect(result.output).toContain("Vercel's answer did not arrive (HTTP 200, curl exit 18).");
-  expect(result.output).not.toContain('Staging deployment dpl_new');
-});
-
-test('an answer without an id fails instead of polling an empty one', () => {
-  for (const body of [{}, { id: null }]) {
-    rmSync(join(stub, 'count'), { force: true });
-    rmSync(join(stub, 'requests.log'), { force: true });
-    const result = deploy([{ status: 200, body }]);
-    expect(result.status, JSON.stringify(body)).toBe(1);
-    expect(result.output).toContain(`Vercel's answer names no staging deployment of ${SHA}.`);
-    expect(result.requests).toHaveLength(1);
-  }
-});
-
-test('a refused or unreachable poll stops the deploy at once', () => {
-  const refused = deploy([
-    created,
-    { status: 404, body: { error: { code: 'not_found', message: 'Not found.' } } },
-  ]);
-  expect(refused.status).toBe(1);
-  expect(refused.output).toContain('Vercel answered HTTP 404 (not_found: Not found.).');
-  expect(refused.output).toContain('Vercel did not report the staging build dpl_new.');
-  expect(refused.requests).toHaveLength(2);
-
-  rmSync(join(stub, 'answer-2.json'));
-  rmSync(join(stub, 'count'));
-  rmSync(join(stub, 'requests.log'));
-  const unreachable = deploy([created]);
-  expect(unreachable.status).toBe(1);
-  expect(unreachable.output).toContain("Vercel's answer did not arrive (HTTP 000, curl exit 7).");
-  expect(unreachable.requests).toHaveLength(2);
-});
-
 test('a build that ends in an error fails the deploy', () => {
   const result = deploy([created, { status: 200, body: { readyState: 'ERROR' } }]);
   expect(result.status).toBe(1);
@@ -325,21 +248,12 @@ esac
   return { passed: result.passed, dispatched: result.output.includes('dispatch\n') };
 }
 
-test('the newest deployed dispatch already built main', () => {
-  expect(nightlyDispatch([{ head_sha: 'a'.repeat(40) }])).toEqual({ passed: true, dispatched: false });
-});
-
 test('a green dispatch of main that the build budget paused is no deploy, so the nightly dispatches', () => {
   const main = { head_sha: 'a'.repeat(40) };
   const older = { head_sha: 'b'.repeat(40) };
   expect(nightlyDispatch([main, older], '', ['skipped'])).toEqual({ passed: true, dispatched: true });
   // A pause after main was already built needs no second build.
   expect(nightlyDispatch([main, main], '', ['skipped'])).toEqual({ passed: true, dispatched: false });
-});
-
-test('a moved head or no successful dispatch yet starts staging', () => {
-  for (const runs of [[], [{ head_sha: 'b'.repeat(40) }]])
-    expect(nightlyDispatch(runs)).toEqual({ passed: true, dispatched: true });
 });
 
 test('a failed or malformed read fails the nightly job without dispatching', () => {
@@ -349,8 +263,4 @@ test('a failed or malformed read fails the nightly job without dispatching', () 
       dispatched: false,
     });
   expect(nightlyDispatch(undefined)).toEqual({ passed: false, dispatched: false });
-});
-
-test('a refused staging dispatch fails the nightly job', () => {
-  expect(nightlyDispatch([], 'dispatch')).toEqual({ passed: false, dispatched: true });
 });

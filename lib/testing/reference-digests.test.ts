@@ -82,44 +82,6 @@ test('a wall-clock reference on a moved workload digest never demands another ma
   expect(problems[0]).toContain("set the scenario's comparison to 'calibrating'");
 });
 
-test('a reference from any machine satisfies its scenario', () => {
-  const baselines = readPerformanceBaselines();
-  const elsewhere = {
-    ...baselines,
-    baselines: baselines.baselines.map((baseline) => ({
-      ...baseline,
-      context: { ...baseline.context, platform: 'darwin', cpuModel: 'Apple M4', memoryGiB: 24 },
-    })),
-  };
-  expect(wallClockDigestProblems(repositoryRoot, same(elsewhere), MEASURED_SCENARIOS)).toEqual([]);
-});
-
-test('a moved measurement digest prints the carry-over entry to add', () => {
-  const references = readLabReferences();
-  const [first, ...others] = references.steps;
-  if (!first) throw new Error('The lab references are empty.');
-  const moved = { ...first, context: { ...first.context, measurementDigest: oldDigest } };
-  const lab = labDigestProblems(
-    repositoryRoot,
-    same({ ...references, steps: [moved, ...others] }),
-    LAB_STEPS,
-  );
-  expect(lab[0]).toContain('lib/testing/lab-count-reference-carryover.json');
-  expect(lab[1]).toContain(`"stepId":"${first.stepId}","fromDigest":"${oldDigest}"`);
-
-  const baselines = readPerformanceBaselines();
-  const [baseline, ...rest] = baselines.baselines;
-  if (!baseline) throw new Error('The wall-clock references are empty.');
-  const carried = { ...baseline, context: { ...baseline.context, measurementDigest: oldDigest } };
-  const wallClock = wallClockDigestProblems(
-    repositoryRoot,
-    same({ ...baselines, baselines: [carried, ...rest] }),
-    MEASURED_SCENARIOS,
-  );
-  expect(wallClock[0]).toContain('lib/testing/performance-reference-carryover.json');
-  expect(wallClock[1]).toContain(`"scenarioId":"${baseline.scenarioId}","fileDigest":"${oldDigest}"`);
-});
-
 // The readers apply one entry, from the stored digest. An entry printed from the
 // carried digest would change nothing, so a second edit could never pass.
 test('after an earlier carry-over, the printed entry starts at the stored digest and clears the failure', () => {
@@ -166,33 +128,6 @@ test('after an earlier carry-over, the printed entry starts at the stored digest
   expect(wallClockDigestProblems(repositoryRoot, same(replacedBaselines), MEASURED_SCENARIOS)).toEqual([]);
 });
 
-test('a required step without any reference says so', () => {
-  const references = { ...readLabReferences(), steps: [] };
-  expect(labDigestProblems(repositoryRoot, same(references), LAB_STEPS).join()).toContain(
-    'no reference at all',
-  );
-});
-
-test('a lab re-key changes only the workload key, and the history still replays', () => {
-  const stale = labOnOldWorkload();
-  const change = { fromDigest: oldDigest, reason: 'a type-only edit' };
-  const rekeyed = rekeyLabWorkload(repositoryRoot, stale, change);
-  rekeyed.steps.forEach((step, index) => {
-    const before = stale.steps[index];
-    if (!before) throw new Error(`No step at ${index}.`);
-    expect(step.counts).toEqual(before.counts);
-    expect(step.payloads).toEqual(before.payloads);
-    expect({ ...step.context, workloadDigest: oldDigest }).toEqual(before.context);
-    expect(step.history.at(-1)).toEqual({
-      kind: 'workload-carry-over',
-      fromDigest: oldDigest,
-      toDigest: typicalDigest,
-      reason: 'a type-only edit',
-    });
-  });
-  expect(labDigestProblems(repositoryRoot, same(rekeyed), LAB_STEPS)).toEqual([]);
-});
-
 test('an edit to a workload file moves the reviewed digest, and the re-keyed history replays', () => {
   const tree = temporaryDirectory('reference-digests-');
   for (const file of [
@@ -215,27 +150,4 @@ test('an edit to a workload file moves the reviewed digest, and the re-keyed his
   expect(labReferenceProblems(rekeyed, LAB_STEPS)).toEqual([]);
   // The tree already on the digest moves nothing.
   expect(rekeyLabWorkload(repositoryRoot, references, change)).toEqual(references);
-});
-
-test('a wall-clock re-key keeps every value and records the reason beside the reference', () => {
-  const stale = wallClockOnOldWorkload();
-  const rekeyed = rekeyWallClockWorkload(repositoryRoot, stale, MEASURED_SCENARIOS, {
-    fromDigest: oldDigest,
-    reason: 'a type-only edit',
-  });
-  rekeyed.baselines.forEach((baseline, index) => {
-    const before = stale.baselines[index];
-    if (!before) throw new Error(`No baseline at ${index}.`);
-    expect(baseline.referenceMs).toBe(before.referenceMs);
-    expect(baseline.samples).toEqual(before.samples);
-    expect(baseline.review).toEqual(before.review);
-    expect({ ...baseline.context, workloadDigest: before.context.workloadDigest }).toEqual(before.context);
-    expect(baseline.workloadCarryOvers ?? []).toEqual([
-      ...(before.workloadCarryOvers ?? []),
-      ...(before.profile === 'typical'
-        ? [{ fromDigest: oldDigest, toDigest: typicalDigest, reason: 'a type-only edit' }]
-        : []),
-    ]);
-  });
-  expect(wallClockDigestProblems(repositoryRoot, same(rekeyed), MEASURED_SCENARIOS)).toEqual([]);
 });

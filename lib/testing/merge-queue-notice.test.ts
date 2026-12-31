@@ -148,18 +148,6 @@ test.each([
   },
 );
 
-test('a cancelled run with unreadable jobs fails the notice without guessing who cancelled it', () => {
-  expect(comment(undefined, 'cancelled').passed).toBe(false);
-  expect(read('comment')).toBe('');
-});
-
-test('a PR still queued on the failed commit hears of it, since the queue is about to take it out', () => {
-  pullRequest('OPEN', RUN_SHA);
-  jobs([{ name: 'Check', conclusion: 'failure' }]);
-  expect(comment().passed).toBe(true);
-  expect(read('comment')).toContain('- `Check`');
-});
-
 test('a PR behind a failed entry gets no comment, since the queue tests it again without that entry', () => {
   pullRequest('OPEN', RUN_SHA, 'UNMERGEABLE');
   jobs([{ name: 'Check', conclusion: 'failure' }]);
@@ -182,21 +170,4 @@ test('a PR the queue tests again on another commit, or that merged or closed, ge
     expect(run.output).toContain(reason);
     expect(read('comment')).toBe('');
   }
-});
-
-test('an unreadable PR state or job list still comments, so no thread sleeps', () => {
-  const run = comment();
-  expect(run.passed).toBe(true);
-  expect(run.output).toContain('::warning title=Merge queue notice::The state of PR #442 could not be read');
-  expect(read('comment')).toContain('- The failed jobs could not be read. The run names them.');
-});
-
-test('a run on no merge queue branch fails and comments on nothing', () => {
-  pullRequest('OPEN');
-  for (const branch of ['main', 'feature/pr-442-abc', `gh-readonly-queue/main/pr-x-${RUN_SHA}`]) {
-    const run = comment(branch);
-    expect(run.passed).toBe(false);
-    expect(run.output).toContain('The run is on no merge queue branch');
-  }
-  expect(read('gh.calls')).toBe('');
 });

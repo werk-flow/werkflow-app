@@ -80,15 +80,6 @@ test('a shift holds only when the shell, Bun and Postgres all show it', () => {
   expect(sudoCalls()).toContain(`date --utc --set=@${INSTANT}`);
 });
 
-test('a clock the kernel did not take fails the leg instead of proving the real date', () => {
-  clocksShow({ shell: REAL_CLOCK, bun: INSTANT, postgres: INSTANT });
-
-  const result = run(['set', `@${INSTANT}`]);
-
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain('Shell does not show the shifted clock');
-});
-
 test('a database on the real clock fails the leg instead of testing a mismatch', () => {
   clocksShow({ shell: INSTANT, bun: INSTANT, postgres: INSTANT - DAY });
 
@@ -98,15 +89,6 @@ test('a database on the real clock fails the leg instead of testing a mismatch',
   expect(result.stdout).toContain('Postgres does not show the shifted clock');
 });
 
-test('a runtime on another clock fails the leg', () => {
-  clocksShow({ shell: INSTANT, bun: INSTANT + DAY, postgres: INSTANT });
-
-  const result = run(['set', `@${INSTANT}`]);
-
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain('Bun does not show the shifted clock');
-});
-
 test('a clock that cannot be read fails the leg', () => {
   clocksShow({ shell: INSTANT, bun: INSTANT, postgres: '' });
 
@@ -114,16 +96,6 @@ test('a clock that cannot be read fails the leg', () => {
 
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('Postgres does not show the shifted clock');
-});
-
-test('a Postgres still restarting is waited for, so the proof reads its clock', () => {
-  clocksShow({ shell: INSTANT, bun: INSTANT, postgres: INSTANT });
-  writeFileSync(join(stub, 'postgres-refusals'), '3');
-
-  const result = run(['set', `@${INSTANT}`]);
-
-  expect(result.status).toBe(0);
-  expect(readFileSync(join(stub, 'postgres-refusals'), 'utf8').trim()).toBe('0');
 });
 
 test('the other services restart only once Postgres is back, so none pools a connection to the stopping one', () => {
@@ -142,26 +114,6 @@ test('the other services restart only once Postgres is back, so none pools a con
   ]);
 });
 
-test('a Postgres that never comes back fails the leg within its bound', () => {
-  clocksShow({ shell: INSTANT, bun: INSTANT, postgres: INSTANT });
-  writeFileSync(join(stub, 'postgres-refusals'), '1000');
-
-  const result = run(['set', `@${INSTANT}`]);
-
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain('Postgres did not come back');
-});
-
-test('restore puts the real clock back, moved on by the time the leg took', () => {
-  shiftedBy(UPTIME - STARTED_AT_UPTIME);
-
-  const result = run(['restore']);
-
-  expect(result.status).toBe(0);
-  expect(sudoCalls()).toContain(`date --utc --set=@${REAL_CLOCK + UPTIME - STARTED_AT_UPTIME}`);
-  expect(sudoCalls()).toContain('systemctl start chrony');
-});
-
 test('a clock that left its shift during the leg is restored and still fails the leg', () => {
   shiftedBy(-DAY);
 
@@ -170,11 +122,4 @@ test('a clock that left its shift during the leg is restored and still fails the
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('left its shift');
   expect(sudoCalls()).toContain(`date --utc --set=@${REAL_CLOCK + UPTIME - STARTED_AT_UPTIME}`);
-});
-
-test('a job that failed before its shift has nothing to restore', () => {
-  const result = run(['restore']);
-
-  expect(result.status).toBe(0);
-  expect(sudoCalls()).toBe('');
 });

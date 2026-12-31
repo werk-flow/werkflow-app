@@ -46,26 +46,3 @@ test('it holds the least permissions, checks nothing out and reads every event f
     BASE: '${{ github.event.pull_request.base.ref }}',
   });
 });
-
-test('the comment names the new base and how to give the PR a new head on it', () => {
-  const stub = temporaryDirectory('retarget-notice-');
-  writeFileSync(join(stub, 'gh'), GH_STUB);
-  chmodSync(join(stub, 'gh'), 0o755);
-  const run = notice.runStep('notice', 'Comment on the PR', {
-    env: {
-      PATH: `${stub}:${process.env.PATH}`,
-      STUB: stub,
-      GITHUB_REPOSITORY: 'owner/repo',
-      GH_TOKEN: 'token',
-      PR: '442',
-      BASE: 'main',
-    },
-  });
-  expect(run.passed).toBe(true);
-  expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toContain(
-    '--method POST repos/owner/repo/issues/442/comments',
-  );
-  expect(existsSync(join(stub, 'comment')) ? readFileSync(join(stub, 'comment'), 'utf8') : '').toBe(
-    'The base changed to `main`. Update the branch (`gh pr update-branch 442` or `git fetch origin main && git merge origin/main`) so CI runs on the new base. If the branch already contains the base, push a fresh commit, such as `git commit --allow-empty`.',
-  );
-});

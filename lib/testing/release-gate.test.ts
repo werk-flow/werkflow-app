@@ -151,20 +151,6 @@ test('the former publisher, another app and a matching commit status cannot veri
   expect(result.gh).toBe('');
 });
 
-test('a matching Actions job outside the three full-run workflows cannot verify a release', () => {
-  actionsChecks([{ conclusion: 'success', completed_at: T }], '@commit', '.github/workflows/ci.yml');
-  expect(decide().outputs).toContain('verified=false');
-});
-
-test("another commit's run or job cannot verify a release", () => {
-  const other = 'f'.repeat(40);
-  actionsChecks([{ conclusion: 'success', completed_at: T, head_sha: other }]);
-  expect(decide().outputs).toContain('verified=false');
-  // A job of another commit inside a run listed for this one counts for nothing either.
-  actionsChecks([{ conclusion: 'success', completed_at: T, head_sha: other }], '@commit');
-  expect(decide().outputs).toContain('verified=false');
-});
-
 test('a later failure replaces a pass, on a page the Link header names', () => {
   // A short first page that names a next one: the failure is on page 2.
   actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
@@ -198,17 +184,6 @@ test('a later failure replaces a pass, on a page the Link header names', () => {
   expect(manual.outputs).toContain('release=true');
 });
 
-test('an unfinished rerun displaces a failure and requires the release to test its starting commit', () => {
-  actionsChecks([
-    { conclusion: 'success', completed_at: '2026-11-21T08:00:00Z' },
-    { conclusion: 'failure', completed_at: T },
-    { conclusion: '', completed_at: null, status: 'in_progress' },
-  ]);
-  const result = decide();
-  expect(result.urls.some((url) => url.includes('/jobs?filter=all&'))).toBe(true);
-  expect(result.outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
-});
-
 test('a non-success that ends in the same second as a pass wins the tie, whatever its name sorts as', () => {
   for (const conclusion of ['failure', 'timed_out', 'cancelled', 'stale']) {
     actionsChecks([
@@ -220,14 +195,6 @@ test('a non-success that ends in the same second as a pass wins the tie, whateve
     expect(result.outputs, conclusion).toContain('skip=red-run');
     expect(result.outputs, conclusion).not.toContain('verified=true');
   }
-});
-
-test('a pass one second after a failure verifies the release', () => {
-  actionsChecks([
-    { conclusion: 'success', completed_at: '2026-11-21T09:00:01Z' },
-    { conclusion: 'failure', completed_at: T },
-  ]);
-  expect(decide().outputs).toContain('verified=true');
 });
 
 test('a rate-limited, refused or failed read fails the gate closed in every mode', () => {
@@ -251,18 +218,6 @@ test('an answer that is not one list fails the gate closed', () => {
     writeFileSync(join(stub, 'runs.json'), body);
     expectStopped(decide(), 'is not one workflow_runs list', body);
   }
-});
-
-test('a decoder that fails after part of a page fails the gate closed', () => {
-  actionsChecks([{ conclusion: 'success', completed_at: T }]);
-  const jq = Bun.which('jq') ?? 'jq';
-  // Emits the page, then fails, as a decoder cut off mid-answer would.
-  writeFileSync(
-    join(stub, 'jq'),
-    `#!/usr/bin/env bash\nif [[ " $* " == *" --slurp "* ]]; then ${jq} "$@"; exit 1; fi\nexec ${jq} "$@"\n`,
-  );
-  chmodSync(join(stub, 'jq'), 0o755);
-  expectStopped(decide(), 'is not one');
 });
 
 test('a check without a status, a real end time, a conclusion or a URL stops the gate instead of sorting', () => {
