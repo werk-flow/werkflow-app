@@ -115,6 +115,7 @@ async function cancelChecked(
  * reads Storniert. With `correct` a new draft prefilled from the original
  * follows, linked to it.
  */
+// separate-writes: outside-system — queue_storage_purge queues the original's new key before its bytes are stored; cancel_invoice then cancels and files in one call, and a call that never commits leaves the file to the purge.
 export async function cancelInvoice(rawInput: CancelInvoiceInput): Promise<CancelInvoiceResult> {
   const parsed = cancelInvoiceSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };

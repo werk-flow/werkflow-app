@@ -29,7 +29,7 @@ import {
   getAutomaticBreakRanges,
   getDefaultTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
-import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
 import { installRequestWaits } from './request-waits';
 import { field, installPageWorld, renderTree } from './page-render';
 
@@ -150,13 +150,16 @@ async function approvalSurfaces(): Promise<{ time: unknown; leave: unknown }> {
   };
 }
 // The decision function answers with the decided row; the database keeps it pending for the next case.
-world.rpc = ({ name, args }) => ({
-  data:
-    name === 'decide_vacation_request'
-      ? { ...world.tables.vacation_requests?.find((row) => row.id === args.p_request_id), status: 'rejected' }
-      : null,
-  error: null,
-});
+world.rpc = ({ name, args }) =>
+  name === 'decide_vacation_request'
+    ? {
+        data: {
+          ...world.tables.vacation_requests?.find((row) => row.id === args.p_request_id),
+          status: 'rejected',
+        },
+        error: null,
+      }
+    : UNANSWERED_RPC;
 const { getPendingSessions, getPendingSessionDetails, reviewEntries } = await import(
   '@/lib/time-tracking/review-actions'
 );

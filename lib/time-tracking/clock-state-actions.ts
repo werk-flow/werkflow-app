@@ -25,6 +25,7 @@ import { getDayBounds } from './action-access';
  * Best-effort: clock out the current user in any org where they are currently working today.
  * Used before sign-out so users don't get "stuck clocked in".
  */
+// separate-writes: independent — the open session and every organization's open day end in a write of its own; one refusal must not keep the person clocked in elsewhere, and the answer names the organizations that failed. A session already marked recovery_required, or open longer than UNUSUALLY_LONG_SESSION_MS, ends in one recover_end call. When the normal end answers recovery_required, it has set that mark, and a second call ends the session. The mark must survive a failed end, because it keeps the session out of the normal flow until the person or the office settles its time.
 export async function clockOutBeforeSignOut(): Promise<
   { success: true; clockedOutOrgIds: string[] } | (ActionFailure & { failedOrgIds?: string[] })
 > {
@@ -38,18 +39,19 @@ export async function clockOutBeforeSignOut(): Promise<
     const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, user.id, new Date(), 'entries-only');
     if (!openOrgs) return { success: false, error: 'fetch_failed' };
     // tenant-scope: cross-organization-by-design — sign-out ends the signed-in user's own open sessions in every organization they belong to.
+    // unpaged-read: one-row — time_sessions_open_user_unique allows one open session per person.
     const { data: canonicalSessions, error: canonicalSessionsError } = await admin
       .from('time_sessions')
       .select('id, organization_id, version, status, started_at')
       .eq('user_id', user.id)
       .is('ended_at', null);
 
-    if (canonicalSessionsError) {
+    if (canonicalSessionsError || !canonicalSessions) {
       logError('Error fetching canonical sessions before sign-out:', canonicalSessionsError);
       return { success: false, error: 'fetch_failed' };
     }
 
-    if (openOrgs.length === 0 && !canonicalSessions?.length) {
+    if (openOrgs.length === 0 && canonicalSessions.length === 0) {
       return { success: true, clockedOutOrgIds: [] };
     }
 
@@ -58,7 +60,7 @@ export async function clockOutBeforeSignOut(): Promise<
     const legacyClosedOrgIds = new Set<string>();
     const failedOrgIds = new Set<string>();
 
-    for (const session of canonicalSessions ?? []) {
+    for (const session of canonicalSessions) {
       if (await endSessionBeforeSignOut(admin, user.id, session)) {
         canonicalClosedOrgIds.add(session.organization_id);
       } else {

@@ -17,6 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { LIST_ROW_CAP, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { databaseSnapshot } from './workforce-boundary-support';
 
 const ownRecordId = '85000000-0000-4000-8000-000000000001';
@@ -386,3 +387,72 @@ assert.deepEqual(
   'no refused correction is written',
 );
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
+
+// A resubmission carries every source link of the revision, past the first page
+// of rows, and submits nothing when it cannot read them all.
+const longRequestId = '85000000-0000-4000-8000-000000000012';
+tables.time_correction_requests?.push({
+  id: longRequestId,
+  organization_id: ORGANIZATION_A,
+  subject_user_id: CALLER_ID,
+  requested_by: CALLER_ID,
+  kind: 'delete',
+  status: 'clarification_required',
+  source_scope_key: 'long-scope',
+  current_revision: 1,
+});
+tables.time_correction_request_revisions?.push({
+  organization_id: ORGANIZATION_A,
+  request_id: longRequestId,
+  revision: 1,
+  source_fingerprint: 'long',
+  before_snapshot: { schemaVersion: 1, facts: [] },
+  proposed_snapshot: { schemaVersion: 1, facts: [] },
+});
+const sourceLinks = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    organization_id: ORGANIZATION_A,
+    request_id: longRequestId,
+    revision: 1,
+    ordinal: index + 1,
+    source_kind: 'canonical_segment',
+    source_version: '1',
+    time_entry_id: null,
+    time_segment_id: `86000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    time_session_id: null,
+    correction_application_id: null,
+  }));
+const sentSources: unknown[] = [];
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'revise_time_correction_request');
+  sentSources.push(args.p_sources);
+  return { data: null, error: { code: 'P0001', message: 'time_correction_stale_revision' } };
+};
+const resubmitLongRequest = () =>
+  resubmitTimeCorrection({
+    requestId: longRequestId,
+    expectedRevision: 1,
+    reason: 'Neu eingereicht',
+    operationId,
+  });
+const links = sourceLinks(ROW_PAGE_SIZE + 1);
+tables.time_correction_request_sources = links;
+await resubmitLongRequest();
+assert.deepEqual(sentSources, [
+  links.map((link) => ({ kind: link.source_kind, id: link.time_segment_id, version: link.source_version })),
+]);
+tables.time_correction_request_sources = sourceLinks(LIST_ROW_CAP + 1);
+assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
+// An empty HTTP 404 answers neither rows nor an error, on the first page or the second.
+tables.time_correction_request_sources = links;
+for (const missing of [1, 2]) {
+  let page = 0;
+  world.readAnswers.set('time_correction_request_sources', () => {
+    page += 1;
+    return { data: page === missing ? null : links.slice(0, ROW_PAGE_SIZE), error: null };
+  });
+  assert.deepEqual(await resubmitLongRequest(), { success: false, error: 'load_failed' });
+  assert.equal(page, missing);
+}
+world.readAnswers.delete('time_correction_request_sources');
+assert.equal(sentSources.length, 1, 'an incomplete revision is submitted');

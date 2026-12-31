@@ -215,12 +215,14 @@ assert.deepEqual(await reviewEntries([fitterMidnightEnd], 'approved'), {
 });
 assert.deepEqual(readsOf(), [['2026-05-31T22:00:00.000Z', '2026-06-01T22:00:00.000Z', [fitterId]]]);
 
-// One day that cannot be read refuses the whole decision before the database function.
+// One day that cannot be read, or whose page never arrived, refuses the whole decision before the database function.
 const answer = world.rpc;
-world.rpc = (call) =>
-  call.name === 'read_time_correction_applications' && String(call.args.p_from).startsWith('2026-04')
-    ? { data: null, error: { message: 'connection failure' } }
-    : answer(call);
-world.rpcCalls.length = 0;
-assert.deepEqual(await reviewEntries(backlog, 'approved'), { success: false, error: 'fetch_failed' });
-assert.ok(!world.rpcCalls.some(({ name }) => name === 'review_time_entries'), 'an unread day was approved');
+for (const error of [{ message: 'connection failure' }, null]) {
+  world.rpc = (call) =>
+    call.name === 'read_time_correction_applications' && String(call.args.p_from).startsWith('2026-04')
+      ? { data: null, error }
+      : answer(call);
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await reviewEntries(backlog, 'approved'), { success: false, error: 'fetch_failed' });
+  assert.ok(!world.rpcCalls.some(({ name }) => name === 'review_time_entries'), 'an unread day was approved');
+}

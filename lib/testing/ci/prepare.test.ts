@@ -20,8 +20,9 @@ import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../pub
 const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // Answers like gh: `--jq` runs through real jq, so the step's own filter is under test. It records
-// each call and lists `labels-<n>.json` for PR <n>. The merge queue's entries are `queue.json`
-// (`queue.fail`: the query fails), the PRs GitHub merged as commit <sha> `pulls-<sha>.json`.
+// each call and lists `labels-<n>.json` for PR <n> (`labels.fail`: the call fails). The merge queue's
+// entries are `queue.json` (`queue.fail`: the query fails), the PRs GitHub merged as commit <sha>
+// `pulls-<sha>.json`.
 const GH_STUB = `#!/usr/bin/env bash
 echo "$*" >> "$STUB/gh.calls"
 filter=.
@@ -33,6 +34,7 @@ done
 case "$*" in
   *'/issues/'*'/labels'*)
     pr="$(sed -nE 's|.*/issues/([0-9]+)/labels.*|\\1|p' <<< "$*")"
+    if test -e "$STUB/labels.fail"; then echo 'HTTP 502' >&2; exit 1; fi
     jq -r "$filter" "$STUB/labels-$pr.json" 2> /dev/null || echo '[]' | jq -r "$filter" ;;
   'api graphql '*)
     if test -e "$STUB/queue.fail"; then echo 'HTTP 502' >&2; exit 1; fi
@@ -509,71 +511,17 @@ test("a pull request run takes only its own PR's approval", () => {
   expect(read('gh.calls')).not.toContain('/issues/7/');
 });
 
-// The agent context budget grows only with the owner's `approved: context growth`; the list label waives it not.
-const BUDGET = 'lib/ai/agent-context-budget.json';
-const CONTEXT_APPROVED = [{ name: 'approved: context growth' }];
-
-function budgetCommit(subject: string, systemPrompt: number): string {
-  mkdirSync(join(repository, 'lib/ai'), { recursive: true });
-  writeFileSync(join(repository, BUDGET), JSON.stringify({ systemPrompt, toolDefinitions: { admin: 2 } }));
-  git('add', BUDGET);
-  git('commit', '--quiet', '--no-verify', '--message', subject);
-  return git('rev-parse', 'HEAD');
-}
-
-/** PR #9 on main's ratchet and budget: it grows the budget by a byte. */
-function contextGrowthPullRequest(): Record<string, string> {
-  ratchetCommit('Main ratchet');
-  budgetCommit('Main budget', 1900);
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  budgetCommit('A longer prompt', 1901);
-  return { CI_EVENT: 'pr', CI_PRS: '9', GH_TOKEN: 'token' };
-}
-
-test('a pull request that grows the agent context budget is approved only by `approved: context growth`', () => {
-  const run = contextGrowthPullRequest();
-  writeFileSync(join(stub, 'labels-9.json'), JSON.stringify(APPROVED));
+test('a pull request that grows a list is approved by its own label, and by nothing unread', () => {
+  onMain();
+  ratchetCommit('Grows the list', { 'lib/b.ts': 1 });
+  expect(tipGrowth()).toHaveLength(1);
+  const run = { CI_EVENT: 'pr', CI_PRS: '8' };
   expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
-  writeFileSync(join(stub, 'labels-9.json'), JSON.stringify(CONTEXT_APPROVED));
+  labelSubject(8);
   expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
-});
-
-test('a pull request that grows the agent context budget and a list needs both labels', () => {
-  const run = contextGrowthPullRequest();
-  ratchetCommit('And a new assertion', { 'lib/b.ts': 1 });
-  writeFileSync(join(stub, 'labels-9.json'), JSON.stringify(CONTEXT_APPROVED));
-  expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
-  writeFileSync(join(stub, 'labels-9.json'), JSON.stringify([...APPROVED, ...CONTEXT_APPROVED]));
-  expect(approval(run)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
-});
-
-test("a queue entry that grows the agent context budget takes its PR's `approved: context growth`, not the list label", () => {
-  const queue = onMain();
-  budgetCommit('Main budget', 1900);
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  const grown = budgetCommit('A longer prompt (#11)', 1901);
-  const entries = (labels: readonly { name: string }[]) =>
-    JSON.stringify({
-      data: {
-        repository: {
-          mergeQueue: {
-            entries: {
-              totalCount: 1,
-              nodes: [
-                {
-                  headCommit: { oid: grown },
-                  pullRequest: { number: 11, labels: { totalCount: labels.length, nodes: labels } },
-                },
-              ],
-            },
-          },
-        },
-      },
-    });
-  writeFileSync(join(stub, 'queue.json'), entries(APPROVED));
-  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
-  writeFileSync(join(stub, 'queue.json'), entries(CONTEXT_APPROVED));
-  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
+  writeFileSync(join(stub, 'labels.fail'), '');
+  expect(approval(run)).toBeUndefined();
+  expect(read('env')).toBe('');
 });
 
 test('an approval that cannot be read fails the step instead of passing it as unapproved', () => {
