@@ -19,7 +19,7 @@
         "tabs": ["tabs-list", "tabs-trigger"],
         "figures": ["plain-button"],
         "primary": ["button"],
-        "tools": ["input", "button"],
+        "tools": ["input"],
         "results": ["list-row"]
       }
     },

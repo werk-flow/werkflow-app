@@ -32,6 +32,9 @@ type PlanCardHandlers = {
   onActionClick: (action: PlanAction) => void;
 };
 
+/** On a wide screen the row beside its preview carries the mark and the inset of an open table row. */
+const PLAN_ROW = '2xl:px-3 data-[state=open]:bg-hover';
+
 type PlanFact = [term: string, value: ReactNode, wide?: 'wide'];
 
 /** One plan at every width: number and state, customer and site, then the facts and the next steps. */
@@ -75,7 +78,7 @@ function PlanRow({
 
 function PendingPlanRow({ draft }: { draft: MaintenancePlanPendingDraft }): ReactElement {
   return (
-    <div data-pending-row="" {...unconfirmedMarker(true)}>
+    <div data-pending-row="" className={PLAN_ROW} {...unconfirmedMarker(true)}>
       <PlanRow
         pending
         title="Wartungsplan wird gespeichert"
@@ -198,7 +201,11 @@ function MaintenancePlanCard({
   ...handlers
 }: PlanCardHandlers & { plan: MaintenancePlanItem; preview: MaintenanceRowPreview }): ReactElement {
   return (
-    <div data-testid="maintenance-plan-card">
+    <div
+      data-testid="maintenance-plan-card"
+      data-state={preview.current?.id === plan.id ? 'open' : undefined}
+      className={PLAN_ROW}
+    >
       <PlanRow
         title={
           <PreviewOpener className={PREVIEW_OPENER} entry={plan} label={plan.planNumber} preview={preview}>

@@ -102,6 +102,6 @@ export function maintenanceFigures({
         ]),
     ...(openCount === null
       ? []
-      : [{ label: 'Abrechnung, offen', value: openCount, action: action('billing') }]),
+      : [{ label: 'Abrechnung offen', value: openCount, action: action('billing') }]),
   ];
 }

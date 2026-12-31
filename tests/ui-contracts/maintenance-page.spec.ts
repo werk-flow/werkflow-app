@@ -78,7 +78,7 @@ test('each figure opens the rows it counts and keeps the search', async ({ page 
     /^1\s*Überfällig/,
     /^4\s*Pläne/,
     /^2\s*Verträge/,
-    /^1\s*Abrechnung, offen/,
+    /^1\s*Abrechnung offen/,
   ]);
 
   await page.getByRole('textbox', { name: 'Wartung durchsuchen' }).fill('Lindenhof');
@@ -121,7 +121,7 @@ test('a failed workspace offers no create, keeps the billing and reads again on 
   await expect(failure).toBeVisible();
   await expect(create(page)).toHaveCount(0);
   await expect(menu(page)).toHaveCount(0);
-  await expect(region(page, 'figures').getByRole('button')).toHaveText([/Abrechnung, offen/]);
+  await expect(region(page, 'figures').getByRole('button')).toHaveText([/Abrechnung offen/]);
 
   await tab(page, 'Abrechnung').click();
   await expect(failure).toHaveCount(0);
@@ -174,6 +174,9 @@ for (const width of [1536, 1920])
     await tab(page, 'Pläne').click();
     await expect(preview).toContainText('Jahreswartung Gas-Brennwertkessel');
     await expect(preview.getByRole('link')).toHaveCount(0);
+    const plan = (number: string) => page.getByTestId('maintenance-plan-card').filter({ hasText: number });
+    await expect(plan('WPL-2037-1042')).toHaveAttribute('data-state', 'open');
+    await expect(plan('WPL-2037-1043')).not.toHaveAttribute('data-state', 'open');
 
     await tab(page, 'Verträge').click();
     await expect(preview.getByRole('link', { name: 'Öffnen', exact: true })).toHaveAttribute(
