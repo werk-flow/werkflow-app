@@ -297,7 +297,7 @@ function JobMaterialLineList({
               <InlinePending active />
             ) : null,
           locations,
-          locationsUnknown: catalogFailure !== null && locations.length === 0,
+          locationsUnknown: catalogFailure !== null,
           readOnly,
           onTake: () => void busyLines.run(line.id, () => openDialog('take', line)),
           onUse: () => void busyLines.run(line.id, () => openDialog('use', line)),

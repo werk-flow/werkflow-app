@@ -253,9 +253,11 @@ async function NestedJobDetailData({
   const reads = await loadNestedJobDetailReads({ projectNumber, jobNumber, activeOrgId, userId: user.id });
   const { projectResult, jobResult, membersResult } = reads;
 
-  // A missing or forbidden job leaves the page; a failed read must not look like one.
+  // Missing or forbidden work leaves the page, also while the other read fails; a failed read alone must
+  // not look like it, and keeps the last page of the job.
+  const absent = [jobResult, projectResult].some((read) => !read.success && isWorkAbsent(read.error));
   const readKey = `${activeOrgId}/${user.id}/${projectNumber}/${jobNumber}`;
-  if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
+  if (!absent && !jobResult.success) {
     return (
       <OfficeJobPage
         readKey={readKey}
@@ -264,7 +266,7 @@ async function NestedJobDetailData({
     );
   }
 
-  if (!projectResult.success && !isWorkAbsent(projectResult.error)) {
+  if (!absent && !projectResult.success) {
     return (
       <OfficeJobPage
         readKey={readKey}

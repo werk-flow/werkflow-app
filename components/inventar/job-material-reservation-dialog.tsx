@@ -73,9 +73,8 @@ export function JobMaterialReservationDialog({
   onOpenChange: (open: boolean) => void;
   reserve: Reserve;
 }) {
-  // Lager never read: „Kein freier Bestand“ or an archived name would be a wrong answer.
-  const unknown = catalogFailure !== null && locations.length === 0;
-  const places = unknown ? [] : reservationPlaces(line, locations, workCancelled);
+  const locationsUnknown = catalogFailure !== null;
+  const places = reservationPlaces(line, locations, { workCancelled, locationsUnknown });
   const form = useReservationForm({ line, places, onOpenChange, reserve });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={form.isPending}>
@@ -87,7 +86,8 @@ export function JobMaterialReservationDialog({
           </DialogHeader>
           <DialogBody className="space-y-4">
             {catalogFailure && <SectionError failure={catalogFailure} />}
-            {!unknown && (
+            {/* After a failed Lager read, „Kein freier Bestand“ would be a wrong answer. */}
+            {(places.length > 0 || !locationsUnknown) && (
               <ReservationFields line={line} places={places} form={form} workCancelled={workCancelled} />
             )}
             <HeldPlaces line={line} places={places} form={form} />

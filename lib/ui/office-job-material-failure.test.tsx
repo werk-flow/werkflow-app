@@ -105,3 +105,15 @@ for (const missing of ['inventoryItems', 'inventoryLocations'] as const) {
     expect(html).toMatch(/<button(?![^>]*\sdisabled="")[^>]*\saria-label="Entnahme buchen"/);
   });
 }
+
+test('office job calls no Lager archived and hides no take while only an older Lager list is known', () => {
+  const others = { inventoryLocations: [{ ...stockedPlace, id: 'older', name: 'Altes Lager' }] };
+  const known = renderMaterial(others);
+  expect(known).toContain('Archiviertes Lager');
+  expect(known).not.toContain('aria-label="Entnahme buchen"');
+
+  const unknown = renderMaterial({ ...others, inventoryItems: null });
+  expect(unknown).not.toContain('Archiviertes Lager');
+  expect(unknown).toMatch(/Reserviert: 2 m/);
+  expect(unknown).toMatch(/<button(?![^>]*\sdisabled="")[^>]*\saria-label="Entnahme buchen"/);
+});

@@ -59,7 +59,7 @@ type WorkLifecycleCardSectionsProps = {
   office: (OfficeStep & { work: OfficeWork }) | null;
   snapshot: WorkLifecycleSnapshot;
   transitions: readonly WorkExecutionState[];
-  view: WorkLifecycleView & { staleNotice: string | null };
+  view: WorkLifecycleView & { staleNotice: string | null; retryReadiness: () => Promise<void> };
   refresh: LiveViewState<WorkLifecycleSnapshot>['refresh'];
   isManager: boolean;
   fieldMode: boolean;
@@ -144,7 +144,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
     <WorkLifecycleReadinessSection
       officeChecks={props.office?.work.checks}
       snapshot={snapshot}
-      onRetry={view.replace}
+      onRetry={view.retryReadiness}
     />
   );
   const record = !!props.office?.jobSteps?.record;

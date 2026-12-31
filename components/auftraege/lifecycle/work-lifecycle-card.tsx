@@ -346,19 +346,24 @@ function workLifecycleCardSummary(snapshot: WorkLifecycleSnapshot, isManager: bo
   return { parking, blockingCount, unmetDependencies, canStart, nextAction };
 }
 
-/** A failed route read leaves the regions around the card outdated too, so one retry reads them all. */
+/**
+ * A failed route read leaves the regions around the card outdated too, so one retry reads them all.
+ * An unread check of the readiness is such a failure even while the snapshot itself arrived: the
+ * material rows beside it come from the same read.
+ */
 function viewOnRoute<View extends { isStale: boolean; replace: () => Promise<void> }>(
   view: View,
   route: WorkLifecycleCardProps['route'],
-): View & { staleNotice: string | null } {
-  if (!route?.stale) return { ...view, staleNotice: DEFAULT_STALE_NOTICE };
+): View & { staleNotice: string | null; retryReadiness: () => Promise<void> } {
+  const retryRoute = route && (async () => void (await route.onRetry()));
+  const retryReadiness = retryRoute ?? view.replace;
+  if (!route?.stale || !retryRoute) return { ...view, staleNotice: DEFAULT_STALE_NOTICE, retryReadiness };
   return {
     ...view,
     isStale: true,
-    replace: async () => {
-      await route.onRetry();
-    },
+    replace: retryRoute,
     staleNotice: route.noticeAbove ? null : DEFAULT_STALE_NOTICE,
+    retryReadiness,
   };
 }
 

@@ -144,15 +144,17 @@ export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JS
   );
 }
 
+const routeAnswer = () => ({
+  failed: !!window.uiContractJobReadFailed,
+  materialReadiness: window.uiContractJobMaterialReadiness,
+});
+
 function OfficeRecordFixture({ client }: OfficeFixtureProps) {
   const dialogs = useJobDetailDialogVisibility();
-  const [failed, setFailed] = useState(!!window.uiContractJobReadFailed);
-  const [materialReadiness, setMaterialReadiness] = useState(window.uiContractJobMaterialReadiness);
+  // Every route refresh renders the page again, also with an unchanged answer.
+  const [{ failed, materialReadiness }, setAnswer] = useState(routeAnswer);
   useEffect(() => {
-    const refresh = () => {
-      setFailed(!!window.uiContractJobReadFailed);
-      setMaterialReadiness(window.uiContractJobMaterialReadiness);
-    };
+    const refresh = () => setAnswer(routeAnswer());
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);

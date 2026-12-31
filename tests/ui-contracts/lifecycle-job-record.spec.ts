@@ -143,6 +143,10 @@ test('the project job keeps the next step below the full title beside the tablet
   context,
 }) => {
   const ready = await context.newPage();
+  // The placeholder holds the wrapped date, time and team of one visit, not the short „Mehrere Termine“.
+  await ready.addInitScript(() => {
+    window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 1 };
+  });
   await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
   const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
   expect(frameBreaches(loading, loaded)).toEqual([]);

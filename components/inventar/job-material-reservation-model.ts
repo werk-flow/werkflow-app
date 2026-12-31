@@ -26,11 +26,14 @@ export function openPlannedQuantity(
   return stored(Math.max(0, line.plannedQuantity - line.takenQuantity));
 }
 
-/** The Lager a line can reserve at, or already holds stock at, by name. */
+/**
+ * The Lager a line can reserve at, or already holds stock at, by name. After a failed Lager read
+ * (`locationsUnknown`) a hold at a Lager the last read did not name stays out: it may be new, not archived.
+ */
 export function reservationPlaces(
   line: JobMaterialLine,
   locations: InventoryLocation[],
-  workCancelled = false,
+  { workCancelled = false, locationsUnknown = false } = {},
 ): ReservationPlace[] {
   const open = openPlannedQuantity(line);
   const heldTotal = line.reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
@@ -58,10 +61,10 @@ export function reservationPlaces(
     .concat(
       // A hold at an archived Lager can still be lowered or released, never raised.
       line.reservations
-        .filter(
-          (reservation) =>
-            !locations.some((location) => location.id === reservation.locationId && location.isActive),
-        )
+        .filter(({ locationId }) => {
+          const location = locations.find((entry) => entry.id === locationId);
+          return location ? !location.isActive : !locationsUnknown;
+        })
         .map((reservation) => ({
           locationId: reservation.locationId,
           name: ARCHIVED_PLACE,
