@@ -117,6 +117,30 @@ test('a failed job read keeps the last page of this job below one notice and adv
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
 });
 
+for (const other of [false, true]) {
+  test(`a keyboard retry leads into the ${other ? 'loaded' : 'refreshed'} material and returns to the button when it fails`, async ({
+    page,
+  }) => {
+    await openJob(page);
+    await refreshWith(page, { failed: ['materialLines'], other });
+    const material = other
+      ? page.getByRole('region', { name: 'Material', exact: true })
+      : staleRegions(page, 'Erster Heizkörper');
+    const retry = material.getByRole('button', RETRY);
+    await retry.press('Enter');
+    await expect.poll(() => routeReads(page)).toBe(1);
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+
+    await answerWith(page, { failed: [], other });
+    await page.keyboard.press('Enter');
+    await expect(retry).toHaveCount(0);
+    const loaded = main(page).locator(':focus');
+    await expect(loaded).toContainText(`${other ? 'Zweiter' : 'Erster'} Heizkörper`);
+    await expect(loaded).not.toContainText('Plan.pdf');
+  });
+}
+
 test('an outdated Arbeitsstand advises no start until its retry succeeds', async ({ page }) => {
   await openJob(page);
   await expect(nextStep(page, 'Arbeit starten')).toBeVisible();

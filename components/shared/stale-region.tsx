@@ -3,6 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useRetryFocus } from '@/components/ui/retry-focus';
 import { useServerAction } from '@/hooks/use-server-action';
 import { cn } from '@/lib/utils';
 
@@ -45,10 +46,12 @@ export function StaleRegion({
     await onRetry();
   });
   const pending = retry.isPending || retryPending;
+  const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(pending);
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col' : undefined} data-stale={stale || undefined}>
       {stale && notice !== null && (
         <div
+          ref={noticeRef}
           role="status"
           className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground"
         >
@@ -57,7 +60,10 @@ export function StaleRegion({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void retry.run()}
+            onClick={() => {
+              keepFocus();
+              void retry.run();
+            }}
             disabled={pending}
             pending={pending}
             className="shrink-0"

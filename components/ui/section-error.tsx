@@ -4,6 +4,7 @@ import { RotateCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { FailureIcon } from '@/components/ui/kind-icon';
+import { useRetryFocus } from '@/components/ui/retry-focus';
 import type { ReadFailure } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
 import { cn } from '@/lib/utils';
@@ -69,6 +70,7 @@ export function SectionError({
   });
   const retryPending =
     retry.isPending || (content.failure ? content.failure.retrying : (content.retryPending ?? false));
+  const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(retryPending);
   const { what, rest } = splitMessage(title ?? content.failure?.message ?? '');
   const detail = title ? content.failure?.message : undefined;
   const body = (
@@ -86,7 +88,10 @@ export function SectionError({
             size="sm"
             variant="outline"
             pending={retryPending}
-            onClick={() => void retry.run()}
+            onClick={() => {
+              keepFocus();
+              void retry.run();
+            }}
             className="mt-2.5"
           >
             <RotateCw aria-hidden="true" />
@@ -98,11 +103,11 @@ export function SectionError({
   );
   const classes = cn('flex items-start gap-3.5 py-4', className);
   return held ? (
-    <div role="status" data-slot="held-error" className={classes}>
+    <div ref={noticeRef} role="status" data-slot="held-error" className={classes}>
       {body}
     </div>
   ) : (
-    <div role="alert" data-slot="section-error" className={classes}>
+    <div ref={noticeRef} role="alert" data-slot="section-error" className={classes}>
       {body}
     </div>
   );
