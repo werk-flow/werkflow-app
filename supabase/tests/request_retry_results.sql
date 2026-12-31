@@ -285,12 +285,16 @@ declare
   v_actor constant uuid := '41932400-0000-0000-0000-000000000002';
   v_key constant uuid := '41932400-0000-0000-0000-0000000000a2';
   v_before bigint := (select count(*) from public.client_requests where organization_id = v_org);
+  v_first public.client_requests;
+  v_second public.client_requests;
 begin
   perform app_private.claim_write_attempt(v_org, v_actor, v_key, 'retry_probe', '[]');
   perform pg_temp.expect_refusal('a capture under another operation''s key',
     format('select pg_temp.capture(%L, %L, %L, %L)', v_actor, v_org, v_key, '{"number": null}'), 'attempt_changed');
-  if (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
-    is not distinct from (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
+  -- Each capture is its own statement: a count beside them would read the rows from before they wrote.
+  v_first := pg_temp.capture(v_actor, v_org, null, '{"number": null}');
+  v_second := pg_temp.capture(v_actor, v_org, null, '{"number": null}');
+  if v_first.id is not distinct from v_second.id
     or (select count(*) from public.client_requests where organization_id = v_org) is distinct from v_before + 2
   then
     raise exception 'two captures without a key did not make two requests';
