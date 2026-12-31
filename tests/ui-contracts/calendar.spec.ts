@@ -177,7 +177,7 @@ test.describe('calendar reads after a clock change', () => {
     expect(await counts(page)).toEqual({ board: 3, queues: 3 });
   });
 
-  test('a clock change lets the first running queue read land', async ({ page }) => {
+  async function clockChangeDuringFirstQueueRead(page: Page) {
     await finish(page, 0);
     await page.evaluate(() => {
       window.calendarContract.holdParked = true;
@@ -187,9 +187,48 @@ test.describe('calendar reads after a clock change', () => {
     await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(1);
     await clockChange(page);
     await finish(page, 2);
+  }
+
+  test('a clock change lets the first running queue read land', async ({ page }) => {
+    await clockChangeDuringFirstQueueRead(page);
     await page.evaluate(() => window.calendarContract.resolveParked('Heizung warten'));
     await expect(page.getByLabel('Geparkt')).toHaveText('Heizung warten');
     expect(await page.evaluate(() => window.calendarContract.parkedReads)).toBe(1);
+  });
+
+  test('a moved visit after a save never waits for the obsolete queue request', async ({ page }) => {
+    await clockChangeDuringFirstQueueRead(page);
+    await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
+    // Only the settlement and later reads can answer. The first request never returns.
+    await page.evaluate(() => {
+      window.calendarContract.holdParked = false;
+    });
+    await page.getByRole('button', { name: 'Speichern beenden', exact: true }).click();
+    await page.clock.runFor(151);
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+    await page.evaluate(() => window.calendarContract.emit('planning_occurrences'));
+    await page.clock.runFor(151);
+    await finish(page, 4);
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
+
+  test('a queue failure after a clock change is repaired by the next clock change', async ({ page }) => {
+    await clockChangeDuringFirstQueueRead(page);
+    await page.evaluate(() => {
+      window.calendarContract.rejectParked = true;
+      window.calendarContract.resolveParked('fehlgeschlagen');
+    });
+    await expect(page.getByRole('button', { name: 'Aktualisieren' })).toBeEnabled();
+    await expect(page.getByLabel('Geparkt')).toHaveText('');
+    await page.evaluate(() => {
+      window.calendarContract.rejectParked = false;
+    });
+    await clockChange(page);
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 2, queues: 2 });
+    await page.evaluate(() => window.calendarContract.resolveParked('Kessel prüfen'));
+    await expect(page.getByLabel('Geparkt')).toHaveText('Kessel prüfen');
   });
 
   test('a time-only result held while typing requires a full catch-up', async ({ page }) => {

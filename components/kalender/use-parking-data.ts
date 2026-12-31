@@ -39,36 +39,32 @@ export function useParkedJobs({
   });
   const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
-  // A time-only change can share the latest read, including the first one still in flight.
-  // Keep the resolved promise only while both queues are confirmed for this request.
-  const queues = useRef<{ id: number; result: Promise<boolean> } | null>(null);
+  // The current request owns both lists while running and after both succeed. A clock
+  // event must not wait for it: a save can supersede it before it ever answers.
+  const queueOwnerId = useRef<number | null>(null);
   const readParkedJobs = useCallback(
     async (onlyEvents: boolean, onlyTimeRows = false): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
-      if (onlyTimeRows && queues.current?.id === parkedJobsRequestIdRef.current) return queues.current.result;
+      if (onlyTimeRows && queueOwnerId.current === parkedJobsRequestIdRef.current) return true;
       const requestId = ++parkedJobsRequestIdRef.current;
-      const load = async () => {
-        const result = await readInBackground('parked-jobs', { organizationId }).catch(() => null);
-        if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
-        // Nothing moves under a drag or the cursor, no failure notice either: the live view reads once after the hold.
-        if (onlyEvents && liveUpdatesHeld()) {
-          queues.current = null;
-          return true;
-        }
-        const read = result && 'undated' in result ? result.undated : undefined;
-        if (!read || !result?.success) queues.current = null;
-        setUndated((current) => ({ shown: read ?? current.shown, failed: !read }));
-        if (!result?.success) {
-          setParkedJobsFailed(true);
-          return false;
-        }
-        setParkedJobsFailed(false);
-        setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
+      queueOwnerId.current = requestId;
+      const result = await readInBackground('parked-jobs', { organizationId }).catch(() => null);
+      if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
+      // Nothing moves under a drag or the cursor, no failure notice either: the live view reads once after the hold.
+      if (onlyEvents && liveUpdatesHeld()) {
+        queueOwnerId.current = null;
         return true;
-      };
-      const result = load();
-      queues.current = { id: requestId, result };
-      return result;
+      }
+      const read = result && 'undated' in result ? result.undated : undefined;
+      if (!read || !result?.success) queueOwnerId.current = null;
+      setUndated((current) => ({ shown: read ?? current.shown, failed: !read }));
+      if (!result?.success) {
+        setParkedJobsFailed(true);
+        return false;
+      }
+      setParkedJobsFailed(false);
+      setParked({ jobs: result.jobs, unconfirmed: false, loaded: true });
+      return true;
     },
     [isAdminOrManager, isScopeActive, organizationId],
   );
@@ -79,7 +75,7 @@ export function useParkedJobs({
     [isAdminOrManager, readParkedJobs],
   );
   const updateParkedJobs = useCallback((update: (previous: CalendarJob[]) => CalendarJob[]) => {
-    queues.current = null;
+    queueOwnerId.current = null;
     setParked((current) => ({ ...current, jobs: update(current.jobs), unconfirmed: true }));
   }, []);
   return {

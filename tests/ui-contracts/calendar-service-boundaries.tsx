@@ -199,10 +199,11 @@ export function readParkedJobsContract(): Promise<{
     return Promise.resolve({ success: true, jobs: [contractJob('Geparkt')], undated: null });
   if (!window.calendarContract.holdParked)
     return Promise.resolve({ success: true, jobs: [], undated: undatedContract() });
-  return new Promise((resolve) =>
-    parkedReads.push((label) =>
-      resolve({ success: true, jobs: [contractJob(label)], undated: undatedContract() }),
-    ),
+  return new Promise((resolve, reject) =>
+    parkedReads.push((label) => {
+      if (window.calendarContract.rejectParked) reject(new Error('Parkplatz'));
+      else resolve({ success: true, jobs: [contractJob(label)], undated: undatedContract() });
+    }),
   );
 }
 /** The Parkplatz context read of the calendar fixture; empty at once unless the spec holds it. */
