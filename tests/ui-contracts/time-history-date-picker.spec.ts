@@ -100,11 +100,11 @@ for (const way of ['pointer', 'keyboard'] as const) {
     if (way === 'pointer') await date.getByRole('button', { name: 'Kalender öffnen' }).click();
     else await page.keyboard.press('Alt+ArrowDown');
     await expect(page.getByRole('grid').getByRole('button', { name: /10\. Dezember 2026/ })).toBeFocused();
+    // The next key can come before the closing popup leaves the page.
     await page.keyboard.press('Escape');
-    // The closing popup returns the focus only when it leaves the page.
-    await expect(page.getByRole('grid')).toHaveCount(0);
     await page.keyboard.press('ArrowUp');
     await expect(date).toContainText('11.12.2026');
+    await expect(date).toBeFocused();
   });
 }
 
