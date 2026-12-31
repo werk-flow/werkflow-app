@@ -50,6 +50,7 @@ export function storedClockFacts(live: LiveClockState): StoredClockFacts {
     currentSegmentId: live.currentSegmentId,
     currentActivity: live.currentActivity,
     resumeActivity: live.resumeActivity,
+    ...('pausedJobId' in live ? { pausedJobId: live.pausedJobId } : {}),
     ...('recoveryMeasuredFrom' in live ? { recoveryMeasuredFrom: live.recoveryMeasuredFrom } : {}),
     recoveryReason: live.recoveryReason,
     legacyOpen: live.legacyOpen,

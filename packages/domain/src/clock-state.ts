@@ -66,6 +66,8 @@ export type LiveClockState = {
    * session has no such activity yet or nothing is running.
    */
   resumeActivity: TimeActivitySelection | null;
+  /** The job the running break interrupted, once `resumeActivity` no longer names it. Only the phone app reads it (paused-job.ts). */
+  pausedJobId?: string;
   /** Job context of `resumeActivity`. */
   resumeJobInfo: ClockJobInfo | null;
   /** The recorded start for recovery, only when it differs from clockInTime. */

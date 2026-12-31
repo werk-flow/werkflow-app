@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { NOTHING_SHOWN } from '@werkflow/domain/shown-clock-rule';
 import type { createFieldSyncClient } from '../api/field-sync-client';
@@ -107,6 +108,19 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
       .flat() ?? [];
   return { phone, server, request, store, dayStore, session, day, clock, packs, checked, signIn, kept };
 }
+
+/** Anna's break from the job `ONE`: the server names the job until the office finishes or parks it. */
+const PAUSED = {
+  ...WORKING,
+  activeJobId: null,
+  currentActivity: { kind: 'break', allocationKind: 'none' },
+  resumeActivity: { kind: 'work', allocationKind: 'job', jobId: ONE },
+} satisfies LiveClockState;
+const WITHHELD: LiveClockState = {
+  ...PAUSED,
+  resumeActivity: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+  pausedJobId: ONE,
+};
 
 /** Several answers follow each other here. */
 async function rest(): Promise<void> {
@@ -1102,6 +1116,118 @@ test('an unsent clock-out removes the overnight pack from storage and the screen
   await clock.runOn(null, { marker: 'waiting' });
   expect(packs.state(ONE).pack).toBeNull();
   expect(await store.read(anna, ONE)).toBeNull();
+});
+
+describe('a break on a job the server withholds', () => {
+  const LONGER = '2026-12-24T05:00:00.000Z';
+  const NEXT_DAY = { validUntil: '2026-12-24T23:00:00.000Z' };
+
+  /** Anna works on `ONE` until after midnight, takes a break, and the office finishes the job. */
+  async function overnight() {
+    const running = app();
+    await running.signIn();
+    running.server.reply = (jobId) => ({ ...packOf(jobId), validUntil: LONGER });
+    await running.clock.runOn(ONE);
+    // From the break on the server lets a pack live to the next midnight only.
+    running.server.reply = (jobId) => packOf(jobId);
+    await running.clock.runOn(ONE, { state: PAUSED });
+    await running.clock.runOn(ONE, { state: WITHHELD });
+    return running;
+  }
+
+  test('keeps its pack beside the day, and asks for it once when the server withholds the job', async () => {
+    const { signIn, server, clock, kept } = app();
+    await signIn();
+    await clock.runOn(ONE);
+    await clock.runOn(ONE, { state: PAUSED });
+    server.asked = [];
+    await clock.runOn(ONE, { state: WITHHELD });
+    await clock.runOn(ONE, { state: { ...WITHHELD } });
+    expect(server.asked).toEqual([ONE]);
+    expect(kept()).toEqual([ONE, TWO]);
+  });
+
+  test('opens without signal after midnight, also after a restart', async () => {
+    const first = await overnight();
+    jest.setSystemTime(MIDNIGHT);
+    first.server.day = () => ({ ...dayWith([], '2'), ...NEXT_DAY });
+    first.server.reply = () => 'offline';
+    await first.checked();
+    expect(first.kept()).toEqual([ONE]);
+
+    const again = app(first.phone);
+    again.server.day = again.server.reply = () => 'offline';
+    await again.session.restore();
+    await again.checked('offline');
+    await again.clock.runOn(ONE, { state: WITHHELD });
+    again.packs.watch(ONE);
+    await rest();
+    expect(again.packs.state(ONE).pack?.validUntil).toBe(LONGER);
+  });
+
+  test('goes after a restart without signal when an unsent tap already left the job', async () => {
+    const first = await overnight();
+    jest.setSystemTime(MIDNIGHT);
+    first.server.day = () => ({ ...dayWith([], '2'), ...NEXT_DAY });
+    first.server.reply = () => 'offline';
+    await first.checked();
+
+    const again = app(first.phone);
+    again.server.day = again.server.reply = () => 'offline';
+    await again.session.restore();
+    await again.checked('offline');
+    expect(again.kept()).toEqual([ONE]);
+    await again.clock.runOn(null, { marker: 'waiting' });
+    expect(again.kept()).toEqual([]);
+  });
+
+  test.each([
+    ['the work without a job', { ...WORKING, activeJobId: null, resumeActivity: WITHHELD.resumeActivity }],
+    ['another job', { ...WORKING, activeJobId: THREE }],
+    ['the end of the day', CLOCKED_OUT],
+  ])('lets the pack go with %s', async (_, state) => {
+    const { server, clock, checked, kept } = await overnight();
+    jest.setSystemTime(MIDNIGHT);
+    server.day = () => ({ ...dayWith([], '2'), ...NEXT_DAY });
+    await checked();
+    expect(kept()).toEqual([ONE]);
+    server.reply = () => 'offline';
+    await clock.runOn(null, { state, marker: 'waiting' });
+    expect(kept()).toEqual([]);
+  });
+
+  test('loses the pack when the server refuses the job as it withholds it', async () => {
+    const { signIn, server, clock, packs, kept } = app();
+    await signIn();
+    await clock.runOn(ONE);
+    await clock.runOn(ONE, { state: PAUSED });
+    server.reply = (jobId) => (jobId === ONE ? 'forbidden' : packOf(jobId));
+    await clock.runOn(ONE, { state: WITHHELD });
+    expect(kept()).toEqual([TWO]);
+    expect(packs.state(ONE).noAnswer).toBe('gone');
+  });
+
+  test('loses the pack when the assignment goes later in the same break', async () => {
+    const { signIn, server, clock, checked, packs, kept } = app();
+    await signIn();
+    await clock.runOn(ONE);
+    await clock.runOn(ONE, { state: WITHHELD });
+    expect(kept()).toEqual([ONE, TWO]);
+    server.day = () => dayWith([TWO], '2');
+    server.reply = (jobId) => (jobId === ONE ? 'forbidden' : packOf(jobId));
+    await checked();
+    expect(kept()).toEqual([TWO]);
+    expect(packs.state(ONE).noAnswer).toBe('gone');
+  });
+
+  test('leaves nothing for the next person', async () => {
+    const { signIn, session, clock, kept, store } = await overnight();
+    session.signOutHere();
+    await clock.runOn(null, { state: null });
+    expect(kept()).toEqual([]);
+    await signIn('ben');
+    expect(await store.read(anna, ONE)).toBeNull();
+  });
 });
 
 test('a queued stop and restart on the same job refresh once the new start settles', async () => {

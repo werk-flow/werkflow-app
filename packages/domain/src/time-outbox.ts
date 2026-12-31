@@ -2,6 +2,7 @@ import { formatBerlinLocalDate } from './berlin';
 import { applyTransitionEcho } from './clock-echo';
 import type { LiveClockState } from './clock-state';
 import { onDayOf } from './kept-clock';
+import { withPausedJob } from './paused-job';
 import {
   STORED_RECORD_VERSION,
   todayHolderKey,
@@ -325,7 +326,7 @@ export function outboxWithClock(
   if (clock?.afterAt && Date.parse(clock.afterAt) > confirmed.readAt.getTime()) return null;
   return {
     clock: {
-      ...clockToKeep(holder, confirmed.state, wipeGeneration),
+      ...clockToKeep(holder, withPausedJob(confirmed.state, clock?.base ?? null), wipeGeneration),
       recorded: clock?.recorded,
       beforeRead:
         clock?.after && clock.afterAt ? { after: clock.after, afterAt: clock.afterAt } : clock?.beforeRead,

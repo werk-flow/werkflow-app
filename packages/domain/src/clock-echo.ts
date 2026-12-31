@@ -1,6 +1,7 @@
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from './clock-state';
 import { liveMinutes, todayRunningSince } from './live-minutes';
+import { jobOnClock } from './paused-job';
 import { isUncountedStandby } from './standby-working-time';
 
 /** What an accepted transition says about the clock, as far as the echo needs it. */
@@ -68,6 +69,7 @@ export function applyTransitionEcho(
   };
   if (result.outcome === 'ended' || !previous.isClockedIn || previous.sessionId !== result.sessionId)
     delete closed.recoveryMeasuredFrom;
+  delete closed.pausedJobId;
   if (result.outcome === 'ended') {
     return {
       ...closed,
@@ -85,6 +87,7 @@ export function applyTransitionEcho(
     };
   }
   const isBreak = selection?.kind === 'break';
+  const pausedJobId = isBreak && !previous.resumeActivity?.jobId ? jobOnClock(previous) : null;
   const jobId = selection?.allocationKind === 'job' ? selection.jobId : null;
   const knownJobs = [previous.activeJobInfo, previous.resumeJobInfo];
   const activeJobInfo = knownJobs.find((job) => job !== null && job.id === jobId) ?? null;
@@ -101,6 +104,7 @@ export function applyTransitionEcho(
     // thing to resume after the next break.
     resumeActivity: isBreak ? previous.resumeActivity : selection,
     resumeJobInfo: isBreak ? previous.resumeJobInfo : activeJobInfo,
+    ...(pausedJobId === null ? {} : { pausedJobId }),
     activeJobId: jobId,
     activeJobInfo,
   };
