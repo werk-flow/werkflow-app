@@ -55,7 +55,8 @@ export function TimeCorrectionDialog(props: CorrectionDialogProps) {
     onOpenChange: props.onOpenChange,
     closedPeriods: props.closedPeriods,
   });
-  const sourceError = historySourceError(entry, latestEntry);
+  // A refresh of the history can name the request being sent: the form waits for its own answer first.
+  const sourceError = form.submitting ? null : historySourceError(entry, latestEntry);
   const choosesKind = entry !== undefined && !timeOnly;
 
   return (

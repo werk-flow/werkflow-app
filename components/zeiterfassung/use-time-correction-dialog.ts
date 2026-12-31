@@ -438,15 +438,32 @@ function changingIn(
   setFieldErrors: Dispatch<SetStateAction<TimeCorrectionFieldErrors>>,
   setSubmitError: (error: null) => void,
 ) {
-  return <Value>(errors: ReadonlyArray<keyof TimeCorrectionFieldErrors>, change: (value: Value) => void) =>
-    (value: Value) => {
+  return <Values extends unknown[]>(
+      errors: ReadonlyArray<keyof TimeCorrectionFieldErrors>,
+      change: (...values: Values) => void,
+    ) =>
+    (...values: Values) => {
       setFieldErrors((current) => ({
         ...current,
         ...Object.fromEntries(errors.map((field) => [field, undefined])),
       }));
       setSubmitError(null);
-      change(value);
+      change(...values);
     };
+}
+
+/** The times of the activities decide whether the day touches a closed month. */
+function changingTimeline(
+  timeline: CorrectionTimelineState,
+  changing: ReturnType<typeof changingIn>,
+): CorrectionTimelineState {
+  return {
+    ...timeline,
+    updateRow: changing(['date'], timeline.updateRow),
+    addRow: changing(['date'], timeline.addRow),
+    removeRow: changing(['date'], timeline.removeRow),
+    insertBreak: changing(['date'], timeline.insertBreak),
+  };
 }
 
 export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput): TimeCorrectionDialogForm {
@@ -526,7 +543,7 @@ export function useTimeCorrectionDialogForm(input: TimeCorrectionDialogFormInput
     setActivityKind: changing([], fields.setActivityKind),
     dateIso,
     setDateIso: changing(['date'], setDateIso),
-    timeline,
+    timeline: changingTimeline(timeline, changing),
     showTimelineErrors: attempted,
   };
 }

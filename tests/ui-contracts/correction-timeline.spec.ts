@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MAX_TIMELINE_ROWS } from '@/lib/time-corrections/timeline';
 import type { PlannedVisitsAnswer } from './correction-timeline-boundaries';
 import { openContractFixture } from './open-fixture';
 
@@ -88,6 +89,21 @@ test('the planned visit prefills the timeline, and another person never inherits
       employeeRecordId: 'contract-person-b',
     },
   ]);
+});
+
+test('the last possible activity takes „Tätigkeit hinzufügen“ away and keeps the focus in the timeline', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'correction-timeline');
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  await answerPlannedVisits(page, visitOfPersonA);
+  const add = timeline.getByRole('button', { name: 'Tätigkeit hinzufügen', exact: true });
+  for (let count = 2; count <= MAX_TIMELINE_ROWS; count += 1) {
+    await add.press('Enter');
+    await expect(timeline.getByRole('listitem')).toHaveCount(count);
+  }
+  await expect(add).toHaveCount(0);
+  await expect(timeline.locator(':focus')).toHaveCount(1);
 });
 
 test("an edited timeline keeps its edits for another person but drops the previous person's untouched visits", async ({

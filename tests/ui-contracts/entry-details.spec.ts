@@ -181,6 +181,27 @@ test('the person and the job are links that show their whole name and close the 
   await expect(dialog).toHaveCount(0);
 });
 
+test('an employee reads their own name without a link to the office page', async ({ page }) => {
+  const dialog = await openDetails(page, { ...SHIFT, employeeName: 'Alex Test', own: true });
+  await expect(dialog.getByText('Alex Test', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+});
+
+test('while a decision waits for its answer, nothing leaves the dialog or starts another change', async ({
+  page,
+}) => {
+  const dialog = await openDetails(page, { ...SHIFT, employeeName: 'Alex Test', pending: true });
+  const addBreak = dialog.getByRole('button', { name: 'Pause hinzufügen', exact: true });
+  await expect(addBreak).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Genehmigen', exact: true }).click();
+  await expectHeldWrite(page, 'review-entries');
+  await expect(addBreak).toBeDisabled();
+  await dialog.getByRole('link', { name: 'Alex Test' }).click();
+  await answerHeldWrite(page, 'validation_failed');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(addBreak).toBeEnabled();
+});
+
 test('the focus goes on to the next control when the pressed button leaves the dialog', async ({ page }) => {
   const dialog = await openDetails(page, SHIFT);
   const day = dialog.getByRole('group', { name: 'Datum des Arbeitsblocks', exact: true });
@@ -233,6 +254,34 @@ test('two breaks add up under „Pausenzeit gesamt“, one break needs no total'
   }, oneBreak);
   await expect(dialog.getByText('15 Min.', { exact: true })).toBeVisible();
   await expect(total).toHaveCount(0);
+});
+
+test('one line stands between two breaks, also while they are edited', async ({ page }) => {
+  const dialog = await openDetails(page, {
+    ...SHIFT,
+    break_start: '2026-10-01T08:00:00.000Z',
+    break_end: '2026-10-01T08:15:00.000Z',
+    laterBreak: { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
+  });
+  await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const endOfFirst = dialog.getByRole('group', { name: 'Pausenende', exact: true });
+  const startOfSecond = dialog.getByRole('group', { name: 'Pausenbeginn 2', exact: true });
+  const from = await endOfFirst.boundingBox();
+  const to = await startOfSecond.boundingBox();
+  if (!from || !to) throw new Error('Two breaks need their times.');
+  const lines = await dialog.locator('*').evaluateAll(
+    (elements, { top, bottom }) =>
+      elements.flatMap((element) => {
+        const { borderTopWidth, borderBottomWidth } = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        return [
+          ...(parseFloat(borderTopWidth) > 0 ? [box.top] : []),
+          ...(parseFloat(borderBottomWidth) > 0 ? [box.bottom] : []),
+        ].filter((line) => line > top && line < bottom && box.width > 200);
+      }).length,
+    { top: from.y + from.height, bottom: to.y },
+  );
+  expect(lines).toBe(1);
 });
 
 for (const width of [320, 375, 1280])

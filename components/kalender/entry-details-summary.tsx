@@ -12,10 +12,12 @@ import type { EntryDetailsResolvedJob } from './use-entry-details-resolved-job';
 /** A name that opens its page and closes the dialog. Without a page it is plain text. */
 function LinkedName({
   href,
+  isPending,
   onNavigate,
   children,
 }: {
   href: string | null;
+  isPending: boolean;
   onNavigate: () => void;
   children: string;
 }) {
@@ -24,7 +26,11 @@ function LinkedName({
     <Link
       href={href}
       prefetch={false}
-      onNavigate={onNavigate}
+      onNavigate={(event) => {
+        // The dialog stays until the answer, as for its cross: a refusal would show nowhere else.
+        if (isPending) event.preventDefault();
+        else onNavigate();
+      }}
       className={cn(
         'press-link field-worker-link rounded-sm font-medium text-primary-text hover:underline focus-control',
         FIELD_WORKER_TARGET_CLASS,
@@ -45,6 +51,7 @@ type EntryDetailsSummaryProps = {
   isOrphan: boolean;
   isActiveBlock: boolean;
   totalWorkMinutes: number | null;
+  isPending: boolean;
   /** A link of the summary opens its page: the dialog closes. */
   onNavigate: () => void;
 };
@@ -58,20 +65,21 @@ export function EntryDetailsSummary({
   isOrphan,
   isActiveBlock,
   totalWorkMinutes,
+  isPending,
   onNavigate,
 }: EntryDetailsSummaryProps) {
   return (
     <>
       {employeeName && (
         <EntryFact label="Mitarbeiter">
-          <LinkedName href={employeeDetailUrl} onNavigate={onNavigate}>
+          <LinkedName href={employeeDetailUrl} isPending={isPending} onNavigate={onNavigate}>
             {employeeName}
           </LinkedName>
         </EntryFact>
       )}
       {resolvedJob && (
         <EntryFact label="Auftrag">
-          <LinkedName href={jobDetailUrl} onNavigate={onNavigate}>
+          <LinkedName href={jobDetailUrl} isPending={isPending} onNavigate={onNavigate}>
             {resolvedJob.title}
           </LinkedName>
         </EntryFact>

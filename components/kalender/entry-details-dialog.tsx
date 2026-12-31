@@ -8,6 +8,7 @@ import { useClosedTimePeriods } from '@/components/zeiterfassung/use-closed-time
 import { useTimeApprovalHolder } from '@/components/zeiterfassung/use-time-approval-holder';
 import { ErrorText } from '@/components/ui/error-text';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
 import {
   deleteEntryDetailsBlock,
@@ -113,6 +114,12 @@ function useEntryDetailsDialog({
       canEdit,
       editsByCorrectionOnly,
       inClosedPeriod,
+      isPending,
+      // Only the office opens a person's page.
+      employeeDetailUrl:
+        snapshot.entryUserId && canDoOfficeWork(currentUserRole)
+          ? `/mitarbeiter/${snapshot.entryUserId}`
+          : null,
       onNavigate: () => onOpenChange(false),
     },
   };
@@ -173,7 +180,7 @@ function EntryDetailsDialog(props: EntryDetailsDialogProps) {
                 kind: 'ready',
                 sections: [{ fields: <EntryDetailsFields {...content} /> }],
                 onSubmit: details.handleSaveEdit,
-                submit: { label: 'Speichern', pending: isBusy('save') },
+                submit: { label: 'Speichern', pending: isPending },
                 error,
               },
             }

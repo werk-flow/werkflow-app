@@ -143,6 +143,8 @@ export type RecordedWorkBlock = {
   automaticBreak?: boolean;
   /** Whose block it is, when the dialog names the person. */
   employeeName?: string;
+  /** The employee opens their own block; else the office opens it. */
+  own?: true;
   /** The block's job; the dialog reads its title. */
   jobId?: string;
   /** The version of its entries once somebody changed the block. */

@@ -31,6 +31,9 @@ type EntryDetailsContentProps = {
   canEdit: boolean;
   editsByCorrectionOnly: boolean;
   inClosedPeriod: boolean;
+  /** A command waits for its answer: nothing starts another one or leaves the dialog. */
+  isPending: boolean;
+  employeeDetailUrl: string | null;
   /** A link opens its page: the dialog closes. */
   onNavigate: () => void;
 };
@@ -58,13 +61,14 @@ function TotalBreakRow({ breaks }: { breaks: EntryDetailsDisplayedBreaks }) {
   );
 }
 
-function AddBreakButton({ onClick }: { onClick: () => void }) {
+function AddBreakButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
     <Button
       id={ENTRY_DETAILS_FOCUS.addBreak}
       type="button"
       variant="outline"
       size="sm"
+      disabled={disabled}
       onClick={onClick}
       className="justify-self-start"
     >
@@ -79,17 +83,20 @@ function DetailsSummary({
   breaks,
   resolvedJob,
   jobDetailUrl,
+  employeeDetailUrl,
+  isPending,
   onNavigate,
-}: Pick<EntryDetailsContentProps, 'snapshot' | 'breaks' | 'resolvedJob' | 'jobDetailUrl' | 'onNavigate'>) {
+}: EntryDetailsContentProps) {
   return (
     <EntryDetailsSummary
       employeeName={snapshot.employeeName}
-      employeeDetailUrl={snapshot.entryUserId ? `/mitarbeiter/${snapshot.entryUserId}` : null}
+      employeeDetailUrl={employeeDetailUrl}
       resolvedJob={resolvedJob}
       jobDetailUrl={jobDetailUrl}
       isOrphan={snapshot.isOrphan}
       isActiveBlock={snapshot.isActiveBlock}
       totalWorkMinutes={breaks.totalWorkMinutes}
+      isPending={isPending}
       onNavigate={onNavigate}
     />
   );
@@ -179,18 +186,55 @@ export function EntryDetailsFacts(props: EntryDetailsContentProps) {
           </EntryFact>
         )}
       </EntryFacts>
-      {offersBreak && <AddBreakButton onClick={draft.handleStartEditWithBreak} />}
+      {offersBreak && <AddBreakButton disabled={props.isPending} onClick={draft.handleStartEditWithBreak} />}
       <EntryDetailsNotices {...props} />
     </div>
   );
 }
 
+/** The breaks of the edited block. The automatic one follows from the times, so nobody edits it. */
+function EditedBreaks(props: EntryDetailsContentProps) {
+  const { snapshot, draft, breaks, canEdit } = props;
+  const { displayedBreaks } = breaks;
+  // Hidden while empty: „Pause hinzufügen“ below stands for a block without a break.
+  if (displayedBreaks.length === 0) return null;
+  const total = <TotalBreakRow breaks={breaks} />;
+  if (snapshot.isAutomaticBreakMode)
+    return (
+      <EntryFacts>
+        {displayedBreaks.map((workBreak, index) => (
+          <EntryDetailsBreakRows key={workBreak.key} {...breakProps(props, workBreak, index)} />
+        ))}
+        {total}
+      </EntryFacts>
+    );
+  return (
+    <>
+      <div className="divide-y border-y">
+        {displayedBreaks.map((workBreak, index) => (
+          <EntryDetailsBreakFields
+            key={workBreak.key}
+            {...breakProps(props, workBreak, index)}
+            canRemove={
+              canEdit &&
+              (!workBreak.breakEndEntry ||
+                workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
+            }
+            onRemoveBreak={draft.handleRemoveBreak}
+            onBreakChange={draft.handleBreakChange}
+          />
+        ))}
+      </div>
+      {displayedBreaks.length > 1 && <EntryFacts>{total}</EntryFacts>}
+    </>
+  );
+}
+
 /** The same block while its times are edited. */
 export function EntryDetailsFields(props: EntryDetailsContentProps) {
-  const { snapshot, draft, breaks, canEdit } = props;
+  const { snapshot, draft, canEdit } = props;
   const { startEntry, actualClockOutEntry, isAutomaticBreakMode, isOrphan } = snapshot;
   const { editedBlockDate, editedClockIn, editedClockOut } = draft;
-  const { displayedBreaks } = breaks;
   const offersBreak =
     canEdit &&
     !isAutomaticBreakMode &&
@@ -198,7 +242,6 @@ export function EntryDetailsFields(props: EntryDetailsContentProps) {
     !!editedClockIn &&
     !!editedClockOut &&
     !isOrphan;
-  const total = <TotalBreakRow breaks={breaks} />;
   return (
     <>
       <EntryFacts>
@@ -224,34 +267,8 @@ export function EntryDetailsFields(props: EntryDetailsContentProps) {
           status={getEntryStatus(startEntry)}
         />
       )}
-      {isAutomaticBreakMode ? (
-        displayedBreaks.length > 0 && (
-          <EntryFacts>
-            {displayedBreaks.map((workBreak, index) => (
-              <EntryDetailsBreakRows key={workBreak.key} {...breakProps(props, workBreak, index)} />
-            ))}
-            {total}
-          </EntryFacts>
-        )
-      ) : (
-        <>
-          {displayedBreaks.map((workBreak, index) => (
-            <EntryDetailsBreakFields
-              key={workBreak.key}
-              {...breakProps(props, workBreak, index)}
-              canRemove={
-                canEdit &&
-                (!workBreak.breakEndEntry ||
-                  workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
-              }
-              onRemoveBreak={draft.handleRemoveBreak}
-              onBreakChange={draft.handleBreakChange}
-            />
-          ))}
-          {displayedBreaks.length > 1 && <EntryFacts>{total}</EntryFacts>}
-        </>
-      )}
-      {offersBreak && <AddBreakButton onClick={draft.handleAddBreak} />}
+      <EditedBreaks {...props} />
+      {offersBreak && <AddBreakButton disabled={props.isPending} onClick={draft.handleAddBreak} />}
       {actualClockOutEntry && editedClockOut && (
         <EntryDetailsTimeField
           entryType={actualClockOutEntry.entryType}

@@ -11,10 +11,15 @@ import { Field } from '@/components/ui/field';
 import { Marker } from '@/components/ui/marker';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { TimeInput } from '@/components/ui/time-input';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { describeBreakShortfall } from '@/lib/time-corrections/break-warning';
-import type { CorrectionTimelineRow, TimelineRowErrors } from '@/lib/time-corrections/timeline';
+import {
+  MAX_TIMELINE_ROWS,
+  type CorrectionTimelineRow,
+  type TimelineRowErrors,
+} from '@/lib/time-corrections/timeline';
 import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import { timelineFieldId, type CorrectionTimelineState } from './time-correction-dialog-timeline-state';
 
@@ -221,20 +226,20 @@ function TimelineRowFields({
 export function CorrectionTimelineFrame({ busy, children }: { busy?: boolean; children: ReactNode }) {
   return (
     <section className="grid gap-3" aria-labelledby="correction-timeline-heading" aria-busy={busy}>
-      <SectionTitle id="correction-timeline-heading" className="text-foreground">
-        Ablauf des Tages
-      </SectionTitle>
+      <div className="flex items-center gap-2">
+        <SectionTitle id="correction-timeline-heading" className="text-foreground">
+          Ablauf des Tages
+        </SectionTitle>
+        {/* Beside the title, so the activities keep their place when the planned visits answer. */}
+        {busy && (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner />
+            <span className="max-md:sr-only">Geplante Einsätze werden geladen …</span>
+          </p>
+        )}
+      </div>
       {children}
     </section>
-  );
-}
-
-/** The first line of a timeline whose planned visits are on their way. */
-export function LoadingVisits() {
-  return (
-    <p role="status" className="text-sm text-muted-foreground">
-      Geplante Einsätze werden geladen …
-    </p>
   );
 }
 
@@ -252,7 +257,6 @@ export function CorrectionTimelineFields({
   const list = useRef<HTMLOListElement>(null);
   return (
     <CorrectionTimelineFrame busy={timeline.loadingVisits}>
-      {timeline.loadingVisits && <LoadingVisits />}
       {timeline.visitsNotice === 'failed' ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <p>Die geplanten Einsätze konnten nicht geladen werden.</p>
@@ -293,7 +297,12 @@ export function CorrectionTimelineFields({
           variant="outline"
           size="sm"
           className="justify-self-start"
-          onClick={timeline.addRow}
+          onClick={() => {
+            // The last possible activity takes the pressed button away: go on at the one before it.
+            const last = list.current?.lastElementChild;
+            if (timeline.rows.length + 1 >= MAX_TIMELINE_ROWS && last instanceof HTMLElement) last.focus();
+            timeline.addRow();
+          }}
         >
           <Plus aria-hidden />
           Tätigkeit hinzufügen

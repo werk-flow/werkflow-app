@@ -20,7 +20,6 @@ import { formatBerlin, parseIsoLocalDate, toLocalDateString } from '@/lib/utils'
 import {
   CorrectionTimelineFields,
   CorrectionTimelineFrame,
-  LoadingVisits,
   TIMELINE_TIMES_CLASS,
   TimelineRowHeader,
 } from './time-correction-dialog-timeline';
@@ -222,8 +221,7 @@ export function TimeCorrectionLoadingFields({
         <>
           {isOffice && <LoadingField label="Person" />}
           <LoadingField label="Datum" />
-          <CorrectionTimelineFrame>
-            <LoadingVisits />
+          <CorrectionTimelineFrame busy>
             <div className="grid gap-4 pb-4">
               <TimelineRowHeader number={1} onRemove={null} />
               <LoadingField label="Art" />

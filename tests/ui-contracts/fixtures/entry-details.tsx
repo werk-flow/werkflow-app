@@ -98,8 +98,8 @@ function EntryDetailsHost(): React.JSX.Element {
         open={open}
         onOpenChange={setOpen}
         session={recorded ? recordedSession(recorded) : orphanClockIn}
-        currentUserRole="buero"
-        currentUserId="contract-office"
+        currentUserRole={recorded?.own ? 'employee' : 'buero'}
+        currentUserId={recorded?.own ? 'contract-worker' : 'contract-office'}
         entryUserRole="employee"
         onRefresh={() => setRefreshes((count) => count + 1)}
       />

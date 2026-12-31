@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
+import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import type { PlannedCorrectionVisit } from '@/lib/time-corrections/types';
+import type {} from './correction-timeline-boundaries';
 
 const activityChanges = ['Zeit aufteilen', 'Tätigkeit ändern', 'Auftrag ändern'];
 const edgeChoices = ['Zeit ändern', 'Zeit entfernen', ...activityChanges];
@@ -286,6 +289,25 @@ for (const timing of ['before', 'during']) {
   });
 }
 
+test('a refresh that already names the sent correction leaves its form until the answer', async ({
+  page,
+}) => {
+  await correctDuringRefresh(page, 'correction:day:drive', 'Tätigkeit danach korrigieren');
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('combobox', { name: 'Art der Zeitkorrektur' }).click();
+  await page.getByRole('option', { name: 'Zeit aufteilen' }).click();
+  await dialog.getByRole('textbox', { name: /Grund/ }).fill('Fahrt aufteilen');
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  await page.evaluate(() => window.finishHistoryRefresh('pending'));
+  await expect(row(page, 'worker:0:0:clock_in')).toContainText('Ausstehend');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await expect(dialog).toHaveCount(0);
+});
+
 /**
  * Measure both dates in the same frame. A date keeps the width of its digits, so a narrower
  * field pushes it over the gap towards the next one.
@@ -394,6 +416,16 @@ test('desktop history filters keep inline dates editable in the narrow office pa
   await expect(status).toHaveAccessibleName('Status: Alle');
 });
 
+async function answerVisits(page: Page, visits: PlannedCorrectionVisit[]): Promise<void> {
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  await expect(timeline).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => page.evaluate(() => window.uiContractPlannedVisits.answers.length)).toBe(1);
+  await page.evaluate((planned) => {
+    window.uiContractPlannedVisits.answers.pop()?.({ success: true, visits: planned });
+  }, visits);
+  await expect(timeline).toHaveAttribute('aria-busy', 'false');
+}
+
 /** The top of every field label of the open form, by its words. */
 async function labelTops(page: Page, labels: readonly string[]): Promise<number[]> {
   const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
@@ -443,9 +475,16 @@ for (const width of [320, 375, 768, 1280, 1920]) {
       const waiting = await labelTops(page, labels);
       await page.evaluate(() => window.releaseCorrectionOptions());
       await expect(dialog.getByRole('textbox', { name: /Grund/ })).toBeAttached();
-      const ready = await labelTops(page, labels);
-      for (const [index, label] of labels.entries())
-        expect(Math.abs((ready[index] ?? 0) - (waiting[index] ?? 0)), label).toBeLessThanOrEqual(8);
+      const expectInPlace = async () => {
+        const ready = await labelTops(page, labels);
+        for (const [index, label] of labels.entries())
+          expect(Math.abs((ready[index] ?? 0) - (waiting[index] ?? 0)), label).toBeLessThanOrEqual(8);
+      };
+      await expectInPlace();
+      if (labels.includes('Ablauf des Tages')) {
+        await answerVisits(page, []);
+        await expectInPlace();
+      }
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
     }
@@ -462,4 +501,27 @@ test('a correction takes back an error with the next change of its field', async
   await expect(reason).toBeFocused();
   await reason.fill('E');
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('added time on a closed day takes its error back with the next change of an activity', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T18:00:00Z'));
+  await page.addInitScript(() => {
+    window.uiContractClosedPeriods = [{ startDate: '2026-09-01', endDate: '2026-09-30' }];
+  });
+  await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
+  await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
+  await answerVisits(page, [
+    { jobId: 'contract-job', startAt: '2026-09-09T06:00:00.000Z', endAt: '2026-09-09T10:00:00.000Z' },
+  ]);
+  const dialog = page.getByRole('dialog', { name: 'Zeitkorrektur', exact: true });
+  await dialog.getByRole('textbox', { name: /Grund/ }).fill('Vergessen');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  const closed = dialog.getByText(SHARED_FAILURE_MESSAGES.period_closed, { exact: true });
+  await expect(closed).toBeVisible();
+  await dialog.getByRole('group', { name: 'Bis', exact: true }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(closed).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });

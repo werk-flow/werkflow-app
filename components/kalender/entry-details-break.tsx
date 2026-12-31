@@ -94,7 +94,7 @@ export function EntryDetailsBreakFields({
   const { start, end, openEnd } = breakEntries(props);
   const endLabel = getEntryLabel(end ?? { ...start, entryType: 'break_end' }, index);
   return (
-    <div className="grid gap-4 border-y py-4">
+    <div className="grid gap-4 py-4">
       <div className="flex min-h-8 items-center gap-3 text-action font-semibold">
         <span>Pause</span>
         <span className="ml-auto">{formatDuration(props.minutes)}</span>
