@@ -52,7 +52,8 @@ export type ShrinkOnlyList = {
   readonly direction?: 'grow';
   /**
    * Debt keyed by the file that holds it: an entry may follow its code into a new file (`movedEntries`).
-   * Never set it on a list that guards the database, a permission or money.
+   * Never set it on a list that guards the database, a permission or money, nor where a key is no real path
+   * (the live view gaps leave out route groups) or holds several cases at once (the derived-state effects).
    */
   readonly movesWithFile?: true;
 };
@@ -169,7 +170,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     id: 'live view table gaps',
     file: 'lib/conventions/live-view-table-gaps.json',
     extract: { kind: 'json', path: [] },
-    movesWithFile: true,
   },
   {
     id: 'unpinned test clocks',
@@ -253,9 +253,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   variable('critical journeys', 'lib/testing/selection/change-triggers.ts', 'CRITICAL_JOURNEYS'),
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
   variable('interval files', 'eslint.config.mjs', 'intervalAllowList', { movesWithFile: true }),
-  variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions', {
-    movesWithFile: true,
-  }),
+  variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions'),
   {
     // What every WerkFlow KI turn sends before the thread (check 2 of werk-flow/werkflow-planning#20).
     id: 'agent context budget',
@@ -489,7 +487,8 @@ function movedEntries(
   current: ListEntries,
   isNewFile: (file: string) => boolean,
 ): ReadonlySet<string> {
-  const amount = (value: number | null | undefined): number => (value === undefined ? 0 : (value ?? 1));
+  const amount = (value: number | null | undefined): number =>
+    value === undefined ? 0 : Math.max(0, value ?? 1);
   /** What an entry names, without its file and its number among equals; a count never pays for a name. */
   const named = (key: string, value: number | null): string =>
     `${value === null ? 'entry' : 'count'}${FILE_ENTRY.exec(key)?.[2]?.replace(/^(:[^:]+):\d+$/, '$1') ?? ''}`;
@@ -500,17 +499,11 @@ function movedEntries(
     left.set(named(key, value), (left.get(named(key, value)) ?? 0) + gone);
   }
   const moved = new Set<string>();
-  const joined = [...current].filter(
-    ([key]) => !base.has(key) && !SPREAD_KEY.test(key) && isNewFile(FILE_ENTRY.exec(key)?.[1] ?? ''),
-  );
-  // An entry that only holds others (`a.tsx` with `a.tsx#jobs`) moves when all of them do, so they go first.
-  for (const [key, value] of joined.toSorted(([one], [other]) => other.length - one.length)) {
-    const held = [...current.keys()].filter(
-      (other) => other.startsWith(`${key}#`) || other.startsWith(`${key}.`),
-    );
+  const joined = [...current].filter(([key]) => !base.has(key) && isNewFile(FILE_ENTRY.exec(key)?.[1] ?? ''));
+  for (const [key, value] of joined) {
     const rest = (left.get(named(key, value)) ?? 0) - amount(value);
-    if (held.length ? held.some((other) => !moved.has(other)) : rest < 0) continue;
-    if (!held.length) left.set(named(key, value), rest);
+    if (rest < 0) continue;
+    left.set(named(key, value), rest);
     moved.add(key);
   }
   return moved;
@@ -552,8 +545,8 @@ type FileChanges = {
 
 /**
  * Whether a converted screen's entry may leave: `<screen>#<file>` when the file is gone and the screen lists
- * the one it became, `<screen>` when its page is gone, or each of its files where it lists no page. A file
- * that outlives its screen stays held through another one.
+ * the one it became, `<screen>` when each of its pages is deleted, or each of its files where it lists no
+ * page. A renamed page keeps its screen, and a file that outlives its screen stays held through another one.
  */
 function mayLeave(key: string, base: ListEntries, current: ListEntries, changes: FileChanges): boolean {
   const [screen = '', file] = key.split('#');
@@ -562,7 +555,10 @@ function mayLeave(key: string, base: ListEntries, current: ListEntries, changes:
       other.startsWith(`${screen}#`) ? [other.slice(screen.length + 1)] : [],
     );
     const pages = files.filter((path) => path.endsWith('/page.tsx'));
-    return files.length > 0 && (pages.length ? pages : files).every(changes.isGone);
+    return (
+      files.length > 0 &&
+      (pages.length ? pages : files).every((path) => changes.isGone(path) && !changes.renamed.has(path))
+    );
   }
   const successor = changes.isGone(file) ? changes.renamed.get(file) : file;
   if (successor === undefined) return true;
@@ -597,11 +593,24 @@ export function publicationBase(repositoryRoot: string): string {
   }).trim();
 }
 
-/** The files git sees as renamed between a commit and the working tree, the new path by the old one. */
-export function renamedFiles(repositoryRoot: string, base: string): ReadonlyMap<string, string> {
+/** The files git sees as renamed from a commit to `head` or the working tree, the new path by the old one. */
+export function renamedFiles(
+  repositoryRoot: string,
+  base: string,
+  head?: string,
+): ReadonlyMap<string, string> {
   const fields = execFileSync(
     'git',
-    ['diff', '--name-status', '--find-renames', '-l0', '--diff-filter=R', '-z', base],
+    [
+      'diff',
+      '--name-status',
+      '--find-renames',
+      '-l0',
+      '--diff-filter=R',
+      '-z',
+      base,
+      ...(head ? [head] : []),
+    ],
     { cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
   ).split('\0');
   // Each rename is three fields: its similarity, the old path and the new one.
@@ -654,7 +663,7 @@ export function committedFileText(repositoryRoot: string, commit: string, file: 
 /**
  * Every growth of a shrink-only list, and every loss of a grow-only one, between two versions of
  * the tree. An entry that moves with its code is neither (`movedEntries`, `mayLeave`); `renamed` names the
- * files git sees as renamed. The owner's approval waives growth as `growthProblems` allows and a loss, never a list
+ * files git sees as renamed, and every caller reads it, since a rename nobody names looks like a deletion. The owner's approval waives growth as `growthProblems` allows and a loss, never a list
  * that is gone.
  * With `againstParent`, the merge queue's approval (scripts/ci/prepare.ts) compares
  * one commit with its parent: a list the parent lacks counts each of its entries as
@@ -665,12 +674,16 @@ export function committedFileText(repositoryRoot: string, commit: string, file: 
 export function shrinkOnlyProblems(
   readBase: (file: string) => string | null,
   readCurrent: (file: string) => string | null,
-  lists: readonly ShrinkOnlyList[] = SHRINK_ONLY_LISTS,
   {
+    renamed,
     growthApproved = false,
     againstParent = false,
-    renamed = new Map(),
-  }: { growthApproved?: boolean; againstParent?: boolean; renamed?: ReadonlyMap<string, string> } = {},
+  }: {
+    renamed: ReadonlyMap<string, string>;
+    growthApproved?: boolean;
+    againstParent?: boolean;
+  },
+  lists: readonly ShrinkOnlyList[] = SHRINK_ONLY_LISTS,
 ): string[] {
   return lists.flatMap((list) => {
     const base = entriesAt(list, readBase);

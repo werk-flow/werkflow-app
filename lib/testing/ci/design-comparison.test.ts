@@ -4,7 +4,12 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { git } from '../fixtures/ci-job-repository';
-import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../publication/shrink-only-lists';
+import {
+  committedFileText,
+  renamedFiles,
+  SHRINK_ONLY_LISTS,
+  shrinkOnlyProblems,
+} from '../publication/shrink-only-lists';
 import { temporaryDirectory } from '../temporary-directory';
 import { verifyDesignComparison } from './design-comparison';
 
@@ -199,8 +204,8 @@ test('a page file that leaves takes its screens back to the unconverted ones, wh
     shrinkOnlyProblems(
       (file) => committedFileText(pr.root, base, file),
       (file) => committedFileText(pr.root, head, file),
+      { growthApproved, renamed: renamedFiles(pr.root, base, head) },
       lists,
-      { growthApproved },
     );
   const lost = (key: string): string =>
     `converted screen files (lib/testing/drift/converted-files.json) lost "${key}"`;

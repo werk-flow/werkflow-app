@@ -14,8 +14,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../publication/shrink-only-lists';
+import { dirname, join, resolve } from 'node:path';
+import {
+  committedFileText,
+  renamedFiles,
+  SHRINK_ONLY_LISTS,
+  shrinkOnlyProblems,
+} from '../publication/shrink-only-lists';
 
 const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
@@ -206,6 +211,7 @@ const tipGrowth = (): string[] =>
   shrinkOnlyProblems(
     (file) => committedFileText(repository, 'origin/main', file),
     (file) => committedFileText(repository, 'HEAD', file),
+    { renamed: renamedFiles(repository, 'origin/main', 'HEAD') },
     RATCHET_LIST,
   );
 
@@ -431,6 +437,7 @@ test('the replay of run 45967427617: an unapproved PR that adds a list main lack
     shrinkOnlyProblems(
       (file) => committedFileText(repository, 'origin/main', file),
       (file) => committedFileText(repository, 'HEAD', file),
+      { renamed: renamedFiles(repository, 'origin/main', 'HEAD') },
     ),
   ).toEqual([`type assertion ratchet (${RATCHET}) gained "lib/b.ts"`]);
 });
@@ -467,6 +474,34 @@ test('a queued PR that takes a page file away needs the approval, as for a list 
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
   mergeQueue([{ commit: removed, pr: 12, approved: true }]);
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
+});
+
+test('an approval for one PR does not cover another that renames a converted file out of its screen', () => {
+  const queue = onMain();
+  const listed = 'lib/testing/drift/converted-files.json';
+  const file = (path: string, text: string): void => {
+    mkdirSync(dirname(join(repository, path)), { recursive: true });
+    writeFileSync(join(repository, path), text);
+    git('add', path);
+  };
+  const save = (subject: string): string => {
+    git('commit', '--quiet', '--no-verify', '--message', subject);
+    return git('rev-parse', 'HEAD');
+  };
+  file(listed, JSON.stringify({ 'admin-ki': ['app/ki/page.tsx', 'components/chat.tsx'] }));
+  file('app/ki/page.tsx', 'page');
+  file('components/chat.tsx', JSON.stringify(LIST));
+  save('Main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const grown = ratchetCommit('Grows the list (#11)', { 'lib/b.ts': 1 });
+  git('mv', 'components/chat.tsx', 'components/panel.tsx');
+  file(listed, JSON.stringify({ 'admin-ki': ['app/ki/page.tsx'] }));
+  const renamed = save('Renames a converted file (#12)');
+  mergeQueue([
+    { commit: grown, pr: 11, approved: true },
+    { commit: renamed, pr: 12, approved: false },
+  ]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
 });
 
 test("a merge commit in the queue's range fails the step: it brings in commits no queue entry names", () => {

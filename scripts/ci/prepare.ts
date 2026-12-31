@@ -151,6 +151,7 @@ async function approval(): Promise<void> {
     committedFileText,
     GROWTH_APPROVAL_LABELS,
     listEntries,
+    renamedFiles,
     SHRINK_ONLY_LISTS,
     shrinkOnlyProblems,
     touchesList,
@@ -161,20 +162,22 @@ async function approval(): Promise<void> {
     head: string,
     lists: typeof SHRINK_ONLY_LISTS,
     againstParent: boolean,
-  ): Set<string> =>
-    new Set(
+  ): Set<string> => {
+    const renamed = renamedFiles(checkout, base, head);
+    return new Set(
       lists
         .filter(
           (list) =>
             shrinkOnlyProblems(
               (file) => committedFileText(checkout, base, file),
               (file) => committedFileText(checkout, head, file),
+              { renamed, againstParent },
               [list],
-              { againstParent },
             ).length > 0,
         )
         .map(approvalLabel),
     );
+  };
   const mergeBase = (): string =>
     read('git', ['merge-base', 'HEAD', 'origin/main']) ??
     fail('The merge base with origin/main cannot be read.');
