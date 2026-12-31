@@ -211,6 +211,17 @@ describe('lab evidence', () => {
     });
   });
 
+  test('a payload that shrank below its floor fails where ceilings count', () => {
+    const shrunk = observation();
+    const payloads = shrunk.payloads.map((payload) => ({
+      ...payload,
+      encodedBytes: 900,
+      decodedBytes: 1_000,
+    }));
+    const { problems } = check([JSON.stringify({ ...shrunk, payloads })], ENFORCED);
+    expect(problems.join()).toContain('#decodedBytes shrank to 1000');
+  });
+
   // 2026-11-01: a type-only edit moved the workload digest, and every lab step
   // of CI passed for days with no comparison (werk-flow/werkflow-app#151).
   test('a record without a reference fails a required step wherever ceilings count', () => {

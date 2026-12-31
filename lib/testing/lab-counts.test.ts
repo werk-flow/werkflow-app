@@ -489,27 +489,31 @@ describe('lab reference history', () => {
     );
   });
 
-  test('a forged ratchet that widens the tolerance and an entry that does not start from the replayed bound fail', () => {
+  test('a forged ratchet that raises the reference or widens the tolerance and an entry that does not start from the replayed bound fail', () => {
     const base = reference();
-    const widened = { reference: 3, tolerance: 2 };
-    const forged: LabStepReference = {
-      ...base,
-      counts: { ...base.counts, requests: widened },
-      history: [
-        ...base.history,
-        {
-          kind: 'ratchet',
-          target: 'requests',
-          from: { reference: 3, tolerance: 0 },
-          to: widened,
-          runKeys: ['r6'],
-          reason: null,
-        },
-      ],
-    };
-    expect(problemsOf(forged)).toEqual([
-      `${STEP.id}: history[1] ratchet raised requests from {"reference":3,"tolerance":0} to {"reference":3,"tolerance":2}; a ratchet only lowers the reference`,
-    ]);
+    for (const to of [
+      { reference: 3, tolerance: 2 },
+      { reference: 4, tolerance: 0 },
+    ]) {
+      const forged: LabStepReference = {
+        ...base,
+        counts: { ...base.counts, requests: to },
+        history: [
+          ...base.history,
+          {
+            kind: 'ratchet',
+            target: 'requests',
+            from: { reference: 3, tolerance: 0 },
+            to,
+            runKeys: ['r6'],
+            reason: null,
+          },
+        ],
+      };
+      expect(problemsOf(forged)).toEqual([
+        `${STEP.id}: history[1] ratchet raised requests from {"reference":3,"tolerance":0} to ${JSON.stringify(to)}; a ratchet only lowers the reference`,
+      ]);
+    }
     const detached: LabStepReference = {
       ...base,
       counts: { ...base.counts, requests: { reference: 9, tolerance: 0 } },
