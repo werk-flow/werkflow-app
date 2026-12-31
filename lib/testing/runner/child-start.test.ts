@@ -4,8 +4,6 @@ import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { childStartRefusal, localThreadStarts, thisEnvironmentId } from './child-start';
-import { admission, type Admission, type HeavyCommand, type RoomReading } from './machine-room';
 import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -47,26 +45,6 @@ const create = (...targets: (object | undefined)[]) =>
       ...(target && { target }),
     })),
   });
-
-type Call = { tool_name: string; tool_input: unknown };
-const starts = (call: Call) => localThreadStarts(call.tool_name, call.tool_input, HERE);
-const startsWithoutIdentity = (call: Call) => localThreadStarts(call.tool_name, call.tool_input, undefined);
-
-const pc = (available: number, blocked: string | null = null): RoomReading => ({
-  room: {
-    available: available * GIB,
-    floor: 1.56 * GIB,
-    blocked,
-    alerted: false,
-    load: 2,
-    cores: 14,
-    normalLoad: 21,
-  },
-});
-const measured =
-  (reading: RoomReading, heavy: readonly HeavyCommand[] = []) =>
-  (threads: number): Admission =>
-    admission('thread', reading, heavy, threads);
 
 const scratch = temporaryDirectory('werkflow-child-start-');
 

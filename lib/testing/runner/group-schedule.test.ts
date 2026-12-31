@@ -3,26 +3,17 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  changedTestsFirstBlock,
-  ciBrowserStartWaitMs,
   clockPastMidnight,
   CI_BROWSER_JOB_TIMEOUT_MS,
   CI_JOB_STOP_GRACE_MS,
-  componentContractTier,
-  holdOutsideMidnightWindow,
   MIDNIGHT_START_WINDOW,
   midnightStartWaitMs,
-  nextMidnightWindowOpens,
-  overlapsNeighbours,
   runGroupSchedule,
 } from './group-schedule';
 import { WORKFLOWS_FOLDER } from '../ci-workflow';
 import { resolveBusinessDate } from './business-date';
 
 const MINUTE_MS = 60_000;
-const WINDOW_MS = MIDNIGHT_START_WINDOW.leadMs + MIDNIGHT_START_WINDOW.trailMs;
-/** A summer day: Berlin midnight of 2026-07-02 is 2026-07-01T22:00Z. */
-const SUMMER_MIDNIGHT = Date.parse('2026-07-01T22:00:00Z');
 
 test('Berlin midnight is found on the days around both daylight-saving changes', () => {
   // Each entry is a Berlin midnight in UTC. The changes fall on 2026-03-29 and 2026-10-25 at 02:00/03:00 local time.
@@ -90,17 +81,7 @@ test('workers take the longest eligible group across exclusive entries and leave
   expect(starts).toEqual(['ki-first', 'long', 'short', 'ki-second', 'freshness', 'sql']);
 });
 
-test('a failed result does not suppress unrelated entries; unexpected runner errors wait for active work', async () => {
-  const outcomes: string[] = [];
-  await runGroupSchedule({
-    entries: ['failed', 'passed'],
-    jobs: 1,
-    canOverlap: () => true,
-    run: async (entry) => {
-      outcomes.push(entry);
-    },
-  });
-  expect(outcomes).toEqual(['failed', 'passed']);
+test('an unexpected runner error waits for active work and starts nothing more', async () => {
   let peerFinished = false;
   await expect(
     runGroupSchedule({

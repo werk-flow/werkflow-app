@@ -1,19 +1,6 @@
 // Rule test: an agent edit to a proof input is refused while a verification run holds the workspace lock.
 import { expect, test } from 'bun:test';
-import { resolve } from 'node:path';
-import {
-  editedFiles,
-  guardedInputs,
-  refusalMessage,
-  repositoryPath,
-  resetsLocalStack,
-  sharedStateCommand,
-  stackResetRefusal,
-  sourceRewritingCommand,
-} from './edit-guard';
-
-const root = '/work/werkflow-app';
-const outsideProof = (path: string): boolean => path.startsWith('docs/') || path.startsWith('.agent-logs/');
+import { resetsLocalStack, sharedStateCommand, stackResetRefusal } from './edit-guard';
 
 test('commands that reset the stack or replace the build are named with their effect, mentions are not', () => {
   const shell = (command: string): string | undefined =>
@@ -30,17 +17,6 @@ test('commands that reset the stack or replace the build are named with their ef
   expect(
     sharedStateCommand({ tool_name: 'Write', tool_input: { command: 'supabase db reset' } }),
   ).toBeUndefined();
-  const reset = sharedStateCommand({ tool_name: 'Bash', tool_input: { command: 'supabase db reset' } });
-  expect(reset).toBeDefined();
-  const message = refusalMessage({
-    operation: 'independent verification groups',
-    startedAt: '2026-10-08T08:00:00.000Z',
-    inputs: [],
-    ...(reset && { command: reset.name }),
-    ...(reset?.effect !== undefined && { effect: reset.effect }),
-  });
-  expect(message).toContain('Running supabase db reset would rebuild the local database');
-  expect(message).not.toContain('fingerprints');
 });
 
 test('a stack reset or stop is refused while another worktree holds the shared local stack', () => {

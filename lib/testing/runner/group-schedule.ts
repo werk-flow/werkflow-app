@@ -51,7 +51,7 @@ export function midnightStartWaitMs(now: Date): number {
  * timeout and the stop's grace before the window opens, else the wait until the window closes.
  * A GitHub-hosted runner moves its clock instead of waiting (clockPastMidnight).
  */
-export function ciBrowserStartWaitMs(now: Date): number {
+function ciBrowserStartWaitMs(now: Date): number {
   return waitUntilWindowCloses(
     now,
     MIDNIGHT_START_WINDOW.leadMs + CI_BROWSER_JOB_TIMEOUT_MS + CI_JOB_STOP_GRACE_MS,

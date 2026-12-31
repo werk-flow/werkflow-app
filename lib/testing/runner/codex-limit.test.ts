@@ -5,11 +5,6 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
-import { startsCodexHere } from './child-start';
-import { codexLimitRefusal, readCodexLimits } from './codex-limit';
-
-const HERE = 'environment:pc';
-const MAC = 'environment:mac-studio';
 
 // Codex 0.179.0's reply on 2026-12-25, while three reviews hung in `starting`.
 const used = {

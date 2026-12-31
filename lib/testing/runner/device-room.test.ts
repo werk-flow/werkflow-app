@@ -5,14 +5,6 @@ import { deviceOpenRefusal } from './device-room';
 import type { Admission } from './machine-room';
 
 const UDID = 'C4767FE4-F098-4410-8F28-904236A40792';
-const SIMULATORS = JSON.stringify({
-  devices: {
-    'com.apple.CoreSimulator.SimRuntime.iOS-27-2': [
-      { udid: UDID, state: 'Booted', name: 'iPhone 18 Pro' },
-      { udid: 'OTHER', state: 'Shutdown', name: 'iPhone 18' },
-    ],
-  },
-});
 
 type Output = { status: number | null; stdout: string };
 const MISSING: Output = { status: null, stdout: '' };
@@ -31,10 +23,6 @@ const FULL: Admission = {
   measured: false,
   unwatched: false,
   reason: 'This machine takes no start now: macOS reports memory pressure: warn.',
-};
-const ROOM: Admission = { admitted: true, measured: true, unwatched: false, reason: 'room' };
-const never = (): Admission => {
-  throw new Error('a device that boots nothing here measures no room');
 };
 
 test('a boot on a machine without room is refused with the reason and the wait command', () => {

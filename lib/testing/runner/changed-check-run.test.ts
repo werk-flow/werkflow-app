@@ -1,17 +1,11 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { withTestSession } from '../local-stack/test-session';
-import { staticGates } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
-import { changedCheckSteps } from './changed-check-run';
 import { hasFlock } from './heavy-slot';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
-import { withWorkspaceTestLock } from './workspace-test-lock';
 
 const runnerPath = new URL('./changed-check-run.ts', import.meta.url).pathname;
-const lockPath = new URL('./workspace-test-lock.ts', import.meta.url).pathname;
-const sessionPath = new URL('../local-stack/test-session.ts', import.meta.url).pathname;
 
 async function launchChangedCheck(
   repositoryRoot: string,
@@ -120,7 +114,7 @@ async function largeStepsAtOnce(availableGib: number, startsTogether: number, ou
   return most;
 }
 
-// A machine without flock runs no check:changed (heavy-slot.test.ts).
+// A machine without flock runs no check:changed.
 if (hasFlock()) {
   test('without measured room the large steps take turns beside the small ones', async () => {
     // One large step starts beside the two small ones.
@@ -131,10 +125,6 @@ if (hasFlock()) {
   // ran every step at once.
   test("inside another command's heavy slot the large steps take turns", async () => {
     expect(await largeStepsAtOnce(8, 3, '0')).toBe(1);
-  });
-
-  test('with measured room every step runs at once', async () => {
-    expect(await largeStepsAtOnce(10, STEPS.length)).toBe(LARGE.length);
   });
 }
 

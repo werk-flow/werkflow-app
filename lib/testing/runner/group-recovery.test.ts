@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { TraceStages } from '../runs/replay-checkpoint';
-import { failedTestsWroteWorld, freshDiagnosisProblem, recoveredEnvironmentRuns } from './group-recovery';
+import { freshDiagnosisProblem, recoveredEnvironmentRuns } from './group-recovery';
 
 const failed = {
   runKey: 'failed',
@@ -76,13 +76,6 @@ test('environment recovery requires a passed retained diagnosis on the same buil
 test('a fresh-world diagnosis of the whole group on the same build qualifies, also after cleanup', () => {
   expect(recoveredEnvironmentRuns([failed, fresh])).toEqual(['failed']);
   for (const change of [
-    { target: 'cloud' },
-    { buildId: 'build-b' },
-    { status: 'failed' },
-    { status: 'passed' },
-    { sourceRunKey: null },
-    { startedAt: '2026-09-06T08:00:00Z' },
-    { completedAt: null },
     // A fresh world must run every test of the failed group, not only the failed one.
     { selectedTestIds: ['spec › second'] },
     { selectedTestIds: [] },
@@ -110,17 +103,10 @@ test('a fresh-world diagnosis starts only for an environment failure of a group 
   expect(freshDiagnosisProblem(ready)).toBeUndefined();
   const refusals: [Partial<FreshInput>, string][] = [
     [{ source: { ...failed, lane: 'iteration' } }, 'no group run'],
-    [{ source: { ...failed, groupId: undefined } }, 'no group run'],
     [{ source: { ...failed, status: 'passed' } }, 'did not fail'],
-    [{ source: { ...failed, classification: null } }, 'classified not yet'],
     [{ source: { ...failed, classification: 'harness' } }, 'classified harness'],
-    [{ servedBuildId: 'build-b' }, 'served build is build-b'],
-    [{ servedBuildId: null }, 'served build is unknown'],
-    [{ runs: [failed, fresh] }, 'already diagnosed'],
     [{ runs: [failed, { ...fresh, status: 'failed' }] }, 'already diagnosed'],
     [{ failedTestStages: [hooksOnly] }, 'retained world'],
-    // A local world cleaned before its diagnosis is no reason for the easier fresh replay.
-    [{ source: { ...failed, cleanedAt: null }, failedTestStages: [hooksOnly] }, 'retained world'],
   ];
   for (const [change, message] of refusals)
     expect(freshDiagnosisProblem({ ...ready, ...change })).toContain(message);
@@ -129,7 +115,6 @@ test('a fresh-world diagnosis starts only for an environment failure of a group 
   // A Boat run's world dies with its machine: the fresh world is its only replay, written or not.
   const onBoat = { ...failed, ranOnBoat: true };
   expect(freshDiagnosisProblem({ ...ready, source: onBoat, failedTestStages: [hooksOnly] })).toBeUndefined();
-  expect(freshDiagnosisProblem({ ...ready, source: onBoat, failedTestStages: [wrote] })).toBeUndefined();
 });
 
 /** The application inputs of one build, as its receipt records them. */

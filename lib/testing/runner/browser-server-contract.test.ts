@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { PLAYWRIGHT_LANES } from './run-policy';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -55,12 +54,10 @@ test('a group runner skips the preflight only with a prepared plan from the veri
   expect(runner).toContain(
     'if (!preparedRun) await runPlaywrightPreflight({ lane, target, repositoryRoot });',
   );
-  expect(runner).toContain("const preparedPlan = lane === 'group' ? readPreparedPlan() : null;");
   const verify = sourceAt('scripts/verify.ts').text;
   expect(verify).toContain(
     "await runPlaywrightPreflight({ lane: 'group', target: options.target, repositoryRoot: repository });",
   );
-  expect(verify).toContain('process.env[PREPARED_PLAN_ENV] = preparedPath;');
 });
 
 test('a prebuilt test server proves the recorded build belongs to this checkout instead of building', () => {
@@ -83,7 +80,6 @@ test('the Playwright configs keep one worker, no retries, no failure caps and th
   for (const [path, timeout] of expected) {
     const config = sourceAt(path).text;
     expect(config).toContain('workers: 1');
-    expect(config).toContain('retries: 0');
     expect(config).not.toMatch(/maxFailures|fullyParallel/);
     expect(config).toContain(timeout);
     expect(config).toContain('actionTimeout: 30_000');

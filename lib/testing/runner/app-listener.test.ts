@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createServer } from 'node:net';
-import { getAppListener, lsofField, ssProcessIds } from './app-listener';
+import { getAppListener } from './app-listener';
 
 test('names the process, working directory and start of a real listener, and null for a free port', async () => {
   const server = createServer();

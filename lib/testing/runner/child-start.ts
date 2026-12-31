@@ -51,11 +51,7 @@ const isLocal = (environmentId: unknown, here: string | undefined): boolean =>
  * place a thread with `target.environmentId`, `t3_thread_launch` with `environmentId`.
  * `here` is this machine's environment id, or undefined when it cannot be read.
  */
-export function localThreadStarts(
-  toolName: string,
-  input: unknown,
-  here: string | undefined,
-): number | undefined {
+function localThreadStarts(toolName: string, input: unknown, here: string | undefined): number | undefined {
   const tool = THREAD_STARTS.exec(toolName)?.[1];
   if (!tool) return undefined;
   if (tool === 't3_thread_launch') return isLocal(field(input, 'environmentId'), here) ? 1 : 0;

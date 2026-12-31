@@ -1,15 +1,7 @@
 import { expect, test } from 'bun:test';
-import { join } from 'node:path';
-import {
-  PREPARED_PLAN_ENV,
-  preparedGroupRun,
-  readPreparedPlan,
-  writePreparedPlan,
-  type PreparedPlan,
-} from './prepared-plan';
-import { exactFileFilter, selectedDiscoveryArguments } from './playwright-discovery';
+import { preparedGroupRun, type PreparedPlan } from './prepared-plan';
+import { selectedDiscoveryArguments } from './playwright-discovery';
 import type { TestGroup } from '../selection/test-groups';
-import { temporaryDirectory } from '../temporary-directory';
 
 test('discovery includes only selected files, without inherited setup journeys', () => {
   const common = {

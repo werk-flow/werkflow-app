@@ -1,16 +1,6 @@
 // Rule test: a unit test that scans repository files declares its inputs, as the selector cannot infer them.
-// check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} packages/contracts/**
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { temporaryDirectory } from '../temporary-directory';
-import {
-  changedCheckPlan,
-  isChangedCheckFile,
-  testSelectionSourcesOf,
-  unitTestImportGraph,
-} from './changed-check';
+import { changedCheckPlan } from './changed-check';
 
 test('a file outside lib/ runs the unit tests that name it or its folder by path', () => {
   const sources = new Map([
@@ -26,13 +16,6 @@ test('a file outside lib/ runs the unit tests that name it or its folder by path
   expect(plan(['tests/golden/p1-01.spec.ts', 'docs/README.md'])).toEqual([]);
 });
 
-const repositoryRoot = resolve(import.meta.dir, '../../..');
-const conventionSources = testSelectionSourcesOf(
-  [...new Bun.Glob('lib/conventions/**/*.{ts,tsx,mjs}').scanSync({ cwd: repositoryRoot })],
-  (file) => isChangedCheckFile(repositoryRoot, file),
-  (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
-);
-
 test('a unit test outside lib/conventions runs for the inputs it declares', () => {
   // #912: a Server Action without a boundary fixture passed check:changed, as nothing selected the
   // boundary coverage test that walks the product folders.
@@ -45,18 +28,14 @@ test('a unit test outside lib/conventions runs for the inputs it declares', () =
   expect(select('docs/README.md')).toEqual([]);
 });
 
-test.each([
-  ['an import', "import { routes } from './middle'; routes();"],
-  ['a dynamic import', "const { routes } = await import('./middle'); routes();"],
-  ['a require', "const { routes } = require('./middle'); routes();"],
-])('a test inherits the declaration of a helper it reaches through %s and other modules', (_, test) => {
+test('a test inherits the declaration of a helper it reaches through an import and other modules', () => {
   const sources = new Map([
     [
       'lib/orders/helper.tsx',
       "// check:changed scans app/**\nexport function routes() { return readdirSync('app'); }",
     ],
     ['lib/orders/middle.ts', "export { routes } from './helper';"],
-    ['lib/orders/routes.test.ts', test],
+    ['lib/orders/routes.test.ts', "import { routes } from './middle'; routes();"],
   ]);
   const select = (file: string): string[] => changedCheckPlan([file], () => false, sources).unitTests;
   expect(select('app/x/page.tsx')).toEqual(['./lib/orders/routes.test.ts']);

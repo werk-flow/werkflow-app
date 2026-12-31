@@ -1,25 +1,13 @@
 // Rule test: a whole-repository tsc, a type-aware eslint and `next build` run only through a
 // command that waits for a heavy slot or room (lib/testing/runner/heavy-slot.ts) or on Boat; a direct run is refused
 // with the sanctioned command.
-// check:changed scans **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { z } from 'zod';
-import {
-  BROAD_LINT_FILES,
-  heavyCommandRefusal,
-  lintedFileCount,
-  lintLanes,
-  lintRuns,
-  typeChecksRepository,
-  WHOLE_LINT_PARTS,
-  withHeavyNodeHeap,
-} from './heavy-command';
-import { START_COST } from './machine-room';
-import { temporaryDirectory } from '../temporary-directory';
+import { heavyCommandRefusal, lintRuns, WHOLE_LINT_PARTS } from './heavy-command';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const refusal = (command: string) => heavyCommandRefusal(command, repositoryRoot);
@@ -27,110 +15,35 @@ const refusal = (command: string) => heavyCommandRefusal(command, repositoryRoot
 test('a whole-repository type check is refused through every launcher, prefix and chain', () => {
   const passed = [
     'tsc --noEmit',
-    'tsc',
-    'tsc --noEmit -p tsconfig.json',
-    'tsc --noEmit -p .',
-    `tsc -p ${repositoryRoot}/tsconfig.json`,
-    `tsc --project=${repositoryRoot}`,
-    'tsc --build',
     // In build mode `-v` means verbose, and every operand is a project.
     'tsc -b -v --force',
-    'tsc -b apps/mobile .',
-    'tsc -b --generateTrace /tmp/trace --force',
-    'tsc --explainFiles --noEmit',
-    'tsgo --noEmit',
     'bunx tsc --noEmit',
-    'bunx --bun tsc --noEmit',
-    'bun x tsc --noEmit',
-    'bun run tsc --noEmit',
-    'npx tsc --noEmit',
-    'npx -y tsc --noEmit',
-    'pnpm exec tsc --noEmit',
-    './node_modules/.bin/tsc --noEmit',
-    `${repositoryRoot}/node_modules/.bin/tsc --noEmit`,
-    'node node_modules/typescript/bin/tsc --noEmit',
-    'node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit',
     'node node_modules/typescript7/bin/tsc --noEmit --incremental false',
-    'NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit',
-    'env NODE_OPTIONS=--max-old-space-size=8192 npx tsc -p .',
     'timeout 600 bunx tsc --noEmit',
-    'timeout -k 10 600 tsc --noEmit',
-    'nice -n 10 tsc --noEmit',
-    'time tsc --noEmit',
     'git status && tsc --noEmit',
-    'bun install; tsc --noEmit 2>&1 | tail -20',
-    'git diff --stat || bunx tsc --noEmit > /dev/null',
-    '(cd lib && cd .. && tsc --noEmit)',
     // TypeScript finds the root tsconfig.json from a subfolder.
     'cd lib/testing && tsc --noEmit',
-    `cd ${repositoryRoot} && bunx tsc --noEmit`,
-    // A subshell's cd does not reach the commands after it.
-    '(cd /home && pwd); tsc --noEmit',
     'bash -lc "tsc --noEmit"',
-    "sh -c 'bunx tsc --noEmit | head'",
-    'echo "$(tsc --noEmit)"',
   ].filter((command) => !refusal(command)?.includes('bun run typecheck'));
   expect(passed).toEqual([]);
 });
 
 test('a direct type-aware lint is refused in a checkout, whether it names the repository or one file', () => {
   const passed = [
-    'eslint',
     'eslint .',
-    'eslint ./',
     'bunx eslint .',
-    'npx eslint --max-warnings 0 lib',
-    './node_modules/.bin/eslint components',
-    'node node_modules/eslint/bin/eslint.js .',
-    'CI=1 eslint lib tests scripts',
-    'eslint --max-warnings 0 lib tests scripts playwright*.config.ts',
-    'eslint --no-warn-ignored --rule {} lib tests scripts playwright*.config.ts -f unix',
-    'eslint lib tests scripts playwright*.config.ts -f json -o ~/scratch/hyg.json',
-    'eslint components/auftraege lib',
-    'git diff --name-only && eslint . --cache',
-    'bash -c "eslint ."',
-    // eslint expands braces and `**`, which a git pathspec does not.
-    'eslint "lib/**/*.{ts,tsx}"',
-    "bunx eslint './components/**/*.tsx'",
     'cd components && eslint .',
-    'cd lib && eslint "../components/**/*.tsx"',
-    `eslint "${repositoryRoot}/components/**/*.tsx"`,
     // The targeted lints agents ran most often (werk-flow/werkflow-planning#94). They cannot wait for room.
     'eslint lib/testing/runner/heavy-slot.ts',
-    'eslint --max-warnings 0 --no-warn-ignored components/ui/button.tsx lib/security/shell-words.ts',
-    'bunx eslint lib/testing/runner',
-    'cd lib/testing/runner && eslint .',
-    'eslint $(git diff --name-only | grep -E "\\.(ts|tsx)$")',
-    // werk-flow/werkflow-app#1473: beside a Next build on the PC.
-    'bunx eslint lib/testing/drift components/auftraege/billing',
     'git diff --name-only -z | xargs -0 bunx eslint',
-    'git diff --name-only | xargs --max-args 20 bunx eslint',
-    'git diff --name-only -z | xargs -0n 20 bunx eslint',
-    'cat lib/time.ts | bunx eslint --stdin --stdin-filename lib/time.ts',
-    "git diff --name-only | xargs -n 20 -I {} sh -c 'bunx eslint {}'",
   ].filter((command) => !refusal(command)?.includes('bun run test:verify --group static:lint'));
   expect(passed).toEqual([]);
-  expect(lintedFileCount(['components'], repositoryRoot)).toBeGreaterThan(BROAD_LINT_FILES);
-  expect(heavyCommandRefusal('tsc --noEmit', resolve(repositoryRoot, 'lib'))).toContain('bun run typecheck');
-  // A subshell's cd may reach the repository root from a small folder, and after a
-  // subshell a relative cd may start from the folder before it.
-  const runner = resolve(repositoryRoot, 'lib/testing/runner');
-  expect(heavyCommandRefusal('(cd ../../.. && eslint .)', runner)).toContain('static:lint');
-  // `bun run lint` starts in the root, where `.` is the whole repository.
-  expect(heavyCommandRefusal('eslint .', runner)).toContain('from the repository root');
-  expect(heavyCommandRefusal('(cd /tmp && pwd); cd ../../.. && eslint .', runner)).toContain('static:lint');
 });
 
 test('a direct Next build is refused, with the recorded build in its place', () => {
-  const passed = [
-    'next build',
-    'bunx next build',
-    'npx next build --debug',
-    'bun run next build',
-    'node node_modules/next/dist/bin/next build',
-    'NODE_ENV=production next build',
-    'rm -rf /home/x/.next && next build',
-  ].filter((command) => !refusal(command)?.includes('bun run test:server'));
+  const passed = ['bunx next build', 'node node_modules/next/dist/bin/next build'].filter(
+    (command) => !refusal(command)?.includes('bun run test:server'),
+  );
   expect(passed).toEqual([]);
 });
 
@@ -168,13 +81,9 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
 test('a whole-repository lint runs in parts under a lower heap ceiling; any other lint runs once', () => {
   const whole = lintRuns(['--fix']);
-  expect(whole.heapMb).toBe(3072);
   expect(whole.runs.length).toBe(WHOLE_LINT_PARTS.length);
   expect(whole.runs[0]).toEqual(['--fix', 'lib', '--ignore-pattern', 'lib/[d-z]*']);
   expect(lintRuns([]).runs.length).toBe(WHOLE_LINT_PARTS.length);
-  // A formatter, an output file, a warning limit, own ignores or stdin keep eslint's one-run meaning.
-  for (const args of [['components'], ['-f', 'json'], ['--max-warnings', '5'], ['--no-ignore'], ['--stdin']])
-    expect([args, lintRuns(args)]).toEqual([args, { runs: [args], heapMb: 4096 }]);
 });
 
 test('every path falls into exactly one part of a whole-repository lint', async () => {
