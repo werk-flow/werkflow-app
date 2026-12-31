@@ -668,6 +668,23 @@ test('a record counts a fresh upload while the server list is still empty', asyn
   await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
 });
 
+test('a fresh upload that another person unlinks leaves the record with the next read', async ({ page }) => {
+  await openUploadDialog(page, { fixture: 'office-files' });
+  const files = page.getByRole('region', { name: 'Dokumente & Bilder' });
+  await files.getByTestId('document-upload-input').setInputFiles({
+    name: 'Bericht.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('Bericht'),
+  });
+  const file = files.getByRole('button', { name: /^Bericht\.pdf/ });
+  await expect(file).toBeVisible();
+  await page.evaluate(() => window.uiContractDeliverFile('Bericht.pdf', 'contract-document-1'));
+  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
+  await page.evaluate(() => window.uiContractLoseFile('contract-document-1'));
+  await expect(file).toHaveCount(0);
+  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (0)');
+});
+
 test('deleting a file focuses the next row, then the heading of the empty list', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf', 'Plan.pdf'] });
   const region = page.getByRole('region', { name: 'Dokumente & Bilder' });

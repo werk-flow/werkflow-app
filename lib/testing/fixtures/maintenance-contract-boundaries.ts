@@ -229,7 +229,7 @@ const { getMaintenanceCoverageDocuments } = await import('@/lib/documents/action
 world.tables.document_links = [];
 signInAs(world, 'employee');
 assert.deepEqual(await getMaintenanceCoverageDocuments(ownId), { success: false, error: 'not_authorized' });
-assert.deepEqual(await getMaintenanceContractFiles('WDV-2026-1'), {
+assert.deepEqual(await getMaintenanceContractFiles({ coverageNumber: 'WDV-2026-1' }), {
   success: false,
   error: 'not_authorized',
 });
@@ -241,14 +241,20 @@ for (const role of ['admin', 'buero'] as const) {
   });
   assert.deepEqual(await getMaintenanceCoverageDocuments(ownId), { success: true, documents: [] });
   // The page asks by number: another organization's number finds nothing.
-  assert.deepEqual(await getMaintenanceContractFiles('WDV-2026-2'), {
+  assert.deepEqual(await getMaintenanceContractFiles({ coverageNumber: 'WDV-2026-2' }), {
     success: false,
     error: 'maintenance_coverage_not_found',
   });
-  assert.deepEqual(await getMaintenanceContractFiles('WDV-2026-1'), {
+  assert.deepEqual(await getMaintenanceContractFiles({ coverageNumber: 'WDV-2026-1' }), {
     success: true,
     files: { coverageId: ownId, documents: [] },
   });
+  // The page shows a contract of another organization with the same number: these are not its files or plans.
+  const shown = { coverageNumber: 'WDV-2026-1', contractId: foreignId };
+  const notFound = { success: false, error: 'maintenance_coverage_not_found' };
+  assert.deepEqual(await getMaintenanceContractFiles(shown), notFound);
+  assert.deepEqual(await getMaintenanceContractPlans({ ...shown, page: 1 }), notFound);
+  assert.ok((await getMaintenanceContractFiles({ ...shown, contractId: ownId })).success);
 }
 
 const { searchEverywhere } = await import('@/lib/search/global-search-server');

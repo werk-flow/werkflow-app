@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { MapPin } from 'lucide-react';
 
 import { FactLine } from '@/components/shared/fact-line';
@@ -82,7 +82,8 @@ function contractState(
     address: coverage.siteName ?? EVERY_SITE,
     feedback: stale.stale && <ContractStaleNotice onRetry={stale.onRetry} />,
     quick,
-    main: [{ id: 'plaene', region: plans }],
+    // Another contract under the same number starts its plans and files anew.
+    main: [{ id: 'plaene', region: <Fragment key={coverage.id}>{plans}</Fragment> }],
     facts: [
       section('kunde', 'Kunde', guarded(<ContractCustomer coverage={coverage} />)),
       { id: 'einsatzort', title: 'Einsatzort', state: siteState(coverage.siteName, site, stale.stale) },
@@ -93,7 +94,7 @@ function contractState(
         section('beschreibung', 'Beschreibung', guarded(<ContractText>{coverage.description}</ContractText>)),
         section('notiz', 'Interne Notiz', guarded(<ContractText>{coverage.operationalNote}</ContractText>)),
       ],
-      afterFacts: [{ id: 'dokumente', region: documents }],
+      afterFacts: [{ id: 'dokumente', region: <Fragment key={coverage.id}>{documents}</Fragment> }],
     },
   };
 }

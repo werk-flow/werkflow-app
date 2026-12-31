@@ -45,6 +45,7 @@ async function ContractDetail({ params, searchParams }: Props) {
       notFound();
     if (result.error === 'not_authenticated') redirect('/login');
   }
+  const contract = { coverageNumber, contractId: result.success ? result.detail.coverage.id : undefined };
   return (
     <MaintenanceContractContent
       key={coverageNumber}
@@ -52,32 +53,35 @@ async function ContractDetail({ params, searchParams }: Props) {
       detail={result.success ? result.detail : null}
       plans={
         <Suspense key={page} fallback={<MaintenanceContractPlansSkeleton />}>
-          <ContractPlans coverageNumber={coverageNumber} page={page} />
+          <ContractPlans contract={contract} page={page} />
         </Suspense>
       }
       documents={
         <Suspense fallback={<MaintenanceContractDocumentsSkeleton />}>
-          <ContractDocuments coverageNumber={coverageNumber} />
+          <ContractDocuments contract={contract} />
         </Suspense>
       }
     />
   );
 }
 
-async function ContractDocuments({ coverageNumber }: { coverageNumber: string }) {
-  const result = await getMaintenanceContractFiles(coverageNumber);
+/** Plans and files read the contract again. The id holds them to the one this render shows. */
+type ContractReference = { coverageNumber: string; contractId: string | undefined };
+
+async function ContractDocuments({ contract }: { contract: ContractReference }) {
+  const result = await getMaintenanceContractFiles(contract);
   return (
     <MaintenanceContractDocuments
-      coverageNumber={coverageNumber}
+      coverageNumber={contract.coverageNumber}
       files={result.success ? result.files : null}
     />
   );
 }
 
-async function ContractPlans({ coverageNumber, page }: { coverageNumber: string; page: number }) {
-  const result = await getMaintenanceContractPlans({ coverageNumber, page });
+async function ContractPlans({ contract, page }: { contract: ContractReference; page: number }) {
+  const result = await getMaintenanceContractPlans({ ...contract, page });
   if (!result.success) return <MaintenanceContractPlans planPage={null} />;
   if (result.planPage.page !== page)
-    redirect(`${maintenanceContractHref(coverageNumber)}?page=${result.planPage.page}`);
+    redirect(`${maintenanceContractHref(contract.coverageNumber)}?page=${result.planPage.page}`);
   return <MaintenanceContractPlans planPage={result.planPage} />;
 }

@@ -42,14 +42,13 @@ export function useContextualDocumentUploads({
     return () => window.clearTimeout(timer);
   }, [recentlyUploadedDocuments]);
 
-  const displayedDocuments = keepUploadedDocumentsVisible
-    ? [
-        ...recentlyUploadedDocuments.filter(
-          (recentDocument) => !documents.some((document) => document.id === recentDocument.id),
-        ),
-        ...documents,
-      ]
-    : documents;
+  // Once the server has listed an upload its list decides alone: a file somebody unlinks then stays away.
+  const undelivered = recentlyUploadedDocuments.filter(
+    (recentDocument) => !documents.some((document) => document.id === recentDocument.id),
+  );
+  if (undelivered.length < recentlyUploadedDocuments.length) setRecentlyUploadedDocuments(undelivered);
+
+  const displayedDocuments = keepUploadedDocumentsVisible ? [...undelivered, ...documents] : documents;
 
   function handleUpload(files: FileList | null): void {
     if (!files || files.length === 0) return;

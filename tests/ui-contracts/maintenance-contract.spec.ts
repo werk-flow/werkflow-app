@@ -311,3 +311,20 @@ test('the files load, fail and refresh without the record', async ({ page }) => 
   await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
   await expect(main.getByRole('button', { name: 'Hochladen' })).toHaveCount(0);
 });
+
+test('another contract under the same number never keeps the files and plans of the first', async ({
+  page,
+}) => {
+  const main = await openContract(page, { example: 'long' });
+  await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
+  await answer(page, {
+    contractId: '8e100000-0000-4000-8000-000000000002',
+    example: 'usual',
+    plans: 'failed',
+    files: 'failed',
+  });
+  await expect(main.getByText(FILES_FAILED)).toBeVisible();
+  await expect(main.getByText(PLANS_FAILED)).toBeVisible();
+  await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toHaveCount(0);
+  await expect(main.getByRole('link', { name: /WP-2026-1/ })).toHaveCount(0);
+});

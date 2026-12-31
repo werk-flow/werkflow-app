@@ -29,6 +29,8 @@ type ContractWorld = {
   files: Read;
   /** The one site's address and contact, read with the record. */
   contact?: 'ready' | 'failed';
+  /** Another organization's contract with the same number. */
+  contractId?: string;
   /** The name the long example's file has now. */
   fileName?: string;
   /** `usual`: one site, one plan. `long`: every field filled. `every-site`: no single site and no plan. */
@@ -45,11 +47,16 @@ declare global {
 }
 
 const CONTRACT_NUMBER = 'WDV-2026-007';
+const CONTRACT_ID = '8e100000-0000-4000-8000-000000000001';
 
 // `next/navigation`
 export const useParams = () => ({ coverageNumber: CONTRACT_NUMBER });
 
-function contractDetail({ example, contact }: ContractWorld): MaintenanceContractDetail {
+function contractDetail({
+  example,
+  contact,
+  contractId = CONTRACT_ID,
+}: ContractWorld): MaintenanceContractDetail {
   const long = example === 'long';
   const everySite = example === 'every-site';
   const site = long ? 'Seniorenwohnanlage am Musterpark, Haus C mit Heizzentrale' : 'Wohnhaus';
@@ -58,7 +65,7 @@ function contractDetail({ example, contact }: ContractWorld): MaintenanceContrac
     : 'Musterweg 4, 99999 Musterstadt';
   return {
     coverage: {
-      id: '8e100000-0000-4000-8000-000000000001',
+      id: contractId,
       coverageNumber: CONTRACT_NUMBER,
       clientId: 'client',
       clientName: long ? 'Wohnungseigentümergemeinschaft Konrad-Muster-Allee 125 bis 131' : 'Familie Muster',
@@ -99,7 +106,7 @@ function contractPlan(index: number, change: Partial<MaintenancePlanItem> = {}):
     clientName: 'Familie Muster',
     siteId: 'site',
     siteName: 'Wohnhaus',
-    maintenanceCoverageId: '8e100000-0000-4000-8000-000000000001',
+    maintenanceCoverageId: CONTRACT_ID,
     coverageNumber: CONTRACT_NUMBER,
     status: 'active',
     version: 1,
@@ -174,9 +181,13 @@ const contractFile: OrganizationDocument = {
   archive: null,
 };
 
-function filesOf({ example, fileName = contractFile.displayName }: ContractWorld): MaintenanceContractFiles {
+function filesOf({
+  example,
+  contractId = CONTRACT_ID,
+  fileName = contractFile.displayName,
+}: ContractWorld): MaintenanceContractFiles {
   return {
-    coverageId: '8e100000-0000-4000-8000-000000000001',
+    coverageId: contractId,
     documents: example === 'long' ? [{ ...contractFile, displayName: fileName }] : [],
   };
 }

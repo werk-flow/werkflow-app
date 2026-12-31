@@ -8,6 +8,7 @@ import { requireServiceManager, type ServiceManagerContext } from '@/lib/service
 import { readSiteContact } from '@/lib/service-cases/site-contact';
 import type { Tables } from '@werkflow/database-types';
 import { lastListPage, LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type {
   MaintenanceContractDetail,
@@ -17,25 +18,29 @@ import type {
 import { maintenanceCoverageOptionsPageSchema } from './coverage-options';
 import { readMaintenanceLookups, readPlanItems, toMaintenanceCoverageFacts } from './workspace-reads';
 
-const contractNumber = z.string().trim().min(1).max(100);
-const detailInput = z.object({
-  coverageNumber: contractNumber,
-  page: z.number().int().min(1).max(1_000_000),
+const contractInput = z.object({
+  coverageNumber: z.string().trim().min(1).max(100),
+  /** The contract the page shows. Another one with the same number is not found. */
+  contractId: uuidSchema.optional(),
 });
+const detailInput = contractInput.extend({ page: z.number().int().min(1).max(1_000_000) });
 const searchInput = z.string().trim().min(2).max(250);
 const FAILED = { success: false, error: 'maintenance_load_failed' } as const;
 
-async function contractScope(
-  coverageNumber: string,
-): Promise<ActionResult<{ context: ServiceManagerContext; coverage: Tables<'maintenance_coverages'> }>> {
+async function contractScope({
+  coverageNumber,
+  contractId,
+}: z.output<typeof contractInput>): Promise<
+  ActionResult<{ context: ServiceManagerContext; coverage: Tables<'maintenance_coverages'> }>
+> {
   const context = await requireServiceManager();
   if ('success' in context) return context;
-  const coverage = await context.admin
+  const read = context.admin
     .from('maintenance_coverages')
     .select('*')
     .eq('organization_id', context.organizationId)
-    .eq('coverage_number', coverageNumber)
-    .maybeSingle();
+    .eq('coverage_number', coverageNumber);
+  const coverage = await (contractId ? read.eq('id', contractId) : read).maybeSingle();
   if (coverage.error) {
     logError('contractScope: contract read failed', coverage.error);
     return FAILED;
@@ -50,7 +55,7 @@ export async function getMaintenanceContractDetail(
 ): Promise<ActionResult<{ detail: MaintenanceContractDetail }>> {
   const parsed = detailInput.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const scope = await contractScope(parsed.data.coverageNumber);
+  const scope = await contractScope(parsed.data);
   if (!scope.success) return scope;
   const { context, coverage } = scope;
   const [lookups, site] = await Promise.all([
@@ -76,9 +81,9 @@ export async function getMaintenanceContractDetail(
 
 /** The contract's files. The document read checks the caller and the contract itself again. */
 export async function getMaintenanceContractFiles(
-  coverageNumber: unknown,
+  input: unknown,
 ): Promise<ActionResult<{ files: MaintenanceContractFiles }>> {
-  const parsed = contractNumber.safeParse(coverageNumber);
+  const parsed = contractInput.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const scope = await contractScope(parsed.data);
   if (!scope.success) return scope;
@@ -107,7 +112,7 @@ export async function getMaintenanceContractPlans(
 ): Promise<ActionResult<{ planPage: MaintenanceContractPlanPage }>> {
   const parsed = detailInput.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const scope = await contractScope(parsed.data.coverageNumber);
+  const scope = await contractScope(parsed.data);
   if (!scope.success) return scope;
   const { context, coverage } = scope;
   let page = parsed.data.page;
