@@ -87,6 +87,8 @@ const config: KnipConfig = {
         'scripts/mcp/*.ts!',
         // Run by .github/scripts/main-full-run.sh.
         'scripts/ci/full-run.ts!',
+        // Run by .github/scripts/staging-budget.sh.
+        'scripts/ci/vercel-budget.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
         // Run by hand to queue a PR (docs/technical/coderabbit.md, the merge gate).
