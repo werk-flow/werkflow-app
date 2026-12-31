@@ -444,6 +444,11 @@ for (const width of [375, 1280]) {
       ],
       layout,
     );
+    const pickers = dialog.getByRole('combobox', { name: /^Textbaustein in/ });
+    await expect(pickers).toHaveCount(2);
+    if (width === 375)
+      for (const picker of await pickers.all())
+        expect((await picker.boundingBox())?.height, 'a thumb reaches the picker').toBeGreaterThanOrEqual(44);
     const add = dialog.getByRole('button', { name: 'Stufe hinzufügen' });
     await add.click();
     await add.click();

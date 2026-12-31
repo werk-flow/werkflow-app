@@ -106,7 +106,7 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
               className={cn(
                 // The phone's bar holds up to three short lines, so a long record number wraps instead of ending early.
                 standard
-                  ? 'record-number text-balance tabular-nums max-md:line-clamp-3 max-md:text-foreground md:truncate'
+                  ? 'record-number line-clamp-3 tabular-nums max-md:text-foreground md:line-clamp-1'
                   : 'truncate text-foreground',
               )}
             >
