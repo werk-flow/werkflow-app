@@ -45,7 +45,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
-import type { OrganizationDeletionScope } from '@/lib/org/types';
+import type { OrganizationDeletionScope, OrganizationRetentionRefusal } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 import { ContractPathname, usePathname } from './service-boundaries';
 
@@ -65,6 +65,8 @@ declare global {
     sidebarSettingsFailed?: boolean;
     /** Refreshes the organization page with a failed read of its organization, or with one that worked again. */
     failOrganizationRead?: (failed: boolean) => void;
+    /** Refreshes the organization page with a deletion scope that these records now refuse. */
+    retainOrganization?: (refusals: OrganizationRetentionRefusal[]) => void;
     /** How many page titles each commit of a navigation left in view. */
     settingsTitleCounts?: number[];
     /** Every page title the settings showed since the page load. */
@@ -221,7 +223,10 @@ const DELETION_SCOPE: OrganizationDeletionScope = {
 
 function OrganizationRoute(): ReactElement {
   const [organization, setOrganization] = useState<typeof ORGANIZATION_READ | null>(ORGANIZATION_READ);
+  const [deletionScope, setDeletionScope] = useState(DELETION_SCOPE);
   useEffect(() => {
+    window.retainOrganization = (retentionRefusals) =>
+      setDeletionScope({ ...DELETION_SCOPE, retentionRefusals });
     window.failOrganizationRead = (failed) => setOrganization(failed ? null : { ...ORGANIZATION_READ });
   }, []);
   const isAdmin = window.sidebarFitRole === 'admin';
@@ -230,7 +235,7 @@ function OrganizationRoute(): ReactElement {
       organizationId={ORGANIZATION}
       role={window.sidebarFitRole}
       organization={organization}
-      deletionScope={isAdmin ? DELETION_SCOPE : null}
+      deletionScope={isAdmin ? deletionScope : null}
       aiSwitch={isAdmin ? { released: true, enabled: true, revision: 1 } : null}
       aiMemoryHref="/einstellungen/organisation/ki-wissen"
     />

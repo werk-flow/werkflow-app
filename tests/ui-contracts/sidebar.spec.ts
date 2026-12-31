@@ -911,6 +911,87 @@ test('after a rename, deletion waits for a fresh organization name while WerkFlo
   await expect(remove).toBeEnabled();
 });
 
+const SUBSCRIPTION_ENDED =
+  'Das WerkFlow-Abo der Organisation ist bereits beendet. Wenn du die Organisation weiter nutzen möchtest, schließ das Abo neu ab.';
+
+/** Opens the deletion of the fixture's organization, types its name and confirms; the write stays held. */
+async function confirmOrganizationDeletion(page: Page): Promise<Locator> {
+  await openSettings(page, 'admin', 375, '/einstellungen/organisation', 'section', 'Allgemeine Angaben');
+  await page.getByRole('button', { name: 'Organisation löschen', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Organisation löschen' });
+  await dialog.getByRole('textbox').fill('Musterbetrieb Haustechnik GmbH');
+  await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await expectHeldWrite(page, 'organization-deletion');
+  return dialog;
+}
+
+test('a deletion that failed after the subscription ended says so and leads to a new subscription', async ({
+  page,
+}) => {
+  const dialog = await confirmOrganizationDeletion(page);
+  const failure = dialog.getByRole('alert');
+  // A failure before Stripe claims nothing about the subscription.
+  await answerHeldWrite(page, 'delete_org_failed');
+  await expect(failure).toHaveText(
+    'Die Organisation konnte nicht gelöscht werden. Es wurde nichts gelöscht. Versuche es erneut.',
+  );
+
+  await page.evaluate(() => {
+    window.organizationSubscriptionEnded = true;
+  });
+  await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await expectHeldWrite(page, 'organization-deletion', 'organization-deletion');
+  await answerHeldWrite(page, 'delete_org_failed');
+  await expect(failure).toContainText(
+    'Die Organisation konnte nicht gelöscht werden. Es wurde nichts gelöscht. Versuche es erneut.',
+  );
+  await expect(failure).toContainText(SUBSCRIPTION_ENDED);
+  await expect(failure.getByRole('link', { name: 'Abonnement & Abrechnung' })).toHaveAttribute(
+    'href',
+    '/einstellungen/abonnement-abrechnung',
+  );
+
+  // The next attempt fails before it reaches Stripe: the subscription is still ended.
+  await page.evaluate(() => {
+    window.organizationSubscriptionEnded = false;
+  });
+  await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await expectHeldWrite(page, 'organization-deletion', 'organization-deletion', 'organization-deletion');
+  await answerHeldWrite(page, 'load_failed');
+  await expect(failure).toContainText(SUBSCRIPTION_ENDED);
+
+  // The page left behind stays mounted. Back shows it without the dialog, and a new visit claims nothing old.
+  await failure.getByRole('link', { name: 'Abonnement & Abrechnung' }).click();
+  await expect(page).toHaveURL(/\/einstellungen\/abonnement-abrechnung$/);
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await page.getByRole('button', { name: 'Organisation löschen', exact: true }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('');
+  await expect(failure).toHaveCount(0);
+});
+
+for (const refusal of ['has_time_records', 'has_retained_documents'] as const) {
+  test(`the ended subscription stays named when ${refusal} turns the deletion into its refusal`, async ({
+    page,
+  }) => {
+    const dialog = await confirmOrganizationDeletion(page);
+    await page.evaluate(() => {
+      window.organizationSubscriptionEnded = true;
+    });
+    await answerHeldWrite(page, refusal);
+    await expect(dialog.getByRole('alert')).toContainText(SUBSCRIPTION_ENDED);
+    await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
+    await page.evaluate((reason) => window.retainOrganization?.([reason]), refusal);
+    await expect(dialog).toContainText('Diese Organisation kann nicht gelöscht werden');
+    await expect(dialog.getByRole('button', { name: 'Endgültig löschen' })).toHaveCount(0);
+    await expect(dialog.getByRole('alert')).toContainText(SUBSCRIPTION_ENDED);
+    await expect(dialog.getByRole('link', { name: 'Abonnement & Abrechnung' })).toHaveAttribute(
+      'href',
+      '/einstellungen/abonnement-abrechnung',
+    );
+  });
+}
+
 test('an unsaved organization name survives a visit to another settings page and to another area', async ({
   page,
 }) => {
