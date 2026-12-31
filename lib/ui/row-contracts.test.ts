@@ -50,7 +50,6 @@ const PAIRS = [
   ],
   ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
   ['components/rechnungen/open-items-list.tsx', 'components/rechnungen/open-items-parts.tsx'],
-  ['components/rechnungen/incoming/comparison.tsx', 'components/rechnungen/incoming/comparison-skeleton.tsx'],
   ['components/rechnungen/incoming-list.tsx', 'components/rechnungen/incoming-parts.tsx'],
   [
     'components/rechnungen/accounting-months-list.tsx',
@@ -131,6 +130,10 @@ const SYNCHRONOUS_TABLES = [
   // payload inside the article dialog; the page's skeleton covers the read,
   // and a failed read shows „Erneut versuchen“ in the tab.
   'components/inventar/article-prices-panel.tsx',
+  // An invoice's deviations from its order. Most invoices show one sentence and no row, so
+  // comparison-skeleton.tsx holds that sentence for the section, and a failed read retries there.
+  // A row opens nothing on click.
+  'components/rechnungen/incoming/comparison.tsx',
 ];
 
 type Opening = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
