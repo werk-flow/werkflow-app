@@ -1,0 +1,192 @@
+lib/conventions/action-failure-shape.test.ts#1	keep	no	Repository rule over the real tree: a hand-written failure shape or boolean flag lets a caller read fields a failure lacks.	-
+lib/conventions/action-failure-shape.test.ts#2	keep	no	Repository rule over the real tree: a sentence as failure code reaches no message map.	-
+lib/conventions/action-failure-shape.test.ts#3	keep	no	Repository rule over the real tree: a Server Action without the shared result type.	-
+lib/conventions/action-failure-shape.test.ts#4	keep	no	Only proof the literal scan catches anything: each breach sample is its own branch (success, ok, false, Promise, generic).	-
+lib/conventions/action-failure-shape.test.ts#5	keep	no	Only proof the code scan catches a sentence and a template; the tree holds no breach.	-
+lib/conventions/action-failure-shape.test.ts#6	rows	no	Keep the seven refused actions. Drop the second expect, the accepted Saved, Rich and Narrowed block: a false refusal is loud.	action-failure-shape.test.ts#3 fails loudly when the scan refuses a correct action of the real tree
+lib/conventions/action-prechecks.test.ts#1	keep	no	Repository rule over the real tree: a stale refusal code, predicate, server owner or exemption in the pre-check table.	-
+lib/conventions/action-prechecks.test.ts#2	keep	no	Repository rule over the real tree: a view offers a change the server will refuse.	-
+lib/conventions/action-prechecks.test.ts#3	keep	no	Only proof an unpaired view is reported; otherwise the scan could go quiet unseen.	-
+lib/conventions/action-prechecks.test.ts#4	keep	no	A hook with one unchecked caller must fail; an every-to-some slip would pass silently.	-
+lib/conventions/action-prechecks.test.ts#5	keep	no	Only proof of the stale code, missing SQL assertion and short reason findings; each is a separate branch.	-
+lib/conventions/action-prechecks.test.ts#6	keep	no	A wrapper that no longer reaches the predicate would silently count as a check.	-
+lib/conventions/action-prechecks.test.ts#7	keep	no	Only proof that a server guard without the predicate, or an action without the guard, is reported.	-
+lib/conventions/app-layout-reaches-no-ki-chat.test.ts#1	keep	no	Repository rule over the real tree: chat code packed into every role's cold start.	-
+lib/conventions/app-layout-reaches-no-ki-chat.test.ts#2	keep	no	Only proof that lazy imports and re-exports are followed; losing either makes the scan pass silently.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#1	keep	no	Repository rule over the real tree: the knowledge settings views bring list controls into the settings start-up.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#2	keep	no	Repository rule over the real tree: a route skeleton in the shared layout costs every role's cold start.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#3	keep	no	Only proof that a skeleton re-exported through the shell is reported.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#4	keep	no	Two separate silent misses: an inline loading.tsx, and a skeleton behind a barrel.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#5	keep	no	Repository rule over the real tree: the invoice loading page loads menu, editor or dialog scripts.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#6	keep	no	Repository rule over the real tree: every record page loads the comparison script.	-
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#7	keep	no	Repository rule over the real tree: the job list loads its filter controls at start.	-
+lib/conventions/auth-form-method.test.ts#1	keep	yes	Repository rule over the real tree: a sign-in form without method post puts email and password in the URL and logs.	-
+lib/conventions/auth-form-method.test.ts#2	keep	yes	Only proof that a missing, get, dynamic or spread method is reported; the tree holds no breach.	-
+lib/conventions/boat-api-client.test.ts#1	keep	no	Repository rule over the real tree: a second Boat client skips the budget check and spends paid money without limit.	-
+lib/conventions/business-date.test.ts#1	keep	yes	Each planted spelling is its own alternative of the pattern; dropping one hides that wrong business date.	-
+lib/conventions/business-date.test.ts#2	keep	yes	Repository rule over the real tree: a local date decides sickness, vacation or validity days around midnight.	-
+lib/conventions/cache-tags.test.ts#1	keep	no	Repository rule over the real tree: an invalidated tag without a reader refreshes nothing, so a view stays stale.	-
+lib/conventions/call-reasons.test.ts#1	keep	no	Repository rule over the real tree: a reason comment where its rule never reads it excuses nothing.	-
+lib/conventions/call-reasons.test.ts#2	keep	no	Only proof that a stray reason is found per rule and file kind; the tree holds no breach.	-
+lib/conventions/call-reasons.test.ts#3	delete	no	Object.hasOwn on an empty object; no realistic edit accepts a reason from an empty set only.	related-writes.test.ts#7 "an unknown reason, a missing explanation and a reason without two writes are refused"
+lib/conventions/child-exit-output.test.ts#1	keep	no	Repository rule over the real tree: an exit-code assertion without output leaves a CI failure undiagnosable.	-
+lib/conventions/child-exit-output.test.ts#2	keep	no	Only proof of the scan: bare, awaited and non-null exit codes are reported.	-
+lib/conventions/client-read-retry.test.ts#1	keep	no	Repository rule over the real tree: a failed read without retry leaves a dead region.	-
+lib/conventions/client-read-retry.test.ts#2	keep	no	Only proof of findings (a) and (b): hand-written read failure and ErrorText.	-
+lib/conventions/client-read-retry.test.ts#3	keep	no	Only proof of finding (c): a stale view without a retry home, also through a constant.	-
+lib/conventions/client-read-retry.test.ts#4	keep	no	Only proof of finding (d): a retry that a stuck read holds up.	-
+lib/conventions/client-read-retry.test.ts#5	keep	no	Only proof of finding (e): a background read disables the retry.	-
+lib/conventions/collection-keys.test.ts#1	keep	no	Repository rule over the real tree: a key built from rows remounts and closes the dialog a worker has open.	-
+lib/conventions/create-placement.test.ts#1	keep	no	Repository rule over the real tree: an inline placement escapes its position test.	-
+lib/conventions/create-placement.test.ts#2	keep	no	Repository rule over the real tree: a new list without a position test lets created rows jump.	-
+lib/conventions/create-placement.test.ts#3	keep	no	Repository rule over the real tree: a hand-rolled pending row outside a declared placement.	-
+lib/conventions/create-placement.test.ts#4	keep	no	Repository rule over the real tree: a stale baseline entry would excuse a later breach.	-
+lib/conventions/create-placement.test.ts#5	keep	no	Only proof that untested, inline and hand-rolled rows are all three found.	-
+lib/conventions/database-business-dates.test.ts#1	keep	yes	Repository rule over the real tree: a transaction-start or UTC day decides prices, periods, retention or billing at midnight.	-
+lib/conventions/database-business-dates.test.ts#2	rows	yes	Drop rows 2, 4, 6, 8, 9, 12, 15, 18, 19, 20, 21, 36 (counted from 1): each repeats the branch of a kept row.	database-business-dates.test.ts#2, kept rows in the same order: 1, 3, 7, 10, 11, 13, 7, 25, 23, 22, 22, 11
+lib/conventions/database-business-dates.test.ts#3	rows	yes	Keep rows 1, 7, 10, 22 (Berlin date, three-argument date_trunc, bare now(), quoted text); drop the other 19: a false refusal is loud.	database-business-dates.test.ts#1 fails loudly when the scan refuses correct SQL in the migrations
+lib/conventions/database-business-dates.test.ts#4	rows	yes	Keep only the row "if"; the other six are entries of the same keyword alternation.	database-business-dates.test.ts#4 row "if"
+lib/conventions/database-business-dates.test.ts#5	delete	yes	case and all are two more entries of the grouping keyword list that #4 already proves.	database-business-dates.test.ts#4 (same GROUPING_KEYWORD branch)
+lib/conventions/database-business-dates.test.ts#6	keep	yes	A zone written only in a comment must not make a UTC date pass.	-
+lib/conventions/database-business-dates.test.ts#7	keep	yes	One correct Berlin date must not excuse a wrong one in the same statement.	-
+lib/conventions/database-business-dates.test.ts#8	delete	yes	Same two expressions as rows 25, 27 and 28 of #2; the invoice text itself is asserted again in #9.	database-business-dates.test.ts#2 (rows 27, 28) and database-business-dates.test.ts#9
+lib/conventions/database-business-dates.test.ts#9	keep	yes	An unsafe overload must stay visible beside a fixed one; a wrong key would hide it.	-
+lib/conventions/database-function-races.test.ts#1	keep	yes	Repository rule over the real tree: a version bump without lock or expected version loses a concurrent change.	-
+lib/conventions/database-function-races.test.ts#2	keep	yes	Repository rule over the real tree: a clock event written without the employee lock corrupts working hours.	-
+lib/conventions/database-function-races.test.ts#3	keep	yes	Repository rule over the real tree: a job's project copied while the job moves books material on the wrong project.	-
+lib/conventions/database-function-races.test.ts#4	keep	yes	Repository rule over the real tree: a decision on unlocked state writes over a concurrent change.	-
+lib/conventions/database-function-races.test.ts#5	keep	yes	Repository rule over the real tree: an unclaimed retry key books a repeated request twice.	-
+lib/conventions/database-function-races.test.ts#6	delete	yes	Rescans every migration without one named file to show a missing lock; the planted unlocked bump proves the same.	database-function-races.test.ts#7 (public.unlocked and public.other_locked)
+lib/conventions/database-function-races.test.ts#7	keep	yes	Only planted proof of version bumps: missing key, missing lock, lock on another table, bare table name.	-
+lib/conventions/database-function-races.test.ts#8	keep	yes	SQL text in a string must not count as a lock; three quote forms are read differently.	-
+lib/conventions/database-function-races.test.ts#9	keep	yes	Only proof that an unlocked clock event is reported (working hours).	-
+lib/conventions/database-function-races.test.ts#10	keep	yes	Only proof of the EXISTS path that guards issued invoice lines; each rejected lock is a different false guard.	-
+lib/conventions/database-function-races.test.ts#11	keep	yes	Each rejected body is a separate way an unlocked state read once passed; no other probe covers reads into variables.	-
+lib/conventions/database-function-races.test.ts#12	keep	yes	Only proof of the retry-key claim: wrong order, one branch only, wrong operation, missing actor check.	-
+lib/conventions/database-function-races.test.ts#13	keep	yes	Only proof that a key named p_idempotency_key needs a claim, and that private steps are exempt.	-
+lib/conventions/database-function-races.test.ts#14	keep	yes	Only proof that a project copied without a share lock is reported.	-
+lib/conventions/database-function-races.test.ts#15	keep	yes	All SQL scans read this list; a missed replace, rename or drop checks the wrong function body.	-
+lib/conventions/database-function-races.test.ts#16	keep	yes	A default holding a parenthesis or comma must not cut the parameter list the key rules read.	-
+lib/conventions/dependency-denylist.test.ts#1	keep	no	Repository rule over the real tree: a package an owner decision bans enters package.json.	-
+lib/conventions/dependency-denylist.test.ts#2	keep	no	Only proof of the ban check: exact name, scope, npm alias, nested override, each dependency field.	-
+lib/conventions/dependency-denylist.test.ts#3	keep	no	Repository rule over the real tree: a second lockfile makes installs diverge.	-
+lib/conventions/dependency-denylist.test.ts#4	keep	no	Repository rule over the real tree: a ban outlives the decision it cites.	-
+lib/conventions/detail-loader-failures.test.ts#1	keep	no	Only proof of the three findings: empty fallback, data default and exit on a failed read.	-
+lib/conventions/detail-loader-failures.test.ts#2	keep	no	Four separate silent misses: only logged, rendered as nothing, caught to an empty list, destructured error.	-
+lib/conventions/detail-loader-failures.test.ts#3	keep	no	Repository rule over the real tree: a failed read shows as no documents, or as a missing record.	-
+lib/conventions/duplicate-helpers.test.ts#1	keep	no	Repository rule over the real tree: a second copy of a helper drifts from the first.	-
+lib/conventions/duplicate-helpers.test.ts#2	keep	no	Repository rule over the real tree: a helper body copied under another name.	-
+lib/conventions/duplicate-helpers.test.ts#3	keep	no	Repository rule over the real tree: a helper copied with renamed identifiers.	-
+lib/conventions/duplicate-helpers.test.ts#4	keep	no	Repository rule over the real tree: one type name with two meanings.	-
+lib/conventions/duplicate-helpers.test.ts#5	keep	no	Repository rule over the real tree: a type body copied under another name.	-
+lib/conventions/duplicate-helpers.test.ts#6	keep	no	Only proof that a renamed copy is found; the tree has none, so a broken eraser stays unseen.	-
+lib/conventions/duplicate-helpers.test.ts#7	keep	no	Only proof that a shared exported type name is found, also through an export list.	-
+lib/conventions/duplicate-helpers.test.ts#8	keep	no	Only proof that type bodies are compared across alias and interface.	-
+lib/conventions/effective-member-checks.test.ts#1	keep	yes	Repository rule over the real tree: a membership check that ignores suspension admits a suspended member.	-
+lib/conventions/effective-member-checks.test.ts#2	keep	yes	Repository rule over the real tree: a function body the scan cannot read would pass unchecked.	-
+lib/conventions/effective-member-checks.test.ts#3	keep	yes	Base proof that a role check on the membership row alone is reported.	-
+lib/conventions/effective-member-checks.test.ts#4	keep	yes	A writer without stated volatility that reads access without the lock; only case for the default volatility.	-
+lib/conventions/effective-member-checks.test.ts#5	delete	yes	The scan looks at no role; a membership read without one is reported in #11 already.	effective-member-checks.test.ts#11 (app_private.is_member and app_private.bare are read without a role)
+lib/conventions/effective-member-checks.test.ts#6	keep	yes	A checked actor in one statement must not cover a raw member count in the next.	-
+lib/conventions/effective-member-checks.test.ts#7	keep	yes	Each refused query is a separate review-found way an actor's check hides rows of suspended members.	-
+lib/conventions/effective-member-checks.test.ts#8	keep	yes	A check in one union arm must not cover the other; four operators split the text.	-
+lib/conventions/effective-member-checks.test.ts#9	keep	yes	ALTER FUNCTION changes which predicate is needed; reading the old volatility would accept an unlocked writer.	-
+lib/conventions/effective-member-checks.test.ts#10	keep	yes	A spaced schema name or an unreadable body would hide a membership read completely.	-
+lib/conventions/effective-member-checks.test.ts#11	keep	yes	Trailing volatility and a bare table name are separate ways to miss a read.	-
+lib/conventions/entity-pickers.test.ts#1	keep	no	Repository rule over the real tree: a picker loads every customer or job, or stops at the first page.	-
+lib/conventions/entity-pickers.test.ts#2	keep	no	Repository rule over the real tree: a searched picker hides a failed page without retry.	-
+lib/conventions/entity-pickers.test.ts#3	keep	no	Only proof that a whole catalog and a hidden failure are reported.	-
+lib/conventions/entity-pickers.test.ts#4	delete	no	Accepts pickers of people; a false report is loud and the real tree holds the same pickers.	entity-pickers.test.ts#1 (the real "Mitarbeiter suchen" pickers would fail)
+lib/conventions/failure-messages.test.ts#1	keep	no	Repository rule over the real tree: a direct message lookup shows the generic fallback for shared failure codes.	-
+lib/conventions/field-document-categories.test.ts#1	keep	yes	Repository rule over the real tree: the app filter and the database disagree, so field workers list or miss financial documents.	-
+lib/conventions/field-flows.test.ts#1	keep	no	Repository rule over the real tree: a phone screen or flow leaves the device tests unnoticed.	-
+lib/conventions/field-flows.test.ts#2	keep	no	Only proof that a missing flow, route or screen id fails; otherwise a device proof is lost silently.	-
+lib/conventions/field-flows.test.ts#3	keep	no	Only proof that a row without a screen fails; it would then demand no assertion of a page.	-
+lib/conventions/field-flows.test.ts#4	rows	no	Keep new.yaml and the disabled-name type guard; drop old.yml, config.yaml and folder: the same not-in-a-row branch.	field-flows.test.ts#4 with new.yaml
+lib/conventions/field-flows.test.ts#5	keep	no	Only proof that a new screen without a flow fails, and that a .ts route cannot escape.	-
+lib/conventions/field-flows.test.ts#6	keep	no	Each sample is a different assertion that proves nothing; counting one loses the device proof.	-
+lib/conventions/field-flows.test.ts#7	keep	no	Repository rule over the real tree: an unchecked typed address makes a later step fail and blocks merges at random; holds its own probe.	-
+lib/conventions/field-flows.test.ts#8	keep	no	Repository rule over the real tree: typing behind Enter makes Android runs in the merge queue flaky; holds its own probes.	-
+lib/conventions/field-flows.test.ts#9	keep	no	Repository rule over the real tree: a step only an iPhone fails passes the queue and reddens the nightly; holds its own probes.	-
+lib/conventions/field-flows.test.ts#10	delete	no	Pins the step order of one flow file, no repository rule; a wrong order fails the flow itself.	the flow heute.yaml fails loudly on the device in the merge queue or the nightly
+lib/conventions/field-flows.test.ts#11	delete	no	Pins the scroll steps of one flow file, no repository rule; a wrong order fails the flow itself.	the flow visit-outcome.yaml fails loudly on the device in the merge queue or the nightly
+lib/conventions/field-flows.test.ts#12	keep	yes	Decides which device flows CI runs: a filter, a lost await or a swallowed exit would skip them silently.	-
+lib/conventions/font-characters.test.ts#1	keep	no	Repository rule over the real tree: a missing glyph draws one letter of our copy or a customer name in another font.	-
+lib/conventions/font-characters.test.ts#2	keep	no	Repository rule over the real tree: the figure font lacks a character, so one word mixes two fonts.	-
+lib/conventions/font-shapes.test.ts#1	keep	no	Repository rule over the real tree: a font rebuild changes the owner-approved letter and digit shapes everywhere; no other test sees it.	-
+lib/conventions/form-validation-focus.test.ts#1	keep	no	Repository rule over the real tree: a form marks a field below the fold and focuses nothing.	-
+lib/conventions/form-validation-focus.test.ts#2	keep	no	Repository rule over the real tree: a stale exception would excuse a later form.	-
+lib/conventions/form-validation-focus.test.ts#3	rows	no	Keep the six reported bodies and the first accepted one; drop accepted bodies 2 to 9: a false report is loud.	form-validation-focus.test.ts#1 fails loudly when a valid form of the real tree is reported
+lib/conventions/german-copy.test.ts#1	keep	no	Repository rule over the real tree: German copy with ae, oe, ue or ss.	-
+lib/conventions/german-copy.test.ts#2	keep	no	Repository rule over the real tree: three dots in place of the ellipsis.	-
+lib/conventions/german-copy.test.ts#3	keep	no	Repository rule over the real tree: formal address in the app.	-
+lib/conventions/german-copy.test.ts#4	keep	no	Repository rule over the real tree: familiar address in a message to the office's customer.	-
+lib/conventions/german-copy.test.ts#5	keep	no	Repository rule over the real tree: a planning code on a screen.	-
+lib/conventions/german-copy.test.ts#6	keep	no	Repository rule over the real tree: a mismatched German quotation mark.	-
+lib/conventions/id-list-batches.test.ts#1	keep	no	Only planted proof of the scan, and that every product root is read.	-
+lib/conventions/id-list-batches.test.ts#2	keep	no	Repository rule over the real tree: a long id list gets a 414 and the page fails for larger companies.	-
+lib/conventions/id-list-string-filters.test.ts#1	keep	no	Only proof of three separate filter forms: or with a joined list, not in, filter in.	-
+lib/conventions/id-list-string-filters.test.ts#2	keep	no	Repository rule over the real tree: an id list in a string filter breaks the page for larger companies.	-
+lib/conventions/layout-loading-boundary.test.ts#1	keep	no	Repository rule over the real tree: a layout read holds every navigation below it without a first frame.	-
+lib/conventions/layout-loading-boundary.test.ts#2	keep	no	Base proof: async layout, async child through a re-export, async fallback.	-
+lib/conventions/layout-loading-boundary.test.ts#3	keep	no	Default exports resolve through separate branches; missing one makes its layout pass silently.	-
+lib/conventions/layout-loading-boundary.test.ts#4	keep	no	Namespace imports and star barrels resolve through separate branches; missing one passes silently.	-
+lib/conventions/layout-loading-boundary.test.ts#5	delete	no	Accepts an async component inside Suspense; a false report is loud and the app layout has that shape.	layout-loading-boundary.test.ts#1 (AppProviders inside Suspense in the real app layout)
+lib/conventions/layout-loading-boundary.test.ts#6	keep	no	Decides which layouts are scanned; losing the parent folders would skip layouts silently.	-
+lib/conventions/live-listener-on-failure.test.ts#1	keep	no	Guards the scan: with no listener found, the rule below passes on everything.	-
+lib/conventions/live-listener-on-failure.test.ts#2	keep	no	Repository rule over the real tree: a page stops listening after a failed read and never recovers.	-
+lib/conventions/live-update-holds.test.ts#1	keep	no	Repository rule over the real tree: a live change moves what a dispatcher drags.	-
+lib/conventions/live-update-holds.test.ts#2	keep	no	Only proof that a drag without a hold is reported.	-
+lib/conventions/live-view-reader-writes.test.ts#1	keep	no	Repository rule over the real tree: a dropped read still writes its values into the screen.	-
+lib/conventions/live-view-reader-writes.test.ts#2	keep	no	Only proof that a ref write and a setter call inside a reader are reported.	-
+lib/conventions/live-view-reads.test.ts#1	keep	no	Repository rule over the real tree: a live read through a Server Action delays the user's next save.	-
+lib/conventions/live-view-reads.test.ts#2	keep	no	Repository rule over the real tree: an effect starts a Server Action that queues before the user's save.	-
+lib/conventions/live-view-reads.test.ts#3	keep	no	Base proof across files: renamed import, re-export and wrapper; losing one passes silently.	-
+lib/conventions/live-view-reads.test.ts#4	delete	no	Accepts plain helpers and ends an import cycle; a false report or an endless scan is loud.	live-view-reads.test.ts#2 (effects of the real tree that call plain helpers)
+lib/conventions/live-view-reads.test.ts#5	delete	no	useClientRead reads and wrappers in another file are both proven by other cases.	live-view-reads.test.ts#9 (useClientRead read) and live-view-reads.test.ts#3 (wrapper in another file)
+lib/conventions/live-view-reads.test.ts#6	keep	no	An action passed as a prop inside an arrow is a separate way to hide the call.	-
+lib/conventions/live-view-reads.test.ts#7	keep	no	Props object and hook parameter are separate branches of the value following.	-
+lib/conventions/live-view-reads.test.ts#8	keep	no	Only proof that a prop passed on by a second component is followed.	-
+lib/conventions/live-view-reads.test.ts#9	keep	no	Only proof that useClientRead is scanned, with the action handed in as its read.	-
+lib/conventions/live-view-reads.test.ts#10	delete	no	Accepts a stored prop and pins a known gap (memo); no breach passes when this changes.	nothing, accepted
+lib/conventions/live-view-stale.test.ts#1	keep	no	Repository rule over the real tree: a view shows old data as current after a failed read.	-
+lib/conventions/live-view-stale.test.ts#2	keep	no	Repository rule over the real tree: a stale exception would excuse a later view.	-
+lib/conventions/live-view-stale.test.ts#3	keep	no	Repository rule over the real tree: a failed first read shows as nothing recorded.	-
+lib/conventions/live-view-stale.test.ts#4	keep	no	Only proof of the first-failure scan; its branches decide whether a dropped failure is reported.	-
+lib/conventions/live-view-tables-probe.test.ts#1	keep	no	Separate branch: unpublished Nachtrag tables need the Nachweis signal, or the scope stays stale.	-
+lib/conventions/live-view-tables-probe.test.ts#2	keep	no	Base proof of the route scan: a page read without its table in the refresh list.	-
+lib/conventions/live-view-tables-probe.test.ts#3	keep	no	Base proof of read following: renamed import, re-export, background registry, embedded relation.	-
+lib/conventions/live-view-tables-probe.test.ts#4	keep	no	Only proof that a checklist view without its visit is found; Back would show an old count.	-
+lib/conventions/live-view-tables-probe.test.ts#5	keep	no	Reads hidden behind nested SQL functions must be found; losing that step passes silently.	-
+lib/conventions/live-view-tables-probe.test.ts#6	delete	no	Both readings report the profiles gap; mixing the two reads only adds a false, loud finding.	live-view-tables-probe.test.ts#3 and live-view-tables.test.ts#1
+lib/conventions/live-view-tables-probe.test.ts#7	delete	no	Accepts a table-list helper; a false report or refusal is loud on the same helper in the real tree.	live-view-tables.test.ts#1 (withLeadSignal in work-artifacts-section.tsx)
+lib/conventions/live-view-tables-probe.test.ts#8	keep	no	A filtered table list must be refused, or it silently claims coverage it may not have.	-
+lib/conventions/live-view-tables-probe.test.ts#9	keep	no	An unknown background reader must throw, or its tables drop out of the check silently.	-
+lib/conventions/live-view-tables-probe.test.ts#10	keep	no	Only proof of the shared LiveRouteRefresh element as a listener; pages without another listener would be skipped.	-
+lib/conventions/live-view-tables-probe.test.ts#11	keep	no	Only proof that a fetch is followed to its GET handler.	-
+lib/conventions/live-view-tables-probe.test.ts#12	keep	no	A reader passed as a hook option is a separate way to hide its tables.	-
+lib/conventions/live-view-tables-probe.test.ts#13	delete	no	Accepts a shared runner; mixing callers only adds a false, loud finding.	live-view-tables.test.ts#1
+lib/conventions/live-view-tables-probe.test.ts#14	keep	no	Only proof that a live view under a renamed hook is discovered at all.	-
+lib/conventions/live-view-tables-probe.test.ts#15	delete	no	Coverage comes only from rendered components, so an import alone gives none; #18 proves that harder case.	live-view-tables-probe.test.ts#18
+lib/conventions/live-view-tables-probe.test.ts#16	keep	no	A reader destructured from a hook's return is a separate way to lose its tables.	-
+lib/conventions/live-view-tables-probe.test.ts#17	keep	no	A listener in a lazy component must be found, or its page is skipped silently.	-
+lib/conventions/live-view-tables-probe.test.ts#18	keep	no	A component that is not rendered must not supply the missing table.	-
+lib/conventions/live-view-tables-probe.test.ts#19	delete	no	Order independence of baseline names; a change breaks the baseline loudly.	live-view-tables.test.ts#1 and live-view-tables.test.ts#3 (gap keys stop matching)
+lib/conventions/live-view-tables-probe.test.ts#20	keep	no	Another entry of a table map must not supply the missing table.	-
+lib/conventions/live-view-tables-probe.test.ts#21	keep	no	An unused arrow and an unused useCallback pass through two separate branches; both would fake coverage.	-
+lib/conventions/live-view-tables-probe.test.ts#22	delete	no	Accepts two views under one owner; a name clash throws loudly.	live-view-tables.test.ts#1 (scan throws "give each live view a distinct variable binding")
+lib/conventions/live-view-tables-probe.test.ts#23	keep	no	Columns held in a constant would silently lose the embedded table.	-
+lib/conventions/live-view-tables-probe.test.ts#24	delete	no	Accepts a table map with a variable key; losing entries is a false, loud finding.	live-view-tables.test.ts#1 (CORRECTION_LIVE_TABLES[mode] in time-correction-requests.tsx)
+lib/conventions/live-view-tables-probe.test.ts#25	delete	no	Forwarding through two hooks and function declarations are each proven elsewhere.	live-view-tables-probe.test.ts#27 (two hooks) and live-view-tables-probe.test.ts#12 (function declaration)
+lib/conventions/live-view-tables-probe.test.ts#26	delete	no	Passes without its listener too: a page without a found listener is skipped, so it proves nothing.	nothing, accepted
+lib/conventions/live-view-tables-probe.test.ts#27	keep	no	Arrow hooks and forwarding through two hooks are separate steps that would lose the reader silently.	-
+lib/conventions/live-view-tables.test.ts#1	keep	no	Repository rule over the real tree: a screen misses the changes of a table it shows.	-
+lib/conventions/live-view-tables.test.ts#2	keep	no	Repository rule over the real tree: Back shows the checklist count from before the tick.	-
+lib/conventions/live-view-tables.test.ts#3	keep	no	Repository rule over the real tree: a resolved gap left in the baseline would excuse its return.	-
+lib/conventions/merge-conflict-markers.test.ts#1	keep	no	Repository rule over the real tree: a conflict marker in SQL, YAML or a document reaches main.	-
+lib/conventions/merge-conflict-markers.test.ts#2	keep	no	Only proof that labeled and bare markers are found, also with Windows line ends.	-
+lib/conventions/merge-conflict-markers.test.ts#3	delete	no	Accepts headings and lookalikes; a false report is loud at once.	merge-conflict-markers.test.ts#1 fails loudly on the first lookalike
+lib/conventions/module-caps.test.ts#1	keep	no	Repository rule over the real tree: a directive switches a size limit off for a product file.	-
+lib/conventions/module-caps.test.ts#2	delete	no	The key is only the function name in the lint message; no exemption list reads it any more.	nothing, accepted
+lib/conventions/module-caps.test.ts#3	keep	no	Proves the file-size limit is really on for lib, components and app; a config edit could drop one.	-
+lib/conventions/module-caps.test.ts#4	keep	no	Proves the function-size limit is really on for lib and components.	-
