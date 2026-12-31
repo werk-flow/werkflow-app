@@ -1,0 +1,104 @@
+lib/testing/spec-support/visual-reference-text.test.ts#1	keep	no	A date form the pattern misses would write the run day into the visual references and block every UI merge the next day.	-
+lib/testing/spec-support/work-artifact-locators.test.ts#1	rows	no	Eight sources repeat three branches: a raw page locator, a filtered absence and an absence inside a role scope.	Keep the three sources with `page.getByTestId('work-artifacts-section')).toBeVisible()`, `filter({visible:true})).toHaveCount(0)` and `page.getByRole('main')`. Drop the other five: `employeePage`, `page['getByTestId']`, `const pack`, `work-handover-section`, `job-dispatch-section`.
+lib/testing/spec-support/work-artifact-locators.test.ts#3	rows	no	Eleven sources repeat four ways a page reaches a locator: typed parameter, fixture alias, conditional scope and `locator()` on the page.	Keep the source with `getByTestId('new-section')`, the one with `adminPage: browser`, the one with `condition ? dialog : browser`, and the one with `browser.locator(':visible').getByTestId('row')`. Drop the other seven.
+lib/testing/spec-support/work-artifact-locators.test.ts#5	rows	no	The accepted forms are proven on the real tree by #7; the refused rows repeat three narrowings.	Drop the first `expect` with its `test('denial'` source. In the loop keep `.filter({ visible: true })`, `.first()` and `page.locator(':visible').getByTestId('private-row')` without a `const`; drop the other four. Title: 'whole-DOM absence refuses visibility or positional narrowing'.
+lib/testing/local-stack/migration-compatibility.test.ts#1	keep	yes	#2 proves the refusal without NOT VALID, not that a foreign key with NOT VALID is accepted.	-
+lib/testing/local-stack/migration-compatibility.test.ts#5	keep	yes	The named cover proves unmarked and marked statements, not an invalid release marker or an unterminated one.	-
+lib/testing/local-stack/migration-drift.test.ts#2	rows	no	One literal with two spaces and a comment sign proves that quoted text stays; the other quoting forms are made up.	Keep the loop of three changes and the assertion on `select 'a  -- b'`. Drop the last three assertions: `select "A  b"`, `select E'it\\'s -- here'` and `select 'it''s -- here'`.
+lib/testing/local-stack/migration-drift.test.ts#4	keep	no	Generated types trust a stack without a drift line; no other case proves that an edited migration gives one.	-
+lib/testing/local-stack/migration-history.test.ts#3	keep	yes	Only case with another row order; a false difference would hold a release.	-
+lib/testing/local-stack/migration-targets.test.ts#6	rows	yes	The code never reads the search path, so one prefix proves the same as six.	Keep the prefixes `''` and `'set search_path to app_private;'` with all three assertions, and the last assertion (`A written schema matches only itself`). Drop the other five prefixes.
+lib/testing/local-stack/migration-targets.test.ts#15	rows	yes	CASCADE is one check before the statement type; only the names that look like a foreign key action add something.	In the loop keep `drop table if exists jobs cascade;`, `drop schema delete cascade;` with its comment, and `drop trigger cleanup on delete cascade;`. Drop the other five rows. Keep both assertions after the loop.
+lib/testing/local-stack/realtime-health.test.ts#1	delete	no	A wrong answer costs a needless restart or a loud failure of the browser group that follows.	nothing, accepted
+lib/testing/local-stack/realtime-health.test.ts#2	delete	no	A wrong answer costs a needless restart or a loud failure of the browser group that follows.	nothing, accepted
+lib/testing/local-stack/realtime-health.test.ts#3	delete	no	A wrong answer costs a needless restart or a loud failure of the browser group that follows.	nothing, accepted
+lib/testing/local-stack/realtime-health.test.ts#4	delete	no	A wrong answer costs a needless restart or a loud failure of the browser group that follows.	nothing, accepted
+lib/testing/local-stack/shared-stack-migration.test.ts#1	rows	no	Sixteen spellings of four refused operations; four rows prove each operation and the nested shell.	Keep `supabase migration up`, `bash -lc "cd /work/app && supabase migration up"`, `supabase db push --local` and `supabase migration repair --local --status reverted 20261130090003`. Drop the other twelve rows; keep the three assertions.
+lib/testing/local-stack/shared-stack-migration.test.ts#3	rows	no	Twelve spellings of five ways a file reaches psql.	Keep five rows: `docker exec -i … psql -U postgres -d postgres < ${file}`, `cat ${file} | docker exec -i … psql -U postgres`, `psql ${LOCAL_URL} -f ${file}`, the plain `psql -h localhost … <<'SQL'` row with `\\i ${file}`, and `cat ${file} | docker exec -i … sh -c 'psql …'`. Drop the other seven; keep the three assertions.
+lib/testing/local-stack/shared-stack-migration.test.ts#4	rows	no	A false refusal shows at once; the sanctioned commands, a remote target, a mention and a plain read prove the branches.	Keep `bun run stack:sync`, `bun run stack:reset`, `bun run types:generate -- --local`, `supabase db push`, the `git grep -n` row, the `git commit -m` row, the plain `cat supabase/migrations/20261130090003_add_a_table.sql` and the direct `docker exec … psql … -c "select count(*) from public.jobs"`. Drop all other rows.
+lib/testing/local-stack/stack-sync.test.ts#3	delete	no	Without the option the Supabase CLI refuses loudly on the first sync.	nothing, accepted
+lib/testing/local-stack/stack-sync.test.ts#6	rows	no	The refusal, its object and the reset matter; a null identity and the count of hidden lines are wording.	Drop the `defaults` part with its comment (`ALTER DEFAULT PRIVILEGES`) and the `many` part (`and 2 more`). Keep everything else.
+lib/testing/local-stack/stack-sync.test.ts#9	delete	no	The SQL test runs the same trigger, and #11 ties it to this code statement for statement.	supabase/tests/shared_stack_ledger_guard.sql; lib/testing/local-stack/stack-sync.test.ts#11
+lib/testing/local-stack/stack-sync.test.ts#10	rows	no	No named cover checks the query that finds an older or disabled trigger; without it a stack keeps a stale one unnoticed.	Keep only the two `GUARD_QUERY` assertions with the comment `A stack holding an older record function…`. Drop every `GUARD_SQL` assertion and `script` with its three assertions. Title: 'a stack with an older or disabled record trigger gets it again'. Remove imports left unused.
+lib/testing/local-stack/test-session.test.ts#9	delete	no	Every reader of this output parses it and fails loudly when it is cut.	nothing, accepted
+lib/testing/local-stack/wait-for-free-ports.test.ts#1	keep	no	Both readers of batch 09 delete prepare.test.ts#2 and name this case as its cover, so one must stay.	-
+lib/testing/staging/boundary.test.ts#1	delete	yes	The same page and asset decisions are proven through the real route handler.	lib/testing/staging/route.test.ts#2 and #3
+lib/testing/staging/boundary.test.ts#4	rows	yes	One pattern decides host, bucket, key and signature; one row per part is enough.	Keep both accepted downloads and six refused rows: no query at all, `organisations/x/`, `werkflow-billing/storno/`, `werkflow-documents-prod`, R2 without `.eu`, `.evil.example`. Drop the four other signature rows, `in_1/x.pdf`, `in_1/../`, `${host}/${key}`, `made-up-bucket`, `made-up.eu` and `http://`. Keep the `asset` and `embedded` assertions.
+lib/testing/staging/boundary.test.ts#7	delete	yes	The route test asserts the exact headers.	lib/testing/staging/route.test.ts#3
+lib/testing/staging/boundary.test.ts#17	keep	yes	The rows prove separate checks: both ids, a duplicate signature and the whole address.	-
+lib/testing/staging/original.test.ts#3	rows	yes	An empty AF and a foreign AF fail the same comparison; the foreign one proves more.	Drop the `emptied` part (three lines and its assertion) and keep `intact` and the `elsewhere` part. Title: 'an AF that names another attachment is a missing container mark'.
+lib/testing/staging/original.test.ts#4	keep	yes	#1 would also pass with a plain text search, so no other case proves this check of the invoice original.	-
+lib/testing/staging/original.test.ts#6	keep	yes	A PDF without readable invoice data must be a finding; no named test proves it.	-
+lib/testing/staging/photo-link.test.ts#1	delete	no	Only the printed cost report of one manually started journey.	nothing, accepted
+lib/testing/staging/photo-link.test.ts#2	delete	no	Only the printed cost report of one manually started journey.	nothing, accepted
+lib/testing/staging/photo-link.test.ts#3	keep	no	A looser check would let the journey report a proof it does not have.	-
+lib/testing/staging/photo-link.test.ts#4	keep	yes	Keeps customer names, phone numbers and answers out of the columns the journey reads; the named covers read other tables.	-
+lib/testing/staging/photo-link.test.ts#5	keep	yes	A lost organization or case condition would read the ledger rows of other customers; no named cover.	-
+lib/testing/staging/readers.test.ts#2	keep	yes	Each row guards the allowed columns or the scope of one table; no other test does.	-
+lib/testing/staging/route.test.ts#15	keep	yes	#12 sends no prefetch header, so it does not prove this boundary.	-
+lib/testing/staging/runs.test.ts#4	keep	yes	A look-alike address would allow deleting a foreign user; #9 covers only the example domain and a bad id.	-
+lib/testing/staging/runs.test.ts#10	delete	yes	One marker check serves every address, and the selection of members by address has its own case.	lib/testing/staging/runs.test.ts#9 and #15
+lib/testing/staging/runs.test.ts#21	rows	yes	Removing the query keeps sign-in codes out of the log; length and repetition are proven by #20.	Keep `line` with its assertion. Drop `long` with both assertions. Title: 'a failure line is one line without the query of a URL'.
+lib/testing/staging/runs.test.ts#24	delete	yes	The same decision is proven by the later case.	lib/testing/staging/runs.test.ts#26
+lib/testing/runs/archive-state.test.ts#1	delete	no	A diagnostic run never counts as a pass, which the evidence test proves.	lib/testing/evidence/browser-group-evidence.test.ts#4
+lib/testing/runs/archive-state.test.ts#3	delete	no	A state the schema refuses throws loudly before cleanup or archiving.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#1	delete	no	Wording and counting of a local incident note.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#2	delete	no	Wording and counting of a local incident note.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#3	delete	no	Wording and counting of a local incident note.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#4	delete	no	Wording and counting of a local incident note.	nothing, accepted
+lib/testing/runs/incident-record.test.ts#1	delete	no	Wording and counting of a local incident note.	nothing, accepted
+lib/testing/runs/incident-record.test.ts#2	delete	no	Wording and counting of a local incident note.	nothing, accepted
+lib/testing/runs/recovery-rehearsal.test.ts#3	rows	yes	The private ranges have edges worth a row; malformed addresses are refused by URL parsing anyway.	Keep all six accepted hosts and the refused 172.15.255.255, 172.32.0.1, 172.217.0.1, 192.0.2.1, 192.169.0.1 and 127.0.0.2. Drop 10.256.0.1, 172.16.999.1, 192.168.0.256, 10.1 and 10.00.0.1.
+lib/testing/runs/recovery-rehearsal.test.ts#4	rows	yes	One loop runs all stages; the two stages that prove the restore are enough.	Loop only over `['restore', 'verify'] as const`. Drop `'seed'`, `'backup'` and `'remove-source'` from the loop's list; keep the body unchanged.
+lib/testing/runs/recovery-rehearsal.test.ts#5	keep	yes	Restoring is data integrity, and no other named test proves this case.	-
+lib/testing/runs/recovery-rehearsal.test.ts#6	delete	yes	The journal that always fails includes the failure this case plants.	lib/testing/runs/recovery-rehearsal.test.ts#7
+lib/testing/runs/recovery-rehearsal.test.ts#7	keep	yes	Restoring is data integrity, and no other named test proves this case.	-
+lib/testing/runs/recovery-rehearsal.test.ts#8	keep	yes	Restoring is data integrity, and no other named test proves this case.	-
+lib/testing/runs/recovery-rehearsal.test.ts#17	keep	yes	Restoring is data integrity, and no other named test proves this case.	-
+lib/testing/runs/recovery-rehearsal.test.ts#18	keep	yes	The restore of stored files has no other test.	-
+lib/testing/runs/replay-checkpoint.test.ts#9	keep	yes	A passed replay qualifies a retry, so repeated replays would mean retrying until green; the named cover proves something else.	-
+lib/testing/evidence/browser-group-evidence.test.ts#1	delete	yes	The other case proves the same acceptance with more groups.	lib/testing/evidence/browser-group-evidence.test.ts#7
+lib/testing/evidence/browser-group-evidence.test.ts#6	rows	yes	Every status without a completed pass takes one branch.	Keep `running` and `interrupted` in the loop. Drop `starting` and `diagnostic_passed`.
+lib/testing/evidence/browser-group-evidence.test.ts#9	keep	yes	The named cover blocks only the identical tree; after any edit a failure could be rerun without a diagnosis.	-
+lib/testing/evidence/build-identity.test.ts#4	keep	yes	#3 proves only app, lib and docs; packages, fonts, patches and settings could leave the digest unnoticed.	-
+lib/testing/evidence/build-identity.test.ts#5	keep	yes	#3 proves only app, lib and docs; packages, fonts, patches and settings could leave the digest unnoticed.	-
+lib/testing/evidence/build-identity.test.ts#6	keep	yes	#3 proves only app, lib and docs; packages, fonts, patches and settings could leave the digest unnoticed.	-
+lib/testing/evidence/group-diagnosis.test.ts#3	rows	yes	Storage, replacement and recovery decide what may run again; the blank cause and the report name only guard typing.	Drop everything from the first `expect(() =>` (with `rootCause: ' '`) to the end of the test: the blank cause, `named` with its two assertions, and `../report-b`. Keep all before it.
+lib/testing/evidence/group-diagnosis.test.ts#4	keep	yes	The named cover holds only for unchanged inputs, not after an edit.	-
+lib/testing/evidence/group-evidence.test.ts#6	keep	yes	A voided attempt must hide neither a pass nor a block; no named cover.	-
+lib/testing/evidence/group-evidence.test.ts#7	delete	yes	Global entries and their imports over two steps are proven by the cases that stay.	lib/testing/evidence/group-evidence.test.ts#8 and #19
+lib/testing/evidence/group-evidence.test.ts#8	keep	yes	It proves more than #7, which names it as cover; one of the two must stay.	-
+lib/testing/evidence/group-evidence.test.ts#14	keep	yes	A conditional export the schema refuses would drop a whole package from the inputs; #13 has none.	-
+lib/testing/evidence/group-evidence.test.ts#15	delete	yes	The real helpers with outside packages and ordinary calls give no unknown dependency there.	lib/testing/evidence/group-qualification.test.ts#1
+lib/testing/evidence/group-evidence.test.ts#17	keep	yes	Only case that stops one odd import from widening every group.	-
+lib/testing/evidence/group-evidence.test.ts#18	keep	yes	Without the alias check the other cases still resolve the old file, so none of them proves it.	-
+lib/testing/evidence/group-evidence.test.ts#20	delete	yes	The same resolution is proven by the case before it.	lib/testing/evidence/group-evidence.test.ts#19
+lib/testing/evidence/group-qualification.test.ts#7	delete	yes	The same decision is proven by the named case.	lib/testing/evidence/group-qualification.test.ts#2
+lib/testing/evidence/group-qualification.test.ts#9	keep	yes	#10 proves only the cancelled side; an interrupted run with a failed test would be unproven.	-
+lib/testing/evidence/group-qualification.test.ts#11	delete	no	A fault only refuses one local rerun with a clear message; voided attempts are proven elsewhere.	lib/testing/evidence/group-evidence.test.ts#6
+lib/testing/evidence/group-qualification.test.ts#13	keep	yes	Without the filter a pass of another group or target could hide a failure.	-
+lib/testing/evidence/group-qualification.test.ts#15	delete	yes	Both halves are proven by the named cases.	lib/testing/evidence/group-qualification.test.ts#2 and #16
+lib/testing/evidence/group-qualification.test.ts#16	keep	yes	It is the named cover of #15, so it must stay.	-
+lib/testing/evidence/proof-environment.test.ts#1	keep	yes	#3 proves neither the digest nor the local backend identity.	-
+lib/testing/evidence/source-content.test.ts#1	keep	yes	#2 has no doc comment or indentation; a fault would void every proof.	-
+lib/testing/evidence/source-content.test.ts#3	rows	yes	JSON and SQL must keep their raw content; the exact normalized text is an implementation detail.	Drop the last assertion (`normalizedCode('a.ts', …)`) and the `normalizedCode` import of the test. Keep the JSON and the SQL assertion. Title: 'non-code files keep their raw identity'.
+lib/testing/skeleton-geometry/exclusions.test.ts#1	rows	no	The rule is that the exclusion covers this subtree only; the fixed list of routes and roles copies the inventory.	Drop the two `new Set(subtree.map(…))` assertions (routes and roles). Keep `cases`, `subtree`, the `tab` assertion (it proves that subtree is not empty), the loop, the baseline assertion and the three near-miss routes.
+lib/testing/skeleton-geometry/exclusions.test.ts#2	keep	no	Only case that notices when this list leaves the growth gate.	-
+lib/testing/interaction-audit/baseline.test.ts#1	delete	no	The list is empty and may only shrink, so the loop checks nothing.	lib/testing/interaction-audit/baseline.test.ts#2
+lib/testing/interaction-audit/baseline.test.ts#2	keep	no	Only case that notices when this list leaves the growth gate.	-
+lib/testing/ci/check.test.ts#8	delete	yes	A missing and an incomplete result of a planned job fail there.	lib/testing/ci/check.test.ts#2, #7 and #22
+lib/testing/ci/check.test.ts#9	delete	yes	A passed run and the plan of another run are proven there.	lib/testing/ci/check.test.ts#1 and #5
+lib/testing/ci/check.test.ts#11	delete	yes	Each part of the plan identity has its own case.	lib/testing/ci/check.test.ts#16, #17 and #18
+lib/testing/ci/check.test.ts#19	keep	yes	Batch 09 deletes run-plan.test.ts#14 and names this case as cover; invoices must not merge without their check.	-
+lib/testing/ci/component-specs.test.ts#3	delete	yes	Every failure, the temporary folder included, ends in one catch that runs all specs.	lib/testing/ci/component-specs.test.ts#2
+lib/testing/ci/dag.test.ts#8	keep	yes	No named test proves the arguments of the browser part.	-
+lib/testing/ci/design-comparison.test.ts#9	delete	yes	One line for two screens and the names of all screens that left are proven elsewhere.	lib/testing/ci/design-comparison.test.ts#12 and #16
+lib/testing/ci/design-comparison.test.ts#10	rows	yes	Both pull requests and their verdicts are our rule; the last part only shows how git merges a shared list.	Drop everything from the comment `The same two conversions as edits of the shared list conflict` to the end of the test (branches `left` and `right`). Keep all before it.
+lib/testing/ci/design-comparison.test.ts#11	keep	yes	The named cover passes entries directly; only this case reads page files from the folder of a commit.	-
+lib/testing/ci/design-comparison.test.ts#14	rows	yes	One pattern refuses the malformed values; missing references, a wrong count and a repeated reference are separate faults.	Keep the passing line, the one with 1 open, and in the loop `2 polish`, `1 polish (V7, V19)` and `2 polish (V7, V7)`. Drop `0 polish ()`, `1 polish (bad)`, `1 polish (V0)` and `4 polish (V1, V2, V3, V4)`.
+lib/testing/ci/design-comparison.test.ts#23	delete	yes	Rows and the full line read one history: merge, conflict and shared input have their own cases.	lib/testing/ci/design-comparison.test.ts#8 and #17
+lib/testing/ci/design-comparison.test.ts#26	delete	yes	Replays one pull request; a stale line among unrelated edits and after a merge is proven already.	lib/testing/ci/design-comparison.test.ts#8 and #16
+lib/testing/ci/full-run.test.ts#4	delete	yes	Not yet due and outside the window are proven; only the wording is new.	lib/testing/ci/full-run.test.ts#3
+lib/testing/ci/full-run.test.ts#5	delete	yes	The night case proves the Berlin clock, and summer time belongs to the date helper.	lib/testing/ci/full-run.test.ts#3; packages/domain/src/berlin.property.test.ts
+lib/testing/ci/full-run.test.ts#6	delete	yes	Repeats not due, due and already tested with other files, which change no branch.	lib/testing/ci/full-run.test.ts#1 and #3
+lib/testing/ci/full-run.test.ts#7	rows	yes	An unreadable diff must not read as documentation; the tooling file behaves like any other.	Loop only over the unreadable diff: drop `landed(['scripts/ci/job.ts'])` and use `landed: undefined` without the loop. Keep the three assertions. Title: 'an unreadable diff waits for the next daytime slot'.
