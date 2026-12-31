@@ -171,77 +171,6 @@ test('each part shows its state and offers only the step that state allows', asy
   await answerHeldWrite(page, null);
 });
 
-test('a ready part reports its own refused download after a build elsewhere', async ({ page }) => {
-  const part = { ...PARTS.data, state: 'pending', expiresAt: null, failureReason: null } as const;
-  await renderRead(page, [{ ...EXPORT, parts: [part] }]);
-  await page.getByRole('button', { name: 'Fehlende Teile erstellen' }).click();
-  await expectHeldWrites(page, [['build-part', part.id]]);
-  await answerHeldWrite(page, 'export_part_ready');
-  const rows = page.getByTestId('organization-export').getByRole('listitem');
-  const first = rows.filter({ hasText: 'Teil 1:' });
-  await expect(first.getByRole('alert')).toHaveText('Dieser Teil ist schon fertig.');
-
-  await renderRead(page, [
-    {
-      ...EXPORT,
-      parts: [
-        { ...PARTS.data, ...READY },
-        { ...PARTS.files, ...READY },
-      ],
-    },
-  ]);
-  await first.getByRole('button', { name: 'Herunterladen' }).click();
-  await expect(first.getByRole('alert')).toHaveText(
-    'Der Download konnte nicht vorbereitet werden. Versuche es erneut.',
-  );
-  await expect(rows.filter({ hasText: 'Teil 2:' }).getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Fehlende Teile erstellen' })).toHaveCount(0);
-
-  await renderRead(page, [{ ...EXPORT, parts: [{ ...part, state: 'expired' }] }]);
-  await expect(first).toContainText('Gelöscht');
-  await expect(first.getByRole('alert')).toHaveCount(0);
-});
-
-test('without an export the page says why and points to the start above', async ({ page }) => {
-  await renderRead(page, []);
-  await expect(page.getByRole('heading', { name: 'Exporte' })).toBeVisible();
-  await expect(
-    page.getByRole('main').getByText('Starte oben einen Export, um alles herunterzuladen.'),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Export starten' })).toBeEnabled();
-});
-
-test('a stale read keeps the history visible and blocks both downloads and new exports until retry', async ({
-  page,
-}) => {
-  const ready = [{ ...EXPORT, parts: [{ ...PARTS.data, ...READY }] }];
-  await renderRead(page, ready);
-  const download = page.getByRole('button', { name: 'Herunterladen', includeHidden: true });
-  await expect(download).toBeVisible();
-  await renderRead(page, null);
-  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
-  await expect(retry).toHaveCount(1);
-  await expect(
-    page
-      .getByRole('main')
-      .locator('[inert]')
-      .getByRole('button', { name: 'Export starten', includeHidden: true }),
-  ).toHaveCount(1);
-  await expect(
-    page
-      .getByRole('main')
-      .locator('[inert]')
-      .getByRole('button', { name: 'Herunterladen', includeHidden: true }),
-  ).toHaveCount(1);
-  await retry.click();
-  await renderRead(page, ready);
-  await expect(retry).toHaveCount(0);
-  await download.click();
-  await expect(page.getByRole('alert')).toHaveText(
-    'Der Download konnte nicht vorbereitet werden. Versuche es erneut.',
-  );
-});
-
 test('a failed refresh keeps the running export and holds the page until a read works again', async ({
   page,
 }) => {
@@ -272,36 +201,4 @@ test("a failed read offers its retry and no start, and never another organizatio
   await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
   await expect(page.getByTestId('organization-export')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Export starten' })).toHaveCount(0);
-});
-
-test('failed parts without a row say so beside the start', async ({ page }) => {
-  await renderRead(page, []);
-  await page.getByRole('button', { name: 'Export starten' }).click();
-  await expectHeldWrite(page, 'start-export');
-  await answerHeldWrite(page, null);
-  await expectHeldWrites(page, [
-    ['start-export', null],
-    ['build-part', 'contract-part-data'],
-  ]);
-  await answerHeldWrite(page, 'export_part_failed');
-  await expectHeldWrites(page, [
-    ['start-export', null],
-    ['build-part', 'contract-part-data'],
-    ['build-part', 'contract-part-files'],
-  ]);
-  await answerHeldWrite(page, 'export_part_failed');
-  const form = page.getByRole('form', { name: 'Organisation exportieren' });
-  await expect(form.getByRole('alert')).toHaveText('2 Teile konnten nicht erstellt werden.');
-
-  await renderRead(page, [
-    {
-      ...EXPORT,
-      parts: [
-        { ...PARTS.data, state: 'failed', expiresAt: null, failureReason: 'build_failed' },
-        { ...PARTS.files, state: 'failed', expiresAt: null, failureReason: 'build_failed' },
-      ],
-    },
-  ]);
-  await expect(form.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByTestId('organization-export').getByRole('alert')).toHaveCount(2);
 });

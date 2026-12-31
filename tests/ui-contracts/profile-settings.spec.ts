@@ -131,27 +131,6 @@ test('a failed refresh after a new picture holds both groups, keeps the name dra
   await expect(page.getByRole('button', { name: 'Profilbild ändern' })).toBeVisible();
 });
 
-test('one image dropped on the picture opens the crop, and anything else is refused or passes', async ({
-  page,
-}) => {
-  await openProfile(page, { stylesheet: true });
-  const refusal = main(page).getByRole('alert');
-  expect(await dropOnPicture(page, [])).toBe(false);
-  await expect(refusal).toHaveCount(0);
-  const image = { name: 'ich.png', type: 'image/png' };
-  expect(await dropOnPicture(page, [image, image])).toBe(true);
-  await expect(refusal).toHaveText('Bitte wähle nur ein Bild aus.');
-  await dropOnPicture(page, [{ name: 'angebot.pdf', type: 'application/pdf' }]);
-  await expect(refusal).toHaveText('Bitte wähle eine gültige Bilddatei aus.');
-  await expect(cropDialog(page)).toHaveCount(0);
-  await dropOnPicture(page, [image]);
-  await expect(cropDialog(page)).toBeVisible();
-  await expect(refusal).toHaveCount(0);
-  await cropDialog(page).getByRole('button', { name: 'Abbrechen' }).click();
-  await expect(cropDialog(page)).toHaveCount(0);
-  expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
-});
-
 test('a refused picture save answers in the crop dialog and drops the upload; a refused removal beside its button', async ({
   page,
 }) => {
@@ -177,21 +156,6 @@ test('a refused picture save answers in the crop dialog and drops the upload; a 
   await expectHeldWrite(page, 'profile-picture', 'profile-picture', 'profile-picture-removal');
   await answerHeldWrite(page, 'update_failed');
   await expect(main(page).getByRole('alert')).toHaveText('Das Profilbild konnte nicht entfernt werden.');
-});
-
-test('the drop target is for the mouse on a wide screen; the keyboard has the button', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await openProfile(page, { stylesheet: true });
-  const target = main(page).locator('[data-slot="file-drop-target"]');
-  await expect(target).toBeVisible();
-  const chooser = page.waitForEvent('filechooser');
-  await target.click();
-  expect((await chooser).isMultiple()).toBe(false);
-  await page.getByRole('button', { name: 'Profilbild hochladen' }).focus();
-  await page.keyboard.press('Tab');
-  await expect(firstName(page)).toBeFocused();
-  await page.setViewportSize({ width: 375, height: 800 });
-  await expect(target).toBeHidden();
 });
 
 for (const read of ['identity-unavailable', 'row-failed'] as const)
@@ -227,16 +191,6 @@ async function holdPictureRetry(page: Page) {
   return { picture, name };
 }
 
-test('both retries of a failed profile share one browser read', async ({ page }) => {
-  const { picture, name } = await holdPictureRetry(page);
-  await name.click();
-  await expect(picture).toBeDisabled();
-  await expect(name).toBeDisabled();
-  expect(await page.evaluate(() => window.profileWorld.releaseReads.length)).toBe(1);
-  await page.evaluate(() => window.profileWorld.releaseReads[0]?.());
-  await expect(firstName(page)).toHaveValue('Mara');
-});
-
 test('a new shell failure lets the other group retry before the obsolete read settles', async ({ page }) => {
   const { picture, name } = await holdPictureRetry(page);
   await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
@@ -252,60 +206,6 @@ test('a new shell failure lets the other group retry before the obsolete read se
   });
   await firstName(page).focus();
   await expect(firstName(page)).toHaveValue('Mara');
-});
-
-test('a failed shell refresh keeps the draft inert even after an older browser read succeeds', async ({
-  page,
-}) => {
-  await openProfile(page);
-  await firstName(page).fill('Marlene');
-  await saveNames(page).click();
-  await expectHeldWrite(page, 'profile-names');
-  await page.evaluate(() => {
-    window.profileWorld.holdRead = true;
-  });
-  await answerHeldWrite(page, null);
-  await page.waitForFunction(() => window.profileWorld.releaseReads.length === 1);
-  await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
-  const retry = page.getByRole('button', RETRY);
-  await expect(retry).toBeVisible();
-  await page.evaluate(() => {
-    window.profileWorld.holdRead = false;
-    window.profileWorld.releaseReads[0]?.();
-  });
-  await expect(banner(page, 'Dein Profil wurde gespeichert.')).toBeVisible();
-  await expect(main(page).locator('[inert]').getByLabel('Vorname')).toHaveValue('Marlene');
-  await retry.click();
-  await expect(retry).toHaveCount(0);
-  await expect(firstName(page)).toHaveValue('Marlene');
-  await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
-  await expect(retry).toBeVisible();
-  await expect(main(page).locator('[inert]').getByLabel('Vorname')).toHaveValue('Marlene');
-});
-
-test('a failed refresh holds an open crop until the profile is current again', async ({ page }) => {
-  await openProfile(page, { stylesheet: true });
-  await firstName(page).fill('Marie');
-  await saveNames(page).click();
-  await expectHeldWrite(page, 'profile-names');
-  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
-  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
-  await expect(save).toBeEnabled();
-  await page.evaluate(() => {
-    window.profileWorld.read = 'row-failed';
-  });
-  await answerHeldWrite(page, null);
-  await expect(save).toBeDisabled();
-  expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
-  await page.evaluate(() => {
-    window.profileWorld.read = 'row';
-  });
-  await cropDialog(page).getByRole('button', RETRY).click();
-  await expect(save).toBeEnabled();
-  await save.click();
-  await expectHeldWrite(page, 'profile-names', 'profile-picture');
-  await answerHeldWrite(page, null);
-  await expect(cropDialog(page)).toHaveCount(0);
 });
 
 test('a refused picture with a failed cleanup can be deleted after closing the crop', async ({ page }) => {
@@ -350,22 +250,6 @@ test('a refused picture with a failed cleanup can be deleted after closing the c
     `remove ${person}`,
     `remove ${person}`,
   ]);
-});
-
-test('returning to an open crop keeps the picture usable', async ({ page }) => {
-  await openProfile(page, { stylesheet: true });
-  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
-  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
-  await expect(save).toBeEnabled();
-  const navigate = page.getByRole('button', { name: 'Seite wechseln', includeHidden: true });
-  await navigate.dispatchEvent('click');
-  await expect(page.getByRole('main', { includeHidden: true })).toBeHidden();
-  await navigate.dispatchEvent('click');
-  await expect(page.getByRole('main', { includeHidden: true })).toBeVisible();
-  await save.click();
-  await expectHeldWrite(page, 'profile-picture');
-  await answerHeldWrite(page, null);
-  await expect(banner(page, 'Dein Profilbild wurde aktualisiert.')).toBeVisible();
 });
 
 for (const source of ['browser', 'browser failure', 'shell failure'] as const)

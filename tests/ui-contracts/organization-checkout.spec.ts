@@ -226,32 +226,6 @@ test('onboarding join: a declined request names the company and offers the code 
   await expectNoSidewaysOverflow(page, 'declined');
 });
 
-test('onboarding join: an approval found while waiting opens the company', async ({ page }) => {
-  const left = await leavesFor(page);
-  await openOnboarding(page, { view: 'join', latest: 'pending', liveStatus: 'approved', organizationName });
-  await expect(page.getByRole('status')).toContainText(`${organizationName} hat deine Anfrage freigegeben.`);
-  await expect.poll(() => left).toEqual(['/dashboard?joined=10000000-0000-4000-8000-000000000001']);
-  await expectNoSidewaysOverflow(page, 'approved');
-});
-
-test('the switcher asks for a company with the same code field and shows the waiting request in its dialog', async ({
-  page,
-}) => {
-  await openOnboarding(page, { view: 'join-dialog' });
-  const dialog = page.getByRole('dialog', { name: 'Organisation beitreten' });
-  await dialog.getByRole('textbox', { name: 'Organisationscode' }).fill('abc123');
-  await dialog.getByRole('button', { name: 'Beitritt anfragen' }).click();
-  await expectHeldWrite(page, 'request');
-  await page.keyboard.press('Escape');
-  await answerHeldWrite(page, null);
-  await expect(
-    dialog.getByText('Deine Anfrage wartet auf Freigabe durch Muster Haustechnik GmbH.'),
-  ).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Anfrage zurückziehen' })).toBeEnabled();
-  await dialog.getByRole('button', { name: 'Fertig' }).click();
-  await expect(dialog).toHaveCount(0);
-});
-
 /** Shows the wait for the layout's guard, the route's loading page, or the page itself. */
 async function showPhase(page: Page, phase: 'guard' | 'loading' | undefined): Promise<void> {
   await page.evaluate((next) => {

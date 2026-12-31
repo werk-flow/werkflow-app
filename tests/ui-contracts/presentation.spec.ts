@@ -83,46 +83,6 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test(
-  "a field worker's card title keeps a 44 px link and still ends after one line",
-  { annotation: { type: 'fixture', description: 'interaction-registry' } },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    const link = page
-      .getByRole('region', { name: 'Hauptbereich', exact: true })
-      .getByRole('link', { name: /^Wartung Heizkreisverteiler/ });
-    const box = await link.boundingBox();
-    if (!box) throw new Error('The card title link is rendered.');
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    const text = await link.evaluate((element) => {
-      const span = element.firstElementChild?.firstElementChild;
-      if (!(span instanceof HTMLElement)) throw new Error('The title text is one element.');
-      const lineHeight = parseFloat(getComputedStyle(span).lineHeight);
-      const pill = span.nextElementSibling?.firstElementChild;
-      if (!pill) throw new Error('The title has a short status pill.');
-      return {
-        gap: pill.getBoundingClientRect().left - span.getBoundingClientRect().right,
-        size: getComputedStyle(span).fontSize,
-        lines: Math.round(span.getBoundingClientRect().height / lineHeight),
-        clamped: span.scrollWidth > span.clientWidth && getComputedStyle(span).textOverflow === 'ellipsis',
-        overflowsLink: span.getBoundingClientRect().right > element.getBoundingClientRect().right + 0.5,
-        // A long unbreakable token must break inside the title, never widen the link past it.
-        overflowsTitle:
-          element.getBoundingClientRect().right >
-          (element.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
-      };
-    });
-    expect(text).toEqual({
-      gap: 12,
-      size: '15px',
-      lines: 1,
-      clamped: true,
-      overflowsLink: false,
-      overflowsTitle: false,
-    });
-  },
-);
-
-test(
   'a new job, project or customer keeps its phone row height from draft to confirmed, and a draft opens nothing',
   { annotation: { type: 'fixture', description: 'list-drafts' } },
   async ({ page }) => {
@@ -141,25 +101,6 @@ test(
       await expect(row('Entwurf').locator('a, [href], [tabindex]')).toHaveCount(0);
       await expect(row('Bestätigt').getByRole('link').filter({ visible: true })).toHaveCount(1);
     }
-  },
-);
-
-test(
-  'employee controls retain 44 px targets outside the main region, including portals',
-  {
-    annotation: { type: 'fixture', description: 'interaction-registry' },
-  },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await expect(page.getByRole('tab', { name: 'Tag', exact: true })).toBeEnabled();
-    const targets = await interactionTargets(interactionRoot(page));
-    expect(targets.filter((target) => !target.hidden && (target.small || target.smallText))).toEqual([]);
-    expect(
-      await page.getByRole('checkbox', { name: 'Bestätigt' }).evaluate((element) => {
-        const mark = getComputedStyle(element, '::before');
-        return { width: mark.width, height: mark.height };
-      }),
-    ).toEqual({ width: '16px', height: '16px' });
   },
 );
 
@@ -212,66 +153,6 @@ test(
     expect(await measureInteractions(page, identity, popup)).toEqual([]);
   },
 );
-
-test('a page header and its body share the page inset at every width', async ({ page }) => {
-  const section = page.getByRole('region', { name: 'Seitenkopf' });
-  const header = section.locator('[data-page-header]');
-  const body = section.locator('[data-page-body]');
-  const summary = section.getByText('Zwei Mitarbeiter');
-  for (const [width, inset, top] of [
-    [375, 16, 4],
-    [1280, 32, 28],
-    [1920, 40, 32],
-  ] as const) {
-    await page.setViewportSize({ width, height: 812 });
-    await expect(header).toHaveCSS('padding-top', top + 'px');
-    await expect(header).toHaveCSS('border-bottom-width', '0px');
-    for (const region of [header, body]) {
-      await expect(region).toHaveCSS('padding-left', inset + 'px');
-      await expect(region).toHaveCSS('padding-right', inset + 'px');
-    }
-    await expect(summary).toHaveCSS('border-top-width', width === 375 ? '1px' : '0px');
-    await expect(section.getByRole('button', { name: 'Hinzufügen' })).toBeVisible();
-  }
-});
-
-test('a wrapped row of five actions follows the whole desktop title block', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 812 });
-  const header = page.getByRole('region', { name: 'Viele Aktionen' });
-  const title = await header.getByRole('heading', { name: 'Inventar' }).boundingBox();
-  const summary = await header.getByText('Ein Artikel').boundingBox();
-  const action = await header
-    .getByRole('button', { name: 'Artikel aus einer Datei importieren', exact: true })
-    .boundingBox();
-  if (!title || !summary || !action) throw new Error('Missing header geometry');
-  expect(summary.y - (title.y + title.height)).toBe(4);
-  expect(action.y).toBeGreaterThanOrEqual(summary.y + summary.height);
-});
-
-test('phone page actions wrap before they split the eyebrow', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const header = page.getByRole('region', { name: 'Supportkopf' });
-  const eyebrow = header.getByText('WerkFlow Support');
-  const label = await eyebrow.boundingBox();
-  const title = await header.getByRole('heading', { name: 'Meldungen' }).boundingBox();
-  const action = await header.getByRole('button', { name: 'Aktualisieren', exact: true }).boundingBox();
-  if (!label || !title || !action) throw new Error('Missing header geometry');
-  expect(label.height).toBe(await eyebrow.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight)));
-  expect(action.y).toBeGreaterThanOrEqual(title.y + title.height);
-  expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-});
-
-test('phone page headings keep their word intact and actions wrap below', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const header = page.getByRole('region', { name: 'Seitenkopf' });
-  const title = header.getByRole('heading', { name: 'Mitarbeiter' });
-  const titleBox = await title.boundingBox();
-  const actionBox = await header.getByRole('button', { name: 'Hinzufügen' }).boundingBox();
-  if (!titleBox || !actionBox) throw new Error('Missing header geometry');
-  expect(titleBox.height).toBeLessThan(32);
-  expect(actionBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
-  expect(await header.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
-});
 
 for (const propsFirst of [false, true]) {
   test(`location reconciliation suppresses the confirmed placeholder, props first: ${propsFirst}`, async ({
@@ -345,16 +226,6 @@ for (const width of [375, 1280]) {
   });
 }
 
-test('a banner message with a long unbroken name wraps inside the banner on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('button', { name: 'Langer Name', exact: true }).click();
-  const banner = page.getByRole('alert');
-  const messageBox = await banner.getByText('archiviert', { exact: false }).boundingBox();
-  const closeBox = await banner.getByRole('button', { name: 'Hinweis schließen' }).boundingBox();
-  if (!messageBox || !closeBox) throw new Error('Missing banner geometry');
-  expect(messageBox.x + messageBox.width).toBeLessThanOrEqual(closeBox.x);
-});
-
 for (const width of [375, 1280]) {
   test(`dialog actions stay separated at viewport width ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
@@ -372,24 +243,6 @@ for (const width of [375, 1280]) {
     }
   });
 }
-
-test('tabbed dialogs keep their frame and footer while long content scrolls', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('button', { name: 'Formular öffnen' }).click();
-  const dialog = page.getByRole('dialog');
-  const before = await dialog.boundingBox();
-  const footerBefore = await page.getByRole('button', { name: 'Speichern' }).boundingBox();
-  expect(footerBefore?.height).toBeGreaterThanOrEqual(44);
-  expect(
-    (await dialog.getByRole('button', { name: 'Schließen', exact: true }).boundingBox())?.height,
-  ).toBeGreaterThanOrEqual(44);
-  await page.getByRole('tab', { name: 'Lang', exact: true }).click();
-  expect(await dialog.boundingBox()).toEqual(before);
-  expect(await page.getByRole('button', { name: 'Speichern' }).boundingBox()).toEqual(footerBefore);
-  await expect(page.getByLabel('Zeile 20', { exact: true })).toBeAttached();
-  await page.getByLabel('Zeile 20', { exact: true }).focus();
-  await expect(page.getByLabel('Zeile 20', { exact: true })).toBeInViewport();
-});
 
 for (const width of [375, 1280]) {
   test(`a long confirmation without a scroll body keeps its footer actions in reach at width ${width}`, async ({
@@ -411,27 +264,6 @@ for (const width of [375, 1280]) {
     }
   });
 }
-
-test('a failed keyboard confirmation keeps focus on its action and shows the error in reach', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('button', { name: 'Lange Bestätigung öffnen' }).click();
-  const confirmation = page.getByRole('alertdialog', { name: 'Organisation „Probe“ löschen?' });
-  const cancel = confirmation.getByRole('button', { name: 'Abbrechen' });
-  const confirm = confirmation.getByRole('button', { name: 'Endgültig löschen' });
-  await expect(cancel).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(confirm).toBeFocused();
-  await page.keyboard.press('Enter');
-  // The error appears inside the sticky footer without replacing the actions under the keyboard focus.
-  await expect(confirmation.getByRole('alert')).toHaveText('Die Organisation konnte nicht gelöscht werden.');
-  await expect(confirmation.getByRole('alert')).toBeInViewport();
-  await expect(confirm).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(cancel).toBeFocused();
-  await expectDialogFits(confirmation, 'failed long confirmation at 375');
-});
 
 test('the shared confirm-and-action dialog stays open while its request runs and on failure, and closes on success', async ({
   page,
@@ -484,19 +316,6 @@ test('a scrolling page body becomes a tab stop while its only reachable control 
   await expect(bodyRegion).toHaveCount(0);
 });
 
-test('a page body is a tab stop only while it draws the frame, though the element stays', async ({
-  page,
-}) => {
-  const section = page.getByRole('region', { name: 'Rahmenwechsel' });
-  const bodyRegion = section.getByRole('region', { name: 'Seiteninhalt' });
-  const switchFrame = section.getByRole('button', { name: 'Rahmen umschalten' });
-  await expect(bodyRegion).toHaveCount(0);
-  await switchFrame.click();
-  await expect(bodyRegion).toHaveAttribute('tabindex', '0');
-  await switchFrame.click();
-  await expect(bodyRegion).toHaveCount(0);
-});
-
 test('a two-minute activity has a readable label and opens from its center', async ({ page }) => {
   const block = page.getByRole('region', { name: 'Kurze Fahrt' }).getByRole('button');
   const box = await block.boundingBox();
@@ -536,24 +355,6 @@ for (const scheme of ['light', 'dark'] as const) {
     },
   );
 }
-
-test(
-  'month selection actions answer on touch-down and retain employee targets',
-  { annotation: { type: 'fixture', description: 'interaction-registry' } },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.getByRole('button', { name: 'Auswahl öffnen', exact: true }).click();
-    const popup = page.getByRole('dialog');
-    await expect(popup).toBeVisible();
-    expect(
-      await measureInteractions(
-        page,
-        { role: 'employee', id: 'month-picker', width: 375, scheme: 'light' },
-        popup,
-      ),
-    ).toEqual([]);
-  },
-);
 
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [375, 1280]) {

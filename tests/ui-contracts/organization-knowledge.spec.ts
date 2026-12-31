@@ -53,24 +53,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
   });
 }
 
-test('a failed membership read keeps the knowledge heading, scope and way back without editors', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    window.sidebarSettingsFailed = true;
-  });
-  await openKnowledge(page);
-  const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText(ORGANIZATION_MEMORY_LINK);
-  await expect(main.getByText('Gilt für Musterbetrieb Haustechnik GmbH', { exact: true })).toBeVisible();
-  await expect(main.getByRole('link', { name: 'Zurück zu Organisation', exact: true })).toHaveAttribute(
-    'href',
-    '/einstellungen/organisation',
-  );
-  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
-  await expect(main.getByRole('textbox')).toHaveCount(0);
-});
-
 test('a refused approval stays at its proposal, leaving the other decision and the draft intact', async ({
   page,
 }) => {

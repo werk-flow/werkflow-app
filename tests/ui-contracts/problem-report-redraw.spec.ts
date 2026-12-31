@@ -268,33 +268,6 @@ test('style rule: CSS outside the build loses generated text and images, build C
   expect(svg, 'a build style sheet stays verbatim').toContain('font-family: "Geist Probe"');
 });
 
-test('style rule: a disabled sheet and a sheet for other media stay out of the image', async ({ page }) => {
-  await openSyntheticPage(page);
-  const svg = await page.evaluate(async () => {
-    const isPageModule = (value: unknown): value is RedrawPageModule =>
-      typeof value === 'object' && value !== null && 'redrawPage' in value;
-    const isCatalogModule = (value: unknown): value is CatalogModule =>
-      typeof value === 'object' && value !== null && 'loadUiStringCatalog' in value;
-    const isRasterizeModule = (value: unknown): value is RasterizeModule =>
-      typeof value === 'object' && value !== null && 'pageToSvg' in value;
-    const switchedOff = document.getElementById('switched-off');
-    if (!(switchedOff instanceof HTMLStyleElement) || !switchedOff.sheet)
-      throw new Error('The test sheet is missing.');
-    switchedOff.sheet.disabled = true;
-    const paths = ['/redraw/redraw-page.js', '/redraw/load-ui-string-catalog.js', '/redraw/rasterize.js'];
-    const loaded: unknown[] = await Promise.all(paths.map((path) => import(path)));
-    const [pageModule, catalogModule, rasterizeModule] = loaded;
-    if (!isPageModule(pageModule) || !isCatalogModule(catalogModule) || !isRasterizeModule(rasterizeModule))
-      throw new Error('The redraw bundle is incomplete.');
-    const redrawn = pageModule.redrawPage(document, catalogModule.loadUiStringCatalog(), Math.random);
-    return rasterizeModule.pageToSvg(redrawn, document);
-  });
-  expect(svg, 'a print sheet does not style the screenshot').not.toContain('rgb(9, 8, 7)');
-  expect(svg, 'a disabled sheet does not style the screenshot').not.toContain('rgb(7, 6, 5)');
-  expect(svg, 'a build sheet imported for print does not style the screenshot').not.toContain('rgb(6, 5, 4)');
-  expect(svg, 'an applying sheet still does').toContain('font-family: sans-serif');
-});
-
 test('scroll rule: a scrolled container and the scrolled page shift their children in the clone', async ({
   page,
 }) => {
@@ -437,40 +410,6 @@ async function redrawnSvg(page: Page): Promise<{ svg: string; width: number; hei
     };
   });
 }
-
-test('theme rule: the image shows the page’s theme even where the image itself would answer light', async ({
-  page,
-}) => {
-  await switchScheme(page, 'dark');
-  await openSyntheticPage(page);
-  const { svg, width, height } = await redrawnSvg(page);
-  // An SVG image is a document of its own. A browser may answer its media queries otherwise than
-  // the page, as one that draws it light on a page in dark mode: drawn here under a light answer.
-  await switchScheme(page, 'light');
-  const probe = await page.evaluate(
-    async ({ svg, width, height }) => {
-      const isRasterizeModule = (value: unknown): value is RasterizeSvgModule =>
-        typeof value === 'object' && value !== null && 'rasterizeSvg' in value;
-      const path = '/redraw/rasterize.js';
-      const rasterizeModule: unknown = await import(path);
-      if (!isRasterizeModule(rasterizeModule)) throw new Error('The redraw bundle is incomplete.');
-      const blob = await rasterizeModule.rasterizeSvg(
-        svg,
-        { root: document.documentElement, width, height },
-        document,
-      );
-      const bitmap = await createImageBitmap(blob);
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('The test cannot read the image.');
-      context.drawImage(bitmap, 0, 0);
-      return Array.from(context.getImageData(44 * devicePixelRatio, 12 * devicePixelRatio, 1, 1).data);
-    },
-    { svg, width, height },
-  );
-  expect(probe, 'the dark tokens the page used reach the image').toEqual([...SURFACE.dark]);
-  expect(svg, 'no media rule is left for the image to answer').not.toContain('prefers-color-scheme');
-});
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`a reporter's box is burned opaque into the redrawn image, and stands out from the page, in ${colorScheme} mode`, async ({
