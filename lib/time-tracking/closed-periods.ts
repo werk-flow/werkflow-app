@@ -32,7 +32,7 @@ export function timeWriteFailure(label: string, error: unknown, fallback: string
 }
 
 /**
- * The refusals of the functions that write time entries (review_time_entries,
+ * The refusals of the functions that write time entries (review_seen_time_entries,
  * delete_time_entries, save_time_entry_block): each message is an action
  * failure code.
  */

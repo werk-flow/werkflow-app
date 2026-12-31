@@ -136,20 +136,104 @@ test('a refused correction comes back with the reason and never confirms', async
   expect(await page.evaluate(() => window.uiContractTimeApprovals.corrections)).toHaveLength(1);
 });
 
-test('a refused „Alle genehmigen“ keeps its confirmation open with the reason, even when the read leaves one session', async ({
-  page,
-}) => {
-  // Two pending sessions: the bulk action exists.
+/** A second pending session with entries of its own, so the bulk action exists. */
+async function addSecondSession(page: Page) {
   await page.evaluate(() => {
     const state = window.uiContractTimeApprovals;
     const [session] = state.sessions;
-    if (!session) throw new Error('The fixture starts with one pending session.');
+    if (!session?.clockIn || !session.clockOut)
+      throw new Error('The fixture starts with one pending session.');
+    const entryIds = ['contract-second-in', 'contract-second-out'];
+    const [startId = '', endId = ''] = entryIds;
     state.sessions = [
       session,
-      { ...session, id: 'contract-second-session', entryIds: ['contract-second-entry'] },
+      {
+        ...session,
+        id: 'contract-second-session',
+        clockIn: { ...session.clockIn, id: startId },
+        clockOut: { ...session.clockOut, id: endId },
+        entryIds,
+      },
     ];
   });
   await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
+}
+
+const LIST_CHANGED =
+  'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst. Es wurde nichts geändert.';
+
+/** Somebody ends the first pending session at 15:00 instead of 16:00; the open list does not know it yet. */
+async function shortenFirstSession(page: Page) {
+  await page.evaluate(() => {
+    const [session] = window.uiContractTimeApprovals.sessions;
+    if (!session?.clockOut) throw new Error('Missing clock-out');
+    session.clockOut = {
+      ...session.clockOut,
+      timestamp: '2026-10-01T13:00:00.000Z',
+      updatedAt: '2026-10-02T08:00:00.000001+00:00',
+    };
+  });
+}
+
+// werk-flow/werkflow-planning#1531: the approval covered the ids alone, so 12 hours were approved where 8 were shown.
+test('„Alle genehmigen“ never approves times that changed since it opened, and shows them before the next try', async ({
+  page,
+}) => {
+  await addSecondSession(page);
+  const first = page.getByTestId('pending-session-contract-session-in');
+  await expect(first).toContainText('16:00');
+  const approveAll = page.getByRole('button', { name: 'Alle genehmigen', exact: true });
+  await approveAll.click();
+  const confirmation = page.getByRole('alertdialog', { name: 'Alle Zeiteinträge genehmigen?', exact: true });
+  await shortenFirstSession(page);
+  await confirmation.getByRole('button', { name: 'Genehmigen', exact: true }).click();
+  await expectHeldWrite(page, 'review-entries');
+  await answerHeldWrite(page, null);
+
+  // Nothing was approved. The confirmation makes way for the list, which gives the reason and the new time.
+  await expect(confirmation).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveText(LIST_CHANGED);
+  await expect(first).toContainText('15:00');
+  expect(await page.evaluate(() => window.uiContractTimeApprovals.sessions)).toHaveLength(2);
+
+  await approveAll.click();
+  await confirmation.getByRole('button', { name: 'Genehmigen', exact: true }).click();
+  await expectHeldWrite(page, 'review-entries', 'review-entries');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('alert')).toContainText('2 Zeiteinträge wurden genehmigt.');
+  expect(await page.evaluate(() => window.uiContractTimeApprovals.sessions)).toEqual([]);
+});
+
+for (const [name, title, confirmed] of [
+  ['approval', 'Genehmigen - Eintrag bleibt erhalten', 'Der Zeiteintrag wurde genehmigt.'],
+  ['rejection', 'Ablehnen - Eintrag wird entfernt', 'Der Zeiteintrag wurde abgelehnt.'],
+] as const) {
+  test(`a card's ${name} never covers a time that changed since, and the card comes back with it`, async ({
+    page,
+  }) => {
+    const decide = page.getByTitle(title, { exact: true });
+    const card = page.getByTestId('pending-session-contract-session-in');
+    await expect(card).toContainText('16:00');
+    await shortenFirstSession(page);
+    await decide.click();
+    await expectHeldWrite(page, 'review-entries');
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('alert')).toHaveText(LIST_CHANGED);
+    await expect(card).toContainText('15:00');
+    expect(await page.evaluate(() => window.uiContractTimeApprovals.sessions)).toHaveLength(1);
+
+    await decide.click();
+    await expectHeldWrite(page, 'review-entries', 'review-entries');
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('alert')).toContainText(confirmed);
+    expect(await page.evaluate(() => window.uiContractTimeApprovals.sessions)).toEqual([]);
+  });
+}
+
+test('a refused „Alle genehmigen“ keeps its confirmation open with the reason, even when the read leaves one session', async ({
+  page,
+}) => {
+  await addSecondSession(page);
   await page.getByRole('button', { name: 'Alle genehmigen', exact: true }).click();
   const confirmation = page.getByRole('alertdialog', { name: 'Alle Zeiteinträge genehmigen?', exact: true });
   await confirmation.getByRole('button', { name: 'Genehmigen', exact: true }).click();
@@ -172,18 +256,11 @@ test('a refused „Alle genehmigen“ keeps its confirmation open with the reaso
 test('a retried „Alle genehmigen“ sends the entries the person confirmed, never a session the read added since', async ({
   page,
 }) => {
-  await page.evaluate(() => {
-    const state = window.uiContractTimeApprovals;
-    const [session] = state.sessions;
-    if (!session) throw new Error('The fixture starts with one pending session.');
-    state.sessions = [
-      session,
-      { ...session, id: 'contract-second-session', entryIds: ['contract-second-entry'] },
-    ];
-  });
-  await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
+  await addSecondSession(page);
   const confirmed = await page.evaluate(() =>
-    window.uiContractTimeApprovals.sessions.flatMap((session) => session.entryIds),
+    window.uiContractTimeApprovals.sessions.flatMap(({ clockIn, clockOut }) =>
+      [clockIn, clockOut].map((entry) => ({ id: entry?.id, version: entry?.updatedAt })),
+    ),
   );
   await page.getByRole('button', { name: 'Alle genehmigen', exact: true }).click();
   const confirmation = page.getByRole('alertdialog', { name: 'Alle Zeiteinträge genehmigen?', exact: true });
@@ -207,13 +284,10 @@ test('a retried „Alle genehmigen“ sends the entries the person confirmed, ne
 
   // The retry sends the confirmed snapshot; the server refuses it again rather than widening it.
   await approve.click();
-  const sentEntryIds = () =>
-    page.evaluate(() =>
-      window.uiContractWrites.calls.map((call) =>
-        call.input && typeof call.input === 'object' && 'entryIds' in call.input ? call.input.entryIds : null,
-      ),
-    );
-  await expect.poll(sentEntryIds).toEqual([confirmed, confirmed]);
+  const sent = { entries: confirmed, decision: 'approved' };
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input)))
+    .toEqual([sent, sent]);
   await answerHeldWrite(page, 'entry_not_pending');
   await expect(confirmation.getByRole('alert')).toHaveText(
     'Ein Eintrag wurde bereits bearbeitet. Die Ansicht wurde aktualisiert. Es wurde nichts geändert.',
@@ -350,7 +424,7 @@ for (const decision of ['approved', 'rejected']) {
     await card.getByRole('button', { name: decision === 'approved' ? 'Genehmigen' : 'Ablehnen' }).click();
     await expectHeldWrite(page, 'review-entries');
     expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
-      entryIds: BLOCK_WITH_BREAK,
+      entries: BLOCK_WITH_BREAK.map((id) => ({ id, version: '2026-10-01T16:00:00.000Z' })),
       decision,
     });
     await answerHeldWrite(page, null);

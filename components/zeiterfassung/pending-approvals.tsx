@@ -11,7 +11,13 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { reviewEntries, reviewChangeRequest } from '@/lib/time-tracking/review-actions';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { PendingSession, ChangeRequestWithDetails } from '@/lib/time-tracking/types';
+import {
+  seenEntries,
+  submittedEntries,
+  type ChangeRequestWithDetails,
+  type PendingSession,
+  type SeenEntry,
+} from '@/lib/time-tracking/types';
 import type { OrgRole } from '@/lib/roles';
 import { useBanner } from '@/components/ui/banner';
 import type { ActionResult } from '@/lib/action-result';
@@ -50,6 +56,7 @@ const APPROVAL_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   request_already_reviewed: 'Der Antrag wurde bereits bearbeitet.',
   // An approval checks the entries again beside the time recorded on their days since.
   correction_timeline_conflict: CORRECTION_TIMELINE_CONFLICT,
+  stale_version: 'Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.',
   entry_not_pending: 'Ein Eintrag wurde bereits bearbeitet. Die Ansicht wurde aktualisiert.',
   unexpected_error: 'Die Freigabe konnte nicht gespeichert werden.',
 };
@@ -162,9 +169,15 @@ function pendingApprovalReviews({
   };
 
   // The read after the review covers the review's own echo (rule 8 of the freshness contract).
-  const reviewAndCover = async (entryIds: string[], decision: 'approved' | 'rejected') => {
-    const result = await reviewEntries(entryIds, decision);
-    if (result.success && result.stamp) echoes.expect(reviewSaveEcho(entryIds, result.stamp));
+  const reviewAndCover = async (seen: SeenEntry[], decision: 'approved' | 'rejected') => {
+    const result = await reviewEntries(seen, decision);
+    if (result.success && result.stamp)
+      echoes.expect(
+        reviewSaveEcho(
+          seen.map(({ id }) => id),
+          result.stamp,
+        ),
+      );
     return result;
   };
 
@@ -172,22 +185,32 @@ function pendingApprovalReviews({
     review(
       sessionList,
       [session.id],
-      () => reviewAndCover(session.entryIds, decision),
+      () => reviewAndCover(seenEntries(submittedEntries(session)), decision),
       decision === 'approved' ? 'Der Zeiteintrag wurde genehmigt.' : 'Der Zeiteintrag wurde abgelehnt.',
       getEntryReviewErrorMessage,
     ).then(setActionError);
 
   // One round trip for the confirmed entries; the server re-checks every one and refuses all when one
   // is no longer pending. The rows stay until the answer: the confirmation that shows a refusal sits
-  // in the header, which only these rows keep open.
-  const approveAllSessions = (confirmed: ConfirmedSessions) =>
-    review(
+  // in the header, which only these rows keep open. Times that changed since the confirmation opened
+  // close it: the server would refuse the confirmed ones for good, and the list below shows the new ones.
+  const approveAllSessions = async (confirmed: ConfirmedSessions): Promise<string | null> => {
+    let isStale = false;
+    const refusal = await review(
       sessionList,
       [],
-      () => reviewAndCover(confirmed.entryIds, 'approved'),
+      async () => {
+        const result = await reviewAndCover(confirmed.entries, 'approved');
+        isStale = !result.success && result.error === 'stale_version';
+        return result;
+      },
       `${confirmed.count} Zeiteinträge wurden genehmigt.`,
       getEntryReviewErrorMessage,
     );
+    if (!isStale) return refusal;
+    setActionError(refusal);
+    return null;
+  };
 
   const reviewPendingChangeRequest = (request: ChangeRequestWithDetails, decision: 'approve' | 'reject') =>
     review(

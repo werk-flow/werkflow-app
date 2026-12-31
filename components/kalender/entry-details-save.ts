@@ -6,7 +6,7 @@ import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { isUuid } from '@/lib/validation/uuid';
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import { seenEntries, type TimeEntry } from '@/lib/time-tracking/types';
 import type { EntryDetailsCommandContext } from './entry-details-commands';
 import { formatActionError } from './entry-details-labels';
 import { applyDatePart, validateEntryDetailsTimeline, type EditableBreak } from './entry-details-timeline';
@@ -177,7 +177,7 @@ export function saveEntryDetailsEdit({
         const result = await saveEntryBlock({
           organizationId: entryOrganizationId,
           userId: entryUserId,
-          entries: recorded.map((entry) => ({ id: entry.id, version: entry.updatedAt })),
+          entries: seenEntries(recorded),
           ...edit,
         });
         if (!result.success) {
