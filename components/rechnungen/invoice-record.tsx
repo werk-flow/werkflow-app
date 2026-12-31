@@ -14,17 +14,12 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { PaymentFacts, PaymentSection, PaymentStep } from './invoice-payments';
 import { PaymentDialog } from './open-item-payment';
-import { INVOICE_WORK_TABLES, INVOICES_CRUMB, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
+import { INVOICE_WORK_TABLES, INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { CANCEL_MODES, CancelInvoiceDialog, type CancelMode } from './invoice-cancel';
-import { InvoiceChainRows } from './invoice-chain';
-import { DeductionsContent } from './invoice-deductions';
 import { InvoiceDeliverySection, InvoiceSendStep, useInvoiceSend } from './invoice-delivery';
-import { InvoiceFactLink } from './invoice-fact-link';
-import { InstalmentsContent } from './invoice-instalments';
 import { InvoiceOriginalRow, useOriginalStep } from './invoice-issue';
-import { InvoicePositions } from './invoice-positions-table';
 import { IssuedSkonto } from './invoice-prepayment-skonto';
-import { InvoiceTexts } from './invoice-texts';
+import { billedFacts, billedPositions, billedTexts, invoiceHistory } from './invoice-record-regions';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { InvoiceDeliverySkeleton, PaymentFactsSkeleton, PaymentSectionSkeleton } from './invoices-skeleton';
 
@@ -33,31 +28,8 @@ function issuedInvoiceFacts(
   call: InvoicePhone,
   payments: Promise<InvoicePayments | null>,
 ) {
-  const { client, recipient, work } = invoice;
   return [
-    section(
-      'kunde',
-      'Kunde',
-      <InvoiceFactLink kind="customer" href={`/kunden/${client.id}`} label={client.name} />,
-    ),
-    section(
-      'empfaenger',
-      'Rechnungsempfänger',
-      <>
-        <p className="font-semibold">{recipient.name}</p>
-        {recipient.address && <p className="text-muted-foreground">{recipient.address}</p>}
-      </>,
-    ),
-    section(
-      'abrechnen-fuer',
-      'Abrechnen für',
-      work ? (
-        <InvoiceFactLink kind="work" href={work.href} label={work.label} />
-      ) : (
-        <span className="text-muted-foreground">Ohne Bezug</span>
-      ),
-    ),
-
+    ...billedFacts(invoice),
     ...(call === 'failed'
       ? [
           {
@@ -80,27 +52,9 @@ function issuedInvoiceFacts(
   ];
 }
 
-function issuedPositions(invoice: InvoiceDetail) {
-  return [
-    section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />, {
-      count: invoice.lines.length,
-    }),
-    ...(invoice.allowances.length > 0
-      ? [section('skonto', 'Skonto für Anzahlung', <IssuedSkonto invoice={invoice} />)]
-      : []),
-    ...(invoice.kind === 'schlussrechnung'
-      ? [section('abzuege', 'Abzüge', <DeductionsContent invoice={invoice} />)]
-      : []),
-    ...(isInstalment(invoice.kind)
-      ? [section('abschlaege', 'Anzahlungen und Abschläge', <InstalmentsContent invoice={invoice} />)]
-      : []),
-  ];
-}
 function issuedSide(invoice: InvoiceDetail, original: string | null) {
   return {
-    ...((invoice.openingText || invoice.closingText) && {
-      afterMain: [section('texte', 'Texte', <InvoiceTexts invoice={invoice} />)],
-    }),
+    ...billedTexts(invoice),
     ...(original && {
       afterFacts: [
         section('original', 'Original', <InvoiceOriginalRow issueDate={invoice.issueDate} href={original} />),
@@ -246,13 +200,14 @@ export function InvoiceRecord({ invoice, title, cancelModes, payments, phone, de
                 </Suspense>
               ),
             },
-            ...issuedPositions(invoice),
+            ...billedPositions(
+              invoice,
+              invoice.allowances.length > 0 ? <IssuedSkonto invoice={invoice} /> : null,
+            ),
           ],
           side: issuedSide(invoice, original),
           facts: issuedInvoiceFacts(invoice, phone, payments),
-          ...(invoice.chain.length > 1 && {
-            history: [section('verlauf', 'Storno und Korrektur', <InvoiceChainRows invoice={invoice} />)],
-          }),
+          ...invoiceHistory(invoice),
         }}
       />
       {dialog}

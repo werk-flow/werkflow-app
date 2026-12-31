@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { ListPageRows } from '@/components/shared/list-page';
 import { ListResultRow } from '@/components/shared/list-rows';
+import { useRecordNavigation } from '@/components/shared/record-title';
 import { AlertDialogBody } from '@/components/ui/alert-dialog';
 import { Marker } from '@/components/ui/marker';
 import { SectionError } from '@/components/ui/section-error';
@@ -13,7 +14,7 @@ import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import type { ReleaseQueueEntry } from '@/lib/invoices/batch-release';
-import { INVOICE_KIND_LABELS, MAX_DEDUCTED_INSTALMENTS } from '@/lib/invoices/types';
+import { INVOICE_KIND_LABELS, invoiceDraftTitle, MAX_DEDUCTED_INSTALMENTS } from '@/lib/invoices/types';
 import type { UnusualReason } from '@/lib/invoices/unusual';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
@@ -63,11 +64,14 @@ function Reasons({ reasons }: Pick<ReleaseQueueEntry, 'reasons'>) {
 /** Each draft opens its page: customer, work, kind, who submitted it when, amount and any reasons. */
 export function ReleaseRows({ entries }: { entries: readonly ReleaseQueueEntry[] }) {
   const router = useRouter();
+  const remember = useRecordNavigation();
+  const onOpen = ({ id, kind }: ReleaseQueueEntry) =>
+    remember?.(`/rechnungen/${id}`, invoiceDraftTitle(kind), 'waiting');
   return (
     <>
       <ListPageRows composed>
         {entries.map((entry) => (
-          <ReleaseQueuePhoneRow key={entry.id} entry={entry} />
+          <ReleaseQueuePhoneRow key={entry.id} entry={entry} onOpen={() => onOpen(entry)} />
         ))}
       </ListPageRows>
       <div className="hidden md:block">
@@ -79,13 +83,17 @@ export function ReleaseRows({ entries }: { entries: readonly ReleaseQueueEntry[]
                 key={entry.id}
                 rowId={entry.id}
                 interactive
-                onClick={() => router.push(`/rechnungen/${entry.id}`)}
+                onClick={() => {
+                  onOpen(entry);
+                  router.push(`/rechnungen/${entry.id}`);
+                }}
                 {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
               >
                 <TableCell className="max-w-0">
                   {/* A real link inside the clickable row for keyboard users and middle-click. */}
                   <Link
                     href={`/rechnungen/${entry.id}`}
+                    onNavigate={() => onOpen(entry)}
                     aria-label={linkLabel(entry)}
                     title={entry.clientName}
                     onClick={(event) => event.stopPropagation()}
@@ -131,12 +139,17 @@ function secondaryLines(entry: ReleaseQueueEntry): string[] {
   );
 }
 
-function ReleaseQueuePhoneRow({ entry }: { entry: ReleaseQueueEntry }) {
+function ReleaseQueuePhoneRow({ entry, onOpen }: { entry: ReleaseQueueEntry; onOpen: () => void }) {
   const [subtitle, ...further] = secondaryLines(entry);
   return (
     <ListResultRow
       title={entry.clientName}
-      link={{ href: `/rechnungen/${entry.id}`, title: entry.clientName, 'aria-label': linkLabel(entry) }}
+      link={{
+        href: `/rechnungen/${entry.id}`,
+        onNavigate: onOpen,
+        title: entry.clientName,
+        'aria-label': linkLabel(entry),
+      }}
       {...(entry.grossCents !== null && {
         status: (
           <span className="shrink-0 font-semibold whitespace-nowrap tabular-nums">

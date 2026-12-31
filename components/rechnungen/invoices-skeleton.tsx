@@ -11,10 +11,23 @@ import { Section } from '@/components/shared/section';
 import { INVOICES_CRUMB } from '@/lib/invoices/types';
 import { InvoicePositionsSkeleton } from './invoice-positions-skeleton';
 
-const LOADING_TERMS = ['Leistung', 'Zahlungsziel', 'Bestell-Nr.', 'Referenz'].map((label) => ({
+export const LOADING_TERMS = ['Leistung', 'Zahlungsziel', 'Bestell-Nr.', 'Referenz'].map((label) => ({
   label,
   value: '',
 }));
+
+export const LOADING_FACTS = [
+  { id: 'kunde', title: 'Kunde', state: { kind: 'loading' } },
+  { id: 'empfaenger', title: 'Rechnungsempfänger', state: { kind: 'loading' } },
+  { id: 'abrechnen-fuer', title: 'Abrechnen für', state: { kind: 'loading' } },
+] as const;
+export const LOADING_POSITIONS = {
+  id: 'positionen',
+  title: 'Positionen',
+  count: null,
+  state: { kind: 'loading', skeleton: <InvoicePositionsSkeleton /> },
+} as const;
+export const LOADING_TEXTS = [{ id: 'texte', title: 'Texte', state: { kind: 'loading' } }] as const;
 
 const amounts = ['Brutto', 'Bezahlt', 'Offen', 'Fällig am', 'Skonto'].map((label) => ({ label, value: '' }));
 export function PaymentFactsSkeleton() {
@@ -92,15 +105,10 @@ export function InvoicePageSkeleton() {
         main: [
           { id: 'versand', region: <InvoiceDeliverySkeleton /> },
           { id: 'zahlungen', region: <PaymentSectionSkeleton /> },
-          {
-            id: 'positionen',
-            title: 'Positionen',
-            count: null,
-            state: { kind: 'loading', skeleton: <InvoicePositionsSkeleton /> },
-          },
+          LOADING_POSITIONS,
         ],
         side: {
-          afterMain: [{ id: 'texte', title: 'Texte', state: { kind: 'loading' } }],
+          afterMain: LOADING_TEXTS,
           afterFacts: [
             {
               id: 'original',
@@ -113,9 +121,7 @@ export function InvoicePageSkeleton() {
           ],
         },
         facts: [
-          { id: 'kunde', title: 'Kunde', state: { kind: 'loading' } },
-          { id: 'empfaenger', title: 'Rechnungsempfänger', state: { kind: 'loading' } },
-          { id: 'abrechnen-fuer', title: 'Abrechnen für', state: { kind: 'loading' } },
+          ...LOADING_FACTS,
           { id: 'telefon', title: 'Telefon', state: { kind: 'loading' } },
           { id: 'zahlung', region: <PaymentFactsSkeleton /> },
         ],

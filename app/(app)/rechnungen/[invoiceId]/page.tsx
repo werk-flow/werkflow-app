@@ -4,6 +4,7 @@ import type { CancelMode } from '@/components/rechnungen/invoice-cancel';
 import { KeptRecord } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
+import { InvoiceWaiting } from '@/components/rechnungen/invoice-waiting';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { RecordPage } from '@/components/shared/record-page';
 import { RouteRedirect } from '@/components/shared/route-redirect';
@@ -21,6 +22,7 @@ import {
 } from '@/lib/invoices/types';
 import { logError } from '@/lib/logging';
 import { resolvePageMembership } from '@/lib/org/page-context';
+import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { uuidSchema } from '@/lib/validation/uuid';
 
@@ -75,7 +77,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   if (invoice.status === 'entwurf')
     return (
       <KeptRecord recordId={invoice.id} failed={false}>
-        <InvoiceDraft invoice={invoice} release={release} role={role} title={title} />
+        <InvoiceBeforeIssue invoice={invoice} release={release} role={role} title={title} />
       </KeptRecord>
     );
   // A cancelled invoice shows its history, also when its original was never filed and so never sent.
@@ -96,6 +98,37 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
         }
       />
     </KeptRecord>
+  );
+}
+
+/** The draft with its fields, or the record of one that waits for the Admin's release. */
+function InvoiceBeforeIssue({
+  invoice,
+  release,
+  role,
+  title,
+}: {
+  invoice: InvoiceDetail;
+  release: InvoiceRelease;
+  role: 'admin' | 'buero';
+  title: string;
+}) {
+  if (release.submission)
+    return (
+      <InvoiceWaiting
+        invoice={invoice}
+        submission={release.submission}
+        title={title}
+        isAdmin={canAdminister(role)}
+      />
+    );
+  return (
+    <InvoiceDraft
+      invoice={invoice}
+      returned={release.returned}
+      submits={!issuesInvoices(role, release.required)}
+      title={title}
+    />
   );
 }
 

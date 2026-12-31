@@ -34,7 +34,7 @@ export function DraftLineFrame({
 }: {
   index: number;
   name: ReactElement;
-  remove: ReactElement | null;
+  remove: ReactElement;
   children: ReactNode;
   amounts: ReactNode;
   net: ReactNode;
@@ -49,7 +49,7 @@ export function DraftLineFrame({
         <div className="grid min-w-0 flex-1 gap-4 md:gap-4.5">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">{name}</div>
-            {remove && <div className="mt-6.5 shrink-0">{remove}</div>}
+            <div className="mt-6.5 shrink-0">{remove}</div>
           </div>
           {children}
           <div className="grid grid-cols-1 gap-4 sm:gap-x-6 lg:grid-cols-5">
