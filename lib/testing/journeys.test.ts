@@ -128,6 +128,7 @@ test('a click reference only falls, and a new journey joins with its first count
     shrinkOnlyProblems(
       () => JSON.stringify({ 'office.job.open': 3 }),
       () => JSON.stringify(current),
+      { renamed: new Map() },
       [list],
     );
   expect(problems({ 'office.job.open': 4 })).toEqual([expect.stringContaining('raised "office.job.open"')]);

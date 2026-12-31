@@ -426,9 +426,6 @@ function entriesAt(list: ShrinkOnlyList, read: (path: string) => string | null):
   return entries && pages !== null ? new Map([...entries, ...pageEntries(pages)]) : entries;
 }
 
-/** The key of a spread, in a record or an array: entries the extractor cannot list. */
-const SPREAD_KEY = /(^|[.#])\.\.\./;
-
 /** An entry's file, and what the entry names in it: `a.tsx::save`, `a.tsx:<hash>:2`, `a.tsx#jobs` or `a.tsx`. */
 const FILE_ENTRY = /^(.+?\.(?:tsx?|mjs))((?:[:.#]| ->).*)?$/;
 
