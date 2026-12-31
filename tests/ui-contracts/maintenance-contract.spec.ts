@@ -130,12 +130,10 @@ for (const width of [375, 768, 1280, 1920])
     await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
     const loading = await groupTops(main);
     const siteLines = (await siteHeight()) - siteReady;
-    const actionRow = await main
-      .locator('[data-pattern-region="quick"]')
-      .evaluate((row) => {
-        const { height } = row.getBoundingClientRect();
-        return height && height + parseFloat(getComputedStyle(row).marginTop);
-      });
+    const actionRow = await main.locator('[data-pattern-region="quick"]').evaluate((row) => {
+      const { height } = row.getBoundingClientRect();
+      return height && height + parseFloat(getComputedStyle(row).marginTop);
+    });
     expect(actionRow > 0, 'only a phone has the row').toBe(width < 768);
     for (const [name, top] of Object.entries(loading)) {
       const missing = actionRow + (name === 'Vertrag' ? siteLines : 0);
