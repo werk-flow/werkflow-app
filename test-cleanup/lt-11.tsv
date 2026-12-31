@@ -1,0 +1,192 @@
+lib/conventions/action-failure-shape.test.ts#1	215	7	1	one result shape > no hand-written failure literal and no boolean result flag
+lib/conventions/action-failure-shape.test.ts#2	223	7	1	one result shape > a failure names a snake_case code, never a sentence
+lib/conventions/action-failure-shape.test.ts#3	231	13	1	one result shape > every Server Action declares Promise<ActionResult> or a type built from it
+lib/conventions/action-failure-shape.test.ts#4	250	17	1	planted violations > a boolean flag and a hand-written failure literal are refused, a discriminated result passes
+lib/conventions/action-failure-shape.test.ts#5	268	16	1	planted violations > a sentence, a code with a glued payload and a template are refused as codes
+lib/conventions/action-failure-shape.test.ts#6	285	46	1	planted violations > an action outside the shape is refused, every built result passes
+lib/conventions/action-prechecks.test.ts#1	35	3	1	every refusal code, predicate, action, server owner and exemption in the table holds
+lib/conventions/action-prechecks.test.ts#2	39	3	1	every view that imports a refusable action pairs it with its pre-check
+lib/conventions/action-prechecks.test.ts#3	67	21	1	planted: a view that imports the action without the predicate is named with its row
+lib/conventions/action-prechecks.test.ts#4	89	12	1	planted: a hook inherits the check only when every caller asks it
+lib/conventions/action-prechecks.test.ts#5	102	21	1	planted: a stale code, a missing SQL assertion and a short exemption reason are table problems
+lib/conventions/action-prechecks.test.ts#6	124	25	1	planted: a wrapper counts only when it reaches the predicate, directly or through another wrapper
+lib/conventions/action-prechecks.test.ts#7	150	21	1	planted: a TypeScript server guard must use the predicate, and the action module must use the guard
+lib/conventions/app-layout-reaches-no-ki-chat.test.ts#1	90	3	1	the (app) layout reaches none of the WerkFlow KI chat > the layout's static and lazy imports reach no chat module
+lib/conventions/app-layout-reaches-no-ki-chat.test.ts#2	115	9	1	the (app) layout reaches none of the WerkFlow KI chat > probes: a chat module behind a lazy skeleton or a re-export is reported; type-only imports and a clean skeleton are not
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#1	123	22	1	the knowledge settings loading and error views load no list toolbar or search controls
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#2	147	7	1	the (app) layout loads route skeletons lazily > the layout's static imports reach no route's loading skeleton
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#3	192	7	1	the (app) layout loads route skeletons lazily > probes: a skeleton re-exported through the shell is reported; lazy, type-only (inline too) and shared parts are not
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#4	200	11	1	the (app) layout loads route skeletons lazily > probes: a loading.tsx itself, and a skeleton its barrel re-exports, are route skeletons
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#5	215	8	1	an invoice's loading page brings neither the record's menu nor an editor or dialog
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#6	224	4	1	ordinary records leave the comparison script to the page that needs it
+lib/conventions/app-layout-skeletons-load-lazily.test.ts#7	229	11	1	the job list loads its filter controls only on demand
+lib/conventions/auth-form-method.test.ts#1	65	6	1	auth form method > every <form> a sign-in route renders sets method="post"
+lib/conventions/auth-form-method.test.ts#2	72	19	1	auth form method > probes: a form without a literal post is reported, a posting form is not
+lib/conventions/boat-api-client.test.ts#1	14	17	1	only boat-api.ts names Boat's API
+lib/conventions/business-date.test.ts#1	61	20	1	the local-today pattern catches every spelling and spares the Berlin helpers
+lib/conventions/business-date.test.ts#2	82	15	1	business decisions read the Berlin business date, not the local date
+lib/conventions/cache-tags.test.ts#1	77	19	1	every invalidated cache tag is carried by a cached reader
+lib/conventions/call-reasons.test.ts#1	32	12	1	no reason stands in a file its rule never reads
+lib/conventions/call-reasons.test.ts#2	45	19	1	a reason in a component, a test helper or a script is refused by its rule
+lib/conventions/call-reasons.test.ts#3	65	11	1	an empty set of reasons excuses nothing
+lib/conventions/child-exit-output.test.ts#1	66	6	1	a child process names its failure > every assertion on a child's exit code carries the child's output
+lib/conventions/child-exit-output.test.ts#2	73	15	1	a child process names its failure > probe: a bare exit code fails, one with its output and other values pass
+lib/conventions/client-read-retry.test.ts#1	209	9	1	client code shows every failed read with its retry
+lib/conventions/client-read-retry.test.ts#2	219	22	1	the scan flags a hand-written read failure and accepts the hook
+lib/conventions/client-read-retry.test.ts#3	242	26	1	the scan flags a stale view rendered through ErrorText and accepts the retry homes
+lib/conventions/client-read-retry.test.ts#4	269	15	1	the scan flags a retry control that calls a view’s refresh and accepts replace
+lib/conventions/client-read-retry.test.ts#5	285	14	1	the scan flags a retry whose pending flag is a view’s isRefreshing
+lib/conventions/collection-keys.test.ts#1	60	9	1	no React key is built from a mapped or joined collection
+lib/conventions/create-placement.test.ts#1	152	3	1	an insert placement is a named constant that its position test can import
+lib/conventions/create-placement.test.ts#2	156	7	1	every insert placement has a position test, or a baseline entry
+lib/conventions/create-placement.test.ts#3	164	8	1	a shell row comes from a list with a declared placement, or has a baseline entry
+lib/conventions/create-placement.test.ts#4	173	4	1	every baseline entry is a breach of today, so the list only describes the code
+lib/conventions/create-placement.test.ts#5	178	30	1	the scan finds a planted list without a position test and a planted hand-rolled shell row
+lib/conventions/database-business-dates.test.ts#1	108	11	1	SQL calendar expressions use clock_timestamp() in Europe/Berlin
+lib/conventions/database-business-dates.test.ts#2	121	40	36	direct clock expressions > refuses %s
+lib/conventions/database-business-dates.test.ts#3	162	28	23	direct clock expressions > accepts %s
+lib/conventions/database-business-dates.test.ts#4	191	10	7	direct clock expressions > parentheses after %s still expose a calendar conversion
+lib/conventions/database-business-dates.test.ts#5	202	6	2	direct clock expressions > SQL grouping keeps its direct clock visible: %s
+lib/conventions/database-business-dates.test.ts#6	209	4	1	direct clock expressions > comments do not count as clocks or supply a missing zone
+lib/conventions/database-business-dates.test.ts#7	214	6	1	direct clock expressions > a Berlin expression does not excuse a different expression in the same statement
+lib/conventions/database-business-dates.test.ts#8	234	9	1	the historical invoice initializers fail despite their explicit Berlin zone
+lib/conventions/database-business-dates.test.ts#9	244	23	1	only the effective definition of each overload is checked, drops included
+lib/conventions/database-function-races.test.ts#1	64	9	1	database functions lock what they decide on > a version bump locks its row and names the expected version or a retry key
+lib/conventions/database-function-races.test.ts#2	74	3	1	database functions lock what they decide on > a clock event is written with the employee record locked
+lib/conventions/database-function-races.test.ts#3	78	3	1	database functions lock what they decide on > a job's project is copied with the job locked
+lib/conventions/database-function-races.test.ts#4	82	9	1	database functions lock what they decide on > a state-dependent write reads the state under a row lock or compares it on write
+lib/conventions/database-function-races.test.ts#5	92	10	1	database functions lock what they decide on > a retry key is claimed after the actor check
+lib/conventions/database-function-races.test.ts#6	109	13	1	the probes catch the flagged code > an onboarding plan bumped without its lock fails, and the plan lock passes
+lib/conventions/database-function-races.test.ts#7	123	33	1	the probes catch the flagged code > a bump without a key fails; a trigger, an expected-version filter and JSON versions pass
+lib/conventions/database-function-races.test.ts#8	157	19	1	the probes catch the flagged code > SQL text inside a string or a dollar quote locks nothing
+lib/conventions/database-function-races.test.ts#9	177	22	1	the probes catch the flagged code > finding 142: a break end written without the clock lock fails, and the lock passes
+lib/conventions/database-function-races.test.ts#10	200	33	1	the probes catch the flagged code > app#539: an invoice-line guard must lock the parent before its state predicate
+lib/conventions/database-function-races.test.ts#11	234	93	1	the probes catch the flagged code > state reads lock before the decision, or the write compares the state that was read
+lib/conventions/database-function-races.test.ts#12	328	78	1	the probes catch the flagged code > app#673: a repeat that compares only the customer fails; a claim after the actor check passes
+lib/conventions/database-function-races.test.ts#13	407	11	1	the probes catch the flagged code > a retry key in an app_private step, or a key under another name, needs no claim
+lib/conventions/database-function-races.test.ts#14	419	13	1	the probes catch the flagged code > finding 182: a job's project copied without a lock fails, and `for share` passes
+lib/conventions/database-function-races.test.ts#15	435	19	1	latest definitions > a later create replaces, a rename moves, a drop removes, quoted text defines nothing
+lib/conventions/database-function-races.test.ts#16	455	11	1	latest definitions > a parenthesis or comma inside a quoted default ends no parameter
+lib/conventions/dependency-denylist.test.ts#1	107	6	1	package.json declares no banned dependency
+lib/conventions/dependency-denylist.test.ts#2	114	19	1	the check flags a planted name in every dependency field
+lib/conventions/dependency-denylist.test.ts#3	134	4	1	no lockfile of another package manager sits beside bun.lock
+lib/conventions/dependency-denylist.test.ts#4	139	7	1	every ban still stands in the doc it cites
+lib/conventions/detail-loader-failures.test.ts#1	439	15	1	the scan catches planted empty sections and a planted exit on a failed read
+lib/conventions/detail-loader-failures.test.ts#2	455	29	1	a test that only logs hands nothing on, and rendering nothing hides a failure too
+lib/conventions/detail-loader-failures.test.ts#3	485	14	1	a failed section read reaches the page as a failure, never as an empty section or an exit
+lib/conventions/duplicate-helpers.test.ts#1	46	17	1	a module-level helper name is declared in one product file unless it is a known copy
+lib/conventions/duplicate-helpers.test.ts#2	77	10	1	no helper body is copied under another name
+lib/conventions/duplicate-helpers.test.ts#3	91	10	1	no helper body is copied with its identifiers renamed
+lib/conventions/duplicate-helpers.test.ts#4	104	9	1	an exported type name is declared in one product file
+lib/conventions/duplicate-helpers.test.ts#5	114	8	1	no type body is copied under another name
+lib/conventions/duplicate-helpers.test.ts#6	127	15	1	duplicate detection probes > a helper copied with renamed parameters and locals is caught; a mapper over other fields is not
+lib/conventions/duplicate-helpers.test.ts#7	143	16	1	duplicate detection probes > an exported type name in two files is caught; a local one is not
+lib/conventions/duplicate-helpers.test.ts#8	160	12	1	duplicate detection probes > a type body copied under another name is caught, as alias and as interface
+lib/conventions/effective-member-checks.test.ts#1	76	11	1	every membership read asks the effective-access predicate > a function reading organization_members asks app_private.effective_member_role
+lib/conventions/effective-member-checks.test.ts#2	88	6	1	every membership read asks the effective-access predicate > every function body is one the scan reads
+lib/conventions/effective-member-checks.test.ts#3	111	17	1	the probe catches the flagged code > a role check on the membership row fails, the predicate passes
+lib/conventions/effective-member-checks.test.ts#4	129	15	1	the probe catches the flagged code > the access state read without the lifecycle lock fails in a writer
+lib/conventions/effective-member-checks.test.ts#5	145	12	1	the probe catches the flagged code > a membership check without a role fails too
+lib/conventions/effective-member-checks.test.ts#6	158	14	1	the probe catches the flagged code > another statement reading the membership raw fails beside a checked actor
+lib/conventions/effective-member-checks.test.ts#7	173	230	1	the probe catches the flagged code > the actor's check does not cover other members' rows in the same statement
+lib/conventions/effective-member-checks.test.ts#8	404	40	1	the probe catches the flagged code > a check covers only its own arm of a union, and an assignment is no equality
+lib/conventions/effective-member-checks.test.ts#9	445	27	1	the probe catches the flagged code > an ALTER FUNCTION that changes the volatility decides which predicate the body needs
+lib/conventions/effective-member-checks.test.ts#10	473	35	1	the probe catches the flagged code > a spaced schema name counts, and a body that is not dollar-quoted is refused
+lib/conventions/effective-member-checks.test.ts#11	509	22	1	the probe catches the flagged code > a stable reader passes with effective access, a bare table name counts, and a string reads nothing
+lib/conventions/entity-pickers.test.ts#1	170	17	1	every picker of an unbounded kind searches on the server
+lib/conventions/entity-pickers.test.ts#2	193	8	1	a searched picker shows a failed page with its retry
+lib/conventions/entity-pickers.test.ts#3	202	20	1	the scan reports a picker handed a whole catalog and accepts the searched forms
+lib/conventions/entity-pickers.test.ts#4	223	7	1	a picker of people or a fixed set is not taken for an unbounded kind
+lib/conventions/failure-messages.test.ts#1	30	11	1	a surface describes a failure code through describeFailure
+lib/conventions/field-document-categories.test.ts#1	6	13	1	the field document filter and database exclude the same financial categories
+lib/conventions/field-flows.test.ts#1	142	7	1	every phone flow of the map has its screens and an asserting Maestro flow on both platforms
+lib/conventions/field-flows.test.ts#2	150	14	1	a flow, a route or a screen taken from the real app fails its row
+lib/conventions/field-flows.test.ts#3	180	6	1	a wrong tag, a second tag and a row without a screen fail
+lib/conventions/field-flows.test.ts#4	190	7	1	what Maestro would run or skip outside the map fails: another file, a folder, a config
+lib/conventions/field-flows.test.ts#5	198	8	1	a screen no row names fails, and a layout is no screen
+lib/conventions/field-flows.test.ts#6	207	28	1	an assertion counts only where it must run and must see something
+lib/conventions/field-flows.test.ts#7	248	7	1	every address a flow types is checked before the next step
+lib/conventions/field-flows.test.ts#8	276	17	1	no flow types behind Enter without a tap in between
+lib/conventions/field-flows.test.ts#9	306	11	1	no flow names a visit by its bare title or expects an iPhone to ask before every link
+lib/conventions/field-flows.test.ts#10	320	11	1	Heute pulls offline and back online before scrolling the visits
+lib/conventions/field-flows.test.ts#11	332	16	1	the next outcome starts above the previous report before looking down for the saved one
+lib/conventions/field-flows.test.ts#12	370	40	1	both device jobs run every flow of the folder and fail with Maestro
+lib/conventions/font-characters.test.ts#1	27	4	1	`${file} holds every character of our copy and of our customers' names`
+lib/conventions/font-characters.test.ts#2	32	7	1	the figure font draws every character of the words beside a number
+lib/conventions/font-shapes.test.ts#1	35	10	1	text.woff2 draws the a and the digits in the shapes of the signed-off renders
+lib/conventions/form-validation-focus.test.ts#1	156	4	1	form validation focus > every form that marks its fields focuses the first through focusFirstInvalidField
+lib/conventions/form-validation-focus.test.ts#2	161	4	1	form validation focus > every reviewed exception still marks fields without focusing
+lib/conventions/form-validation-focus.test.ts#3	166	28	1	form validation focus > probes: a form that marks fields without the owner is reported, the valid shapes are not
+lib/conventions/german-copy.test.ts#1	141	11	1	German product strings use ä, ö, ü and ß instead of ae, oe, ue and ss
+lib/conventions/german-copy.test.ts#2	153	5	1	user-facing text uses the typographic ellipsis … instead of three dots
+lib/conventions/german-copy.test.ts#3	170	8	1	the app addresses the user with "du", never the formal "Sie" or "Ihr"
+lib/conventions/german-copy.test.ts#4	179	5	1	text for a customer never says "du"
+lib/conventions/german-copy.test.ts#5	190	5	1	user-facing text names no slice, golden-test or audit code
+lib/conventions/german-copy.test.ts#6	202	12	1	a German quotation that opens with „ closes with “
+lib/conventions/id-list-batches.test.ts#1	123	15	1	the scan flags an unbatched id list in a route, a component or a hook, and accepts a batched one
+lib/conventions/id-list-batches.test.ts#2	139	15	1	every id list sent to PostgREST is fixed, batched, or a reviewed bounded site
+lib/conventions/id-list-string-filters.test.ts#1	123	24	1	the rule catches a not.in list in an or-filter, a not-in call and an in filter
+lib/conventions/id-list-string-filters.test.ts#2	148	17	1	every id list in a PostgREST string filter is a literal or a reviewed bounded site
+lib/conventions/layout-loading-boundary.test.ts#1	198	5	1	no layout awaits a read above a loading.tsx > every layout above a loading.tsx renders its async components inside a Suspense
+lib/conventions/layout-loading-boundary.test.ts#2	256	11	1	no layout awaits a read above a loading.tsx > probes: an async layout, an async component imported through a re-export and an async fallback are reported
+lib/conventions/layout-loading-boundary.test.ts#3	268	9	1	no layout awaits a read above a loading.tsx > probes: an async default arrow, and a default imported, re-exported or renamed, are reported
+lib/conventions/layout-loading-boundary.test.ts#4	278	8	1	no layout awaits a read above a loading.tsx > probes: a component through a namespace import or an `export *` barrel, cycles included, is reported
+lib/conventions/layout-loading-boundary.test.ts#5	287	3	1	no layout awaits a read above a loading.tsx > probes: an async component inside a Suspense, and a client module, are not reported
+lib/conventions/layout-loading-boundary.test.ts#6	291	12	1	no layout awaits a read above a loading.tsx > probes: only layouts with a loading.tsx in their folder or below count
+lib/conventions/live-listener-on-failure.test.ts#1	133	3	1	the listener components are found
+lib/conventions/live-listener-on-failure.test.ts#2	137	7	1	no page drops its live listener in the branch that shows a failed read
+lib/conventions/live-update-holds.test.ts#1	56	3	1	a drag that follows the pointer on window captures it or holds live updates
+lib/conventions/live-update-holds.test.ts#2	60	18	1	the scan finds a planted drag that holds nothing and passes one that holds
+lib/conventions/live-view-reader-writes.test.ts#1	90	10	1	every live view reader writes nothing while it runs
+lib/conventions/live-view-reader-writes.test.ts#2	101	33	1	the scan flags a write during the read and accepts one in onCommit
+lib/conventions/live-view-reads.test.ts#1	379	10	1	no live view reads through a Server Action
+lib/conventions/live-view-reads.test.ts#2	407	12	1	no effect starts a Server Action outside the reviewed list
+lib/conventions/live-view-reads.test.ts#3	436	3	1	the scan follows wrappers across files > an effect that reaches a Server Action through a re-exported, renamed wrapper in two other files is found at the wrapper
+lib/conventions/live-view-reads.test.ts#4	440	3	1	the scan follows wrappers across files > an effect that reaches only plain helpers, also through an import cycle, is clean
+lib/conventions/live-view-reads.test.ts#5	444	3	1	the scan follows wrappers across files > a useClientRead read that calls a wrapper in another file is found
+lib/conventions/live-view-reads.test.ts#6	477	3	1	the scan follows Server Actions passed as values > a destructured prop called from an effect is followed to the JSX element that passes the action
+lib/conventions/live-view-reads.test.ts#7	481	4	1	the scan follows Server Actions passed as values > a prop read on the props object and a hook parameter are followed the same way
+lib/conventions/live-view-reads.test.ts#8	486	14	1	the scan follows Server Actions passed as values > a prop forwarded through another component is followed to the caller that passes the action
+lib/conventions/live-view-reads.test.ts#9	501	14	1	the scan follows Server Actions passed as values > a prop handed to a client read as its read is followed like a call
+lib/conventions/live-view-reads.test.ts#10	516	5	1	the scan follows Server Actions passed as values > a prop that the effect only stores is not a call, and a memo-wrapped component is not followed
+lib/conventions/live-view-stale.test.ts#1	111	16	1	every live view marks its data when a read fails
+lib/conventions/live-view-stale.test.ts#2	128	9	1	every NO_DEPENDENT_ACTIONS entry still names a live view that ignores isStale
+lib/conventions/live-view-stale.test.ts#3	215	13	1	a failed first read of a live view is not an empty result
+lib/conventions/live-view-stale.test.ts#4	229	21	1	the first-failure scan separates a dropped failure from one that is passed on
+lib/conventions/live-view-tables-probe.test.ts#1	15	14	1	a Nachtrag scope read requires its Nachweis invalidation source
+lib/conventions/live-view-tables-probe.test.ts#2	50	20	1	a removal warning misses a role change until organization_members joins its refresh list
+lib/conventions/live-view-tables-probe.test.ts#3	83	22	1	renamed imports, re-exports, shorthand reads and the background registry reach embedded relations
+lib/conventions/live-view-tables-probe.test.ts#4	106	11	1	a live view of the checklist steps without its visit is found, also through a shared table list
+lib/conventions/live-view-tables-probe.test.ts#5	118	13	1	SQL RPC helpers and cycles resolve to their published sources
+lib/conventions/live-view-tables-probe.test.ts#6	132	19	1	read callbacks stay separate even in one component and recursive readers terminate
+lib/conventions/live-view-tables-probe.test.ts#7	152	7	1	a table-list helper preserves its argument and adds a conditional signal
+lib/conventions/live-view-tables-probe.test.ts#8	160	6	1	a filtered table array cannot silently claim whole-array coverage
+lib/conventions/live-view-tables-probe.test.ts#9	167	6	1	an unknown background reader fails rather than silently dropping dependencies
+lib/conventions/live-view-tables-probe.test.ts#10	174	16	1	route listeners share coverage, including the LiveRouteRefresh prop forwarder
+lib/conventions/live-view-tables-probe.test.ts#11	191	9	1	a live fetch follows its GET handler and does not count POST writes
+lib/conventions/live-view-tables-probe.test.ts#12	201	9	1	a live read follows a callback passed through a destructured hook parameter
+lib/conventions/live-view-tables-probe.test.ts#13	211	9	1	a shared callback runner does not mix unrelated callers into a live read
+lib/conventions/live-view-tables-probe.test.ts#14	221	9	1	discovery includes a hook renamed by a barrel without the original name in its caller
+lib/conventions/live-view-tables-probe.test.ts#15	231	10	1	an inline type-only import cannot supply a route subscription
+lib/conventions/live-view-tables-probe.test.ts#16	242	8	1	a destructured callback returned by a hook retains its read dependencies
+lib/conventions/live-view-tables-probe.test.ts#17	251	9	1	a lazy component selected through a re-export contributes its route listener
+lib/conventions/live-view-tables-probe.test.ts#18	261	9	1	an unrendered sibling component cannot cover the mounted component
+lib/conventions/live-view-tables-probe.test.ts#19	271	10	1	moving named owners leaves their baseline identities unchanged
+lib/conventions/live-view-tables-probe.test.ts#20	282	7	1	a known table-map key gets no credit from another entry
+lib/conventions/live-view-tables-probe.test.ts#21	290	13	2	an unused local arrow cannot supply a route subscription: %s
+lib/conventions/live-view-tables-probe.test.ts#22	304	9	1	destructured local names distinguish multiple live reads under one owner
+lib/conventions/live-view-tables-probe.test.ts#23	314	8	1	an immutable select binding keeps its embedded relation dependencies
+lib/conventions/live-view-tables-probe.test.ts#24	323	7	1	an unresolved table-map mode includes shorthand entry values
+lib/conventions/live-view-tables-probe.test.ts#25	331	8	1	a callback forwarded through two hooks retains its specific source
+lib/conventions/live-view-tables-probe.test.ts#26	340	9	1	called local arrows and default arrow pages retain their listeners
+lib/conventions/live-view-tables-probe.test.ts#27	350	8	1	named arrow hooks forward callbacks through their specific callers
+lib/conventions/live-view-tables.test.ts#1	23	13	1	live views subscribe to every published table their readers use
+lib/conventions/live-view-tables.test.ts#2	37	6	1	a live view of the checklist steps names its visit
+lib/conventions/live-view-tables.test.ts#3	44	11	1	resolved live-table gaps leave the shrinking baseline
+lib/conventions/merge-conflict-markers.test.ts#1	20	8	1	tracked text files have no merge-conflict markers
+lib/conventions/merge-conflict-markers.test.ts#2	29	11	1	reports labeled and bare conflict markers with their line numbers
+lib/conventions/merge-conflict-markers.test.ts#3	41	4	1	accepts a Setext heading and text that only resembles a marker
+lib/conventions/module-caps.test.ts#1	82	6	1	size caps > no product file switches a size limit off
+lib/conventions/module-caps.test.ts#2	89	22	1	size caps > a function is keyed by its name chain, never by its line
+lib/conventions/module-caps.test.ts#3	112	10	1	size caps > a module over its cap fails lint; one at its cap passes (planted)
+lib/conventions/module-caps.test.ts#4	123	15	1	size caps > a function over the cap fails lint; one at the cap passes (planted)

@@ -1,0 +1,201 @@
+lib/conventions/module-specifier.test.ts#1	5	6	1	a script with a shebang yields the files its code imports, not those a string spells
+lib/conventions/navigation-refresh.test.ts#1	130	6	1	a router.refresh() never follows a router.push() or router.replace() in the same block
+lib/conventions/navigation-refresh.test.ts#2	137	7	1	every reviewed navigation refresh still exists
+lib/conventions/navigation-refresh.test.ts#3	145	21	1	the check reports a refresh after a navigation and passes a refresh in place of one
+lib/conventions/navigation-refresh.test.ts#4	167	73	1	the check passes a refresh after a branch that navigates and returns, and reports one after a branch that stays or throws
+lib/conventions/navigation-refresh.test.ts#5	241	47	1	the check reports a refresh after a navigation whose return comes after another statement
+lib/conventions/navigation-refresh.test.ts#6	289	14	1	the check reads a refresh call spread over lines
+lib/conventions/offline-code-loads-lazily.test.ts#1	223	3	1	offline code loads lazily > no product module outside the offline modules imports one statically
+lib/conventions/offline-code-loads-lazily.test.ts#2	227	3	1	offline code loads lazily > every lazy load of an offline module is caught, so its failure reaches the person
+lib/conventions/offline-code-loads-lazily.test.ts#3	231	3	1	offline code loads lazily > no flow loads the cache clear lazily, so a sign-out, switch or deletion never waits for a chunk
+lib/conventions/offline-code-loads-lazily.test.ts#4	235	3	1	offline code loads lazily > the cache clear imports nothing but the logging every startup chunk carries, and loads nothing lazily
+lib/conventions/offline-code-loads-lazily.test.ts#5	284	15	1	offline code loads lazily > probes: static imports and re-exports are reported, with or without an extension; others are not
+lib/conventions/offline-code-loads-lazily.test.ts#6	300	19	1	offline code loads lazily > probes: a lazy load is reported unless awaited in a catching try, or every caller of its function catches
+lib/conventions/offline-code-loads-lazily.test.ts#7	320	14	1	offline code loads lazily > probes: the cache clear may import the logging only, and never load a module lazily
+lib/conventions/offline-code-loads-lazily.test.ts#8	335	7	1	offline code loads lazily > probes: a lazy load of the cache clear is reported even when caught; a static import is not
+lib/conventions/one-react.test.ts#1	58	10	1	one React > the web app and the phone app ask for the React version the Expo SDK pins
+lib/conventions/one-react.test.ts#2	69	6	1	one React > one React copy is installed, and both apps load it
+lib/conventions/organization-client-scope.test.ts#1	11	3	1	the app layout scopes its whole client subtree to the server-resolved organization
+lib/conventions/organization-client-scope.test.ts#2	29	12	1	the historical shell offence and a page-only fix both fail with the shared-boundary remedy
+lib/conventions/organization-client-scope.test.ts#3	42	14	1	a sibling outside the scope fails, and only the server organization may key the scope
+lib/conventions/package-boundary.test.ts#1	18	16	1	a package that imports from the app fails, by alias or by a path out of its folder
+lib/conventions/package-boundary.test.ts#2	35	11	1	a package import the rule cannot read fails, since it could name any module
+lib/conventions/package-boundary.test.ts#3	47	7	1	the boundary holds every source extension a package can hold
+lib/conventions/package-boundary.test.ts#4	55	11	1	a package that imports server-only, a Next.js module or a Supabase client fails
+lib/conventions/package-boundary.test.ts#5	67	6	1	an inline disable cannot switch the boundary off
+lib/conventions/package-boundary.test.ts#6	74	9	1	a package imports its own modules, another package by name and a library
+lib/conventions/package-boundary.test.ts#7	84	4	1	the boundary holds packages only: the app keeps its own imports
+lib/conventions/package-side-effects.test.ts#1	25	8	1	every workspace package declares sideEffects, and each listed module exists
+lib/conventions/package-side-effects.test.ts#2	34	3	1	the Zod members module keeps its body, which turns off the eval probe
+lib/conventions/palette-classes-in-tests.test.ts#1	23	12	1	harness files assert semantic tokens, not Tailwind palette classes
+lib/conventions/period-fingerprint-sources.test.ts#1	60	6	1	both sides are traced to the recorded time they read
+lib/conventions/period-fingerprint-sources.test.ts#2	67	6	1	the fingerprint knows every table the preparation reads
+lib/conventions/period-fingerprint-sources.test.ts#3	74	3	1	the preparation reads every table the fingerprint knows
+lib/conventions/period-fingerprint-sources.test.ts#4	78	5	1	a table that is no longer left out leaves the list
+lib/conventions/period-fingerprint-sources.test.ts#5	84	14	1	a table that only the monthly fingerprint drops is missed
+lib/conventions/phone-app-lint.test.ts#1	26	10	1	changing pointerEvents keeps the same native parent during a screen transition
+lib/conventions/phone-app-lint.test.ts#2	37	11	1	the phone can read update details but cannot reload in the middle of a save
+lib/conventions/phone-app-lint.test.ts#3	49	39	6	%s fails in the phone app
+lib/conventions/phone-app-lint.test.ts#4	89	19	2	%s fails in the phone app
+lib/conventions/phone-app-lint.test.ts#5	109	16	1	a colour role, a corner, no colour, a cap of 1.5 or more, no cap and a plain number pass
+lib/conventions/phone-app-lint.test.ts#6	126	13	1	only the symbol component keeps its size at every text size and writes a code point
+lib/conventions/phone-app-lint.test.ts#7	140	37	1	a state that changes the name Android speaks needs a label, any other state does not
+lib/conventions/phone-app-lint.test.ts#8	178	5	1	the phone app keeps the rules every file carries
+lib/conventions/phone-clock-words.test.ts#1	82	7	1	every sentence of the phone’s clock and photo refusal is the web’s, or named as the phone’s own
+lib/conventions/phone-clock-words.test.ts#2	90	4	1	no sentence is named the phone’s own that the phone no longer says, or that the web says too
+lib/conventions/phone-clock-words.test.ts#3	95	4	1	an end that failed before a sign-out says the web’s sentence
+lib/conventions/phone-clock-words.test.ts#4	169	4	1	how a visit ended > every sentence of the phone’s report is the web’s, or named as the phone’s own
+lib/conventions/phone-clock-words.test.ts#5	174	4	1	how a visit ended > no sentence is named the phone’s own that the phone no longer says, or that the web says too
+lib/conventions/phone-clock-words.test.ts#6	180	41	1	the comparison reuses the web decision notice and names phone-only wording
+lib/conventions/phone-material-words.test.ts#1	51	6	1	every sentence of the phone’s material is the web’s, or named as the phone’s own
+lib/conventions/phone-own-time-words.test.ts#1	49	4	1	every sentence of the phone’s own time is the web’s, or named as the phone’s own
+lib/conventions/phone-own-time-words.test.ts#2	54	3	1	no sentence is named the phone’s own that the phone no longer says, or that the web says too
+lib/conventions/phone-registry-lint.test.ts#1	30	8	1	every text, field, button and touch control of react-native fails outside the registry
+lib/conventions/phone-registry-lint.test.ts#2	39	53	37	a raw control fails %s
+lib/conventions/phone-registry-lint.test.ts#3	93	16	1	a view that takes a touch itself fails outside the registry
+lib/conventions/phone-registry-lint.test.ts#4	110	12	1	the navigation, a hook and a JavaScript file follow the same rule
+lib/conventions/phone-registry-lint.test.ts#5	123	17	1	a layout part, a type, a router hook and another module pass outside the registry
+lib/conventions/phone-registry-lint.test.ts#6	141	15	1	the registry takes a raw control by name and never passes it on
+lib/conventions/phone-registry-lint.test.ts#7	157	19	1	a screen that tells Android and iOS apart fails
+lib/conventions/phone-registry-lint.test.ts#8	177	14	1	the registry, the navigation and a module without a view may tell Android and iOS apart
+lib/conventions/phone-registry-lint.test.ts#9	192	10	1	an inline disable cannot switch the registry off
+lib/conventions/phone-report-words.test.ts#1	117	4	1	every word of the phone’s Arbeitsnachweis is the web’s, or named as the phone’s own
+lib/conventions/phone-report-words.test.ts#2	122	4	1	no sentence is named the phone’s own that the phone no longer says, or that the web says too
+lib/conventions/phone-session.test.ts#1	8	6	1	the phone security rule names the damaged-store exception to sign-out deletion
+lib/conventions/phone-session.test.ts#2	15	7	1	unknown links redirect to Heute within the session-gated stack
+lib/conventions/phone-session.test.ts#3	23	4	1	the sheet reserves Android’s bottom inset outside the scrolling content
+lib/conventions/phone-session.test.ts#4	28	6	1	the iPhone grabber has a fixed header before the scroll view
+lib/conventions/phone-time-correction.test.ts#1	16	39	1	the server takes what the phone sends for each kind of entry
+lib/conventions/phone-time-correction.test.ts#2	56	25	1	the server moves the end of a live recording that the phone offers to correct
+lib/conventions/phone-today-words.test.ts#1	36	5	1	every sentence of the phone’s „Heute“ is the web’s, or named as the phone’s own
+lib/conventions/phone-today-words.test.ts#2	42	4	1	no sentence is named the phone’s own that the phone no longer says, or that the web says too
+lib/conventions/phone-visit-words.test.ts#1	72	3	1	each state and reason has the web’s word
+lib/conventions/phone-visit-words.test.ts#2	79	6	1	each state is in the web’s family, which gives it its colour and symbol
+lib/conventions/phone-visit-words.test.ts#3	86	3	1	the clock and a new Arbeitsnachweis stand on an Einsatz in the states the web’s work pack is not read-only in
+lib/conventions/phone-visit-words.test.ts#4	90	11	1	every other sentence of the phone’s Einsatz is the web’s, or named as the phone’s own
+lib/conventions/pinned-test-clock-ratchet.test.ts#1	15	19	1	every listed file still carries exactly its unpinned-clock allowance
+lib/conventions/pinned-test-clock-ratchet.test.ts#2	35	14	1	a listed file refuses an extra read and requires lowering a cleaned allowance
+lib/conventions/pinned-test-clock.test.ts#1	21	9	1	test-hygiene/no-unpinned-clock scope > keeps the vacation fixture offence as a failing case and accepts its clock pin
+lib/conventions/pinned-test-clock.test.ts#2	31	10	1	test-hygiene/no-unpinned-clock scope > counts the business date read from its package as a clock read
+lib/conventions/pinned-test-clock.test.ts#3	42	5	1	test-hygiene/no-unpinned-clock scope > refuses direct reads across unit, package, browser and spawned-fixture paths
+lib/conventions/pinned-test-clock.test.ts#4	48	12	1	test-hygiene/no-unpinned-clock scope > accepts a preceding pin, an imported alias and a constant instant
+lib/conventions/pinned-test-clock.test.ts#5	61	13	1	test-hygiene/no-unpinned-clock scope > a later pin, reset, sibling test or conditional pin gives no permission
+lib/conventions/pinned-test-clock.test.ts#6	75	8	1	test-hygiene/no-unpinned-clock scope > only an actual constant pin qualifies, not a clock read or unrelated setter
+lib/conventions/pinned-test-clock.test.ts#7	84	22	1	test-hygiene/no-unpinned-clock scope > setup pins apply to their tests but a sibling describe and teardown do not pin a test
+lib/conventions/pinned-test-clock.test.ts#8	107	17	1	test-hygiene/no-unpinned-clock scope > page pins allow only reads on that page, and process pins allow no page reads
+lib/conventions/pinned-test-clock.test.ts#9	125	14	1	test-hygiene/no-unpinned-clock scope > business-date fixtures and explicit dates need no clock read
+lib/conventions/pinned-test-clock.test.ts#10	140	40	1	test-hygiene/no-unpinned-clock scope > suite setup runs before per-test setup, including hooks declared after a test
+lib/conventions/pinned-test-clock.test.ts#11	181	28	1	test-hygiene/no-unpinned-clock scope > page receiver bindings cannot collide with the process or a shadowed page
+lib/conventions/pinned-test-clock.test.ts#12	210	9	1	test-hygiene/no-unpinned-clock scope > standard global qualifiers cannot hide a direct clock read
+lib/conventions/pinned-test-clock.test.ts#13	220	25	1	test-hygiene/no-unpinned-clock scope > an awaited fixed pauseAt pins its page, but an unfinished install does not
+lib/conventions/pinned-test-clock.test.ts#14	246	28	1	test-hygiene/no-unpinned-clock scope > nested describe registration finishes before an outer or sibling reset
+lib/conventions/pinned-test-clock.test.ts#15	275	20	1	test-hygiene/no-unpinned-clock scope > process pins reject invalid Dates and raw strings, while page pins accept valid date strings
+lib/conventions/pinned-test-clock.test.ts#16	296	11	1	test-hygiene/no-unpinned-clock scope > the duration rule exempts pinned Date reads with every standard global qualifier
+lib/conventions/pinned-test-clock.test.ts#17	308	19	1	test-hygiene/no-unpinned-clock scope > expression-bodied registrations and module reads preserve registration order
+lib/conventions/pinned-test-clock.test.ts#18	328	18	1	test-hygiene/no-unpinned-clock scope > constant resolution allows repeated arguments but refuses destructured and cyclic bindings
+lib/conventions/portable-script-dates.test.ts#1	49	26	1	the scan names GNU-only date options and passes portable calls
+lib/conventions/portable-script-dates.test.ts#2	76	6	1	every .github/scripts shell script calls date with options macOS knows too
+lib/conventions/portable-script-dates.test.ts#3	83	6	1	every Linux-runner-only script still needs its place on the list
+lib/conventions/project-execution-state.test.ts#1	43	5	1	a project's work state has one rule > every database function reads it from the rule
+lib/conventions/project-execution-state.test.ts#2	63	22	1	a project's work state has one rule > the three flagged shapes fail
+lib/conventions/project-execution-state.test.ts#3	86	9	1	a project's work state has one rule > the rule itself and a check for an own state pass
+lib/conventions/property-tests.test.ts#1	304	19	1	property test manifest > every area names roots and modules that exist, each module once
+lib/conventions/property-tests.test.ts#2	324	13	1	property test manifest > every module under an area root is covered by a property test or exempt with a reason
+lib/conventions/property-tests.test.ts#3	338	11	1	property test manifest > every covered module has a property test beside it that drives it through fast-check
+lib/conventions/property-tests.test.ts#4	350	3	1	property test manifest > a property test takes the shared seed and run count, and a failing case is one counterexample with its issue
+lib/conventions/property-tests.test.ts#5	363	9	1	property test gate > counts a property in a test, test.each or a running suite, through a local helper too
+lib/conventions/property-tests.test.ts#6	373	11	1	property test gate > never counts a property that does not run or is expected to fail
+lib/conventions/property-tests.test.ts#7	385	19	1	property test gate > refuses a run setting of its own, an alias of fc.assert and a failing case that hides a property
+lib/conventions/react-compiler-scope.test.ts#1	75	10	1	each component and hook of the chat modules declares use memo, and none memoizes by hand
+lib/conventions/react-compiler-scope.test.ts#2	86	7	1	no module outside the chat declares use memo
+lib/conventions/read-error-visibility.test.ts#1	353	12	1	the scan catches a planted loggedRead site that calls a failed read "not found"
+lib/conventions/read-error-visibility.test.ts#2	366	11	1	a failed read is a failure the caller shows, never empty data
+lib/conventions/read-error-visibility.test.ts#3	467	48	1	the scan catches a planted failed read that answers "not found"
+lib/conventions/read-error-visibility.test.ts#4	516	11	1	a failed read never answers that its row is missing
+lib/conventions/read-error-visibility.test.ts#5	557	17	1	the scan catches a planted read without a body
+lib/conventions/read-error-visibility.test.ts#6	575	11	1	no read asks for an answer without a body
+lib/conventions/read-error-visibility.test.ts#7	592	13	1	a failed client refresh keeps the region retry and open dialogs mounted
+lib/conventions/read-error-visibility.test.ts#8	606	43	1	a nullable refreshed prop cannot decide the open dialog lifetime
+lib/conventions/read-error-visibility.test.ts#9	650	35	1	client read failures stay reachable on first failure, refresh and retry
+lib/conventions/read-error-visibility.test.ts#10	686	16	1	destructured reads and a second region cannot conceal a hidden retry
+lib/conventions/read-error-visibility.test.ts#11	703	22	1	removing the last error element cannot hide an explicit failed-read branch
+lib/conventions/read-error-visibility.test.ts#12	726	16	1	retrying a read keeps an open editor mounted beside its error
+lib/conventions/related-writes.test.ts#1	373	6	1	Server Actions write related rows in one database function
+lib/conventions/related-writes.test.ts#2	404	4	1	the scan follows writes through imported helpers > two writes three imports deep, through a renamed import and a re-export, are found at the action
+lib/conventions/related-writes.test.ts#3	409	6	1	the scan follows writes through imported helpers > one write through helpers, alternative branches and an import cycle stay clean
+lib/conventions/related-writes.test.ts#4	433	7	1	an action states why its writes stay separate > a full reason excuses its action and no other
+lib/conventions/related-writes.test.ts#5	441	16	1	an action states why its writes stay separate > a reason above two declarations counts for the first one only
+lib/conventions/related-writes.test.ts#6	458	13	1	an action states why its writes stay separate > an action re-exported from another module needs its reason above the export
+lib/conventions/related-writes.test.ts#7	472	11	1	an action states why its writes stay separate > an unknown reason, a missing explanation and a reason without two writes are refused
+lib/conventions/related-writes.test.ts#8	484	31	1	an action states why its writes stay separate > a write through a variable, a local function or a quoted name is a write
+lib/conventions/related-writes.test.ts#9	516	6	1	an action states why its writes stay separate > a write that a catch takes back is a second write
+lib/conventions/related-writes.test.ts#10	523	9	1	an action states why its writes stay separate > an attempt counter and a queued file are writes
+lib/conventions/reviewed-set-actions-probe.test.ts#1	48	12	1	app#536: the schema accepts a fingerprint but the confirm drops it
+lib/conventions/reviewed-set-actions-probe.test.ts#2	61	13	1	an aggregate id or attempt key does not identify a reviewed set
+lib/conventions/reviewed-set-actions-probe.test.ts#3	75	5	1	a mutable alias cannot replace the shown premise with fresh data
+lib/conventions/reviewed-set-actions-probe.test.ts#4	81	13	1	logging, returning or reading a premise does not filter a write
+lib/conventions/reviewed-set-actions-probe.test.ts#5	95	15	1	aliases, destructuring, imported schema composition and arrow actions retain their premise
+lib/conventions/reviewed-set-actions-probe.test.ts#6	111	17	1	SQL must compare the forwarded parameter, not only store it or return it
+lib/conventions/reviewed-set-actions-probe.test.ts#7	129	14	1	a read comparison alone does not guard the later write
+lib/conventions/reviewed-set-actions-probe.test.ts#8	144	14	1	a direct update or delete uses the input revision as a filter, not an assignment
+lib/conventions/reviewed-set-actions-probe.test.ts#9	159	7	1	a shown ids schema and SQL ANY filter bind the removed set
+lib/conventions/reviewed-set-actions-probe.test.ts#10	167	9	1	one guarded write cannot hide a second write without the reviewed premise
+lib/conventions/reviewed-set-actions-probe.test.ts#11	177	12	1	a stale-input notice does not refuse the write, but exception and return do
+lib/conventions/reviewed-set-actions-probe.test.ts#12	190	10	1	a return after an applied write is not a stale-input refusal
+lib/conventions/reviewed-set-actions-probe.test.ts#13	201	13	1	each mutation through a builder binding needs its own revision filter
+lib/conventions/reviewed-set-actions-probe.test.ts#14	215	20	1	a JSON predicate must compare the reviewed field or the whole value, not just its id
+lib/conventions/reviewed-set-actions-probe.test.ts#15	236	5	1	a JSON key named where cannot turn a revision assignment into a filter
+lib/conventions/reviewed-set-actions-probe.test.ts#16	242	6	1	a later exception cannot turn an earlier notice branch into a refusal
+lib/conventions/reviewed-set-actions-probe.test.ts#17	249	6	1	a shadowed builder cannot lend its filters to the outer mutation
+lib/conventions/reviewed-set-actions-probe.test.ts#18	256	5	1	an assignment subquery cannot supply the mutation predicate
+lib/conventions/reviewed-set-actions-probe.test.ts#19	262	10	1	qualified or repeated casts still leave an id-only JSON extraction
+lib/conventions/reviewed-set-actions-probe.test.ts#20	273	12	1	a rebound builder cannot borrow a later mutation filter
+lib/conventions/reviewed-set-actions-probe.test.ts#21	286	7	1	a RETURNING comparison is an answer, not the mutation predicate
+lib/conventions/reviewed-set-actions-probe.test.ts#22	299	29	1	an action is found however it is declared and exported
+lib/conventions/reviewed-set-actions-probe.test.ts#23	329	10	1	an action that carries its premise passes in every export form
+lib/conventions/reviewed-set-actions-probe.test.ts#24	356	16	1	a full reason excuses the one action it stands above
+lib/conventions/reviewed-set-actions-probe.test.ts#25	373	10	1	a star export states no reason: its action must be exported by name
+lib/conventions/reviewed-set-actions-probe.test.ts#26	384	12	1	a type-only export runs nothing and needs no reason
+lib/conventions/reviewed-set-actions-probe.test.ts#27	397	11	1	one comment above two actions excuses the first one only
+lib/conventions/reviewed-set-actions-probe.test.ts#28	409	15	1	a missing, unknown, short, misplaced or unused reason is refused
+lib/conventions/reviewed-set-actions-probe.test.ts#29	425	9	1	known debt needs no comment and takes none
+lib/conventions/reviewed-set-actions.test.ts#1	31	7	1	confirm, discard, remove, book and submit actions write the rows the user reviewed
+lib/conventions/reviewed-set-actions.test.ts#2	38	6	1	resolved reviewed-set gaps leave the shrinking list
+lib/conventions/role-prechecks.test.ts#1	31	3	1	every role rule has its pure predicate, and the action context computes its field with it
+lib/conventions/role-prechecks.test.ts#2	35	6	1	no refusal compares a role with a literal: it asks the rule’s predicate
+lib/conventions/role-prechecks.test.ts#3	42	9	1	every sample the predicate fixture drives is guarded by its rule
+lib/conventions/role-prechecks.test.ts#4	52	7	1	every view that offers a guarded action asks its predicate, or sits in the shrink-only baseline
+lib/conventions/role-prechecks.test.ts#5	111	9	1	planted: only a refusal on every path by the imported predicate, as a guard clause, a failure helper or a returned choice, guards an action; an own-record rule, an early own-record success, a branch, a nested check and a same-named local function do not
+lib/conventions/role-prechecks.test.ts#6	121	47	1	planted: a view that offers a guarded action without the predicate, imported or loaded lazily, is a breach; the predicate, a prop or a page leaving when the guarded read refuses pair it
+lib/conventions/role-prechecks.test.ts#7	169	28	1	planted: a literal role refusal in any quotes, an impure predicate and a context field computed without it are problems
+lib/conventions/root-font-wiring.test.ts#1	16	6	1	the root layout puts every font variable on <html> and none on <body>
+lib/conventions/root-font-wiring.test.ts#2	23	13	1	the theme maps each role to its font, and each font has a stand-in of its own size
+lib/conventions/root-font-wiring.test.ts#3	37	11	1	a font never moves the page: each one is preloaded and optional
+lib/conventions/root-font-wiring.test.ts#4	49	9	1	no text step shares its name with a colour: `text-<name>` would set both
+lib/conventions/root-font-wiring.test.ts#5	59	15	1	three families stay in two files, and every family ships its licence
+lib/conventions/route-loading.test.ts#1	41	7	1	every page, inside the app shell and outside it, has a loading.tsx in its own folder
+lib/conventions/route-loading.test.ts#2	72	4	1	no loading.tsx covers another page
+lib/conventions/route-loading.test.ts#3	77	9	1	the boundary check reports a parent route and passes a child in a group beside it
+lib/conventions/route-loading.test.ts#4	87	9	1	the redirect-only exceptions still only redirect
+lib/conventions/route-loading.test.ts#5	97	12	1	a loading file renders a skeleton instead of re-exporting another route
+lib/conventions/route-loading.test.ts#6	167	10	1	every loading file renders registry skeletons only, and no block in a paragraph
+lib/conventions/route-loading.test.ts#7	180	7	1	the app shell placeholders render Skeleton
+lib/conventions/route-loading.test.ts#8	188	9	1	the placeholder check catches a raw pulse and passes the same shape through Skeleton
+lib/conventions/route-loading.test.ts#9	198	5	1	the paragraph check catches a Skeleton in a paragraph and passes a span
+lib/conventions/route-loading.test.ts#10	204	18	1	the running-action primitives carry the busy signals
+lib/conventions/route-render-owner.test.ts#1	253	4	1	a client router.refresh() never follows a Server Action that already re-rendered the route
+lib/conventions/route-render-owner.test.ts#2	258	8	1	every reviewed double render still exists
+lib/conventions/route-render-owner.test.ts#3	267	19	1	the check reports a refresh after a revalidating action and passes one after a plain action
+lib/conventions/runtime-file-reads.test.ts#1	27	8	1	`bundled fs reads reject import.meta.url at ${filePath}`
+lib/conventions/runtime-file-reads.test.ts#2	38	6	1	`unbundled fs reads may use import.meta.url at ${filePath}`
+lib/conventions/runtime-file-reads.test.ts#3	46	17	1	app-root paths, ordinary URLs and unrelated readFile functions remain valid
+lib/conventions/script-read-bounds.test.ts#1	20	8	1	script API reads page lists and enforce response byte limits
+lib/conventions/script-read-bounds.test.ts#2	29	8	1	page cursors include the unique tie-breaker in their boundary
+lib/conventions/script-read-bounds.test.ts#3	38	30	1	GitHub collection reads need pagination even with per_page=100
+lib/conventions/script-read-bounds.test.ts#4	69	24	1	body methods require a streaming limit rather than a post-read length check
+lib/conventions/script-read-bounds.test.ts#5	109	26	1	the real tied-thread scalar cursor fails despite its id order
+lib/conventions/script-read-bounds.test.ts#6	136	25	1	generic scalar filters cannot skip ties and conditional scope does not prove uniqueness
+lib/conventions/script-read-bounds.test.ts#7	162	14	1	GET request bodies name the usable query-field fix, not an incompatible input/pagination pair
+lib/conventions/script-secrets-off-argv.test.ts#1	191	56	1	the scan names a credential in a program’s arguments and passes stdin, env and builtins
+lib/conventions/script-secrets-off-argv.test.ts#2	248	4	1	no .github/scripts shell script puts a credential in a program’s arguments
+lib/conventions/script-secrets-off-argv.test.ts#3	253	8	1	every public URL on the list is still read by a script

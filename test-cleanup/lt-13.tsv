@@ -1,0 +1,160 @@
+lib/conventions/server-action-feedback.test.ts#1	154	13	1	pending state of a write has one owner: the FEEDBACK_OWNER_HOOKS hooks
+lib/conventions/server-action-feedback.test.ts#2	180	39	1	the scan rejects pending state raised by hand before a write and accepts reads and resets
+lib/conventions/server-action-feedback.test.ts#3	220	23	1	a lazy dialog stands for the module it downloads, declared in the page or imported
+lib/conventions/server-action-first-frame.test.ts#1	642	12	1	every Server Action write in client code shows feedback in its first frame
+lib/conventions/server-action-first-frame.test.ts#2	655	27	1	every pending-only write is on the pending-only list with its reason
+lib/conventions/server-action-first-frame.test.ts#3	712	30	1	the scan accepts owner hooks and earlier pending flags and rejects a bare await
+lib/conventions/server-action-first-frame.test.ts#4	743	58	1	the scan tells optimistic writes from pending ones, and a dialog from inline
+lib/conventions/server-action-input.test.ts#1	212	15	1	every Server Action parses its arguments before their first use
+lib/conventions/server-action-input.test.ts#2	232	50	1	the scan accepts schema parses and named validators and rejects raw use
+lib/conventions/server-action-input.test.ts#3	283	24	1	planted violations: JSON.parse, lookalike validators and inline use-server functions
+lib/conventions/server-primitive-client-refs.test.ts#1	106	7	1	the server page primitives import no client module
+lib/conventions/server-primitive-client-refs.test.ts#2	114	26	1	probe: a client module reached from a server primitive fails, a server-only chain passes
+lib/conventions/sign-in-full-load.test.ts#1	73	11	1	sign-in full load > no module that signs in navigates with the router
+lib/conventions/sign-in-full-load.test.ts#2	85	18	1	sign-in full load > probes: a router push or replace is reported, a full load or a refresh is not
+lib/conventions/sign-out-clears-tab-state.test.ts#1	130	3	1	sign-out clears the tab state > every browser sign-out of the own session asks about unsent work and clears the queued manual entries, the service worker caches and the today snapshot
+lib/conventions/sign-out-clears-tab-state.test.ts#2	134	6	1	sign-out clears the tab state > the organization switch asks about unsent work and clears the today snapshot
+lib/conventions/sign-out-clears-tab-state.test.ts#3	143	12	1	sign-out clears the tab state > the unsent-work gate imports only the logging and the wipe module, and its one lazy load is caught
+lib/conventions/sign-out-clears-tab-state.test.ts#4	156	7	1	sign-out clears the tab state > the clears import nothing, so a sign-out adds no startup script to a page
+lib/conventions/sign-out-clears-tab-state.test.ts#5	164	9	1	sign-out clears the tab state > the draft clear imports only the storage module every sign-out already loads
+lib/conventions/sign-out-clears-tab-state.test.ts#6	177	9	1	sign-out clears the tab state > only the chat imports its draft module
+lib/conventions/sign-out-clears-tab-state.test.ts#7	187	43	1	sign-out clears the tab state > probes: a sign-out without a clear is reported, one with both or of other sessions is not
+lib/conventions/source-words.test.ts#1	4	13	1	only JSX text and literal attributes display decoded entities
+lib/conventions/sql-reasons.test.ts#1	50	4	1	every reason of a migration belongs to the function it stands in
+lib/conventions/sql-reasons.test.ts#2	59	14	1	a member read > is found in every way ordinary SQL writes it
+lib/conventions/sql-reasons.test.ts#3	74	10	1	a member read > is judged per overload, in its helper, and in the last definition
+lib/conventions/sql-reasons.test.ts#4	85	17	1	a member read > beyond the known number of a function is refused, and so is a number too high
+lib/conventions/sql-reasons.test.ts#5	103	4	1	a member read > stays unseen in dynamic SQL and behind a view (enforcement-ladder-backlog.md)
+lib/conventions/sql-reasons.test.ts#6	112	24	1	a reason > directly above the statement excuses one case
+lib/conventions/sql-reasons.test.ts#7	137	22	1	a reason > anywhere else excuses nothing and is refused itself
+lib/conventions/sql-reasons.test.ts#8	160	9	1	a reason > is one of the set and says why
+lib/conventions/sql-reasons.test.ts#9	170	10	1	a reason > ends with its definition: a new body or another volatility states it again
+lib/conventions/sql-reasons.test.ts#10	186	10	1	a reviewed entry > excuses the definition of the one migration it names
+lib/conventions/sql-reasons.test.ts#11	197	9	1	a reviewed entry > is refused for a new migration, an unknown function and a missing reason
+lib/conventions/sql-reasons.test.ts#12	207	3	1	a reviewed entry > a scan that read no function never passes
+lib/conventions/sql-reasons.test.ts#13	212	12	1	each version bump needs its own reason, also in an overload
+lib/conventions/sql-reasons.test.ts#14	225	18	1	a retry key states its reason above the function
+lib/conventions/sql-reasons.test.ts#15	261	25	1	a state read > is found with or without the schema, assigned, and inside coalesce
+lib/conventions/sql-reasons.test.ts#16	287	16	1	a state read > is found in a condition behind a CASE expression, and decides in one
+lib/conventions/sql-reasons.test.ts#17	304	11	1	a state read > is found in a loop whose header selects, and takes its reason there
+lib/conventions/sql-reasons.test.ts#18	316	16	1	a state read > is found wherever an EXISTS names its table
+lib/conventions/sql-reasons.test.ts#19	333	19	1	a state read > counts once, however many queries wrap it, and once per arm of a set operation
+lib/conventions/sql-reasons.test.ts#20	353	35	1	a state read > still counts after an assignment; only a select into the variable that always sets it replaces it
+lib/conventions/sql-reasons.test.ts#21	389	34	1	a state read > is locked only while nothing gives the lock's row variable another row
+lib/conventions/sql-reasons.test.ts#22	424	20	1	a state read > is locked by a block with a handler only inside the same part of that block
+lib/conventions/sql-reasons.test.ts#23	445	33	1	a state read > is locked by the query that holds its row, not by a subquery beside it
+lib/conventions/sql-reasons.test.ts#24	479	12	1	a state read > keeps its lock when another field of the lock's record changes
+lib/conventions/sql-reasons.test.ts#25	492	18	1	a state read > takes the alias of its own table, not that of a subquery over the same table
+lib/conventions/sql-reasons.test.ts#26	511	16	1	a state read > is one case for each arm of a union, with the lock and the reason of its own
+lib/conventions/sql-reasons.test.ts#27	528	11	1	a state read > of a query named like a table, or of another schema, is none
+lib/conventions/sql-reasons.test.ts#28	540	8	1	a state read > passes by comparing the state on write only when it holds the state itself
+lib/conventions/sql-reasons.test.ts#29	549	29	1	a state read > passes by comparing on write only while the state and the row id keep the values of the read
+lib/conventions/sql-reasons.test.ts#30	579	10	1	a state read > states its reason above the read, one per read
+lib/conventions/sql-test-assertions.test.ts#1	34	36	1	the scan flags the flagged code of each real NULL finding and passes its fix
+lib/conventions/sql-test-assertions.test.ts#2	71	23	1	a count is never NULL only as a bare scalar count, and coalesce with any literal is never NULL
+lib/conventions/sql-test-assertions.test.ts#3	95	30	1	only a restricting filter or an inner join with own rows scopes a read
+lib/conventions/sql-test-assertions.test.ts#4	126	6	1	the scan reads an operator without spaces whole, as PostgreSQL does
+lib/conventions/sql-test-assertions.test.ts#5	133	58	1	the scan flags the flagged code of each real scope finding and passes its fix
+lib/conventions/sql-test-assertions.test.ts#6	192	20	1	the scan spares operands that are never NULL and comparisons inside a subquery
+lib/conventions/sql-test-assertions.test.ts#7	213	21	1	the scope rule spares reads under a client role, fixture literals and joins with own rows
+lib/conventions/sql-test-assertions.test.ts#8	235	13	1	every SQL test asserts NULL-safely over its own organizations
+lib/conventions/sql-test-dates.test.ts#1	128	10	1	the near-future window counts dates the clock will reach and spares 2037 and the past
+lib/conventions/sql-test-dates.test.ts#2	139	11	1	SQL tests hard-code no unreviewed use of a date the clock will reach
+lib/conventions/sql-test-dates.test.ts#3	151	9	1	every reviewed use of a near-future date still appears in its SQL test
+lib/conventions/sql-test-stack-locks.test.ts#1	61	30	1	the scan names a dropped trigger and policy DDL outside a rolled-back savepoint
+lib/conventions/sql-test-stack-locks.test.ts#2	92	13	1	SQL tests take no stack-wide supautils lock that outlives a probe
+lib/conventions/status-colors.test.ts#1	165	7	1	every state color mapping uses the status owner or is a recorded legacy breach
+lib/conventions/status-colors.test.ts#2	173	23	1	new domains cannot define local state colors or badge variants
+lib/conventions/status-colors.test.ts#3	197	18	1	renamed registry Badge bindings still enforce the status owner
+lib/conventions/status-colors.test.ts#4	222	9	1	only the registry reads a state color from the map
+lib/conventions/status-colors.test.ts#5	232	17	1	each sign has one owner
+lib/conventions/status-colors.test.ts#6	259	12	1	job, project and work state colors live only in their owner
+lib/conventions/status-colors.test.ts#7	272	9	1	the pattern catches a local state color map
+lib/conventions/status-guarded-writes.test.ts#1	280	23	1	a write after a state check filters on the checked state and reads its rows back
+lib/conventions/status-guarded-writes.test.ts#2	304	55	1	the scan catches a planted read-check-write
+lib/conventions/target-live-tables.test.ts#1	111	8	1	every live view that shows targets listens to every source of a target
+lib/conventions/target-live-tables.test.ts#2	120	9	1	the scan finds the week and both vacation views
+lib/conventions/target-live-tables.test.ts#3	130	16	1	the scan follows a same-file read function and flags a partial table list
+lib/conventions/tenant-scope.test.ts#1	9	24	1	every admin query on an organization table is filtered or carries a reviewed reason
+lib/conventions/tenant-scope.test.ts#2	40	41	1	the scan rejects an unfiltered admin query and accepts the reviewed forms
+lib/conventions/tenant-scope.test.ts#3	82	7	1	another function's client of the same name does not make a parameter the caller's own
+lib/conventions/tenant-scope.test.ts#4	90	23	1	annotations need a reason from the closed set and an explanation, and go stale when filtered
+lib/conventions/tenant-scope.test.ts#5	126	39	1	planted origin violations: an organization value must come from the resolved context
+lib/conventions/tenant-scope.test.ts#6	166	24	1	each call of a function without an organization argument states its own reason
+lib/conventions/tenant-scope.test.ts#7	194	28	1	planted arguments: a comment excuses only arguments the scan cannot read
+lib/conventions/tenant-scope.test.ts#8	223	58	1	planted overrides: no helper, branch or changed object hides a raw organization
+lib/conventions/tenant-scope.test.ts#9	282	155	1	planted replacements: the organization is the last word of its arguments
+lib/conventions/tenant-scope.test.ts#10	438	13	1	planted callees: a wrapped or quoted call is still a call
+lib/conventions/tenant-scope.test.ts#11	452	40	1	planted comments: only a real comment of the call itself is its reason
+lib/conventions/tenant-scope.test.ts#12	493	28	1	planted origin cases: rows, local helpers and their callers
+lib/conventions/tenant-scope.test.ts#13	522	31	1	planted verifier cases: only a verifier of the same binding, called before the use, vouches
+lib/conventions/tenant-scope.test.ts#14	554	18	1	planted user scopes: a user_id filter scopes rows only with a trusted user id
+lib/conventions/tenant-scope.test.ts#15	573	19	1	an overloaded database function contributes the Args of every variant
+lib/conventions/test-hygiene-lint.test.ts#1	29	13	1	test-hygiene/no-wall-clock-wait > refuses a sleep in a unit test, a component contract, a browser spec and a support module
+lib/conventions/test-hygiene-lint.test.ts#2	43	10	1	test-hygiene/no-wall-clock-wait > a flush, a deadline that only rejects and a scheduled callback pass
+lib/conventions/test-hygiene-lint.test.ts#3	56	15	1	test-hygiene/no-polling-loop > refuses a loop that awaits and sleeps or checks a clock deadline
+lib/conventions/test-hygiene-lint.test.ts#4	72	10	1	test-hygiene/no-polling-loop > a loop over items, and the outer loop of a nested poll, pass
+lib/conventions/test-hygiene-lint.test.ts#5	85	22	1	test-hygiene/no-per-test-timeout > refuses every per-test timeout form of Bun and Playwright
+lib/conventions/test-hygiene-lint.test.ts#6	108	12	1	test-hygiene/no-per-test-timeout > plain tests, details, steps and assertion timeouts pass
+lib/conventions/test-hygiene-lint.test.ts#7	123	37	1	test-hygiene/no-fixed-time-limit > refuses a wall-clock duration held below a fixed number, however the test writes it
+lib/conventions/test-hygiene-lint.test.ts#8	161	50	1	test-hygiene/no-fixed-time-limit > an ordering of clock readings, a lower bound, a count and a controlled clock pass
+lib/conventions/test-hygiene-lint.test.ts#9	212	19	1	test-hygiene/no-fixed-time-limit > a controlled clock covers only its own reads: the page's in a page function, Date after setSystemTime
+lib/conventions/test-hygiene-lint.test.ts#10	232	13	1	test-hygiene/no-fixed-time-limit > a seeded fixed limit fails the lint of a real contract and of a shared session helper
+lib/conventions/test-hygiene-lint.test.ts#11	248	23	1	test-hygiene/no-retries > refuses retries in a config, a describe block and a test option
+lib/conventions/test-hygiene-lint.test.ts#12	272	13	1	test-hygiene/no-retries > refuses a repeat flag in a runner, and a test may name one as data
+lib/conventions/test-hygiene-lint.test.ts#13	286	13	1	test-hygiene/no-retries > no package script, workflow or Bun config repeats or retries a test
+lib/conventions/test-hygiene-lint.test.ts#14	302	11	1	test-hygiene/no-unpinned-clock > refuses a wall-clock read in a unit test
+lib/conventions/test-hygiene-lint.test.ts#15	314	9	1	test-hygiene/no-unpinned-clock > fixed instants and derived dates pass; an unpinned browser read fails
+lib/conventions/test-hygiene-lint.test.ts#16	328	16	1	test-hygiene/no-excluded-test > refuses a committed .only anywhere and a skip without a quarantine
+lib/conventions/test-hygiene-lint.test.ts#17	345	7	1	test-hygiene/no-excluded-test > a quarantine with its issue and reason admits the skip on the next line
+lib/conventions/test-hygiene-lint.test.ts#18	353	14	1	test-hygiene/no-excluded-test > refuses a quarantine without an issue or reason, and one that skips nothing
+lib/conventions/test-hygiene-lint.test.ts#19	368	11	1	test-hygiene/no-excluded-test > refuses any quarantine in security, SQL and action-boundary tests
+lib/conventions/test-hygiene-lint.test.ts#20	380	7	1	test-hygiene/no-excluded-test > no SQL test carries a quarantine
+lib/conventions/test-hygiene-lint.test.ts#21	390	17	1	quarantine list > lists each quarantine comment with its issue and reason, never a quoted one, and says when there is none
+lib/conventions/test-hygiene-lint.test.ts#22	410	34	1	test-hygiene scope > every test family carries the rules, and support modules keep their clock owner
+lib/conventions/test-only-exports.test.ts#1	81	3	1	test-only exports > every @internal export is a known test seam, and every known seam keeps its tag
+lib/conventions/test-only-exports.test.ts#2	85	3	1	test-only exports > every @internal export says in its JSDoc why a test needs it
+lib/conventions/test-only-exports.test.ts#3	89	12	1	test-only exports > the scan finds a tagged export with or without a reason and skips the rest (probe)
+lib/conventions/text-encoding.test.ts#1	8	20	1	UI and browser locators retain valid UTF-8 and German characters
+lib/conventions/time-entry-audit.test.ts#1	42	7	1	every function that changes recorded time records who changed whose time
+lib/conventions/time-entry-audit.test.ts#2	50	6	1	app code neither updates nor deletes a recorded entry directly
+lib/conventions/time-entry-audit.test.ts#3	57	15	1	a change without a record, or recorded before the last write, is found
+lib/conventions/tooling-catch-lint.test.ts#1	15	30	1	RULE > refuses success-shaped returns in both catch forms
+lib/conventions/tooling-catch-lint.test.ts#2	46	15	1	RULE > refuses concise logging, awaited zero exits and satisfies-wrapped success
+lib/conventions/tooling-catch-lint.test.ts#3	62	15	1	RULE > refuses returned logging calls, composite empty fallbacks and a wrapped zero exit argument
+lib/conventions/tooling-catch-lint.test.ts#4	78	20	1	RULE > follows short-circuit semantics and still refuses reachable empty fallbacks
+lib/conventions/tooling-catch-lint.test.ts#5	99	14	1	RULE > scans concise branches for zero exits once per exit and finds guarded logging
+lib/conventions/tooling-catch-lint.test.ts#6	114	11	1	RULE > keeps the log-only supervision failure from PR 603 as a failing fixture
+lib/conventions/tooling-catch-lint.test.ts#7	126	19	1	RULE > accepts failures and a handler-local reason, including a concise callback
+lib/conventions/tooling-catch-lint.test.ts#8	146	12	1	RULE > does not borrow a reason or a return from a nested callback
+lib/conventions/tooling-catch-lint.test.ts#9	159	12	1	RULE > keeps nested catch reasons local to that handler
+lib/conventions/tooling-catch-lint.test.ts#10	172	12	1	RULE > covers each tooling directory and leaves product catches to their own rule
+lib/conventions/type-assertions.test.ts#1	33	16	1	type-assertion ratchet > every listed file carries exactly its recorded number of type assertions
+lib/conventions/type-assertions.test.ts#2	50	12	1	type-assertion ratchet > the count matches the lint rule: every assertion but `as const`
+lib/conventions/type-assertions.test.ts#3	63	22	1	type-assertion ratchet > a grown, a shrunk, an emptied and a vanished entry each fail; a matching one passes
+lib/conventions/typed-lint.test.ts#1	29	30	1	type-aware lint rules > a switch over a union names every member; a default does not stand in for one
+lib/conventions/typed-lint.test.ts#2	60	8	1	type-aware lint rules > a typed probe at an existing path keeps the type-aware rules and reports its typed configuration
+lib/conventions/typed-lint.test.ts#3	69	33	1	type-aware lint rules > a promise is awaited, handled or voided; Bun mock.module is a known safe call
+lib/conventions/typed-lint.test.ts#4	103	13	1	type-aware lint rules > a type assertion fails outside the listed files; `as const` passes
+lib/conventions/typed-lint.test.ts#5	117	44	1	type-aware lint rules > an annotation on an any value fails in product code, tests and scripts; a parsed or narrowed value passes
+lib/conventions/typed-lint.test.ts#6	162	11	1	type-aware lint rules > a listed file keeps its permanent assertions without a lint error
+lib/conventions/unconfirmed-marker.test.ts#1	92	6	1	unconfirmed marker > every surface that renders an optimistic layer carries the marker
+lib/conventions/unconfirmed-marker.test.ts#2	99	21	1	unconfirmed marker > planted probes: an unmarked optimistic row and a hand-built pending row are found
+lib/conventions/unpaged-reads.test.ts#1	334	14	1	every read of an organization-sized table or a set-returning function is bounded or says why not
+lib/conventions/unpaged-reads.test.ts#2	349	4	1	every small-table exception names an organization table
+lib/conventions/unpaged-reads.test.ts#3	358	49	1	the scan reports the silently truncated read and accepts the bounded forms
+lib/conventions/unpaged-reads.test.ts#4	408	42	1	each unpaged read states its own reason, and no reason stands without one
+lib/conventions/unpaged-reads.test.ts#5	451	36	1	the rpc scan reports an unbounded set-returning call and accepts the bounded forms
+lib/conventions/unpaged-reads.test.ts#6	488	13	1	set-returning functions come from the array Returns of the generated types
+lib/conventions/unsent-work-hosts.test.ts#1	36	3	1	the app shell mounts the unsent-work host for every page inside it
+lib/conventions/unsent-work-hosts.test.ts#2	40	8	1	every flow outside the app shell that can ask about unsent work mounts a host itself
+lib/conventions/unsent-work-hosts.test.ts#3	49	4	1	no layout mounts the host: a client reference there would ride in every route payload
+lib/conventions/unsent-work-hosts.test.ts#4	54	3	1	asking without a mounted host throws, so the session end stops with its error instead of going on unasked
+lib/conventions/vercel-api-calls.test.ts#1	36	8	1	a file that calls Vercel’s API does it through vercel_api, not curl
+lib/conventions/vercel-api-calls.test.ts#2	45	6	1	a file that pipes vercel_api sets pipefail, so a refusal stops it
+lib/conventions/vercel-api-calls.test.ts#3	52	7	1	every listed exception still exists and still calls curl
+lib/conventions/zod-entry.test.ts#1	42	8	1	Zod entry point > product code imports Zod only through lib/zod.ts
+lib/conventions/zod-entry.test.ts#2	54	7	1	Zod entry point > only the two namespace modules import the members module
+lib/conventions/zod-entry.test.ts#3	62	3	1	Zod entry point > building and parsing a schema through the entry point never calls the Function constructor
+lib/conventions/zod-entry.test.ts#4	66	3	1	Zod entry point > the namespace names its members, so the bundle drops the locales and the JSON Schema conversion
+lib/conventions/zod-entry.test.ts#5	70	3	1	Zod entry point > the probe detection works: plain Zod calls the Function constructor
