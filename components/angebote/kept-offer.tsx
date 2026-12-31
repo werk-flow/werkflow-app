@@ -6,20 +6,27 @@ import { type RetryStale, useStaleRecordGuard } from '@/components/dokumente/sta
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 
-const RetryOfferContext = createContext<RetryStale>(undefined);
+const KeptOfferContext = createContext<ReturnType<typeof useGroupRead>['stale'] | undefined>(undefined);
+
+/** Whether the page still shows an earlier read of its offer, and the retry. */
+export function useKeptOffer() {
+  return use(KeptOfferContext);
+}
 
 /**
  * An open dialog covers the page's own notice. While the page's last read failed, or the dialog's `own`,
  * its write waits, the retry stands in the dialog and the typed values stay.
  */
 export function useKeptOfferGuard(onWrite: () => void, own?: RetryStale) {
-  const page = use(RetryOfferContext);
-  return useStaleRecordGuard(page ?? own, onWrite, 'Deine Eingaben bleiben erhalten.');
+  const page = useKeptOffer();
+  const retry = page?.stale ? page.onRetry : own;
+  return useStaleRecordGuard(retry, onWrite, 'Deine Eingaben bleiben erhalten.');
 }
 
 /**
- * One offer's page through a refresh that fails: it keeps the offer, the typed changes and the open dialog,
- * says the data may be out of date and offers the retry. Only a first read without an offer shows its failure.
+ * One offer's page through a refresh that fails: it keeps the offer, the typed changes and the open dialog.
+ * The draft's form and the record below say that the data may be out of date and offer the retry. Only a
+ * first read without an offer shows its failure.
  */
 export function KeptOffer({
   offerId,
@@ -33,11 +40,16 @@ export function KeptOffer({
 }) {
   const { shown, stale } = useGroupRead(failed ? null : children, offerId);
   if (!shown) return children;
+  return <KeptOfferContext value={stale}>{shown}</KeptOfferContext>;
+}
+
+/** The record of an offer that was sent, inert below the notice while its last read failed. */
+export function KeptOfferRecord({ children }: { children: ReactNode }) {
+  const kept = useKeptOffer();
+  if (!kept) return children;
   return (
-    <RetryOfferContext value={stale.stale ? stale.onRetry : undefined}>
-      <StaleRegion stale={stale.stale} onRetry={stale.onRetry} fill>
-        {shown}
-      </StaleRegion>
-    </RetryOfferContext>
+    <StaleRegion {...kept} fill>
+      {children}
+    </StaleRegion>
   );
 }

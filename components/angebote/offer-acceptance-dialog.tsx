@@ -36,6 +36,7 @@ import {
   type OfferDetail,
   type OfferRevision,
 } from '@/lib/offers/types';
+import type { OfferExtraBlock } from '@/lib/orders/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, toLocalDateString } from '@/lib/utils';
@@ -46,7 +47,12 @@ import {
   AcceptanceSkontoTier,
 } from './offer-acceptance-choices';
 import { useKeptOfferGuard } from './kept-offer';
-import { DECISION_FAILED, DECISION_FAILURE_MESSAGES, OfferDraftClosingNote } from './offer-decision-reason';
+import {
+  DECISION_FAILED,
+  DECISION_FAILURE_MESSAGES,
+  OfferDraftClosingNote,
+  ORDER_EXTRA_CHANGED,
+} from './offer-decision-reason';
 
 const FIELD = {
   name: 'offer-accept-name',
@@ -216,21 +222,21 @@ export function AcceptOfferDialog({
   offer,
   revision,
   sent,
-  extraUnknown,
+  extraBlock,
   onClose,
 }: {
   offer: AcceptableOffer;
   revision: Revision;
   sent: AcceptanceRevision;
-  /** The last read of the offer's Nachtrag failed, so whether it can still be accepted is unknown. */
-  extraUnknown: boolean;
+  /** Why its Nachtrag keeps the offer from being accepted, also once the dialog is open. */
+  extraBlock: OfferExtraBlock;
   onClose: () => void;
 }) {
   // The revision, its content and tiers and the version the office opened the dialog on: a page refresh
   // while it is open never moves the choices to another revision; a changed offer refuses the Annahme.
   const [opened] = useState(() => ({ revision, ...sent, expectedVersion: offer.version }));
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
-  const extra = useGroupRead(extraUnknown ? null : true).stale;
+  const extra = useGroupRead(extraBlock === 'unknown' ? null : true).stale;
   const guard = useKeptOfferGuard(submit, extra.stale ? extra.onRetry : undefined);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
@@ -282,7 +288,11 @@ export function AcceptOfferDialog({
           kind: 'ready',
           onSubmit: guard.onWrite,
           feedback: guard.feedback,
-          submit: { label: 'Annahme erfassen', pending: isPending },
+          submit: {
+            label: 'Annahme erfassen',
+            pending: isPending,
+            ...(extraBlock === 'outdated' && { blockedReason: ORDER_EXTRA_CHANGED }),
+          },
           error,
           sections: [{ fields }],
         },

@@ -631,9 +631,17 @@ test('„Mit KI erstellen“ on an empty draft opens the panel and saves nothing
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
 
-test('a refresh that fails keeps the typed positions, and the retry brings the editor back', async ({
+/** The inert region around a control. A role query still finds a control that nobody can reach in one. */
+function inertAround(control: Locator) {
+  return control.locator('xpath=ancestor::*[@inert]');
+}
+
+test('a refresh that fails keeps the draft’s typed positions and its way back, and the retry brings the editor back', async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferDraftPage = true;
+  });
   await openContractFixture(page, 'offers');
   const editor = page.getByRole('form', { name: 'Titel und Positionen' });
   await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
@@ -645,8 +653,12 @@ test('a refresh that fails keeps the typed positions, and the retry brings the e
   await expect(textInDom(page, 'Kein Angebot')).toHaveCount(0);
   await expect(title).toHaveValue('Wartung');
   // Typed values stay readable, and nothing saves on top of data that may be out of date.
-  const locked = title.locator('xpath=ancestor::*[@inert]');
+  const locked = inertAround(title);
   await expect(locked).toHaveCount(1);
+  await expect(inertAround(page.getByRole('button', { name: 'Vorschau', exact: true }))).toHaveCount(1);
+  const back = page.getByRole('link', { name: 'Angebote', exact: true });
+  await expect(back).toBeVisible();
+  await expect(inertAround(back)).toHaveCount(0);
   await page.evaluate(() =>
     window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false)),
   );
@@ -655,6 +667,23 @@ test('a refresh that fails keeps the typed positions, and the retry brings the e
   await expect(retry).toHaveCount(0);
   await expect(locked).toHaveCount(0);
   await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
+});
+
+test('a refresh that fails locks the steps of a sent offer until the retry lands', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  const accept = page.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  await expect(accept).toBeVisible();
+  await expect(inertAround(accept)).toHaveCount(0);
+  await page.evaluate(() => {
+    window.uiContractOfferFailedRender?.(true);
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false));
+  });
+  await expect(inertAround(accept)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(inertAround(accept)).toHaveCount(0);
 });
 
 test('a refresh that fails only for the office’s members keeps the open header, and its own retry frees the save', async ({
@@ -1432,6 +1461,35 @@ test('an open Annahme waits while the Nachtrag cannot be read and keeps its valu
   });
   await recoverInDialog(page, dialog, 'Annahme erfassen');
   await expect(name).toHaveValue('Erika Musterfrau');
+});
+
+test('an open Annahme sends nothing once the retry reports a newer Nachweis, and says why', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  const name = dialog.getByRole('textbox', { name: 'Angenommen von', exact: true });
+  await name.fill('Erika Musterfrau');
+  await page.evaluate(() => {
+    window.uiContractOfferExtraRender?.('unknown');
+    window.addEventListener('ui-contract:route-refresh', () =>
+      window.uiContractOfferExtraRender?.('outdated'),
+    );
+  });
+  await recoverInDialog(page, dialog, 'Annahme erfassen');
+  await expect(
+    dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }),
+  ).toHaveAccessibleDescription(/^Der Nachweis hat inzwischen eine neue Fassung/);
+  await expect(name).toHaveValue('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+  await name.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Annahme erfassen', exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
 
 // The preview reads the PDF as bytes and shows it through a blob: URL. Closed

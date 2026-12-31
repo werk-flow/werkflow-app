@@ -4,7 +4,8 @@ import { renderToString } from 'react-dom/server';
 
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
-import { KeptOffer } from '@/components/angebote/kept-offer';
+import { KeptOffer, KeptOfferRecord } from '@/components/angebote/kept-offer';
+import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
 import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
 import { OfferKi } from '@/components/angebote/offer-ki';
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
@@ -45,6 +46,7 @@ import type { OfferExtraBlock } from '@/lib/orders/types';
 // `uiContractOfferMovedOnRender` renders the page after a send, a started
 // revision or an Annahme: no action of the earlier state is offered any more.
 // With `uiContractOfferKi` set, the organization has „Mit KI erstellen“.
+// With `uiContractOfferDraftPage` set, the draft stands in its page's own frame.
 // `uiContractOfferFailedRender` renders the page after a refresh that failed,
 // `uiContractOfferOwnersFailedRender` after one that failed only for the office's members.
 // `uiContractOfferExtraBlock` says why its Nachtrag keeps the offer from being sent or accepted;
@@ -63,6 +65,7 @@ declare global {
     uiContractOfferLegacyRecipient?: boolean;
     uiContractOfferConvertedRender: ((version: number) => void) | null;
     uiContractOfferKi?: boolean;
+    uiContractOfferDraftPage?: boolean;
     uiContractOfferFailedRender: ((failed: boolean) => void) | null;
     uiContractOfferOwnersFailedRender: ((failed: boolean) => void) | null;
     uiContractOfferExtraBlock?: OfferExtraBlock;
@@ -276,6 +279,26 @@ export function OffersContractFixture(): React.JSX.Element {
       setContent({ contentVersion, sections });
   }, []);
   const editor = <OfferContentEditor offer={{ ...OFFER, version, ...content }} />;
+  const controls = (
+    <OfferControls
+      state={movedOn ? 'fertig' : initial}
+      skontoTiers={skontoTiers}
+      header={{ ...headerOffer, version }}
+      ownersFailed={ownersFailed}
+    />
+  );
+  const draft = window.uiContractOfferKi ? (
+    <OfferKi
+      organizationId="contract-organization"
+      userId="93000000-0000-4000-8000-000000000001"
+      role="buero"
+      offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: true }}
+    >
+      {editor}
+    </OfferKi>
+  ) : (
+    editor
+  );
   return (
     <BannerProvider>
       <main>
@@ -313,25 +336,17 @@ export function OffersContractFixture(): React.JSX.Element {
                   newest={shown === 'entwurf' ? undefined : REVISION}
                   extraBlock={extraBlock}
                 >
-                  <OfferControls
-                    state={movedOn ? 'fertig' : initial}
-                    skontoTiers={skontoTiers}
-                    header={{ ...headerOffer, version }}
-                    ownersFailed={ownersFailed}
-                  />
+                  {window.uiContractOfferDraftPage ? (
+                    <OfferDraftFrame offer={OFFER} sentRevision={0} tools={controls}>
+                      {draft}
+                    </OfferDraftFrame>
+                  ) : (
+                    <KeptOfferRecord>
+                      {controls}
+                      {draft}
+                    </KeptOfferRecord>
+                  )}
                 </OfferSteps>
-                {window.uiContractOfferKi ? (
-                  <OfferKi
-                    organizationId="contract-organization"
-                    userId="93000000-0000-4000-8000-000000000001"
-                    role="buero"
-                    offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: true }}
-                  >
-                    {editor}
-                  </OfferKi>
-                ) : (
-                  editor
-                )}
               </OfferUnsavedProvider>
             )}
           </KeptOffer>

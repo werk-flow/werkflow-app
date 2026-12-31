@@ -65,7 +65,7 @@ export function OfferSteps({
           offer={offer}
           revision={newest}
           sent={opened.sent}
-          extraUnknown={extraBlock === 'unknown'}
+          extraBlock={extraBlock}
           onClose={close}
         />
       )}
