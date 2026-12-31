@@ -304,7 +304,9 @@ function OfferHeaderFields({ offer, owners, form, setForm, shown, pending }: Hea
           <SearchableSelect
             value={form.ownerUserId}
             onChange={(ownerUserId) => setForm({ ...form, ownerUserId })}
-            options={ownerOptions(owners, offer.owner)}
+            options={owners.map((owner) => ({ value: owner.userId, label: owner.name }))}
+            // A saved person without access stays named here, but the list no longer offers them.
+            readOnlyLabel={form.ownerUserId === offer.owner?.userId ? offer.owner.name : undefined}
             placeholder="Person wählen"
             searchPlaceholder="Person suchen…"
             emptyMessage="Niemand gefunden"
@@ -360,14 +362,6 @@ function OfferTextFields({
       />
     </>
   );
-}
-
-/** The office's members; a responsible person who left the office stays offered until changed. */
-function ownerOptions(owners: readonly ManagerAssigneeOption[], current: OfferDetail['owner']) {
-  const options = owners.map((owner) => ({ value: owner.userId, label: owner.name }));
-  return current && !owners.some((owner) => owner.userId === current.userId)
-    ? [{ value: current.userId, label: current.name }, ...options]
-    : options;
 }
 
 /**
