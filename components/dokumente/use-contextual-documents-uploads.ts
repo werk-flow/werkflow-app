@@ -42,11 +42,12 @@ export function useContextualDocumentUploads({
     return () => window.clearTimeout(timer);
   }, [recentlyUploadedDocuments]);
 
-  // Once the server has listed an upload its list decides alone: a file somebody unlinks then stays away.
-  const undelivered = recentlyUploadedDocuments.filter(
-    (recentDocument) => !documents.some((document) => document.id === recentDocument.id),
-  );
-  if (undelivered.length < recentlyUploadedDocuments.length) setRecentlyUploadedDocuments(undelivered);
+  // Once the server has listed a file its list decides alone: a file somebody unlinks then stays away, also
+  // while the rest of its batch still uploads.
+  const [listedIds, setListedIds] = useState<ReadonlySet<string>>(new Set());
+  if (documents.some((document) => !listedIds.has(document.id)))
+    setListedIds(new Set([...listedIds, ...documents.map((document) => document.id)]));
+  const undelivered = recentlyUploadedDocuments.filter((document) => !listedIds.has(document.id));
 
   const displayedDocuments = keepUploadedDocumentsVisible ? [...undelivered, ...documents] : documents;
 

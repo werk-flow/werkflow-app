@@ -685,6 +685,36 @@ test('a fresh upload that another person unlinks leaves the record with the next
   await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (0)');
 });
 
+test('a file that another person unlinks during its batch stays away when the batch ends', async ({
+  page,
+}) => {
+  const held = Promise.withResolvers<void>();
+  await openUploadDialog(page, {
+    fixture: 'office-files',
+    answer: async (fileName, _attempt, route) => {
+      if (fileName === 'Plan.pdf') await held.promise;
+      await route.fulfill({ status: 200, body: '' });
+    },
+  });
+  const files = page.getByRole('region', { name: 'Dokumente & Bilder' });
+  await files.getByTestId('document-upload-input').setInputFiles(
+    ['Bericht.pdf', 'Plan.pdf'].map((name) => ({
+      name,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(name),
+    })),
+  );
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractDocumentUpload.registered))
+    .toEqual(['Bericht.pdf']);
+  await page.evaluate(() => window.uiContractDeliverFile('Bericht.pdf', 'contract-document-1'));
+  await page.evaluate(() => window.uiContractLoseFile('contract-document-1'));
+  held.resolve();
+  await expect(files.getByRole('button', { name: /^Plan\.pdf/ })).toBeVisible();
+  await expect(files.getByRole('button', { name: /^Bericht\.pdf/ })).toHaveCount(0);
+  await expect(files.getByRole('heading')).toHaveText('Dokumente & Bilder (1)');
+});
+
 test('deleting a file focuses the next row, then the heading of the empty list', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf', 'Plan.pdf'] });
   const region = page.getByRole('region', { name: 'Dokumente & Bilder' });
