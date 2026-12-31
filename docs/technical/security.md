@@ -170,7 +170,8 @@ Owner-accepted, until closed.
 | Data | Purpose and access | Retention |
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
-| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves the app's access control. | The owner decides lawful purpose, recipients and retention. Ended access never authorizes deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Dictated speech | Stays on the phone ([0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)); the form sends its text. | None; refused words until the field closes. |
 | Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Periods](../features/automations.md#current-product-baseline). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
@@ -179,15 +180,15 @@ Owner-accepted, until closed.
 | Logs, traces, test artifacts | Diagnosis; fixtures are synthetic. | Limit access; export no secrets. Ignored files stay, unencrypted. |
 | Backups and retained file versions | Recovery; database backups hold no files. | [Runbook](recovery-and-incidents.md): coverage and accepted loss. A live deletion erases no backup. |
 
-Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and retention, and confirms the setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.
+Before client data is imported, the owner keeps the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)) and settles responsibilities, retention and setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.
 
 ## Read-request authorization reuse
 
-A GET handler may share the identity and membership reads of one request through `lib/data/read-request-cache.ts`.
+One GET request may share its identity and membership reads through `lib/data/read-request-cache.ts`.
 
 - Never wrap a Server Action or a mutation. Never pass caller-supplied authorization context into a `'use server'` export.
-- An organization a handler takes from the request must equal the resolved active one.
-- The privileged profile lookup reads through the caller's RLS on every call.
+- A requested organization must equal the resolved active one.
+- The privileged profile lookup always reads through the caller's RLS.
 - A new consumer extends `lib/data/read-request-cache.test.ts`. Job-access facts share one read per render or GET scope (`lib/jobs/job-access-reads.ts`) and read fresh in a Server Action.
 
 Membership alone authorizes no retained data of a removed employee; clock-state reads check current membership themselves.

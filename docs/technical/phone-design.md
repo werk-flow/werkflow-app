@@ -49,6 +49,15 @@ Work without signal has two results, and a screen never mixes them up ([decision
 - A refusal stops only that action. Say what doesn't work now, and keep the rest of the screen usable with what is already entered.
 - Once refused for good, the phone doesn't ask again. Offer the way to the app's page in the phone's settings, and check the permission again when the person comes back.
 
+### Dictation
+
+Every multi-line `TextField` has the microphone; a screen adds nothing and cannot leave it out. The row under the text belongs to it from the start, so nothing jumps when it speaks.
+
+- What was typed always stays. Words the field cannot take wait in its row until the person inserts or discards them, or leaves the field.
+- The row says what happened and offers the next step. A new state gets its sentence in `apps/mobile/src/dictation-messages.ts`, worded with the owner.
+- The person speaks German into the field they touched, on this phone alone ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)). So there is no setting, no choice of language, no level meter and no sound.
+- A phone that cannot dictate says so after the touch, not before. The button stays, because the answer can change with an update or a download.
+
 ## Accept a screen
 
 Tier 3. Before you hand a screen over, look at it:
