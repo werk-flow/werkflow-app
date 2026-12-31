@@ -5,3 +5,4 @@ Aufträge
 Kalender
 Mehr
 Nicht eingestempelt
+Current entry: ground rgba(0, 0, 0, 0), word rgb(245, 250, 255) 600 1, symbol rgb(106, 223, 255) 1

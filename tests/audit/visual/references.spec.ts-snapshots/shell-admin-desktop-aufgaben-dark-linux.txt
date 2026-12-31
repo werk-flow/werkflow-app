@@ -29,3 +29,4 @@ MK
 Martin Krämer
 Admin
 Nicht eingestempelt
+Current entry: ground rgb(20, 39, 64), word rgb(242, 248, 255) 600 1, symbol rgb(87, 219, 255) 1

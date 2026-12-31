@@ -3,3 +3,4 @@ Kalender
 Aufgaben
 Mehr
 Nicht eingestempelt
+Current entry: ground rgba(0, 0, 0, 0), word rgb(242, 248, 255) 600 1, symbol rgb(87, 219, 255) 1
