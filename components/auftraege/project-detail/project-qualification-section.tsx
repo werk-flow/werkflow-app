@@ -113,7 +113,7 @@ export function ProjectQualificationSection({ projectId }: { projectId: string }
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <SectionTitle as="h2" className="flex items-center gap-2">
+        <SectionTitle as="h2" className="gap-2 text-foreground">
           <Award className="size-4" />
           Geplante Qualifikationen
           <InlinePending active={isBusy(ADD_BUSY_ID)} label="Qualifikation wird gespeichert" />

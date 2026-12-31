@@ -88,7 +88,7 @@ const facts = [
   { label: 'Erstellt am', value: '' },
 ];
 
-function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
+export function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
 }
 
@@ -195,6 +195,37 @@ export function jobLoadingFacts(nested: boolean, project = false) {
   ];
 }
 
+const qualification = (
+  <div className="space-y-4">
+    <Skeleton className="h-5 w-3/4" />
+    <div className="flex flex-wrap items-end gap-2">
+      <Skeleton className="h-11 min-w-56 flex-1 md:h-9" />
+      <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
+    </div>
+    <Skeleton className="h-16" />
+  </div>
+);
+const steps = <Skeleton className="h-24" />;
+const time = (
+  <div className="space-y-2">
+    <Skeleton className="h-12 w-full" />
+    <Skeleton className="h-8 w-3/4" />
+    <Skeleton className="h-8 w-1/2" />
+  </div>
+);
+const evidence = {
+  ...jobPlaceholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
+  action: { label: 'Neu', icon: Plus, loading: true as const },
+};
+const template = jobPlaceholder(
+  'template',
+  'Arbeitsvorlage',
+  <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
+);
+
+/** Sections that the project's page places in its own order. */
+export const workSectionsLoading = { steps, template, qualification, evidence, time };
+
 export const workRecordLoading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
@@ -255,41 +286,15 @@ export const workRecordLoading = {
       count: null,
       action: { label: 'Zuweisen', icon: UserPlus, loading: true },
     },
-    jobPlaceholder(
-      'qualification',
-      'Qualifikationsabdeckung',
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-3/4" />
-        <div className="flex flex-wrap items-end gap-2">
-          <Skeleton className="h-11 min-w-56 flex-1 md:h-9" />
-          <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
-        </div>
-        <Skeleton className="h-16" />
-      </div>,
-    ),
+    jobPlaceholder('qualification', 'Qualifikationsabdeckung', qualification),
     {
-      ...jobPlaceholder('steps', 'Arbeitsschritte', <Skeleton className="h-24" />),
+      ...jobPlaceholder('steps', 'Arbeitsschritte', steps),
       count: null,
       action: { label: 'Hinzufügen', icon: Plus, loading: true },
     },
-    {
-      ...jobPlaceholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
-      action: { label: 'Neu', icon: Plus, loading: true },
-    },
-    jobPlaceholder(
-      'time',
-      'Zeiterfassung & Aktivität',
-      <div className="space-y-2">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-8 w-3/4" />
-        <Skeleton className="h-8 w-1/2" />
-      </div>,
-    ),
-    jobPlaceholder(
-      'template',
-      'Arbeitsvorlage',
-      <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
-    ),
+    evidence,
+    jobPlaceholder('time', 'Zeiterfassung & Aktivität', time),
+    template,
   ],
   history: [jobPlaceholder('history', 'Verlauf', history)],
 } satisfies StandardRecord['state'];

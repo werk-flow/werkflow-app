@@ -2,6 +2,10 @@
 // refresh, from a region's own retry too, renders the page again with what the server then answers.
 import { useEffect, useState } from 'react';
 
+import {
+  JobChargingBasisSection,
+  JobOrdersSection,
+} from '@/components/auftraege/job-detail/job-order-sections';
 import { JOB_BACK } from '@/components/auftraege/job-detail/job-record-labels';
 import { OfficeProjectPage } from '@/components/auftraege/project-detail/office-project-loader';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
@@ -12,13 +16,21 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { BannerProvider } from '@/components/ui/banner';
 import type { Job, Project } from '@/lib/jobs/types';
+import { extraOfferWork } from '@/lib/orders/extra-types';
 import { initialParties } from './billing-parties-service-boundaries';
 import { contractDocument } from './document-upload-boundaries';
 import { customerContractRow } from './customer-boundaries';
 import { job as exampleJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
-import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
+import { materialContractItem, materialContractLocation } from './material-boundaries';
+import {
+  projectChargingBasis,
+  projectHistory,
+  projectLead,
+  projectMaterial,
+  projectOrder,
+} from './office-project-example';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { approvedCustomerReport } from './work-artifact-boundaries';
 
@@ -78,6 +90,28 @@ function projectJobs(project: Project, long: boolean): Job[] {
   ];
 }
 
+/** The accepted offer, and the basis that was agreed before it. */
+function scopeSections(projectId: string, customer: string, title: string) {
+  const order = projectOrder(projectId, customer, title);
+  return (
+    <>
+      <JobOrdersSection
+        key={`orders:${projectId}`}
+        orders={[order]}
+        extras={null}
+        skontoTerms={null}
+        offerWork={extraOfferWork({ ordered: true, versions: null, customer: true })}
+      />
+      <JobChargingBasisSection
+        key={`basis:${projectId}`}
+        target={order.work}
+        bases={{ versions: [projectChargingBasis(customer)] }}
+        order="present"
+      />
+    </>
+  );
+}
+
 function serverAnswer() {
   const {
     failed = [],
@@ -100,7 +134,7 @@ function serverAnswer() {
     executionOverrideReason: null,
     executionVersion: 1,
     siteId: 'site',
-    contactId: null,
+    contactId: 'contact',
     plannedStartDate: '2027-01-15',
     plannedEndDate: '2027-02-22',
     createdBy: exampleJob.createdBy,
@@ -139,13 +173,7 @@ function serverAnswer() {
       jobTitle: exampleJob.title,
       documents: files(`Auftrag ${number}`),
     })),
-    materialSummary: {
-      directLines: [
-        { ...takenContractLine, itemName: `${name} Heizkörper`, status: 'planned', takenQuantity: 0 },
-      ],
-      jobGroups: [],
-      totals: [],
-    },
+    materialSummary: projectMaterial(`${name} Heizkörper`),
     inventoryItems: [materialContractItem],
     inventoryLocations: [materialContractLocation],
     members: [{ userId: exampleJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
@@ -167,6 +195,12 @@ function serverAnswer() {
     name: 'Werkhalle Nord',
     accessNotes: 'Schlüssel beim Hausmeister',
   };
+  const contact = {
+    id: 'contact',
+    name: long ? LONG : 'Robin Beispiel',
+    role: 'Hausverwaltung',
+    phone: '030 000001',
+  };
   // The page and the card's own read answer from one Arbeitsstand, so a spec changes it for both.
   const lifecycle = window.uiContractLifecycle;
   if (lifecycle.snapshot.targetId !== project.id)
@@ -176,6 +210,9 @@ function serverAnswer() {
       targetId: project.id,
       isLegacy: !cancelled,
       executionState: cancelled ? 'cancelled' : empty ? 'not_started' : 'in_progress',
+      history: empty ? [] : projectHistory(project.id, cancelled),
+      // Two jobs are still open, which the busiest example names before it may be completed.
+      gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: long ? 2 : 0 },
     };
   const page = {
     project,
@@ -186,15 +223,19 @@ function serverAnswer() {
     ...reads,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...lifecycle.snapshot },
     handoverWorkspace: 'not_reviewer' as const,
-    scopeSection: null,
   };
   const office = {
     originRequest: null,
+    scopeSection: empty ? null : scopeSections(project.id, client.name, project.name),
     officeFacts: {
-      location: failed.includes('location') ? null : { site, contact: null },
+      location: failed.includes('location') ? null : { site, contact },
       names: failed.includes('names') ? null : { 'job-1': ['Alex Muster', 'Team Nord'] },
     },
-    workLeadPanel: failed.includes('workLeadPanel') ? ('failed' as const) : { current: null, history: [] },
+    workLeadPanel: failed.includes('workLeadPanel')
+      ? ('failed' as const)
+      : empty
+        ? { current: null, history: [] }
+        : projectLead(long ? LONG : 'Alex Muster'),
   };
   return { readKey, page, office };
 }
@@ -218,6 +259,7 @@ function ProjectPage({ answer }: { answer: ReturnType<typeof serverAnswer> }) {
       jobDocumentGroups={page.jobDocumentGroups?.slice(1) ?? null}
       members={[]}
       materialSummary={null}
+      scopeSection={null}
       ledOverview={null}
     />
   );

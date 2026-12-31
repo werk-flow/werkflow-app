@@ -46,8 +46,12 @@ async function refreshWith(page: Page, answer: Answer) {
 const routeReads = (page: Page) =>
   page.evaluate(() => window.uiContractServices.navigation.filter((call) => call === 'refresh').length);
 const main = (page: Page) => page.getByRole('main');
+/** An entry of a region. The material's totals name each article once more, so its own line is meant. */
 const row = (page: Page, project: 'Erster' | 'Zweiter', name: string) =>
-  main(page).getByText(`${project} ${name}`, { exact: true });
+  (name === 'Heizkörper' ? main(page).getByTestId('job-material-line') : main(page)).getByText(
+    `${project} ${name}`,
+    { exact: true },
+  );
 const jobRow = (page: Page, number: string) =>
   main(page).locator('[data-slot="list-row"]').filter({ hasText: number });
 const staleRegions = (page: Page, content = '') =>

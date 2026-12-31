@@ -31,7 +31,7 @@ export function ProjectDetailProgressCard({
   return (
     <div className={office ? undefined : 'rounded-lg border bg-panel p-5 sm:p-6'}>
       <div className="flex items-center justify-between">
-        <SectionTitle>Fortschritt</SectionTitle>
+        <SectionTitle className={office ? 'text-foreground' : ''}>Fortschritt</SectionTitle>
         <div className="flex items-center gap-2">
           <span className={figureClass('key')}>{liveDerivedStatus.progress}%</span>
           {!office && <TrafficLight status={liveDerivedStatus.trafficLight} />}

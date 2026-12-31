@@ -7,7 +7,12 @@ import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { jobLoadingFacts, workRecordLoading } from '../job-detail/job-record-loading';
+import {
+  jobLoadingFacts,
+  jobPlaceholder,
+  workRecordLoading,
+  workSectionsLoading,
+} from '../job-detail/job-record-loading';
 import { JOB_BACK } from '../job-detail/job-record-labels';
 import { PROJECT_READINESS } from '../lifecycle/work-lifecycle-empty';
 import { workPlaceholder } from '../lifecycle/work-lifecycle-loading';
@@ -86,6 +91,15 @@ const jobs = (
     </div>
   </div>
 );
+const { steps, template, qualification, evidence, time } = workSectionsLoading;
+const continuation = [
+  { ...jobPlaceholder('steps', 'Arbeitsschritte', steps), count: null },
+  template,
+  jobPlaceholder('qualification', 'Geplante Qualifikationen', qualification),
+  evidence,
+  jobPlaceholder('time', 'Gesamte Zeiterfassung', time),
+];
+
 /** The office's project page while its reads run. It travels in the page's own download. */
 export function ProjectRecordLoading() {
   const facts = jobLoadingFacts(true, true);
@@ -109,9 +123,7 @@ export function ProjectRecordLoading() {
           { id: 'jobs', region: jobs },
         ],
         facts: facts.filter((fact) => fact.id !== 'project'),
-        continuation: workRecordLoading.continuation.filter(
-          (item) => item.id !== 'dispatch' && item.id !== 'team',
-        ),
+        continuation,
       }}
     />
   );
