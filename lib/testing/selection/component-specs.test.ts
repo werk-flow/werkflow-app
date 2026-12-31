@@ -88,6 +88,19 @@ test('an area runs its affected specs, whole when that is all of them, and not a
   });
 });
 
+test('an area runs whole when --specs cannot carry the name of an affected spec', () => {
+  const files = ['a,b.spec.ts', 'c.spec.ts'];
+  const narrowed = narrowComponents({
+    components: ['ui:contracts:work'],
+    groups: [{ id: 'ui:contracts:work', kind: 'ui', files }],
+    affected: new Set(['a,b.spec.ts']),
+    durations: { source: 'test', defaultSeconds: 60, groups: {}, componentTests: {} },
+    testsIn: (specs) => specs.length,
+  });
+  expect(narrowed.components).toEqual(['ui:contracts:work']);
+  expect(narrowed.specs).toEqual({});
+});
+
 test('--specs narrows the component groups that hold a named spec, and refuses an unknown one', () => {
   expect(withSpecs(GROUPS, ['b.spec.ts', 'a.spec.ts']).map(({ files }) => files.length)).toEqual([
     2, 2, 2, 1,

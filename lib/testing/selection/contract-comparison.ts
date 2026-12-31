@@ -193,7 +193,8 @@ export function affectedContracts(base: ContractBuild, head: ContractBuild): Map
         (!file.startsWith(INSTALLED) && differs.code(file)),
     ),
   );
-  const reaching = [reachesChanged(before.graph, changed), reachesChanged(after.graph, changed)];
+  // An import the change took away already marks its importer as changed, so the head's graph is enough.
+  const reaches = reachesChanged(after.graph, changed);
   const styled = styleComparison(base, head, after);
   const difference = (then: SpecInputs, now: SpecInputs): string | undefined => {
     // A spec that runs, reads or opens another set of files differs, whatever is in them.
@@ -201,11 +202,10 @@ export function affectedContracts(base: ContractBuild, head: ContractBuild): Map
       for (const file of now[kind].symmetricDifference(then[kind])) return file;
     const own = [...now.modules].find(differs.code) ?? [...now.data].find(differs.bytes);
     if (own) return own;
-    for (const fixture of now.fixtures)
-      for (const reaches of reaching) {
-        const origin = reaches.get(fixture);
-        if (origin) return origin;
-      }
+    for (const fixture of now.fixtures) {
+      const origin = reaches.get(fixture);
+      if (origin) return origin;
+    }
     if (now.styled && styled(now)) return 'app/globals.css';
     return now.anything ? 'a path only its run knows' : undefined;
   };

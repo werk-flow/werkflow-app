@@ -127,6 +127,28 @@ function declaredJobInputs(groups: readonly TestGroup[], files: ReadonlySet<stri
   ];
 }
 
+/** Reads what the contract specs of one tree load, once for every diff that deletes nothing. */
+function specFilesOf(
+  repository: string,
+  files: ReadonlySet<string>,
+): Parameters<typeof prepareFastTier>[0]['specFiles'] {
+  let present: ReturnType<typeof readSpecFiles> | undefined;
+  return (changed) => {
+    const deleted = changed.filter((file) => !files.has(file));
+    try {
+      return deleted.length
+        ? readSpecFiles(repository, [...files], deleted)
+        : (present ??= readSpecFiles(repository, [...files]));
+    } catch (error) {
+      // -- Undefined selects every component area and runs it whole, so an unreadable spec omits none.
+      console.warn(
+        `[ci-plan] The files the contract specs load could not be read: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
+      );
+      return undefined;
+    }
+  };
+}
+
 /** Prepare one tree for the CI planner. Call the returned planner with the files in each diff. */
 export async function prepareRepositoryPlan(
   repository: string,
@@ -178,16 +200,12 @@ export async function prepareRepositoryPlan(
     readFileSync(join(repository, 'app/globals.css'), 'utf8'),
     repository,
   );
-  let present: ReturnType<typeof readSpecFiles> | undefined;
   const fastTier = prepareFastTier({
     groups,
     graph,
     subprocessInputs,
     tailwindScans,
-    specFiles: (changed) =>
-      changed.every((file) => files.has(file))
-        ? (present ??= readSpecFiles(repository, [...files]))
-        : readSpecFiles(repository, [...new Set([...files, ...changed])]),
+    specFiles: specFilesOf(repository, files),
   });
   const jobRoots = runnerGraphRoots(
     [],
@@ -254,13 +272,16 @@ function repositoryDiffPlanner(
         });
       },
       get wholeAreas() {
-        return wholeAreasReason({
-          graph,
-          changedFiles,
-          lintOnly: plan.tooling.lintOnly,
-          fullReason: plan.fullReason,
-          toolingReason: plan.tooling.fast.ui,
-        });
+        return (
+          fast.wholeAreas ??
+          wholeAreasReason({
+            graph,
+            changedFiles,
+            lintOnly: plan.tooling.lintOnly,
+            fullReason: plan.fullReason,
+            toolingReason: plan.tooling.fast.ui,
+          })
+        );
       },
     };
   };

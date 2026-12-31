@@ -18,12 +18,13 @@ const LOADS_NOTHING = /^(?:write|append|mk|rm|unlink|rename|chmod|utimes|realpat
 const SERVES = new Set(['fulfill', 'addScriptTag', 'addStyleTag', 'addInitScript']);
 const MAKES_FOLDER = new Set(['tmpdir', 'outputPath', 'mkdtempSync', 'mkdtemp']);
 
-/** The local names a file gives the modules that `module` matches, and what it takes from them. */
-function importedNames(source: ts.SourceFile, module: RegExp): Set<string> {
-  const names = new Set<string>();
+/** The local names a file gives the modules that `module` matches, and what it takes from them with its name there. */
+function importedNames(source: ts.SourceFile, module: RegExp): Map<string, string> {
+  const names = new Map<string, string>();
   const visit = (node: ts.Node): void => {
-    if ((ts.isImportClause(node) || ts.isImportSpecifier(node) || ts.isNamespaceImport(node)) && node.name)
-      names.add(node.name.text);
+    if (ts.isImportSpecifier(node)) names.set(node.name.text, (node.propertyName ?? node.name).text);
+    else if ((ts.isImportClause(node) || ts.isNamespaceImport(node)) && node.name)
+      names.set(node.name.text, node.name.text);
     ts.forEachChild(node, visit);
   };
   for (const statement of source.statements)
@@ -75,16 +76,26 @@ function together(parts: readonly Place[], put: typeof concat): Place {
   return whole ?? UNKNOWN;
 }
 
+const isConst = (node: ts.VariableDeclaration): boolean => (node.parent.flags & ts.NodeFlags.Const) !== 0;
+
 /** Reads where an expression of the module leads. */
 function placeReader(
   module: string,
   source: ts.SourceFile,
-  joins: ReadonlySet<string>,
+  joins: ReadonlyMap<string, string>,
 ): (node: ts.Expression) => Place {
-  const values = new Map<string, ts.Expression>();
+  const values = new Map<string, ts.Expression | undefined>();
   const collect = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer)
-      values.set(node.name.text, node.initializer);
+    // A parameter, a name assigned again and one declared with two values have no one value here.
+    if (
+      (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) &&
+      ts.isIdentifier(node.name)
+    ) {
+      const name = node.name.text;
+      const value = ts.isVariableDeclaration(node) && isConst(node) ? node.initializer : undefined;
+      const same = !values.has(name) || values.get(name)?.getText(source) === value?.getText(source);
+      values.set(name, same ? value : undefined);
+    }
     ts.forEachChild(node, collect);
   };
   collect(source);
@@ -102,11 +113,13 @@ function placeReader(
       return together(head ? [{ path: head, open: false }, ...parts] : parts, concat);
     }
     if (ts.isBinaryExpression(node)) {
-      const left = at(node.left);
-      if (node.operatorToken.kind === ts.SyntaxKind.PlusToken)
-        return together([left, at(node.right)], concat);
-      // A fallback: without the run's own path, the other one is read.
-      return left === OF_THE_RUN ? at(node.right) : left;
+      const [left, operator] = [at(node.left), node.operatorToken.kind];
+      if (operator === ts.SyntaxKind.PlusToken) return together([left, at(node.right)], concat);
+      if (operator !== ts.SyntaxKind.QuestionQuestionToken && operator !== ts.SyntaxKind.BarBarToken)
+        return UNKNOWN;
+      // A fallback: without the run's own path, the other one is read. Beside an unknown one, either is.
+      if (left === OF_THE_RUN) return at(node.right);
+      return 'end' in left || left.open ? UNKNOWN : left;
     }
     if (ts.isIdentifier(node)) {
       if (node.text === '__dirname') return own;
@@ -141,7 +154,7 @@ export type ReadPaths = {
 /** The expressions a call loads a file by. */
 function loadedBy(
   node: ts.CallExpression,
-  loads: ReadonlySet<string>,
+  loads: ReadonlyMap<string, string>,
   source: ts.SourceFile,
 ): ts.Expression[] {
   const { name, start } = callOf(node);
@@ -157,7 +170,22 @@ function loadedBy(
   return reads || name === 'setInputFiles' ? [first] : [];
 }
 
-/** Reads the paths a module loads, and those it joins without a visible load, for its caller may load them. */
+/** Whether a call that loads files goes by another name than its own, or is handed on instead of called. */
+function handsOnLoad(node: ts.Identifier, loads: ReadonlyMap<string, string>): boolean {
+  const name = loads.get(node.text);
+  if (name === undefined || LOADS_NOTHING.test(name)) return false;
+  if (ts.isImportSpecifier(node.parent)) return node.parent.propertyName !== undefined;
+  if (ts.isImportClause(node.parent) || ts.isNamespaceImport(node.parent)) return false;
+  let used: ts.Node = node;
+  while (ts.isPropertyAccessExpression(used.parent)) used = used.parent;
+  return !(ts.isCallExpression(used.parent) && used.parent.expression === used);
+}
+
+/**
+ * Reads the paths a module loads, and those it joins without a visible load, for its caller may load
+ * them. It does not see a load through an options object that a page call gets by name, a `Bun.Glob`
+ * or a `file://` address.
+ */
 export function readPaths(module: string, code: string): ReadPaths {
   const [paths, ends] = [new Set<string>(), new Set<string>()];
   if (!MAY_LOAD.test(code)) return { paths: [], ends: [] };
@@ -183,7 +211,7 @@ export function readPaths(module: string, code: string): ReadPaths {
     if (ts.isCallExpression(node)) {
       for (const loaded of loadedBy(node, loads, source)) add(loaded, true);
       if (joins.has(callOf(node).start)) add(node, false);
-    }
+    } else if (ts.isIdentifier(node) && handsOnLoad(node, loads)) ends.add('');
     ts.forEachChild(node, visit);
   };
   visit(source);

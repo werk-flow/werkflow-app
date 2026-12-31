@@ -60,7 +60,10 @@ export function narrowComponents(input: {
     .filter(({ id }) => input.components.includes(id))
     .map(({ id, files }) => ({ id, files, specs: files.filter((file) => input.affected.has(file)) }))
     .filter(({ specs }) => specs.length > 0);
-  const narrowed = areas.filter(({ files, specs }) => specs.length < files.length);
+  // `--specs` separates its names by commas, so an area with a name that holds one runs whole.
+  const narrowed = areas.filter(
+    ({ files, specs }) => specs.length < files.length && !specs.some((spec) => spec.includes(',')),
+  );
   const share = ({ files, specs }: (typeof areas)[number]): number =>
     input.testsIn(specs) / Math.max(1, input.testsIn(files));
   return {

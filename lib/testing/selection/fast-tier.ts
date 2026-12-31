@@ -24,6 +24,8 @@ export type FastTierPlan = {
   textOnly: boolean;
   /** Groups with a concrete selecting input, including a file the unit suite exercises. */
   pathSelections: ReadonlySet<string>;
+  /** Why the component areas run whole though this diff alone would not keep them so, or undefined. */
+  wholeAreas: string | undefined;
 };
 
 const LINT = 'static:lint';
@@ -206,9 +208,10 @@ type FastTierInputs = {
   tailwindScans: ((file: string) => boolean) | undefined;
   /**
    * What each contract spec loads besides its imports (`readSpecFiles`), asked for only when a diff
-   * needs it. The changed files belong to the tree it reads, so a spec also loads one the diff deleted.
+   * needs it. It gets the changed files, for a spec can also load one the diff deleted. Undefined when
+   * the specs cannot be read.
    */
-  specFiles: (changed: readonly string[]) => ReadonlyMap<string, SpecFiles | undefined>;
+  specFiles: (changed: readonly string[]) => ReadonlyMap<string, SpecFiles | undefined> | undefined;
 };
 
 /** Reuse the import closures when planning more than one diff against a tree. */
@@ -231,6 +234,10 @@ export function fastTierPlan(input: FastTierInputs & FastTierDiff): FastTierPlan
   return prepareFastTier(input)(input);
 }
 
+/** Asks the whole diff: a new lint or type package can carry an advisory too. */
+const auditsPackages = ({ fullRun, changedFiles }: FastTierDiff): boolean =>
+  fullRun !== undefined || changedFiles === undefined || changedDependencyInputs(changedFiles).length > 0;
+
 function planFastTier(
   input: FastTierInputs & FastTierDiff,
   componentHarness: ReturnType<typeof closure>,
@@ -240,6 +247,7 @@ function planFastTier(
 ): FastTierPlan {
   const reasons: Record<string, string> = {};
   const pathSelections = new Set<string>();
+  let wholeAreas: string | undefined;
   const take: Take = (groups, reason, matched = true) => {
     for (const group of groups) {
       reasons[group.id] ??= reason;
@@ -248,14 +256,9 @@ function planFastTier(
   };
   const ofKind = (kind: string): FastTierGroup[] => input.groups.filter((group) => group.kind === kind);
   const changed = input.changedFiles?.filter((file) => !input.lintOnly.includes(file));
-  // From the whole diff: a new lint or type package can carry an advisory too.
-  const audits =
-    input.fullRun !== undefined ||
-    input.changedFiles === undefined ||
-    changedDependencyInputs(input.changedFiles).length > 0;
   const lint = input.groups.filter((group) => group.id === LINT);
   const gates = ofKind('static').filter(
-    (group) => group.id !== LINT && (audits || group.id !== ADVISORY_GROUP_ID),
+    (group) => group.id !== LINT && (auditsPackages(input) || group.id !== ADVISORY_GROUP_ID),
   );
   const unitFile = changed?.find(
     (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
@@ -277,6 +280,7 @@ function planFastTier(
       reasons,
       textOnly,
       pathSelections,
+      wholeAreas,
     };
   }
   if (unitFile) take(ofKind('unit'), `Unit tests or their inputs changed (${unitFile})`);
@@ -296,7 +300,7 @@ function planFastTier(
     const code = changed.filter((file) => !isDocsFile(file));
     const registry = input.rowChanges.find((file) => GROUP_REGISTRIES.includes(file));
     selectComponents(componentAreas, componentHarness, code, registry, take);
-    selectReaders(ofKind('ui'), reasons, code, input.specFiles, take);
+    wholeAreas = selectReaders(ofKind('ui'), reasons, code, input.specFiles, take);
     const sqlRegistries = [registry, ...input.rowChanges.filter((file) => file === SQL_FILE_LISTS)];
     selectSql(ofKind('sql'), sqlHarness, code, sqlRegistries, take);
   }
@@ -311,6 +315,7 @@ function planFastTier(
     reasons,
     textOnly,
     pathSelections,
+    wholeAreas,
   };
 }
 
@@ -343,6 +348,7 @@ function selectComponents(
 /**
  * Selects the areas with a spec that loads a changed file by its path, or a path the code does not tell.
  * Neither says that a test covers the file: some specs name a folder that holds most of the repository.
+ * Specs that cannot be read select every area, and the reason returned keeps them all whole.
  */
 function selectReaders(
   areas: readonly FastTierGroup[],
@@ -350,10 +356,15 @@ function selectReaders(
   changed: readonly string[],
   read: FastTierInputs['specFiles'],
   take: Take,
-): void {
+): string | undefined {
   const groups = areas.filter(({ id }) => !(id in taken));
-  if (!groups.length || !changed.length) return;
+  if (!groups.length || !changed.length) return undefined;
   const specFiles = read(changed);
+  if (!specFiles) {
+    const reason = 'The files the contract specs load could not be read';
+    take(groups, reason, false);
+    return reason;
+  }
   for (const group of groups) {
     const specs = group.files.map((spec) => specFiles.get(spec));
     const file = changed.find((candidate) =>
@@ -363,6 +374,7 @@ function selectReaders(
     else if (specs.some((spec) => !spec || spec.anything))
       take([group], 'One of its specs loads a path only its run knows', false);
   }
+  return undefined;
 }
 
 function selectSql(

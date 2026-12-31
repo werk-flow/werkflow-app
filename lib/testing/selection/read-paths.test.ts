@@ -33,6 +33,30 @@ test('a path with an unknown start leads to every file with its end, or to any f
     expect(loads(path), path).toEqual({ paths: [], ends: [''] });
 });
 
+test('a name without one value, and a fallback beside an unknown part, lead to any file', () => {
+  const any = { paths: [], ends: [''] };
+  const load = 'readFileSync(file);';
+  expect(read(`{ const file = 'a.txt'; }\n{ const file = 'b.txt'; ${load} }`)).toEqual(any);
+  expect(read(`const file = 'a.txt';\nconst show = (file: string) => ${load}`)).toEqual(any);
+  expect(read(`let file = 'a.txt';\nfile = 'b.txt';\n${load}`)).toEqual(any);
+  expect(read(`{ const file = 'a.txt'; }\n{ const file = 'a.txt'; ${load} }`)).toEqual({
+    paths: ['a.txt'],
+    ends: [],
+  });
+  for (const path of ["named ?? 'a.txt'", "`fonts/${name}` || 'a.txt'", "named && 'a.txt'"])
+    expect(loads(path), path).toEqual(any);
+});
+
+test('a load under another name, or handed on instead of called, can load any file', () => {
+  const any = { paths: [], ends: [''] };
+  expect(read("['a.txt'].map(readFileSync);")).toEqual(any);
+  expect(read('const load = readFileSync;')).toEqual(any);
+  expect(readPaths(MODULE, "import * as fs from 'node:fs';\nconst { readFileSync } = fs;")).toEqual(any);
+  expect(readPaths(MODULE, "import { readFileSync as load } from 'node:fs';")).toEqual(any);
+  // A call that loads nothing stays free to travel.
+  expect(read('roots.map(realpathSync);')).toEqual({ paths: [], ends: [] });
+});
+
 test("the run's own files, a file spelled in the code and a call that loads nothing lead nowhere", () => {
   const nowhere = { paths: [], ends: [] };
   expect(loads("join(testInfo.outputDir, 'result.json')")).toEqual(nowhere);

@@ -93,14 +93,16 @@ function namedFiles(tree: Tree, module: string, code: string): NamedFiles {
 
 /**
  * The files every contract spec of the tree at `root` runs with, besides its fixtures; undefined for
- * one whose imports do not all resolve.
+ * one whose imports do not all resolve. A `deleted` file counts where a spec loads or names it.
  */
 export function readSpecFiles(
   root: string,
   paths: readonly string[],
+  deleted: readonly string[] = [],
   read: (file: string) => string = (file) => codeOf(file, readFileSync(join(root, file), 'utf8')),
 ): Map<string, SpecFiles | undefined> {
-  const tree: Tree = { tracked: new Set(paths), folders: readFolders(paths) };
+  const known = [...paths, ...deleted];
+  const tree: Tree = { tracked: new Set(known), folders: readFolders(known) };
   const specs = paths.filter((file) => file.startsWith(`${CONTRACTS}/`) && file.endsWith('.spec.ts'));
   const runs = new Map<string, string[]>();
   const named = new Map<string, NamedFiles>();
@@ -139,7 +141,7 @@ export function readSpecInputs(
   paths: readonly string[],
   read: (file: string) => string,
 ): Map<string, SpecInputs | undefined> {
-  const specs = readSpecFiles(root, paths, read);
+  const specs = readSpecFiles(root, paths, [], read);
   const opened = openedFixtures(
     posix.join(root, CONTRACTS),
     paths.flatMap((path) => FIXTURE.exec(path)?.[1] ?? []),
