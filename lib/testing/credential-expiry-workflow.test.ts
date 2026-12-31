@@ -76,6 +76,20 @@ test('expiry warnings start at 30 days, with the first date in the title and the
   );
 });
 
+test('missing access sends the owner to the old key even when the name is known', () => {
+  const folder = writeFixture();
+  const file = join(folder, dates);
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace('Database read-only', 'Example team, projects not recorded'),
+  );
+  const dev = runExpiry(folder, '2026-12-31');
+  expect(dev.status, dev.log).toBe(0);
+  expect(dev.outputs).toContain(
+    'Name: ledger. Access: Example team, projects not recorded. Copy the missing details from the old key at the vendor before creating the new one.',
+  );
+});
+
 test('the expiry date still warns and the day after fails with the steps', () => {
   const folder = writeFixture();
   const lastDay = runExpiry(folder, '2027-01-30');
