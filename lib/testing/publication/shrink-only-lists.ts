@@ -18,8 +18,9 @@ import { z } from 'zod';
 // Lab references ratchet through scripts/lab-counts.ts instead. A list with
 // `direction: 'grow'` ratchets the other way: entries may join, never leave,
 // as the converted screen files of the drift guard (docs/technical/drift-guard.md).
-// Code that moves takes its entries along: `movesWithFile` for debt keyed by a file, `mayLeave` for a
-// converted file that is renamed or deleted, and `heldBy` for an entry that lives as long as one file.
+// Code that moves takes its entries along: `movesWithFile` for debt that counts each case, `heldBack` for a
+// converted file that is renamed or deleted, or a screen that is gone, and `heldBy` for an entry that lives as
+// long as one file.
 
 /** A list's entries: a key, with its ceiling where the entry carries one. */
 export type ListEntries = ReadonlyMap<string, number | null>;
@@ -41,10 +42,13 @@ export type ShrinkOnlyList = {
   readonly direction?: 'grow';
   /** The file a grow-only entry stands for: the entry leaves only when the file is deleted. */
   readonly heldBy?: (key: string) => string;
+  /** The file whose list a grow-only entry started on: an entry that still stands there may not leave. */
+  readonly startedOn?: string;
   /**
-   * Debt keyed by the file that holds it: an entry may follow its code into a new file (`movedEntries`).
-   * Never set it on a list that guards the database, a permission or money, nor where a key is no real path
-   * (the live view gaps leave out route groups) or holds several cases at once (the derived-state effects).
+   * An entry may follow its code into a new file (`movedEntries`) only where the check counts every case, as a
+   * number per file or a numbered fingerprint: an entry that excuses a whole file, or a name however often it
+   * occurs, could take a second case along unseen. Never set it on a list that guards the database, a
+   * permission or money.
    */
   readonly movesWithFile?: true;
   /** Numbers that every new subject brings: its first one joins, and each one only falls. */
@@ -58,7 +62,7 @@ const variable = (
   id: string,
   file: string,
   name: string,
-  rules: Pick<ShrinkOnlyList, 'movesWithFile' | 'direction' | 'heldBy'> = {},
+  rules: Pick<ShrinkOnlyList, 'direction' | 'heldBy'> = {},
 ): ShrinkOnlyList => ({ id, file, extract: { kind: 'variable', name }, ...rules });
 
 export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
@@ -108,6 +112,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     folder: 'lib/testing/drift/converted/',
     extract: { kind: 'json', path: [] },
     direction: 'grow',
+    startedOn: 'lib/testing/drift/unconverted-screens.json',
   },
   {
     id: 'pattern parts exceptions',
@@ -133,13 +138,11 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     id: 'pending-only writes that should be optimistic',
     file: 'lib/conventions/pending-only-writes.json',
     extract: { kind: 'json', path: [], reason: 'baseline' },
-    movesWithFile: true,
   },
   {
     id: 'create placement breaches',
     file: 'lib/conventions/create-placement-baseline.json',
     extract: { kind: 'json', path: [] },
-    movesWithFile: true,
   },
   {
     id: 'lab shifts after usable',
@@ -213,7 +216,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'client refresh visibility breaches',
     'lib/conventions/read-error-visibility.test.ts',
     'EXISTING_CLIENT_VISIBILITY_BREACHES',
-    { movesWithFile: true },
   ),
   variable(
     'failed reads answered as absence',
@@ -250,7 +252,7 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     heldBy: (key) => `tests/golden/${/^golden:([^.]+)/.exec(key)?.[1]}.spec.ts`,
   }),
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
-  variable('interval files', 'eslint.config.mjs', 'intervalAllowList', { movesWithFile: true }),
+  variable('interval files', 'eslint.config.mjs', 'intervalAllowList'),
   variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions'),
   // timeout-registry.test.ts pins each wait with its reason, so a new one shows in review.
   {
@@ -461,13 +463,20 @@ function entriesAt(list: ShrinkOnlyList, read: (path: string) => string | null):
   return entries && pages !== null ? new Map([...entries, ...pageEntries(pages)]) : entries;
 }
 
-/** An entry's file, and what the entry names in it: `a.tsx::save`, `a.tsx:<hash>:2`, `a.tsx#jobs` or `a.tsx`. */
-const FILE_ENTRY = /^(.+?\.(?:tsx?|mjs))((?:[:.#]| ->).*)?$/;
+/** A file, alone or with the fingerprint of one case and its number among equals: `a.tsx:<hash>:2`. */
+const FILE_CASE = /^(.+?\.(?:tsx?|mjs))(?:(:[0-9a-f]{16}):\d+)?$/;
+
+/** The file of an entry that counts its cases, and what it counts there; undefined for any other entry. */
+function countedCase(key: string, value: number | null): { file: string; what: string } | undefined {
+  const [, file, fingerprint] = FILE_CASE.exec(key) ?? [];
+  if (file === undefined || (fingerprint === undefined) !== (value !== null)) return undefined;
+  return { file, what: fingerprint ?? 'count' };
+}
 
 /**
- * The new entries that only followed their code into a file the base lacks: the same thing in the same
- * amount left another file of the list. A file the base has takes none, because one name or class stands in
- * many files, and a repaired entry would pay for an unrelated new one.
+ * The new entries that only followed their code into a file the base lacks: the same case in the same
+ * amount left another file of the list. A file the base has takes none, because one class stands in many
+ * files, and a repaired entry would pay for an unrelated new one.
  */
 function movedEntries(
   base: ListEntries,
@@ -476,21 +485,20 @@ function movedEntries(
 ): ReadonlySet<string> {
   const amount = (value: number | null | undefined): number =>
     value === undefined ? 0 : Math.max(0, value ?? 1);
-  /** What an entry names, without its file and its number among equals; a count never pays for a name. */
-  const named = (key: string, value: number | null): string =>
-    `${value === null ? 'entry' : 'count'}${FILE_ENTRY.exec(key)?.[2]?.replace(/^(:[^:]+):\d+$/, '$1') ?? ''}`;
   const left = new Map<string, number>();
   for (const [key, value] of base) {
-    if (!FILE_ENTRY.test(key)) continue;
+    const held = countedCase(key, value);
+    if (!held) continue;
     const gone = Math.max(0, amount(value) - amount(current.get(key)));
-    left.set(named(key, value), (left.get(named(key, value)) ?? 0) + gone);
+    left.set(held.what, (left.get(held.what) ?? 0) + gone);
   }
   const moved = new Set<string>();
-  const joined = [...current].filter(([key]) => !base.has(key) && isNewFile(FILE_ENTRY.exec(key)?.[1] ?? ''));
-  for (const [key, value] of joined) {
-    const rest = (left.get(named(key, value)) ?? 0) - amount(value);
+  for (const [key, value] of current) {
+    const joined = base.has(key) ? undefined : countedCase(key, value);
+    if (!joined || !isNewFile(joined.file)) continue;
+    const rest = (left.get(joined.what) ?? 0) - amount(value);
     if (rest < 0) continue;
-    left.set(named(key, value), rest);
+    left.set(joined.what, rest);
     moved.add(key);
   }
   return moved;
@@ -520,63 +528,68 @@ export function growthProblems(
   });
 }
 
-type FileChanges = {
+type Changes = {
   /** Whether the base held the file and the current tree does not. */
   readonly isGone: (file: string) => boolean;
   /** The file a file of the base was renamed to. */
   readonly renamed: ReadonlyMap<string, string>;
+  /** The entries that still stand on the list they started on; null for a list whose entries never leave. */
+  readonly waiting: ListEntries | null;
 };
 
 /**
- * Whether a converted screen's entry may leave: `<screen>#<file>` when the file is gone and the screen lists
- * the one it became, `<screen>` when each of its pages is deleted, or each of its files where it lists no
- * page. A renamed page keeps its screen, and a file that outlives its screen stays held through another one.
+ * Why an entry may not leave a grow-only list, or null when it may. A screen leaves once it is off the list it
+ * started on too. If the screen still exists, drift-screens.test.ts then refuses it, because it stands on
+ * neither list. `<screen>#<file>` leaves when the file is gone and git names no successor; any other file
+ * stays with its screen, or with another one when its screen is gone.
  */
-function mayLeave(key: string, base: ListEntries, current: ListEntries, changes: FileChanges): boolean {
+function heldBack(
+  key: string,
+  current: ListEntries,
+  { isGone, renamed, waiting }: Changes,
+  startedOn = '',
+): string | null {
   const [screen = '', file] = key.split('#');
-  if (file === undefined) {
-    const files = [...base.keys()].flatMap((other) =>
-      other.startsWith(`${screen}#`) ? [other.slice(screen.length + 1)] : [],
-    );
-    const pages = files.filter((path) => path.endsWith('/page.tsx'));
-    return (
-      files.length > 0 &&
-      (pages.length ? pages : files).every((path) => changes.isGone(path) && !changes.renamed.has(path))
-    );
-  }
-  const successor = changes.isGone(file) ? changes.renamed.get(file) : file;
-  if (successor === undefined) return true;
-  return current.has(screen)
+  if (!waiting) return '';
+  if (file === undefined)
+    return waiting.has(screen)
+      ? `, which ${startedOn} still names: a screen leaves both when it is gone`
+      : null;
+  const successor = isGone(file) ? renamed.get(file) : file;
+  if (successor === undefined) return null;
+  const isListed = current.has(screen)
     ? current.has(`${screen}#${successor}`)
-    : mayLeave(screen, base, current, changes) &&
-        [...current.keys()].some((other) => other.endsWith(`#${successor}`));
+    : [...current.keys()].some((other) => other.endsWith(`#${successor}`));
+  if (isListed) return null;
+  return successor === file
+    ? ', which was not deleted'
+    : `, which git sees renamed to "${successor}": list that file. If it is another one, delete and add in two pull requests`;
 }
 
 /** Whether the file an entry stands for is deleted; a renamed one keeps its entry under the new name. */
-function leftWithItsFile(file: string, held: ReadonlySet<string>, changes: FileChanges): boolean {
+function leftWithItsFile(file: string, held: ReadonlySet<string>, changes: Changes): boolean {
   const successor = changes.renamed.get(file);
   return changes.isGone(file) && (successor === undefined || held.has(successor));
 }
 
 /**
- * Entries a grow-only list lost since the base, without those that may leave with their file. A list absent
- * at the base is new and starts its own baseline.
+ * Entries a grow-only list lost since the base, without those that may leave (`leftWithItsFile`, `heldBack`).
+ * A list absent at the base is new and starts its own baseline.
  */
 function lossProblems(
   list: ShrinkOnlyList,
   base: ListEntries | null,
   current: ListEntries,
-  changes: FileChanges,
+  changes: Changes,
 ): string[] {
   if (base === null) return [];
-  const { heldBy } = list;
+  const { heldBy, startedOn } = list;
   const held = new Set(heldBy && [...current.keys()].map(heldBy));
-  return [...base.keys()]
-    .filter((key) => !current.has(key))
-    .filter((key) =>
-      heldBy ? !leftWithItsFile(heldBy(key), held, changes) : !mayLeave(key, base, current, changes),
-    )
-    .map((key) => `${list.id} (${list.file}) lost "${key}"`);
+  return [...base.keys()].flatMap((key) => {
+    if (current.has(key) || (heldBy && leftWithItsFile(heldBy(key), held, changes))) return [];
+    const why = heldBy ? '' : heldBack(key, current, changes, startedOn);
+    return why === null ? [] : [`${list.id} (${list.file}) lost "${key}"${why}`];
+  });
 }
 
 /** The merge base with main, the branch every pull request merges into: what the change adds to. */
@@ -657,13 +670,20 @@ export function committedFileText(repositoryRoot: string, commit: string, file: 
 
 /**
  * Every growth of a shrink-only list, and every loss of a grow-only one, between two versions of
- * the tree. An entry that moves with its code is neither (`movedEntries`, `mayLeave`); `renamed` names the
+ * the tree. An entry that moves with its code is neither (`movedEntries`, `heldBack`); `renamed` names the
  * files git sees as renamed, and every caller reads it, since a rename nobody names looks like a deletion.
  */
 export function shrinkOnlyProblems(
   readBase: (file: string) => string | null,
   readCurrent: (file: string) => string | null,
-  { renamed }: { renamed: ReadonlyMap<string, string> },
+  {
+    renamed,
+    exists = (file) => readCurrent(file) !== null,
+  }: {
+    renamed: ReadonlyMap<string, string>;
+    /** Whether the current tree holds a file; a unit test may ask that of a file it may not read. */
+    exists?: (file: string) => boolean;
+  },
   lists: readonly ShrinkOnlyList[] = SHRINK_ONLY_LISTS,
 ): string[] {
   return lists.flatMap((list) => {
@@ -675,12 +695,13 @@ export function shrinkOnlyProblems(
       return [`${list.id}: ${list.file} no longer holds the list; update SHRINK_ONLY_LISTS`];
     if (list.direction === 'grow')
       return lossProblems(list, base, current, {
-        isGone: (file) => readBase(file) !== null && readCurrent(file) === null,
+        isGone: (file) => readBase(file) !== null && !exists(file),
         renamed,
+        waiting: list.startedOn ? jsonEntries(readCurrent(list.startedOn) ?? '[]', []) : null,
       });
     const moved =
       base && list.movesWithFile
-        ? movedEntries(base, current, (file) => readBase(file) === null && readCurrent(file) !== null)
+        ? movedEntries(base, current, (file) => readBase(file) === null && exists(file))
         : new Set<string>();
     return growthProblems(list, base, new Map([...current].filter(([key]) => !moved.has(key))));
   });

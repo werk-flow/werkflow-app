@@ -48,6 +48,7 @@ test('no shrink-only list grew since the merge base with main', () => {
   expect(
     shrinkOnlyProblems((file) => committedFileText(repositoryRoot, base, file), workingTreeText, {
       renamed: renamedFiles(repositoryRoot, base),
+      exists: (file) => existsSync(resolve(repositoryRoot, file)),
     }),
     `A shrink-only list may lose entries and lower ceilings, never gain or raise them (base ${base}). Fix the code instead of widening its exception, or move it with its entry into a new file (docs/technical/testing.md, "Grow a shrink-only list").`,
   ).toEqual([]);
@@ -259,21 +260,31 @@ const registered = (id: string): ShrinkOnlyList => {
   return list;
 };
 type Tree = Readonly<Record<string, unknown>>;
-/** The keys a change gains or loses in a registered list; `held` and `now` are the files of each tree. */
+/**
+ * The keys a change gains or loses in a registered list; `held` and `now` are the files of each tree, and
+ * `waiting` is what the list a grow-only one started on still names.
+ */
 function refused(
   id: string,
   [base, current]: readonly [Tree | string[], Tree | string[]],
-  { held, now, renamed = {} }: { held: string[]; now: string[]; renamed?: Record<string, string> },
+  {
+    held,
+    now,
+    renamed = {},
+    waiting = [],
+  }: { held: string[]; now: string[]; renamed?: Record<string, string>; waiting?: string[] },
 ): string[] {
   const list = registered(id);
-  const tree =
-    (files: string[], entries: Tree | string[]) =>
-    (path: string): string | null =>
-      path === list.file ? JSON.stringify(entries) : files.includes(path) ? '' : null;
   return shrinkOnlyProblems(
-    tree(held, base),
-    tree(now, current),
-    { renamed: new Map(Object.entries(renamed)) },
+    (path) => (path === list.file ? JSON.stringify(base) : held.includes(path) ? '' : null),
+    (path) => {
+      if (path === list.file) return JSON.stringify(current);
+      if (path === list.startedOn) return JSON.stringify(waiting);
+      if (path === list.folder) return null;
+      // The unit run refuses a test that reads a file it does not declare.
+      throw new Error(`${path} was read`);
+    },
+    { renamed: new Map(Object.entries(renamed)), exists: (path) => now.includes(path) },
     [list],
   ).map((problem) => problem.replace(/^.*?\) /, ''));
 }
@@ -325,19 +336,34 @@ test('a debt follows its code into a new file, for the same thing in the same am
     'gained "gone.tsx"',
   ]);
   expect(refused(counts, [{ 'a.tsx': 5 }, { 'a.tsx': -1, 'b.tsx': 6 }], split)).toEqual(['gained "b.tsx"']);
-
-  const writes = 'pending-only writes that should be optimistic';
-  const write = (file: string, name: string) => ({
-    [`${file}::${name}`]: { pending: 'inline', reason: 'baseline' },
-  });
-  expect(refused(writes, [write('a.tsx', 'updateJob'), write('b.tsx', 'updateJob')], split)).toEqual([]);
-  expect(refused(writes, [write('a.tsx', 'updateJob'), write('b.tsx', 'deleteJob')], split)).toEqual([
-    'gained "b.tsx::deleteJob"',
-    'gained "b.tsx::deleteJob.pending"',
-  ]);
 });
 
-test('a key that is no real path, or that holds several cases, never moves', () => {
+test('only an entry that counts each case moves: a name or a whole file can hold two', () => {
+  const split = { held: ['a.tsx'], now: ['b.tsx'] };
+  const parts = 'pattern parts exceptions';
+  const hash = ':66d2a634fd6f72f8';
+  expect(refused(parts, [[`a.tsx${hash}:1`], [`b.tsx${hash}:1`]], split)).toEqual([]);
+  // One import, one call or one file, however often the code uses it.
+  for (const entry of [' -> components/ui/card.tsx', '::updateJob', '', hash, '#jobs'])
+    expect(refused(parts, [[`a.tsx${entry}`], [`b.tsx${entry}`]], split), entry).toEqual([
+      `gained "b.tsx${entry}"`,
+    ]);
+  const write = (file: string) => ({ [`${file}::updateJob`]: { pending: 'inline', reason: 'baseline' } });
+  expect(
+    refused('pending-only writes that should be optimistic', [write('a.tsx'), write('b.tsx')], split),
+  ).toHaveLength(2);
+  expect(refused('create placement breaches', [['a.tsx::Shell'], ['b.tsx::Shell']], split)).toHaveLength(1);
+  const moving = SHRINK_ONLY_LISTS.filter(({ movesWithFile }) => movesWithFile);
+  const names = moving.flatMap((list) =>
+    [...(listEntries(list, workingTreeText(list.file)) ?? [])]
+      .filter(([key, value]) => value === null && !/:[0-9a-f]{16}:\d+$/.test(key))
+      .map(([key]) => `${list.id}: ${key}`),
+  );
+  // A frame that a converted file reaches through its imports has no fingerprint, so it stays where it is.
+  expect(names.filter((name) => !/^pattern parts exceptions: .+ -> .+$/.test(name))).toEqual([]);
+});
+
+test('a list whose keys are no real path, or hold several cases, never moves', () => {
   const split = { held: ['app/(app)/anfragen/(page)/page.tsx'], now: ['app/(app)/anfragen/page.tsx'] };
   const [table, other] = [['clients'], ['clients', 'jobs']];
   expect(
@@ -423,10 +449,7 @@ test('no list that guards the database, a permission or money lets an entry move
       list.file,
     );
   expect(SHRINK_ONLY_LISTS.filter((list) => guarded(list) && list.movesWithFile).map(({ id }) => id)).toEqual(
-    [
-      // It shares its file with the failed reads, which stay; a refresh that hides a view guards nothing.
-      'client refresh visibility breaches',
-    ],
+    [],
   );
   const gaps = (file: string): string =>
     `const EXISTING_REVIEWED_SET_GAPS = { '${file}::removeMember': 'why' };`;
@@ -442,66 +465,73 @@ test('no list that guards the database, a permission or money lets an entry move
 });
 
 test('a converted file leaves its screen only when it is gone, and its new name takes its place', () => {
-  const id = 'converted screen files';
   const page = 'app/ki/page.tsx';
   const [chat, panel] = ['components/chat.tsx', 'components/panel.tsx'];
-  const base = { 'admin-ki': [page, chat], 'admin-start': [page.replace('ki', 'start')] };
-  const held = [page, chat, 'app/start/page.tsx'];
+  const base = { 'admin-ki': [page, chat], 'admin-start': ['app/start/page.tsx'] };
   const start = { 'admin-start': base['admin-start'] };
-  const change = (current: Tree, now: string[], renamed?: Record<string, string>) =>
-    refused(id, [base, current], { held, now, ...(renamed && { renamed }) });
+  const held = [page, chat, 'app/start/page.tsx'];
+  const change = (current: Tree, now: string[], renamed: Record<string, string> = {}) =>
+    refused('converted screen files', [base, current], { held, now, renamed });
   const rest = [page, 'app/start/page.tsx'];
+  const seen = `lost "admin-ki#${chat}", which git sees renamed to "${panel}": list that file. If it is another one, delete and add in two pull requests`;
   // Deleted, or renamed with its entry.
   expect(change({ ...start, 'admin-ki': [page] }, rest)).toEqual([]);
   expect(change({ ...start, 'admin-ki': [page, panel] }, [...rest, panel], { [chat]: panel })).toEqual([]);
-  // Still there, or renamed out of the rule.
-  expect(change({ ...start, 'admin-ki': [page] }, held)).toEqual([`lost "admin-ki#${chat}"`]);
-  expect(change({ ...start, 'admin-ki': [page] }, [...rest, panel], { [chat]: panel })).toEqual([
-    `lost "admin-ki#${chat}"`,
+  // Still there, or renamed out of the rule. Another screen does not stand in for its own.
+  expect(change({ ...start, 'admin-ki': [page] }, held)).toEqual([
+    `lost "admin-ki#${chat}", which was not deleted`,
   ]);
-  // A screen leaves with its page. A file that outlives it stays held by another screen.
-  const pageGone = ['app/start/page.tsx', chat];
-  expect(change({ 'admin-start': [...base['admin-start'], chat] }, pageGone)).toEqual([]);
-  expect(change(start, pageGone)).toEqual([`lost "admin-ki#${chat}"`]);
-  expect(change(start, rest)).toEqual(['lost "admin-ki"', `lost "admin-ki#${page}"`]);
-  // A renamed file stays with its own screen; another screen does not stand in for it.
+  expect(change({ ...start, 'admin-ki': [page] }, [...rest, panel], { [chat]: panel })).toEqual([seen]);
   expect(
     change({ 'admin-ki': [page], 'admin-start': [...base['admin-start'], panel] }, [...rest, panel], {
       [chat]: panel,
     }),
-  ).toEqual([`lost "admin-ki#${chat}"`]);
+  ).toEqual([seen]);
+  // A screen that is gone leaves behind what still exists: another screen takes it.
+  expect(change({ 'admin-start': [...base['admin-start'], chat] }, ['app/start/page.tsx', chat])).toEqual([]);
+  expect(change(start, ['app/start/page.tsx', chat])).toEqual([
+    `lost "admin-ki#${chat}", which was not deleted`,
+  ]);
+  expect(change(start, ['app/start/page.tsx', panel], { [chat]: panel })).toEqual([seen]);
   // A file neither tree holds was never deleted.
   expect(
-    refused(id, [{ 'admin-ki': [page, chat] }, { 'admin-ki': [page] }], { held: [page], now: [page] }),
-  ).toEqual([`lost "admin-ki#${chat}"`]);
-  // A route that moves is a rename: its screen stays, also when another screen lists all its files.
-  expect(change(start, ['app/start/page.tsx', 'app/chat/page.tsx'], { [page]: 'app/chat/page.tsx' })).toEqual(
-    ['lost "admin-ki"', `lost "admin-ki#${page}"`],
-  );
-  const moved = 'app/(list)/ki/page.tsx';
-  expect(
-    change({ 'admin-start': [...base['admin-start'], moved, chat] }, ['app/start/page.tsx', moved, chat], {
-      [page]: moved,
+    refused('converted screen files', [{ 'admin-ki': [page, chat] }, { 'admin-ki': [page] }], {
+      held: [page],
+      now: [page],
     }),
-  ).toEqual(['lost "admin-ki"', `lost "admin-ki#${page}"`, `lost "admin-ki#${chat}"`]);
+  ).toEqual([`lost "admin-ki#${chat}", which was not deleted`]);
 });
 
-test('a screen with several pages, or with none, leaves only when all of them are deleted', () => {
-  const id = 'converted screen files';
-  const [one, two] = ['app/a/page.tsx', 'app/b/page.tsx'];
-  const [dialog, form] = ['components/dialog.tsx', 'components/form.tsx'];
-  const leaves = (files: string[], now: string[], renamed?: Record<string, string>): boolean =>
-    !refused(id, [{ screen: files, other: files }, { other: files }], {
-      held: files,
-      now,
-      ...(renamed && { renamed }),
-    }).includes('lost "screen"');
-  expect(leaves([one, two], [])).toBe(true);
-  expect(leaves([one, two], [two])).toBe(false);
-  expect(leaves([one, dialog], [dialog])).toBe(true);
-  expect(leaves([dialog, form], [])).toBe(true);
-  expect(leaves([dialog, form], [form])).toBe(false);
-  expect(leaves([dialog, form], ['components/panel.tsx'], { [dialog]: 'components/panel.tsx' })).toBe(false);
+test('a converted screen leaves once the unconverted list no longer names it, whatever became of its files', () => {
+  const page = (list: string): string => `app/(app)/${list}/page.tsx`;
+  const old = 'app/(app)/anfragen/(page)/page.tsx';
+  const requests = { 'admin-anfragen': [old], 'admin-kunden': [page('kunden')] };
+  const rest = { 'admin-kunden': requests['admin-kunden'] };
+  // Its page moved and changed so much that git sees a deleted and a new file.
+  const rewritten = { held: [old, page('kunden')], now: [page('anfragen'), page('kunden')] };
+  const refusal =
+    'lost "admin-anfragen", which lib/testing/drift/unconverted-screens.json still names: a screen leaves both when it is gone';
+  expect(
+    refused('converted screen files', [requests, rest], { ...rewritten, waiting: ['admin-anfragen'] }),
+  ).toEqual([refusal]);
+  expect(
+    refused('converted screen files', [requests, { ...rest, 'admin-anfragen': [page('anfragen')] }], {
+      ...rewritten,
+      waiting: ['admin-anfragen'],
+    }),
+  ).toEqual([]);
+  expect(refused('converted screen files', [requests, rest], rewritten)).toEqual([]);
+  // One of the two screens of a page file goes with its own files; the shared ones stay with the other.
+  const shared = ['app/(app)/service/(lists)/layout.tsx', 'components/service/service-navigation.tsx'];
+  const [cases, equipment] = [page('service/(lists)/faelle'), page('service/(lists)/anlagen')];
+  const files = [...shared, cases, equipment];
+  expect(
+    refused(
+      'converted screen files',
+      [{ 'admin-servicefaelle': files, 'admin-anlagen': files }, { 'admin-anlagen': [...shared, equipment] }],
+      { held: files, now: [...shared, equipment] },
+    ),
+  ).toEqual([]);
 });
 
 test('a renamed file is known by its old name, a new and a deleted one are not', () => {

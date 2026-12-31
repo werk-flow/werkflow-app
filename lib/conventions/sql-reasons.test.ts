@@ -341,6 +341,12 @@ describe('a state read', () => {
     const arms = `if exists (${arm} union all ${arm}) then return; end if;\n${WRITE}`;
     expect(check('state-read', [member(REASON + arms)])).toHaveLength(1);
     expect(check('state-read', [member(REASON + REASON + arms)])).toEqual([]);
+    // Its own arm answers for it, in whatever order the terms stand.
+    for (const terms of ["status = 'fertig' and id = p_id", "id = p_id and status = 'fertig'"]) {
+      const asked = `if exists (select 1 from public.jobs where ${terms} union all select 1 from public.clients) then return; end if;\n${WRITE}`;
+      expect(check('state-read', [member(asked)]), terms).toHaveLength(1);
+      expect(check('state-read', [member(`${LOCK}\n${asked}`)]), terms).toEqual([]);
+    }
   });
 
   test('still counts after an assignment; only a select into the variable that always sets it replaces it', () => {
@@ -371,6 +377,9 @@ describe('a state read', () => {
       ],
     ] as const)
       expect(check('state-read', [decides(`${first}\n${next}`)]), next).toHaveLength(count);
+    // Of two sibling handlers only one runs.
+    const siblings = `begin perform 1; exception when no_data_found then ${first} when too_many_rows then ${into} end;`;
+    expect(check('state-read', [decides(siblings)])).toHaveLength(1);
     // One arm may return the old value, here in a variable that is not named like a state.
     const kept = `${first}\n${into.replace(';', ' union all select v_status from public.clients;')}`;
     expect(check('state-read', [decides(kept).replaceAll('v_status', 'v_old')])).toHaveLength(1);
@@ -432,6 +441,53 @@ describe('a state read', () => {
       expect(check('state-read', [member(body)]), body).toEqual([]);
   });
 
+  test('is locked by the query that holds its row, not by a subquery beside it', () => {
+    const siblings = (clause: string): string =>
+      `exists (select 1 from public.jobs s where s.project_id = j.project_id and s.id <> j.id ${clause})`;
+    const from = 'from public.jobs j where j.id = p_id';
+    const use = `if v_ok and v_status = 'geparkt' then\n${WRITE}\nend if;`;
+    for (const [inner, outer, count] of [
+      ['for update of s', '', 1],
+      ['for update', '', 1],
+      ['', '', 1],
+      ['', 'for update of j', 0],
+      ['for update of s', 'for update', 0],
+    ] as const)
+      for (const read of [
+        `select ${siblings(inner)} into v_ok ${from} ${outer};\n${FORMS[0]}`,
+        `select j.status, ${siblings(inner)} into v_status, v_ok ${from} ${outer};`,
+      ])
+        expect(check('state-read', [member(`${read}\n${use}`)]), read).toHaveLength(count);
+    // A joined row of the same table is another row. A lock in or around a derived table holds its rows.
+    const joined = 'public.jobs j join public.jobs s on s.id = j.parent_id where j.id = p_id for update of';
+    const derived = '(select status from public.jobs where id = p_id';
+    for (const [source, count] of [
+      [`${joined} s`, 1],
+      [`${joined} j`, 0],
+      [`${derived} for update) j`, 0],
+      [`${derived}) j for update`, 0],
+      [`${derived}) j`, 1],
+      [`public.jobs j where j.id = p_id and ${siblings('for update')}`, 1],
+    ] as const)
+      expect(
+        check('state-read', [decides(`select status into v_status from ${source};`)]),
+        source,
+      ).toHaveLength(count);
+  });
+
+  test("keeps its lock when another field of the lock's record changes", () => {
+    const row = (text: string): string => text.replaceAll('id = p_id', 'id = v_job.id');
+    for (const [set, count] of [
+      ['v_job.planned_date := null;', 0],
+      ['v_job.id := p_id;', 1],
+      ['v_job := null;', 1],
+    ] as const)
+      expect(
+        check('state-read', [row(member(`${LOCK}\n${set}\n${FORMS[0]}\n${DECISION}\n${WRITE}`))]),
+        set,
+      ).toHaveLength(count);
+  });
+
   test('takes the alias of its own table, not that of a subquery over the same table', () => {
     for (const table of ['public.jobs', 'jobs']) {
       const sibling = `exists (select 1 from ${table} s where s.project_id = j.project_id and s.id <> j.id)`;
@@ -487,6 +543,36 @@ describe('a state read', () => {
       );
     expect(check('state-read', [compared(FORMS[4] ?? '')])).toEqual([]);
     expect(check('state-read', [compared(FORMS[6] ?? '')])).toHaveLength(1);
+  });
+
+  test('passes by comparing on write only while the state and the row id keep the values of the read', () => {
+    const sibling = 'exists (select 1 from public.jobs s where s.project_id = j.project_id and s.id <> j.id)';
+    const read = `select status, ${sibling} into v_status, v_ok from public.jobs j where j.id = v_id;`;
+    const write = 'update public.jobs set planned_date = null where id = v_id and status = v_status;';
+    const use = (set: string): string => `if v_ok and v_status = 'geparkt' then ${set} end if;`;
+    const own = read.replace('select ', 'select parent_id, ').replace('into ', 'into v_id, ');
+    for (const [body, count] of [
+      [`${read} ${use('null;')} ${write}`, 0],
+      [`${read} ${use("v_status := 'nicht_bearbeitet';")} ${write}`, 1],
+      [`${read} ${use('v_id := p_id;')} ${write}`, 1],
+      [`${own} ${use('null;')} ${write}`, 1],
+      // A loop runs the write again; what follows the write or its loop comes too late to matter.
+      [`${read} ${use('null;')} while v_ok loop ${write} v_id := p_id; end loop;`, 1],
+      [`${read} ${use('null;')} while v_ok loop ${write} end loop; v_id := p_id;`, 0],
+      [`${read} ${use('null;')} ${write} while v_ok loop v_id := p_id; end loop;`, 0],
+    ] as const)
+      expect(check('state-read', [member(body)]), body).toHaveLength(count);
+    const record =
+      "select * into v_job from public.jobs where id = p_id; if v_job.status = 'x' then # end if;";
+    const compared = write.replace('v_id', 'p_id').replace('v_status', 'v_job.status');
+    for (const [set, count] of [
+      ['v_job.planned_date := null;', 0],
+      ["v_job.status := 'y';", 1],
+      ['v_job := null;', 1],
+    ] as const)
+      expect(check('state-read', [member(`${record.replace('#', set)} ${compared}`)]), set).toHaveLength(
+        count,
+      );
   });
 
   test('states its reason above the read, one per read', () => {

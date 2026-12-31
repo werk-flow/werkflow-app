@@ -31,7 +31,7 @@ export function isQueryName(statement: string, name: string): boolean {
 }
 
 /** Whether the statement locks rows of `public.<table>`, named with its schema, with the given clause. */
-export function locksTable(statement: string, table: string, clause: RegExp = ROW_LOCK): boolean {
+function locksTable(statement: string, table: string, clause: RegExp = ROW_LOCK): boolean {
   const lock = clause.exec(statement);
   const reads = [
     ...statement.matchAll(

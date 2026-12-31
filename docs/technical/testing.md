@@ -64,7 +64,7 @@ Use a reachable thread. One wake reports unheard exits after your turn.
 
 CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Nothing waives it: fix the code.
 
-In lists marked `movesWithFile`, debt follows its code into a new file: move the entry in the same PR.
+In lists marked `movesWithFile`, a counted case follows its code into a new file: move the entry in the same PR.
 
 Other exception registers take cases with reasons (`lib/conventions/register-reasons.ts`); review judges them.
 
