@@ -92,7 +92,8 @@ export function ActiveJobListFrame({
 }) {
   return (
     <section aria-labelledby={titleId}>
-      {title && <div className="sr-only">{title}</div>}
+      {/* Stands while loading too, so both views have the same regions. */}
+      <div className="sr-only">{title}</div>
       <ListContentFrame<AuftraegeActiveStatusFilter>
         tabs={{
           label: 'Status',
