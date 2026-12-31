@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, mock, spyOn, test } from 'bun:test';
 import { deleteOrphanedDemoAccounts } from './demo-account-cleanup';
 
 test('the demo reset deletes only accounts with no memberships and no owned organizations', async () => {
@@ -42,6 +42,23 @@ test('the demo reset keeps an account whose second count fails', async () => {
   await expect(cleanup).rejects.toThrow();
   expect(deleteUser).toHaveBeenCalledTimes(1);
   expect(deleteUser).toHaveBeenCalledWith('orphan');
+});
+
+test('the demo reset logs why a deletion failed and stops', async () => {
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  const deleteUser = mock(async () => ({ error: { code: 'user_not_found', message: 'private' } }));
+  try {
+    const cleanup = deleteOrphanedDemoAccounts(new Set(['orphan', 'later orphan']), {
+      countMemberships: async () => ({ count: 0, error: null }),
+      countOwnedOrganizations: async () => ({ count: 0, error: null }),
+      deleteUser,
+    });
+    await expect(cleanup).rejects.toThrow('Failed to delete orphaned account');
+    expect(deleteUser).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls).toEqual([['[demo-reset] account deletion failed', { code: 'user_not_found' }]]);
+  } finally {
+    log.mockRestore();
+  }
 });
 
 for (const query of ['countMemberships', 'countOwnedOrganizations'] as const) {

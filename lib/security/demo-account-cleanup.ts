@@ -37,7 +37,10 @@ export async function deleteOrphanedDemoAccounts(
     // An account can join an organization while the ones before it are deleted.
     if (!(await isOrphan(userId, client))) continue;
     const { error } = await client.deleteUser(userId);
-    if (error) throw new Error('Failed to delete orphaned account');
+    if (error) {
+      logError('[demo-reset] account deletion failed', error);
+      throw new Error('Failed to delete orphaned account');
+    }
     deleted += 1;
   }
   return deleted;
