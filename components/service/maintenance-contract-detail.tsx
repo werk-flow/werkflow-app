@@ -1,187 +1,142 @@
-import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
-import { cn } from '@/lib/utils';
-import type { ReactNode } from 'react';
-import Link from 'next/link';
-import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { SubpageHeader } from '@/components/shared/subpage-header';
+'use client';
+
+import type { ReactElement, ReactNode } from 'react';
+
+import type { RecordAction } from '@/components/shared/record-actions';
+import { section } from '@/components/shared/record-groups';
+import { RecordPage } from '@/components/shared/record-page';
+import type { StandardRecord } from '@/components/shared/record-page-frame';
+import { Section, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { StatusPill } from '@/components/ui/badge';
-import { Marker } from '@/components/ui/marker';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import {
-  groupContractPlans,
-  type MaintenanceContractDetail,
-  type MaintenanceContractPlanPage,
-} from '@/lib/maintenance/contract-page';
-import { MAINTENANCE_COVERAGE_STATUS_LABELS, MAINTENANCE_PLAN_STATUS_LABELS } from '@/lib/maintenance/types';
-import { isMaintenanceDueOverdue } from '@/lib/maintenance/overdue';
-import { maintenancePlanSearchHref } from '@/lib/maintenance/workspace-page';
-import { formatGermanDate } from '@/lib/utils';
-import { Fact } from './fact';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { MaintenanceContractDetail, MaintenanceContractPlanPage } from '@/lib/maintenance/contract-page';
+import { MAINTENANCE_COVERAGE_STATUS_LABELS } from '@/lib/maintenance/types';
+import { caseContactLinks } from '@/lib/service-cases/contact-links';
+import { MaintenanceContractDocuments } from './maintenance-contract-documents';
 import { MaintenanceContractPagination } from './maintenance-contract-pagination';
+import {
+  ContractCustomer,
+  ContractFacts,
+  ContractPlanGroups,
+  ContractSite,
+  ContractStaleNotice,
+  ContractText,
+} from './maintenance-contract-parts';
+import {
+  contractBack,
+  contractFacts,
+  contractTitle,
+  EVERY_SITE,
+  noPlans,
+  noPlansOnPage,
+  plansTitle,
+} from './maintenance-contract-record';
+import { callContact, routeToSite } from './service-case-record';
 
+type Stale = ReturnType<typeof useGroupRead>['stale'];
+
+/** The header owns the notice and the retry of the contract's own read. */
+function contractState(
+  detail: MaintenanceContractDetail,
+  stale: Stale,
+  plans: ReactElement,
+): StandardRecord['state'] {
+  const { coverage, site } = detail;
+  const links = site && caseContactLinks(site, stale.stale);
+  const quick: RecordAction[] = [];
+  if (links?.phone) quick.push({ ...callContact, href: links.phone });
+  if (links?.route) quick.push({ ...routeToSite, href: links.route });
+  const guarded = (content: ReactNode) => (
+    <StaleRegion stale={stale.stale} onRetry={stale.onRetry} notice={null}>
+      {content}
+    </StaleRegion>
+  );
+  return {
+    kind: 'ready',
+    title: contractTitle(coverage.coverageNumber),
+    badges: (
+      <StatusPill domain="maintenanceCoverage" state={coverage.status}>
+        {MAINTENANCE_COVERAGE_STATUS_LABELS[coverage.status]}
+      </StatusPill>
+    ),
+    customer: coverage.clientName,
+    address: coverage.siteName ?? EVERY_SITE,
+    feedback: stale.stale && <ContractStaleNotice onRetry={stale.onRetry} />,
+    quick,
+    main: [{ id: 'plaene', region: plans }],
+    facts: [
+      section('kunde', 'Kunde', guarded(<ContractCustomer coverage={coverage} />)),
+      section('einsatzort', 'Einsatzort', guarded(<ContractSite site={site} stale={stale.stale} />)),
+      section('vertrag', 'Vertrag', guarded(<ContractFacts facts={contractFacts(coverage)} />)),
+    ],
+    side: {
+      afterMain: [
+        section('beschreibung', 'Beschreibung', guarded(<ContractText>{coverage.description}</ContractText>)),
+        section('notiz', 'Interne Notiz', guarded(<ContractText>{coverage.operationalNote}</ContractText>)),
+      ],
+      afterFacts: [{ id: 'dokumente', region: <MaintenanceContractDocuments coverage={coverage} /> }],
+    },
+  };
+}
+
+/** The contract keeps its last read. Plans and files have reads and failures of their own. */
 export function MaintenanceContractContent({
+  coverageNumber,
   detail,
-  children,
+  plans,
 }: {
-  detail: MaintenanceContractDetail;
-  children: ReactNode;
+  coverageNumber: string;
+  /** Null when this render could not read the contract. */
+  detail: MaintenanceContractDetail | null;
+  plans: ReactElement;
 }) {
-  const { coverage } = detail;
+  useRealtimeRouterRefresh({
+    tables: [
+      'maintenance_coverages',
+      'maintenance_plans',
+      'maintenance_due_work',
+      'clients',
+      'client_contacts',
+      'client_sites',
+      'installed_equipment',
+    ],
+  });
+  const { shown, stale } = useGroupRead(detail, coverageNumber);
   return (
-    <div className="space-y-6 wrap-anywhere">
-      <LiveRouteRefresh
-        tables={[
-          'maintenance_coverages',
-          'maintenance_plans',
-          'maintenance_due_work',
-          'clients',
-          'client_sites',
-          'installed_equipment',
-        ]}
-      />
-      <SubpageHeader
-        title={`Wartungsvertrag ${coverage.coverageNumber}`}
-        description={
-          <StatusPill domain="maintenanceCoverage" state={coverage.status}>
-            {MAINTENANCE_COVERAGE_STATUS_LABELS[coverage.status]}
-          </StatusPill>
-        }
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/service/wartung">Zur Wartung</Link>
-          </Button>
-        }
-      />
-      <ContractFacts coverage={coverage} />
-      <section aria-labelledby="contract-plans" className="space-y-4 border-t pt-4">
-        <h3 id="contract-plans" className="font-semibold">
-          Wartungspläne
-        </h3>
-        {children}
-      </section>
-    </div>
+    <RecordPage
+      variant="standard"
+      back={contractBack}
+      number={coverageNumber}
+      fallback={contractTitle(coverageNumber)}
+      state={
+        shown
+          ? contractState(shown, stale, plans)
+          : { kind: 'failed', message: 'Der Wartungsvertrag konnte nicht geladen werden' }
+      }
+    />
   );
 }
 
-export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceContractPlanPage }) {
-  const { plans, page, total, today } = planPage;
-  return (
-    <>
-      {plans.length === 0 ? (
-        total === 0 ? (
-          <EmptyState
-            title="Noch keine Wartungspläne zugeordnet"
-            reason="Ohne Plan entstehen aus diesem Vertrag keine Fälligkeiten."
-            nextStep="Ordne in der Wartung einen Plan mit „Vertrag zuordnen“ diesem Vertrag zu."
-          />
-        ) : (
-          <EmptyState
-            title="Keine Wartungspläne auf dieser Seite"
-            reason="Die Pläne dieses Vertrags stehen auf den vorigen Seiten."
-            nextStep="Blättere zurück."
-          />
-        )
-      ) : (
-        <ContractPlanGroups plans={plans} today={today} />
-      )}
-      <MaintenanceContractPagination page={page} total={total} />
-    </>
-  );
+function plansState({ plans, total, today }: MaintenanceContractPlanPage): RegionState {
+  if (plans.length > 0) return { kind: 'ready', content: <ContractPlanGroups plans={plans} today={today} /> };
+  return { kind: 'empty', empty: total === 0 ? noPlans : noPlansOnPage };
 }
 
-function ContractFacts({ coverage }: Pick<MaintenanceContractDetail, 'coverage'>) {
+export function MaintenanceContractPlans({ planPage }: { planPage: MaintenanceContractPlanPage | null }) {
+  const { shown, stale } = useGroupRead(planPage);
+  if (!shown)
+    return (
+      <Section
+        title={plansTitle}
+        state={{ kind: 'failed', message: 'Die Wartungspläne konnten nicht geladen werden' }}
+      />
+    );
   return (
-    <dl className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Fact label="Vertragsnummer" value={coverage.coverageNumber} />
-      <Fact label="Vertragsnummer im Altsystem" value={coverage.reference} />
-      <div>
-        <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Kunde</dt>
-        <dd className="mt-1 text-sm">
-          <Link
-            href={`/kunden/${coverage.clientId}`}
-            className={cn('text-primary-text hover:underline', PRESS_FEEDBACK_CLASS)}
-          >
-            {coverage.clientName}
-          </Link>
-        </dd>
-      </div>
-      <Fact label="Einsatzort" value={coverage.siteName ?? 'Alle Einsatzorte'} />
-      <Fact label="Gültig ab" value={formatGermanDate(coverage.validFrom, { empty: 'Nicht festgelegt' })} />
-      <Fact label="Gültig bis" value={formatGermanDate(coverage.validUntil, { empty: 'Nicht festgelegt' })} />
-      <Fact
-        label="Kündigungsfrist prüfen am"
-        value={formatGermanDate(coverage.noticeDate, { empty: 'Nicht festgelegt' })}
-      />
-      <Fact
-        label="Verlängerung"
-        value={formatGermanDate(coverage.renewalDate, { empty: 'Nicht festgelegt' })}
-      />
-      <Fact
-        label="Interne Wiedervorlage"
-        value={formatGermanDate(coverage.reviewDueDate, { empty: 'Nicht festgelegt' })}
-      />
-      <Fact
-        label="Beschreibung"
-        value={coverage.description}
-        keepLineBreaks
-        className="sm:col-span-2 lg:col-span-3"
-      />
-      <Fact
-        label="Interne Notiz"
-        value={coverage.operationalNote}
-        keepLineBreaks
-        className="sm:col-span-2 lg:col-span-3"
-      />
-    </dl>
-  );
-}
-
-function ContractPlanGroups({ plans, today }: Pick<MaintenanceContractPlanPage, 'plans' | 'today'>) {
-  return (
-    <>
-      {groupContractPlans(plans).map((group) => (
-        <section key={group.siteId} aria-label={`Einsatzort ${group.siteName}`} className="space-y-2">
-          <h4 className="text-sm font-semibold">{group.siteName}</h4>
-          <div className="divide-y rounded-lg border">
-            {group.plans.map((plan) => (
-              <ListRow
-                key={plan.id}
-                asChild
-                interactive
-                variant="plain"
-                className="flex flex-col items-stretch gap-2"
-              >
-                <Link href={maintenancePlanSearchHref(plan.planNumber)}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">{plan.planNumber}</span>
-                    <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
-                      {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
-                    </StatusPill>
-                  </div>
-                  <span className="text-sm">
-                    {plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ') ||
-                      'Anlagen nicht erfasst'}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="text-muted-foreground">
-                      {plan.intervalMonths === 1 ? 'Jeden Monat' : `Alle ${plan.intervalMonths} Monate`}
-                    </span>
-                    <span className="text-muted-foreground">
-                      Nächste Fälligkeit: {formatGermanDate(plan.nextDueDate, { empty: 'Nicht festgelegt' })}
-                    </span>
-                    {plan.nextDueDate &&
-                      isMaintenanceDueOverdue({ dueDate: plan.nextDueDate, status: 'open' }, today) && (
-                        <Marker name="overdue">Überfällig</Marker>
-                      )}
-                  </div>
-                </Link>
-              </ListRow>
-            ))}
-          </div>
-        </section>
-      ))}
-    </>
+    <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+      <Section title={plansTitle} count={shown.total} state={plansState(shown)} />
+      <MaintenanceContractPagination page={shown.page} total={shown.total} />
+    </StaleRegion>
   );
 }

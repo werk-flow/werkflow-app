@@ -1,7 +1,10 @@
+import type { SiteContact } from '@/lib/service-cases/site-contact';
 import type { MaintenanceCoverageItem, MaintenancePlanItem } from './types';
 
 export type MaintenanceContractDetail = {
   coverage: Omit<MaintenanceCoverageItem, 'runningPlanCount'>;
+  /** Null for a contract that covers every site: it has no single address and no one to call. */
+  site: SiteContact | null;
 };
 
 export type MaintenanceContractPlanPage = {

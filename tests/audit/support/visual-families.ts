@@ -81,8 +81,8 @@ export type AppFamily = {
   covers: readonly InventoriedRoute[];
   /** The address, or a preparation that returns it. */
   route: (details: VisualDetails, page: Page, world: TestWorld) => string | Promise<string>;
-  /** The page's level-one heading, so an error page never becomes a reference. */
-  heading: string;
+  /** The page's level-one heading, so an error page never becomes a reference. A pattern where it names a year. */
+  heading: string | RegExp;
   /** The record's own heading below an area heading. */
   title?: string;
   /** Visible body text that proves the region loaded successfully. */
@@ -428,7 +428,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/service/wartung/vertraege/[coverageNumber]'],
     route: async (_details, _page, world) =>
       `/service/wartung/vertraege/${(await prepareMaintenanceContract(world)).coverageNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
+    heading: /^Wartungsvertrag WDV-/,
   },
   {
     id: 'service-bereitschaft',

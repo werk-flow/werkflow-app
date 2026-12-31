@@ -4,6 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { requireServiceManager, type ServiceManagerContext } from '@/lib/service-cases/manager-context';
+import { readSiteContact } from '@/lib/service-cases/site-contact';
 import type { Tables } from '@werkflow/database-types';
 import { lastListPage, LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
@@ -47,21 +48,24 @@ export async function getMaintenanceContractDetail(
   const scope = await contractScope(parsed.data.coverageNumber);
   if (!scope.success) return scope;
   const { context, coverage } = scope;
-  const lookups = await readMaintenanceLookups(
-    context,
-    {
-      clientIds: [coverage.client_id],
-      siteIds: coverage.site_id ? [coverage.site_id] : [],
-      equipmentIds: [],
-      templateVersionIds: [],
-      coverageIds: [],
-    },
-    false,
-  );
-  if (!lookups) return FAILED;
+  const [lookups, site] = await Promise.all([
+    readMaintenanceLookups(
+      context,
+      {
+        clientIds: [coverage.client_id],
+        siteIds: coverage.site_id ? [coverage.site_id] : [],
+        equipmentIds: [],
+        templateVersionIds: [],
+        coverageIds: [],
+      },
+      false,
+    ),
+    coverage.site_id ? readSiteContact(context, coverage.client_id, coverage.site_id) : null,
+  ]);
+  if (!lookups || (coverage.site_id && !site)) return FAILED;
   return {
     success: true,
-    detail: { coverage: toMaintenanceCoverageFacts(coverage, lookups, getBusinessTodayIso()) },
+    detail: { coverage: toMaintenanceCoverageFacts(coverage, lookups, getBusinessTodayIso()), site },
   };
 }
 
