@@ -40,6 +40,7 @@ let afterCommit: ((documentId: string) => unknown) | null = null;
 const lostAnswer = { data: null, error: { code: '', message: 'TypeError: fetch failed' } };
 
 world.rpc = ({ name, args }) => {
+  if (name === 'queue_storage_purge') return { data: null, error: null };
   assert.equal(name, 'finalize_personnel_document_metadata');
   const registration = nextRegistration;
   nextRegistration = 'answered';

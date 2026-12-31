@@ -52,16 +52,16 @@ create function pg_temp.register(n integer, supplier integer, changed jsonb defa
     encode(sha256(n::text::bytea), 'hex'), 'structured', pg_temp.values_of(n, supplier, changed));
 $$;
 create function pg_temp.decide(invoice uuid, decision text) returns void language sql as $$
-  select app_private.decide_supplier_invoice('10650000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('10650000-0000-4000-8000-000000000001',
     '10650000-0000-4000-8000-000000000010', invoice, (select version from public.supplier_invoices where id = invoice),
     gen_random_uuid(), decision, 'Prüfung');
 $$;
 create function pg_temp.pay(invoice uuid, kind text, cents bigint) returns uuid language sql as $$
-  select app_private.record_supplier_invoice_payment('10650000-0000-4000-8000-000000000002',
+  select public.record_supplier_invoice_payment('10650000-0000-4000-8000-000000000002',
     '10650000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, '2037-01-20', 'Notiz');
 $$;
 create function pg_temp.undo(payment uuid) returns uuid language sql as $$
-  select app_private.reverse_invoice_payment('10650000-0000-4000-8000-000000000002',
+  select public.reverse_invoice_payment('10650000-0000-4000-8000-000000000002',
     '10650000-0000-4000-8000-000000000010', payment, gen_random_uuid(), '2037-01-21', 'Fehler');
 $$;
 -- The invoice's balance long after its due day, without the entries.
@@ -120,12 +120,12 @@ begin
     raise exception 'an open invoice must be listed, and as overdue from the day after its due day';
   end if;
 
-  entry := app_private.record_supplier_invoice_payment(office, org, invoice, key, 'payment', 5000, '2037-01-20', 'Bank');
-  if app_private.record_supplier_invoice_payment(office, org, invoice, key, 'payment', 5000, '2037-01-20', 'Bank')
+  entry := public.record_supplier_invoice_payment(office, org, invoice, key, 'payment', 5000, '2037-01-20', 'Bank');
+  if public.record_supplier_invoice_payment(office, org, invoice, key, 'payment', 5000, '2037-01-20', 'Bank')
     is distinct from entry then
     raise exception 'a retried payment must answer the first entry';
   end if;
-  perform pg_temp.refused('retry with other cents', format($q$select app_private.record_supplier_invoice_payment(
+  perform pg_temp.refused('retry with other cents', format($q$select public.record_supplier_invoice_payment(
     %L, %L, %L, %L, 'payment', 5001, '2037-01-20', 'Bank')$q$, office, org, invoice, key), 'attempt_changed');
   perform pg_temp.expect('a part payment leaves the rest open', invoice, '{"paid_cents":5000,"open_cents":6900}');
   detail := app_private.get_supplier_invoice_payments(office, org, invoice) -> 'facts';
@@ -170,9 +170,9 @@ begin
     perform pg_temp.refused('entry ' || detail::text, format('select pg_temp.pay(%L, %L, %L)', invoice, detail ->> 0,
       detail ->> 1), 'invalid_input');
   end loop;
-  perform pg_temp.refused('reduction without a reason', format($q$select app_private.record_supplier_invoice_payment(
+  perform pg_temp.refused('reduction without a reason', format($q$select public.record_supplier_invoice_payment(
     %L, %L, %L, gen_random_uuid(), 'reduction', 1, '2037-01-20', E' \t')$q$, office, org, invoice), 'invalid_input');
-  perform pg_temp.refused('entry without a day', format($q$select app_private.record_supplier_invoice_payment(
+  perform pg_temp.refused('entry without a day', format($q$select public.record_supplier_invoice_payment(
     %L, %L, %L, gen_random_uuid(), 'payment', 1, null)$q$, office, org, invoice), 'invalid_input');
   perform pg_temp.refused('entry without an invoice', 'select pg_temp.pay(null, ''payment'', 1)', 'invalid_input');
 end $$;
@@ -198,7 +198,7 @@ begin
 
   -- A correction counts its own prepaid amount; the version before keeps what was stated.
   perform pg_temp.decide(invoice, 'reopen');
-  perform app_private.review_supplier_invoice('10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010',
+  perform public.review_supplier_invoice('10650000-0000-4000-8000-000000000002', '10650000-0000-4000-8000-000000000010',
     invoice, 3, gen_random_uuid(), 'typed', pg_temp.values_of(102, 1, '{"prepaid_cents":4000}'));
   perform pg_temp.decide(invoice, 'approve');
   perform pg_temp.expect('a corrected prepaid amount', invoice, '{"prepaid_cents":4000,"open_cents":7900}');
@@ -368,8 +368,8 @@ declare
     and f.reverses_payment_id is null and not exists (select 1 from public.invoice_payments r where r.reverses_payment_id = f.id) limit 1);
   direct constant text := 'insert into public.invoice_payments (organization_id, supplier_invoice_id, kind, amount_cents,
     payment_date, recorded_by, attempt_key) values (%L, %L, ''payment'', 1, ''2037-01-01'', %L, gen_random_uuid())';
-  record_one constant text := 'select app_private.record_supplier_invoice_payment(%L, %L, %L, gen_random_uuid(), ''payment'', 1, ''2037-01-01'')';
-  reverse_one constant text := 'select app_private.reverse_invoice_payment(%L, %L, %L, gen_random_uuid(), ''2037-01-01'', ''x'')';
+  record_one constant text := 'select public.record_supplier_invoice_payment(%L, %L, %L, gen_random_uuid(), ''payment'', 1, ''2037-01-01'')';
+  reverse_one constant text := 'select public.reverse_invoice_payment(%L, %L, %L, gen_random_uuid(), ''2037-01-01'', ''x'')';
   actor uuid;
 begin
   foreach actor in array array['10650000-0000-4000-8000-000000000003'::uuid, other_admin] loop

@@ -78,10 +78,10 @@ async function expectAppFamily(
       await expect(main.getByRole('heading', { level: 2, name: family.title, exact: true })).toBeVisible();
     if (family.embeddedCalendar) await stepCalendarToNextWeek(page);
     // The shell's live reads land after the page body, some without a skeleton (the nav's badge counts).
-    const framedPage = route === '/einstellungen/dokumente';
     // The sample PDF frame replaces its skeleton on this page, with no dialog trigger to settle before.
-    if (framedPage) await expect(documentViewerFrame(main, 'Musterangebot')).toBeVisible();
-    await settleShell(page, shellSettlePlan(framedPage ? 'framed-page' : 'page').whenReady);
+    if (route === '/einstellungen/dokumente')
+      await expect(documentViewerFrame(main, 'Musterangebot')).toBeVisible();
+    await settleShell(page, shellSettlePlan('page', route).whenReady);
     const body = pageBody(main);
     await settlePage(page, body);
     if (family.readyText) await expect(body.getByText(family.readyText)).toBeVisible();

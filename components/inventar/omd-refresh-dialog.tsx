@@ -2,17 +2,11 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { useConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { Progress } from '@/components/ui/progress';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -136,16 +130,7 @@ export function OmdPreviewView({ preview }: { preview: OmdPreview }) {
   return (
     <>
       <OmdStopNote stopped={preview.stopped} />
-      <WholesalerPriceChanges
-        prices={preview.prices}
-        origin="omd"
-        unitMapping={unitMapping(preview.units)}
-        rebateTexts={{}}
-        rebateErrors={{}}
-        disabled
-        onRebateChange={() => undefined}
-        onRebateCommit={() => undefined}
-      />
+      <WholesalerPriceChanges prices={preview.prices} unitMapping={unitMapping(preview.units)} />
       {preview.surcharged.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Enthält Metallzuschlag laut Großhandel: {preview.surcharged.join(', ')}
@@ -232,6 +217,7 @@ export function OmdArticleFetch({
     onDraftChange,
   );
   useReportPending(isPending, onPendingChange);
+  const guard = useConfirmationClick();
   const firstAction = useRef<HTMLButtonElement>(null);
   const showingPreview = preview !== null;
   const wasShowingPreview = useRef(showingPreview);
@@ -266,6 +252,7 @@ export function OmdArticleFetch({
             type="button"
             variant="outline"
             value={preview.prices.fingerprint}
+            {...guard(true, preview.prices.fingerprint)}
             pending={isPending}
             onClick={() => confirm(preview)}
           >
@@ -379,47 +366,22 @@ function useOmdRefresh(onOpenChange: (open: boolean) => void) {
   return { step, supplierId, setSupplierId, supplierError, progress, error, isPending, close, submit };
 }
 
-type OmdRefresh = ReturnType<typeof useOmdRefresh>;
-
 function refreshDescription(step: RefreshStep, supplierName: (id: string) => string): string {
   if (step.kind === 'preview')
     return `Vorschau der Preise von ${supplierName(step.supplierId)}. Noch ist nichts übernommen.`;
   return 'Fragt die heutigen Preise aller Artikel ab, deren bevorzugter Lieferant dieser Großhändler ist.';
 }
 
-/** The chosen wholesaler or the preview, with the progress and the failure. */
-function OmdRefreshBody({
-  refresh,
-  suppliers,
-}: {
-  refresh: OmdRefresh;
-  suppliers: readonly Pick<InventorySupplier, 'id' | 'name'>[];
-}) {
-  const { step, progress } = refresh;
+/** How many of the wholesaler's articles are asked for so far. */
+function RefreshProgress({ read, total }: { read: number; total: number }) {
   return (
-    <DialogBody className="space-y-4 py-1">
-      {step.kind === 'choose' && (
-        <Field label="Großhändler" htmlFor="omd-refresh-supplier" required error={refresh.supplierError}>
-          <SearchableSelect
-            options={suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name }))}
-            value={refresh.supplierId}
-            onChange={refresh.setSupplierId}
-            placeholder="Großhändler wählen"
-            searchPlaceholder="Großhändler suchen …"
-            emptyMessage="Kein Großhändler gefunden."
-            disabled={refresh.isPending}
-          />
-        </Field>
-      )}
-      {step.kind === 'preview' && <OmdPreviewView preview={step.preview} />}
-      {progress && (
-        <p className="text-sm text-muted-foreground" role="status">
-          Die Preise werden abgefragt … {progress.read.toLocaleString('de-DE')} von{' '}
-          {progress.total.toLocaleString('de-DE')} Artikeln
-        </p>
-      )}
-      <ErrorText>{refresh.error}</ErrorText>
-    </DialogBody>
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground" role="status">
+        Die Preise werden abgefragt … {read.toLocaleString('de-DE')} von {total.toLocaleString('de-DE')}{' '}
+        Artikeln
+      </p>
+      <Progress label="Abgefragte Artikel" value={(100 * read) / total} />
+    </div>
   );
 }
 
@@ -434,39 +396,60 @@ export function OmdRefreshDialog({
   suppliers: readonly Pick<InventorySupplier, 'id' | 'name'>[];
 }) {
   const refresh = useOmdRefresh(onOpenChange);
-  const { step, isPending } = refresh;
+  const { step, isPending, progress } = refresh;
   const supplierName = (id: string) => suppliers.find((supplier) => supplier.id === id)?.name ?? '';
+  const fields =
+    step.kind === 'preview' ? (
+      <OmdPreviewView preview={step.preview} />
+    ) : (
+      <Field
+        density="form"
+        label="Großhändler"
+        htmlFor="omd-refresh-supplier"
+        required
+        error={refresh.supplierError}
+      >
+        <SearchableSelect
+          options={suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name }))}
+          value={refresh.supplierId}
+          onChange={refresh.setSupplierId}
+          placeholder="Großhändler wählen"
+          searchPlaceholder="Großhändler suchen …"
+          emptyMessage="Kein Großhändler gefunden."
+          disabled={isPending}
+        />
+      </Field>
+    );
   return (
-    <Dialog open={open} onOpenChange={refresh.close} pending={isPending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
-          <DialogTitle>Preise vom Großhandel holen</DialogTitle>
-          <DialogDescription>{refreshDescription(step, supplierName)}</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void refresh.submit();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <OmdRefreshBody refresh={refresh} suppliers={suppliers} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => refresh.close(false)} disabled={isPending}>
-              {step.kind === 'preview' ? 'Verwerfen' : 'Abbrechen'}
-            </Button>
-            <Button
-              type="submit"
-              value={step.kind === 'preview' ? step.preview.prices.fingerprint : undefined}
-              pending={isPending}
-              disabled={isPending}
-            >
-              {step.kind === 'preview' ? 'Übernehmen' : 'Preise abfragen'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={refresh.close}
+      size="3xl"
+      title="Preise vom Großhandel holen"
+      description={refreshDescription(step, supplierName)}
+      state={{
+        kind: 'form',
+        // The phone hides a form's own „Abbrechen“; dropping a preview stays in reach there.
+        cancel: false,
+        secondaryAction: {
+          variant: 'ghost',
+          label: step.kind === 'preview' ? 'Verwerfen' : 'Abbrechen',
+          onClick: () => refresh.close(false),
+        },
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          feedback: progress && <RefreshProgress {...progress} />,
+          error: refresh.error,
+          onSubmit: () => void refresh.submit(),
+          submit: {
+            label: step.kind === 'preview' ? 'Übernehmen' : 'Preise abfragen',
+            pending: isPending,
+            requiresSeparateClick: step.kind === 'preview',
+            ...(step.kind === 'preview' && { value: step.preview.prices.fingerprint }),
+          },
+        },
+      }}
+    />
   );
 }

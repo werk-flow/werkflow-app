@@ -59,7 +59,7 @@ export function SendInvoiceEmailDialog({
     if (!result) return setError(SEND_FAILED);
     if (!result.success)
       return setError(describeFailure(result.error, DELIVERY_FAILURE_MESSAGES, SEND_FAILED));
-    onSent();
+    if (result.state === 'sent') onSent();
     onClose();
     showBanner(sendBanner(result, `Rechnung ${invoiceNumber}`, form.recipient.trim()));
     router.refresh();

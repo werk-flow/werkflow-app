@@ -10,7 +10,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
  * step and a note. `Section` itself would bring the field cold start one more script file, because the
  * bundler keeps it beside invoice code, and `lab.field.cold-start` has no room for a request.
  */
-export function JobSectionHeading({
+export function jobSectionHeading({
   title,
   count,
   refreshing = false,

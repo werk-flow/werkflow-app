@@ -3,7 +3,7 @@ import { AccountingMonthsContent } from '@/components/rechnungen/accounting-mont
 import { AccountingMonthsPageSkeleton } from '@/components/rechnungen/accounting-months-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import type { AccountingMonth, AccountingMonths } from '@/lib/accounting/months-read';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { ContractPathname } from './service-boundaries';
 
 const closed = {

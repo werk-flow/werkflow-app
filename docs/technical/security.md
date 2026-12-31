@@ -105,7 +105,7 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 ### Supply chain
 
-Releases and dependency changes audit their commit for advisories; other changes and rollbacks don't. Nightly and look-ahead audit `main` on `CI alert: dependency advisories`. An unknown finding, silent registry, or expired, outgrown or changed-tree exception fails. Workflows pin outside actions to commit SHA and release.
+Releases, full runs and dependency changes audit dependencies. Nightly and look-ahead update `CI alert: dependency advisories`. Unreviewed findings, registry silence and invalid exceptions fail. Only releases may [carry](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-28-release-fixes-when-production-already-has-the-advisory) production's exact package version and advisory without new runtime use. Pin outside actions by SHA and release.
 
 `bunfig.toml` gates release age, `dependency-reasons.json` new dependencies.
 
@@ -171,7 +171,7 @@ Owner-accepted, until closed.
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
+| Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Periods](../features/automations.md#current-product-baseline). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or after an unwritten planned end, stays hidden in Aufgaben until access changes or membership ends. |

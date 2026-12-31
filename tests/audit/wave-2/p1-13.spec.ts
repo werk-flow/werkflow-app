@@ -38,9 +38,14 @@ import {
   visibleMatchingText,
 } from '../../golden/support/steps/shared';
 import {
-  createAndPublishWorkTemplate,
   createJob,
   createProject,
+  workCreateButton,
+  workCreateTab,
+  workTemplatePicker,
+  workTemplateSelect,
+} from '../../golden/support/steps/work-creation';
+import {
   evidenceCategoryOption,
   instructionPrerequisiteText,
   jobInstructionDetailsButtons,
@@ -48,8 +53,9 @@ import {
   jobInstructionItem,
   jobInstructionToggle,
   openLastJobInstructionDetails,
-  workCreateButton,
-  workCreateTab,
+} from '../../golden/support/steps/work-instructions';
+import {
+  createAndPublishWorkTemplate,
   workTemplateCreateButton,
   workTemplateCreateDialog,
   workTemplateCreateField,
@@ -65,17 +71,16 @@ import {
   workTemplateItemNames,
   workTemplateItemPrerequisites,
   workTemplateOpenButton,
-  workTemplatePicker,
   workTemplateProjectTargetOption,
   workTemplateSearch,
-  workTemplateSelect,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-templates';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import {
   appendedTemplateItemCard,
   applyTemplateDialog,
   exactText,
+  filterTemplatesToProjects,
   materialArticlePicker,
   materialLocationPicker,
   materialPositionDialog,
@@ -88,7 +93,9 @@ import {
   templateQualificationRow,
   templateQuickCreateDialog,
   templateQuickCreateNameField,
+  templateStatusTab,
   visibleExactText,
+  workTemplatesLink,
 } from '../support/p1-13-steps';
 
 function digits(dateIso: string): string {
@@ -96,7 +103,7 @@ function digits(dateIso: string): string {
   return `${day}${month}${year}`;
 }
 
-const { list, filterOption, quickCreate, apply, context } = TEMPLATE_AUDIT_COPY;
+const { list, quickCreate, apply, context } = TEMPLATE_AUDIT_COPY;
 
 // The journey (publish, create from a template, field completion, new version
 // for future work only) lives in tests/golden/p1-13.spec.ts. Immutability,
@@ -122,7 +129,14 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await workTemplateCreateButton(bueroPage).click();
     await expect(bueroPage.getByRole('dialog')).toBeVisible();
 
-    await adminPage.goto('/arbeitsvorlagen');
+    await adminPage.goto('/auftraege');
+    const templatesLink = workTemplatesLink(adminPage);
+    await templatesLink.click();
+    await expect(templatesLink).toHaveAttribute('aria-current', 'page');
+    await adminPage.goBack();
+    await expect(adminPage).toHaveURL(/\/auftraege(?:\?.*)?$/);
+    await adminPage.goForward();
+    await expect(templatesLink).toHaveAttribute('aria-current', 'page');
     await workTemplateCreateButton(adminPage).click();
     const dialog = workTemplateCreateDialog(adminPage);
     await dialog.getByRole('button', { name: SHARED_COPY.action.create, exact: true }).click();
@@ -147,10 +161,8 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await workTemplateSearch(bueroPage).fill(`Wiederkehrende Projektarbeit ${world.runId}`);
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
-    await bueroPage.getByRole('combobox', { name: list.targetFilter }).click();
-    await bueroPage.getByRole('option', { name: filterOption.onlyProjects }).click();
-    await bueroPage.getByRole('combobox', { name: list.statusFilter }).click();
-    await bueroPage.getByRole('option', { name: filterOption.drafts }).click();
+    await filterTemplatesToProjects(bueroPage);
+    await templateStatusTab(bueroPage, 'drafts').click();
     await expect(visibleExactText(bueroPage, templateName)).toBeVisible();
     await workTemplateSearch(bueroPage).fill('nicht vorhanden');
     await expect(visibleExactText(bueroPage, list.noMatch)).toBeVisible();
@@ -171,12 +183,33 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     });
     await adminPage.goto('/arbeitsvorlagen');
     await workTemplateSearch(adminPage).fill(name);
-    await workTemplateOpenButton(adminPage).click();
+    await workTemplateOpenButton(adminPage, name).click();
     let editor = workTemplateEditor(adminPage, name, 1);
     await workTemplateEditorAction(editor, 'newVersion').click();
     await expect(editor).toHaveCount(0);
-    await workTemplateOpenButton(adminPage).click();
+    await workTemplateOpenButton(adminPage, name).click();
     editor = workTemplateDraftEditor(adminPage, 2);
+
+    // The qualification is saved independently of this unsaved draft.
+    const capabilityName = `Gasprüfung ${world.runId}`;
+    await workTemplateEditorAction(editor, 'addCapability', { exact: true }).click();
+    const qualificationRow = templateQualificationRow(editor);
+    await qualificationRow.getByRole('combobox').click();
+    await adminPage.getByRole('button', { name: quickCreate.newCapability }).click();
+    const capabilityDialog = templateQuickCreateDialog(adminPage, 'capability');
+    await templateQuickCreateNameField(capabilityDialog, 'capability').fill(capabilityName);
+    await capabilityDialog.getByRole('combobox', { name: quickCreate.capabilityKind }).click();
+    await adminPage
+      .getByRole('option', { name: getCapabilityKindLabel('certification'), exact: true })
+      .click();
+    await capabilityDialog.getByRole('button', { name: SHARED_COPY.action.create }).click();
+    await expect(capabilityDialog).toHaveCount(0);
+    await expect(workTemplateEditorAction(editor, 'save', { exact: true })).toBeEnabled();
+    await expect(qualificationRow.getByRole('combobox')).toContainText(capabilityName);
+    await workTemplateEditorAction(editor.locator('form'), 'close', { exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await workTemplateOpenButton(adminPage, name).click();
+    await expect(editor).toBeVisible();
 
     const safetyCard = await templateItemCard(editor, 'Sicherheitsprüfung');
     await workTemplateItemKind(safetyCard, 'Sicherheitsprüfung').click();
@@ -219,17 +252,8 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await materialCard.getByLabel(TEMPLATE_AUDIT_COPY.material.notes).fill('Nur für die Einsatzplanung.');
 
     await workTemplateEditorAction(editor, 'addCapability', { exact: true }).click();
-    const qualificationRow = templateQualificationRow(editor);
-    await qualificationRow.getByRole('combobox').click();
-    await adminPage.getByRole('button', { name: quickCreate.newCapability }).click();
-    const capabilityDialog = templateQuickCreateDialog(adminPage, 'capability');
-    await templateQuickCreateNameField(capabilityDialog, 'capability').fill(`Gasprüfung ${world.runId}`);
-    await capabilityDialog.getByRole('combobox', { name: quickCreate.capabilityKind }).click();
-    await adminPage
-      .getByRole('option', { name: getCapabilityKindLabel('certification'), exact: true })
-      .click();
-    await capabilityDialog.getByRole('button', { name: SHARED_COPY.action.create }).click();
-    await expect(capabilityDialog).toHaveCount(0);
+    await selectFromSearchable(adminPage, qualificationRow.getByRole('combobox'), capabilityName);
+    await expect(qualificationRow.getByRole('combobox')).toContainText(capabilityName);
     await qualificationRow.getByRole('checkbox').click();
     await workTemplateEditorAction(editor, 'save', { exact: true }).click();
     await expect(visibleExactText(adminPage, TEMPLATE_AUDIT_COPY.editor.draftSaved)).toBeVisible();
@@ -426,8 +450,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
 
     await adminPage.goto('/arbeitsvorlagen');
     await workTemplateSearch(adminPage).fill(name);
-    await adminPage.getByRole('combobox', { name: list.statusFilter }).click();
-    await adminPage.getByRole('option', { name: filterOption.archive }).click();
+    await templateStatusTab(adminPage, 'archive').click();
     await expect(visibleExactText(adminPage, name)).toBeVisible();
     await adminPage.getByRole('button', { name: list.reactivate }).click();
     await expect
@@ -437,9 +460,8 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     expect(templateState.events.map((event) => event.event_type)).toEqual(
       expect.arrayContaining(['applied', 'archived', 'reactivated']),
     );
-    await adminPage.getByRole('combobox', { name: list.statusFilter }).click();
-    await adminPage.getByRole('option', { name: filterOption.active }).click();
-    await workTemplateOpenButton(adminPage).click();
+    await templateStatusTab(adminPage, 'active').click();
+    await workTemplateOpenButton(adminPage, name).click();
     await expect(
       adminPage.getByRole('dialog').getByText(`${jobNumber} · ${jobTitle}`, {
         exact: true,

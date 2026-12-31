@@ -83,7 +83,7 @@ The app signs in at Supabase Auth itself and owns its session (`apps/mobile/src/
 
 ### The store
 
-[The phone's store](phone-store.md) keeps today's visits in an encrypted database.
+[The phone's store](phone-store.md) encrypts today's visits and work packs.
 
 ### Make a development build
 
@@ -102,17 +102,17 @@ netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run 
 
 - **One flow.** `bun apps/mobile/e2e/run.ts <android|ios> --no-build apps/mobile/e2e/flows/<flow>.yaml` runs it on the app you built last. Run `bun apps/mobile/e2e/tools.ts maestro` once before, which installs the pinned Maestro; it needs Java 17.
 - **The device.** An attached Android device or emulator, or a booted simulator, is used as it is. Otherwise Android boots the pinned emulator (`bun apps/mobile/e2e/tools.ts emulator`, x64 Linux with `/dev/kvm`) and iOS the first iPhone of the newest runtime. The pinned emulator counts a touch as a long press only after 1.5 s, so a tap that a slow start holds for less stays a tap; on your own device Android's setting holds. It also runs offline, so no update of Google's disturbs a flow; your own device keeps its network. A device the job started gets one check before the first flow (`apps/mobile/e2e/steps/keyboard-ready.yaml`): it types into the email field until the text stands there, because a new phone's keyboard drops letters while it sets itself up.
-- **The stand-in server** (`apps/mobile/e2e/stand-in.ts`) plays Supabase Auth, `/me`, `/today`, `/clock`, `/time` and `/operations`. Each person gets one answer (`gesperrt@example.com` gets `forbidden`). Flows set signal, refusal or update for everyone through `/stand-in/network`. Answers pass `@werkflow/contracts`. `apps/mobile/src/stand-in.test.ts` runs the session against it without a device. Start it with `bun apps/mobile/e2e/stand-in.ts`. Android also needs `adb reverse tcp:4698 tcp:4698`.
+- **The stand-in server** (`apps/mobile/e2e/stand-in.ts`) plays Supabase Auth and field sync. Each person gets one answer (`gesperrt@example.com` gets `forbidden`). Flows set signal, refusal or update for everyone through `/stand-in/network`. Answers pass `@werkflow/contracts`. `apps/mobile/src/stand-in.test.ts` runs the session against it without a device. Start it with `bun apps/mobile/e2e/stand-in.ts`. Android also needs `adb reverse tcp:4698 tcp:4698`.
 - **A flow** finds screens by `testID` and controls by accessibility label, never by position or colour.
 - **Add a flow (Tier 2).** Name its file and each screen it needs in a row of `apps/mobile/e2e/field-flows.ts`, and tag the file with that row's id only. Every flow file and every screen of the app needs a row. On Android and on iOS the file asserts something visible, and one of the row's files asserts each screen, outside the shared steps. `lib/conventions/field-flows.test.ts` names what is missing.
-- **Permissions (Tier 2).** Release builds must match the Android permissions and iOS usage descriptions in `apps/mobile/e2e/permissions.ts` exactly. Each entry needs a reason. Android needs only network access and connection status. Camera hardware stays optional on Google Play.
+- **Permissions (Tier 2).** Release builds must match the Android permissions and iOS usage descriptions in `apps/mobile/e2e/permissions.ts` exactly. Each entry needs a reason. Keep the camera and microphone optional so Google Play offers the app on devices without them.
 - **Logs** are in `.agent-logs/mobile/<platform>/`, and in the job's evidence when it fails.
 
 CI splits flows across devices. When a change reaches the app, the merge queue requires every Android part to pass with three buttons. Only `shell.yaml` repeats with gestures.
 
 - **What selects Android.** `lib/testing/selection/device-selection.ts` checks the app, workspace packages it imports, its installed dependencies in `bun.lock`, and the job's workflows, actions, and scripts. Changes to `app/api/field-sync/**`, `lib/field-sync/**`, `lib/org/action-context.ts`, or `supabase/migrations/**` alone skip Android. The flows use the stand-in server and the shared contracts.
 - **Every night on `main`**, `nightly.yml` calls `mobile.yml` for Android and iPhone. A failure triggers the nightly alert. Only the nightly saves the compiler caches. The web release waits for the full run, which skips both phones.
-- **Before merge**, a PR that changes a screen or anything specific to iPhone runs the iPhone job itself. A failure that the log proves to be the simulator's does not hold it. Push a temporary branch whose workflow calls `mobile.yml`. While you diagnose, pass `platform: android` or `platform: ios`. To keep screenshots without a second build, pass `keep_evidence: true`. Run once on the finished head, then delete the branch.
+- **Before merge**, a PR that changes a screen or anything specific to iPhone runs the iPhone job itself. A failure that the log proves to be the simulator's does not hold it. Push a temporary branch whose workflow calls `mobile.yml`. While you diagnose, pass `platform: android` or `platform: ios`. To keep screenshots without a second build, pass `keep_evidence: true`. Run once on the finished head, then delete the branch. In a stack, run each pull request's own head: a run of the stack's top also holds fixes that land later.
 - **Before the app reaches a customer's iPhone**, the iPhone job must pass on the exact commit you ship.
 
 ### Native changes

@@ -24,23 +24,16 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
 Admin
 Zeiterfassung
+Periode vorbereiten
 Zeiterfassung
 Zeitkonto
 Perioden
 Regeln & Export
-Abrechnungsperioden
-Jeder Kalendermonat wird vorbereitet, geprüft und dann für die Lohnabrechnung abgeschlossen.
-Monat vorbereiten oder neu berechnen
-Monat
-*
-Pflichtfeld
-Periode vorbereiten
 Noch keine Perioden
-Eine Periode ist ein Monat, den du prüfst und für die Lohnabrechnung abschließt. Bereite oben den ersten Monat vor.
+Eine Periode ist ein Monat, den du prüfst und für die Lohnabrechnung abschließt. Bereite den ersten Monat vor.
 Nicht eingestempelt

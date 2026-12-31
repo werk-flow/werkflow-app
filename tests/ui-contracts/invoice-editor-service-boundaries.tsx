@@ -12,6 +12,7 @@ import type {
   SetInvoiceKindSeriesInput,
 } from '@/lib/invoices/settings';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 export async function readInvoiceLineSource(input: InvoiceLineSourceRef) {
   const refusal = await holdWrite('readInvoiceLineSource', input);
@@ -100,6 +101,8 @@ export async function sendInvoiceEmail(
   input: DeliveryMailDefaults & { invoiceId: string; attemptKey: string },
 ) {
   const refusal = await holdWrite('sendInvoiceEmail', input);
+  if (refusal === 'email_provider_422')
+    return { success: true as const, state: 'failed' as const, failureCode: refusal };
   if (refusal === 'lost') throw new Error('The answer was lost.');
   return refusal
     ? { success: false as const, error: refusal }
@@ -145,3 +148,10 @@ export async function getInvoiceDeliveryDefaults(invoiceId: string) {
     },
   };
 }
+
+answerReads({
+  'invoice-delivery-defaults': (input) =>
+    input && typeof input === 'object' && 'invoiceId' in input
+      ? getInvoiceDeliveryDefaults(String(input.invoiceId))
+      : unexpectedRead('invoice-delivery-defaults', input),
+});

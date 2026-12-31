@@ -10,7 +10,7 @@ import { BannerProvider } from '@/components/ui/banner';
 import { parseSupportQueueQuery } from '@/lib/problem-reports/support-queue-query';
 import type { SupportQueueEntry } from '@/lib/problem-reports/types';
 import { useSearchParams } from './list-navigation-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // Support's queue for its contract: the real list on its real navigation hook, with the address as the
 // route's state. The spec commits each address and says whether its read answers, still runs or failed.

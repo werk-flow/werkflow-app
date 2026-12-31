@@ -24,32 +24,28 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
 Admin
 Service
+1
+Servicefall
+Servicefall
 Servicefälle
 Anlagen & Geräte
 Wartung
 Bereitschaft
-Servicefälle
-Störungen, Reparaturen und vermutete Gewährleistungsfälle vom Eingang bis zur Nacharbeit.
-Servicefall erfassen
-Offene Servicefälle
+Status:
+Offen
 Servicefall
 Kunde & Einsatzort
 Dringlichkeit
 Status
 Therme zeigt Störung F.28
-SRV-2026-001
-· 1 Anlage
+SRV-2026-001 · 1 Anlage
 Familie Hoffmann
 Einfamilienhaus
 Normal
 Neu
-1–1
-von
-1
 Nicht eingestempelt

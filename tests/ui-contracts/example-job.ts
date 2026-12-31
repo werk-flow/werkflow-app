@@ -1,0 +1,30 @@
+import type { JobWithDetails } from '@/lib/jobs/types';
+
+/** The unplanned Auftrag several fixtures and stand-ins share. It imports nothing at run time, so a stand-in can read it while it loads. */
+export const job: JobWithDetails = {
+  id: '9a000000-0000-4000-8000-000000000155',
+  organizationId: '9a000000-0000-4000-8000-0000000000a1',
+  projectId: null,
+  clientId: null,
+  jobNumber: 'AUF-2026-155',
+  title: 'Heizkörper entlüften',
+  description: null,
+  status: 'nicht_bearbeitet',
+  executionState: 'not_started',
+  executionVersion: 1,
+  priority: 'mittel',
+  plannedDate: null,
+  plannedTime: null,
+  estimatedDurationMinutes: null,
+  plannedWorkingMinutes: null,
+  actualCompletionDate: null,
+  location: null,
+  siteId: null,
+  contactId: null,
+  createdBy: '9a000000-0000-4000-8000-000000000001',
+  createdAt: '2026-11-01T08:00:00.000Z',
+  updatedAt: '2026-11-01T08:00:00.000Z',
+  assignments: [],
+  client: null,
+  project: null,
+};

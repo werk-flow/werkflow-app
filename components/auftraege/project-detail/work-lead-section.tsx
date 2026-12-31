@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type FormEvent, type ReactElement } from 'react';
-import { UserRoundCheck } from 'lucide-react';
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -66,10 +65,10 @@ export function WorkLeadSection({
   return (
     <section
       aria-labelledby="work-lead-title"
-      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
+      className="space-y-3 wrap-anywhere"
       data-testid="work-lead-section"
     >
-      <SectionTitle id="work-lead-title" icon={<UserRoundCheck className="size-4" />}>
+      <SectionTitle id="work-lead-title" as="h2" fact>
         Projektleitung
       </SectionTitle>
       {panel ? (

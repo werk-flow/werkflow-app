@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkEditRetry } from '../shared/stale-work-list';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -39,7 +40,7 @@ export function EditProjectDialog({
   onSuccess,
 }: EditProjectDialogProps) {
   const form = useEditProjectForm({ project, open, jobs });
-  const { handleSubmit } = useEditProjectSubmit({
+  const { readOnly, handleSubmit } = useEditProjectSubmit({
     project,
     form,
     onOpenChange,
@@ -59,9 +60,10 @@ export function EditProjectDialog({
             <EditProjectFormFields form={form} selectedClient={selectedClient} />
 
             <ErrorText>{error}</ErrorText>
+            <WorkEditRetry />
           </DialogBody>
           <DialogFooter>
-            <Button pending={isLoading} type="submit" disabled={formDisabled || isLoadingJobs}>
+            <Button pending={isLoading} type="submit" disabled={readOnly || formDisabled || isLoadingJobs}>
               {isLoading ? 'Wird gespeichert…' : 'Speichern'}
             </Button>
           </DialogFooter>

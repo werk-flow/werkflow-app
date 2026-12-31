@@ -86,7 +86,7 @@ export function useHandoverCorrection(batch: HandoverRead, title: string, stale:
   const n = changes.documents.length;
   const summary = correctionSummary(changes) + ' Übergabe ' + batch.number + ' gilt danach als ersetzt.';
   const blocked = preview.closeBlocker;
-  const retained = { ...read.stale, stale: failed && !close.pressed };
+  const retained = { ...read.stale, stale: failed && !close.replay };
   const step =
     blocked === 'accounting_export_blocked'
       ? {

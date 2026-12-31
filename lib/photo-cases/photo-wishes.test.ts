@@ -73,6 +73,30 @@ test('a removal is kept from the press on, and a reload repeats it before sendin
   expect(reloaded.unsettled()).toEqual([]);
 });
 
+test('a place is taken while a removal runs or failed, and free when a reload interrupted it', async () => {
+  const { photos, answer } = open([stored]);
+  photos.remove(DEVICE);
+  expect(photos.isTaken(DEVICE)).toBe(true);
+  await answer(0, LOST);
+  expect(photos.isTaken(DEVICE)).toBe(true);
+  photos.remove(DEVICE);
+  await answer(1, { success: true });
+  expect(photos.isTaken(DEVICE)).toBe(false);
+  // The server had removed it, only the answer was lost: nothing runs that could free the place later.
+  expect(open([], [{ ...stored, wanted: false }]).photos.isTaken(DEVICE)).toBe(false);
+});
+
+test('a removed or replaced photo needs a new choice, even after reconnecting', async () => {
+  const { photos, calls, answer } = open();
+  photos.choose(DEVICE, picture);
+  await flush();
+  await answer(0, { success: false, error: 'photo_missing' });
+  expect(photos.photoOf(DEVICE)?.remedy).toBe('another');
+  photos.reconnect();
+  await flush();
+  expect(calls()).toHaveLength(1);
+});
+
 test('a late photo_missing after removal leaves no failed photo to show or retry', async () => {
   const { photos, calls, answer, unsettled } = open();
   photos.choose(DEVICE, picture);
@@ -251,4 +275,24 @@ test('a request counts as seen only after it stood for a second', async () => {
   page.photos.goOn(PLATE, 8000);
   expect(page.photos.openRequestOf(PLATE)).toBeNull();
   now.mockRestore();
+});
+
+test('what the office asked for later is checked by nobody, and a photo the server lost is sent again as the same one', async () => {
+  const further = { topic: 'nachgereicht', slot: 'eins' } as const;
+  const kept: CustomerPhotoName = { topic: 'nachgereicht', slot: 'zwei', id: 'kept' };
+  const { photos, calls, answer } = open([kept]);
+  photos.choose(further, picture);
+  await flush();
+  await answer(0, { success: true });
+  const id = photos.photoOf(further)?.id;
+  expect(photos.photoOf(further)?.state).toBe('stored');
+  expect(photos.photoOf(further)?.check).toBeUndefined();
+
+  photos.lose('nachgereicht');
+  expect(photos.photoOf(further)).toMatchObject({ id, state: 'failed', remedy: 'retry' });
+  // A reload took the picture of this one along.
+  expect(photos.photoOf(kept)).toMatchObject({ id: 'kept', state: 'failed', remedy: 'another' });
+  photos.reconnect();
+  await flush();
+  expect(calls()).toEqual(Array.from({ length: 2 }, () => ['store', String(id)]));
 });

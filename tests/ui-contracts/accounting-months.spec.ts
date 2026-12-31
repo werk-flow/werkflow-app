@@ -190,6 +190,35 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
   });
 
+  test(`at ${width} the note below half a year of months keeps its place after loading`, async ({ page }) => {
+    await open(page, width);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const noteTop = () =>
+      results(page)
+        .getByText('Konten und Debitorennummern')
+        .evaluate((note) => note.getBoundingClientRect().top);
+    await change(page, {
+      kind: 'months',
+      rows: [10, 9, 8, 7, 6, 5].map((month) => ({
+        month: `2026-${String(month).padStart(2, '0')}-01`,
+        state: 'accepted',
+        state_at: '2026-12-15T11:00:00Z',
+        document_count: 18,
+        sum_cents: 3986500,
+        export_id: String(month),
+        number: month,
+        replaces_number: null,
+      })),
+    });
+    await expect(rows(page)).toHaveCount(6);
+    const loaded = await noteTop();
+    await change(page, 'loading');
+    await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
+    // The loading-frame rounds allow the same 8 px.
+    expect(Math.abs((await noteTop()) - loaded), 'the note moved').toBeLessThanOrEqual(8);
+  });
+
   test(`at ${width} loading keeps the area and a failed read retries the list`, async ({ page }) => {
     await open(page, width);
     const measure = () =>
@@ -204,7 +233,7 @@ for (const width of [375, 1280]) {
     await change(page, 'loading');
     await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Buchhaltung' })).toHaveAttribute('aria-current', 'page');
-    await expect(rows(page)).toHaveCount(phone ? 6 : 8);
+    await expect(rows(page)).toHaveCount(6);
     const loading = await measure();
     expect(loading, phone ? 'top of the area tabs' : 'status column width').toBe(loaded);
     await change(page, null);

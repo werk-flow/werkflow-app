@@ -5,18 +5,21 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
+import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
+import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
+import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
 import { inertRouter } from '@/lib/testing/inert-router';
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { correctionFactToEntry } from '@/lib/time-corrections/types';
 import { jobTimePairs } from '@/lib/time-tracking/activity-intervals';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+import { job } from '../../tests/ui-contracts/example-job';
 
 const details = {
   currentUserId: job.createdBy,
@@ -74,7 +77,7 @@ function projectPage(executionStateOverride: Project['executionStateOverride'], 
     executionStateOverride,
     executionOverrideReason: null,
     plannedStartDate: null,
-    plannedEndDate: null,
+    plannedEndDate: '2000-01-01',
   };
   return (
     <ProjectDetailContent
@@ -93,6 +96,34 @@ function projectPage(executionStateOverride: Project['executionStateOverride'], 
     />
   );
 }
+
+test('the project card counts work cancelled while running separately', () => {
+  const done: Job = { ...job, status: 'fertig', executionState: 'execution_complete' };
+  const page = renderDetails(
+    projectPage(null, [
+      done,
+      { ...done, id: 'second' },
+      { ...job, id: 'third', status: 'in_bearbeitung', executionState: 'cancelled' },
+    ]),
+  );
+  expect(page).toContain('2 von 2 Aufträgen abgeschlossen');
+  expect(page).toContain('100%');
+  expect(page).toContain('Im Zeitplan');
+  expect(page).not.toContain('1 in Bearbeitung');
+  expect(page).toContain('1 storniert');
+});
+
+test('a project with only cancelled jobs offers no shop and shows no zero of zero', () => {
+  const active = renderDetails(projectPage(null, [job]));
+  expect(active).toContain('Im Shop bestellen');
+  expect(active).not.toContain('0 storniert');
+  const cancelled: Job[] = [{ ...job, executionState: 'cancelled' }];
+  expect(renderDetails(projectPage(null, cancelled, false))).not.toContain('1 storniert');
+  const page = renderDetails(projectPage(null, cancelled));
+  expect(page).toContain('1 storniert');
+  expect(page).not.toContain('Im Shop bestellen');
+  expect(page).not.toContain('von 0 Aufträgen');
+});
 
 describe('Vorlage anwenden', () => {
   const cases = [
@@ -190,3 +221,42 @@ describe('project evidence time sources', () => {
     ]);
   });
 });
+
+const dayVisit = {
+  dispatchId: 'visit',
+  revisionNumber: 1,
+  targetKind: 'occurrence',
+  startAt: null,
+  endAt: null,
+  startDate: '2001-01-05',
+  endDateExclusive: '2001-01-06',
+  locationText: null,
+  note: null,
+  committedToCustomer: false,
+  committedWindowText: null,
+  myState: 'ausstehend',
+  myOpenChallengeReason: null,
+} satisfies EmployeeDispatchCard;
+
+const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
+
+for (const [state, cards, expected] of [
+  ['failed read', undefined, 'Termin nicht verfügbar'],
+  ['successful empty read', [], '04.01.2001'],
+  ['date-only visit', [dayVisit], '05.01.2001'],
+  [
+    'multiple visits',
+    [dayVisit, { ...dayVisit, dispatchId: 'next', startDate: '2001-01-06', endDateExclusive: '2001-01-07' }],
+    'Mehrere Einsätze',
+  ],
+] as const) {
+  test(`only a successful empty dispatch read falls back to the job appointment (${state})`, () => {
+    const { schedule, planning } = fieldVisit(fieldJob, cards, undefined);
+    for (const section of [schedule, planning]) {
+      const html = renderToStaticMarkup(section);
+      expect(html).toContain(expected);
+      expect(html.includes('04.01.2001')).toBe(cards?.length === 0);
+      expect(html.includes('08:00')).toBe(cards?.length === 0);
+    }
+  });
+}

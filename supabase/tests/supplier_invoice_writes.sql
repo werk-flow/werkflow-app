@@ -50,15 +50,15 @@ $$;
 create function pg_temp.review(invoice uuid, version integer, given jsonb, key uuid default gen_random_uuid(),
   actor uuid default '13281000-0000-4000-8000-000000000001', org uuid default '13281000-0000-4000-8000-000000000010')
 returns integer language sql as $$
-  select app_private.review_supplier_invoice(actor, org, invoice, version, key, 'structured', given);
+  select public.review_supplier_invoice(actor, org, invoice, version, key, 'structured', given);
 $$;
 create function pg_temp.set_day(invoice uuid, version integer, day date, key uuid default gen_random_uuid(),
   actor uuid default '13281000-0000-4000-8000-000000000001', org uuid default '13281000-0000-4000-8000-000000000010')
 returns integer language sql as $$
-  select app_private.set_supplier_invoice_skonto_day(actor, org, invoice, version, key, day);
+  select public.set_supplier_invoice_skonto_day(actor, org, invoice, version, key, day);
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text) returns integer language sql as $$
-  select app_private.decide_supplier_invoice('13281000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('13281000-0000-4000-8000-000000000001',
     '13281000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Menge falsch');
 $$;
 -- An invoice over `hundreds` times 100.00 net with 19 % VAT, whose seller no supplier stands for yet.
@@ -71,7 +71,7 @@ create function pg_temp.values_of(number text, hundreds integer, changed jsonb d
       "price_quantity":"100","net_cents":10000},{"name":"Bogen","net_cents":500}]'::jsonb) || changed;
 $$;
 create function pg_temp.detail(invoice uuid) returns jsonb language sql as $$
-  select app_private.get_supplier_invoice('13281000-0000-4000-8000-000000000002', '13281000-0000-4000-8000-000000000010',
+  select public.get_supplier_invoice('13281000-0000-4000-8000-000000000002', '13281000-0000-4000-8000-000000000010',
     invoice, '2026-03-10');
 $$;
 -- The version, the current supplier and whether it is a proposal.
@@ -403,7 +403,7 @@ do $$
 declare
   writer regprocedure;
 begin
-  foreach writer in array array['app_private.set_supplier_invoice_skonto_day(uuid, uuid, uuid, integer, uuid, date)',
+  foreach writer in array array['public.set_supplier_invoice_skonto_day(uuid, uuid, uuid, integer, uuid, date)',
     'public.get_known_supplier_invoices(uuid, uuid, uuid[])'
     ]::regprocedure[] loop
     if not has_function_privilege('service_role', writer, 'execute')

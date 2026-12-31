@@ -1,19 +1,16 @@
 'use client';
 
-import type { ReactElement } from 'react';
-
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PendingRow } from '@/components/ui/pending-row';
-import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
-import { Table, TableBody, TableRow } from '@/components/ui/table';
+import { TableRow } from '@/components/ui/table';
 import { ListPageRows } from '@/components/shared/list-page-frame';
-import { INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
+import { ArticleTable, INVENTORY_ITEM_COLUMNS } from '@/components/inventar/inventory-table-columns';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import type { InventoryLocation, InventoryOverviewItem } from '@/lib/inventory/types';
-import type { PendingItemDraft } from './inventory-form-state';
 import {
   InventoryItemCells,
+  type InventoryPreview,
   InventoryItemPhoneRow,
   PendingItemPhoneRow,
   pendingItemRowCells,
@@ -31,23 +28,65 @@ export function InventoryItemsTab({
   locations,
   filters,
   editing,
+  preview,
 }: {
   list: ItemList;
   items: InventoryOverviewItem[];
   locations: InventoryLocation[];
   filters: ItemFilters;
+  preview: InventoryPreview;
   editing: ReturnType<typeof useInventoryEditing>;
 }) {
+  const pendingDraft = list === 'all' ? editing.item.pendingDraft : null;
+  const {
+    isItemBusy,
+    item: { openEdit, openCreate },
+    stock: { open: adjustStock },
+  } = editing;
+  const rows = withPendingDraft(items, pendingDraft);
+  if (rows.length === 0) return <InventoryItemsEmpty list={list} filters={filters} onCreate={openCreate} />;
   return (
-    <InventoryTable
-      empty={<InventoryItemsEmpty list={list} filters={filters} onCreate={editing.item.openCreate} />}
-      locations={locations}
-      items={items}
-      pendingDraft={list === 'all' ? editing.item.pendingDraft : null}
-      isBusy={editing.isItemBusy}
-      onEdit={editing.item.openEdit}
-      onAdjust={editing.stock.open}
-    />
+    <>
+      <ListPageRows composed>
+        {rows.map((item) =>
+          isServerRow(item) ? (
+            <InventoryItemPhoneRow
+              key={item.id}
+              item={item}
+              busy={isItemBusy(item.id)}
+              locations={locations}
+              onEdit={openEdit}
+              onAdjust={adjustStock}
+            />
+          ) : (
+            <PendingItemPhoneRow key="pending-item" item={item} label={PENDING_ITEM_LABEL} />
+          ),
+        )}
+      </ListPageRows>
+      <ArticleTable>
+        {rows.map((item) =>
+          isServerRow(item) ? (
+            <TableRow key={item.id} className="group" open={preview?.id === item.id}>
+              <InventoryItemCells
+                preview={preview}
+                item={item}
+                busy={isItemBusy(item.id)}
+                locations={locations}
+                onEdit={openEdit}
+                onAdjust={adjustStock}
+              />
+            </TableRow>
+          ) : (
+            <PendingRow
+              key="pending-item"
+              columns={INVENTORY_ITEM_COLUMNS}
+              label={PENDING_ITEM_LABEL}
+              cells={pendingItemRowCells(item)}
+            />
+          ),
+        )}
+      </ArticleTable>
+    </>
   );
 }
 
@@ -86,67 +125,10 @@ function InventoryItemsEmpty({
   ) : (
     <EmptyState
       title="Kein Material eingeplant"
-      reason="Kein Auftrag hat Material geplant, das noch auf die Entnahme wartet."
-      nextStep="Material planst du im Auftrag unter „Material“."
+      reason="Für Aufträge und Projekte steht keine Materialentnahme mehr aus."
+      nextStep="Material planst du im Auftrag oder Projekt unter „Material“."
     />
   );
 }
 
 const PENDING_ITEM_LABEL = 'Artikel wird angelegt';
-
-type InventoryRowActions = {
-  locations: InventoryLocation[];
-  /** The row whose dialog edit is still settling shows an inline indicator. */
-  isBusy: (itemId: string) => boolean;
-  onEdit: (item: InventoryOverviewItem) => void;
-  onAdjust: (item: InventoryOverviewItem) => void;
-};
-
-function InventoryTable({
-  empty,
-  items,
-  pendingDraft = null,
-  isBusy,
-  ...actions
-}: InventoryRowActions & {
-  empty: ReactElement;
-  items: InventoryOverviewItem[];
-  pendingDraft?: PendingItemDraft | null;
-}) {
-  const rows = withPendingDraft(items, pendingDraft);
-  if (rows.length === 0) return empty;
-  return (
-    <>
-      <ListPageRows composed>
-        {rows.map((item) =>
-          isServerRow(item) ? (
-            <InventoryItemPhoneRow key={item.id} item={item} busy={isBusy(item.id)} {...actions} />
-          ) : (
-            <PendingItemPhoneRow key="pending-item" item={item} label={PENDING_ITEM_LABEL} />
-          ),
-        )}
-      </ListPageRows>
-      <div className="hidden md:block">
-        <Table list>
-          <ColumnsTableHeader columns={INVENTORY_ITEM_COLUMNS} />
-          <TableBody>
-            {rows.map((item) =>
-              isServerRow(item) ? (
-                <TableRow key={item.id} className="group">
-                  <InventoryItemCells item={item} busy={isBusy(item.id)} {...actions} />
-                </TableRow>
-              ) : (
-                <PendingRow
-                  key="pending-item"
-                  columns={INVENTORY_ITEM_COLUMNS}
-                  label={PENDING_ITEM_LABEL}
-                  cells={pendingItemRowCells(item)}
-                />
-              ),
-            )}
-          </TableBody>
-        </Table>
-      </div>
-    </>
-  );
-}

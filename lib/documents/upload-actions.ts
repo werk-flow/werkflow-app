@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
+import { resolveActionContextFor } from '@/lib/org/action-context';
 import { createSignedUploadUrl, discardStorageObjects } from '@/lib/storage/r2';
 import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 import {
@@ -90,6 +91,19 @@ export async function finalizeDocumentUpload(rawInput: FinalizeDocumentUploadInp
   if (!auth.success) return auth;
 
   const originalFileName = input.fileName.trim() || 'Dokument';
+  if (input.expectedOrganizationId !== undefined && input.expectedOrganizationId !== auth.context.orgId) {
+    // Recheck membership before touching staging in the original organization. Only the
+    // creator's key can be discarded, never the copy a previous attempt may have registered.
+    const original = await resolveActionContextFor(input.expectedOrganizationId);
+    if (original.success && original.context.userId === auth.context.userId) {
+      await discardStagedUpload(
+        original.context.orgId,
+        documentUploadPath(original.context, input.documentId, originalFileName),
+      );
+    }
+    return { success: false, error: 'organization_changed' };
+  }
+
   const registered = await registerDocumentUpload(auth.context, {
     documentId: input.documentId,
     target: normalizeUploadTarget(input),

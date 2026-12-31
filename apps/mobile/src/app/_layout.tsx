@@ -9,6 +9,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { KeyboardAvoidingView, Platform, useColorScheme } from 'react-native';
 import { SignInScreen } from '@/components/sign-in-screen';
+import { StandaloneScreen } from '@/components/standalone-screen';
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
+import { returnToWorker, useInterruptedReview, useReviewOpen } from '@/components/worker-feedback';
+import { RETURN_PHONE } from '@/decision-messages';
 import { UpdateScreen } from '@/components/update-screen';
 import { useRoleColor } from '@/role-color';
 import { useSessionLifecycle, useSessionState } from '@/session/phone-session';
@@ -77,13 +82,15 @@ export default function RootLayout() {
   const isClockOpen = usePathname() === '/uhr';
   const isOpen =
     session.status === 'signedIn' && session.check !== 'entering' && session.check !== 'outdated';
-  const hasBar = isOpen && !isClockOpen;
+  const isWithCustomer = useReviewOpen();
+  const hasBar = isOpen && !isClockOpen && !isWithCustomer;
+  const interrupted = useInterruptedReview();
   return (
     <ThemeProvider value={useNavigationTheme()}>
       <StatusBar style="auto" />
-      {/* The bar's dark colour lies behind Android's buttons in both themes. Without the bar, and over the
-          clock's sheet, they stand on the page's own ground. Before Android 10 only a call at run time
-          turns them light. */}
+      {/* The bar's dark colour lies behind Android's buttons in both themes. Without the bar, over the
+          clock's sheet and on the customer's pages, they stand on the page's own ground. Before Android 10
+          only a call at run time turns them light. */}
       <NavigationBar style={hasBar ? 'light' : 'auto'} />
       {/* Android draws the app behind the keyboard. iOS moves the field itself (components/ui/screen.tsx). */}
       <KeyboardAvoidingView
@@ -91,7 +98,14 @@ export default function RootLayout() {
         behavior="padding"
         enabled={Platform.OS === 'android'}
       >
-        <Gate />
+        {interrupted ? (
+          <StandaloneScreen testID="screen-zurueckgeben">
+            <Text>{RETURN_PHONE}</Text>
+            <Button label="Weiter" onPress={returnToWorker} />
+          </StandaloneScreen>
+        ) : (
+          <Gate />
+        )}
       </KeyboardAvoidingView>
     </ThemeProvider>
   );

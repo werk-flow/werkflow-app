@@ -1,16 +1,4 @@
-// Swap .env.local between the local-stack, dev, and live (prod) backends.
-// Run via: bun run env:local  |  bun run env:dev  |  bun run env:prod
-//
-// Copies the respective gitignored backup file over .env.local. The backups
-// (.env.local-stack-backup, .env.dev-backup, .env.live-backup) are outside
-// Next.js's env loading chain and never committed.
-//
-// The local target also pins the stack's address to the loopback origin the
-// Supabase CLI publishes, so a backup that carries another address is
-// corrected in place. The local and dev targets point NEXT_PUBLIC_SITE_URL at
-// this checkout's test server, whose port a worktree derives from its path, so
-// invite and password links reach the server that sent them.
-// See docs/technical/environments.md.
+// Local and staging send invite and password links to this worktree's test server.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { workspaceAppOrigin } from '../lib/testing/runner/app-port';
@@ -18,7 +6,7 @@ import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock
 
 const BACKUP_FILES = {
   local: '.env.local-stack-backup',
-  dev: '.env.dev-backup',
+  staging: '.env.dev-backup',
   prod: '.env.live-backup',
 } as const;
 
@@ -28,7 +16,7 @@ function isBackupTarget(value: string | undefined): value is keyof typeof BACKUP
 
 const target = process.argv[2];
 if (!isBackupTarget(target)) {
-  console.error('Usage: bun scripts/switch-env.ts <local|dev|prod>');
+  console.error('Usage: bun scripts/switch-env.ts <local|staging|prod>');
   process.exit(1);
 }
 
@@ -77,7 +65,7 @@ await withWorkspaceTestLock(
       console.log(
         `.env.local now points at the LOCAL Supabase stack (${LOCAL_STACK_ORIGIN}, werkflow-documents-local). Start it with \`supabase start\` if it is not running.`,
       );
-    } else if (target === 'dev') {
+    } else if (target === 'staging') {
       writeEnvironment(withSiteUrl(readFileSync(source, 'utf8')));
     } else {
       writeEnvironment(readFileSync(source, 'utf8'));
@@ -91,15 +79,13 @@ await withWorkspaceTestLock(
           '##  WARNING: .env.local now points at the LIVE PRODUCTION ##',
           '##  Supabase project and the PROD R2 bucket.              ##',
           '##  Real customer data. Do NOT run tests or destructive   ##',
-          '##  scripts. Switch back with: bun run env:dev            ##',
+          '##  scripts. Switch back with: bun run env:staging        ##',
           '############################################################',
           '',
         ].join('\n'),
       );
-    } else if (target === 'dev') {
-      console.log(
-        '.env.local now points at the cloud DEV backend (mbkkzuqjbdvzelqvuzcn, werkflow-documents-dev).',
-      );
+    } else if (target === 'staging') {
+      console.log('.env.local now points at staging (mbkkzuqjbdvzelqvuzcn, werkflow-documents-dev).');
     }
   },
 );

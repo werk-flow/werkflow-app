@@ -32,6 +32,9 @@ const columns: readonly SkeletonColumn[] = [
   { id: 'sum', header: OPEN_CHANGE_LABEL, className: 'w-48', numeric: true },
 ];
 
+// Both layouts wait with the same months, so the note below stands where half a year of them leaves it.
+const LOADING_ROWS = 6;
+
 export function AccountingMonthsTable({ children }: { children: ReactNode }) {
   return (
     <div className="hidden md:block">
@@ -43,6 +46,15 @@ export function AccountingMonthsTable({ children }: { children: ReactNode }) {
   );
 }
 
+// The loading view names the settings without a link: a change of company can show it to a role that may not open them.
+export function AccountingSettingsNote({ settings }: { settings: ReactNode }) {
+  return (
+    <p className="mt-6 text-action text-muted-foreground">
+      Konten und Debitorennummern stehen in den {settings}.
+    </p>
+  );
+}
+
 function AccountingMonthsSkeleton() {
   return (
     <ListContentFrame
@@ -51,20 +63,26 @@ function AccountingMonthsSkeleton() {
         skeleton: (
           <div role="status" aria-label="Übergaben werden geladen">
             <ListPageRows composed>
-              {Array.from({ length: 6 }, (_, index) => (
+              {Array.from({ length: LOADING_ROWS }, (_, index) => (
                 <ListResultSkeleton
                   key={index}
-                  status={<span className="h-5 w-24" />}
-                  meta={<span className="h-4" />}
+                  status={<span className="h-5.5 w-24" />}
+                  meta={
+                    <>
+                      <span className="h-4 w-full" />
+                      <span className="h-4 w-full" />
+                    </>
+                  }
                 />
               ))}
             </ListPageRows>
             <AccountingMonthsTable>
-              <SkeletonRows columns={columns} />
+              <SkeletonRows columns={columns} rows={LOADING_ROWS} />
             </AccountingMonthsTable>
           </div>
         ),
       }}
+      sections={<AccountingSettingsNote settings="Einstellungen" />}
     />
   );
 }

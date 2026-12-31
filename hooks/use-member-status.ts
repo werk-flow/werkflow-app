@@ -7,6 +7,7 @@ import { isCorrectionEventFor } from '@/lib/time-tracking/clock-state-events';
 import { memberStatusOf, type MemberStatus } from '@/lib/time-tracking/member-day';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import { readInBackground, type BackgroundReadFailure } from '@/lib/data/background-read-client';
+import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { breakPolicyKey, type BreakPolicy } from '@/lib/time-tracking/settings';
 import type { GetTimeEntriesParams, GetTimeEntriesResult } from '@/lib/time-tracking/types';
@@ -114,6 +115,8 @@ export function useMemberStatus({
     // fresh. The read then uses the current inputs through its closure.
     resetKey: `${organizationId}:${userId ? 'detail' : 'list'}:${[...memberIds].sort().join(',')}:${breakPolicyKey(breakPolicy)}`,
   });
+
+  useBusinessDayRefresh(view.refresh, 'afterFirstMinute');
 
   return {
     statusMap: view.data ?? EMPTY_STATUS_MAP,

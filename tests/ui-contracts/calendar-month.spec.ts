@@ -67,10 +67,16 @@ test('a date drop moves the visit optimistically and a refusal restores it', asy
 test('a day with more visits than fit shows „+n mehr" and lists them all in a popover', async ({ page }) => {
   const day = monthDay(page, '2026-06-17');
   await expect(day.locator('[data-calendar-card]')).toHaveCount(3);
+  await expect(card(page, 'Erster Termin')).toHaveAttribute('data-visit-family', 'problem');
+  await expect(card(page, 'Monatsauftrag')).toHaveAttribute('data-visit-family', 'planned');
   await day.getByRole('button', { name: '+1 mehr' }).click();
   const popover = monthDayPopover(page, '2026-06-17');
   await expect(popover.locator('[data-calendar-card]')).toHaveCount(4);
   await expect(popover.getByText('Vierter Termin')).toBeVisible();
+  await expect(popover.getByRole('button', { name: /Vierter Termin.*Konflikt/ })).toHaveAttribute(
+    'data-visit-family',
+    'problem',
+  );
 });
 
 test('a failed first write cancels dependent queued moves and allows a fresh gesture', async ({ page }) => {
@@ -254,6 +260,62 @@ test('the planning shortcut appears on hover and on keyboard focus', async ({ pa
 test.describe('month on touch screens', () => {
   test.use({ hasTouch: true });
 
+  for (const standard of [14, 16, 18]) {
+    test(`at 320 with a ${standard}px default font every date stays in its loading column`, async ({
+      page,
+    }) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
+      await page.setViewportSize({ width: 320, height: 812 });
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(
+        `${standard}px`,
+      );
+      const grid = page.getByRole('grid', { name: 'Monatskalender' });
+      const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
+      await page.getByRole('button', { name: 'Monat laden' }).tap();
+      const headers = loading.locator('[role="columnheader"]');
+      await expect(headers).toHaveCount(7);
+      const columns = await horizontalBounds(headers);
+      const tracks = Array.from({ length: 5 }, () => columns).flat();
+      expect(await horizontalBounds(loading.locator('[role="gridcell"]'))).toEqual(tracks);
+      expect(await loading.evaluate((element) => element.scrollWidth)).toBe(320);
+
+      await page.getByRole('button', { name: 'Monat zeigen' }).tap();
+      await expect(grid.getByRole('button')).toHaveCount(35);
+      await expect(grid.locator('[aria-current="date"]')).toHaveAttribute('data-month-cell', '2026-06-15');
+      expect(await horizontalBounds(grid.getByRole('columnheader'))).toEqual(columns);
+      expect(await horizontalBounds(grid.getByRole('gridcell'))).toEqual(tracks);
+      for (const personal of [false, true]) {
+        if (personal) {
+          await page.getByRole('button', { name: 'Persönlich' }).tap();
+          // The contract mounts the calendar without the employee shell's target sizing.
+          await grid.evaluate((element) => element.setAttribute('data-field-worker', ''));
+        }
+        const buttons = await grid.getByRole('button').evaluateAll((items) =>
+          items.map((item) => {
+            const { left, right, width, height } = item.getBoundingClientRect();
+            return { left, right, width, height, date: item.getAttribute('data-month-day-number') };
+          }),
+        );
+        expect(buttons).toHaveLength(35);
+        for (const [index, button] of buttons.entries()) {
+          const track = tracks[index];
+          if (!track) throw new Error(`Missing loading cell at index ${index}`);
+          expect(Math.min(button.width, button.height), `Target for ${button.date}`).toBeGreaterThanOrEqual(
+            44,
+          );
+          expect(button.left).toBeGreaterThanOrEqual(0);
+          expect(button.right).toBeLessThanOrEqual(320);
+          expect(button.left).toBeGreaterThanOrEqual(track.left);
+          expect(button.right).toBeLessThanOrEqual(track.right);
+          const previous = buttons[index - 1];
+          if (previous && index % 7 !== 0) expect(previous.right).toBeLessThanOrEqual(button.left);
+        }
+        expect(await grid.evaluate((element) => element.scrollWidth)).toBe(320);
+      }
+    });
+  }
+
   for (const width of [375, 768]) {
     test(`at ${width} releasing a long press inside the parking panel cannot schedule a job underneath`, async ({
       page,
@@ -279,7 +341,7 @@ test.describe('month on touch screens', () => {
     });
   }
 
-  for (const width of [375, 390]) {
+  for (const width of [320, 375, 390]) {
     test(`at ${width} the month fits seven day targets with marks and no hidden cards`, async ({ page }) => {
       await page.setViewportSize({ width, height: 812 });
       const grid = page.getByRole('grid', { name: 'Monatskalender' });
@@ -352,6 +414,15 @@ test.describe('month on touch screens', () => {
   });
 });
 
+async function horizontalBounds(items: Locator) {
+  return items.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    }),
+  );
+}
+
 async function weekBoxes(region: Locator) {
   return region.locator('[role="row"]').evaluateAll((rows) =>
     rows.map((row) => {
@@ -361,7 +432,7 @@ async function weekBoxes(region: Locator) {
   );
 }
 
-for (const width of [375, 768, 1280]) {
+for (const width of [320, 375, 768, 1280, 1920]) {
   test(`at ${width} loading and ready share the weekday line and week heights with and without a date`, async ({
     page,
   }) => {

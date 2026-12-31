@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Copy, Mail, MessageCircle, MessageSquare } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,9 @@ const spokenCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1-');
 export function PhotoLinkShare({
   link,
   customerPhone,
+  whatsAppRef,
 }: {
+  whatsAppRef: Ref<HTMLAnchorElement>;
   link: IssuedPhotoLink;
   customerPhone: string | null;
 }) {
@@ -39,7 +41,7 @@ export function PhotoLinkShare({
         </p>
         <div className="grid grid-cols-2 gap-2 md:flex">
           <Button asChild>
-            <a href={addresses.whatsApp} target="_blank" rel="noopener noreferrer">
+            <a ref={whatsAppRef} href={addresses.whatsApp} target="_blank" rel="noopener noreferrer">
               <MessageCircle aria-hidden="true" />
               WhatsApp
             </a>

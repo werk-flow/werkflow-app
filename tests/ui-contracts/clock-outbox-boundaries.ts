@@ -1,25 +1,38 @@
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 
-// The clock's outbox code as a file of its own that the network can hold, fail or deliver
+// The clock's outbox code as scripts that the network can hold, fail or deliver
 // (clock-connection.spec.ts). The bundle is one script, so run.ts puts this loader in place of the
-// `import()` in `components/clock-outbox-state.ts`. It asks with a new script each time, as
-// Next's loader does; the browser's own `import()` keeps a failure until a reload. A contract can also set
-// `contractOutboxGone` before the app starts: then the file never arrives.
+// `import()` in `components/clock-outbox-state.ts`. Like Next, imports share pending and loaded
+// scripts and request failed ones again. The browser's own `import()` keeps a failure until a reload.
+// Set `contractOutboxGone` before the app starts to make every import fail.
 declare global {
   interface Window {
     contractOutboxGone?: boolean;
-    loadContractOutbox: () => Promise<typeof import('@/components/clock-unsent-events')>;
+    contractOutboxChunks?: string[];
   }
 }
 
-window.loadContractOutbox = async () => {
-  await new Promise<void>((resolve, reject) => {
+const chunks = new Map<string, Promise<void>>();
+
+function loadChunk(url: string): Promise<void> {
+  const existing = chunks.get(url);
+  if (existing) return existing;
+  const loading = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = CLOCK_OUTBOX_CHUNK_URL;
+    script.src = url;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('The clock outbox did not load'));
+    script.onerror = () => {
+      chunks.delete(url);
+      reject(new Error(`Failed to load chunk ${url}`));
+    };
     document.head.append(script);
   });
+  chunks.set(url, loading);
+  return loading;
+}
+
+export async function loadContractOutbox(): Promise<typeof import('@/components/clock-unsent-events')> {
+  await Promise.all((window.contractOutboxChunks ?? [CLOCK_OUTBOX_CHUNK_URL]).map(loadChunk));
   if (window.contractOutboxGone) throw new Error('The clock outbox did not load');
   return import('@/components/clock-unsent-events');
-};
+}

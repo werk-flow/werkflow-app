@@ -1,5 +1,5 @@
 import { Linking } from 'react-native';
-import { WEB_OPEN_FAILED } from '@/clock-messages';
+import { PAGE_OPEN_FAILED, WEB_OPEN_FAILED } from '@/clock-messages';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { STORE_OPEN_FAILED } from '@/messages';
 import { APP_VARIANTS } from '@/variant';
@@ -13,10 +13,15 @@ async function open(url: string, failed: string): Promise<string | null> {
     return failed;
   }
 }
+/** Opens a page of the web app in the browser, for a step the phone does not have. */
+const openOnWeb = (path: string, failed: string): Promise<string | null> =>
+  open(new URL(path, APP_VARIANTS[EMBEDDED_VARIANT].webUrl).href, failed);
 
-/** Opens the person's own time in the browser, for a step the phone does not have. */
-export const openTimeOnWeb = (): Promise<string | null> =>
-  open(new URL('/zeiterfassung', APP_VARIANTS[EMBEDDED_VARIANT].webUrl).href, WEB_OPEN_FAILED);
+/** The person's own time. */
+export const openTimeOnWeb = (): Promise<string | null> => openOnWeb('/zeiterfassung', WEB_OPEN_FAILED);
+/** A job by its number, or the jobs where the phone does not know it. */
+export const openJobOnWeb = (jobNumber: string | null): Promise<string | null> =>
+  openOnWeb(jobNumber ? `/auftraege/${encodeURIComponent(jobNumber)}` : '/auftraege', PAGE_OPEN_FAILED);
 
 /** Opens the app's page in the phone's store. */
 export const openStorePage = (page: string): Promise<string | null> => open(page, STORE_OPEN_FAILED);

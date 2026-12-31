@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { boardCellCapacity, type CalendarBoardDay, type CalendarBoardRow } from './board';
 import { boardJobsByRow, filterBoardGroups } from './board-row-filters';
 import {
@@ -231,7 +231,14 @@ describe('board items', () => {
     expect(absenceItems({ vacation: [], sickness: [], school, employeeRecordId: 'r2' })).toEqual([]);
   });
 
-  test('actual minutes sum the work blocks per person and local date and carry the provisional flag', () => {
+  const hostZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  afterEach(() => {
+    process.env.TZ = hostZone;
+  });
+
+  const zones = ['Europe/Berlin', 'America/New_York', 'Asia/Tokyo'];
+  test.each(zones)('the board counts elapsed minutes and pending time per Berlin date in %s', (zone) => {
+    process.env.TZ = zone;
     const entry = (overrides: Partial<TimeEntry>): TimeEntry => ({
       id: 'e',
       userId: 'u1',
@@ -249,13 +256,28 @@ describe('board items', () => {
     });
     const totals = actualMinutesByUserDate([
       entry({ id: 'in', timestamp: '2026-09-15T06:00:00.000Z' }),
-      entry({ id: 'out', entryType: 'clock_out', timestamp: '2026-09-15T10:30:00.000Z', status: 'pending' }),
+      entry({
+        id: 'out',
+        entryType: 'clock_out',
+        timestamp: '2026-09-15T10:30:00.000Z',
+        status: 'pending',
+      }),
     ]);
     expect(totals.get('u1:2026-09-15')).toEqual({ minutes: 270, pending: true });
+    const repeatedHour = actualMinutesByUserDate([
+      entry({ id: 'early', timestamp: '2026-10-24T22:10:00Z' }),
+      entry({ id: 'end', entryType: 'clock_out', timestamp: '2026-10-25T01:40:00Z', status: 'pending' }),
+    ]);
+    expect([...repeatedHour]).toEqual([['u1:2026-10-25', { minutes: 210, pending: true }]]);
     // 20:00 to 24:00 in Berlin: the end at midnight belongs to the evening and leaves nothing on the next day.
     const evening = actualMinutesByUserDate([
       entry({ id: 'in', timestamp: '2026-09-15T18:00:00.000Z' }),
-      entry({ id: 'out', entryType: 'clock_out', timestamp: '2026-09-15T22:00:00.000Z', status: 'pending' }),
+      entry({
+        id: 'out',
+        entryType: 'clock_out',
+        timestamp: '2026-09-15T22:00:00.000Z',
+        status: 'pending',
+      }),
     ]);
     expect([...evening]).toEqual([['u1:2026-09-15', { minutes: 240, pending: true }]]);
   });

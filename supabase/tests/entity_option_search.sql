@@ -53,6 +53,18 @@ select md5('opt-project-job-'||n)::uuid,'78000000-0000-4000-8000-000000000010','
   case when n<=3 then md5('opt-project-1051')::uuid else md5('opt-project-1050')::uuid end,
   (case when n<=3 then 'fertig' else 'nicht_bearbeitet' end)::public.job_status,'78000000-0000-4000-8000-000000000001'
 from generate_series(1,4) n;
+-- Order options: 1046 is cancelled, 1045 has only cancelled jobs, 1044 also
+-- has a finished job, and 1043 has its own running state despite its job.
+update public.projects set execution_state_override='cancelled' where id=md5('opt-project-1046')::uuid;
+update public.projects set execution_state_override='in_progress' where id=md5('opt-project-1043')::uuid;
+insert into public.jobs(organization_id,title,project_id,status,execution_state,created_by)
+select '78000000-0000-4000-8000-000000000010','Montage',md5('opt-project-'||n)::uuid,
+  status::public.job_status,state::public.work_execution_state,'78000000-0000-4000-8000-000000000001'
+from (values
+  (1045,'nicht_bearbeitet','cancelled'),(1045,'in_bearbeitung','cancelled'),
+  (1044,'fertig','execution_complete'),(1044,'nicht_bearbeitet','cancelled'),
+  (1043,'nicht_bearbeitet','cancelled')
+) jobs(n,status,state);
 insert into public.jobs(id,organization_id,title,job_number,status,created_by) values
 ('78000000-0000-4000-8000-000000000050','78000000-0000-4000-8000-000000000011','Fremdauftrag Auftrag','AUF-2026-1','nicht_bearbeitet','78000000-0000-4000-8000-000000000001');
 insert into public.job_assignments(organization_id,job_id,user_id,assigned_by) values
@@ -142,7 +154,7 @@ do $$ declare
   result jsonb; signature text; offset_value integer; seen integer := 0;
 begin
   foreach signature in array array[
-    'public.search_project_options(uuid,text,uuid,boolean,integer,uuid)',
+    'public.search_project_options(uuid,text,uuid,boolean,integer,uuid,boolean)',
     'public.search_clock_job_options(uuid,uuid,boolean,date,timestamptz,timestamptz,text,integer,uuid)',
     'public.search_inventory_item_options(uuid,text,integer)',
     'public.search_service_case_options(uuid,text,uuid,uuid,boolean,integer)',
@@ -162,6 +174,21 @@ begin
   end if;
   if result#>>'{options,0,clientName}' is distinct from 'Hauptkunde' or (result#>>'{options,0,jobCount}')::int is distinct from 3
     or (result#>>'{options,0,completedJobCount}')::int is distinct from 3 then raise exception 'project counts or customer lost'; end if;
+  if result#>>'{options,5,projectNumber}' is distinct from 'PRJ-2026-1046'
+    or result#>>'{options,6,projectNumber}' is distinct from 'PRJ-2026-1045' then
+    raise exception 'default project search lost cancelled projects';
+  end if;
+  result := public.search_project_options(org, p_exclude_cancelled => true);
+  if jsonb_array_length(result->'options') is distinct from 50 or (result->>'hasMore') is distinct from 'true'
+    or result#>>'{options,49,projectNumber}' is distinct from 'PRJ-2026-1000' then
+    raise exception 'order search must exclude cancelled projects before the page boundary';
+  end if;
+  if (select array_agg(item.value->>'projectNumber' order by item.position)
+      from jsonb_array_elements(result->'options') with ordinality item(value,position) where item.position <= 7)
+    is distinct from array['PRJ-2026-1051','PRJ-2026-1050','PRJ-2026-1049','PRJ-2026-1048',
+      'PRJ-2026-1047','PRJ-2026-1044','PRJ-2026-1043'] then
+    raise exception 'order search must skip only cancelled projects and keep finished, open, mixed and overridden work';
+  end if;
   result := public.search_project_options(org,'',null,false,1050);
   if jsonb_array_length(result->'options') is distinct from 2 or (result->>'hasMore')::boolean
     or result#>>'{options,0,projectNumber}' is distinct from 'PRJ-2026-1' or result#>>'{options,1,name}' is distinct from 'Ohne Nummer' then

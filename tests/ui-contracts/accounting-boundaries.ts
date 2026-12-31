@@ -1,4 +1,5 @@
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 export async function saveAccounting(input: { version: number }) {
   const refusal = await holdWrite('mapping', input);
   return refusal ? { success: false, error: refusal } : { success: true, version: input.version + 1 };
@@ -88,3 +89,7 @@ export async function recordAccountingAnswer(input: {
   if (!window.deferHandoverRefresh) window.dispatchEvent(new Event('ui-contract:route-refresh'));
   return { success: true };
 }
+
+answerReads({
+  'accounting-customers': (input) => customerSearch(input),
+});

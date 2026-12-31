@@ -31,14 +31,14 @@ const entry: TimeEntry = {
   userId: 'u1',
   organizationId: 'org',
   entryType: 'clock_in',
-  timestamp: '2026-10-05T07:30:00',
+  timestamp: '2026-10-05T07:30:00+02:00',
   isManual: false,
   jobId: null,
   status: 'approved',
   reviewedBy: null,
   reviewedAt: null,
-  createdAt: '2026-10-05T07:30:00',
-  updatedAt: '2026-10-05T07:30:00',
+  createdAt: '2026-10-05T07:30:00+02:00',
+  updatedAt: '2026-10-05T07:30:00+02:00',
 };
 
 const block = (overrides: Partial<CalendarWorkBlock>): CalendarWorkBlock => ({
@@ -46,8 +46,8 @@ const block = (overrides: Partial<CalendarWorkBlock>): CalendarWorkBlock => ({
   userId: 'u1',
   organizationId: 'org',
   jobId: null,
-  start: '2026-10-05T07:30:00',
-  end: '2026-10-05T10:00:00',
+  start: '2026-10-05T07:30:00+02:00',
+  end: '2026-10-05T10:00:00+02:00',
   startEntry: entry,
   endEntry: null,
   segments: [],
@@ -107,8 +107,8 @@ describe('month cell items', () => {
     expect(blocksByUserDate.get('u1:2026-10-05')).toEqual([
       {
         id: 'early',
-        startMs: new Date('2026-10-05T07:30:00').getTime(),
-        endMs: new Date('2026-10-05T10:00:00').getTime(),
+        startMs: new Date('2026-10-05T07:30:00+02:00').getTime(),
+        endMs: new Date('2026-10-05T10:00:00+02:00').getTime(),
       },
     ]);
   });
@@ -126,7 +126,7 @@ describe('month cell items', () => {
   });
 
   test('ends an open block at the tick and names an unknown member generically', () => {
-    const nowTick = new Date('2026-10-05T08:30:00').getTime();
+    const nowTick = new Date('2026-10-05T08:30:00+02:00').getTime();
     const { itemsByDate } = monthCellItemsByDate({
       jobs: [],
       blocksByUser: new Map([['u2', [block({ id: 'open', userId: 'u2', end: null, isOpen: true })]]]),
@@ -139,15 +139,30 @@ describe('month cell items', () => {
   });
 });
 
-describe('recorded time up to midnight', () => {
-  // The month view runs in the browser's zone; the test pins the German user's.
-  const hostZone = process.env.TZ;
+const deviceZones = ['Europe/Berlin', 'America/New_York', 'Asia/Tokyo', 'Pacific/Kiritimati'];
+describe.each(deviceZones)('month cells in %s', (zone) => {
+  const hostZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   beforeAll(() => {
-    process.env.TZ = 'Europe/Berlin';
+    process.env.TZ = zone;
   });
   afterAll(() => {
-    if (hostZone === undefined) delete process.env.TZ;
-    else process.env.TZ = hostZone;
+    process.env.TZ = hostZone;
+  });
+
+  test.each([
+    ['2026-10-24', '2026-10-23T22:10:00Z', '2026-10-23T22:40:00Z'],
+    ['2026-01-15', '2026-01-14T23:10:00Z', '2026-01-14T23:40:00Z'],
+  ])('the cell and drop check use Berlin date %s and wall minutes', (date, start, end) => {
+    const early = block({ start, end });
+    const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
+      jobs: [],
+      blocksByUser: new Map([['u1', [early]]]),
+      nameByUser: new Map(),
+      nowTick: 0,
+      range: { from: date, to: date },
+    });
+    expect(itemsByDate.get(date)).toMatchObject([{ dateIso: date, startMinutes: 10, endMinutes: 40 }]);
+    expect([...blocksByUserDate.keys()]).toEqual([`u1:${date}`]);
   });
 
   test('an evening that ends at midnight is listed on its own day only', () => {

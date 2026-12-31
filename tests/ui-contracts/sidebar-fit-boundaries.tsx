@@ -1,4 +1,9 @@
 import { AccountingHandoverFixture } from './accounting-handover-fixture';
+import { OrganizationExportSection } from '@/components/settings/organization-export/organization-export-section';
+import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
+import { KnowledgeFixture } from './knowledge-fixture';
+import { PersonnelSettings } from '@/components/settings/personnel-settings';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingMonthFixture } from './accounting-month-fixture';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
@@ -233,6 +238,17 @@ function OrganizationRoute(): ReactElement {
   );
 }
 
+function PersonnelRoute(): ReactElement {
+  return (
+    <PersonnelSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      templates={[]}
+      responsibilities={null}
+    />
+  );
+}
+
 const INVOICES = (
   <InvoiceSettingsPage
     organizationId={ORGANIZATION}
@@ -315,14 +331,23 @@ function AccountRoute() {
 
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
-  const { section, ownsFrame } = getSettingsRoute(path);
+  const { section, ownsFrame, knowledge } = getSettingsRoute(path);
   if (path === '/einstellungen') return <EinstellungenContentSkeleton />;
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
   if (ownsFrame && section.slug === 'konto-sicherheit')
     return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
+  if (knowledge) return <KnowledgeFixture organizationId={ORGANIZATION} loading={loading} />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
+  if (ownsFrame && section.slug === 'datenexport')
+    return loading ? (
+      <OrganizationExportSkeleton />
+    ) : (
+      <OrganizationExportSection organizationId={ORGANIZATION} exports={[]} />
+    );
+  if (ownsFrame && section.slug === 'mitarbeiter')
+    return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
   if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;

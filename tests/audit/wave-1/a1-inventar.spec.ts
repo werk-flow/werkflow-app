@@ -70,13 +70,9 @@ import {
   visibleText,
 } from '../../golden/support/steps/shared';
 import { getWorkLifecycleState } from '../../golden/support/db/work';
-import {
-  createJob,
-  createJobOnProjectPage,
-  createProject,
-  transitionWork,
-  confirmLifecycleReason,
-} from '../../golden/support/steps/work';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import { transitionWork, confirmLifecycleReason } from '../../golden/support/steps/work-lifecycle';
+import { createJobOnProjectPage } from '../../golden/support/steps/work-projects';
 import { bookMaterialDialog, bookMaterialUse } from '../support/a1-steps';
 import { switchScheme } from '../../../lib/testing/scheme';
 
@@ -696,7 +692,7 @@ test.describe('A1 Inventar @AUDIT-W1-A1', () => {
       INVENTORY_COPY.movementTarget.correctionOut,
       INVENTORY_MOVEMENT_TYPE_LABELS.stock_out,
       '7',
-      formatInventoryQuantity(-1, 'piece'),
+      `−${formatInventoryQuantity(1, 'piece')}`,
       '6',
       bookedBySomeone,
       outboundReason,

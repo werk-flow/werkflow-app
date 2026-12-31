@@ -120,6 +120,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['wave-3:e3-accounting', 'wave-3/e3-accounting.spec.ts', ['commercial', 'documents']],
   ['wave-3:e3-incoming', 'wave-3/e3-incoming.spec.ts', ['commercial', 'documents']],
   ['wave-3:e2c-invoice-cancel', 'wave-3/e2c-invoice-cancel.spec.ts', ['commercial', 'documents']],
+  ['wave-3:invoice-payments', 'wave-3/invoice-payments.spec.ts', ['commercial']],
   // Every list page at 375 px; the detail pages, aliases and wide widths in layout:viewports (about four minutes each).
   ['layout', 'layout/mobile-viewport.spec.ts', ['*']],
   ['layout:viewports', 'layout/viewport-details.spec.ts', ['*']],
@@ -244,7 +245,9 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['customers', 'work', 'service', 'commercial'],
   ],
   ['request-attach-to-work', ['request_attach_to_work.sql'], ['customers', 'work', 'service', 'documents']],
-  ['photo-cases', ['photo_cases.sql'], ['customers']],
+  ['photo-cases', ['photo_cases.sql', 'photo_case_deletion_concurrency.sql'], ['customers']],
+  ['photo-case-rounds', ['photo_case_rounds.sql', 'photo_case_round_concurrency.sql'], ['customers']],
+  ['photo-retention', ['photo_case_retention.sql', 'photo_case_retention_concurrency.sql'], ['customers']],
   ['client-duplicates', ['client_duplicates.sql'], ['customers']],
   ['client-archive-history', ['client_archive_history.sql'], ['customers']],
   ['client-site-roles', ['client_site_roles.sql'], ['customers', 'service']],

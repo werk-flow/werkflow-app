@@ -42,6 +42,7 @@ import {
   cardDispatchChip,
   cardPopoverAction,
   cardSeriesMark,
+  chooseBoardDensity,
   chooseBoardHorizon,
   closeBanners,
   conflictsOnlyFilter,
@@ -106,7 +107,7 @@ import {
   SHARED_COPY,
   testData,
 } from '../../golden/support/steps/shared';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 
 // P1-24a audit: the Plantafel, the day and the month view flow by flow.
 // Golden P1-24a owns
@@ -338,6 +339,7 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
       await expect(noteDialog).toHaveCount(0);
       const noteCard = boardCard(adminPage, employeeRecord.id, noteTitle, friday);
       await expect(noteCard).toBeVisible();
+      await chooseBoardDensity(adminPage, 'comfortable');
       await expect(cardDispatchChip(noteCard, 'nicht_gesendet')).toHaveCount(0);
       expect(
         occurrenceLocalDate(
@@ -428,8 +430,9 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
     });
 
     await test.step('Density persists across a reload; shortcuts move the window and switch views', async () => {
+      await chooseBoardDensity(adminPage, 'compact');
       await openCalendarFilters(adminPage);
-      await densityToggle(adminPage, 'compact').click();
+      await densityToggle(adminPage, 'comfortable').click();
       await shortcutsButton(adminPage).click();
       await expect(shortcutsDialog(adminPage)).toBeVisible();
       await dismissDialog(shortcutsDialog(adminPage));
@@ -438,11 +441,10 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
         .poll(async () => (await getCalendarPreferencesFor(world.orgId, world.users.admin.id))?.density, {
           timeout: 10_000,
         })
-        .toBe('compact');
+        .toBe('comfortable');
       await openPlantafel(adminPage, monday);
-      await expect(plantafel(adminPage)).toHaveAttribute('data-density', 'compact');
-      await openCalendarFilters(adminPage);
-      await densityToggle(adminPage, 'comfortable').click();
+      await expect(plantafel(adminPage)).toHaveAttribute('data-density', 'comfortable');
+      await chooseBoardDensity(adminPage, 'compact');
       // The shortcuts move by the horizon; a one-week horizon makes each step one week.
       await chooseBoardHorizon(adminPage, 1);
       await expect(calendarViewReady(adminPage, 'week')).toHaveAttribute('data-calendar-horizon', '1');
@@ -466,7 +468,7 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
           },
           { timeout: 10_000 },
         )
-        .toBe('comfortable/1/week');
+        .toBe('compact/1/week');
     });
   });
 

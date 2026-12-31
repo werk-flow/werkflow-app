@@ -5,7 +5,7 @@ import { parseHandoverDetail } from '@/lib/accounting/handover-detail';
 import type { HandoverRead } from '@/lib/accounting/handover-read';
 import { parseMonthPreview } from '@/lib/accounting/month-preview';
 import { batch, event, target, correctionPreview } from '@/lib/testing/fixtures/accounting-handover';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

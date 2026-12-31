@@ -84,6 +84,7 @@ function materialDimension(facts: MaterialReadinessFacts): ReadinessDimension {
   return {
     key: 'material',
     state: 'unknown',
+    loadFailed: true,
     label: 'Material',
     details: ['Materialdaten konnten nicht geladen werden.'],
   };
@@ -135,6 +136,7 @@ export function composeReadiness(facts: ReadinessFacts): ReadinessResult {
     : {
         key: 'site',
         state: 'unknown',
+        ...(facts.site.reason === 'load_failed' ? { loadFailed: true } : {}),
         label: 'Einsatzort',
         details:
           facts.site.reason === 'load_failed'

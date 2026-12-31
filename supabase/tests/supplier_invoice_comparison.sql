@@ -114,7 +114,7 @@ begin
   if seen is distinct from expected then raise exception '%: % instead of %', label, seen, expected; end if;
 end $$;
 create function pg_temp.review(invoice uuid, version integer, changed jsonb) returns integer language sql as $$
-  select app_private.review_supplier_invoice('10660000-0000-4000-8000-000000000002',
+  select public.review_supplier_invoice('10660000-0000-4000-8000-000000000002',
     '10660000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), 'typed',
     (select to_jsonb(r) - array['id', 'organization_id', 'supplier_invoice_id', 'version', 'value_source',
       'supplier_proposed', 'created_by', 'created_at'] from app_private.current_supplier_invoice_revision(
@@ -122,7 +122,7 @@ create function pg_temp.review(invoice uuid, version integer, changed jsonb) ret
     || '{"taxes":[{"tax_category":"O","net_cents":100,"tax_cents":0}]}' || changed);
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text) returns integer language sql as $$
-  select app_private.decide_supplier_invoice('10660000-0000-4000-8000-000000000001',
+  select public.decide_supplier_invoice('10660000-0000-4000-8000-000000000001',
     '10660000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Grund');
 $$;
 create function pg_temp.link(invoice uuid, purchase uuid, key uuid default gen_random_uuid()) returns uuid language sql as $$

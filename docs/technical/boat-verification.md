@@ -4,7 +4,7 @@ On a workstation with a Boat key, `bun run test:verify`, each [focused browser r
 
 ## How a run picks Boat
 
-`lib/testing/boat/verify-on-boat.ts` owns the choice. A run goes to Boat unless one of these holds; then it runs locally and prints why. Without a usable key, or when Boat fails, only the cheap groups run locally ([Fallback](#fallback)).
+`lib/testing/boat/verify-on-boat.ts` owns the choice. By default, a run goes to Boat unless one of these holds. Without a usable key, or when Boat fails, only the cheap groups run locally ([Fallback](#fallback)). To keep a SQL measurement off the workstation, [require Boat](#measure-one-sql-group-on-boat).
 
 - CI, or the Boat machine itself.
 - `WERKFLOW_VERIFY_LOCAL=1`.
@@ -19,11 +19,25 @@ The machine starts from the `werkflow-verify` snapshot. `scripts/boat/remote-ver
 
 If a network or service step times out, setup stops the command and its children, names the step and limit, and prints any log. It never retries the step: the run deletes the machine and starts once more on a new one, because some Boat machines read their disk many times slower than others. An edge runtime or test server that never answers starts no second machine: the branch itself can cause that.
 
+Each report's `machine-speed.json` says how fast its machine was (`lib/testing/boat/machine-speed.ts`): a fixed hash repeated before the checkout and taken once after setup, each setup step's seconds, and the load and steal during the run. It gates nothing. It serves to decide whether a slow machine is worth swapping early (werk-flow/werkflow-planning#1507).
+
 New network interfaces get no IPv6 address, so a container that starts beside a browser group does not end that browser's requests with `net::ERR_NETWORK_CHANGED`. The machine starts a fresh stack at this tree's migrations and serves the build for browser groups. It runs `bun run test:verify` with the same arguments on [four workers](../decisions/0007-independent-test-groups.md#amendment-2026-12-20-four-workers-on-a-boat-machine). It returns the run's reports, logs, manifests and archives, plus browser traces and screenshots for groups that did not pass (`lib/testing/boat/result-files.ts`). [Failure classification](testing.md#failures) works as for a local run.
 
 A proof records its backend by a digest of `.env.local`, which on a workstation also holds credentials that never leave it. The machine compares its stack's values with the workstation's by digest, value by value, and only then records the workstation's digest (`scripts/boat/check-environment.ts`). So a Boat proof counts locally and a local proof on Boat. A difference fails the setup and names the keys.
 
 `static:docs` cannot read the private werkflow-business clone on Boat and leaves its links unchecked, as CI does without its token.
+
+### Measure one SQL group on Boat
+
+Commit every change, then replace `sql:<name>` with one registered group ID.
+
+```sh
+bun run test:verify --boat-sql-only --fresh --group 'sql:<name>'
+```
+
+`--fresh` forces execution even when a proof exists. Use change mode and the local target. The target is the fresh stack on Boat. The workstation skips its shared stack and sends the group only if the plan runs that group alone. The machine returns the usual proof and exit status.
+
+The run uses the ordinary [daily share](boat-budget.md#when-the-days-time-is-used-up). CI, a Boat machine, `WERKFLOW_VERIFY_LOCAL=1`, `WERKFLOW_BOAT_ALERT`, and `--untimed` are incompatible with this option. If planning fails, the tree is dirty, or Boat is unavailable, the command exits nonzero without requesting a workstation slot or running any group here.
 
 ### Tell which ran
 
@@ -33,7 +47,7 @@ A proof records its backend by a digest of `.env.local`, which on a workstation 
 
 ### Fallback
 
-When Boat is unavailable, a run never sends its heavy groups to the workstation by default. A heavy local fallback once overloaded the shared PC for hours.
+These fallback rules apply to ordinary runs. [`--boat-sql-only`](#measure-one-sql-group-on-boat) never falls back. A heavy local fallback once overloaded the shared PC for hours.
 
 Boat is unavailable when one of these happens before the results are back:
 

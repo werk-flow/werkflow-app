@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,9 +38,14 @@ function Entry({ item, edit = false }: { item: RecordAction & { danger?: boolean
   );
 }
 
-export function RecordToolsMenu({ action, menu = [] }: RecordTools) {
+export function RecordToolsMenu({
+  action,
+  menu = [],
+  submenu,
+  busy,
+}: RecordTools & { submenu?: ReactElement | null; busy?: boolean }) {
   // Hidden while empty: no available command needs a menu.
-  if (!action && !menu.length) return null;
+  if (!action && !menu.length && !submenu) return null;
   // The menu closes on selection. Keep the trigger focusable for focus return and other actions.
   const pending = menu.find((item) => 'pending' in item && item.pending);
   const editing = action && 'pending' in action && action.pending;
@@ -60,18 +66,21 @@ export function RecordToolsMenu({ action, menu = [] }: RecordTools) {
             variant="ghost"
             size="icon"
             label="Weitere Aktionen"
-            className={cn('text-muted-foreground', !menu.length && 'md:hidden')}
+            pending={busy ?? false}
+            disabled={busy}
+            className={cn('text-muted-foreground', !menu.length && !submenu && 'md:hidden')}
           >
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {action && <Entry edit item={action} />}
+          {submenu}
           {normal.map((item) => (
             <Entry key={item.id} item={item} />
           ))}
-          {danger.length > 0 && (normal.length > 0 || action) && (
-            <DropdownMenuSeparator className={normal.length ? '' : 'md:hidden'} />
+          {danger.length > 0 && (normal.length > 0 || action || submenu) && (
+            <DropdownMenuSeparator className={normal.length || submenu ? '' : 'md:hidden'} />
           )}
           {danger.map((item) => (
             <Entry key={item.id} item={item} />

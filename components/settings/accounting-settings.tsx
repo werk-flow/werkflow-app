@@ -145,9 +145,15 @@ function descriptionOf(mapping: AccountingForm) {
 function useAccountTarget(folded: number[]) {
   const target = useSearchParams().get('konto');
   const index = target && /^\d+$/.test(target) ? Number(target) : -1;
-  const disclosure = useState(() => (folded.includes(index) ? 1 : 0));
+  const [previous, setPrevious] = useState(index);
+  const [key, setKey] = useState(() => (folded.includes(index) ? 1 : 0));
+  // A new link can reuse the editor. Open the target before the focus effect runs.
+  if (previous !== index) {
+    setPrevious(index);
+    if (folded.includes(index)) setKey(key + 1);
+  }
   useEffect(() => {
     if (index >= 0) focusFirstVisibleInvalid([`row-number-${index}`, `card-number-${index}`]);
   }, [index]);
-  return disclosure;
+  return [key, setKey] as const;
 }

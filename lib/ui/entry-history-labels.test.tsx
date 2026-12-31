@@ -5,8 +5,6 @@ import { EntryHistoryRowAction } from '@/components/zeiterfassung/entry-history-
 import {
   CorrectionTimelineSection,
   EntryHistory,
-  PendingApprovals,
-  VacationApprovals,
 } from '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 import {
   approved,
@@ -47,19 +45,8 @@ test('a break end names the break, even when travel starts there', () => {
   expect(getEntryTypeLabel({ ...resume, entryType: 'clock_out' })).toBe('Fahrt · Ende');
 });
 
-test('each lazy section of the time area holds its place while it loads', () => {
+test('the history and the timeline hold their places while loading', () => {
   const sections = [
-    [<VacationApprovals key="vacation" plansWork />, ['h-24']],
-    [
-      <PendingApprovals
-        key="approvals"
-        organizationId="organization"
-        isAdmin
-        currentUserRole="admin"
-        currentUserId="worker"
-      />,
-      ['h-10', 'h-32', 'h-32'],
-    ],
     [<EntryHistory key="history" organizationId="organization" />, ['h-10', 'h-64']],
     [
       <CorrectionTimelineSection

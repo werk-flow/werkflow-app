@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 
-import { WorkTemplatesPageSkeleton } from '@/components/loading-states/work-templates-page-skeleton';
+import { WorkTemplatesContentSkeleton } from '@/components/loading-states/work-templates-page-skeleton';
 
 export default function Loading(): ReactElement {
-  return <WorkTemplatesPageSkeleton />;
+  return <WorkTemplatesContentSkeleton />;
 }

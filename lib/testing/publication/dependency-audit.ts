@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import ts from 'typescript';
 import { z } from 'zod';
 import { readLimitedText } from '../../http/response-body';
@@ -47,7 +48,7 @@ export type DependencyFinding = {
   path: string;
   advisory: string;
   severity: z.infer<typeof severity>;
-  disposition: 'reviewed-exception' | 'blocked';
+  disposition: 'reviewed-exception' | 'blocked' | 'carried';
 };
 type AffectedInstall = Omit<DependencyFinding, 'disposition'>;
 type DependencyException = z.infer<typeof exceptionSchema>;
@@ -85,7 +86,7 @@ function reviewWindowOpen(exception: DependencyException, today: string): boolea
 }
 
 /**
- * A lapsed review and a review a finding outgrew fail, whether or not anything still matches.
+ * A lapsed or outgrown review fails unless the release carries that exact finding.
  * Only an exception nothing needs any more is a note: the registry can narrow or withdraw an
  * advisory with no change here, and that good news must not turn every run red. A note is output
  * only. Dispositions never read it, and its expiry still ends it as a failure.
@@ -99,6 +100,14 @@ function exceptionFollowUps(
   const notes: string[] = [];
   for (const exception of exceptions) {
     const label = `Exception ${exception.package}@${exception.version} (${exception.advisory})`;
+    const carried = findings.some(
+      (finding) =>
+        finding.disposition === 'carried' &&
+        finding.package === exception.package &&
+        finding.version === exception.version &&
+        finding.advisory === exception.advisory,
+    );
+    if (carried && exception.reviewedOn <= today && exception.reviewedOn <= exception.expiresOn) continue;
     if (!reviewWindowOpen(exception, today)) {
       problems.push(
         `${label} is outside its review window, ${exception.reviewedOn} to ${exception.expiresOn}; review it again or remove it.`,
@@ -108,7 +117,7 @@ function exceptionFollowUps(
     } else if (
       findings.some(
         (finding) =>
-          finding.disposition === 'blocked' &&
+          finding.disposition !== 'reviewed-exception' &&
           finding.package === exception.package &&
           finding.advisory === exception.advisory,
       )
@@ -182,6 +191,28 @@ export async function firstAuditAnswer(
   return undefined;
 }
 
+const load = createRequire(import.meta.url);
+
+/** Bun treats registry tags as wildcards. Next's bundled semver rejects unrecognized ranges. */
+export function satisfiesReleaseRange(installed: string, range: string): boolean {
+  const semver: unknown = load('next/dist/compiled/semver');
+  if (
+    !semver ||
+    typeof semver !== 'object' ||
+    !('satisfies' in semver) ||
+    typeof semver.satisfies !== 'function'
+  )
+    throw new Error('Missing semver parser');
+  return range.split('||').every((part) => part.trim()) && semver.satisfies(installed, range) === true;
+}
+
+function advisoryMatches(installed: string, range: string, release: boolean): boolean {
+  const matches = Bun.semver.satisfies(installed, range);
+  if (release && matches !== satisfiesReleaseRange(installed, range))
+    throw new Error('Inconsistent advisory range');
+  return matches;
+}
+
 export function inspectDependencyAudit(input: {
   stdout: string;
   exitCode: number;
@@ -189,6 +220,7 @@ export function inspectDependencyAudit(input: {
   lockfile: string;
   policy: unknown;
   today: string;
+  carriedPaths?: ReadonlyMap<string, string>;
 }): { passed: boolean; findings: DependencyFinding[]; problems: string[]; notes: string[] } {
   // An exit code outside the audit's contract says more than the output it left behind.
   if (![0, 1].includes(input.exitCode)) throw new Error('Inconsistent audit completion');
@@ -219,8 +251,13 @@ export function inspectDependencyAudit(input: {
     });
     if (!installed.length) throw new Error('Advisory package missing from lockfile');
     for (const advisory of advisories) {
+      if (
+        input.carriedPaths &&
+        advisories.some((other) => other.url === advisory.url && other.severity !== advisory.severity)
+      )
+        throw new Error('Conflicting advisory severity');
       const affected = installed.filter((entry) =>
-        Bun.semver.satisfies(entry.version, advisory.vulnerable_versions),
+        advisoryMatches(entry.version, advisory.vulnerable_versions, input.carriedPaths !== undefined),
       );
       if (!affected.length) throw new Error('Advisory range does not match locked versions');
       for (const entry of affected) {
@@ -232,15 +269,18 @@ export function inspectDependencyAudit(input: {
         };
         const exception = policy.exceptions.find((candidate) => covers(candidate, install));
         const reviewed = digestMatches && exception && reviewWindowOpen(exception, today);
+        // Apply the same registry answer to both trees. Matching the exact version proves the same
+        // advisory range without a second registry request that could answer differently.
+        const carried = input.carriedPaths?.get(entry.path) === `${name}@${entry.version}`;
         const finding: DependencyFinding = {
           ...install,
-          disposition: reviewed ? 'reviewed-exception' : 'blocked',
+          disposition: reviewed ? 'reviewed-exception' : carried ? 'carried' : 'blocked',
         };
         findings.set(`${name}:${entry.version}:${entry.path}:${advisory.url}`, finding);
       }
     }
   }
-  if (policy.exceptions.length && !digestMatches)
+  if ((policy.exceptions.length || input.carriedPaths) && !digestMatches)
     problems.push(
       'Dependency declarations or lockfile changed; review exceptions against the new dependency tree.',
     );

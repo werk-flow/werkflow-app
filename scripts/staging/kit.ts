@@ -18,6 +18,7 @@ import {
 import { sendThroughBoundary } from '../../lib/testing/staging/route';
 import {
   pendingInviteCodeQuery,
+  photoAttemptsQuery,
   sandboxAnswer,
   scopedReadQuery,
   type ReadableTable,
@@ -71,7 +72,10 @@ const STAGING_JOURNEY_KEYS = [
   'VERCEL_STAGING_BYPASS_SECRET',
 ] as const satisfies readonly StagingAgentKeyName[];
 
+type PhotoClaim = { marker: string; actorId?: string };
+
 export type Kit = {
+  photoClaim?: PhotoClaim;
   devRef: string;
   keys: Readonly<Record<(typeof STAGING_JOURNEY_KEYS)[number], string>>;
   /** Values no printed line may hold; the actor's password joins once it exists. */
@@ -91,7 +95,7 @@ export function loadKit(): Kit {
     );
   const read = readStagingAgentKeys();
   const refs = supabaseProjectRefs(checkout);
-  if (read.file === 'missing' || !refs)
+  if (read.file === 'missing' || !refs || refs.dev === refs.production)
     throw new StagingFailure(
       'Missing agent key file or staging project ref. Check with bun run agent-access:check.',
     );
@@ -166,7 +170,7 @@ async function readOnlySql(kit: Kit, query: string, parameters: readonly string[
 }
 
 /** The run's own organization; only `runOrganization` makes one, so a reader never takes another id. */
-export type RunOrganization = { readonly runId: string; readonly id: string };
+export type RunOrganization = { readonly runId: string; readonly id: string; readonly adminId: string };
 const runOrganizations = new WeakSet<RunOrganization>();
 
 /** The organization named for the actor's run that the actor administers, and no other. */
@@ -183,7 +187,7 @@ export async function runOrganization(kit: Kit, actor: Actor): Promise<RunOrgani
   const [row] = rows;
   if (!row || rows.length > 1)
     throw new StagingFailure(`Found ${rows.length} organizations for run ${actor.runId}.`);
-  const organization = Object.freeze({ runId: actor.runId, id: row.id });
+  const organization = Object.freeze({ runId: actor.runId, id: row.id, adminId: actor.id });
   runOrganizations.add(organization);
   return organization;
 }
@@ -200,6 +204,17 @@ export async function readDev<T extends ReadableTable>(
   return z.array(z.record(z.string(), z.unknown())).parse(await readOnlySql(kit, query, parameters));
 }
 
+export async function readPhotoAttempts(
+  kit: Kit,
+  organization: RunOrganization,
+  caseId: string,
+): Promise<unknown[]> {
+  if (!runOrganizations.has(organization))
+    throw new StagingFailure('Read only the run organization runOrganization found.');
+  const { query, parameters } = photoAttemptsQuery(organization.id, caseId);
+  return readOnlySql(kit, query, parameters);
+}
+
 const actorRows = z.array(
   z.object({
     id: uuidSchema,
@@ -212,13 +227,20 @@ const actorRows = z.array(
 const organizationRows = z.array(z.object({ id: uuidSchema, name: z.string(), admin_id: uuidSchema }));
 
 /** Read marked actors and candidate organizations. `selectRuns` checks ownership before cleanup. */
-async function readRunRows(kit: Kit): Promise<{ actors: ActorRow[]; organizations: OrganizationRow[] }> {
-  const actorsRead = runActorsQuery();
+async function readRunRows(
+  kit: Kit,
+  solo: string | null,
+): Promise<{ actors: ActorRow[]; organizations: OrganizationRow[] }> {
+  const actorsRead = runActorsQuery(solo);
   const [actors, organizations] = await Promise.all([
     readOnlySql(kit, actorsRead.query, actorsRead.parameters),
-    readOnlySql(kit, 'select id, name, admin_id from public.organizations where name like $1', [
-      RUN_ORGANIZATION_PATTERN,
-    ]),
+    solo === null
+      ? readOnlySql(kit, 'select id, name, admin_id from public.organizations where name like $1', [
+          RUN_ORGANIZATION_PATTERN,
+        ])
+      : readOnlySql(kit, 'select id, name, admin_id from public.organizations where name = $1', [
+          runOrganizationName(solo),
+        ]),
   ]);
   return {
     actors: actorRows.parse(actors).map((row) => ({
@@ -275,6 +297,8 @@ export type Actor = {
 const issuedActors = new WeakSet<Actor>();
 /** The run marker in the user's app metadata, which only the secret key can write. */
 const RUN_MARKER = 'werkflow_agent_run';
+const ISSUANCE = 'werkflow_agent_issuance';
+const JOURNEY = 'werkflow_agent_journey';
 
 function issue(actor: Actor): Actor {
   const issued = Object.freeze({ ...actor });
@@ -293,8 +317,19 @@ function authAdmin(kit: Kit, path: string, init: RequestInit = {}): Promise<Resp
 const userAnswer = z.object({
   id: uuidSchema,
   email: z.string(),
-  app_metadata: z.record(z.string(), z.unknown()),
+  app_metadata: z.record(z.string(), z.unknown()).default({}),
 });
+
+function matchesRun(user: z.infer<typeof userAnswer>, runId: string, claim: PhotoClaim | undefined) {
+  const metadata = user.app_metadata;
+  return (
+    metadata[RUN_MARKER] === runId &&
+    (!claim ||
+      (metadata[JOURNEY] === 'photo-link' &&
+        metadata[ISSUANCE] === claim.marker &&
+        (!claim.actorId || claim.actorId === user.id)))
+  );
+}
 
 /** The run's folder under the gitignored `.agent-logs/`, private to this user. */
 function runFolder(runId: string): string {
@@ -310,13 +345,13 @@ function newPassword(): string {
 }
 
 /**
- * A new confirmed actor for `runId`. An actor the journey invites as `invitedAs` gets Resend's simulated
- * delivery address, so its invite mail reaches no person; every other actor keeps the `.test` address.
+ * A confirmed actor with a simulated delivery address for Admin billing mail or a member invitation.
  */
 export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRole): Promise<Actor> {
   const email = invitedAs ? runMemberEmail(runId, invitedAs) : runActorEmail(runId);
   const password = newPassword();
   kit.secrets.push(password);
+  const claim = kit.photoClaim;
   const created = userAnswer.parse(
     await json(
       await authAdmin(kit, 'users', {
@@ -325,18 +360,34 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
           email,
           password,
           email_confirm: true,
-          app_metadata: { [RUN_MARKER]: runId },
+          app_metadata: {
+            [RUN_MARKER]: runId,
+            ...(claim && { [JOURNEY]: 'photo-link', [ISSUANCE]: claim.marker }),
+          },
           user_metadata: { first_name: 'Agent', last_name: runId },
         }),
       }),
       'Creating the actor',
     ),
   );
-  if (created.email !== email || created.app_metadata[RUN_MARKER] !== runId)
+  if (claim) claim.actorId = created.id;
+  if (created.email !== email || !matchesRun(created, runId, claim))
     throw new StagingFailure('The created user carries another address or no run marker.');
   const actor = issue({ runId, id: created.id, email, password });
   writeFileSync(join(runFolder(runId), 'actor.json'), JSON.stringify(actor), { mode: 0o600 });
   return actor;
+}
+
+async function checkedActor(kit: Kit, actorId: string, runId: string) {
+  const user = userAnswer.parse(await json(await authAdmin(kit, `users/${actorId}`), 'Reading the actor'));
+  const claim = kit.photoClaim;
+  if (
+    user.id !== actorId ||
+    (claim ? user.email !== runActorEmail(runId) : actorRunId(user.email) !== runId) ||
+    !matchesRun(user, runId, claim)
+  )
+    throw new StagingFailure('The user does not carry its run address and marker; nothing changed.');
+  return user;
 }
 
 /**
@@ -344,12 +395,7 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
  * and after any other machine's attempt. The user must still carry the run's address and run marker.
  */
 async function actorFor(kit: Kit, run: RunRows): Promise<Actor | 'retired'> {
-  const user = userAnswer.parse(
-    await json(await authAdmin(kit, `users/${run.actorId}`), 'Reading the actor'),
-  );
-  const email = user.email;
-  if (actorRunId(email) !== run.runId || user.app_metadata[RUN_MARKER] !== run.runId)
-    throw new StagingFailure('The user does not carry its run address and marker; nothing changed.');
+  const user = await checkedActor(kit, run.actorId, run.runId);
   // Another machine's cleanup retired it after this one queried staging.
   const retired = retiredAs(user.app_metadata[RETIRED_MARKER]);
   if (retired !== null) {
@@ -362,7 +408,7 @@ async function actorFor(kit: Kit, run: RunRows): Promise<Actor | 'retired'> {
     await authAdmin(kit, `users/${run.actorId}`, { method: 'PUT', body: JSON.stringify({ password }) }),
     'Setting the actor password',
   );
-  return issue({ runId: run.runId, id: run.actorId, email, password });
+  return issue({ runId: run.runId, id: run.actorId, email: user.email, password });
 }
 
 // --- The browser: staging pages only, the bypass to staging's host only ---
@@ -374,7 +420,15 @@ async function actorFor(kit: Kit, run: RunRows): Promise<Actor | 'retired'> {
  * page, such as a popup Stripe opens, closes that page (`refusalOf`). It takes no screenshot: a page may
  * render a provider's error body.
  */
-export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => Promise<T>): Promise<T> {
+export async function withStagingBrowser<T>(
+  kit: Kit,
+  journey: (page: Page) => Promise<T>,
+  photoOrganization?: RunOrganization,
+): Promise<T> {
+  if (photoOrganization && !runOrganizations.has(photoOrganization))
+    throw new StagingFailure('Allow photos only for the run organization runOrganization found.');
+  if (photoOrganization)
+    await requireSoloActor(kit, photoOrganization.adminId, [photoOrganization.id], photoOrganization.runId);
   const browser = await chromium.launch({ channel: 'chromium' });
   const refused = new Set<string>();
   const blocked = new Set<string>();
@@ -408,9 +462,9 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
         navigation: request.isNavigationRequest(),
         mainFrame: isMainFrame(request),
       };
-      const refuse = (hop: BrowserRequest) => {
+      const refuse = (hop: BrowserRequest, fatal = false) => {
         const refusal = refusalOf(hop, pageOf(request) === own.page);
-        (refusal === 'fail' ? refused : blocked).add(refusedOrigin(hop.url));
+        (fatal || refusal === 'fail' ? refused : blocked).add(refusedOrigin(hop.url));
         if (refusal === 'close') strays.refused(request);
       };
       try {
@@ -425,6 +479,7 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
           kit.devRef,
           secret,
           refuse,
+          photoOrganization?.id,
         );
       } catch {
         // A failed fetch's error lists the request's headers, the bypass among them: dropped unread.
@@ -460,7 +515,7 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
   if (refused.size) {
     // The refusal wins, but the journey's own failure still names the step it stopped at.
     if ('error' in outcome) kit.log('journey failure', { reason: failureLine(kit, outcome.error) });
-    throw new StagingFailure(`The browser refused pages outside staging: ${[...refused].join(', ')}.`);
+    throw new StagingFailure(`The browser refused requests to: ${[...refused].join(', ')}.`);
   }
   if ('error' in outcome) throw outcome.error;
   return outcome.result;
@@ -645,9 +700,7 @@ async function cancelSandboxSubscription(kit: Kit, subscriptionId: string): Prom
  * must still carry the run's address and run marker; the write adds the reason and keeps every other key.
  */
 async function markRetired(kit: Kit, actorId: string, runId: string, reason: RetireReason): Promise<void> {
-  const user = userAnswer.parse(await json(await authAdmin(kit, `users/${actorId}`), 'Reading the actor'));
-  if (actorRunId(user.email) !== runId || user.app_metadata[RUN_MARKER] !== runId)
-    throw new StagingFailure('The user does not carry its run address and marker; nothing changed.');
+  await checkedActor(kit, actorId, runId);
   const marked = userAnswer.parse(
     await json(
       await authAdmin(kit, `users/${actorId}`, {
@@ -731,6 +784,28 @@ async function requireAdministered(kit: Kit, actorId: string, expected: number):
     throw new StagingFailure(`Actor ${actorId} administers ${administered.length} organizations.`);
 }
 
+// A solo journey never joins or invites anyone. Refuse a changed membership before acting as the Admin.
+async function requireSoloActor(
+  kit: Kit,
+  actorId: string,
+  organizations: readonly string[],
+  runId: string,
+): Promise<void> {
+  if (organizations.length > 1) throw new StagingFailure('Expected at most one run organization.');
+  const unsafe = await readOnlySql(
+    kit,
+    `select 1 from public.organization_members
+    where (user_id = $1::uuid and organization_id is distinct from nullif($2, '')::uuid)
+       or (organization_id = nullif($2, '')::uuid and user_id <> $1::uuid)
+    union all select 1 from public.organizations where admin_id = $1::uuid and id is distinct from nullif($2, '')::uuid
+    union all select 1 where $2 <> '' and not exists (
+      select 1 from public.organizations where id = nullif($2, '')::uuid and admin_id = $1::uuid and name = $3
+    )`,
+    [uuidSchema.parse(actorId), organizations[0] ?? '', runOrganizationName(runId)],
+  );
+  if (unsafe.length) throw new StagingFailure('Unexpected membership or organization. Nothing changed.');
+}
+
 /**
  * Removes one run's rows through the app: each organization in its settings, then the account. When the
  * app keeps an organization for recorded working time, it retires the run instead; any other refusal
@@ -764,9 +839,7 @@ async function cleanUpRun(
   }
   const reason = retireReason(kept.refusals);
   if (reason === null)
-    throw new StagingFailure(
-      `The app keeps organization ${kept.organizationId}: ${kept.refusals.join(',')}.`,
-    );
+    throw new StagingFailure(`The app refused to delete organization ${kept.organizationId}.`);
   await retireRun(kit, actor, kept.organizationId, reason, runActors);
 }
 
@@ -775,8 +848,9 @@ async function cleanUpRun(
  * Verify on staging that every selected run is gone or retired.
  */
 export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> {
+  const solo = kit.photoClaim ? runId : null;
   try {
-    const before = await readRunRows(kit);
+    const before = await readRunRows(kit, solo);
     const plan = sweepPlan(selectRuns(before.actors, before.organizations, runId, new Date()));
     for (const run of plan.retired)
       kit.log('retired', { run: run.runId, actor: run.actorId, reason: run.retired });
@@ -784,27 +858,83 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
     let passed = true;
     for (const run of plan.clean) {
       try {
+        if (solo !== null) await requireSoloActor(kit, run.actorId, run.organizationIds, solo);
         await cleanUpRun(kit, run, names, before.actors);
       } catch (error) {
         passed = false;
-        kit.log('cleanup failed', { run: run.runId, reason: failureLine(kit, error) });
+        kit.log('cleanup failed', { run: run.runId, actor: run.actorId, reason: failureLine(kit, error) });
       }
     }
-    const after = await readRunRows(kit);
+    const after = await readRunRows(kit, solo);
     const { clean: left, retired } = sweepPlan(
       selectRuns(after.actors, after.organizations, runId, new Date()),
     );
+    const missing = solo !== null && !before.actors.length && !after.actors.length;
+    if (
+      solo !== null &&
+      after.organizations.some(
+        (org) => ![...left, ...retired].some((run) => run.organizationIds.includes(org.id)),
+      )
+    ) {
+      kit.log('organization left without its marked Admin', { run: solo });
+      passed = false;
+    }
     for (const run of left)
-      kit.log('left on staging', { run: run.runId, organizations: run.organizationIds.length });
+      kit.log('left on staging', {
+        run: run.runId,
+        actor: run.actorId,
+        organizations: run.organizationIds.join(',') || 'none',
+      });
     kit.log('cleanup', {
       selected: plan.clean.length + plan.retired.length,
       retired: retired.length,
-      left: left.length,
+      left: missing ? 'unknown' : left.length,
     });
-    return passed && left.length === 0;
+    return !missing && passed && left.length === 0;
   } catch (error) {
     // A failed staging query cannot confirm deletion.
-    kit.log('cleanup failed', { reason: failureLine(kit, error) });
+    kit.log('cleanup failed', { run: runId, reason: failureLine(kit, error) });
     return false;
   }
+}
+
+/** The photo journey owns one Admin and no invitees. Its cleanup never sweeps another run. */
+export async function runPhotoJourney(
+  kit: Kit,
+  runId: string,
+  journey: (actor: Actor) => Promise<void>,
+): Promise<boolean> {
+  kit.log('run', { run: runId });
+  const claim: PhotoClaim = { marker: randomBytes(24).toString('hex') };
+  kit.secrets.push(claim.marker);
+  const scoped = { ...kit, photoClaim: claim };
+  let creation: 'pending' | 'attempted' | 'confirmed' = 'pending';
+  let passed = false;
+  try {
+    // The marker also distinguishes simultaneous starts that both see an unused run id.
+    const taken = await readOnlySql(
+      kit,
+      `select 1 from auth.users where raw_app_meta_data->>'${RUN_MARKER}' = $1 or email = $2
+       union all select 1 from public.organizations where name = $3 limit 1`,
+      [runId, runActorEmail(runId), runOrganizationName(runId)],
+    );
+    if (taken.length) throw new StagingFailure('Run id already in use.');
+    creation = 'attempted';
+    const actor = await createActor(scoped, runId);
+    creation = 'confirmed';
+    kit.log('actor created', { actor: actor.id });
+    await journey(actor);
+    passed = true;
+  } catch (error) {
+    // -- A failed journey exits nonzero after cleanup.
+    kit.log('photo-link failed', { reason: failureLine(kit, error) });
+  } finally {
+    if (creation !== 'pending') {
+      if (creation === 'attempted')
+        kit.log('possible actor left on staging', { run: runId, actor: claim.actorId ?? 'unknown' });
+      passed = (await cleanUp(scoped, runId)) && passed;
+    }
+  }
+  kit.log('photo-link', { run: runId, result: passed ? 'passed' : 'failed' });
+  return passed;
 }

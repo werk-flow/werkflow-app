@@ -1,0 +1,17 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: ${RECEIPT}
+    timeout: 60000
+- assertVisible: Gerade kein Netz
+- assertVisible: Pause seit .* Uhr
+- assertVisible: Wartet auf Netz
+- tapOn: Laufende Zeiterfassung öffnen
+- assertVisible: Noch nicht übertragen
+- scrollUntilVisible:
+    element: Fahrt gestartet.*
+- scrollUntilVisible:
+    element: Arbeit gestartet.*
+- scrollUntilVisible:
+    element: Pause gestartet.*

@@ -162,18 +162,162 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('a known employee has no phone approval figure while loading or at zero', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+const dispatch = {
+  sourceType: 'dispatch_acknowledgement',
+  sourceId: 'visit',
+  jobId: 'job',
+  jobTitle: 'Trinkwasserstränge Haus 3 erneuern',
+  jobNumber: 'AUF-2026-014',
+  startAt: '2026-10-12T06:00:00Z',
+  startDate: '2026-10-12',
+  revisionNumber: 1,
+  stateVersion: '1',
+} as const;
+
+async function openWorkerInbox(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 812 });
   await page.addInitScript(() => {
     window.uiContractTaskRole = 'employee';
+    window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [] } };
   });
-  await openContractFixture(page, 'aufgaben', { stylesheet: true });
+  await openContractFixture(page, 'aufgaben', { stylesheet: true, extraCss: appFonts() });
+  const main = page.getByRole('main');
+  await main.evaluate((node) => node.setAttribute('data-field-worker', ''));
   await expect.poll(() => page.evaluate(() => !!window.uiContractAufgaben.releaseOverview)).toBe(true);
-  const header = page.getByRole('main').locator('[data-page-header]');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  return main;
+}
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  test(`one dispatch at ${width} keeps its place and needs no area filter`, async ({ page }) => {
+    const main = await openWorkerInbox(page, width);
+    const header = main.locator('[data-page-header]');
+    const results = main.locator('[data-pattern-region="results"]');
+    const top = () => results.evaluate((node) => node.getBoundingClientRect().top);
+    const loading = await top();
+    await expect(header).not.toContainText('zur Prüfung');
+    await page.evaluate(
+      ({ dispatch, note }) => {
+        window.uiContractAttentionRead = { rejectRead: false, tasks: [dispatch], notifications: [note] };
+        window.uiContractAufgaben.releaseOverview?.();
+      },
+      { dispatch, note },
+    );
+    const link = main.getByRole('link', { name: `Einsatz für ${dispatch.jobTitle} bestätigen` });
+    await expect(link).toBeVisible();
+    await expect(header).toContainText('1 offen');
+    await expect(header).not.toContainText('zur Prüfung');
+    await expect(main.getByRole('tab', { name: 'Team' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
+    expect(Math.abs((await top()) - loading)).toBeLessThanOrEqual(8);
+    await expect(link).toHaveAttribute('href', '/auftraege/' + dispatch.jobNumber);
+    await expect(link).toContainText('12.10.2026, 08:00 · Bestätigung ausstehend');
+    if (width >= 1280) {
+      await expect(main.getByRole('heading', { name: dispatch.jobTitle, exact: true })).toBeVisible();
+      await expect(main.getByRole('link', { name: 'Öffnen', exact: true })).toHaveAttribute(
+        'href',
+        '/auftraege/' + dispatch.jobNumber,
+      );
+    }
+    if (width < 768) {
+      await expect(main.getByRole('link', { name: 'Zur Zeiterfassung' })).toBeVisible();
+      await checkWorkerTargets(main);
+      await main.getByRole('tab', { name: /Mitteilungen/ }).click();
+      await expect(main.getByRole('button', { name: /Benachrichtigung vom/ })).toBeVisible();
+      await checkWorkerTargets(main);
+    }
+  });
+}
+
+async function checkWorkerTargets(main: Locator) {
+  const tooSmall = await main
+    .locator('a, button')
+    .filter({ visible: true })
+    .evaluateAll((controls) =>
+      controls
+        .filter((control) => {
+          const { width, height } = control.getBoundingClientRect();
+          return width < 44 || height < 44;
+        })
+        .map((control) => control.textContent),
+    );
+  expect(tooSmall).toEqual([]);
+}
+
+test('the field area switch follows the available tasks when a refresh removes the selected area', async ({
+  page,
+}) => {
+  const main = await openWorkerInbox(page, 1280);
+  await page.evaluate(
+    ({ dispatch, leave }) => {
+      window.uiContractAttentionRead = { rejectRead: false, tasks: [dispatch, leave] };
+      window.uiContractAufgaben.releaseOverview?.();
+    },
+    { dispatch, leave },
+  );
+  await main.getByRole('tab', { name: 'Team' }).click();
+  await expect(main.getByRole('tab', { name: 'Ausführung' })).toBeVisible();
+  await expect(main.getByRole('tab', { name: 'Verkauf' })).toHaveCount(0);
+  await expect(main.getByTestId('attention-dispatch-tasks')).toHaveCount(0);
+  await page.evaluate((dispatch) => {
+    window.uiContractAttentionRead = { rejectRead: false, tasks: [dispatch] };
+  }, dispatch);
+  await refreshInbox(page);
+  await expect(main.getByTestId('attention-dispatch-tasks')).toBeVisible();
+  await expect(main.getByRole('tab', { name: 'Team' })).toHaveCount(0);
+});
+
+test('a returned report shows the full correction and keeps its direct link on a narrow phone', async ({
+  page,
+}) => {
+  const main = await openWorkerInbox(page, 320);
+  await page.evaluate(() => {
+    window.uiContractAttentionRead = {
+      rejectRead: false,
+      tasks: [
+        {
+          sourceType: 'work_artifact_correction',
+          sourceId: 'return',
+          artifactTitle: 'Montageprotokoll',
+          artifactKind: 'work_report',
+          revisionNumber: 2,
+          targetLabel: 'Haus 3 · Heizung erneuern',
+          targetHref: '/auftraege/A-01',
+          stateVersion: '2',
+        },
+      ],
+    };
+    window.uiContractAufgaben.releaseOverview?.();
+  });
+  const row = main.getByRole('link', { name: 'Korrektur für Montageprotokoll öffnen' });
+  await expect(row).toHaveAttribute('href', '/auftraege/A-01?arbeitsnachweis=return#arbeitsnachweise');
+  await expect(row).toContainText('Version 2 · Korrektur erforderlich');
+  expect(
+    await row.evaluate((node) =>
+      [...node.querySelectorAll('*')]
+        .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth)
+        .map((el) => el.textContent),
+    ),
+  ).toEqual([]);
+});
+
+test('a worker sees the empty count only after a failed first read succeeds on retry', async ({ page }) => {
+  const main = await openWorkerInbox(page, 375);
+  const header = main.locator('[data-page-header]');
   await expect(header).toHaveText('Aufgaben');
-  await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
-  await expect(page.getByTestId('aufgaben-content')).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractAttentionRead = { rejectRead: true, tasks: [] };
+    window.uiContractAufgaben.releaseOverview?.();
+  });
+  await expect(main.getByRole('alert')).toBeVisible();
   await expect(header).toHaveText('Aufgaben');
+  await page.evaluate(() => {
+    window.uiContractAttentionRead = { rejectRead: false, tasks: [] };
+  });
+  await main.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(main.getByText('Alles erledigt.')).toBeVisible();
+  await expect(header).toHaveText('Aufgaben 0 offen', { useInnerText: true });
+  await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
 });
 
 for (const width of [375, 1280, 1920]) {

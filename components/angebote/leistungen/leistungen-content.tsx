@@ -1,18 +1,17 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { Undo2 } from 'lucide-react';
+import { useState } from 'react';
 
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
-import { ListPagination } from '@/components/shared/list-pagination';
-import { ListToolbar } from '@/components/shared/list-toolbar';
-import { useBanner } from '@/components/ui/banner';
-import { EmptyState } from '@/components/ui/empty-state';
-import { RefreshButton } from '@/components/ui/refresh-button';
-import { SearchInput } from '@/components/ui/search-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
+import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
+import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
+import { useNarrowing } from '@/components/angebote/use-narrowing';
+import { useRowPreview } from '@/components/shared/list-preview';
+import type { RetryStale } from '@/components/dokumente/stale-record-guard';
+import { catalogEmpty } from '@/components/angebote/catalog-empty';
+import { usePageAction } from '@/components/shared/page-action';
+import type { RegionState } from '@/components/shared/section';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -23,12 +22,7 @@ import {
   setLeistungArchived,
   updateLeistung,
 } from '@/lib/price-catalog/actions';
-import {
-  leistungListViewSchema,
-  type LeistungListQuery,
-  type LeistungListView,
-  type LeistungPage,
-} from '@/lib/price-catalog/list-page';
+import type { LeistungListQuery, LeistungPage } from '@/lib/price-catalog/list-page';
 import type { LeistungListEntry } from '@/lib/price-catalog/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { LeistungDialog, type LeistungDialogSubmit } from './leistung-dialog';
@@ -40,61 +34,15 @@ import {
   type LeistungPriceForm,
 } from './leistung-form-state';
 import { LeistungPriceDialog } from './leistung-price-dialog';
-import { LeistungenCards, LeistungenTable, type LeistungRowActions } from './leistungen-table';
+import { LeistungListPreview } from './leistung-list-preview';
+import { LeistungRows, type LeistungRowActions } from './leistungen-table';
 
-type OpenDialog = { kind: 'edit' | 'prices'; leistungId: string } | null;
+const { views } = ANGEBOTE_CATALOGS.leistungen;
 
-/** The view switch, the search and the refresh; stacks on phones. */
-function LeistungenToolbar({
-  view,
-  search,
-  onViewChange,
-  onSearchChange,
-  count,
-}: {
-  view: LeistungListView;
-  search: string;
-  onViewChange: (view: LeistungListView) => void;
-  onSearchChange: (search: string) => void;
-  count: ReactNode;
-}) {
-  return (
-    <ListToolbar
-      filters={[
-        <Select
-          key="view"
-          value={view}
-          onValueChange={(value) => {
-            const parsed = leistungListViewSchema.safeParse(value);
-            if (parsed.success) onViewChange(parsed.data);
-          }}
-        >
-          <SelectTrigger className="h-8 w-full sm:w-48" aria-label="Leistungen anzeigen">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="aktiv">Aktive Leistungen</SelectItem>
-            <SelectItem value="archiviert">Archivierte</SelectItem>
-          </SelectContent>
-        </Select>,
-      ]}
-      search={
-        <>
-          <SearchInput
-            wrapperClassName="min-w-0 flex-1 sm:max-w-xs"
-            value={search}
-            onValueChange={onSearchChange}
-            className="h-8"
-            placeholder="Nummer, Name, Beschreibung…"
-            aria-label="Leistungen durchsuchen"
-          />
-          <RefreshButton label="Liste aktualisieren" />
-        </>
-      }
-      count={count}
-    />
-  );
-}
+type OpenDialog =
+  | { kind: 'edit'; entry: LeistungListEntry }
+  | { kind: 'prices'; entry: LeistungListEntry; priceDate: string }
+  | null;
 
 /**
  * The writes of the list. Each action revalidates the route, so its response
@@ -102,8 +50,8 @@ function LeistungenToolbar({
  * A change and an archive run through `ownWrites`, so their own Realtime echo
  * refreshes nothing; a new Leistung's or price's echo refreshes once more.
  */
-function useLeistungWrites(entries: readonly LeistungListEntry[]) {
-  const { showBanner } = useBanner();
+function useLeistungWrites(current: boolean, entries: readonly LeistungListEntry[]) {
+  const { showBanner, showArchive } = useCatalogBanners(current);
   const settle = useSettleOnChange(entries);
   const { run: runBusy, isBusy } = useBusyIds();
 
@@ -150,13 +98,7 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
         showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
         return;
       }
-      showBanner({
-        variant: 'success',
-        message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
-        actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 className="size-4" />,
-        onAction: () => setArchived(entry, !archived),
-      });
+      showArchive(entry.name, archived, () => setArchived(entry, !archived));
       await settle(since);
     });
   };
@@ -164,46 +106,30 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   return { submitDialog, addPrice, setArchived, isBusy };
 }
 
-/** The URL-owned view and search; the typed text and the chosen view stay ahead of the URL while the read is under way. */
-function useLeistungenFilters(query: LeistungListQuery) {
-  const navigation = useListNavigation();
-  const [search, setSearch] = useState(query.search);
-  const [view, setView] = useState(query.view);
-  const shownSearch = navigation.busy ? search : query.search;
-  const shownView = navigation.busy ? view : query.view;
-  return {
-    navigation,
-    shownSearch,
-    shownView,
-    changeView: (value: LeistungListQuery['view']) => {
-      setSearch(shownSearch);
-      setView(value);
-      navigation.navigate({ ansicht: value === 'aktiv' ? null : value, page: 1 });
-    },
-    changeSearch: (value: string) => {
-      setView(shownView);
-      setSearch(value);
-      navigation.navigate({ q: value, page: 1 }, 250);
-    },
-    reset: () => {
-      setSearch('');
-      setView('aktiv');
-      navigation.navigate({ q: null, ansicht: null, page: null });
-    },
-  };
-}
+const EMPTY = {
+  first: {
+    title: 'Noch keine Leistungen',
+    reason: 'Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.',
+    action: 'Erste Leistung anlegen',
+  },
+  unmatched: { title: 'Keine Leistungen gefunden', reason: 'Zu Suche und Ansicht passt keine Leistung.' },
+  archive: { reason: 'Du hast noch keine Leistung archiviert.', resetLabel: 'Aktive Leistungen zeigen' },
+};
+
+const NO_ENTRIES: LeistungPage['entries'] = [];
 
 /**
- * The server selects the page: view, search and count apply in the database
- * before the page boundary, and the URL owns that state.
+ * The server selects the page: view, search and count apply in the database before the page boundary,
+ * and the URL owns that state. `page` is null when the read failed: the tools stay, and „Leistung
+ * anlegen“ hides with the list.
  */
 export function LeistungenContent({
-  entries,
-  total,
-  hasAnyLeistung,
-  priceDate,
+  page: read,
   query,
-}: LeistungPage & { query: LeistungListQuery }) {
+}: {
+  page: LeistungPage | null;
+  query: LeistungListQuery;
+}) {
   // Another session's new, changed, archived or newly priced Leistung reaches the page.
   useRealtimeRouterRefresh({
     tables: [
@@ -215,123 +141,111 @@ export function LeistungenContent({
       'personnel_onboarding_requirements',
     ],
   });
-  const filters = useLeistungenFilters(query);
-  const { navigation } = filters;
   const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
-  const writes = useLeistungWrites(entries);
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query, openDialog?.entry);
+  const entries = page?.entries ?? NO_ENTRIES;
+  const { navigation, shown, narrow } = useNarrowing(query, catalogUrl);
+  const writes = useLeistungWrites(read !== null, entries);
+  const preview = useRowPreview(page && entries, (entry) => entry.id, scope);
   const actions: LeistungRowActions = {
-    onOpenPrices: (entry) => setOpenDialog({ kind: 'prices', leistungId: entry.id }),
-    onEdit: (entry) => setOpenDialog({ kind: 'edit', leistungId: entry.id }),
+    onOpenPrices: (entry) => {
+      if (page) setOpenDialog({ kind: 'prices', entry, priceDate: page.priceDate });
+    },
+    onEdit: (entry) => setOpenDialog({ kind: 'edit', entry }),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
   };
+  const filters = [catalogArchiveFilter({ views, view: shown.view, onChange: (view) => narrow({ view }) })];
+  const results: RegionState = !page
+    ? { kind: 'failed', message: 'Leistungen konnten nicht geladen werden' }
+    : entries.length > 0
+      ? { kind: 'ready', content: <LeistungRows entries={entries} actions={actions} preview={preview} /> }
+      : catalogEmpty({
+          ...EMPTY,
+          hasAny: page.hasAnyLeistung,
+          archiveOnly: query.view === 'archiviert' && !query.search,
+          onReset: () => narrow({ search: '', view: 'aktiv' }),
+        });
 
   return (
-    <>
-      <LeistungenToolbar
-        view={filters.shownView}
-        search={filters.shownSearch}
-        onViewChange={filters.changeView}
-        onSearchChange={filters.changeSearch}
-        count={
-          <span>
-            {total} {total === 1 ? 'Leistung' : 'Leistungen'}
-          </span>
-        }
-      />
-      {entries.length === 0 ? (
-        <LeistungenEmpty hasAnyLeistung={hasAnyLeistung} query={query} onReset={filters.reset} />
-      ) : (
-        <>
-          <LeistungenCards entries={entries} actions={actions} />
-          <LeistungenTable entries={entries} actions={actions} />
-        </>
-      )}
-      <ListPagination
-        label="Leistungen"
-        page={query.page}
-        total={total}
-        busy={navigation.busy}
-        onPageChange={(page) => navigation.navigate({ page })}
-      />
+    <CatalogList
+      noun="Leistung"
+      total={page?.total ?? null}
+      page={query.page}
+      navigation={navigation}
+      stale={stale}
+      copy={ANGEBOTE_CATALOGS.leistungen}
+      search={shown.search}
+      onSearchChange={(search) => narrow({ search }, 250)}
+      filters={filters}
+      results={results}
+      detail={
+        page && preview.current ? (
+          <LeistungListPreview
+            entry={preview.current}
+            priceDate={page.priceDate}
+            onOpenPrices={actions.onOpenPrices}
+            onClose={preview.close}
+          />
+        ) : undefined
+      }
+    >
       <LeistungDialogs
+        retryStale={retryStale}
         openDialog={openDialog}
-        entries={entries}
-        priceDate={priceDate}
+        page={page}
         writes={writes}
         onClose={() => setOpenDialog(null)}
       />
-    </>
+    </CatalogList>
   );
 }
 
 /** The create dialog the header button opens, and the edit or price dialog of one row. */
 function LeistungDialogs({
+  retryStale,
   openDialog,
-  entries,
-  priceDate,
+  page,
   writes,
   onClose,
 }: {
+  retryStale: RetryStale;
   openDialog: OpenDialog;
-  entries: readonly LeistungListEntry[];
-  priceDate: string;
+  page: LeistungPage | null;
   writes: Pick<ReturnType<typeof useLeistungWrites>, 'submitDialog' | 'addPrice'>;
   onClose: () => void;
 }) {
   const createDialog = usePageAction();
-  const entry = openDialog ? entries.find((candidate) => candidate.id === openDialog.leistungId) : undefined;
+  const entry = openDialog
+    ? (page?.entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry)
+    : undefined;
   return (
     <>
       {createDialog.open && (
         <LeistungDialog
+          retryStale={retryStale}
           entry={null}
           onClose={() => createDialog.setOpen(false)}
           onSubmit={writes.submitDialog}
         />
       )}
       {openDialog?.kind === 'edit' && entry && (
-        <LeistungDialog entry={entry} onClose={onClose} onSubmit={writes.submitDialog} />
+        <LeistungDialog
+          retryStale={retryStale}
+          entry={entry}
+          onClose={onClose}
+          onSubmit={writes.submitDialog}
+        />
       )}
       {openDialog?.kind === 'prices' && entry && (
         <LeistungPriceDialog
+          retryStale={retryStale}
           entry={entry}
-          priceDate={priceDate}
+          priceDate={page?.priceDate ?? openDialog.priceDate}
           onClose={onClose}
           onAddPrice={writes.addPrice}
         />
       )}
     </>
-  );
-}
-
-function LeistungenEmpty({
-  hasAnyLeistung,
-  query,
-  onReset,
-}: {
-  hasAnyLeistung: boolean;
-  query: LeistungListQuery;
-  onReset: () => void;
-}) {
-  if (!hasAnyLeistung) {
-    return (
-      <EmptyState
-        title="Noch keine Leistungen"
-        reason="Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten."
-        action={<PageActionButton variant="outline">Erste Leistung anlegen</PageActionButton>}
-      />
-    );
-  }
-  const archiveOnly = query.view === 'archiviert' && !query.search;
-  return (
-    <EmptyState
-      title="Keine Leistungen gefunden"
-      reason={
-        archiveOnly ? 'Du hast noch keine Leistung archiviert.' : 'Zu Suche und Ansicht passt keine Leistung.'
-      }
-      resetLabel={archiveOnly ? 'Aktive Leistungen zeigen' : undefined}
-      onReset={onReset}
-    />
   );
 }

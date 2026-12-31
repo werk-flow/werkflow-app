@@ -18,6 +18,12 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
+    component: 'components/arbeitsvorlagen/template-list-frame.tsx',
+    route: '/arbeitsvorlagen',
+    role: 'admin',
+    tabs: ['active', 'draft', 'published', 'archived'],
+  },
+  {
     // The customer page shows the same tabs; its own entry below opens the history's.
     component: 'components/auftraege/list/work-status-tabs.tsx',
     route: '/mitarbeiter/[userId]',
@@ -41,6 +47,12 @@ export const PAGE_TAB_SETS = [
     route: '/auftraege',
     role: 'admin',
     tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
+  },
+  {
+    component: 'components/shared/field-record-frame.tsx',
+    route: '/auftraege/[jobNumber]',
+    role: 'employee',
+    tabs: ['work', 'details', 'order'],
   },
   {
     component: 'components/dashboard/office-start-layout.tsx',
@@ -79,16 +91,10 @@ export const PAGE_TAB_SETS = [
     tabs: ['all', 'work', 'documents', 'internal'],
   },
   {
-    component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
+    component: 'components/mitarbeiter/directory-frame.tsx',
     route: '/mitarbeiter',
     role: 'admin',
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
-  },
-  {
-    component: 'components/rechnungen/invoices-columns.tsx',
-    route: '/rechnungen',
-    role: 'admin',
-    tabs: ['alle', 'entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'],
   },
   {
     component: 'components/service/maintenance-tabs-shell.tsx',

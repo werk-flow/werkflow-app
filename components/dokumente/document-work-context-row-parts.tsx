@@ -40,7 +40,7 @@ function countFiles(count: number): string {
 }
 
 /** The chevron stands on the edge of the list; its hit area reaches into the gutter. */
-export function RecordToggle({
+function RecordToggle({
   kind,
   expanded,
   onToggle,

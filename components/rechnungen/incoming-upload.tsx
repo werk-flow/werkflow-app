@@ -11,7 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@/lib/documents/types';
-import { incomingLabels } from '@/lib/incoming-invoices/list';
+import { TextLink } from '@/components/ui/text-link';
+import { incomingLabels, incomingRecordHref } from '@/lib/incoming-invoices/list';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { transferInvoice, type InvoiceUpload } from './incoming-transfer';
@@ -89,7 +90,10 @@ function question(row: InvoiceUpload, busy: boolean, choose: () => void) {
             matches.length > 1 && formatBerlinDateTime(invoice.registeredAt),
           ]
             .filter(Boolean)
-            .join(', ')}
+            .join(', ')}{' '}
+          <TextLink href={incomingRecordHref(invoice.id)} target="_blank" rel="noopener noreferrer">
+            Ansehen
+          </TextLink>
         </Marker>
       ))}
       <div>

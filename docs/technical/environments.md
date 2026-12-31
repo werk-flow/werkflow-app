@@ -1,19 +1,20 @@
 # Environments
 
-- **Local** is one machine's [Supabase stack](#the-local-test-stack), shared by its worktrees ([0006](../decisions/0006-testing-architecture.md)).
-- **Staging** is the shared test system. Its database and storage serve the deployed `main` build, which can lag behind migrations.
-- **Production** serves customers from the released `production` branch ([0003](../decisions/0003-dev-prod-environment-split.md)).
+- Worktrees share a [local stack](#the-local-test-stack) per machine ([0006](../decisions/0006-testing-architecture.md)).
+- Staging runs `main`.
+- Customers use `production` ([0003](../decisions/0003-dev-prod-environment-split.md)).
 
 ## Names that stay
 
 - Vercel uses `Preview` for staging and creates GitHub's matching environment.
 - The guard reads production first, staging second from the `Supabase project` row.
 - Renaming the staging bucket would require copying objects.
-- In credential rows, `DEV` means staging. A renewed key keeps its predecessor's exact vendor name and access. Record both with its expiry in the [key list](../../.github/scripts/credential-expiry.tsv) or, for other keys, under [Credentials](#credentials).
+- `DEV` in key names means staging. At renewal keep the exact vendor name and access. Record both with expiry in the [key list](../../.github/scripts/credential-expiry.tsv) or [Credentials](#credentials) for unlisted keys.
 - The expiry check requires `dev` for nonproduction credentials, including CI.
+- `DEV` in code, tests, applied migrations and decision records also means staging. No operator sees the code names, and the records stay as written. Name new code `staging`.
 - MCP clients launch `scripts/mcp/supabase-dev.ts` by path.
 - Worktrees link the owner's staging backup by filename, `.env.dev-backup`.
-- `bun run dev` starts a local server. `env:dev` selects staging for the `cloud` canary.
+- `bun run dev` starts a local server. `cloud` runs the canary on staging.
 
 ## The two cloud backends
 
@@ -25,21 +26,22 @@
 | R2 bucket (EU jurisdiction) | `werkflow-documents-prod` | `werkflow-documents-dev` (CORS allows localhost and the staging URL) |
 | Auth site URL | `https://app.werk-flow.app` | `http://localhost:3000` |
 
-Both use Micro compute for one business. Latency rises with concurrency. Canary timings cannot predict capacity.
+Both use Micro compute for one business. Canary timings cannot predict capacity.
 
 ### Vercel
 
 - Set the matching project and bucket in each Vercel environment. For `NEXT_PUBLIC_SITE_URL` (the [IDS basket return](../features/inventory.md#opening-a-wholesalers-shop)), use the production domain in Production and the staging URL below in Preview.
 - Vercel Authentication protects `https://werkflow-app-git-main-werkflows-projects.vercel.app`. Allow staging Auth redirects there for invites and passwords. The phone app uses [another address](phone-setup.md).
-- Git builds `production` on [release](#release-and-rollback). At 17:00 Berlin the nightly dispatches `staging.yml` if no dispatch succeeded or `main` changed since the last success. [Manual deploy](../../.claude/skills/staging-journey/SKILL.md#before-you-start) with `gh workflow run staging.yml --ref main`.
-- The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`. Update both together.
+- Git builds `production` on [release](#release-and-rollback). The 17:00 Berlin nightly dispatches `staging.yml` when `main` differs from the last deployed commit. [Check the deployed commit](../../.claude/skills/staging-journey/SKILL.md#before-you-start) before testing or sharing staging. A deploy starts [staging phone updates](phone-setup.md#staging-updates).
+- App builds must fit the plan's monthly credit: normally two a day (staging, release), at most three. From 5 January 2027, `staging.yml` [checks Vercel's charges](../../.github/scripts/staging-budget.sh) first. Over budget, it ends green with a `Staging is paused` notice, and the database moves ahead of the app. With unreadable charges, only the nightly builds. `-f production_broken=true` builds a production fix anyway. Releases skip the check.
+- The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`.
 - `SUPABASE_ACCESS_TOKEN` is never on Vercel.
 
 ### Provider configuration
 
-Document each dashboard change in its owner doc the same day. Whoever requested it records what, where, why and how to undo it.
+Whoever requests a dashboard change records what, where, why and how to undo it in its owner doc the same day.
 
-Match Auth settings, mail templates, SMTP and rate limits across projects in their dashboards.
+Match Auth settings, mail templates, SMTP and rate limits across projects. The owner [sets up account change notifications](auth-notifications.md) on staging first.
 
 - After production Auth changes, run [PROD inspection](#which-tool-reaches-what) with `-f auth=compare`. `-f auth=apply` copies mail settings and selected Auth flags to staging.
 - `bun run auth:check` compares staging Auth with `lib/security/supabase-project-checks.ts`. Update both together.
@@ -52,16 +54,16 @@ Ask for the vendor name, projects or repositories, each permission, expiry and r
 
 Vendor names for R2, Resend, Stripe's app key, PostHog, production Supabase publishable and secret keys, and Browserbase are not recorded. Neither are Resend's domain restrictions, Stripe's app permissions, the PostHog project or Browserbase access.
 
-- Each Monday, `health.yml` tests credentials read-only and checks tracked dates. It fails after expiry or when GitHub or Vercel reports another date. A failed check opens or updates "Weekly health check failed"; from 30 days before expiry, the keys due get an issue of their own, `Owner action: keys expire on <date>`, with the steps for each. [Production alerts](recovery-and-incidents.md#monitoring) assign the owner.
+- Each Monday, `health.yml` tests credentials read-only and checks tracked dates. It fails after expiry or when GitHub or Vercel reports another date. A failed check opens or updates "Weekly health check failed"; from 30 days before expiry, `Owner action: keys expire on <date>` lists the steps for each key. [Production alerts](recovery-and-incidents.md#monitoring) assign the owner.
 - `GET /api/health` and the Supabase `health` function require `x-health-check-token` and return only runtime check names and states.
 - Set function secrets in the dashboard. `supabase secrets set` uploads the checkout's mail capture settings and stops hosted mail (`local_mail_capture`, `refuse-account-sign-in.ts`).
 
 | Credential | Lives in | Used by | Expires | Rotate |
 | --- | --- | --- | --- | --- |
 | `SUPABASE_ACCESS_TOKEN` | GitHub repository secret | Staging, release, rollback: deploy edge functions; never database read | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
-| `SUPABASE_DEV_READ_TOKEN` | GitHub repository secret | Release, staging: read-only SQL on DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
+| `SUPABASE_DEV_READ_TOKEN` | GitHub repository secret | Read-only SQL on staging (`release`, `staging`) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
 | `PROD_INSPECT_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
-| `DEV_INSPECT_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) reads DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
+| `DEV_INSPECT_SUPABASE_TOKEN` | Environment `production` | [Production inspection](#which-tool-reaches-what) reads staging | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
 | `DEV_AUTH_SYNC_SUPABASE_TOKEN` | Unset in environment `production` | [PROD inspection](#which-tool-reaches-what), `auth: apply` | Unset | Name not recorded. WerkFlow App Staging only, Auth config and Project settings write. `gh secret set --env production`. |
 | [Agent keys](machine-setup.md#agent-keys) | Agent machines | Agents | Per key | [There](machine-setup.md#agent-keys) |
 | `VERCEL_TOKEN` | GitHub repository secret | Staging deploys, release and rollback promote | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
@@ -70,15 +72,15 @@ Vendor names for R2, Resend, Stripe's app key, PostHog, production Supabase publ
 | Boat API key | `~/.config/werkflow/boat-api-key`, [mode 600](boat-verification.md#the-key-contract) | [Boat](boat-verification.md) | `boat-api-key.expires` (the Boat runner warns) | [Renew](boat-verification.md#renew-the-key) |
 | `WERKFLOW_DATANORM_TOKEN` | Vercel, Production and Preview, Sensitive | Vercel builds fetch the private reader (`lib/inventory/wholesaler-reader-install.ts`) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. Delete once the reader moves here. |
 | `SIBLING_REPOSITORIES_TOKEN` | GitHub repository secret | CI clones werkflow-business for `docs:check` | [Tracked date](../../.github/scripts/credential-expiry.tsv) | `Renew` there. |
-| `DEV_DATABASE_URL` | GitHub repository secret | Staging: `supabase db push` | With its password | DEV Database settings: reset the password; `gh secret set` the new connection string. |
-| `PROD_DATABASE_URL` | GitHub environment `production` | Release: `supabase db push` | With its password | As for DEV, with `gh secret set --env production`. |
+| `DEV_DATABASE_URL` | GitHub repository secret | Staging: `supabase db push` | With its password | Reset in staging Database settings. Save the URL with `gh secret set`. |
+| `PROD_DATABASE_URL` | GitHub environment `production` | Release: `supabase db push` | With its password | Repeat for production with `gh secret set --env production`. |
 | `PRODUCTION_DEPLOY_KEY` | GitHub environment `production` | Release: advances `production` | Never | `ssh-keygen -t ed25519`, add its public half as the write deploy key `werkflow-actions-release` on `werk-flow/werkflow-app`, `gh secret set PRODUCTION_DEPLOY_KEY --env production`, delete the old one. |
 | `HEALTH_CHECK_TOKEN` | GitHub repository secret, Vercel (both rows), Supabase secrets of staging and production | The health endpoints and the weekly run | Never | One new value (`openssl rand -hex 32`): `gh secret set`, both Vercel rows, both Supabase dashboards; redeploy both. |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | GitHub repository secret; Vercel | The weekly run past staging's protection | Never | Vercel, Protection Bypass for Automation: regenerate, `gh secret set`. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel (staging key `default`) | [Project clients](architecture.md#supabase-access-model), RLS applies | Never | Supabase API keys: create one, set it in Vercel, redeploy, delete the old one. |
 | `SUPABASE_SECRET_KEY` | Vercel (staging key `default`) | Project service role (bypasses RLS), edge-function calls | Never | As above. The functions accept every secret key of their project. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel: staging R2 token (Preview), production R2 token (Production) | Document storage | Never | Cloudflare R2, Manage API tokens. Grant Object Read and Write on the [matching bucket](#the-two-cloud-backends) only. Set both, redeploy, delete the old token. |
-| `CRON_SECRET` | Vercel, Production | Vercel Cron: [storage purge](document-storage-and-access.md#storage-cleanup), [report deletion](../features/problem-reports.md#current-product-baseline) and [reconciliation](../features/commercial-and-finance.md#current-product-baseline) | Never | `openssl rand -hex 32`, redeploy. |
+| `CRON_SECRET` | Vercel, Production | Vercel Cron: [storage purge](document-storage-and-access.md#storage-cleanup), [report deletion](../features/problem-reports.md#current-product-baseline), [photo deletion](../features/automations.md#current-product-baseline) and [reconciliation](../features/commercial-and-finance.md#current-product-baseline) | Never | `openssl rand -hex 32`, redeploy. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MONTHLY_PRICE_ID` | Vercel Preview (sandbox); Production empty until go-live | `lib/werkflow-billing/`, `lib/subscription/` | Never | Roll in Stripe, set, redeploy. |
 | `WERKFLOW_SELLER_*` | Vercel | `lib/werkflow-billing/seller.ts`; `_VAT_ID` optional | Never | Set, redeploy. |
 | `PROBLEM_REPORT_HANDOUT_SECRET` | Vercel; `~/.config/werkflow/problem-report-handout.env`, mode 600, with `PROBLEM_REPORT_HANDOUT_ORIGIN` and an optional `VERCEL_AUTOMATION_BYPASS_SECRET`, on each machine that runs report threads | The [hand-out](problem-report-scrubbing.md#hand-out): `report-dispatch`, `scripts/report-thread.ts` | Never | `openssl rand -hex 32` on Vercel and in each file, redeploy. |
@@ -108,12 +110,12 @@ The Supabase CLI uses Docker Engine in WSL Ubuntu or Colima on macOS. `supabase/
 
 ## Env-file ownership
 
-`.env.local` selects the backend. Next.js loads no gitignored `-backup` file.
+`.env.local` selects the backend. Next.js ignores the backups.
 
 ```bash
-bun run env:local  # application tests
-bun run env:dev    # staging (canary and inspection)
-bun run env:prod   # production (owner only)
+bun run env:local    # application tests
+bun run env:staging  # canary and inspection
+bun run env:prod     # production (owner only)
 ```
 
 ## Which tool reaches what
@@ -136,14 +138,14 @@ Agents never read production data. Tool results reach the model provider. Claude
 
 1. Every schema change is a committed file in `supabase/migrations/` first. A PR carries at most one migration, with its regenerated types: `bun run types:generate -- --local` writes them and leaves the shared stack alone ([types on Boat](boat-verification.md#types-on-boat)). CI fails while the committed types differ. Only `bun run stack:sync` writes the [shared local stack](../../.claude/skills/supabase-live-workflow/SKILL.md#the-shared-local-stack), from `main`. Keep the version `supabase migration new` stamps. Rename only when `bun run migrations:order` says so: for a version `main` or an open PR holds, or an object a higher `main` version changes.
 2. A migration that creates a table follows [add a table](security.md#add-a-table).
-3. On `main`, every push or dispatch runs `staging.yml`. It applies `supabase db push --include-all` to staging and deploys edge functions. Only dispatches deploy the app. Never migrate staging manually. `bun run migrations:check` and the canary detect divergent history. CI (`advisors:check:local`) and staging (`advisors:check`) reject unreviewed findings and stale `ADVISOR_EXCEPTIONS`.
+3. On `main`, `staging.yml` migrates staging and deploys edge functions on every push or dispatch, and the app only on a dispatch. Never migrate staging manually. `bun run migrations:check` and the canary detect divergent history. CI (`advisors:check:local`) and staging (`advisors:check`) reject unreviewed findings and stale `ADVISOR_EXCEPTIONS`.
 4. Only [release](#release-and-rollback) migrates production, after staging records each version. Never link, push or apply a migration to production by hand.
 5. Migrations are expand-only: the previous release must work against the new schema (Instant Rollback). Add the replacement first. A drop or rename waits until a release has replaced the build that used the object. `bun run migrations:order` checks new files through `lib/testing/local-stack/migration-compatibility.ts`. It refuses a statement the previous code may not survive, including a changed function signature or parameter name, unless the comment directly above it reads `-- @destructive: after release <production commit>: <reason>`. CHECK and foreign-key constraints on existing tables require `not valid`, even with a marker, to skip existing-row scans. Function bodies and return shapes stay review points.
 6. Product code tolerates values it does not know yet, such as an enum value a newer release writes. The [backlog](enforcement-ladder-backlog.md) lists the reads that do not yet. A release that writes a new value to one of them is not rollback-safe, and its PR says so.
 7. Never edit the `*baseline*` repair migrations.
 8. A Realtime transport change has no expand step: pause writes, drain requests from the old app, change the database, deploy the compatible app, make open tabs reload, verify an authorized receiver, then reopen writes.
 
-Between releases, a `@destructive` migration waits only for a production release and can break older staging builds until redeployment, so [deploy staging](#vercel) before use. `migrations:check`, `types:check` and `realtime:check` omit whole schemas and function bodies. `lib/testing/local-stack/migration-targets.ts` names order gate limits. [PROD inspection](#which-tool-reaches-what) fails on drift by comparing app object hashes once both ledgers match.
+A `@destructive` migration waits only for a production release and can break older staging builds until the next [staging build](#vercel). `migrations:check`, `types:check` and `realtime:check` omit whole schemas and function bodies. `lib/testing/local-stack/migration-targets.ts` names order gate limits. [PROD inspection](#which-tool-reaches-what) fails on drift by comparing app object hashes once both ledgers match.
 
 ## Work in a worktree
 
@@ -152,22 +154,22 @@ T3 Code runs `scripts/setup-worktree.ts` per worktree.
 - Wait for `.t3/setup-done` before any command. `.t3/setup-running` explains delays (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, fix the cause and rerun `bun scripts/setup-worktree.ts`.
 - After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`.
 - A checkout keeps its own `.next`, workspace lock, `.agent-logs/` and ports (`lib/testing/runner/app-port.ts`).
-- Every worktree shares one local stack. Worktrees' browser groups run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
+- Worktrees' browser groups run side by side on the shared stack, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
 - `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files or without room, and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). The PC refuses `typecheck` and `check:changed`. Serving and CI take none. A hook refuses direct whole-repository `tsc`, any `eslint` or `next build` (`lib/testing/runner/heavy-command.ts`). Other work: `bun scripts/heavy.ts -- <command>`.
 - Hooks refuse a device boot or local thread start without room, and a thread above the load line or at Codex's usage limit (`lib/testing/runner/device-room.ts`, `child-start.ts`, `codex-limit.ts`). Wait with `bun run room --wait device` or `--wait thread`. Shut devices down.
 - `supabase stop` affects every worktree; the edit guard refuses it while one holds the stack. A hook refuses a second stack (`lib/testing/runner/second-stack.ts`). [Reset steps](../../.claude/skills/supabase-live-workflow/SKILL.md#reset-the-shared-stack).
 
 ## Work on production
 
-- Only the owner may use production from the root checkout. Once `bun run prod-key:unlink` passes, restore `.env.live-backup` (mode 600), `bun run env:prod`, work, `bun run env:dev`; once that succeeds, delete it. No tests or bulk scripts.
-- Owner demo data: `bun scripts/seed-demo-data.ts --target local|dev|prod` (PROD adds `--confirm-prod`) recreates the demo organizations, never the beta partner's; `local` also creates the owner. To sign in to `bun run dev` as one, seed staging with your own `DEMO_MEMBER_PASSWORD` and run `bun run env:dev` first; PROD refuses one.
+- Owner only, root checkout. After `bun run prod-key:unlink` passes, restore `.env.live-backup` (mode 600) and run `bun run env:prod`. No tests or bulk scripts. When done, run `bun run env:staging`. Delete the backup only if that succeeds.
+- Owner only. `bun scripts/seed-demo-data.ts --target local|staging|prod` recreates demo organizations. Reset refuses the beta partner’s ID but can delete real accounts. Only local creates a missing owner. Production requires `--confirm-prod` and refuses `DEMO_MEMBER_PASSWORD`. For staging, set it when seeding, then run `bun run env:staging` before `bun run dev`.
 
 ## Release and rollback
 
 Vercel serves `production` on `app.werk-flow.app` ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#releases)).
 
-1. `.github/workflows/release.yml` ships a `main` commit to PROD only after a green full run ([release gate](testing.md#ci)). Weekdays at 03:30 Berlin, `ops/ci-alert.py` in `werk-flow/werkflow-planning` dispatches it (`-f scheduled=true`). The release tests its starting commit if its newest full run lacks a completed `Check` or it has no full run. On red, a scheduled release walks back along `main`'s first parents to the newest green commit ahead of `production` that contains `prod-migrations-attempt`. Staging and the dependency audit must pass for that commit. If none qualifies, production stays put. `gh workflow run release` ships only its starting commit so a fix after rollback cannot be left out. `-f dry_run=true` previews the scheduled choice without starting a full run or shipping.
-2. Rollback: `gh workflow run rollback.yml -f dry_run=false` switches the domain to the previous release's build (Vercel Instant Rollback), then redeploys that commit's edge functions. `-f target=<sha>` names an older release, or resumes one whose functions failed; without `dry_run=false` it only names the build. It takes only a build that served production, never older than a `@destructive` migration's release. It never moves `production` or touches the database (migration rule 6).
+1. `.github/workflows/release.yml` ships a `main` commit to PROD only after a green full run ([release gate](testing.md#ci)). Weekdays at 03:30 Berlin, `ops/ci-alert.py` in `werk-flow/werkflow-planning` dispatches it (`-f scheduled=true`). The release tests its starting commit if its newest full run lacks a completed `Check` or it has no full run. On red, a scheduled release walks back along `main`'s first parents to the newest green commit ahead of `production` that contains `prod-migrations-attempt`. Staging and the dependency audit must pass for that commit. `gh workflow run release` ships only its starting commit so a fix after rollback cannot be left out. `-f dry_run=true` previews the scheduled choice without starting a full run or shipping.
+2. Rollback: `gh workflow run rollback.yml -f dry_run=false` switches the domain to the previous release's build, then redeploys that commit's edge functions. `-f target=<sha>` names an older release, or resumes one whose functions failed; without `dry_run=false` it only names the build. It takes only a build that served production, never older than a `@destructive` migration's release. It never moves `production` or touches the database (migration rule 6).
 3. The last job checks production without reading data (`.github/scripts/release-smoke.sh`). If it fails, the coordinator thread, else the owner, runs the rollback (step 2) and reports. A failed rollback opens `CI alert: rollback` for the owner.
 4. While the issue `Rollback in place` is open, scheduled releases hold. A release by hand, once `main` holds the fix, closes it.
 5. Never roll back the database. Fix forward with a new migration. Point-in-time restore is a last resort, losing every write since the restore point ([recovery](recovery-and-incidents.md)).

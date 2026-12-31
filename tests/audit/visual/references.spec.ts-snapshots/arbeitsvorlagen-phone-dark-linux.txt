@@ -1,14 +1,20 @@
 Arbeitsvorlagen
-Wiederverwendbare Aufgaben, Materialplanung und Anforderungen für Aufträge und Projekte.
-Vorlage erstellen
-Arbeitsvorlagen suchen
-Aufträge und Projekte
+Aufträge
+Arbeitsvorlagen
+Ziel
 Aktive Vorlagen
+1
+Entwürfe
+0
+Veröffentlicht
+1
+Archiv
+0
 Jährliche Thermenwartung
-Auftrag
 Version 1
 Keine Beschreibung
-Öffnen
+Auftrag
+Vorlage
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

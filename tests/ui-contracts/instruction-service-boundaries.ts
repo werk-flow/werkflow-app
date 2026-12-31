@@ -1,5 +1,13 @@
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
+
+declare global {
+  interface Window {
+    /** Answers the held read of the steps. */
+    uiContractReleaseInstructionRead: () => void;
+  }
+}
 
 const firstStep: JobInstructionItemWithDetails = {
   id: 'item-1',
@@ -66,3 +74,11 @@ export async function reorderJobInstructionItems(input: { jobId: string; itemIds
 }
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
 export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');
+
+answerReads({
+  // Stays in flight until the spec releases it: a refused step shows its message before that.
+  'instruction-items': () =>
+    new Promise((resolve) => {
+      window.uiContractReleaseInstructionRead = () => resolve({ success: true, items: instructionSteps });
+    }),
+});

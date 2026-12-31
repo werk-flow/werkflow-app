@@ -23,8 +23,11 @@ export type RealtimeChangeEvent = {
   cause?: RealtimeResyncCause;
 };
 
-function isRealtimeTable(value: unknown): value is RealtimeTable {
-  return typeof value === 'string' && REALTIME_TABLES.some((table) => table === value);
+const realtimeTables: ReadonlySet<string> = new Set(REALTIME_TABLES);
+
+// A wildcard also sees tables added after this build. Only known tables can invalidate a view.
+export function isRealtimeTable(value: unknown): value is RealtimeTable {
+  return typeof value === 'string' && realtimeTables.has(value);
 }
 
 /** Server RLS owns authorization. Reject malformed/misrouted transport records

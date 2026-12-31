@@ -4,8 +4,8 @@ import { useId } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import type { InventoryLocation, ProjectMaterialSummary } from '@/lib/inventory/types';
-import { MaterialLineRow } from './job-material-line-row';
-import { MaterialQuantityPills } from './material-movement-pill';
+import { materialLineRow } from './job-material-line-row';
+import { materialQuantityPills } from './material-movement-pill';
 
 /** The read-only material lines a project inherits from its jobs. */
 export function InheritedJobMaterialGroups({
@@ -26,28 +26,27 @@ export function InheritedJobMaterialGroups({
         </p>
       </div>
       {groups.map((group) => (
-        <div key={group.jobId} className="rounded-md border bg-background p-3">
+        <div key={group.jobId} className="border-b py-3 last:border-b-0">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Badge variant="outline">{group.jobNumber ? `Auftrag ${group.jobNumber}` : 'Auftrag'}</Badge>
             <span className="text-sm font-medium">{group.jobTitle}</span>
           </div>
           <div className="space-y-2">
-            {group.lines.map((line) => (
-              <MaterialLineRow
-                key={line.id}
-                line={line}
-                isAdminOrManager={false}
-                showBillableData={isAdminOrManager}
-                isBusy={false}
-                locations={locations}
-                readOnly
-                onTake={() => undefined}
-                onUse={() => undefined}
-                onReturn={() => undefined}
-                onEdit={() => undefined}
-                onDelete={() => undefined}
-              />
-            ))}
+            {group.lines.map((line) =>
+              materialLineRow({
+                line,
+                isAdminOrManager: false,
+                showBillableData: isAdminOrManager,
+                pending: null,
+                locations,
+                readOnly: true,
+                onTake: () => undefined,
+                onUse: () => undefined,
+                onReturn: () => undefined,
+                onEdit: () => undefined,
+                onDelete: () => undefined,
+              }),
+            )}
           </div>
         </div>
       ))}
@@ -69,22 +68,22 @@ export function ProjectMaterialTotals({
       <h4 id={titleId} className="mb-3 text-sm font-semibold">
         Projekt gesamt
       </h4>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="divide-y">
         {totals.map((total) => (
           <div
             key={`${total.itemId}-${total.unit}`}
             data-row-id={total.itemId}
-            className="rounded-md border bg-background px-3 py-2"
+            className="py-2 wrap-anywhere"
           >
-            <p className="truncate text-sm font-medium">{total.itemName}</p>
-            <MaterialQuantityPills
-              unit={total.unit}
-              plannedQuantity={total.plannedQuantity}
-              takenQuantity={total.takenQuantity}
-              usedQuantity={total.usedQuantity}
-              returnedQuantity={total.returnedQuantity}
-              billableQuantity={isAdminOrManager ? total.billableQuantity : null}
-            />
+            <p className="text-sm font-medium">{total.itemName}</p>
+            {materialQuantityPills({
+              unit: total.unit,
+              plannedQuantity: total.plannedQuantity,
+              takenQuantity: total.takenQuantity,
+              usedQuantity: total.usedQuantity,
+              returnedQuantity: total.returnedQuantity,
+              billableQuantity: isAdminOrManager ? total.billableQuantity : null,
+            })}
           </div>
         ))}
       </div>

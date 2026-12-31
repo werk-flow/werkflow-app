@@ -1,6 +1,6 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
 import { createContext, useContext } from 'react';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
   deleteEntryBlockContract,
@@ -32,7 +32,7 @@ declare global {
   }
 }
 
-export function initializeServiceBoundaries(): void {
+function initializeServiceBoundaries(): void {
   const browserFetch = window.fetch.bind(window);
   window.uiContractServices = {
     authFailure: 'returned',
@@ -135,6 +135,9 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The privacy page of the photo link asks for its business at Playwright's network boundary.
+      if (window.uiContractFixture === 'customer-photos' && input === '/api/fotos/oeffnen')
+        return browserFetch(input, init);
       // The report dialog's contract answers its storage PUTs at Playwright's network boundary.
       if (
         window.uiContractFixture === 'problem-report' &&
@@ -143,6 +146,13 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      if (
+        window.uiContractFixture === 'automation-case' &&
+        typeof input === 'string' &&
+        input.startsWith('/api/automationen/') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
       // The company letterhead contract answers the Musterangebot at Playwright's network boundary.
       if (
         window.uiContractFixture === 'company-letterhead' &&
@@ -251,6 +261,8 @@ export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
 export const deleteEntry = deleteEntryBlockContract;
 export const saveEntryBlock = saveEntryBlockContract;
+export const acknowledgeDispatch = unexpectedWrite;
+export const challengeDispatch = unexpectedWrite;
 export const addManualEntry = unexpectedWrite;
 
 // Inventory actions: the job material section plans one line and records a use; other writes fail closed.
@@ -289,5 +301,9 @@ export function usePathname(): string {
 }
 
 export function useSearchParams(): URLSearchParams {
-  return new URLSearchParams();
+  return new URLSearchParams(
+    typeof window !== 'undefined' && window.uiContractFixture === 'directory' ? window.location.search : '',
+  );
 }
+
+initializeServiceBoundaries();

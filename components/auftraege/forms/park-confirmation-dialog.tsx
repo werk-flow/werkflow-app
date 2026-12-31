@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { StaleWorkList, WorkEditRetry } from '../shared/stale-work-list';
+import { useContext, useState } from 'react';
 import { ParkingSquare } from 'lucide-react';
 import {
   AlertDialog,
@@ -35,6 +36,7 @@ export function ParkConfirmationDialog({
   mode = 'manual-park',
   onConfirm,
 }: ParkConfirmationDialogProps) {
+  const stale = useContext(StaleWorkList) !== null;
   const { run: runConfirm, isPending: isLoading } = useServerAction(onConfirm);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,9 +83,11 @@ export function ParkConfirmationDialog({
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <WorkEditRetry />
         <AlertDialogFooter error={error}>
           <AlertDialogCancel disabled={isLoading}>Abbrechen</AlertDialogCancel>
           <AlertDialogAction
+            disabled={stale}
             onClick={(event) => {
               // Keep the dialog open (with its loading state) until the async
               // confirm resolves; handleConfirm closes it on success and

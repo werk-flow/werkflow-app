@@ -34,10 +34,9 @@ function useNumberBatch({ organizationId, rows, length, saved, stale }: BatchPro
     const messages = Object.fromEntries(
       numbers.map(({ clientId, number }) => [clientId, numberProblem(number, length)]),
     );
-    if (focusFirstInvalidField(messages)) {
-      setErrors(messages);
-      return;
-    }
+    setError(null);
+    setErrors(messages);
+    if (focusFirstInvalidField(messages)) return;
     const input = { organizationId, numbers, attemptKey: attempt.keyFor(JSON.stringify(numbers)) };
     const result = await saveMonthNumbers(input).catch(
       () => ({ success: false, error: 'update_failed' }) as const,

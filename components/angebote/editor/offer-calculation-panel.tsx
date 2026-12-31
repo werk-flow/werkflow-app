@@ -1,4 +1,5 @@
-import { SectionTitle } from '@/components/shared/section-title';
+import { Section } from '@/components/shared/section';
+import { AREA_COLUMN } from '@/components/shared/page-shell';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { CalculationFigures, OfferCalculation } from '@/lib/offers/calculation';
 import type { SectionForm } from '@/lib/offers/content-form';
@@ -41,14 +42,14 @@ function FigureRow({
       aria-label={label}
       className={total ? 'space-y-2 border-t pt-3 font-semibold' : 'space-y-2'}
     >
-      <p className="min-w-0 text-sm break-words">{label}</p>
+      <p className="min-w-0 text-sm wrap-anywhere">{label}</p>
       <dl
-        className={`grid grid-cols-1 gap-x-4 gap-y-1 text-sm tabular-nums ${adjustments ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}
+        className={`grid grid-cols-1 gap-x-4 gap-y-1 text-sm wrap-anywhere tabular-nums ${adjustments ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}
       >
         {cells.map(([term, value]) => (
-          <div key={term} className="flex justify-between gap-2 text-right sm:block">
+          <div key={term} className="flex min-w-0 justify-between gap-2 sm:block sm:text-right">
             <dt className="font-normal text-muted-foreground">{term}</dt>
-            <dd>{value}</dd>
+            <dd className="text-right">{value}</dd>
           </div>
         ))}
       </dl>
@@ -77,14 +78,9 @@ export function OfferCalculationPanel({
   const adjustments = sections.some((section) =>
     section.positions.some((position) => position.kind === 'adjustment'),
   );
-  return (
-    <section aria-labelledby="offer-calculation-title" className="space-y-3 rounded-lg border p-3 sm:p-4">
-      <div className="space-y-1">
-        <SectionTitle as="h4" id="offer-calculation-title">
-          Kalkulation
-        </SectionTitle>
-        <p className="text-sm text-muted-foreground">Nur für das Büro. Das Angebot zeigt keine Kosten.</p>
-      </div>
+  const content = (
+    <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">
+      <p className="text-sm text-muted-foreground">Nur für das Büro. Das Angebot zeigt keine Kosten.</p>
       {calculation === null ? (
         <p className="text-sm text-muted-foreground">
           Die Kalkulation erscheint, sobald jede Position lesbar ist.
@@ -116,6 +112,11 @@ export function OfferCalculationPanel({
           )}
         </>
       )}
-    </section>
+    </div>
+  );
+  return (
+    <div style={AREA_COLUMN}>
+      <Section title="Kalkulation" density="form" state={{ kind: 'ready', content }} />
+    </div>
   );
 }
