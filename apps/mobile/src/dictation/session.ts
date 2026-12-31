@@ -1,0 +1,288 @@
+import type { insertWords, notePlace, Place, Refusal } from '@/text-insertion';
+import {
+  canDictate,
+  canInstall,
+  type Attempt,
+  type DictationEngine,
+  type DictationError,
+  type DictationEvent,
+  type ModelState,
+} from './engine';
+
+/** A touch let go sooner is a tap, and the dictation goes on. A longer one was held to speak. */
+export const HOLD_MS = 300;
+
+/** A mounted multi-line field. Its identity keeps what one field shows apart from every other. */
+export type DictationField = {
+  input: () => Parameters<typeof notePlace>[0];
+  /** The field's `maxLength` of now. */
+  limit: () => number | undefined;
+};
+
+/** What a field says once no attempt runs in it. */
+export type DictationNotice =
+  | Exclude<DictationError, 'permission'>
+  | 'refused'
+  | 'blocked'
+  | 'addKeyboard'
+  | 'downloading'
+  | 'downloadFailed'
+  | 'ready';
+
+/** What stands under the text of a field. Without a row its microphone rests. */
+export type DictationRow =
+  | { at: 'starting' | 'asking' | DictationNotice }
+  /** `heard` is the preview. It never enters the field. */
+  | { at: 'listening' | 'finishing'; heard: string }
+  /** Words the field refused. They live only here, until the person inserts or drops them. */
+  | { at: 'words'; words: string; why: Refusal; busy?: true };
+
+type Run = {
+  field: DictationField;
+  /** The finger that started the attempt is still down. */
+  down: boolean;
+  /** The finger is down again on a running attempt. */
+  again: boolean;
+  /** Settles once the touch is a tap or a hold, and no longer the start of a scroll. */
+  meant: PromiseWithResolvers<void>;
+  hold: ReturnType<typeof setTimeout>;
+  /** The person ended it. */
+  over: boolean;
+  heard: string;
+  place?: Promise<Place | null>;
+  attempt?: Attempt;
+};
+
+/** Why a phone that cannot dictate now cannot. */
+function unusable(state: ModelState): DictationNotice {
+  if (canInstall(state)) return 'modelMissing';
+  if (state.model === 'downloading') return 'downloading';
+  return state.model === 'error' ? 'failed' : 'notAvailable';
+}
+
+function afterDownload({ failed, state }: Awaited<ReturnType<DictationEngine['install']>>): DictationNotice {
+  if (state.model === 'installed' || (!failed && canDictate(state))) return 'ready';
+  if (state.model === 'error' || (failed && canInstall(state))) return 'downloadFailed';
+  return unusable(state);
+}
+
+/** One space where the words would touch what stands around them. The words stay as the phone gave them. */
+function spaced({ text, start, end }: Place, words: string): string {
+  const before = /\S$/.test(text.slice(0, start)) && /^\S/.test(words) ? ' ' : '';
+  const behind = /^[\p{L}\p{N}]/u.test(text.slice(end)) && /\S$/.test(words) ? ' ' : '';
+  return before + words + behind;
+}
+
+/**
+ * The course of every dictation in the app, from the touch to the words in the field. One attempt runs at a
+ * time. An answer counts only for the attempt or the row that asked: what comes later changes nothing.
+ */
+export function dictationSession(parts: {
+  engine: DictationEngine;
+  notePlace: typeof notePlace;
+  insertWords: typeof insertWords;
+  app: { isActive: () => boolean; onActive: (listener: () => void) => void };
+}) {
+  const { engine, app } = parts;
+  const rows = new Map<DictationField, DictationRow>();
+  const listeners = new Set<() => void>();
+  let run: Run | undefined;
+  /** What the phone last said about its model, as long as a dictation can rely on it. */
+  let usable: ModelState | undefined;
+  let running: ReturnType<DictationEngine['install']> | undefined;
+  let wakes: (() => void)[] = [];
+
+  function show(field: DictationField, row?: DictationRow): void {
+    if (row) rows.set(field, row);
+    else rows.delete(field);
+    for (const listener of listeners) listener();
+  }
+  function end(mine: Run, row?: DictationRow): void {
+    clearTimeout(mine.hold);
+    run = undefined;
+    show(mine.field, row);
+  }
+  function cancel(field: DictationField): void {
+    if (run?.field !== field) return;
+    run.attempt?.cancel();
+    end(run);
+  }
+
+  app.onActive(() => {
+    for (const wake of wakes) wake();
+    wakes = [];
+    for (const [field, row] of rows) if (row.at === 'blocked') void readAgain(field, row);
+  });
+  /** The person may come back from the phone's settings. */
+  async function readAgain(field: DictationField, row: DictationRow): Promise<void> {
+    const permission = await engine.permission().catch(() => 'blocked');
+    if (permission !== 'blocked' && rows.get(field) === row) show(field);
+  }
+
+  async function ask(mine: Run): Promise<void> {
+    await mine.meant.promise;
+    if (mine !== run) return;
+    // The phone's question takes the touch away. After a yes it is as if the person had tapped.
+    mine.down = false;
+    show(mine.field, { at: 'asking' });
+    const answer = await engine.askPermission();
+    if (mine !== run) return;
+    if (answer !== 'granted') return end(mine, { at: answer === 'blocked' ? 'blocked' : 'refused' });
+    mine.over = false;
+    show(mine.field, { at: 'starting' });
+    if (!app.isActive()) await new Promise<void>((wake) => wakes.push(wake));
+  }
+
+  async function start(mine: Run): Promise<void> {
+    const [permission, state] = await Promise.all([engine.permission(), usable ?? engine.state()]);
+    if (mine !== run) return;
+    if (state.model === 'unsupported' || state.model === 'error') return end(mine, { at: unusable(state) });
+    if (permission === 'blocked') return end(mine, { at: 'blocked' });
+    if (permission === 'askable') await ask(mine);
+    if (mine !== run) return;
+    if (!canDictate(state)) {
+      end(mine, { at: unusable(state) });
+      if (state.model === 'downloading' && running) download(mine.field);
+      return;
+    }
+    usable = state;
+    if (mine.over) return end(mine, { at: 'nothingHeard' });
+    // Without a place the words stay in the row.
+    mine.place = parts.notePlace(mine.field.input()).catch(() => null);
+    mine.attempt = engine.start((event) => {
+      if (mine === run) void receive(mine, event).catch(() => fail(mine));
+    });
+  }
+  const fail = (mine: Run): void => {
+    if (mine === run) end(mine, { at: 'failed' });
+  };
+
+  async function receive(mine: Run, event: DictationEvent): Promise<void> {
+    if (event.type === 'error') {
+      const at = await reasonOf(event.reason);
+      if (mine === run) end(mine, { at });
+      return;
+    }
+    if (event.type === 'final') return write(mine, event.text);
+    if (event.type === 'interim') mine.heard = event.text;
+    if (event.type === 'processing') mine.over = true;
+    show(mine.field, { at: mine.over ? 'finishing' : 'listening', heard: mine.heard });
+  }
+
+  async function reasonOf(error: DictationError): Promise<DictationNotice> {
+    if (error === 'permission') return (await engine.permission()) === 'blocked' ? 'blocked' : 'refused';
+    if (error !== 'modelMissing') return error;
+    const relied = usable;
+    usable = undefined;
+    // Only an iPhone before iOS 26 is unclear about a model the app cannot load.
+    return relied?.model === 'unclear' && !canInstall(relied) ? 'addKeyboard' : error;
+  }
+
+  async function write(mine: Run, words: string): Promise<void> {
+    if (!words.trim()) return end(mine, { at: 'nothingHeard' });
+    const row = await insert(mine.field, (await mine.place) ?? null, words);
+    if (mine === run) end(mine, row);
+  }
+  /** Returns the row that keeps refused words. */
+  async function insert(
+    field: DictationField,
+    place: Place | null,
+    words: string,
+  ): Promise<DictationRow | undefined> {
+    if (!place) return { at: 'words', words, why: 'gone' };
+    const answer = await parts.insertWords(place, spaced(place, words), field.limit());
+    return answer.outcome === 'refused' ? { at: 'words', words, why: answer.reason } : undefined;
+  }
+
+  function finish(mine: Run): void {
+    if (mine.over) return;
+    mine.over = true;
+    if (!mine.attempt) return;
+    show(mine.field, { at: 'finishing', heard: mine.heard });
+    mine.attempt.finish();
+  }
+
+  function press(field: DictationField): void {
+    if (run?.field === field) {
+      run.again = true;
+      return;
+    }
+    // A new attempt would cost the words that wait in the row.
+    if (rows.get(field)?.at === 'words') return;
+    if (run) cancel(run.field);
+    const meant = Promise.withResolvers<void>();
+    const hold = setTimeout(meant.resolve, HOLD_MS);
+    const mine: Run = { field, down: true, again: false, meant, hold, over: false, heard: '' };
+    run = mine;
+    show(field, { at: 'starting' });
+    start(mine).catch(() => fail(mine));
+  }
+  /** The finger is off the button of `field` after `ms`, let go or `taken` by a scroll. */
+  function lift(field: DictationField, ms: number, taken: boolean): void {
+    if (run?.field !== field) return;
+    const { again, down } = run;
+    run.again = run.down = false;
+    clearTimeout(run.hold);
+    if (again) {
+      if (!taken) finish(run);
+    } else if (down) {
+      if (ms >= HOLD_MS) finish(run);
+      else if (taken) return cancel(field);
+      run.meant.resolve();
+    }
+  }
+  const release = (field: DictationField, ms: number): void => lift(field, ms, false);
+
+  /** Loads German. A second field that asks meanwhile waits for the same download. */
+  function download(field: DictationField): void {
+    const row: DictationRow = { at: 'downloading' };
+    show(field, row);
+    running ??= engine.install().finally(() => {
+      running = undefined;
+    });
+    void running.then((result) => {
+      const at = afterDownload(result);
+      if (at !== 'downloading' && rows.get(field) === row) show(field, { at });
+    });
+  }
+
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    row: (field: DictationField) => rows.get(field),
+    press,
+    release,
+    taken: (field: DictationField, ms: number): void => lift(field, ms, true),
+    /** A screen reader's activation, a key or „Erneut versuchen“. */
+    tap(field: DictationField): void {
+      press(field);
+      release(field, 0);
+    },
+    download,
+    cancel,
+    /** Puts refused words at the cursor of now. */
+    insertWords(field: DictationField): void {
+      const kept = rows.get(field);
+      if (kept?.at !== 'words' || kept.busy) return;
+      const row: DictationRow = { ...kept, busy: true };
+      show(field, row);
+      void parts
+        .notePlace(field.input())
+        .then((place) => insert(field, place, kept.words))
+        .catch(() => kept)
+        .then((next) => {
+          if (rows.get(field) === row) show(field, next);
+        });
+    },
+    dropWords(field: DictationField): void {
+      if (rows.get(field)?.at === 'words') show(field);
+    },
+    /** The field is no longer on the screen. */
+    leave(field: DictationField): void {
+      cancel(field);
+      show(field);
+    },
+  };
+}

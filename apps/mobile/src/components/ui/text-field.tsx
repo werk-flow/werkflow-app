@@ -8,6 +8,7 @@ import {
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
+import { DictationRow } from '@/components/ui/dictation-row';
 import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -100,6 +101,10 @@ export function TextField({
   // iOS takes this colour for the cursor and pales it behind the text. Android paints it as it is.
   const selection = useRoleColor(Platform.OS === 'ios' ? 'ring' : 'selection');
   const isPassword = kind === 'password';
+  const settings: TextInputProps = KINDS[kind];
+  // A field of a few sentences also takes them spoken.
+  const lines = settings.multiline === true;
+  const limit = maxLength || settings.maxLength;
   const border = focused ? 'border-ring' : error ? 'border-destructive' : 'border-input';
   return (
     <View ref={field} collapsable={false} style={styles.field}>
@@ -110,14 +115,17 @@ export function TextField({
           {!optional && <Text tone="quiet"> *</Text>}
         </Text>
       </View>
-      <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
+      <View
+        className={`rounded-md bg-background ${border}`}
+        style={[styles.box, lines && styles.linesBox, focused && styles.focused]}
+      >
         {/* Remount on lock and unlock so an in-flight keyboard event cannot replace a failed save's snapshot. */}
         <TextInput
           key={editable ? 'editing' : 'locked'}
           editable={editable}
-          {...KINDS[kind]}
+          {...settings}
           {...(placeholder && { placeholder })}
-          {...(maxLength && { maxLength })}
+          {...(limit && { maxLength: limit })}
           {...(submit && { returnKeyType: submit, submitBehavior: 'submit' })}
           ref={control}
           defaultValue={snapshot.initial}
@@ -134,10 +142,15 @@ export function TextField({
           className="font-sans text-foreground"
           style={[
             styles.input,
-            (kind === 'lines' || kind === 'reason') && styles.lines,
-            focused && styles.focusedInput,
+            lines ? styles.lines : styles.line,
+            focused && (lines ? styles.focusedLines : styles.focusedInput),
           ]}
         />
+        {lines && (
+          <View style={focused && styles.focusedFoot}>
+            <DictationRow label={label} editable={editable} input={control} limit={limit} />
+          </View>
+        )}
         {isPassword && (
           <Pressable
             accessibilityRole="button"
@@ -162,8 +175,13 @@ const styles = StyleSheet.create({
   box: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
   // The line doubles inward, so nothing moves.
   focused: { borderWidth: 2 },
-  input: { flex: 1, alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  // The microphone's row stands under the text, which keeps the whole width.
+  linesBox: { flexDirection: 'column', alignItems: 'stretch' },
+  input: { alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  line: { flex: 1 },
   lines: { minHeight: 96, textAlignVertical: 'top' },
-  focusedInput: { marginHorizontal: -1, marginVertical: -1 },
+  focusedInput: { margin: -1 },
+  focusedLines: { marginHorizontal: -1, marginTop: -1 },
+  focusedFoot: { marginHorizontal: -1, marginBottom: -1 },
   eye: { width: 48, minHeight: 46, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
 });

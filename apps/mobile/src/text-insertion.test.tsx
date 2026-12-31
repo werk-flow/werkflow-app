@@ -48,6 +48,7 @@ if (process.env.PHONE_INSERTION_TEST !== '1') {
     Platform: { OS: 'ios' },
     StyleSheet: { create: Object },
   }));
+  mock.module('@/components/ui/dictation-row', () => ({ DictationRow: () => null }));
   mock.module('@/components/ui/icon', () => ({ Icon: words }));
   mock.module('@/role-color', () => ({ useRoleColor: () => 'white' }));
   const { TextField } = await import('./components/ui/text-field');

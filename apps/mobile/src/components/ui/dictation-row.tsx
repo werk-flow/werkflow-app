@@ -1,0 +1,188 @@
+import { useIsFocused } from 'expo-router';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+  AccessibilityInfo,
+  Linking,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+  type TextInputInstance,
+} from 'react-native';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { Text } from '@/components/ui/text';
+import { dictation } from '@/dictation/phone-dictation';
+import type { DictationField, DictationRow as Row } from '@/dictation/session';
+import {
+  dictateInto,
+  DICTATION_MESSAGES,
+  DOWNLOAD_GERMAN,
+  DROP_WORDS,
+  endDictation,
+  INSERT_WORDS,
+  refusedWords,
+  TRY_AGAIN,
+} from '@/dictation-messages';
+import { CANCEL } from '@/messages';
+import { OPEN_SETTINGS } from '@/report-messages';
+
+const messageOf = (row: Row): string =>
+  row.at === 'words' ? refusedWords(row.why) : DICTATION_MESSAGES[row.at];
+
+type Step = { label: string; busy?: boolean; onPress: () => void };
+/** What the person can do about what the row says. */
+function stepsOf(row: Row, field: DictationField): readonly Step[] {
+  switch (row.at) {
+    case 'starting':
+    case 'listening':
+    case 'finishing':
+      return [{ label: CANCEL, onPress: () => dictation.cancel(field) }];
+    case 'modelMissing':
+      return [{ label: DOWNLOAD_GERMAN, onPress: () => dictation.download(field) }];
+    case 'downloadFailed':
+      return [{ label: TRY_AGAIN, onPress: () => dictation.download(field) }];
+    case 'blocked':
+      return [{ label: OPEN_SETTINGS, onPress: () => void Linking.openSettings() }];
+    case 'refused':
+    case 'nothingHeard':
+    case 'interrupted':
+      return [{ label: TRY_AGAIN, onPress: () => dictation.tap(field) }];
+    case 'words':
+      return [
+        { label: INSERT_WORDS, busy: row.busy === true, onPress: () => dictation.insertWords(field) },
+        { label: DROP_WORDS, onPress: () => dictation.dropWords(field) },
+      ];
+    case 'asking':
+    case 'downloading':
+    case 'ready':
+    case 'addKeyboard':
+    case 'dictationOff':
+    case 'notAvailable':
+    case 'failed':
+      return [];
+  }
+}
+
+/**
+ * The microphone and what it has to say, under the text of a multi-line field (text-field.tsx). The row is
+ * there from the start, so nothing jumps, and grows with a long message. What a touch means is decided in
+ * dictation/session.ts; here a tap and a hold are only told apart from a scroll by who ends the touch.
+ */
+export function DictationRow({
+  label,
+  editable,
+  input,
+  limit,
+}: {
+  label: string;
+  editable: boolean;
+  input: RefObject<TextInputInstance | null>;
+  limit: number | undefined;
+}) {
+  const latest = useRef(limit);
+  const [field] = useState<DictationField>(() => ({
+    input: () => input.current,
+    limit: () => latest.current,
+  }));
+  const row = useSyncExternalStore(dictation.subscribe, () => dictation.row(field));
+  const usable = useIsFocused() && editable;
+  useLayoutEffect(() => {
+    latest.current = limit;
+  });
+  useLayoutEffect(() => {
+    if (!usable) dictation.cancel(field);
+  }, [usable, field]);
+  useLayoutEffect(() => () => dictation.leave(field), [field]);
+
+  const message = row && messageOf(row);
+  useEffect(() => {
+    if (message) AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+  const heard = row && 'heard' in row ? row.heard : '';
+  return (
+    <View style={styles.row}>
+      <View style={styles.said}>
+        {message && (
+          <View style={styles.message}>
+            <Text>{message}</Text>
+          </View>
+        )}
+        {row && stepsOf(row, field).map((step) => <Button key={step.label} variant="quiet" {...step} />)}
+        {heard !== '' && (
+          <View style={styles.heard}>
+            <Text tone="quiet">{heard}</Text>
+          </View>
+        )}
+      </View>
+      <Microphone label={label} field={field} row={row} usable={usable} />
+    </View>
+  );
+}
+
+/** Takes the touch itself: a `Pressable` tells neither who ended a touch nor that a finger slid off and back. */
+function Microphone({
+  label,
+  field,
+  row,
+  usable,
+}: {
+  label: string;
+  field: DictationField;
+  row: Row | undefined;
+  usable: boolean;
+}) {
+  const down = useRef(0);
+  const [pressed, setPressed] = useState(false);
+  const listens = row?.at === 'listening';
+  const runs = listens || row?.at === 'starting';
+  // The last words are on their way, or refused ones wait for a decision.
+  const off = !usable || row?.at === 'finishing' || row?.at === 'words';
+  const tap = () => {
+    if (!off) dictation.tap(field);
+  };
+  /** By the phone's own clock: a busy app hears of a quick tap late. */
+  const lift = (event: GestureResponderEvent, end: typeof dictation.release) => {
+    setPressed(false);
+    end(field, event.nativeEvent.timestamp - down.current);
+  };
+  return (
+    <View
+      accessible
+      focusable={!off}
+      accessibilityRole="button"
+      accessibilityLabel={runs ? endDictation(label) : dictateInto(label)}
+      accessibilityState={{ disabled: off }}
+      // A screen reader's activation arrives here, on the iPhone and on Android.
+      onAccessibilityTap={tap}
+      onClick={tap}
+      onStartShouldSetResponder={() => !off}
+      onResponderGrant={(event) => {
+        down.current = event.nativeEvent.timestamp;
+        setPressed(true);
+        dictation.press(field);
+      }}
+      onResponderRelease={(event) => lift(event, dictation.release)}
+      onResponderTerminate={(event) => lift(event, dictation.taken)}
+      className={`rounded-md ${pressed || runs ? 'bg-muted' : ''} ${off ? 'opacity-50' : ''}`}
+      style={styles.microphone}
+    >
+      <Icon symbol={listens ? 'square' : 'mic'} size={20} role={runs ? 'primary-text' : 'foreground'} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // The microphone stays under the finger while the words beside it grow.
+  row: { flexDirection: 'row', alignItems: 'flex-start' },
+  said: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    minHeight: 48,
+    paddingLeft: 12,
+  },
+  message: { flexShrink: 1, maxWidth: '100%', paddingVertical: 8 },
+  heard: { width: '100%', paddingBottom: 8 },
+  microphone: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+});
