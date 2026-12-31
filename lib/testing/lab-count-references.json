@@ -4767,8 +4767,28 @@
           "rows": null
         },
         "script": {
+          "changes": [
+            {
+              "kind": "ceiling-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13739, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14325, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T095655505Z-cf472c"],
+              "reason": "The job page carries the code that lets a tick skip the page render."
+            }
+          ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 13739, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14325, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
