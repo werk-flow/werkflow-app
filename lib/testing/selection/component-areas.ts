@@ -123,6 +123,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'drift-measures',
       'drift-layouts',
       'field-record',
+      'field-record-sections',
       'drift-fonts',
       'whole-height',
       'skeleton-geometry',

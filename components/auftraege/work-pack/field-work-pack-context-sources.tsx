@@ -14,8 +14,8 @@ import { formatGermanDate } from '@/lib/utils';
 import type { FieldWorkPackData } from './field-work-pack-data';
 
 type FieldWorkPackContextProps = {
-  job: JobWithDetails;
-  data: FieldWorkPackData;
+  job: Pick<JobWithDetails, 'id'>;
+  data: Pick<FieldWorkPackData, 'serviceContextResult' | 'maintenanceContextResult' | 'equipmentResult'>;
 };
 
 /** One flat list under its heading. The rules between the entries are the only lines. */
