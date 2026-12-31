@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { StaleRegion } from '@/components/shared/stale-region';
+import { useLayoutEffect, useState } from 'react';
 import { PendingApprovalsHeader } from '@/components/zeiterfassung/pending-approvals-header';
 import {
   PendingApprovalsSkeleton,
@@ -13,7 +12,7 @@ import { mountFixture } from '../mount-fixture';
 declare global {
   interface Window {
     /** The submissions the heading counts, apart from the few the fixture holds. */
-    submissionCount?: number;
+    submissionCount: number;
   }
 }
 
@@ -24,7 +23,8 @@ function CountedSubmissions() {
     const result = await readInBackground('pending-sessions', { organizationId: 'contract-organization' });
     if (result.success) setSessions(result.sessions);
   };
-  useEffect(() => {
+  // Before the loading view shows: a spec that already measures it may release the read at once.
+  useLayoutEffect(() => {
     window.holdApprovalDownloads?.push(() => void read());
   }, []);
   return (
@@ -32,15 +32,15 @@ function CountedSubmissions() {
       {!sessions ? (
         <PendingApprovalsSkeleton />
       ) : (
-        <StaleRegion stale={false} onRetry={read} className="space-y-3">
+        <div className="space-y-3">
           <PendingApprovalsHeader
-            itemCount={window.submissionCount ?? sessions.length}
+            itemCount={window.submissionCount}
             sessions={sessions}
             approveAllSessions={() => Promise.resolve(null)}
             onRefresh={read}
           />
           <SubmissionNotes />
-        </StaleRegion>
+        </div>
       )}
     </div>
   );
