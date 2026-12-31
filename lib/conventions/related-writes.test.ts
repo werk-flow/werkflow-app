@@ -357,9 +357,10 @@ function separateWriteProblems(files: readonly string[], host: SourceHost): stri
     const reasons = callReasons(source, 'separate-writes', SEPARATE_WRITE_REASONS);
     const actions = useServer ? [...(counts.get(file) ?? [])] : [];
     const problems = actions.flatMap(([name, writes]) => {
-      const declaration = local.get(name);
-      if (writes < FINDING_WRITES || !declaration) return [];
-      const problem = reasons.problemAt(declaration);
+      if (writes < FINDING_WRITES) return [];
+      // An action re-exported from another module has no declaration here: its reason stands above the export.
+      const action = local.get(name) ?? source.statements.find((item) => exportedNames(item).includes(name));
+      const problem = reasons.problemAt(action ?? source);
       return problem === null ? [] : [`${file}::${name} ${problem}`];
     });
     const unused = reasons
@@ -452,6 +453,20 @@ describe('an action states why its writes stay separate', () => {
       missing,
       'lib/probe/actions.ts:2 excuses no action that writes twice; remove the comment',
     ]);
+  });
+
+  test('an action re-exported from another module needs its reason above the export', () => {
+    const exported = (comment: string): string[] => {
+      const host: Record<string, string> = {
+        'lib/probe/actions.ts': `'use server';\n${comment}\nexport { both as act } from './both';`,
+        'lib/probe/both.ts': `export async function both() { ${TWO_WRITES} }`,
+      };
+      return separateWriteProblems(Object.keys(host), (file) => host[file] ?? null);
+    };
+    expect(exported('')).toEqual([
+      'lib/probe/actions.ts::act has no "// separate-writes: <reason> — <why>" comment directly above it',
+    ]);
+    expect(exported(`// separate-writes: outside-system — ${WHY}`)).toEqual([]);
   });
 
   test('an unknown reason, a missing explanation and a reason without two writes are refused', () => {

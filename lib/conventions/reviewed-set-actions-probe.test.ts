@@ -1,7 +1,7 @@
 // Rule test: the reviewed-set probe refuses missing, dropped and recomputed premises.
 import { expect, test } from 'bun:test';
 import { latestDatabaseFunctions } from './database-functions';
-import { unguardedReviewedSetActions } from './reviewed-set-actions';
+import { reviewedSetFindings } from './reviewed-set-actions';
 
 const schema = `import { z } from '@/lib/zod';
 export const confirmSchema = z.object({ importId: z.string(), priceFingerprint: z.string() });`;
@@ -20,17 +20,24 @@ export async function confirmWholesalerImport(rawInput: unknown) {
   if (!parsed.success) return { success: false };
   ${argument}
 }`;
-const scan = (source: string, database = sql(), shape = schema): string[] => {
+const inspect = (
+  source: string,
+  { database = sql(), shape = schema, debt = new Set<string>(), others = {} } = {},
+): ReturnType<typeof reviewedSetFindings> => {
   const files: Readonly<Record<string, string>> = {
     'lib/probe/actions.ts': source,
     'lib/probe/schemas.ts': shape,
+    ...others,
   };
-  return unguardedReviewedSetActions(
+  return reviewedSetFindings(
     ['lib/probe/actions.ts'],
     (path) => files[path] ?? null,
     latestDatabaseFunctions([{ file: 'probe.sql', sql: database }]),
+    debt,
   );
 };
+const scan = (source: string, database = sql(), shape = schema): string[] =>
+  inspect(source, { database, shape }).findings.map(({ key }) => key);
 const finding = ['lib/probe/actions.ts::confirmWholesalerImport'];
 const write = (
   value: string,
@@ -282,4 +289,145 @@ test('a RETURNING comparison is an answer, not the mutation predicate', () => {
   const query = action(write('parsed.data.priceFingerprint'));
   expect(scan(query, database('id = p_import_id', 'digest = p_price_fingerprint'))).toEqual(finding);
   expect(scan(query, database('id = p_import_id and digest = p_price_fingerprint', 'true'))).toEqual([]);
+});
+
+const HEAD = "'use server';\n";
+const DISCARD = "await db.rpc('discard_x', { p_id: id });";
+const GUARDED = `const parsed = inputSchema.safeParse(raw); ${write('parsed.data.priceFingerprint')}`;
+const SCHEMA = "import { confirmSchema as inputSchema } from './schemas';\n";
+
+test('an action is found however it is declared and exported', () => {
+  for (const [form, source] of Object.entries({
+    declaration: `export async function discardX(id: string) { ${DISCARD} }`,
+    arrow: `export const discardX = async (id: string) => { ${DISCARD} };`,
+    'export list': `async function discardX(id: string) { ${DISCARD} }\nexport { discardX };`,
+    'renamed export': `async function dropX(id: string) { ${DISCARD} }\nexport { dropX as discardX };`,
+    default: `export default async function discardX(id: string) { ${DISCARD} }`,
+    're-export': `export { discardX } from './other';`,
+    'export star': `export * from './other';`,
+    'missing module': `export { discardX } from './gone';`,
+    wrapped: `export const discardX = wrap(async (id: string) => { ${DISCARD} });`,
+    'wrapped by name': `async function dropX(id: string) { ${DISCARD} }\nexport const discardX = wrap(dropX);`,
+    conditional: `export const discardX = on ? async (id: string) => { ${DISCARD} } : async () => {};`,
+    nullish: `export const discardX = given ?? (async (id: string) => { ${DISCARD} });`,
+    'wrapped branch': `${SCHEMA}async function safe(raw: unknown) { ${GUARDED} }\nexport const discardX = wrap(on ? safe : actions.drop);`,
+    'unreadable value': `export const discardX = actions.discard;`,
+    'quoted rpc': `export async function discardX(id: string) { await db['rpc']('discard_x', { p_id: id }); }`,
+    'local function': `async function drop(id: string) { ${DISCARD} }\nexport async function discardX(id: string) { await drop(id); }`,
+    overload: `${SCHEMA}export async function discardX(raw: string): Promise<void>;\nexport async function discardX(raw: unknown) { ${GUARDED} }`,
+  })) {
+    const others = { 'lib/probe/other.ts': `export async function discardX(id: string) { ${DISCARD} }` };
+    expect(
+      inspect(HEAD + source, { others }).findings.map(({ key }) => key),
+      form,
+    ).toEqual(['lib/probe/actions.ts::discardX']);
+  }
+  const two = `export const discardX = async (id: string) => { ${DISCARD} }, removeY = async (id: string) => { ${DISCARD} };`;
+  expect(scan(HEAD + two)).toEqual(['lib/probe/actions.ts::discardX', 'lib/probe/actions.ts::removeY']);
+});
+
+test('an action that carries its premise passes in every export form', () => {
+  for (const source of [
+    `async function confirmX(raw: unknown) { ${GUARDED} }\nexport { confirmX };`,
+    `export const confirmX = wrap(async (raw: unknown) => { ${GUARDED} }, { retries: 0 });`,
+    `export const confirmX = on ? async (raw: unknown) => { ${GUARDED} } : async (raw: unknown) => { ${GUARDED} };`,
+  ])
+    expect(scan(`${HEAD}${SCHEMA}${source}`), source).toEqual([]);
+  const half = `export const confirmX = on ? async (raw: unknown) => { ${GUARDED} } : async (id: string) => { ${DISCARD} };`;
+  expect(scan(`${HEAD}${SCHEMA}${half}`)).toEqual(['lib/probe/actions.ts::confirmX']);
+});
+
+const REASON = '// reviewed-set: one-row — it deletes the one shown row, which nothing edits later';
+const discard = (name: string): string => `export async function ${name}(id: string) { ${DISCARD} }`;
+/** What the check reports for the source: the refused actions, then the comments that excuse none. */
+const problems = (source: string, debt?: Set<string>): string[] => {
+  const others = {
+    'lib/probe/other.ts': `\n${REASON}\n${discard('discardX')}`,
+    'lib/probe/empty.ts': 'export {};',
+  };
+  const { findings, unused } = inspect(HEAD + source, { debt, others });
+  return [
+    ...findings.flatMap(({ key, problem }) => (problem === null ? [] : [`${key.split('::')[1]} ${problem}`])),
+    ...unused.map((at) => `unused ${at.split(':')[1]}`),
+  ];
+};
+const MISSING = 'has no "// reviewed-set: <reason> — <why>" comment directly above it';
+
+test('a full reason excuses the one action it stands above', () => {
+  expect(problems(`${REASON}\n${discard('discardX')}`)).toEqual([]);
+  expect(
+    problems(`${REASON}\nasync function dropX(id: string) { ${DISCARD} }\nexport { dropX as discardX };`),
+  ).toEqual([]);
+  expect(problems(`export {\n  ${REASON}\n  discardX,\n} from './other';`)).toEqual([]);
+  // Another rule's comment may stand between them.
+  expect(
+    problems(
+      `${REASON}\n// separate-writes: independent — each write is complete alone\n${discard('discardX')}`,
+    ),
+  ).toEqual([]);
+  expect(problems(`${REASON}\n${discard('discardX')}\n${discard('removeY')}`)).toEqual([
+    `removeY ${MISSING}`,
+  ]);
+});
+
+test('a star export states no reason: its action must be exported by name', () => {
+  const star = `discardX comes from an "export *", which can't state a reason per action; export the action by name`;
+  expect(problems(`export * from './other';`)).toEqual([star]);
+  // The comment above one star export must not excuse an action that a later one brings.
+  expect(problems(`${REASON}\nexport * from './empty';\nexport * from './other';`)).toEqual([
+    star,
+    'unused 2',
+  ]);
+  expect(problems(`${discard('removeY')}\nexport * from './other';`)).toEqual([star, `removeY ${MISSING}`]);
+});
+
+test('a type-only export runs nothing and needs no reason', () => {
+  for (const source of [
+    `export type { discardX } from './other';`,
+    `export { type discardX } from './other';`,
+    `import type { discardX } from './other';\nexport { discardX };`,
+    `import { type discardX } from './other';\nexport { discardX };`,
+    `export type * from './other';`,
+    `export type discardX = string;`,
+  ])
+    expect(problems(source), source).toEqual([]);
+  expect(problems(`export { discardX } from './other';`)).toEqual([`discardX ${MISSING}`]);
+});
+
+test('one comment above two actions excuses the first one only', () => {
+  const body = `async (id: string) => { ${DISCARD} }`;
+  expect(problems(`${REASON}\nexport const discardX = ${body}, removeY = ${body};`)).toEqual([
+    `removeY ${MISSING}`,
+  ]);
+  expect(
+    problems(
+      `${REASON}\nasync function dropX(id: string) { ${DISCARD} }\nexport { dropX as discardX, dropX as removeX };`,
+    ),
+  ).toEqual(['removeX shares its reviewed-set comment with another case; give each its own']);
+});
+
+test('a missing, unknown, short, misplaced or unused reason is refused', () => {
+  const action = discard('discardX');
+  expect(problems(action)).toEqual([`discardX ${MISSING}`]);
+  expect(problems(`${REASON.replace('one-row', 'fine')}\n${action}`)[0]).toContain(
+    'has the unknown reviewed-set reason "fine"',
+  );
+  expect(problems(`// reviewed-set: one-row — one row\n${action}`)[0]).toContain(
+    'needs a "— <why>" of 30 or more',
+  );
+  expect(problems(`${REASON}\n\n${action}`)).toEqual([`discardX ${MISSING}`, 'unused 2']);
+  expect(problems(`const text = \`\n${REASON}\`; ${action}`)).toEqual([`discardX ${MISSING}`]);
+  expect(problems(`${REASON}\nexport async function deleteX(id: string) { ${DISCARD} }`)).toEqual([
+    'unused 2',
+  ]);
+});
+
+test('known debt needs no comment and takes none', () => {
+  const debt = new Set(['lib/probe/actions.ts::discardX']);
+  expect(problems(discard('discardX'), debt)).toEqual([]);
+  expect(problems(`${REASON}\n${discard('discardX')}`, debt)).toEqual(['unused 2']);
+  // Another file or an empty list excuses nothing.
+  expect(problems(discard('discardX'), new Set(['lib/other/actions.ts::discardX']))).toEqual([
+    `discardX ${MISSING}`,
+  ]);
 });

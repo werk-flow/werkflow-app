@@ -6,29 +6,16 @@ import { currentRunKey } from '../../../golden/support/run-state';
 import { grundlagenFindings, type DriftFinding } from '../../../../lib/testing/drift/grundlagen';
 import { fontFindings } from '../../../../lib/testing/drift/fonts';
 import { layoutFindings } from '../../../../lib/testing/drift/layout-measure';
-import { LAYOUTS, arrangementAt, layoutWidths } from '../../../../lib/testing/drift/layouts';
+import { arrangementAt, layoutWidths } from '../../../../lib/testing/drift/layouts';
 import { SCOPE_ROOT, inScope, outermostPatterns } from '../../../../lib/testing/drift/patterns';
-import { SCREEN_TABLE, UNCONVERTED_SCREENS } from '../../../../lib/testing/drift/screen-table';
+import { UNCONVERTED_SCREENS } from '../../../../lib/testing/drift/screen-table';
+import { type Capture, captureTarget } from './capture-target';
 import { grundlagenReference, placeGrundlagenProbes } from './registry';
 
 /** Where a run keeps each screen's findings, converted or not: the work list of the screen packages. */
 const DRIFT_EVIDENCE_DIRECTORY = 'drift';
 
 const describe = ({ rule, found, where }: DriftFinding): string => `${rule}: ${found} at ${where}`;
-
-type Capture = { id: string; view: 'page' | 'dialog' };
-
-export function captureTarget(screen: string, capture?: Capture) {
-  const row = SCREEN_TABLE[screen];
-  if (!row) throw new Error(`${screen} has no row in lib/testing/drift/screen-table.ts.`);
-  // A dialog opened from a list has its own root. A registered layer keeps its own layout.
-  const registered = LAYOUTS[screen];
-  const dialog = capture?.view === 'dialog' && registered?.scope !== 'layer';
-  const layout = dialog ? undefined : registered;
-  const pattern = dialog ? 'dialog' : (layout?.pattern ?? row.pattern);
-  const scope = dialog ? 'layer' : (layout?.scope ?? 'main');
-  return { row, layout, pattern, scope } as const;
-}
 
 /**
  * Holds a converted screen to Grundlagen (rule 4), to its pattern root (rule 7), to its picked layout and
