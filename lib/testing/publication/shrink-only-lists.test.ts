@@ -44,11 +44,14 @@ test('every registered shrink-only list is found in the working tree', () => {
 });
 
 test('the files that say which screens may leave are where the registry looks for them', () => {
-  const { startedOn = '', removedViews, routes = '' } = registered('converted screen files');
+  const { startedOn, removedViews, routes } = registered('converted screen files');
   // A missing file would read as no reason, no route and no screen still to convert.
   expect(removedViews).toBe('lib/testing/drift/removed-views.json');
   expect(workingTreeText('lib/testing/drift/removed-views.json')).not.toBeNull();
-  expect([startedOn, routes].filter((file) => !existsSync(resolve(repositoryRoot, file)))).toEqual([]);
+  for (const file of [startedOn, routes]) {
+    expect(file).toBeDefined();
+    expect(existsSync(resolve(repositoryRoot, file ?? ''))).toBe(true);
+  }
 });
 
 test('no shrink-only list grew since the merge base with main', () => {
@@ -288,14 +291,15 @@ function refused(
     renamed?: Record<string, string>;
     waiting?: string[];
     /** The reasons for removed views. */
-    reasons?: Record<string, string>;
-    /** The route of each company screen on main. */
-    routes?: Record<string, string>;
+    reasons?: Record<string, unknown>;
+    /** The route of each company screen on main, or the source of the screens. */
+    routes?: Record<string, string> | string;
   },
 ): string[] {
   const list = registered(id);
   return shrinkOnlyProblems(
     (path) => {
+      if (path === list.routes && typeof routes === 'string') return routes;
       if (path === list.routes)
         return `const COMPANY_SCREENS = [${Object.entries(routes)
           .map(([id, route]) => `{ id: '${id}', route: '${route}', at: () => '/' }`)
@@ -312,7 +316,7 @@ function refused(
     },
     { renamed: new Map(Object.entries(renamed)), exists: (path) => now.includes(path) },
     [list],
-  ).map((problem) => problem.replace(/^.*?\) /, '').replace(/: fix it\. If the code came .*$/, ''));
+  ).map((problem) => problem.replace(/^.*?\) /, '').replace(/: fix it\. An entry follows .*$/, ''));
 }
 
 test('a debt follows its code into a new file, for the same thing in the same amount', () => {
@@ -429,11 +433,16 @@ test('a critical journey joins freely and leaves only together with its golden g
     `export const CRITICAL_JOURNEYS = { ${ids.map((id) => `'golden:${id}': { role: 'admin', journey: 'x' }`).join(', ')} };`;
   const spec = (id: string): string => `tests/golden/${id}.spec.ts`;
   const groups = ['p1-21', 'p1-22', 'p1-23'];
-  const change = (critical: string[], specs = groups, renamed: [string, string][] = []): string[] => {
+  const change = (
+    critical: string[],
+    specs = groups,
+    renamed: [string, string][] = [],
+    before = ['p1-21', 'p1-23'],
+  ): string[] => {
     const at = (ids: string[], held: string[]) => (path: string) =>
       path === list.file ? journeys(...ids) : held.map(spec).includes(path) ? '' : null;
     return shrinkOnlyProblems(
-      at(['p1-21', 'p1-23'], groups),
+      at(before, [...groups, ...before]),
       at(critical, specs),
       { renamed: new Map(renamed) },
       [list],
@@ -449,6 +458,17 @@ test('a critical journey joins freely and leaves only together with its golden g
   const rename: [string, string][] = [[spec('p1-23'), spec('p1-30')]];
   expect(change(['p1-21'], ['p1-21', 'p1-22', 'p1-30'], rename)).toEqual([lost]);
   expect(change(['p1-21', 'p1-30'], ['p1-21', 'p1-22', 'p1-30'], rename)).toEqual([]);
+  // A group whose name has a dot is a group like the others.
+  const dotted = (critical: string[], specs: string[], renamed: [string, string][] = []): string[] =>
+    change([...critical, 'p1-21', 'p1-23'], [...specs, ...groups], renamed, [
+      'p1-21',
+      'p1-23',
+      'p1-22.close',
+    ]);
+  expect(dotted([], ['p1-22.close'])).toEqual([lost.replaceAll('p1-23', 'p1-22.close')]);
+  const close: [string, string][] = [[spec('p1-22.close'), spec('p1-22.end')]];
+  expect(dotted([], ['p1-22.end'], close)).toEqual([lost.replaceAll('p1-23', 'p1-22.close')]);
+  expect(dotted(['p1-22.end'], ['p1-22.end'], close)).toEqual([]);
   // A key that is no golden group has no spec file to live as long as.
   expect(() => list.heldBy?.('audit:wave-2:p1-23')).toThrow('"audit:wave-2:p1-23" is no golden group');
 });
@@ -623,7 +643,7 @@ test('a view leaves a page that stays only with a reason, which holds while the 
 
 test('each refusal says how to repair it, and only a list whose entries move tells to move one', () => {
   const split = { held: ['a.tsx'], now: ['a.tsx', 'b.tsx'] };
-  const repair = ': fix it. If the code came from another file, lower the entry of that file';
+  const repair = 'only into a file that is new in this pull request';
   const lists = [{ 'a.tsx': 1 }, { 'a.tsx': 1, 'b.tsx': 1 }] as const;
   const gained = (id: string): string => {
     const list = registered(id);
@@ -672,6 +692,48 @@ test('a converted screen leaves with its page once the unconverted list no longe
   // The page of the other screen does not take this one along, and a screen without a known route stays.
   expect(leave(equipment, 'admin-servicefaelle')).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
   expect(leave(cases, 'admin-servicefaelle', {})).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
+});
+
+test('a shape that a parser cannot read is refused where it joins, or its route is unknown', () => {
+  const equipment = 'app/(app)/service/anlagen/page.tsx';
+  const files = ['app/(app)/service/faelle/page.tsx', equipment];
+  const both = { 'admin-servicefaelle': files, 'admin-anlagen': files };
+  const plain = "{ id: 'admin-servicefaelle', route: '/service/faelle' }";
+  const screens = (entry: string): string => `const COMPANY_SCREENS = [${entry}];`;
+  const change = (routes: string, current: Tree, now: string[]) =>
+    refused('converted screen files', [both, current], { held: files, now, routes });
+  const unread = [
+    screens("{ ...faelle, id: 'admin-servicefaelle' }"),
+    screens(plain.replace(' }', ', ...anlagen }')),
+    screens('...built()'),
+    'const COMPANY_SCREENS = built();',
+    'const SCREENS = [];',
+  ];
+  // Only the base is read: the plain one when a spread joins, the spread one for each later change and the revert.
+  for (const routes of [screens(plain), ...unread]) expect(change(routes, both, files), routes).toEqual([]);
+  const left = { 'admin-anlagen': [equipment] };
+  expect(change(screens(plain), left, [equipment])).toEqual([]);
+  for (const routes of unread)
+    expect(change(routes, left, [equipment]), routes).toEqual([`lost "admin-servicefaelle", ${STAYS}`]);
+
+  const list = registered('critical journeys');
+  const critical = (entries: string): string => `const CRITICAL_JOURNEYS = { ${entries} };`;
+  const join = (entry: string) => () =>
+    shrinkOnlyProblems(
+      () => critical("'golden:p1-21': {}"),
+      () => critical(`'golden:p1-21': {}, ${entry}`),
+      NO_RENAMES,
+      [list],
+    );
+  for (const [entry, key] of [
+    ['...MORE', '...MORE'],
+    ['[CLOSE]: {}', '[CLOSE]'],
+  ] as const)
+    expect(join(entry), entry).toThrow(`"${key}" is no golden group`);
+  const reasons = { 'buero-anlagen': ['gone'] };
+  expect(() => refused('converted screen files', [both, both], { held: files, now: files, reasons })).toThrow(
+    'A removed view needs its reason as text.',
+  );
 });
 
 test('a renamed file is known by its old name, a new and a deleted one are not', () => {

@@ -42,7 +42,7 @@ export type ShrinkOnlyList = {
   readonly extract: Extractor;
   /** `grow`: entries may join and never leave. Shrink-only when unnamed. */
   readonly direction?: 'grow';
-  /** The file a grow-only entry stands for: the entry leaves only when the file is deleted. */
+  /** The file a grow-only entry stands for: the entry is its key alone, and leaves only when the file is deleted. */
   readonly heldBy?: (key: string) => string;
   /** The file whose list a grow-only entry started on: an entry that still stands there may not leave. */
   readonly startedOn?: string;
@@ -362,13 +362,13 @@ export function variableValue(file: string, text: string, name: string): unknown
   return initializer && literalValue(initializer);
 }
 
-function variableEntries(file: string, text: string, name: string): Entries | null {
+function variableEntries({ file, heldBy }: ShrinkOnlyList, text: string, name: string): Entries | null {
   const value = variableValue(file, text, name);
   // A computed list (`Object.freeze(...)`, a call) has no entries to read: it counts as no list.
   if (value === null || typeof value !== 'object') return null;
   const entries: Entries = new Map();
   if (Array.isArray(value)) for (const item of value) addValue(entries, itemKey(item), item);
-  else for (const [key, inner] of Object.entries(value)) addValue(entries, key, inner);
+  else for (const [key, inner] of Object.entries(value)) addValue(entries, key, heldBy ? null : inner);
   return entries;
 }
 
@@ -454,7 +454,7 @@ export function listEntries(list: ShrinkOnlyList, text: string | null): ListEntr
   if (list.extract.kind === 'json') return jsonEntries(text, list.extract.path, list.extract.reason);
   if (list.extract.kind === 'numeric-exports') return numericExports(list.file, text);
   if (list.extract.kind === 'sql-object') return sqlObjectKeys(text, list.extract.name);
-  return variableEntries(list.file, text, list.extract.name);
+  return variableEntries(list, text, list.extract.name);
 }
 
 /**
@@ -518,7 +518,7 @@ function movedEntries(
 }
 
 const MOVE_REPAIR =
-  ': fix it. If the code came from another file, lower the entry of that file by as much in the same change';
+  ': fix it. An entry follows its code only into a file that is new in this pull request, while its old file’s entry falls by as much';
 
 /**
  * Entries that joined the list or raised their ceiling since the base. A list
@@ -624,11 +624,8 @@ function lossProblems(
 ): string[] {
   if (base === null) return [];
   const { heldBy } = list;
-  // An entry held by a file is its key alone: its properties leave with it and say nothing of their own.
-  const keysOf = (entries: ListEntries): string[] =>
-    [...entries.keys()].filter((key) => !heldBy || !key.includes('.'));
-  const held = new Set(heldBy && keysOf(current).map(heldBy));
-  return keysOf(base).flatMap((key) => {
+  const held = new Set(heldBy && [...current.keys()].map(heldBy));
+  return [...base.keys()].flatMap((key) => {
     if (current.has(key) || (heldBy && leftWithItsFile(heldBy(key), held, changes))) return [];
     const why = heldBy
       ? `: restore it, or list it under the new name when ${heldBy(key)} was renamed`
@@ -637,17 +634,23 @@ function lossProblems(
   });
 }
 
-const VIEW_REASONS = z.record(z.string(), z.string());
-/** A screen that a call builds counts as text, so it has no route here. */
-const SCREENS = z.array(z.union([z.string(), z.object({ id: z.string(), route: z.string() })]));
+const VIEW_REASONS = z.record(z.string(), z.string('A removed view needs its reason as text.'));
+const SCREEN = z.object({ id: z.string(), route: z.string() });
 
-/** The route of each screen in one version of the company's screens. */
+/**
+ * The route of each screen in one version of the company's screens. No check holds these to a readable shape, so
+ * a screen that a call or a spread builds has no known route here, and never fails the comparison.
+ */
 function screenRoutes(file: string, text: string | null): ReadonlyMap<string, string> {
-  if (text === null) return new Map();
+  const value = text === null ? null : variableValue(file, text, 'COMPANY_SCREENS');
+  const screens: readonly unknown[] = Array.isArray(value) ? value : [];
   return new Map(
-    SCREENS.parse(variableValue(file, text, 'COMPANY_SCREENS')).flatMap((screen): [string, string][] =>
-      typeof screen === 'string' ? [] : [[screen.id, screen.route]],
-    ),
+    screens.flatMap((screen): [string, string][] => {
+      const { data } = SCREEN.safeParse(screen);
+      return data && !Object.keys(screen ?? {}).some((key) => key.startsWith('...'))
+        ? [[data.id, data.route]]
+        : [];
+    }),
   );
 }
 

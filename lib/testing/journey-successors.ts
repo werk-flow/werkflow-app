@@ -57,10 +57,8 @@ export function flowProblems(
   current: MeasuredJourneys,
   catalog: ReadonlySet<string>,
 ): string[] {
-  const roles = new Set([...base.values()].map(({ role }) => role));
-  const flows = new Set([...base.values()].flatMap((journey) => journey.flows));
-  return [...roles].flatMap((role) =>
-    [...flows].flatMap((flow) => {
+  const problems = [...base.values()].flatMap(({ role, flows }) =>
+    flows.flatMap((flow) => {
       const before = measured(base, flow, role);
       const now = measured(current, flow, role);
       return catalog.has(flow) && now.lowest > before.lowest
@@ -68,4 +66,6 @@ export function flowProblems(
         : [];
     }),
   );
+  // Two journeys that measured one flow name the same problem.
+  return [...new Set(problems)];
 }
