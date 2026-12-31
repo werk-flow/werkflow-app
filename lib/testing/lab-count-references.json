@@ -2379,7 +2379,23 @@
       },
       "counts": {
         "requests": {
-          "reference": 4,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "requests",
+              "from": {
+                "reference": 4,
+                "tolerance": 0
+              },
+              "to": {
+                "reference": 3,
+                "tolerance": 0
+              },
+              "runKeys": ["2026-12-31T144053905Z-b9eebe"],
+              "reason": null
+            }
+          ],
+          "reference": 3,
           "tolerance": 0
         },
         "routeRenders": {
@@ -2399,7 +2415,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 24,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 24,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 20,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-31T144053905Z-b9eebe"],
+              "reason": null
+            }
+          ],
+          "reference": 20,
           "tolerance": 1
         }
       },
