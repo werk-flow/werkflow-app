@@ -64,10 +64,11 @@ function columns(page: Page) {
 }
 
 for (const width of [320, 375, 768, 1024, 1280, 1920])
-  test(`at ${width} px every state fits the page without sideways scrolling`, async ({ page }, info) => {
-    await open(page, width);
-    for (const state of STATES) {
-      await show(page, state);
+  for (const state of STATES)
+    test(`at ${width} px the state ${state} fits the page without sideways scrolling`, async ({
+      page,
+    }, info) => {
+      await open(page, width, state);
       const label = `Wochenzahlen ${state} at ${width}`;
       await (width < 768 ? expectPhoneMeasures(page, label) : expectNoSidewaysOverflow(page, label));
       // The whole page in one image: the body scrolls in itself, so the window takes its height.
@@ -83,9 +84,7 @@ for (const width of [320, 375, 768, 1024, 1280, 1920])
           animations: 'disabled',
         });
       }
-      await page.setViewportSize({ width, height: 900 });
-    }
-  });
+    });
 
 for (const width of [320, 375, 768, 1280, 1920])
   test(`at ${width} px nothing moves when the numbers arrive`, async ({ page }) => {
