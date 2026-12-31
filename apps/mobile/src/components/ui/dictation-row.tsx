@@ -29,7 +29,7 @@ import { OPEN_SETTINGS } from '@/report-messages';
 const messageOf = (row: Row): string =>
   row.at === 'words' ? refusedWords(row.why) : DICTATION_MESSAGES[row.at];
 
-type Step = { label: string; busy?: boolean; onPress: () => void };
+type Step = { label: string; onPress: () => void };
 /** What the person can do about what the row says. */
 function stepsOf(row: Row, field: DictationField): readonly Step[] {
   switch (row.at) {
@@ -49,7 +49,7 @@ function stepsOf(row: Row, field: DictationField): readonly Step[] {
       return [{ label: TRY_AGAIN, onPress: () => dictation.tap(field) }];
     case 'words':
       return [
-        { label: INSERT_WORDS, busy: row.busy === true, onPress: () => dictation.insertWords(field) },
+        { label: INSERT_WORDS, onPress: () => dictation.insertWords(field) },
         { label: DROP_WORDS, onPress: () => dictation.dropWords(field) },
       ];
     case 'asking':
@@ -98,7 +98,9 @@ export function DictationRow({
   useEffect(() => {
     if (message) AccessibilityInfo.announceForAccessibility(message);
   }, [message]);
-  const heard = row && 'heard' in row ? row.heard : '';
+  const spoken = row?.at === 'words' ? row.words : row && 'heard' in row ? row.heard : '';
+  // While the form saves, or the words are on their way into the field, no step may start.
+  const waits = !usable || (row?.at === 'words' && row.busy === true);
   return (
     <View style={styles.row}>
       <View style={styles.said}>
@@ -107,10 +109,13 @@ export function DictationRow({
             <Text>{message}</Text>
           </View>
         )}
-        {row && stepsOf(row, field).map((step) => <Button key={step.label} variant="quiet" {...step} />)}
-        {heard !== '' && (
+        {row &&
+          stepsOf(row, field).map((step) => (
+            <Button key={step.label} variant="quiet" busy={waits} {...step} />
+          ))}
+        {spoken !== '' && (
           <View style={styles.heard}>
-            <Text tone="quiet">{heard}</Text>
+            <Text tone="quiet">{spoken}</Text>
           </View>
         )}
       </View>

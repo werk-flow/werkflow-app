@@ -221,6 +221,7 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     await quickly('Notiz');
     await say({ type: 'final', text: 'Ventil' });
     expect(host.text()).toContain('Im Feld hat sich etwas geändert.');
+    expect(host.text()).toContain('Ventil');
     expect(microphone('Notiz').onStartShouldSetResponder?.()).toBe(false);
     expect(microphone('Grund').onStartShouldSetResponder?.()).toBe(true);
     refuses = 'locked';
@@ -240,6 +241,26 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     await step(() => tap('Diktat verwerfen'));
     expect(host.text()).not.toContain('Diktat');
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  test('while the form saves, no step starts, and refused words wait for it', async () => {
+    await show({});
+    await quickly();
+    await say({ type: 'error', reason: 'nothingHeard', code: '' });
+    const last = attempt;
+    await show({ editable: false });
+    await step(() => tap('Erneut versuchen'));
+    expect(attempt).toBe(last);
+    await show({});
+    await step(() => tap('Erneut versuchen'));
+    expect(attempt).toBe(last + 1);
+    refuses = 'moved';
+    await say({ type: 'final', text: 'Ventil' });
+    await show({ editable: false });
+    calls.length = 0;
+    for (const label of ['Diktat einfügen', 'Diktat verwerfen']) await step(() => tap(label));
+    expect(calls).toEqual([]);
+    expect(host.text()).toContain('Ventil');
   });
 
   test('locking the field, leaving the screen and unmounting cancel at once', async () => {

@@ -120,8 +120,6 @@ export function dictationSession(parts: {
   }
 
   async function ask(mine: Run): Promise<void> {
-    await mine.meant.promise;
-    if (mine !== run) return;
     // The phone's question takes the touch away. After a yes it is as if the person had tapped.
     mine.down = false;
     show(mine.field, { at: 'asking' });
@@ -135,6 +133,8 @@ export function dictationSession(parts: {
 
   async function start(mine: Run): Promise<void> {
     const [permission, state] = await Promise.all([engine.permission(), usable ?? engine.state()]);
+    // A question or a message comes only for a touch that is no scroll.
+    if (permission !== 'granted' || !canDictate(state)) await mine.meant.promise;
     if (mine !== run) return;
     if (state.model === 'unsupported' || state.model === 'error') return end(mine, { at: unusable(state) });
     if (permission === 'blocked') return end(mine, { at: 'blocked' });
@@ -153,13 +153,15 @@ export function dictationSession(parts: {
       if (mine === run) void receive(mine, event).catch(() => fail(mine));
     });
   }
-  const fail = (mine: Run): void => {
+  async function fail(mine: Run): Promise<void> {
+    await mine.meant.promise;
     if (mine === run) end(mine, { at: 'failed' });
-  };
+  }
 
   async function receive(mine: Run, event: DictationEvent): Promise<void> {
     if (event.type === 'error') {
       const at = await reasonOf(event.reason);
+      await mine.meant.promise;
       if (mine === run) end(mine, { at });
       return;
     }
@@ -180,7 +182,9 @@ export function dictationSession(parts: {
 
   async function write(mine: Run, words: string): Promise<void> {
     if (!words.trim()) return end(mine, { at: 'nothingHeard' });
-    const row = await insert(mine.field, (await mine.place) ?? null, words);
+    const place = (await mine.place) ?? null;
+    if (mine !== run) return;
+    const row = await insert(mine.field, place, words);
     if (mine === run) end(mine, row);
   }
   /** Returns the row that keeps refused words. */
@@ -224,7 +228,7 @@ export function dictationSession(parts: {
     run.again = run.down = false;
     clearTimeout(run.hold);
     if (again) {
-      if (!taken) finish(run);
+      if (!taken || ms >= HOLD_MS) finish(run);
     } else if (down) {
       if (ms >= HOLD_MS) finish(run);
       else if (taken) return cancel(field);
@@ -270,14 +274,16 @@ export function dictationSession(parts: {
       show(field, row);
       void parts
         .notePlace(field.input())
-        .then((place) => insert(field, place, kept.words))
+        .then((place) => (rows.get(field) === row ? insert(field, place, kept.words) : undefined))
         .catch(() => kept)
         .then((next) => {
           if (rows.get(field) === row) show(field, next);
         });
     },
+    /** Not while they are on their way into the field: they would still arrive. */
     dropWords(field: DictationField): void {
-      if (rows.get(field)?.at === 'words') show(field);
+      const row = rows.get(field);
+      if (row?.at === 'words' && !row.busy) show(field);
     },
     /** The field is no longer on the screen. */
     leave(field: DictationField): void {

@@ -147,10 +147,60 @@ test('a scroll over the button of a running dictation leaves it running', async 
   const field = fieldOf();
   await listening(on, field);
   on.session.press(field);
-  on.session.taken(field, 50);
+  on.session.taken(field, HOLD_MS - 1);
   expect(on.session.row(field)).toEqual({ at: 'listening', heard: '' });
   on.session.tap(field);
   expect(on.calls.at(-1)).toBe('finish 1');
+});
+
+test('a hold on the button of a running dictation ends it, also when the finger slides off', async () => {
+  const on = phone();
+  const field = fieldOf();
+  await listening(on, field);
+  on.session.press(field);
+  on.session.taken(field, HOLD_MS);
+  expect(on.calls.at(-1)).toBe('finish 1');
+});
+
+test('a scroll gets no message, however fast the phone answers', async () => {
+  const on = phone();
+  const field = fieldOf();
+  const broken = () => Promise.reject(new Error('module gone'));
+  const cases: [string, () => void][] = [
+    ['blocked', () => (on.answers.permission = async () => 'blocked')],
+    ['unsupported', () => (on.answers.state = async () => ({ model: 'unsupported' }))],
+    ['missing', () => (on.answers.state = async () => ({ model: 'missing' }))],
+    ['broken', () => (on.answers.state = broken)],
+  ];
+  for (const [name, answer] of cases) {
+    on.answers.permission = async () => 'granted';
+    answer();
+    on.session.press(field);
+    await settled();
+    expect(on.session.row(field), name).toEqual({ at: 'starting' });
+    on.session.taken(field, 120);
+    await settled();
+    expect(on.session.row(field), name).toBeUndefined();
+  }
+  on.answers.state = async () => ({ model: 'installed' });
+  on.session.press(field);
+  await settled();
+  on.say(1, { type: 'error', reason: 'failed', code: '' });
+  await settled();
+  on.session.taken(field, 120);
+  await settled();
+  expect(on.session.row(field)).toBeUndefined();
+});
+
+test('a finger that stays down hears what is wrong once it is no scroll any more', async () => {
+  const on = phone();
+  const field = fieldOf();
+  on.answers.permission = async () => 'blocked';
+  on.session.press(field);
+  await settled();
+  jest.advanceTimersByTime(HOLD_MS);
+  await settled();
+  expect(on.session.row(field)).toEqual({ at: 'blocked' });
 });
 
 test('a touch let go before the phone could listen says that nothing was heard and starts nothing', async () => {
@@ -491,17 +541,55 @@ test('refused words stay in their field until they are inserted at the cursor of
   expect(on.session.row(field)).toBeUndefined();
 });
 
-test('dropped words are gone, also when their insertion answers afterwards', async () => {
+test('words on their way into the field cannot be dropped, and those of a closed field never arrive', async () => {
   const on = phone();
   const field = fieldOf();
   on.answers.insert = refusal('changed');
   await listening(on, field);
   on.say(1, { type: 'final', text: 'Ventil' });
   await settled();
+  const kept = { at: 'words', words: 'Ventil', why: 'changed' } as const;
   on.session.insertWords(field);
   on.session.dropWords(field);
+  expect(on.session.row(field)).toEqual({ ...kept, busy: true });
   await settled();
+  expect(on.session.row(field)).toEqual(kept);
+
+  const place = Promise.withResolvers<Omit<Place, 'tag'>>();
+  on.answers.place = () => place.promise;
+  on.session.insertWords(field);
+  on.session.leave(field);
+  on.calls.length = 0;
+  place.resolve({ text: '', start: 0, end: 0 });
+  await settled();
+  expect(on.calls).toEqual([]);
   expect(on.session.row(field)).toBeUndefined();
+});
+
+test('dropped words are gone', async () => {
+  const on = phone();
+  const field = fieldOf();
+  on.answers.insert = refusal('changed');
+  await listening(on, field);
+  on.say(1, { type: 'final', text: 'Ventil' });
+  await settled();
+  on.session.dropWords(field);
+  expect(on.session.row(field)).toBeUndefined();
+});
+
+test('words of a cancelled attempt never enter, also when the cursor is known only afterwards', async () => {
+  const on = phone();
+  const field = fieldOf();
+  const place = Promise.withResolvers<Omit<Place, 'tag'>>();
+  on.answers.place = () => place.promise;
+  await listening(on, field);
+  on.say(1, { type: 'final', text: 'Ventil' });
+  on.session.cancel(field);
+  await listening(on, field, 2);
+  place.resolve({ text: '', start: 0, end: 0 });
+  await settled();
+  expect(on.calls.join()).not.toContain('insert');
+  expect(on.session.row(field)).toEqual({ at: 'listening', heard: '' });
 });
 
 test('a field without a place keeps the words', async () => {
