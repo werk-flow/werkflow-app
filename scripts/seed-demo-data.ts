@@ -4,8 +4,9 @@
  *
  * Reset deletes the owner's organizations and R2 objects but refuses the beta partner's ID.
  * It can delete other members' accounts (including real users) and accounts found by demo
- * domain only when both membership and ownership counts are zero. A failed or missing count
- * stops the reset before it deletes any account.
+ * domain only when both membership and ownership counts are zero. It counts all of them before
+ * the first deletion and each one again right before its own. A failed or missing count stops
+ * the reset; accounts already confirmed and deleted by then stay deleted.
  * Reset runs before seeding unless `--phase` selects just `reset` or `seed`.
  *
  * Only local and staging allow DEMO_MEMBER_PASSWORD for manual sign-in.

@@ -29,6 +29,21 @@ test('the demo reset keeps an account that joins an organization while an earlie
   expect(deleted).toBe(1);
 });
 
+test('the demo reset keeps an account whose second count fails', async () => {
+  const deleteUser = mock(async () => ({ error: null }));
+  const cleanup = deleteOrphanedDemoAccounts(new Set(['orphan', 'unverified']), {
+    countMemberships: async () => ({ count: 0, error: null }),
+    countOwnedOrganizations: async () => ({
+      count: deleteUser.mock.calls.length > 0 ? null : 0,
+      error: null,
+    }),
+    deleteUser,
+  });
+  await expect(cleanup).rejects.toThrow();
+  expect(deleteUser).toHaveBeenCalledTimes(1);
+  expect(deleteUser).toHaveBeenCalledWith('orphan');
+});
+
 for (const query of ['countMemberships', 'countOwnedOrganizations'] as const) {
   for (const [failure, result] of [
     ['an error', { count: null, error: new Error('lookup failed') }],
