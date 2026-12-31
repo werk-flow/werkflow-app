@@ -279,6 +279,19 @@ test('runs that end one after another during one turn give one wake once the tur
   expect(readdirSync(unheard)).toEqual([]);
 });
 
+test('the one wake after a turn leaves out the runs the thread heard', async () => {
+  const unheard = temporaryDirectory('notified-run-');
+  const [heard, first, second] = ['run-1', 'run-2', 'run-3'].map((name) => endedRun(unheard, name));
+  if (!heard || !first || !second) throw new Error('Three runs were made.');
+  markHeard(heard, 'thread-1');
+  const { sent, dependencies } = wakeWorld(3);
+  await Promise.all([first, second].map((record) => settleWake(record.recordPath, dependencies)));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain('2 runs ended');
+  expect(sent[0]).not.toContain(heard.log);
+  expect(readRecord(heard.recordPath).wake).toBe('heard');
+});
+
 test('a thread that stays busy still gets its wake within a day', async () => {
   const record = endedRun(temporaryDirectory('notified-run-'), 'run-1');
   let clock = 0;

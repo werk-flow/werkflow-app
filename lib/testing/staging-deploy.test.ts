@@ -204,6 +204,16 @@ test('an answer that did not arrive whole fails, even with a 2xx status', () => 
   expect(result.output).not.toContain('Staging deployment dpl_new');
 });
 
+test('a refused poll stops the deploy at once', () => {
+  const refused = deploy([
+    created,
+    { status: 404, body: { error: { code: 'not_found', message: 'Not found.' } } },
+  ]);
+  expect(refused.status).toBe(1);
+  expect(refused.output).toContain('Vercel did not report the staging build dpl_new.');
+  expect(refused.requests).toHaveLength(2);
+});
+
 test('a build that ends in an error fails the deploy', () => {
   const result = deploy([created, { status: 200, body: { readyState: 'ERROR' } }]);
   expect(result.status).toBe(1);

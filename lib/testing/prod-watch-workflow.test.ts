@@ -22,6 +22,13 @@ const steps = (): Record<string, unknown>[] => {
   return Array.isArray(list) ? list : [];
 };
 
+test('it runs every 10 minutes and by hand, on main only, one pass at a time', () => {
+  expect(watcher.at('on', 'schedule')).toEqual([{ cron: '*/10 * * * *' }]);
+  expect(watcher.at('on', 'workflow_dispatch')).toBeNull();
+  expect(watcher.at('jobs', 'watch', 'if')).toBe("github.ref == 'refs/heads/main'");
+  expect(watcher.at('concurrency')).toEqual({ group: 'prod-watch', 'cancel-in-progress': false });
+});
+
 test('the token stays in the environment production and reaches only the pass', () => {
   expect(watcher.at('permissions')).toEqual({});
   expect(watcher.at('jobs', 'watch', 'environment')).toEqual({ name: 'production', deployment: false });
