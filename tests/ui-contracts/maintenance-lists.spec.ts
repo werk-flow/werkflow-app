@@ -79,6 +79,9 @@ for (const width of [375, 1280])
     const everywhere = shown(page, 'maintenance-coverage-row', 'WV-2037-1010');
     await expect(everywhere.getByText('Alle Einsatzorte')).toBeVisible();
     await expect(everywhere.getByText('Kein laufender Plan')).toBeVisible();
+    // Without a date the row says so once.
+    await expect(everywhere.getByText('Frist nicht festgelegt', { exact: true })).toBeVisible();
+    await expect(everywhere).not.toContainText('Nicht festgelegt');
 
     const saving = list(page, 'Verträge').locator('[data-pending-row]').filter({ visible: true });
     await expect(saving).toHaveCount(1);

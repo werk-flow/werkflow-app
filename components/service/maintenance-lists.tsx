@@ -131,8 +131,8 @@ function StackedCoverage(props: CoverageRowProps): ReactElement {
               {coverage.siteName ?? ALL_SITES} · {runningPlansLabel(coverage.runningPlanCount)}
             </p>
             <p>
-              {MAINTENANCE_RENEWAL_SIGNAL_LABELS[coverage.renewalSignal]} ·{' '}
-              {formatMaintenanceDate(coverage.reviewDueDate)}
+              {MAINTENANCE_RENEWAL_SIGNAL_LABELS[coverage.renewalSignal]}
+              {coverage.reviewDueDate && ` · ${formatMaintenanceDate(coverage.reviewDueDate)}`}
             </p>
           </div>
         }
@@ -171,7 +171,9 @@ function CoverageRow(props: CoverageRowProps): ReactElement {
       </MaintenanceCell>
       <MaintenanceCell>
         <div>{MAINTENANCE_RENEWAL_SIGNAL_LABELS[coverage.renewalSignal]}</div>
-        <div className="text-xs text-muted-foreground">{formatMaintenanceDate(coverage.reviewDueDate)}</div>
+        {coverage.reviewDueDate && (
+          <div className="text-xs text-muted-foreground">{formatMaintenanceDate(coverage.reviewDueDate)}</div>
+        )}
       </MaintenanceCell>
       <MaintenanceCell>
         <CoverageActions {...props} />
