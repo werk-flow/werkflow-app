@@ -1,0 +1,186 @@
+tests/ui-contracts/focus.spec.ts#1	keep	no	A radio group whose selection is missing or locked becomes unreachable by keyboard; only the locked case here proves it.	-
+tests/ui-contracts/focus.spec.ts#2	rows	no	Colours compare to tokens, so the four width and theme runs repeat one branch: keep 1280 px light only, drop both screenshots.	lib/ui/contrast-contracts.test.ts "focus paints the opaque ring" and "every stacked pair of colours" cover the themes
+tests/ui-contracts/focus.spec.ts#3	delete	no	Refused-field paint is proven for all nine field types in #7; the code slot colour alone is no stop-work fault.	focus.spec.ts#7; lib/ui/contrast-contracts.test.ts "focus paints the opaque ring"; code slot: nothing, accepted
+tests/ui-contracts/focus.spec.ts#4	delete	no	Red frame repeats #7, focus on a refused date is proven in the form; a calendar day ring after a mouse press is cosmetic.	focus.spec.ts#7; forgiving-field.spec.ts#13; calendar day ring: nothing, accepted
+tests/ui-contracts/focus.spec.ts#5	rows	no	Ring contrast on the banner fills is in no token pair: keep 1280 px in both themes, drop the 375 px runs.	the width changes neither ring nor fill
+tests/ui-contracts/focus.spec.ts#6	rows	no	Keyboard users lose their place in an open list without a ring; one run shows it: keep 1280 px light only.	lib/ui/contrast-contracts.test.ts "every stacked pair of colours" covers the ring in the other theme
+tests/ui-contracts/focus.spec.ts#7	rows	no	Refused fields must keep red and focus together; dark repeats light through tokens: keep light at both widths and both layouts.	lib/ui/contrast-contracts.test.ts "every stacked pair of colours" and "focus paints the opaque ring"
+tests/ui-contracts/focus.spec.ts#8	delete	no	A plain button ring: utility and contrast are measured from the stylesheet, and #9 sees the outline on a real button.	lib/ui/contrast-contracts.test.ts "focus paints the opaque ring" and "every stacked pair of colours"; focus.spec.ts#9
+tests/ui-contracts/focus.spec.ts#9	keep	no	After a refused save keyboard focus stays on the dialog frame, so the next Tab starts at the first field again.	-
+tests/ui-contracts/focus.spec.ts#10	delete	no	The return of focus is the same code as #9; whether a ring shows after a mouse press is the browser's own :focus-visible rule.	focus.spec.ts#9 and focus.spec.ts#2; ring after a mouse press: nothing, accepted
+tests/ui-contracts/focus.spec.ts#11	keep	no	A save sent with Enter from a field and refused loses the field focus; the origin differs from the button case.	-
+tests/ui-contracts/focus.spec.ts#12	keep	no	Focus return after a refusal overrides the handler that focused the refused field, in the effect or one frame later.	-
+tests/ui-contracts/focus.spec.ts#13	keep	no	A late refusal pulls the focus away from the field the person moved to meanwhile.	-
+tests/ui-contracts/focus.spec.ts#14	keep	no	A second Enter confirms „Trotzdem speichern“ before anyone read the warning, from the button or from a field.	-
+tests/ui-contracts/font-arrival.spec.ts#1	delete	no	Replays browser font rules on a hand-built page; the app settings that cause them are checked statically, the capture helper has its own spec.	lib/conventions/root-font-wiring.test.ts "a font never moves the page: each one is preloaded and optional"; drift-fonts.spec.ts
+tests/ui-contracts/forgiving-field.spec.ts#1	keep	no	A typed field stops passing its normalized value to the form, so phone numbers and IBANs are saved as typed.	-
+tests/ui-contracts/forgiving-field.spec.ts#2	keep	no	A field reports a problem while the person still types, or keeps it after the correction.	-
+tests/ui-contracts/forgiving-field.spec.ts#3	rows	no	A press is lost when the error moves the button; width repeats the branch: keep finger at 375 px and mouse at 1280 px.	the two kept rows
+tests/ui-contracts/forgiving-field.spec.ts#4	keep	no	A scroll that begins on the button ends as a blur or a press, so the error jumps in while scrolling.	-
+tests/ui-contracts/forgiving-field.spec.ts#5	rows	no	Keep "on a disabled field", where the browser sends no mouseup and errors could stay withheld; drop "on the page".	the kept row ends the press the harder way; forgiving-field.spec.ts#3 covers an ordinary release
+tests/ui-contracts/forgiving-field.spec.ts#6	delete	no	Needs a modifier or menu key during a held mouse press; nobody works like that, the plain press is proven.	forgiving-field.spec.ts#3; key during a press: nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#7	delete	no	Needs the value replaced while the mouse button is held down, which no person can do.	forgiving-field.spec.ts#2; nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#8	keep	no	Enter in a date does nothing, or sends the form a second time while the save runs.	-
+tests/ui-contracts/forgiving-field.spec.ts#9	keep	no	Enter saves a half-typed year before the person saw which year it became; a held key saves too.	-
+tests/ui-contracts/forgiving-field.spec.ts#10	rows	no	Keep Tab, the left arrow, the calendar, another segment and another field; drop Shift+Tab, the right arrow and the up arrow.	kept rows; Shift+Tab shares the Tab branch; right and up arrow: nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#11	keep	no	A half-typed year overwrites the day picked in the calendar when the field is left.	-
+tests/ui-contracts/forgiving-field.spec.ts#12	keep	no	Enter in a date silently takes the first of several decisions.	-
+tests/ui-contracts/forgiving-field.spec.ts#13	keep	yes	A mistyped year such as 0202 is stored as a real date, or the person is stuck after correcting it.	-
+tests/ui-contracts/forgiving-field.spec.ts#14	rows	no	Card and compact share one editor and one save path: keep the card row, drop the compact row.	forgiving-field.spec.ts#14 card row; forgiving-field.spec.ts#13
+tests/ui-contracts/forgiving-field.spec.ts#15	keep	yes	A date with a time shows another year than the one it stores.	-
+tests/ui-contracts/forgiving-field.spec.ts#16	keep	no	An owner that answers with another day, such as another time zone, makes the next digits build a mixed date.	-
+tests/ui-contracts/forgiving-field.spec.ts#17	keep	no	The calendar opens on today instead of the held date, a fault that was fixed before; a wrong month is easily picked.	-
+tests/ui-contracts/forgiving-field.spec.ts#18	keep	no	Enter on a calendar day submits the form instead of only picking the day.	-
+tests/ui-contracts/forgiving-field.spec.ts#19	keep	yes	After the draft is replaced the next key mixes the old and the new date.	-
+tests/ui-contracts/forgiving-field.spec.ts#20	keep	yes	A replaced draft drops the year being typed or takes day and month from the old draft.	-
+tests/ui-contracts/forgiving-field.spec.ts#21	keep	no	A slow filter answer overwrites digits typed since, so the filter shows another date than typed.	-
+tests/ui-contracts/forgiving-field.spec.ts#22	delete	no	Same tracking of late own values as #21, with one correction in between.	forgiving-field.spec.ts#21 and forgiving-field.spec.ts#25
+tests/ui-contracts/forgiving-field.spec.ts#23	delete	no	Same tracking of late values across a new focus as #25, only with typed digits instead of a pick.	forgiving-field.spec.ts#25 and forgiving-field.spec.ts#21
+tests/ui-contracts/forgiving-field.spec.ts#24	keep	no	The opposite direction: after leaving, the shown value must be the one the next key changes, not a stale draft.	-
+tests/ui-contracts/forgiving-field.spec.ts#25	keep	no	A late value replaces the day just picked in the calendar.	-
+tests/ui-contracts/forgiving-field.spec.ts#26	delete	no	The counter is a hint; its text and its description are asserted on a real form too.	accounting-settings.spec.ts "DATEV counts characters and keeps an overlong company name when switching to a surname"
+tests/ui-contracts/forgiving-field.spec.ts#27	delete	no	Equal height of two toolbar controls is pixel spacing.	tests/audit/visual/references.spec.ts; otherwise nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#28	delete	no	Pixel offsets of a disclosure; its 44 px target for field workers is measured on real screens.	tests/audit/support/interaction-audit.ts (target44) in the acceptance captures; spacing: nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#29	delete	no	Exact 12 px and 20 px gaps between closed sections are spacing.	tests/audit/support/surface-audit.ts (expectDialogFits); gaps: nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#30	delete	no	Hover against focus colour of a field frame is a CSS detail.	lib/ui/contrast-contracts.test.ts "focus paints the opaque ring"; hover: nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#31	delete	no	Left alignment of a wrapped label is decoration.	nothing, accepted
+tests/ui-contracts/forgiving-field.spec.ts#32	keep	yes	A hand-set work effort cannot return to the automatic value, or the keyboard focus is lost after returning.	-
+tests/ui-contracts/foundation.spec.ts#1	delete	no	Compares font size, padding, gap and underline of tabs in pixels on the specimen page.	tests/audit/visual/references.spec.ts; tests/audit/support/drift/check.ts (registry sizes)
+tests/ui-contracts/foundation.spec.ts#2	delete	no	Width and padding of one placeholder button on the specimen page.	tests/audit/layout/skeletons-*.spec.ts on the real lists
+tests/ui-contracts/foundation.spec.ts#3	delete	no	Width of placeholder filter buttons on the specimen page.	tests/audit/layout/skeletons-*.spec.ts on the real lists
+tests/ui-contracts/foundation.spec.ts#4	rows	no	Keep Tab order, label clicks, aria-invalid with its description and the spill check; drop heights, 12 px gap, column widths and row heights.	tests/audit/visual/references.spec.ts; accounting-settings.spec.ts "only used or mapped cases stand open and short fields share a 44 px line on a phone"
+tests/ui-contracts/foundation.spec.ts#5	delete	no	Size of a placeholder row on the specimen page.	tests/audit/layout/skeletons-*.spec.ts on the real lists
+tests/ui-contracts/foundation.spec.ts#6	keep	no	Every registry part mounts without a page or console error in both themes; the design skill uses this run to draw the Grundlagen sheet.	-
+tests/ui-contracts/foundation.spec.ts#7	delete	no	Tests the specimen page itself and hover fills; no user sees that page.	lib/ui/foundation-page.test.ts; presentation.spec.ts "desktop registry actions answer on mouse-down"; hover fill: nothing, accepted
+tests/ui-contracts/foundation.spec.ts#8	delete	no	Fonts change by decision only, and an optional font never swaps in mid-page, so a slightly wider stand-in lasts one load.	lib/conventions/root-font-wiring.test.ts "the theme maps each role to its font, and each font has a stand-in of its own size"; width: nothing, accepted
+tests/ui-contracts/foundation.spec.ts#9	delete	no	Counts filled buttons on a specimen, not on a product screen.	expectPrimaryActions in tests/audit/support/acceptance-captures.ts on every captured screen
+tests/ui-contracts/foundation.spec.ts#10	delete	no	Placeholder geometry of a section specimen in twelve pairs.	tests/audit/layout/skeletons-*.spec.ts; lib/ui/section.test.tsx "while it loads, each part of the heading keeps its place and nothing can be pressed"
+tests/ui-contracts/foundation.spec.ts#11	delete	no	Mostly pixels; the draft and the stop are the specimen's own state and are proven on the real chat.	ki-chat.spec.ts "the composer stays and keeps each thread its draft through a switch and a reload"; ki-panel.spec.ts "the panel stops its answer from the composer and keeps the next draft"
+tests/ui-contracts/foundation.spec.ts#12	delete	no	Kept edits and retry are the specimen's own state in three widths; real forms prove the rule, the rest is pixels.	company-profile.spec.ts "a refused save answers above its button and keeps the draft"; request-capture.spec.ts "at 375 px the request form keeps a failed save and its retry in view"
+tests/ui-contracts/foundation.spec.ts#13	rows	yes	Real sign-in form: keep keyboard order, reveal, recovery link and focus on the empty e-mail at one width; drop sizes and gaps.	lib/conventions/auth-form-method.test.ts; tests/audit/visual/references.spec.ts (login)
+tests/ui-contracts/foundation.spec.ts#14	rows	no	Keep the held draft, the submit refused after a failed read, Back and retry by keyboard at 375 px; drop boxes and 1280 px.	tests/audit/layout/skeletons-*.spec.ts; tests/audit/support/drift/check.ts
+tests/ui-contracts/foundation.spec.ts#15	rows	no	Keep focus moves between create, bar and clear, End, the overflow action and the unmoved row at both widths; drop colours, padding, heights, durations.	tests/audit/support/drift/check.ts; lib/ui/bulk-bar.test.tsx; time-corrections.spec.ts covers the bar's actions
+tests/ui-contracts/foundation.spec.ts#16	rows	no	Keep that the last row clears the bar and both actions stay in view at 375 px; drop flex direction, heights and 479/480 px.	stacking direction: nothing, accepted
+tests/ui-contracts/foundation.spec.ts#17	delete	no	Hover underline is decoration.	nothing, accepted
+tests/ui-contracts/foundation.spec.ts#18	rows	no	Keep that a press 1 px inside the edge still clicks although the button sinks; drop the two colours and the 2 px label offset.	presentation.spec.ts "desktop registry actions answer on mouse-down"
+tests/ui-contracts/foundation.spec.ts#19	delete	no	Animation duration and rise in numbers.	nothing, accepted
+tests/ui-contracts/foundation.spec.ts#20	rows	no	Keep the visible warning, the locked alternative during the submit and the focus return at 375 px; drop sizes, classes and the other two widths.	presentation.spec.ts "dialog actions stay separated at viewport width 375"
+tests/ui-contracts/foundation.spec.ts#21	delete	no	Icon count, padding and control heights.	tests/audit/support/drift/check.ts (registry sizes); target44 in the acceptance interaction audit
+tests/ui-contracts/foundation.spec.ts#22	rows	no	Keep the blocked submit, hours input, tab switch, locked Escape and error at one width; drop dialog width, heights and paddings.	lib/ui/form-layout.test.tsx; tests/audit/support/surface-audit.ts (expectDialogFits)
+tests/ui-contracts/foundation.spec.ts#23	delete	no	Real screens measure the press paint of radios; a label without its own paint is no stop-work fault.	acceptance interaction audit (tests/audit/support/interaction-audit.ts); label paint: nothing, accepted
+tests/ui-contracts/foundation.spec.ts#24	delete	no	Checks that one flex class stacks options.	nothing, accepted
+tests/ui-contracts/foundation.spec.ts#25	keep	no	A dialog closes with Escape while its secondary action still runs, or another action starts beside it.	-
+tests/ui-contracts/foundation.spec.ts#26	delete	no	Six runs with seven pictures nobody compares, plus pixel edges; fit and footer are measured on every real dialog.	tests/audit/support/surface-audit.ts (expectDialogFits); presentation.spec.ts "tabbed dialogs keep their frame and footer while long content scrolls"
+tests/ui-contracts/global-search.spec.ts#1	keep	no	One failed source empties the whole search, or its retry drops the hits already shown.	-
+tests/ui-contracts/global-search.spec.ts#2	keep	no	A failed search reads as „Keine Treffer“, so the office believes the customer does not exist.	-
+tests/ui-contracts/global-search.spec.ts#3	delete	no	The empty answer uses the same condition as #4, which reaches it through a retry.	global-search.spec.ts#4
+tests/ui-contracts/global-search.spec.ts#4	keep	no	After a retry without a hit the dialog stays blank instead of saying that nothing matched.	-
+tests/ui-contracts/global-search.spec.ts#5	delete	no	Runs the retry of #1 twice; a kind failing together with another is rare and a new search recovers it.	global-search.spec.ts#1; second retry: nothing, accepted
+tests/ui-contracts/global-search.spec.ts#6	delete	no	„5 von 7“ is a hint beside the hits; a more precise search shows the rest.	nothing, accepted
+tests/ui-contracts/hidden-copy.spec.ts#1	delete	no	Proves Playwright's own strict mode on hand-written markup.	Playwright strict mode; lint rule playwright-spec/visible-page-lookup
+tests/ui-contracts/hidden-copy.spec.ts#2	delete	no	One browser-test step on a hand-written page; a wrong lookup fails loudly and lint refuses it.	lint rule playwright-spec/visible-page-lookup; strict mode fails loudly
+tests/ui-contracts/hydration-settle.spec.ts#1	keep	no	An endless render loop freezes the field worker's job page after a refresh; it happened before.	-
+tests/ui-contracts/hydration-settle.spec.ts#2	keep	no	A tick gives no answer, is sent twice, loses the focus or stays after a refusal, on the field worker's phone.	-
+tests/ui-contracts/hydration-settle.spec.ts#3	keep	no	A tick pressed while the page starts is lost without a word.	-
+tests/ui-contracts/hydration-settle.spec.ts#4	keep	no	A box pressed before the script runs shows done although nothing was saved.	-
+tests/ui-contracts/hydration-settle.spec.ts#5	keep	no	A list that arrives during the save takes the tick back, so the worker ticks again.	-
+tests/ui-contracts/hydration-settle.spec.ts#6	keep	no	The read after a refusal removes a tick that was saved since.	-
+tests/ui-contracts/hydration-settle.spec.ts#7	keep	no	A refused reorder also rolls back a tick that is still being saved.	-
+tests/ui-contracts/hydration-settle.spec.ts#8	keep	no	A late read deletes what the office typed after a refused edit.	-
+tests/ui-contracts/hydration-settle.spec.ts#9	keep	no	The same endless render loop on the Aufträge list, which has its own data hook and overlay.	-
+tests/ui-contracts/hydration-settle.spec.ts#10	keep	no	The server page disappears while its code loads, so the screen goes blank on a slow phone.	-
+tests/ui-contracts/incoming-decision.spec.ts#1	keep	yes	A double press approves an invoice twice or opens the next invoice unread.	-
+tests/ui-contracts/incoming-decision.spec.ts#2	keep	yes	A retry after a lost answer uses a new attempt or version and approves twice or something unseen.	-
+tests/ui-contracts/incoming-decision.spec.ts#3	keep	yes	A dispute is written over a version nobody looked at, or its reason is lost in the conflict.	-
+tests/ui-contracts/incoming-decision.spec.ts#4	keep	yes	A dispute that is confirmed after leaving hides its reason or leaves the invoice without a decision.	-
+tests/ui-contracts/incoming-decision.spec.ts#5	keep	yes	A disputed or rejected invoice offers the wrong next decisions, or hides why reopening was refused.	-
+tests/ui-contracts/incoming-decision.spec.ts#6	keep	yes	An invoice without a supplier cannot be assigned, disputed or rejected and stays stuck.	-
+tests/ui-contracts/incoming-decision.spec.ts#7	keep	yes	A refused Skonto date stays on screen as if saved, or clearing it sends the wrong version.	-
+tests/ui-contracts/incoming-decision.spec.ts#8	keep	yes	A repeated Skonto save after a lost answer writes twice or keeps the editor open with an error.	-
+tests/ui-contracts/incoming-decision.spec.ts#9	keep	yes	An open editor overwrites a newer Skonto deadline after a refresh.	-
+tests/ui-contracts/incoming-decision.spec.ts#10	keep	yes	The refusal disappears with its finding, so the office believes its date was saved.	-
+tests/ui-contracts/interaction-audit.spec.ts#1	delete	no	A wrapped link judged wrongly fails the acceptance groups loudly; the covered row repeats #11.	interaction-audit.spec.ts#11; the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#2	delete	no	The same planted change as #50: the first press makes a banner inert.	interaction-audit.spec.ts#50
+tests/ui-contracts/interaction-audit.spec.ts#3	delete	no	A false alarm in the same window as #4, with inert instead of removed.	interaction-audit.spec.ts#4 and interaction-audit.spec.ts#50
+tests/ui-contracts/interaction-audit.spec.ts#4	keep	no	A banner that leaves during the press fails acceptance runs at random and blocks unrelated merges.	-
+tests/ui-contracts/interaction-audit.spec.ts#5	delete	no	Two more moments of the same self-dismissing banner; a wrong answer is a loud false alarm.	interaction-audit.spec.ts#4
+tests/ui-contracts/interaction-audit.spec.ts#6	rows	no	A redrawn control that is skipped goes unmeasured in silence; drop only the row "is drawn anew under an overlay".	interaction-audit.spec.ts#11 for the cover; the three kept rows for the redraw
+tests/ui-contracts/interaction-audit.spec.ts#7	delete	no	Without the check the next step still throws that the capture root is detached.	browserSteps in lib/testing/interaction-audit/browser.ts throws loudly
+tests/ui-contracts/interaction-audit.spec.ts#8	keep	no	A control that locks itself on press is taken for one that left, so its missing feedback passes in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#9	delete	no	A cover that appears within one round trip; an ordinary cover is proven.	interaction-audit.spec.ts#11; this window: nothing, accepted
+tests/ui-contracts/interaction-audit.spec.ts#10	delete	no	A control hidden only from assistive technology between capture and press is a rare moment.	nothing, accepted
+tests/ui-contracts/interaction-audit.spec.ts#11	keep	no	An overlay swallows presses on a page and the audit stays green; the named cover makes the failure solvable.	-
+tests/ui-contracts/interaction-audit.spec.ts#12	keep	no	Text fields and labels drop out of the 44 px measurement in silence, or are asked for press feedback.	-
+tests/ui-contracts/interaction-audit.spec.ts#13	delete	no	A false alarm: it would fail on nearly every list capture at once.	the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#14	keep	no	The accepted case: feedback on touch-down passes.	-
+tests/ui-contracts/interaction-audit.spec.ts#15	keep	no	The caught case: feedback only on release passes and slow controls reach field workers.	-
+tests/ui-contracts/interaction-audit.spec.ts#16	keep	no	The caught case for the 44 px target and the 16 px input text.	-
+tests/ui-contracts/interaction-audit.spec.ts#17	delete	no	Rounding during a slide gives a loud false alarm; that small controls are caught shows #16.	interaction-audit.spec.ts#16; the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#18	keep	no	An action that shows only on hover passes on phones, where nobody can reach it.	-
+tests/ui-contracts/interaction-audit.spec.ts#19	delete	no	A false alarm; accepted touch paths are shown by #41 and #55.	interaction-audit.spec.ts#41 and interaction-audit.spec.ts#55
+tests/ui-contracts/interaction-audit.spec.ts#20	keep	no	An equally named button in another row excuses a hover-only action, so the breach passes in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#21	delete	no	The return to the captured tab is proven for an immediate and for a late selection.	interaction-audit.spec.ts#48 and interaction-audit.spec.ts#51
+tests/ui-contracts/interaction-audit.spec.ts#22	keep	no	A change nobody can see counts as feedback, so the audit goes green in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#23	delete	no	#24 restores a scroll position too, under harder conditions.	interaction-audit.spec.ts#24
+tests/ui-contracts/interaction-audit.spec.ts#24	keep	no	The audit leaves the page scrolled elsewhere, so the next theme's picture shows another part.	-
+tests/ui-contracts/interaction-audit.spec.ts#25	delete	no	A probe layer that stays open covers the next controls and fails loudly.	interaction-audit.spec.ts#55; the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#26	delete	no	A leftover focus ring in a later capture is cosmetic evidence noise.	nothing, accepted
+tests/ui-contracts/interaction-audit.spec.ts#27	delete	no	A wrong path finds no control or throws for more than one on every page.	interaction-audit.spec.ts#54; loud failure
+tests/ui-contracts/interaction-audit.spec.ts#28	delete	no	A false alarm on cards with a preloader, which would fail real captures at once.	the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#29	delete	no	Paths that move with a portal find the wrong element and fail loudly; the baseline is empty.	loud failure over real dialogs
+tests/ui-contracts/interaction-audit.spec.ts#30	delete	no	No SVG in the app is a button; the 44 px rule itself is proven.	interaction-audit.spec.ts#16
+tests/ui-contracts/interaction-audit.spec.ts#31	keep	no	The display:none form goes through the stylesheet reader; without it hover-only actions vanish from the audit in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#32	keep	no	Desktop actions that show on hover are skipped, so missing feedback passes in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#33	delete	no	A press on the background closes the captured popover and the capture fails loudly.	the audit over real dialogs fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#34	delete	no	#55 uses the same page and presses it twice.	interaction-audit.spec.ts#55
+tests/ui-contracts/interaction-audit.spec.ts#35	delete	no	That a changed attribute is no feedback also shows in #8.	interaction-audit.spec.ts#8 and interaction-audit.spec.ts#22
+tests/ui-contracts/interaction-audit.spec.ts#36	keep	no	The audit clicks for real and deletes or changes the records of the captured page.	-
+tests/ui-contracts/interaction-audit.spec.ts#37	delete	no	A false alarm on a focusable region, which would fail the calendar captures at once.	the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#38	delete	no	#58 fails a click surface without feedback as well.	interaction-audit.spec.ts#58
+tests/ui-contracts/interaction-audit.spec.ts#39	delete	no	Checks one entry of a selector list.	nothing, accepted
+tests/ui-contracts/interaction-audit.spec.ts#40	keep	no	A layer that opens off screen counts as an answer, so a dead first frame passes in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#41	keep	no	A menu that opens on release must supply exactly its own actions; one row accepts, one row catches.	-
+tests/ui-contracts/interaction-audit.spec.ts#42	delete	no	A later selection than this one is restored in #51.	interaction-audit.spec.ts#51
+tests/ui-contracts/interaction-audit.spec.ts#43	keep	no	Hover paint or a slow transition counts as press feedback, so the audit goes green in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#44	delete	no	Starts a browser of its own; a lost hover ability fails the desktop captures loudly.	interaction-audit.spec.ts#32; presentation.spec.ts "metadata editing is discoverable without hover on a phone and reveals on desktop"
+tests/ui-contracts/interaction-audit.spec.ts#45	delete	no	Proves nothing any more: a control that is gone is no breach, so the case passes in any press order.	nothing, accepted
+tests/ui-contracts/interaction-audit.spec.ts#46	delete	no	#47 returns to the captured view as well, also with a full history.	interaction-audit.spec.ts#47
+tests/ui-contracts/interaction-audit.spec.ts#47	keep	no	The audit continues on another view after a press and measures the wrong page.	-
+tests/ui-contracts/interaction-audit.spec.ts#48	keep	no	The audit leaves the page on another tab, so later pictures and measurements show the wrong list.	-
+tests/ui-contracts/interaction-audit.spec.ts#49	delete	no	A removed banner is proven in #4 for the harder moment.	interaction-audit.spec.ts#4
+tests/ui-contracts/interaction-audit.spec.ts#50	keep	no	A banner that dismisses itself turns inert first; judged as a breach it fails acceptance runs at random.	-
+tests/ui-contracts/interaction-audit.spec.ts#51	keep	no	A tab that selects after a server read is not restored, so the next capture shows the wrong list.	-
+tests/ui-contracts/interaction-audit.spec.ts#52	delete	no	Controls behind an open drawer would be reported as covered on every phone menu capture.	the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#53	keep	no	The rule that skips repeated shell controls ignores a changed state or theme and leaves it unmeasured in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#54	keep	no	The rule that skips repeated page controls skips a changed control, another route or a dialog in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#55	keep	no	A skipped press loses the only touch path, so later phone captures fail or hide an unreachable action.	-
+tests/ui-contracts/interaction-audit.spec.ts#56	delete	no	Only the name inside a breach message; the baseline is empty.	interaction-audit.spec.ts#53; message: nothing, accepted
+tests/ui-contracts/interaction-audit.spec.ts#57	delete	no	A false alarm on a partly covered control, visible at once.	the audit over real pages fails loudly
+tests/ui-contracts/interaction-audit.spec.ts#58	keep	no	A row without feedback borrows the feedback of the button inside it and passes in silence.	-
+tests/ui-contracts/interaction-audit.spec.ts#59	delete	no	A false alarm on rows with hover actions, visible at once in the desktop lists.	the audit over real pages fails loudly
+tests/ui-contracts/interaction.spec.ts#1	delete	no	Waiting for a pending dialog is proven by #2, naming busy elements by their own spec.	interaction.spec.ts#2; busy-elements.spec.ts "busyElements names each busy element by its signals, name and nearest region, and counts repeats once"
+tests/ui-contracts/interaction.spec.ts#2	keep	no	Escape goes into a saving dialog, so browser journeys fail at random and block unrelated merges.	-
+tests/ui-contracts/interaction.spec.ts#3	delete	no	A shortcut typed into a field makes the journey that does it fail loudly.	the journey itself fails loudly
+tests/ui-contracts/interaction.spec.ts#4	keep	no	Enter falls to the page before the control is ready; journeys failed at random for this and block merges.	-
+tests/ui-contracts/inventory-goods-receipt.spec.ts#1	keep	yes	A refused receipt loses the entered quantities, or an old entry is booked at the next opening.	-
+tests/ui-contracts/inventory-goods-receipt.spec.ts#2	keep	no	Invalid quantities stay unmarked or the focus jumps to the last edited field; an invalid line is announced as booked.	-
+tests/ui-contracts/inventory-goods-receipt.spec.ts#3	keep	no	This form reports its request to the dialog later than the forms of focus.spec.ts, so its focus return can break alone.	-
+tests/ui-contracts/inventory-goods-receipt.spec.ts#4	keep	yes	Escape right after the submit closes the dialog, so the person does not learn whether stock was booked.	-
+tests/ui-contracts/inventory-ids-basket.spec.ts#1	keep	yes	A line with the wrong unit or price goes into an order, or a refusal does not say which line.	-
+tests/ui-contracts/inventory-ids-basket.spec.ts#2	keep	yes	A double tap accepts new wholesaler prices nobody has read.	-
+tests/ui-contracts/inventory-ids-basket.spec.ts#3	keep	yes	A lookup asks from the wrong place, blocks the order, or resets the office's decision on another line.	-
+tests/ui-contracts/inventory-ids-basket.spec.ts#4	keep	no	A slow wholesaler holds back the order, although the takeover needs no lookup.	-
+tests/ui-contracts/inventory-ids-basket.spec.ts#5	keep	no	A failed background read throws the open price preview away, so the office asks the wholesaler again.	-
+tests/ui-contracts/inventory-ids-shop.spec.ts#1	keep	yes	An Admin without a wholesaler login gets a dead button instead of the way to set it up.	-
+tests/ui-contracts/inventory-ids-shop.spec.ts#2	keep	yes	Büro is offered a settings page it may not open, or does not learn who can help.	-
+tests/ui-contracts/inventory-ids-shop.spec.ts#3	keep	no	The dialog is blank while it loads or has no retry after a failed read.	-
+tests/ui-contracts/inventory-ids-shop.spec.ts#4	keep	no	The shop opens for the wrong wholesaler or job, so the basket returns to the wrong Auftrag.	-
+tests/ui-contracts/inventory-ids-shop.spec.ts#5	keep	no	An incomplete form opens the shop, or a Lager order carries the wrong target.	-
+tests/ui-contracts/inventory-import.spec.ts#1	keep	yes	A rejected row is cut from a long result, so the office believes everything was booked.	-
+tests/ui-contracts/inventory-import.spec.ts#2	keep	yes	A second Enter books stock nobody has previewed, or closes the result unread.	-
+tests/ui-contracts/inventory-import.spec.ts#3	keep	yes	The preview shows another mode than the booking uses, so stock is booked by surprise.	-
+tests/ui-contracts/inventory-import.spec.ts#4	keep	no	On a phone a long preview opens in its middle, so the counts of new and rejected rows are missed; #5 is too short to show it.	-
+tests/ui-contracts/inventory-import.spec.ts#5	rows	no	Keep cancel locked while loading, Escape, totals in view after scrolling, back and nothing booked; drop borders, widths, edges and column counts.	spacing: nothing, accepted
+tests/ui-contracts/inventory-import.spec.ts#6	keep	yes	After an unclear failure the same file is booked twice without a warning.	-
+tests/ui-contracts/inventory-import.spec.ts#7	keep	yes	The preview hides or misstates which purchase and sales prices the import changes.	-
+tests/ui-contracts/inventory-import.spec.ts#8	delete	no	Four pictures without a comparison; the same content is asserted in #7.	inventory-import.spec.ts#7
