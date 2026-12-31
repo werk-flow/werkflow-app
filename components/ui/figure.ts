@@ -3,6 +3,8 @@ import { cn } from '@/lib/utils';
 const FIGURE_STEPS = {
   /** The time in a calendar entry. */
   entry: 'text-figure-entry',
+  /** The time in a visit of the week grid. */
+  week: 'text-figure-entry 2xl:text-figure-row',
   /** A time that leads a row or a card. */
   row: 'text-figure-row',
   /** A key figure: the number a card is about. */

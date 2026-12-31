@@ -18,6 +18,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { ownWrites } from '@/lib/realtime/own-writes';
+import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
@@ -28,6 +29,8 @@ declare global {
       startSave: () => void;
       finishSave: (result: unknown) => void;
     };
+    /** Renders the job page again with the steps as the server has them now. */
+    uiContractRenderSteps?: (changes: Record<string, Partial<JobInstructionItemWithDetails>>) => void;
   }
 }
 function Result({ value }: { value: Promise<string> | null }): React.JSX.Element {
@@ -98,17 +101,17 @@ export function RouteRefreshFixture(): React.JSX.Element {
 
 const OFFICE_JOB = { clientId: 'client-1', siteId: 'site-1', contactId: 'contact-1' };
 function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
+  const [steps, setSteps] = useState(instructionSteps);
   useJobDetailRefreshGate(OFFICE_JOB, true);
+  useEffect(() => {
+    window.uiContractRenderSteps = (changes) =>
+      setSteps(instructionSteps.map((step) => ({ ...step, ...changes[step.id] })));
+  }, []);
   return (
     <BannerProvider>
       <h1>Auftrag im Büro</h1>
       {children}
-      <JobInstructionItemsCard
-        jobId="job-1"
-        initialItems={instructionSteps}
-        isAdminOrManager
-        currentUserActor={null}
-      />
+      <JobInstructionItemsCard jobId="job-1" initialItems={steps} isAdminOrManager currentUserActor={null} />
       <MaterialPlanHost />
     </BannerProvider>
   );

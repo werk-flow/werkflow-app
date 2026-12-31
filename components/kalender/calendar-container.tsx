@@ -99,6 +99,7 @@ function useScopedCalendarReads({
   const todayIso = getBusinessTodayIso();
   const viewState = useCalendarViewState({
     phone,
+    isAdminOrManager,
     organizationId,
     initialPreferences,
     initialView,

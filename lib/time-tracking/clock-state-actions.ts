@@ -10,7 +10,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { readCurrentClockState } from './current-clock-state';
 import { endSessionBeforeSignOut } from './sign-out-session-end';
-import { collectActiveJobIds } from './active-jobs';
+import { ACTIVE_JOB_KINDS, collectActiveJobIds } from './active-jobs';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { getDayBounds } from './action-access';
 
@@ -209,7 +209,7 @@ export async function getActiveJobIdsForOrg(
             .eq('organization_id', organizationId)
             .is('ended_at', null)
             .is('time_sessions.ended_at', null)
-            .in('kind', ['work', 'callout'])
+            .in('kind', ACTIVE_JOB_KINDS)
             .not('job_id', 'is', null)
             .order('id')
             .range(from, to),

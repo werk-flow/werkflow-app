@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DayViewList } from '@/components/kalender/day-view/day-view-list';
+import { DayViewList, type HiddenDayLayers } from '@/components/kalender/day-view/day-view-list';
 import { TimeBlock } from '@/components/kalender/day-view/time-block';
 import { breakActivity, travelActivity } from '@/lib/testing/break-activity-arbitraries';
 import { approvedEntriesOf } from '@/lib/testing/fixtures/shift-ended-in-break';
@@ -38,12 +38,14 @@ function drawn(
     breakMode = 'manual',
     blockIndex = 0,
     nowHour = 24,
+    hiddenLayers = {},
   }: {
     endState?: Partial<TimeEntry>;
     isPending?: boolean;
     breakMode?: 'manual' | 'automatic';
     blockIndex?: number;
     nowHour?: number;
+    hiddenLayers?: HiddenDayLayers;
   } = {},
 ) {
   const now = new Date(DAY + nowHour * 60 * MINUTE_MS);
@@ -110,6 +112,7 @@ function drawn(
       changeRequestMap: {},
       onSessionClick: () => {},
       onResetFilters: () => {},
+      hiddenLayers,
     }),
   );
   const markup = renderToStaticMarkup(
@@ -132,6 +135,7 @@ function drawn(
     hasCup: markup.includes('lucide-coffee'),
     texts: [...markup.matchAll(/>([^<>]+)</g)].map(([, text]) => text),
     ...(endState ? { phoneStatus: phoneList.match(/>([^<>]+ ausstehend)</)?.[1] } : {}),
+    ...(hiddenLayers.block ? { phoneEmpty: phoneList } : {}),
     phoneName: phoneList.match(/font-medium">([^<]+)</)?.[1],
   };
 }
@@ -161,6 +165,13 @@ describe('A recorded block in the day view', () => {
       expect(spoken).toBe(`Jana Beispiel, 08:00 bis 10:00, Pause 2 Std., ${expected}`);
     });
   }
+
+  // Working hours are hidden by default, so the list names them without calling the day free or filtered.
+  test('hidden on the phone leaves a note, no free day and no filter reset', () => {
+    const { phoneEmpty } = drawn(onlyBreak, false, WIDE_HOUR, { hiddenLayers: { block: true } });
+    expect(phoneEmpty).toContain('Arbeitszeiten ausgeblendet');
+    expect(phoneEmpty).not.toMatch(/Der Tag ist frei|Filter zurücksetzen/);
+  });
 
   test('the calendar excludes a pair waiting for deletion before grouping', () => {
     setSystemTime(new Date(DAY + 24 * 60 * MINUTE_MS));

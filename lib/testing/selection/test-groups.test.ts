@@ -62,15 +62,19 @@ describe('independent group registry', () => {
         .map((candidate) => candidate.id),
     ).toEqual(releaseOnly.map((candidate) => candidate.id));
     // The runner passes the same flag. A shared control and the global styles leave the other release-only
-    // groups out of a change plan, and select the visual references (decision 0007, amendment 2026-11-27).
+    // groups out of a change plan, and select the visual references and drift checks (decision 0007, amendment 2026-11-27).
     const plan = groupSelections({
       mode: 'change',
       groups: groups.map((candidate) => ({ ...candidate, trigger: candidate.changeTrigger })),
       changedFiles: ['components/ui/button.tsx', 'app/globals.css'],
       unresolvedGroupIds: [],
     });
+    const everyProductChange = ['audit:visual', 'audit:visual:drift:admin', 'audit:visual:drift:team'];
     for (const candidate of releaseOnly)
-      expect([candidate.id, plan.has(candidate.id)]).toEqual([candidate.id, candidate.id === 'audit:visual']);
+      expect([candidate.id, plan.has(candidate.id)]).toEqual([
+        candidate.id,
+        everyProductChange.includes(candidate.id),
+      ]);
     expect(plan.get('audit:visual')).toEqual({
       reason: 'Audited surface changed',
       changedFiles: ['components/ui/button.tsx', 'app/globals.css'],
@@ -145,9 +149,10 @@ describe('independent group registry', () => {
     const qualified = groups.map((entry) => ({ ...entry, ...qualification.qualify(entry) }));
     const ki = qualified.filter((entry) => entry.sharedFixtures.includes('tests/golden/support/db/ki.ts'));
     expect(ki.map((entry) => entry.id).sort()).toEqual([
-      'audit:visual',
       'audit:visual:acceptance:company',
       'audit:visual:acceptance:sets',
+      'audit:visual:drift:admin',
+      'audit:visual:drift:team',
       'golden:e5',
     ]);
     const reports = qualified.filter((entry) =>
@@ -161,6 +166,8 @@ describe('independent group registry', () => {
       'audit:visual:acceptance:company',
       'audit:visual:acceptance:sets',
       'audit:visual:acceptance:standalone',
+      'audit:visual:drift:admin',
+      'audit:visual:drift:team',
     ]);
     for (const entry of ki) expect(getGroupTimingRequirements(entry, root).exclusive, entry.id).toBe(false);
   });

@@ -490,6 +490,8 @@ test('even at zero tasks the on-call heading directly follows the full task link
   const tasks = main.getByRole('link', { name: 'Alle Aufgaben', exact: true });
   const heading = main.getByRole('heading', { name: 'Bereitschaft jetzt', level: 2, exact: true });
   await expect(main.getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
+  // The day above both rows arrives on its own and moves them when it replaces its placeholder.
+  await expect(main.getByText('Keine Einsätze heute')).toBeVisible();
   await expect(tasks.locator('svg')).toHaveCount(2);
   await expect(heading.locator('svg')).toHaveCount(1);
   await expect(main.getByRole('link', { name: /Bereitschaft/ })).toHaveCount(0);
@@ -902,6 +904,8 @@ test('the employee day gives the current visit more room until personal actions 
   await loadWorkerStyles(page);
   await openStart(page, { stored: EMPTY_DAY }, '2026-11-17T07:00:00Z');
   const main = MAIN(page);
+  // The day arrives on its own and changes its height when it replaces its placeholder.
+  await expect(main.getByText('Keine Einsätze heute')).toBeVisible();
   const section = (name: string) =>
     main.getByRole('region', { name, exact: true }).evaluate((node) => {
       const { top, bottom, left, right, width } = node.getBoundingClientRect();
@@ -939,6 +943,8 @@ test('the first visit replaces its loading row without moving the day or its cal
   const placeholder = main.getByTestId('worker-start-einsaetze-loading');
   const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
   await expect(placeholder).toBeVisible();
+  // The Suspense fallback shows the same row; the day's own row stands once the device is read.
+  await expect.poll(() => page.evaluate(() => window.workerStartContract.reads)).toBeGreaterThan(0);
   const widths = [320, 375, 768, 1280, 1920];
   const positions = async (rows: Locator) => {
     const tops = [];
