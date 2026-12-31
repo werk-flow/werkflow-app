@@ -373,10 +373,9 @@ async function readProjectOriginRequest({
     ? 'failed'
     : originRequestRow
       ? {
-          label: originRequestRow.request_number
-            ? `Anfrage ${originRequestRow.request_number}`
-            : `Anfrage „${originRequestRow.summary}“`,
-          href: `/anfragen/${originRequestRow.id}`,
+          id: originRequestRow.id,
+          number: originRequestRow.request_number,
+          summary: originRequestRow.summary,
         }
       : null;
 }

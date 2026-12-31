@@ -7,7 +7,7 @@ import { useGroupRead } from '@/hooks/use-group-read';
 import { cn } from '@/lib/utils';
 
 /** The Anfrage a job or project came from; 'failed' when its read failed, null when there is none. */
-export type OriginRequestLink = { label: string; href: string } | 'failed' | null;
+export type OriginRequestLink = { id: string; number: string | null; summary: string } | 'failed' | null;
 
 /** „Entstanden aus …“, or the failed read with a retry. */
 function OriginRequestLine({
@@ -28,8 +28,13 @@ function OriginRequestLine({
   return (
     <p className={cn('text-sm text-muted-foreground', className)}>
       Entstanden aus{' '}
-      <TextLink href={originRequest.href} className="font-medium">
-        {originRequest.label}
+      <TextLink href={`/anfragen/${originRequest.id}`} className="font-medium">
+        Anfrage{' '}
+        {originRequest.number ? (
+          <span className="whitespace-nowrap">{originRequest.number}</span>
+        ) : (
+          `„${originRequest.summary}“`
+        )}
       </TextLink>
     </p>
   );

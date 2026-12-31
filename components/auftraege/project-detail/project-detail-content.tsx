@@ -8,7 +8,7 @@ import { JOB_BACK } from '../job-detail/job-record-labels';
 import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
 import { LedJobsSection } from './led-project-overview';
 import { ProjectDetailChildJobsCard } from './project-detail-child-jobs-card';
-import { ProjectDetailClientCard } from './project-detail-client-card';
+import { ProjectDetailClient } from './project-detail-client';
 import { projectBadges } from './project-detail-badges';
 import { buildProjectDetailMetadataFields } from './project-detail-metadata-fields';
 import { projectHandover } from './project-detail-overview';
@@ -81,7 +81,8 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
               content: <MetadataSection fields={metadataFields} variant="compact" isEditable={false} />,
             },
           },
-          { id: 'client', region: <ProjectDetailClientCard liveClient={liveClient} /> },
+          {
+ id: 'client', title: 'Kunde', state: { kind: 'ready', content: <ProjectDetailClient client={liveClient} /> } },
         ],
         continuation: [
           { id: 'scope', region: <>{content.scopeSection}</> },

@@ -46,7 +46,7 @@ export function EmployeeProjectLoading() {
         ],
         facts: [
           { id: 'details', title: 'Details', state: loading(<MetadataFacts fields={DETAILS} loading />) },
-          { id: 'client', region: <Skeleton className="h-20 rounded-lg" /> },
+          { id: 'client', title: 'Kunde', state: loading(<Skeleton className="h-16" />) },
         ],
         continuation: ['Arbeitsnachweise', 'Dokumente', 'Gesamte Zeiterfassung'].map((title) => ({
           id: title,

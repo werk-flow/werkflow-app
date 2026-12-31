@@ -254,7 +254,7 @@ function serverAnswer() {
       ? ('failed' as const)
       : empty
         ? null
-        : { label: 'Anfrage AN-2026-042', href: '/anfragen/request' },
+        : { id: 'request', number: 'AN-2026-042', summary: 'Heizung erneuern' },
     scopeSection: empty ? null : scopeSections(project.id, client.name, project.name),
     officeFacts: {
       location: failed.includes('location') ? null : { site, contact },
