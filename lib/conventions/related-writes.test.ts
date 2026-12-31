@@ -22,17 +22,17 @@ import { stringValue, unwrap } from './query-chains';
 // and lib/. A write is any `.insert(` or `.upsert(`, which only the database
 // client has here, a `.delete()` without a key, or an `.update(` or `.delete(`
 // with a `.from(...)` anywhere in what it is called on (storage excluded), also
-// in a local variable or function named there, or an `.rpc(name)` whose name is chosen at runtime or does not
-// start with a read verb and is neither a named read (READ_RPC_NAMES) nor the
-// attempt counter (UNRELATED_RPC_NAMES). Writes of functions declared in the
-// same module count where they are called. A call to an imported function counts
+// in a local variable or function named there, or an `.rpc(name)` whose name is
+// chosen at runtime or does not start with a read verb and is no named read
+// (READ_RPC_NAMES). Writes of functions declared in the same module count where
+// they are called. A call to an imported function counts
 // the writes that function performs on its most-writing path, through any number
 // of further imports and re-exports by name (`writeCounts`); import cycles end.
 // The count follows one execution path: the branches of an `if`, a `switch` or a
 // `?:` are alternatives, a branch that returns ends the path, and a write inside
 // a loop or an array callback counts twice. A `catch` runs after writes of its
-// `try`, so both count. An action with two or more writes on
-// one path is a finding, unless a `// separate-writes: <reason> — <why>` comment
+// `try`, so both count. An action with two or more writes on one path is a
+// finding, unless a `// separate-writes: <reason> — <why>` comment
 // directly above it says why they stay apart (call-reasons.ts). Calls through an
 // object, such as a namespace import or a default import, are out of reach.
 
@@ -43,13 +43,6 @@ const READ_RPC =
   /^(get|list|search|generate|read|count|is|has|can|find|load|select|resolve|check|preview|evaluate|calculate|compute)_/;
 /** Stable SQL reads whose names start with no read verb. */
 const READ_RPC_NAMES: ReadonlySet<string> = new Set(['leistung_prices_on_day']);
-/**
- * The count of an attempt belongs to no change: it must stay when the change
- * is refused, or a refused guess would cost nothing. A new name here needs the
- * same property. `queue_storage_purge` lacks it: a file queued outside its
- * row's transaction can be lost or deleted (werk-flow/werkflow-app#2008).
- */
-const UNRELATED_RPC_NAMES: ReadonlySet<string> = new Set(['consume_rate_limit']);
 const REPEATING_CALLBACKS = /^(map|flatMap|forEach|filter|reduce)$/;
 
 /** Why the writes of one action may stay separate. Each action's comment names its writes and the fact. */
@@ -131,7 +124,7 @@ function isDirectWrite(call: ts.CallExpression): boolean {
   if (member.method !== 'rpc') return false;
   // A name chosen at runtime may be a write.
   if (name === undefined) return true;
-  return !READ_RPC.test(name) && !READ_RPC_NAMES.has(name) && !UNRELATED_RPC_NAMES.has(name);
+  return !READ_RPC.test(name) && !READ_RPC_NAMES.has(name);
 }
 
 function functionWrites(declaration: ts.FunctionLikeDeclaration, scope: Scope): number {
@@ -493,8 +486,6 @@ describe('an action states why its writes stay separate', () => {
       'await db.rpc(operation, row);',
     ]) {
       expect(problems(['', `${insert} ${second}`])).toHaveLength(1);
-      // The attempt counter beside them hides neither.
-      expect(problems(['', `await db.rpc('consume_rate_limit'); ${insert} ${second}`])).toHaveLength(1);
     }
     for (const harmless of [
       "const q = db.from('job_assignments'); await q.select('id');",
@@ -511,12 +502,13 @@ describe('an action states why its writes stay separate', () => {
     const undone =
       "try { await db.rpc('create_invite'); await sendMail(); } catch { await db.rpc('discard_invite'); }";
     expect(problems(['', undone])).toHaveLength(1);
-    expect(problems(['', `await db.rpc('consume_rate_limit'); ${undone}`])).toHaveLength(1);
     expect(problems(['', "try { await db.rpc('create_invite'); } catch { report(); }"])).toEqual([]);
   });
 
-  test('an attempt counter is no related write, and a queued file is one', () => {
-    expect(problems(['', "await db.rpc('consume_rate_limit'); await db.rpc('create_case');"])).toEqual([]);
+  test('an attempt counter and a queued file are writes', () => {
+    expect(problems(['', "await db.rpc('consume_rate_limit'); await db.rpc('create_case');"])).toHaveLength(
+      1,
+    );
     // The signature upload of #2008 queued its key in a statement of its own.
     expect(
       problems(['', "await db.rpc('reserve_signature'); await db.rpc('queue_storage_purge');"]),
