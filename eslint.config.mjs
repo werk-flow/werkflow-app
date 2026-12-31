@@ -1241,6 +1241,22 @@ const eslintConfig = defineConfig([
       'no-useless-escape': 'error',
     },
   },
+  // A staging journey's requests all pass the kit's route, which adds the bypass
+  // and refuses other origins (lib/testing/staging/route.ts).
+  {
+    files: ['scripts/staging/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...alwaysOnSelectors,
+        {
+          selector: "CallExpression[callee.property.name='route'] Property[key.name='times']",
+          message:
+            "Keep the route registered: when a `times` route ends, Playwright also sends the held request past the kit's route.",
+        },
+      ],
+    },
+  },
   // The Deno edge functions have their own module graph and cannot import the
   // uuid validator of the contracts package; mail-delivery checks a mail
   // provider's message id, not a database id. They keep every other always-on
