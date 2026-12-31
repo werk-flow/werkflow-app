@@ -477,12 +477,25 @@ describe('a break whose job the server withholds', () => {
     expect(mark(online)).toBe('break');
   });
 
-  test('keeps the job of a break taken in the browser', async () => {
+  test('keeps the job of a break taken in the browser once the phone read it with its job', async () => {
+    const phone = await signedIn();
+    const { resumeActivity, resumeJob } = ownClockAnswer;
+    for (const change of [{ resumeActivity, resumeJob }, {}]) {
+      phone.server.clock = (...asked) => clockOf(...asked, 4, { ...withheld, ...change });
+      await phone.clock.refresh();
+      await quiet();
+      expect(mark(phone)).toBe('break');
+    }
+    expect(phone.clock.state().shown.state?.resumeActivity?.jobId).toBeNull();
+  });
+
+  test('names no job for a break the phone first reads without one, as a correction may have moved the work', async () => {
     const phone = await signedIn();
     phone.server.clock = (...asked) => clockOf(...asked, 4, withheld);
     await phone.clock.refresh();
     await quiet();
-    expect(mark(phone)).toBe('break');
+    expect(phone.clock.state().shown.state?.status).toBe('on_break');
+    expect(mark(phone)).toBeNull();
   });
 
   test('forgets the job once the break ends, and never sends it', async () => {

@@ -10,6 +10,11 @@ import { outboxWithClock } from './time-outbox';
 const JOB_ID = WORKING.activeJobId;
 const BREAK = { kind: 'break', allocationKind: 'none' } as const;
 const WITHOUT_JOB = { kind: 'work', allocationKind: 'unallocated', jobId: null } as const;
+const INTERNAL = {
+  kind: 'internal_activity',
+  allocationKind: 'internal_activity',
+  internalType: 'meeting',
+} as const;
 
 /** `WORKING` one step later: the person took a break, and the server still names the job. */
 const PAUSED: LiveClockState = {
@@ -41,10 +46,6 @@ describe('a break whose job the server withholds', () => {
     expect(second.resumeActivity).toEqual(WITHOUT_JOB);
   });
 
-  test('keeps the job that ran directly before it', () => {
-    expect(jobOnClock(withPausedJob(WITHHELD, WORKING))).toBe(JOB_ID);
-  });
-
   test.each<[string, LiveClockState, LiveClockState | null]>([
     ['nothing known before', WITHHELD, null],
     ['another session', WITHHELD, { ...PAUSED, sessionId: 'other' }],
@@ -54,7 +55,9 @@ describe('a break whose job the server withholds', () => {
       { ...WITHHELD, currentSegmentId: null },
       { ...PAUSED, currentSegmentId: null },
     ],
-    ['steps the phone did not see', { ...WITHHELD, sessionVersion: 5 }, WORKING],
+    // An approved correction may have taken the job off this work without a new version of the session.
+    ['the work before it', WITHHELD, WORKING],
+    ['a break from something else', { ...PAUSED, resumeActivity: INTERNAL }, withPausedJob(WITHHELD, PAUSED)],
     [
       'no break',
       { ...WORKING, activeJobId: null, currentActivity: WITHOUT_JOB, resumeActivity: WITHOUT_JOB },
@@ -63,6 +66,13 @@ describe('a break whose job the server withholds', () => {
   ])('names no job after %s', (_, next, before) => {
     expect(withPausedJob(next, before)).toBe(next);
     expect(jobOnClock(next)).toBeNull();
+  });
+
+  test('never names a job where the clock names something else', () => {
+    const paused = withPausedJob(WITHHELD, PAUSED);
+    expect(pausedJobOf(paused)).toBe(JOB_ID);
+    expect(pausedJobOf({ ...paused, resumeActivity: INTERNAL })).toBeNull();
+    expect(pausedJobOf({ ...paused, resumeActivity: null })).toBeNull();
   });
 
   test('takes the job the server names again', () => {
@@ -77,6 +87,11 @@ describe('a tap of the phone', () => {
     const paused = applyTransitionEcho(working, BREAK, step(4, 'break'));
     expect(pausedJobOf(paused)).toBe(JOB_ID);
     expect(paused.resumeActivity).toEqual(WITHOUT_JOB);
+  });
+
+  test('to a break names no job where the clock goes on with something else', () => {
+    const working = { ...WORKING, resumeActivity: INTERNAL };
+    expect(applyTransitionEcho(working, BREAK, step(4, 'break'))).not.toHaveProperty('pausedJobId');
   });
 
   test('to anything else ends the memory, also for the break after it', () => {

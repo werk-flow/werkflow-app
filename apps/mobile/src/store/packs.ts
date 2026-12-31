@@ -2,7 +2,7 @@ import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { uuidSchema } from '@werkflow/contracts/uuid';
 import { fieldWorkPackSchema, type FieldWorkPack } from '@werkflow/contracts/work-pack';
-import { jobOnClock, pausedJobOf } from '@werkflow/domain/paused-job';
+import { jobOnClock } from '@werkflow/domain/paused-job';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { createClock } from '@/clock/clock';
 import type { NoAnswer } from '@/session/auth';
@@ -87,6 +87,8 @@ export function createPacks({
   let fetchedFor: FieldSyncToday | null = null;
   let running: { jobId: string | null; sessionId: string | null; withheld: boolean } | undefined;
   let previousJob: string | null | undefined;
+  /** What the last `tidy` could decide on, once the day and the clock had both settled; null until then. */
+  let basis: 'clock' | 'no clock' | null = null;
   const refused = (jobId: string) => day.refusedFor(jobId) !== undefined;
   /** Counts the rounds over the day's jobs. Only the latest one goes on. */
   let latest = 0;
@@ -167,14 +169,14 @@ export function createPacks({
   /**
    * The pack with the end the server granted while the clock ran on its job, when that is later. During a
    * break the server names the next midnight, and a phone without signal would then lose the interrupted visit.
+   * The pack may arrive before the clock knows of the break. Once the clock leaves the job, `tidy` takes the pack.
    */
   async function throughBreak(
     pack: FieldWorkPack,
     owner: Owner,
     shown: FieldWorkPack | null,
   ): Promise<FieldWorkPack> {
-    const { state } = clock.state().shown;
-    if (!state || pausedJobOf(state) !== pack.job.id) return pack;
+    if (runningJob(clock) !== pack.job.id) return pack;
     const before = shown ?? (await store.read(owner, pack.job.id).catch(() => null));
     if (!before || Date.parse(before.validUntil) <= Date.parse(pack.validUntil)) return pack;
     return { ...pack, validUntil: before.validUntil };
@@ -396,6 +398,7 @@ export function createPacks({
       running = undefined;
       latest += 1;
       previousJob = undefined;
+      basis = null;
       asking.clear();
       for (const [jobId, shown] of open) {
         clearTimeout(shown.ending);
@@ -415,8 +418,6 @@ export function createPacks({
     const left = previousJob;
     if (currentJob !== undefined) {
       previousJob = currentJob;
-      // Until now nobody could say which packs the clock keeps. An unsent departure asks no server, so it tidies here.
-      if (left === undefined) void tidy(held.owner);
       // The visible clock can leave before the next day arrives or any time event reaches the server.
       if (left && left !== currentJob && !belongsHere(left))
         void store.remove(held.owner, [left]).catch(() => undefined);
@@ -443,15 +444,21 @@ export function createPacks({
         if (clockLeft && open.has(jobId)) void ask(jobId, held);
       }
     }
+    // Either may settle last, and what `tidy` left for want of an answer goes then.
+    let basisNow: typeof basis = null;
+    if (today !== null || !loading) {
+      if (currentJob !== undefined) basisNow = 'clock';
+      else if (clock.state().failed) basisNow = 'no clock';
+    }
     const answered = today !== null && !loading && noAnswer === null && today !== fetchedFor;
     if (answered) {
       seenDay = fetchedFor = today;
       void fetchPacks(held, today);
-    } else if (today !== seenDay || (!today && !loading && fetchedFor)) {
+    } else if (today !== seenDay || (basisNow !== null && basisNow !== basis)) {
       seenDay = today;
-      if (!loading) fetchedFor = null;
       void tidy(held.owner);
     }
+    basis = basisNow;
     void followClock(held);
   }
   session.subscribe(follow);

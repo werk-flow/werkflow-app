@@ -149,12 +149,16 @@ function scriptedClock() {
       return () => void listeners.delete(listener);
     },
   };
-  const runOn = async (jobId: string | null, change: Partial<ShownClock['shown']> = {}) => {
-    shown = showing({ state: jobId ? { ...WORKING, activeJobId: jobId } : CLOCKED_OUT, ...change });
+  const change = async (next: ShownClock) => {
+    shown = next;
     for (const listener of listeners) listener();
     await rest();
   };
-  return { ...part, runOn };
+  const runOn = (jobId: string | null, shownPart: Partial<ShownClock['shown']> = {}) =>
+    change(showing({ state: jobId ? { ...WORKING, activeJobId: jobId } : CLOCKED_OUT, ...shownPart }));
+  /** The server's clock cannot be read, and the phone keeps none. */
+  const fail = () => change({ ...showing({}), failed: true });
+  return { ...part, runOn, fail };
 }
 
 describe('the kept packs', () => {
@@ -908,6 +912,19 @@ describe('changes while an Einsatz is open', () => {
 });
 
 describe('the end of an exception to today’s assignments', () => {
+  test('a restart whose clock cannot be read drops the pack the new day no longer names', async () => {
+    const first = app();
+    await first.signIn();
+    const again = app(first.phone);
+    again.server.day = () => dayWith([TWO], '2');
+    await again.session.restore();
+    await again.checked();
+    // The clock may still name the job.
+    expect(again.kept()).toEqual([ONE, TWO]);
+    await again.clock.fail();
+    expect(again.kept()).toEqual([TWO]);
+  });
+
   test('clocking out after a removed assignment hides the open pack and invalidates earlier reads', async () => {
     const { signIn, packs, clock, server, checked, kept } = app();
     await signIn();
@@ -1165,6 +1182,41 @@ describe('a break on a job the server withholds', () => {
     expect(again.packs.state(ONE).pack?.validUntil).toBe(LONGER);
   });
 
+  /** The changed day and its packs arrive while the clock still shows the work a break elsewhere ended. */
+  async function beforeTheClock() {
+    const running = app();
+    await running.signIn();
+    running.server.reply = (jobId) => ({ ...packOf(jobId), validUntil: LONGER });
+    await running.clock.runOn(ONE);
+    running.server.day = () => dayWith([ONE, TWO], '2');
+    running.server.reply = (jobId) => packOf(jobId);
+    await running.checked();
+    return running;
+  }
+
+  test('keeps the longer end when the pack arrives before the clock knows of the break', async () => {
+    const { clock, store } = await beforeTheClock();
+    await clock.runOn(ONE, { state: PAUSED });
+    expect((await store.read(anna, ONE))?.validUntil).toBe(LONGER);
+  });
+
+  test("takes the server's shorter end again once the clock left the job", async () => {
+    const { clock, server, checked, store } = await beforeTheClock();
+    await clock.runOn(null);
+    server.day = () => dayWith([ONE, TWO], '3');
+    await checked();
+    expect((await store.read(anna, ONE))?.validUntil).toBe(MIDNIGHT.toISOString());
+  });
+
+  test('goes at midnight when the clock turns out to have left the job', async () => {
+    const { clock, server, checked, kept } = await beforeTheClock();
+    await clock.runOn(null);
+    server.day = server.reply = () => 'offline';
+    jest.setSystemTime(MIDNIGHT);
+    await checked('offline');
+    expect(kept()).toEqual([]);
+  });
+
   test('goes after a restart without signal when an unsent tap already left the job', async () => {
     const first = await overnight();
     jest.setSystemTime(MIDNIGHT);
@@ -1179,6 +1231,33 @@ describe('a break on a job the server withholds', () => {
     expect(again.kept()).toEqual([ONE]);
     await again.clock.runOn(null, { marker: 'waiting' });
     expect(again.kept()).toEqual([]);
+  });
+
+  test('goes after a restart when an unsent tap left the job before the day settled as empty', async () => {
+    const first = await overnight();
+    jest.setSystemTime(MIDNIGHT);
+    const again = app(first.phone);
+    again.server.day = again.server.reply = () => 'offline';
+    await again.session.restore();
+    await again.clock.runOn(null, { marker: 'waiting' });
+    expect(again.day.state()).toMatchObject({ day: null, loading: true });
+    await again.checked('offline');
+    expect(again.day.state()).toMatchObject({ day: null, loading: false });
+    expect(again.kept()).toEqual([]);
+  });
+
+  test('outlives a clock that cannot be read, until an unsent tap shows that it left the job', async () => {
+    const first = await overnight();
+    first.server.day = () => dayWith([TWO], '2');
+    await first.checked();
+    const again = app(first.phone);
+    again.server.day = again.server.reply = () => 'offline';
+    await again.session.restore();
+    await again.checked('offline');
+    await again.clock.fail();
+    expect(again.kept()).toEqual([ONE, TWO]);
+    await again.clock.runOn(null, { marker: 'waiting' });
+    expect(again.kept()).toEqual([TWO]);
   });
 
   test.each([

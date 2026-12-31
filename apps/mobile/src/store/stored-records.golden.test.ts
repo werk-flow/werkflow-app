@@ -294,8 +294,7 @@ async function writeRereadRows(device: DeviceStore) {
 async function writeWithheldBreakRows(device: DeviceStore) {
   await createDayStore(device).save(keptOf(anna.userId));
   const { keep } = outboxWriters(device);
-  await keep(anna, { ...working, activeJobId: job.jobId });
-  await keep(anna, {
+  const paused: LiveClockState = {
     ...working,
     status: 'on_break',
     isOnBreak: true,
@@ -304,10 +303,12 @@ async function writeWithheldBreakRows(device: DeviceStore) {
     sessionVersion: (working.sessionVersion ?? 0) + 1,
     currentSegmentId: '60000000-0000-4000-8000-000000000002',
     currentActivity: BREAK,
-    resumeActivity: { kind: 'work', ...unallocated },
+    resumeActivity: { kind: 'work', ...job },
     activeJobId: null,
     activeJobInfo: null,
-  });
+  };
+  await keep(anna, paused);
+  await keep(anna, { ...paused, resumeActivity: { kind: 'work', ...unallocated } });
 }
 
 function fullPack(): ReturnType<typeof packOf> {
