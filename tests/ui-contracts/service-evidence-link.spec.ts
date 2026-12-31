@@ -1,4 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import {
+  readSkeletonGeometry,
+  startSkeletonGeometry,
+  stopSkeletonGeometry,
+} from '@/lib/testing/skeleton-geometry/recorder';
 import { visibleText } from '../golden/support/steps/shared';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -432,8 +438,24 @@ const lastSave = (page: Page) => page.evaluate(() => window.uiContractWrites.cal
 async function openWeek(page: Page, width = 1280) {
   await page.setViewportSize({ width, height: 900 });
   await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
-  await openContractFixture(page, 'on-call-week', { stylesheet: true });
+  await openContractFixture(page, 'on-call-week', { stylesheet: true, heading: 'Service' });
 }
+
+/** Changes what the week's read answers, then reads the route again. */
+async function refreshWeek(
+  page: Page,
+  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday'>,
+) {
+  await page.evaluate(
+    ({ event, change }) => {
+      Object.assign(window, change);
+      window.dispatchEvent(new Event(event));
+    },
+    { event: ROUTE_REFRESH_EVENT, change },
+  );
+}
+
+const planButton = (page: Page) => page.getByRole('button', { name: 'Bereitschaft planen', exact: true });
 
 test('the on-call week searches only its members and areas, keeps its count and hands over even hidden shifts', async ({
   page,
@@ -499,8 +521,13 @@ test('an empty on-call week explains the gap once and keeps off-week handover av
   await openWeek(page, 375);
   const main = page.getByRole('main');
   await expect(main.getByText('Noch keine Bereitschaft in dieser Woche')).toBeVisible();
-  await expect(main.getByRole('status', { name: 'Eintragsanzahl' })).toHaveCount(0);
+  await expect(main.getByText('0 Schichten', { exact: true })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Übergeben', exact: true })).toBeEnabled();
+  const first = main.getByRole('button', { name: 'Erste Bereitschaft planen', exact: true });
+  await first.click();
+  await expect(page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(first).toBeFocused();
 });
 
 test('wide on-call history marks only the current row and returns focus to either opener', async ({
@@ -555,12 +582,7 @@ test('wide on-call history returns focus to Verlauf if the shift ends with its p
   await expect(history).toBeFocused();
 });
 
-async function failWeekRefresh(page: Page) {
-  await page.evaluate((event) => {
-    window.onCallWeekFails = true;
-    window.dispatchEvent(new Event(event));
-  }, ROUTE_REFRESH_EVENT);
-}
+const failWeekRefresh = (page: Page) => refreshWeek(page, { onCallWeekFails: true });
 
 async function recoverWeek(page: Page, dialog: Locator, action: string) {
   const submit = dialog.getByRole('button', { name: action, exact: true });
@@ -674,7 +696,7 @@ for (const refresh of ['retry', 'live refresh']) {
   });
 }
 
-test('the failed on-call week offers retry before commands, and a failed refresh keeps the last rows inert', async ({
+test('a failed on-call week keeps its links and search beside the retry and offers no shift command', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -682,25 +704,153 @@ test('the failed on-call week offers retry before commands, and a failed refresh
   });
   await openWeek(page);
   await expect(page.getByRole('alert')).toContainText('Die Bereitschaft konnte nicht geladen werden');
-  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
-  const plan = page.getByRole('button', { name: 'Bereitschaft planen', exact: true });
-  await expect(plan).toBeDisabled();
+  await expect(page.getByRole('navigation', { name: 'Woche wählen' })).toContainText(
+    '09.11.2026 – 15.11.2026',
+  );
+  await expect(page.getByRole('link', { name: 'Vorige Woche' })).toHaveAttribute(
+    'href',
+    '/service/bereitschaft?woche=2026-11-02',
+  );
+  const search = page.getByRole('textbox', { name: 'Suchen' });
+  await search.fill('Klima');
+  await expect(planButton(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Übergeben', exact: true })).toHaveCount(0);
   await page.evaluate(() => {
     window.onCallWeekFails = false;
   });
-  await retry.click();
-  await expect(plan).toBeEnabled();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(planButton(page)).toBeEnabled();
+  await expect(search).toHaveValue('Klima');
+  await expect(page.getByRole('main').getByText('Mehmet Kaya')).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Jonas Weber')).toBeVisible();
+});
+
+test('after a failed refresh the rows are inert and a new plan saves only once the retry succeeds', async ({
+  page,
+}) => {
+  await openWeek(page);
   await failWeekRefresh(page);
-  await expect(retry).toBeVisible();
   await expect(page.getByRole('main').getByText('Mehmet Kaya')).toBeVisible();
-  await expect(plan).toBeDisabled();
-  const edit = page.getByRole('button', { name: 'Ändern', exact: true });
-  expect(await edit.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  for (const name of ['Ändern', 'Übergeben']) {
+    const command = page.getByRole('button', { name, exact: true, includeHidden: true });
+    expect(await command.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  }
+  await planButton(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
+  await expect(dialog.getByText(/konnten nicht aktualisiert werden/)).toBeVisible();
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await expect(save).toBeDisabled();
+  await peopleOf(dialog).click();
+  await page.getByRole('option', { name: /^Jonas Weber/ }).click();
+  await page.keyboard.press('Escape');
+  const area = dialog.getByLabel('Bereich');
+  await area.fill('Lüftung');
+  await area.press('Enter');
+  expect(await lastSave(page)).toBeUndefined();
+
   await page.evaluate(() => {
     window.onCallWeekFails = false;
   });
-  await retry.click();
-  await expect(plan).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(save).toBeEnabled();
+  await expect(area).toHaveValue('Lüftung');
+  await expect(peopleOf(dialog)).toContainText('1 Person');
+  await save.click();
+  await expectHeldWrite(page, 'plan-on-call-shift');
+  expect(await lastSave(page)).toMatchObject({ label: 'Lüftung', memberIds: ['contract-jonas'] });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a press on „Bereitschaft planen“ while the week loads opens the form with the week', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.onCallWeekLoads = true;
+  });
+  await openWeek(page);
+  await planButton(page).click();
+  await expect(planButton(page)).toHaveAttribute('aria-busy', 'true');
+  await refreshWeek(page, { onCallWeekLoads: false });
+  const dialog = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(planButton(page)).toBeEnabled();
+});
+
+test('another week closes the form, and a failed first read forgets the waiting press', async ({ page }) => {
+  await openWeek(page);
+  const dialog = page.getByRole('dialog', { name: 'Bereitschaft planen', exact: true });
+  await planButton(page).click();
+  await expect(dialog).toBeVisible();
+  await refreshWeek(page, { onCallWeekMonday: '2026-11-16' });
+  await expect(page.getByRole('navigation', { name: 'Woche wählen' })).toContainText(
+    '16.11.2026 – 22.11.2026',
+  );
+  await expect(dialog).toHaveCount(0);
+
+  await refreshWeek(page, { onCallWeekLoads: true });
+  await planButton(page).click();
+  await refreshWeek(page, { onCallWeekLoads: false, onCallWeekFails: true });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await refreshWeek(page, { onCallWeekFails: false });
+  await expect(planButton(page)).toBeEnabled();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the on-call week keeps its frame while it loads', async ({ page }) => {
+  await openWeek(page);
+  await startSkeletonGeometry(page);
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await refreshWeek(page, { onCallWeekLoads: true });
+    const results = page.getByRole('main').locator('[data-pattern-region="results"]');
+    await expect(results.getByRole('status')).toHaveText('Bereitschaft wird geladen.');
+    const loading = await readSkeletonGeometry(page);
+    await refreshWeek(page, { onCallWeekLoads: false });
+    await expect(page.getByRole('main').getByText('2 Schichten', { exact: true })).toBeVisible();
+    const ready = await readSkeletonGeometry(page);
+    expect(
+      frameBreaches(loading, ready),
+      JSON.stringify({ width, loading: loading.parts, ready: ready.parts }),
+    ).toEqual([]);
+  }
+  await stopSkeletonGeometry(page);
+});
+
+test('week switch, handover and search stand clear of each other at every width', async ({ page }) => {
+  await openWeek(page);
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const parts = [
+      page.getByRole('link', { name: 'Vorige Woche' }),
+      page.getByRole('link', { name: 'Nächste Woche' }),
+      page.getByRole('link', { name: 'Diese Woche' }),
+      page.getByRole('button', { name: 'Übergeben', exact: true }),
+      page.getByRole('textbox', { name: 'Suchen' }),
+    ];
+    const boxes = await Promise.all(
+      parts.map((part) =>
+        part.evaluate((element) => {
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          return { left, right, top, bottom };
+        }),
+      ),
+    );
+    for (const [index, box] of boxes.entries()) {
+      expect(box.left, `${width} px`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${width} px`).toBeLessThanOrEqual(width);
+      for (const other of boxes.slice(index + 1))
+        expect(
+          box.right <= other.left ||
+            other.right <= box.left ||
+            box.bottom <= other.top ||
+            other.bottom <= box.top,
+          `${width} px`,
+        ).toBe(true);
+    }
+  }
 });
 
 test('a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft', async ({
@@ -759,8 +909,7 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
 test('a phone number in the Bereitschaft week answers a press at once and shows the keyboard its focus', async ({
   page,
 }) => {
-  await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
-  await openContractFixture(page, 'on-call-week', { stylesheet: true });
+  await openWeek(page);
   const phone = page.getByRole('link', { name: '0561 1234', exact: true });
   await expect(phone).toHaveAttribute('href', 'tel:05611234');
   const paint = () =>

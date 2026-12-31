@@ -1,6 +1,10 @@
 // The Bereitschaft dialogs over isolated actions: every save waits in the write gate, and the refusal
 // `lost_answer` stands for an answer that never arrives.
 import { useEffect, useState } from 'react';
+import ServiceListsLayout from '@/app/(app)/service/(lists)/layout';
+import { OnCallWeekSkeleton } from '@/components/loading-states/on-call-skeletons';
+import { BannerProvider } from '@/components/ui/banner';
+import { ContractPathname } from './service-boundaries';
 import { OnCallWeekContent } from '@/components/on-call/on-call-week-content';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { OnCallHandoverDialog } from '@/components/on-call/on-call-handover-dialog';
@@ -75,8 +79,13 @@ declare global {
     onCallWeekFails?: boolean;
     onCallWeekEmpty?: boolean;
     onCallWeekExtended?: boolean;
+    onCallWeekLoads?: boolean;
+    /** The Monday of the week the address asks for. */
+    onCallWeekMonday?: string;
   }
 }
+
+const requestedMonday = () => window.onCallWeekMonday ?? '2026-11-09';
 
 function readWeek() {
   if (window.onCallWeekFails) return null;
@@ -89,19 +98,44 @@ function readWeek() {
   const plumbing = runningShift('contract-jonas', 'Jonas Weber', 'Sanitär', 48);
   const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
   return {
-    monday: '2026-11-09',
+    monday: requestedMonday(),
     shifts: window.onCallWeekEmpty ? [] : [heating, closed],
     running: [heating, plumbing],
     people: PEOPLE,
   };
 }
 
-export function OnCallWeekHost() {
-  const [week, setWeek] = useState(readWeek);
+/** The page in the Service layout. A route refresh reads its week again, or shows its loading view. */
+export function OnCallWeekHost(): React.JSX.Element {
+  const read = () => ({
+    loads: Boolean(window.onCallWeekLoads),
+    monday: requestedMonday(),
+    week: readWeek(),
+  });
+  const [{ loads, monday, week }, setRoute] = useState(read);
   useEffect(() => {
-    const refresh = () => setWeek(readWeek());
+    const refresh = () => setRoute(read());
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
-  return <OnCallWeekContent organizationId="contract-organization" week={week} />;
+  return (
+    <ContractPathname.Provider value="/service/bereitschaft">
+      <BannerProvider>
+        <main className="h-dvh">
+          <ServiceListsLayout>
+            {loads ? (
+              <OnCallWeekSkeleton />
+            ) : (
+              <OnCallWeekContent
+                key={monday}
+                organizationId="contract-organization"
+                monday={monday}
+                week={week}
+              />
+            )}
+          </ServiceListsLayout>
+        </main>
+      </BannerProvider>
+    </ContractPathname.Provider>
+  );
 }
