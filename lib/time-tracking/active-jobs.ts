@@ -1,4 +1,19 @@
 import type { Database } from '@werkflow/database-types';
+import type { RealtimeChangeEvent } from '@/lib/realtime/events';
+import { isUuid } from '@/lib/validation/uuid';
+
+export const ACTIVE_JOB_KINDS = ['work', 'callout'] as const;
+
+/** A new session has no job of its own. Its first qualifying segment signals the job. */
+export function isActiveJobEventRelevant(event: RealtimeChangeEvent): boolean {
+  if (event.eventType !== 'INSERT' || !event.new) return true;
+  if (event.table === 'time_sessions') return !event.new.id;
+  if (event.table !== 'time_segments') return true;
+  const { kind, job_id: jobId } = event.new;
+  if (typeof kind !== 'string' || !kind) return true;
+  if (jobId !== null && (typeof jobId !== 'string' || !isUuid(jobId))) return true;
+  return jobId !== null && ACTIVE_JOB_KINDS.some((active) => active === kind);
+}
 
 type LegacyActivity = Pick<
   Database['public']['Tables']['time_entries']['Row'],
