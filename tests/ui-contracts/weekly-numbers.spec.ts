@@ -48,9 +48,15 @@ function columns(page: Page) {
       whole: heads.slice(1).filter((head) => head.right <= right).length,
       labelLines: Math.max(
         ...[...region.querySelectorAll('tbody th[scope="row"]')].map((label) => {
+          // Only the text counts: the box around it has a top of its own.
+          const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
           const range = document.createRange();
-          range.selectNodeContents(label);
-          return new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+          const tops = new Set<number>();
+          while (texts.nextNode()) {
+            range.selectNodeContents(texts.currentNode);
+            for (const line of range.getClientRects()) tops.add(Math.round(line.top));
+          }
+          return tops.size;
         }),
       ),
     };
@@ -128,9 +134,15 @@ test('a failed read keeps the heading, and its retry brings the numbers', async 
   await expect(main.getByRole('alert')).toHaveCount(0);
 });
 
-for (const width of [375, 1280])
+// On a phone the page scrolls down, on a desktop the table scrolls sideways.
+for (const { width, scrolls } of [
+  { width: 375, scrolls: 'Seiteninhalt' },
+  { width: 1280, scrolls: REGION },
+])
   test(`at ${width} px the numbers and the failure pass the accessibility rules`, async ({ page }) => {
     await open(page, width);
+    // The app gives a scrolling page its tab stop a frame after it is drawn.
+    await expect(page.getByRole('region', { name: scrolls, exact: true })).toHaveAttribute('tabindex', '0');
     for (const state of ['ready', 'empty', 'failed'] as const) {
       await show(page, state);
       await expectNoAxeViolations(page, `Wochenzahlen ${state}`, { include: 'main' });

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import { WeeklyNumbersPage } from '@/components/kennzahlen/weekly-numbers-page';
 import { KennzahlenPageSkeleton } from '@/components/loading-states/kennzahlen-page-skeleton';
 import type { WeeklyNumbers } from '@/lib/weekly-numbers/format';
@@ -48,6 +49,9 @@ declare global {
 /** The page beside a rail of the app's width, so the table has the room it has in the app. */
 function WeeklyNumbersFixture() {
   const [state, setState] = useState<WeeklyNumbersState>('ready');
+  // The app shell does this for every page: a body that scrolls takes the keyboard.
+  const mainRef = useRef<HTMLElement>(null);
+  usePageBodies(mainRef);
   useEffect(() => {
     window.showWeeklyNumbers = setState;
     // The route's next read succeeds.
@@ -58,7 +62,7 @@ function WeeklyNumbersFixture() {
   return (
     <div className="flex h-dvh">
       <div className="hidden shrink-0 md:block" style={{ width: 248 }} />
-      <main className="min-w-0 flex-1" data-state={state}>
+      <main ref={mainRef} className="min-w-0 flex-1" data-state={state}>
         {STATES[state]()}
       </main>
     </div>
