@@ -1,15 +1,15 @@
 import { expect, test } from './support/fixtures';
 import { getWorkLifecycleState } from './support/db/work';
 import { clockInOnJob, clockOut } from './support/steps/time-clock';
+import { createJob } from './support/steps/work-creation';
 import {
   addWorkBlocker,
   confirmLifecycleReason,
-  createJob,
   lifecycleCardActionName,
   lifecycleNextStep,
   lifecycleState,
   workLifecycleCard,
-} from './support/steps/work';
+} from './support/steps/work-lifecycle';
 import { expectGone } from './support/steps/shared';
 
 // Manager transitions, parking, prerequisites, gates and project overrides are

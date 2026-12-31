@@ -1,5 +1,7 @@
 import type { OwnPersonnelActions, PersonnelLifecycleView } from '@/lib/personnel/lifecycle-actions';
 import { handOverWorkInputSchema } from '@/lib/personnel/open-work';
+import './aufgaben-state';
+import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
 type HandoverActions = typeof import('@/lib/personnel/handover-actions');
@@ -40,7 +42,7 @@ declare global {
   }
 }
 
-export function initializePersonnelBoundary(): PersonnelLifecycleView {
+function initializePersonnelBoundary(): PersonnelLifecycleView {
   const snapshot: PersonnelLifecycleView = {
     employeeRecordId: 'contract-employee',
     userId: 'contract-user',
@@ -270,3 +272,17 @@ export async function addSchoolDay(): Promise<
 }
 export const endSchoolDay = unexpectedPersonnelAction;
 export const cancelSchoolDay = unexpectedPersonnelAction;
+
+/** The record the page starts with. */
+export const personnelInitialData = initializePersonnelBoundary();
+
+answerReads({
+  'own-personnel-actions': () => {
+    window.uiContractAufgaben.ownActionReads += 1;
+    return getOwnPersonnelActions();
+  },
+  'personnel-lifecycle': (input) =>
+    input && typeof input === 'object' && 'employeeRecordId' in input
+      ? getPersonnelLifecycle(String(input.employeeRecordId))
+      : unexpectedRead('personnel-lifecycle', input),
+});

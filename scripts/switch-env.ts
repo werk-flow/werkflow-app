@@ -1,7 +1,4 @@
-// Copy the local, staging or production backup to .env.local (docs/technical/environments.md).
-// Git ignores the backups and Next.js never loads them directly.
-// Local rewrites the backup to the CLI's loopback address. Local and staging
-// send invite and password links back to this worktree's test server.
+// Local and staging send invite and password links to this worktree's test server.
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { workspaceAppOrigin } from '../lib/testing/runner/app-port';
@@ -9,7 +6,7 @@ import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock
 
 const BACKUP_FILES = {
   local: '.env.local-stack-backup',
-  dev: '.env.dev-backup',
+  staging: '.env.dev-backup',
   prod: '.env.live-backup',
 } as const;
 
@@ -19,7 +16,7 @@ function isBackupTarget(value: string | undefined): value is keyof typeof BACKUP
 
 const target = process.argv[2];
 if (!isBackupTarget(target)) {
-  console.error('Usage: bun scripts/switch-env.ts <local|dev|prod>');
+  console.error('Usage: bun scripts/switch-env.ts <local|staging|prod>');
   process.exit(1);
 }
 
@@ -68,7 +65,7 @@ await withWorkspaceTestLock(
       console.log(
         `.env.local now points at the LOCAL Supabase stack (${LOCAL_STACK_ORIGIN}, werkflow-documents-local). Start it with \`supabase start\` if it is not running.`,
       );
-    } else if (target === 'dev') {
+    } else if (target === 'staging') {
       writeEnvironment(withSiteUrl(readFileSync(source, 'utf8')));
     } else {
       writeEnvironment(readFileSync(source, 'utf8'));
@@ -82,12 +79,12 @@ await withWorkspaceTestLock(
           '##  WARNING: .env.local now points at the LIVE PRODUCTION ##',
           '##  Supabase project and the PROD R2 bucket.              ##',
           '##  Real customer data. Do NOT run tests or destructive   ##',
-          '##  scripts. Switch back with: bun run env:dev            ##',
+          '##  scripts. Switch back with: bun run env:staging        ##',
           '############################################################',
           '',
         ].join('\n'),
       );
-    } else if (target === 'dev') {
+    } else if (target === 'staging') {
       console.log('.env.local now points at staging (mbkkzuqjbdvzelqvuzcn, werkflow-documents-dev).');
     }
   },

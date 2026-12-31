@@ -127,7 +127,7 @@ const database = new RoundCountingDatabase(current, (name, args) => {
         .map(({ member, ...person }) => ({
           ...person,
           email: `${person.first_name.toLowerCase()}@example.test`,
-          avatar_path: null,
+          avatar_path: `avatars/${person.first_name.toLowerCase()}.png`,
           is_member: member,
         })),
     };
@@ -182,9 +182,18 @@ for (const role of ['employee', 'buero'] as const) {
   assert.ok(result.success, JSON.stringify(result));
   const { item: saved } = result;
   assert.deepEqual([saved.isCompleted, saved.completionVersion], [true, 4]);
+  // The office gets the people's contact details, a field worker their names only.
+  const contact = (name: string) =>
+    role === 'buero'
+      ? { email: `${name}@example.test`, avatarPath: `avatars/${name}.png` }
+      : { email: null, avatarPath: null };
   assert.deepEqual(
-    [saved.creator?.email, saved.lastStatusChangedByProfile?.userId],
-    ['bea@example.test', CALLER_ID],
+    [saved.creator, saved.lastStatusChangedByProfile],
+    [
+      { userId: officeId, firstName: 'Bea', lastName: 'Büro', ...contact('bea') },
+      { userId: CALLER_ID, firstName: 'Hanna', lastName: 'Handwerk', ...contact('hanna') },
+    ],
+    role,
   );
   assert.deepEqual(saved.evidenceRequirements, [
     {
@@ -271,6 +280,7 @@ for (const table of [
 
 // Somebody else changed the state between the write and the read: that person is named by the same
 // rule, a former member without their email, for one more wait and still fewer requests than before.
+signInAs(world, 'buero');
 reset();
 afterWrite = (row) => Object.assign(row, { last_status_changed_by: formerMemberId });
 const overtaken = await toggleJobInstructionItemCompletion({ itemId: ownItem, isCompleted: true });

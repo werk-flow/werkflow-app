@@ -40,13 +40,16 @@ import {
   siteRolesButton,
   siteRolesDialog,
 } from '../../../golden/support/steps/customers';
-import { workListFilterSheet, workListFilterToggle } from '../../../golden/support/steps/work';
+import { workListFilterSheet, workListFilterToggle } from '../../../golden/support/steps/work-list';
 import {
   metadataDiscardConfirmation,
   metadataField,
   openMenuItem,
 } from '../../../golden/support/steps/shared';
-import { plannedDateControl, plannedDateRemovalConfirmation } from '../../../golden/support/steps/work';
+import {
+  plannedDateControl,
+  plannedDateRemovalConfirmation,
+} from '../../../golden/support/steps/work-detail';
 import type { DialogOpener } from '../dialog-opener';
 import { layoutNames, prepareLayoutDetails } from '../layout-fixtures';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';

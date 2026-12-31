@@ -8,7 +8,7 @@ import {
   openFullActivityDialog,
 } from '../../golden/support/steps/time-activities';
 import { clockOut } from '../../golden/support/steps/time-clock';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 
 // Golden P1-21 walks the start, every activity switch and the clock-out. This
 // audit keeps the qualifiers only the full activity dialog offers. Job

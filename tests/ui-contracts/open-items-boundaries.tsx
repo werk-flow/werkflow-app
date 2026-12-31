@@ -14,7 +14,7 @@ import {
 import type { RealtimeTable } from '@/lib/realtime/tables';
 import { ContractPathname } from './service-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // „Offene Posten“ for its contract: the real page parts with the address as the route's state. The spec commits
 // each address, plays another session's write, and says whether a read answers, still runs or failed. Every name,

@@ -111,7 +111,7 @@ Check each UI surface. List applicable ones in PRs.
 - **Decide, don't ask.** Take the clearly better or planned option and keep working. Record it on the epic issue under "Decided without the owner", outside an epic in the commit body.
 - Only three kinds go to the owner:
   1. Money, paid services, new personal data or analytics, business scope, commercial promises.
-  2. A step only the owner can take: their accounts, credentials and vendor settings, the `approved: list growth` label, the read and merge of a "full stop" or `AGENTS.md` PR.
+  2. A step only the owner can take: their accounts, credentials and vendor settings, the `approved: list growth` label, the read and merge of a "full stop" PR.
   3. A high-risk or hard-to-undo decision without a clearly better option, such as a residual security exposure that touches personal or customer data.
 - An owner item never stops other work. Post it once under "Owner queue", recommendation first, and ask it in [a question thread](.claude/skills/run-epic/SKILL.md#ask-the-owner) in the same turn.
 - Plan kind 3 before the build, for the owner's approval; mid-build is a planning defect.
@@ -128,7 +128,7 @@ A task is a worktree, a branch and one small PR per problem ([decision 0012](doc
 - Level 1, behavior, the default: `astra-loop`.
 - Level 2, security, auth, RLS, a migration, personal data, deletion, time, payroll or money: `astra-loop`, then [the broker's](docs/technical/coderabbit.md#the-coderabbit-queue) external review.
 
-After [the focused tests](docs/technical/testing.md#run-checks-while-you-work), open a draft with the `file-pr` skill, run the level's `astra-loop`, `gh pr ready`, and babysit it with `watch_pull_request` until [the merge gate](docs/technical/coderabbit.md#the-merge-gate) holds. Its thread squash-merges it, unless the merge is the owner's.
+After [the focused tests](docs/technical/testing.md#run-checks-while-you-work), open a draft with the `file-pr` skill, run the level's `astra-loop`, `gh pr ready`, and babysit it with `watch_pull_request` until [the merge gate](docs/technical/coderabbit.md#the-merge-gate) holds. Its thread squash-merges it, unless the owner said "full stop".
 
 ## Language
 

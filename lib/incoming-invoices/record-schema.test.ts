@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 
+import { buildInvoiceRevision } from './typed-values';
 import { invoiceRecordSchema, type InvoiceRecord } from './record-schema';
 
 const id = '00000000-0000-0000-0000-000000000001';
@@ -118,6 +119,13 @@ const record = {
 
 test('the record preserves signed amounts, precise line values and cleared fields', () => {
   expect(invoiceRecordSchema.parse(record)).toEqual(record);
+});
+
+test('correcting a read invoice preserves every tax row and exact decimal line', () => {
+  expect(buildInvoiceRevision(invoiceRecordSchema.parse(record).values, { orderNumber: 'B-11' })).toEqual({
+    ok: true,
+    values: { ...revision, order_number: 'B-11' },
+  });
 });
 
 test('a scan may have no values, reading, actor, proposal, source or next invoice', () => {

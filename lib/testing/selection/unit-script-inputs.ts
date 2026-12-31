@@ -476,12 +476,17 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     tests: ['lib/testing/ci/queue-pr-cli.test.ts'],
   },
   {
+    path: 'scripts/ci/vercel-budget.ts',
+    coveredBy: [{ module: 'lib/testing/ci/vercel-budget.ts', test: 'lib/testing/ci/vercel-budget.test.ts' }],
+  },
+  {
     path: 'scripts/ci/text-tests.ts',
     coveredBy: [
       { module: 'lib/testing/runner/changed-check.ts', test: 'lib/testing/runner/changed-check.test.ts' },
     ],
   },
   { path: '.github/scripts/health-check.sh', tests: ['lib/testing/health-check.test.ts'] },
+  { path: '.github/scripts/staging-deployed.sh', tests: ['lib/testing/staging-budget.test.ts'] },
   {
     path: '.github/scripts/credential-expiry.py',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],

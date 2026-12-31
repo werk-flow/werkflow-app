@@ -102,7 +102,7 @@ import {
   fieldPackSiteAccessButton,
   fieldPackSiteAccessDialog,
   fieldPackTab,
-} from '../../../golden/support/steps/work';
+} from '../../../golden/support/steps/work-field-pack';
 import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { prepareLayoutDetails } from '../layout-fixtures';
