@@ -1,0 +1,218 @@
+lib/testing/runs/replay-checkpoint.test.ts#1	delete	no	Reads a trace only for a console notice; a broken reader gives no notice and never changes a result.	nothing, accepted (replay-checkpoint.ts degrades to no notice)
+lib/testing/runs/replay-checkpoint.test.ts#2	delete	no	Stage names feed a printed notice; bodyStarted only widens or refuses a manual fresh diagnosis, which the developer sees.	lib/testing/runner/group-recovery.test.ts "a failed test wrote its world unless its trace shows a failure before the body" covers the decision
+lib/testing/runs/replay-checkpoint.test.ts#3	delete	no	Finding the right trace only improves the diagnostic notice; no proof or merge depends on it.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#4	delete	no	An empty or hook-only trace changes a notice, or refuses a manual diagnosis with a clear message.	lib/testing/runner/group-recovery.test.ts "a failed test wrote its world unless its trace shows a failure before the body"
+lib/testing/runs/replay-checkpoint.test.ts#5	delete	no	Extra line in a failure summary, for display only by its own comment; retry policy reads the original message.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#6	delete	no	Same display-only network line; a wrong hint costs one look at the trace.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#7	delete	no	Checks the wording of a printed notice.	nothing, accepted
+lib/testing/runs/replay-checkpoint.test.ts#8	delete	no	A wrongly refused first replay stops loudly with the command that gives a fresh world.	loud refusal of bun run test:diagnostic
+lib/testing/runs/replay-checkpoint.test.ts#9	keep	no	Without the refusal a second replay on a dirtied world can pass and qualify a retry: retry until green as a diagnosis.	-
+lib/testing/runs/run-inventory.test.ts#1	delete	no	Labels a developer listing; nothing deletes or reuses by it.	nothing, accepted
+lib/testing/runs/run-inventory.test.ts#2	delete	no	Checks the text format of the test:runs list output.	nothing, accepted
+lib/testing/runs/run-paths.test.ts#1	delete	no	The paths are one join on the run key; a run without its key throws at once.	configuredRunKey throws on the first real run
+lib/testing/runs/run-paths.test.ts#2	delete	no	Legacy layout of historical manifests; a wrong directory fails when the command reads its world file.	loud failure of the recovery or cleanup command
+lib/testing/runs/run-paths.test.ts#3	keep	no	Run keys come from the command line and prune and cleanup remove their folders; a lost guard deletes outside the archive.	-
+lib/testing/runs/run-paths.test.ts#4	delete	no	Deletes a folder by itself and shows that its sibling remains: tests the file system, not our code.	browserRunPaths resolves every path below its own directory
+lib/testing/runs/run-retention.test.ts#1	keep	no	Prune runs after every verification; losing the citation rule deletes the traces of current proofs and reviewed references.	-
+lib/testing/runs/run-retention.test.ts#2	keep	no	A dropped condition prunes running, fresh or cited runs automatically and deletes their evidence.	-
+lib/testing/runs/run-retention.test.ts#3	keep	no	Guards traces of unclassified failures and open worlds from the automatic prune, the only evidence for a diagnosis.	-
+lib/testing/runs/run-retention.test.ts#4	delete	no	Weighs folders for a log line and compares two numbers; wrong sizes harm nothing.	nothing, accepted
+lib/testing/runs/run-retention.test.ts#5	delete	no	Rare race in a size scan; an error would stop loudly and a rerun passes.	loud ENOENT failure
+lib/testing/evidence/advisory-freshness.test.ts#1	keep	yes	Security gate: without the 24-hour limit or the status check an old or failed advisory pass is copied forever.	-
+lib/testing/evidence/browser-group-evidence.test.ts#1	delete	yes	The positive control repeats the last case with unrelated runs, which also expects no problem for a complete pass.	lib/testing/evidence/browser-group-evidence.test.ts#7
+lib/testing/evidence/browser-group-evidence.test.ts#2	keep	yes	A failed direct run must stay selected; otherwise a red browser group disappears when no file changed.	-
+lib/testing/evidence/browser-group-evidence.test.ts#3	keep	yes	Proof reuse: dropping one identity comparison reuses a pass of another group, target, build or input set.	-
+lib/testing/evidence/browser-group-evidence.test.ts#4	keep	yes	Proof reuse: a failed, skipped, partial or uncleaned run would count as a pass.	-
+lib/testing/evidence/browser-group-evidence.test.ts#5	keep	yes	A later failure must defeat an older pass, whatever the registry order; losing that hides a red group.	-
+lib/testing/evidence/browser-group-evidence.test.ts#6	keep	yes	A later unfinished run must block the older pass; a check only for failed statuses would let it stand.	-
+lib/testing/evidence/browser-group-evidence.test.ts#7	keep	yes	Control that unrelated runs do not void a proof; also the only positive case once the first one goes.	-
+lib/testing/evidence/browser-group-evidence.test.ts#8	keep	yes	Invalid dates or missing identity must fail closed; NaN comparisons would silently allow reuse.	-
+lib/testing/evidence/browser-group-evidence.test.ts#9	delete	no	Asks for a failure class before a rerun, for statistics; the retry guard itself is tested separately.	lib/testing/evidence/group-qualification.test.ts#4 guards the repeat on an identical tree
+lib/testing/evidence/browser-group-evidence.test.ts#10	delete	no	Which class a failure may get only shapes the failure statistics.	nothing, accepted
+lib/testing/evidence/build-identity.test.ts#1	keep	yes	Rule over the real tree: runtime code importing lib/testing would escape the build digest, so a stale build passes.	-
+lib/testing/evidence/build-identity.test.ts#2	keep	yes	The one breach sample for the scanner; without it a broken scanner reports an empty list forever.	-
+lib/testing/evidence/build-identity.test.ts#3	keep	yes	A digest that misses app edits certifies a stale build; one that counts tests forces rebuilds.	-
+lib/testing/evidence/build-identity.test.ts#4	delete	no	One more entry of the same directory list; removing packages from that list is no realistic edit.	lib/testing/evidence/build-identity.test.ts#3 proves the walk; a followed link throws
+lib/testing/evidence/build-identity.test.ts#5	delete	no	Repeats the directory walk for two more list entries.	lib/testing/evidence/build-identity.test.ts#3
+lib/testing/evidence/build-identity.test.ts#6	delete	no	Repeats the file list for one more entry.	lib/testing/evidence/build-identity.test.ts#3
+lib/testing/evidence/build-identity.test.ts#7	keep	yes	A backend change must void the build, and the stored digest must not carry the secret.	-
+lib/testing/evidence/build-identity.test.ts#8	keep	yes	Each comparison stops tests against another build, checkout, source or backend, which would fake the proof.	-
+lib/testing/evidence/campaign-summary.test.ts#1	delete	no	Counts for an informational line after a run; nothing decides by them.	nothing, accepted
+lib/testing/evidence/campaign-summary.test.ts#2	delete	no	Checks the wording of a log line.	nothing, accepted
+lib/testing/evidence/campaign-summary.test.ts#3	delete	no	One count in the same informational line.	nothing, accepted
+lib/testing/evidence/campaign-summary.test.ts#4	delete	no	A statistic of failure classes; a wrong rate stops no work.	nothing, accepted
+lib/testing/evidence/candidate-identity.test.ts#1	keep	yes	A missed input lets a run whose tests, migrations or routing changed midway count as proof.	-
+lib/testing/evidence/group-diagnosis.test.ts#1	delete	no	Choosing the attempt and its messages; the storage case already records against the right report past blocked and voided attempts.	lib/testing/evidence/group-diagnosis.test.ts#3
+lib/testing/evidence/group-diagnosis.test.ts#2	delete	no	Classifying an already repaired failure is bookkeeping; a wrong refusal is loud.	lib/testing/evidence/group-diagnosis.test.ts#3 (named report)
+lib/testing/evidence/group-diagnosis.test.ts#3	keep	yes	Only an environment class may unlock a retry on unchanged inputs; otherwise any diagnosis allows retry until green.	-
+lib/testing/evidence/group-diagnosis.test.ts#4	delete	no	Asks for a class before the next run, for statistics; the retry on unchanged inputs stays blocked separately.	lib/testing/evidence/group-evidence.test.ts#5
+lib/testing/evidence/group-evidence.test.ts#1	keep	yes	A file wrongly exempt as documentation, such as a guard hook or runtime Markdown, silently skips its tests.	-
+lib/testing/evidence/group-evidence.test.ts#2	keep	yes	Core of proof reuse: a shared or imported change must void the group, an unrelated one must not.	-
+lib/testing/evidence/group-evidence.test.ts#3	keep	yes	New unowned files, deletions and environment changes must void a proof; missing one reuses a stale pass.	-
+lib/testing/evidence/group-evidence.test.ts#4	keep	yes	A failed result or a pass hidden by a later failure must never be reused.	-
+lib/testing/evidence/group-evidence.test.ts#5	keep	yes	Limits an environment diagnosis to one retry; a loosened rule becomes retry until green.	-
+lib/testing/evidence/group-evidence.test.ts#6	delete	no	Tests only that a voided attempt does not block or hide a pass; the fault costs a rerun, never a false pass.	nothing, accepted
+lib/testing/evidence/group-evidence.test.ts#7	delete	yes	Same traversal from an already selected global file over two hops.	lib/testing/evidence/group-evidence.test.ts#8
+lib/testing/evidence/group-evidence.test.ts#8	keep	yes	Selected files must still be traversed, and cycles must end; skipping them drops real inputs silently.	-
+lib/testing/evidence/group-evidence.test.ts#9	keep	yes	A computed or unresolved import must widen to everything; treating it as external skips tests silently.	-
+lib/testing/evidence/group-evidence.test.ts#10	keep	yes	Import resolution for relative, alias, .js and template imports; a missed edge deselects tests in CI.	-
+lib/testing/evidence/group-evidence.test.ts#11	keep	yes	The fast header path must keep type imports; a regex edit there silently loses edges.	-
+lib/testing/evidence/group-evidence.test.ts#12	keep	yes	CI plans build the graph from entries; a closure that stops early drops inputs and skips tests.	-
+lib/testing/evidence/group-evidence.test.ts#13	keep	yes	Workspace imports must reach their source and manifest, unknown subpaths must widen; else package edits skip tests.	-
+lib/testing/evidence/group-evidence.test.ts#14	delete	yes	A conditional export takes the same path as a subpath without a plain export: unknown plus manifest.	lib/testing/evidence/group-evidence.test.ts#13
+lib/testing/evidence/group-evidence.test.ts#15	delete	no	Extra dependencies only select too much, which is safe; live.ts with external packages is checked on the real tree.	lib/testing/evidence/group-qualification.test.ts#1
+lib/testing/evidence/group-evidence.test.ts#16	keep	yes	Adding a tsconfig alias is realistic; its imports would read as external packages and lose their edges.	-
+lib/testing/evidence/group-evidence.test.ts#17	delete	no	The fault selects too many tests, which costs time and hides nothing.	nothing, accepted
+lib/testing/evidence/group-evidence.test.ts#18	delete	no	Remapping @/ would leave its imports unresolved, which already widens to all inputs.	lib/testing/evidence/group-evidence.test.ts#9 and #16
+lib/testing/evidence/group-evidence.test.ts#19	keep	yes	Support code must qualify its importers, and the config-loaded reporter every group; a lost entry reuses stale proofs.	-
+lib/testing/evidence/group-evidence.test.ts#20	delete	yes	The same prefix rule with other folder names.	lib/testing/evidence/group-evidence.test.ts#19
+lib/testing/evidence/group-evidence.test.ts#21	keep	yes	Reuse through a recorded snapshot: skipping a changed input, environment or later failure reuses a stale pass.	-
+lib/testing/evidence/group-evidence.test.ts#22	keep	yes	unit:all reads the tree, so a deletion must void it; the special case is easy to simplify away.	-
+lib/testing/evidence/group-qualification.test.ts#1	keep	yes	Rule over the real tree: helpers resolve without unknown imports, and only measured scenarios depend on the performance references.	-
+lib/testing/evidence/group-qualification.test.ts#2	keep	yes	Defines what a browser proof covers; a lost input class reuses a proof after its test code or dependencies changed.	-
+lib/testing/evidence/group-qualification.test.ts#3	keep	yes	An unresolved support import must widen to all test code; dropping it reuses a stale browser proof.	-
+lib/testing/evidence/group-qualification.test.ts#4	keep	yes	The retry guard on an identical tree; without it a flaky group is rerun until green.	-
+lib/testing/evidence/group-qualification.test.ts#5	keep	yes	unit:all must see every file, SQL and browser specs included; else convention checks are skipped on their edits.	-
+lib/testing/evidence/group-qualification.test.ts#6	keep	yes	Each kind must own its config and runner; a lost prefix leaves a config edit without its group.	-
+lib/testing/evidence/group-qualification.test.ts#7	delete	yes	Same rule as the proof scope case: importers are invalidated, others not.	lib/testing/evidence/group-qualification.test.ts#2
+lib/testing/evidence/group-qualification.test.ts#8	keep	yes	One recovery allows one attempt; allowing more is retry until green.	-
+lib/testing/evidence/group-qualification.test.ts#9	delete	no	Same function as the cancelled session, whose failed-test clause is tested there; the rest only spares a needless block.	lib/testing/evidence/group-qualification.test.ts#10
+lib/testing/evidence/group-qualification.test.ts#10	keep	yes	A cancellation beside a failed test or another failure must still count as an attempt; else a red result vanishes.	-
+lib/testing/evidence/group-qualification.test.ts#11	delete	no	The fault blocks one local rerun with a clear message; nothing false passes.	loud refusal of the group run
+lib/testing/evidence/group-qualification.test.ts#12	keep	no	Starting beside an unfinished or retained run loses the ownership of its world and leaves its data behind.	-
+lib/testing/evidence/group-qualification.test.ts#13	delete	no	The fault over-blocks an independent group with a clear message.	loud refusal of the group run
+lib/testing/evidence/group-qualification.test.ts#14	keep	yes	A pass on another tree must not clear this tree; sorting all attempts together would hide the failure.	-
+lib/testing/evidence/group-qualification.test.ts#15	delete	yes	Another import chain through test support; the general closure over spec and support is proven.	lib/testing/evidence/group-qualification.test.ts#2
+lib/testing/evidence/group-qualification.test.ts#16	delete	yes	Same closure rule with performance file names; the real helper edges are checked on the tree.	lib/testing/evidence/group-qualification.test.ts#1 and #2
+lib/testing/evidence/group-qualification.test.ts#17	keep	yes	Runner changes reach the pilots without an import; losing that leaves an orchestration change unproven.	-
+lib/testing/evidence/proof-environment.test.ts#1	delete	no	A changed WSL address would only rerun local proofs; the replacement of private origins has its own case.	lib/testing/evidence/proof-environment.test.ts#3
+lib/testing/evidence/proof-environment.test.ts#2	keep	yes	A proof against another backend, bucket or key must not be reused, and the digest must not show the secret.	-
+lib/testing/evidence/proof-environment.test.ts#3	keep	yes	A wider host pattern would make different backends equal, for reuse and for the cleanup target.	-
+lib/testing/evidence/proof-environment.test.ts#4	delete	no	A small env parser with loud users: wrong values break the first connection.	lib/security/staging-agent-keys.test.ts "every assignment of a name in an env file counts, an exported one too"
+lib/testing/evidence/report-history.test.ts#1	keep	yes	The cache rebuilds snapshots from indexes; a mix-up gives a report foreign inputs and reuses a wrong pass.	-
+lib/testing/evidence/report-history.test.ts#2	keep	yes	A pass of some specs must not count for the whole group, also from the cache; that would fake a proof.	-
+lib/testing/evidence/report-history.test.ts#3	keep	yes	A stale or damaged cache would hide a rewritten or failed report from the reuse decision.	-
+lib/testing/evidence/source-content.test.ts#1	delete	no	The fault only reruns more tests after a comment edit; one comment case remains in the next test.	lib/testing/evidence/source-content.test.ts#2
+lib/testing/evidence/source-content.test.ts#2	keep	yes	An over-eager normalization that drops token text or line breaks reuses a proof after a real code change.	-
+lib/testing/evidence/source-content.test.ts#3	delete	no	Raw hashing is the plain default for other files; the last assertion only fixes an internal format.	nothing, accepted
+lib/testing/evidence/ui-contract-report.test.ts#1	keep	yes	A component run that claims success without a readable report must fail; else no tests count as passed.	-
+lib/testing/skeleton-geometry/comparison.test.ts#1	delete	no	A manual comparison command for developers; false differences are seen and ignored.	nothing, accepted
+lib/testing/skeleton-geometry/comparison.test.ts#2	delete	no	A manual comparison command; the skeleton sweep itself holds the baseline.	nothing, accepted
+lib/testing/skeleton-geometry/comparison.test.ts#3	delete	no	A manual comparison command; no gate reads its answer.	nothing, accepted
+lib/testing/skeleton-geometry/exclusions.test.ts#1	rows	no	Keep: the subtree is excluded, no baseline key is, three near routes are not. Drop the fixed route, role and tab sets.	the page inventory tests hold routes and roles; nothing, accepted for the rest
+lib/testing/skeleton-geometry/exclusions.test.ts#2	keep	no	Rule check on the real registry: without this list in the growth gate anyone may exclude another route.	-
+lib/testing/skeleton-geometry/geometry.test.ts#1	keep	no	The 8 px rule and missing parts; a wrong comparison silently turns every skeleton sweep green.	-
+lib/testing/skeleton-geometry/geometry.test.ts#2	delete	no	The browser contract measures both sides: row count ignored, moved width reported.	tests/ui-contracts/skeleton-geometry.spec.ts "the facts track takes its height from the rows beside it, but keeps its place and width"
+lib/testing/skeleton-geometry/geometry.test.ts#3	delete	no	The browser contract records a late skeleton that differs from its settled region.	tests/ui-contracts/skeleton-geometry.spec.ts "the first skeleton painted after resume must match the settled region"
+lib/testing/interaction-audit/baseline.test.ts#1	delete	no	The baseline is empty and may only shrink, so the loop checks nothing.	lib/testing/interaction-audit/baseline.test.ts#2
+lib/testing/interaction-audit/baseline.test.ts#2	keep	no	Rule check on the real registry: without this list in the growth gate an interaction breach can be waived silently.	-
+lib/testing/fixtures/document-replica/replica-set.test.ts#1	delete	no	A development script for sample documents; different bytes harm nobody.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#2	delete	no	Repeats the mapping in the generator line by line.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#3	keep	yes	Privacy: the public generator must never print a deliverable email, a real account or a real phone number.	-
+lib/testing/fixtures/document-replica/replica-set.test.ts#4	delete	no	The mix of sample rows; an importer test would show a missing case.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#5	delete	no	Details of invented sample data.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#6	delete	no	The layout of a sample file nobody imports in the product.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#7	delete	no	The layout of a sample print.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#8	delete	no	Sums of an invented offer, not product prices or invoices.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#9	delete	no	The layout of a sample print.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#10	delete	no	The page break of a sample print.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#11	delete	no	Text of a sample contract.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#12	delete	no	Text of a sample job sheet.	nothing, accepted
+lib/testing/fixtures/document-replica/replica-set.test.ts#13	delete	no	A development script writes five known file names into a folder the developer names.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#1	delete	no	A manual cost report; no gate, limit or alert reads it, so a wrong sum stops no work.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#2	delete	no	Attribution detail of the manual cost report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#3	delete	no	Attribution detail of the manual cost report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#4	delete	no	Input order of a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#5	delete	no	Splits cost between pull requests in a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#6	delete	no	Breaks ties in a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#7	delete	no	Counts reuse hits in a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#8	delete	no	Counts reuse hits in a manual report when input is missing.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#9	delete	no	Starts a manual script; a broken one fails on its first use.	loud failure of scripts/ci-cost.ts
+lib/testing/ci-cost/summary.test.ts#10	delete	no	Historical receipts in a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#11	delete	no	Historical part counts in a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#12	delete	no	A failure statistic of the manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#13	delete	no	Duplicate pull request numbers in a manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#14	delete	no	A failure statistic of the manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#15	delete	no	A failure statistic of the manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#16	delete	no	A failure statistic of the manual report.	nothing, accepted
+lib/testing/ci-cost/summary.test.ts#17	delete	no	Boat cost columns of the manual report; no spending limit depends on them.	nothing, accepted
+lib/testing/ci/actions-reuse.test.ts#1	keep	yes	Wrong gh flags make the read fail silently: every push runs all jobs again, or another commit is asked.	-
+lib/testing/ci/actions-reuse.test.ts#2	keep	yes	A newer red or running queue run must withdraw the older green one; else main skips its tests.	-
+lib/testing/ci/actions-reuse.test.ts#3	keep	yes	Unreadable evidence must grant no reuse; a throw or a default would skip or block every push.	-
+lib/testing/ci/browser-disk.test.ts#1	keep	yes	A full disk crashed browser shards in the queue; a wrong comparison or unit silently stops the clearing.	-
+lib/testing/ci/browser-disk.test.ts#2	delete	no	Free space that cannot be read is rare; without the fallback the step fails loudly under bash -e.	loud failure of the disk step
+lib/testing/ci/browser-disk.test.ts#3	delete	no	Clearing a roomy runner costs only a little time.	nothing, accepted
+lib/testing/ci/check.test.ts#1	keep	yes	The positive case: a Check that never passes blocks every merge.	-
+lib/testing/ci/check.test.ts#2	keep	yes	A missing job or shard result must fail Check; else skipped tests merge.	-
+lib/testing/ci/check.test.ts#3	keep	yes	A failed or unfinished job must fail Check.	-
+lib/testing/ci/check.test.ts#4	keep	yes	A cancelled job beside a passed result must fail; an edit that trusts results alone lets it merge.	-
+lib/testing/ci/check.test.ts#5	keep	yes	A planned job that the scheduler skipped, or a skip without a reason, must fail; else gates vanish silently.	-
+lib/testing/ci/check.test.ts#6	keep	yes	Missing plan, unreadable result and foreign tree must fail closed.	-
+lib/testing/ci/check.test.ts#7	keep	yes	An empty shard list must fail; a loop over nothing would pass without a test.	-
+lib/testing/ci/check.test.ts#8	delete	yes	Same loop as the missing browser shard; that components use their shards is proven too.	lib/testing/ci/check.test.ts#2 and #7
+lib/testing/ci/check.test.ts#9	delete	yes	Both halves repeat: a skip with its reason passes, one without fails.	lib/testing/ci/check.test.ts#1 and #5
+lib/testing/ci/check.test.ts#10	keep	yes	The reuse push has no results and must still pass, or every landing on main turns red.	-
+lib/testing/ci/check.test.ts#11	delete	yes	Every tuple goes through runPlanOf, which refuses each; a Plan without success also fails.	lib/testing/ci/check.test.ts#16, #17 and #18
+lib/testing/ci/check.test.ts#12	keep	yes	A passed job that lacks a planned group must fail; else a group is dropped silently.	-
+lib/testing/ci/check.test.ts#13	keep	yes	A pull request result must not stand for the queue on the same tree; the event comparison is its own condition.	-
+lib/testing/ci/check.test.ts#14	keep	yes	A leftover result of an earlier run must not count; the run comparison is its own condition.	-
+lib/testing/ci/check.test.ts#15	keep	yes	A result from a changed checkout must fail on CI; else edited code proves the commit.	-
+lib/testing/ci/check.test.ts#16	keep	yes	A rerun whose Plan failed must not pass on the older plan.	-
+lib/testing/ci/check.test.ts#17	keep	yes	The one gate for plans of every job; each row is its own condition, such as a missing selection key.	-
+lib/testing/ci/check.test.ts#18	keep	yes	Proves that Check itself uses the plan gate, not only the jobs.	-
+lib/testing/ci/check.test.ts#19	delete	yes	Generic path with an invoices job: missing and failed fail, and the planned step is mapped elsewhere.	lib/testing/ci/check.test.ts#2, #3 and lib/testing/ci/run-plan.test.ts "the e-invoice check runs as its own job when the plan selects it, and is skipped with the reason otherwise"
+lib/testing/ci/check.test.ts#20	keep	yes	Results of another Plan or none must fail; else a replanned run merges on old results.	-
+lib/testing/ci/check.test.ts#21	keep	yes	A rerun of failed jobs must keep earlier results, or no failed run can recover without a full rerun.	-
+lib/testing/ci/check.test.ts#22	keep	yes	Android uses the fixed part list, so a shortened matrix cannot waive a part.	-
+lib/testing/ci/component-specs.test.ts#1	keep	yes	If the base builds with the changed packages, both builds match and the affected component specs are skipped silently.	-
+lib/testing/ci/component-specs.test.ts#2	keep	yes	A failed comparison must run whole areas; an empty answer would skip every component spec.	-
+lib/testing/ci/component-specs.test.ts#3	delete	yes	Another error in the same try block with the same answer.	lib/testing/ci/component-specs.test.ts#2
+lib/testing/ci/dag.test.ts#1	keep	yes	Write permission in a job that runs pull request code is a security hole; also keeps the queue stop to queue failures.	-
+lib/testing/ci/dag.test.ts#2	keep	yes	A job missing from the workflow or from Check needs would drop a gate.	-
+lib/testing/ci/dag.test.ts#3	keep	yes	Each job must run its own body once and only when planned; a copied job name tests the wrong thing.	-
+lib/testing/ci/dag.test.ts#4	keep	yes	Without always() and the needs report Check is skipped, which GitHub counts as passed.	-
+lib/testing/ci/dag.test.ts#5	keep	yes	The only case where the scheduler reports a failed job without a result, as after a queue stop.	-
+lib/testing/ci/dag.test.ts#6	keep	yes	A wrong event or base mapping runs the wrong plan for the queue, a push or a full run.	-
+lib/testing/ci/dag.test.ts#7	keep	yes	The browser condition on Fast and Lint decides whether shards start; a skipped Lint must still allow them.	-
+lib/testing/ci/dag.test.ts#8	delete	no	Reads the source text of job.ts; without the flag the timed groups fail loudly in the first run.	loud failure of the timed browser groups
+lib/testing/ci/dag.test.ts#9	keep	yes	Full and release runs must finish every shard to name all failures; one copied fail-fast hides them.	-
+lib/testing/ci/dag.test.ts#10	keep	yes	A wrong matrix output or shard number runs one shard twice or none.	-
+lib/testing/ci/dag.test.ts#11	keep	yes	A second Check, an edited trigger or a filter can replace or skip the required status.	-
+lib/testing/ci/dag.test.ts#12	keep	yes	A job without its prepare step tests with the wrong environment; the order is part of the graph.	-
+lib/testing/ci/dag.test.ts#13	keep	yes	A held port fails the stack in random queue runs, which blocks merges; the order is easy to lose.	-
+lib/testing/ci/dag.test.ts#14	keep	yes	Token access per job is a security boundary; timeouts stop hung jobs from holding the queue.	-
+lib/testing/ci/dag.test.ts#15	keep	yes	A version bump in one place only gives a job another CLI or a stale stack cache.	-
+lib/testing/ci/dag.test.ts#16	keep	yes	Security: the private repositories token must never be readable by code of the tested checkout.	-
+lib/testing/ci/design-comparison.test.ts#1	keep	yes	Every ordinary pull request passes here; a fault blocks all merges.	-
+lib/testing/ci/design-comparison.test.ts#2	keep	yes	Comparing with main instead of the merge base would block pull requests after another conversion lands.	-
+lib/testing/ci/design-comparison.test.ts#3	keep	yes	GitHub sends CRLF bodies and authors use short ids; refusing them blocks every conversion.	-
+lib/testing/ci/design-comparison.test.ts#4	keep	yes	A missing or hidden line must fail; else screens convert without the comparison.	-
+lib/testing/ci/design-comparison.test.ts#5	keep	yes	Open elements must fail, a good line must hide no bad one, and the body must not inject workflow commands.	-
+lib/testing/ci/design-comparison.test.ts#6	keep	yes	A commit outside the pull request proves nothing about its code.	-
+lib/testing/ci/design-comparison.test.ts#7	keep	yes	A comparison older than the app code must fail; tests and docs must not void it.	-
+lib/testing/ci/design-comparison.test.ts#8	keep	yes	Merging main must not void the comparison, but a resolved conflict must.	-
+lib/testing/ci/design-comparison.test.ts#9	delete	yes	Two converted screens with one line are covered in both directions elsewhere.	lib/testing/ci/design-comparison.test.ts#12 and #16
+lib/testing/ci/design-comparison.test.ts#10	rows	yes	Keep the two page files and their verdicts. Drop the last block (left and right branches), which only proves how git merges.	git itself; nothing, accepted
+lib/testing/ci/design-comparison.test.ts#11	delete	yes	Tests the shrink-only gate, which refuses a screen that the unconverted list still names.	lib/testing/publication/shrink-only-lists.test.ts "a converted screen leaves with its page once the unconverted list no longer names it"
+lib/testing/ci/design-comparison.test.ts#12	keep	yes	A renamed entry or deleted list would remove screens without a comparison.	-
+lib/testing/ci/design-comparison.test.ts#13	keep	yes	An unreadable body must fail closed.	-
+lib/testing/ci/design-comparison.test.ts#14	rows	yes	Keep the valid line, the open one, the missing references and the wrong count. Drop the rows 0 polish (), (bad) and (V0).	the same line pattern refuses them, as in lib/testing/ci/design-comparison.test.ts#5
+lib/testing/ci/design-comparison.test.ts#15	keep	yes	Numbered rows must cover all elements and page files; a gap would hide an uncompared part.	-
+lib/testing/ci/design-comparison.test.ts#16	keep	yes	A page edit must void its own rows only; too little hides drift, too much blocks unrelated work.	-
+lib/testing/ci/design-comparison.test.ts#17	keep	yes	Shared components must void every consumer, through re-exports too.	-
+lib/testing/ci/design-comparison.test.ts#18	keep	yes	A fetch leaves no import edge; losing the handler rule hides a change of the shared navigation.	-
+lib/testing/ci/design-comparison.test.ts#19	keep	yes	An unresolved import in a handler is its own branch and must widen.	-
+lib/testing/ci/design-comparison.test.ts#20	keep	yes	Layouts and unknown files reach pages without an import; else their change goes unseen.	-
+lib/testing/ci/design-comparison.test.ts#21	keep	yes	An unresolved import or a missing record must widen for the screen itself.	-
+lib/testing/ci/design-comparison.test.ts#22	keep	yes	A screen added later must not inherit the older comparison.	-
+lib/testing/ci/design-comparison.test.ts#23	delete	yes	Same history rule with numbered rows: a clean merge keeps, a resolved conflict voids, shared inputs void consumers.	lib/testing/ci/design-comparison.test.ts#8 and #17
+lib/testing/ci/design-comparison.test.ts#24	keep	yes	A role that joins an existing page record needs its own comparison; the record check differs from the file check.	-
+lib/testing/ci/design-comparison.test.ts#25	keep	yes	Rows older than the full comparison must fail; no other case holds this order.	-
+lib/testing/ci/design-comparison.test.ts#26	delete	yes	Replays one incident: a stale full line with unrelated edits and a merge of main.	lib/testing/ci/design-comparison.test.ts#16 and #8
+lib/testing/ci/full-run.test.ts#1	keep	yes	Running requests must coalesce and a missing history must start one; else runs pile up or main stays untested.	-
+lib/testing/ci/full-run.test.ts#2	keep	yes	Documentation must start no run, code must; a wrong test leaves main without a full run.	-
+lib/testing/ci/full-run.test.ts#3	keep	yes	The interval and the window decide whether main is tested in the day.	-
+lib/testing/ci/full-run.test.ts#4	delete	yes	Still inside the interval, then at night: both answers repeat; only the wording is new.	lib/testing/ci/full-run.test.ts#3
+lib/testing/ci/full-run.test.ts#5	delete	no	An hour off at the window edge is a slightly worse schedule; the nightly covers it.	nothing, accepted
+lib/testing/ci/full-run.test.ts#6	delete	yes	Repeats the interval and the already tested head in one story.	lib/testing/ci/full-run.test.ts#1 and #3
+lib/testing/ci/full-run.test.ts#7	rows	yes	Keep the undefined row: an unreadable diff must not read as documentation. Drop the tooling row, which repeats ordinary code.	lib/testing/ci/full-run.test.ts#3
