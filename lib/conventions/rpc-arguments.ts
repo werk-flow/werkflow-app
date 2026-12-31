@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { mayBeReplaced, symbolOf } from './bindings';
-import { unwrap } from './query-chains';
+import { enclosingFunction, unwrap } from './query-chains';
 
 /**
  * What arguments show of the organization: its values on any path, and whether
@@ -24,6 +24,12 @@ function declaredValues(name: ts.Identifier): (ts.Expression | undefined)[] {
   );
 }
 
+/** Whether the function that uses the name also declares it. One declared outside runs at another time, so what it holds here is not shown. */
+export function isOwnBinding(name: ts.Identifier): boolean {
+  const user = enclosingFunction(name);
+  return (symbolOf(name)?.declarations ?? []).every((declaration) => enclosingFunction(declaration) === user);
+}
+
 /** The value a name holds: that of its only declaration, when nothing can replace it or one of these members. */
 export function heldValue(name: ts.Identifier, members: readonly string[]): ts.Expression | undefined {
   const [value, ...others] = declaredValues(name);
@@ -43,7 +49,7 @@ function anyOf(shown: readonly ShownOrganization[]): ShownOrganization {
 
 /**
  * Reads an object literal, `rpcArgs(name, {...})`, a condition, a binding of the
- * file and spreads of these. Anything else is unreadable, a helper's
+ * same function and spreads of these. Anything else is unreadable, a helper's
  * answer included: what it returns depends on code this scan does not run. So
  * is a cycle, and a name that is declared twice or written later, whose
  * declared values are all still shown.
@@ -74,7 +80,7 @@ export function shownOrganization(
     return anyOf([read(node.right), NOTHING]);
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs')
     return shownOrganization(node.arguments[1], names, path);
-  if (!ts.isIdentifier(node)) return UNREADABLE;
+  if (!ts.isIdentifier(node) || !isOwnBinding(node)) return UNREADABLE;
   const declared = anyOf(declaredValues(node).map(read));
   if (heldValue(node, names)) return declared;
   return { ...declared, passed: leavesOut(declared) ? 'not-shown' : 'unknown' };

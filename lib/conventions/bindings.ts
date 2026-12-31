@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { isAssignmentOperator, stringValue, unwrap } from './query-chains';
+import { enclosingFunction, isAssignmentOperator, stringValue, unwrap } from './query-chains';
 
 // What a name in one file is bound to, and what can change it afterwards. The
 // scans of one file resolve a name through its symbol, never through its text:
@@ -68,7 +68,7 @@ function writeTarget(node: ts.Node): ts.Expression | undefined {
 }
 
 /** A write: the binding it reaches, and the member it ends in, or undefined for the whole value or a computed member. */
-type Write = { symbol: ts.Symbol | undefined; member: string | undefined };
+type Write = { place: ts.Expression; symbol: ts.Symbol | undefined; member: string | undefined };
 
 const writesByFile = new WeakMap<ts.SourceFile, readonly Write[]>();
 
@@ -83,6 +83,7 @@ function writesIn(source: ts.SourceFile): readonly Write[] {
       while (ts.isPropertyAccessExpression(owner) || ts.isElementAccessExpression(owner))
         owner = unwrap(owner.expression);
       writes.push({
+        place,
         symbol: ts.isIdentifier(owner) ? symbolOf(owner) : undefined,
         member: memberName(place),
       });
@@ -95,14 +96,17 @@ function writesIn(source: ts.SourceFile): readonly Write[] {
 
 /**
  * Whether a write in the file can replace the binding's value or one of these
- * members, so its declaration does not show what it holds. A write to such a
- * member counts through any name, which may be an alias or a loop variable; a
- * write to another member never does. A change made inside a call, such as
- * `Object.assign(name, …)`, is not seen.
+ * members, so its declaration does not show what it holds. In the function
+ * that declares it, a write to such a member counts through any name, which may
+ * be an alias or a loop variable; a write to another member never does. A
+ * change made inside a call, such as `Object.assign(name, …)`, is not seen.
  */
 export function mayBeReplaced(name: ts.Identifier, members: readonly string[]): boolean {
   const symbol = symbolOf(name);
-  return writesIn(name.getSourceFile()).some((write) =>
-    write.member === undefined ? write.symbol === symbol : members.includes(write.member),
-  );
+  const owners = (symbol?.declarations ?? []).map((node) => enclosingFunction(node) ?? node.getSourceFile());
+  return writesIn(name.getSourceFile()).some(({ place, symbol: written, member }) => {
+    if (member === undefined) return written === symbol;
+    if (!members.includes(member)) return false;
+    return written === symbol || owners.some((owner) => owner.pos <= place.pos && place.end <= owner.end);
+  });
 }

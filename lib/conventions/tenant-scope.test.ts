@@ -9,7 +9,7 @@ import {
   type OriginScope,
 } from './organization-origin';
 import { listProductSources, repositoryRoot } from './product-sources';
-import { heldValue, leavesOut, shownOrganization } from './rpc-arguments';
+import { heldValue, isOwnBinding, leavesOut, shownOrganization } from './rpc-arguments';
 import { commentsAbove, lineComments, type LineComment } from './source-comments';
 import {
   chainCalls,
@@ -123,11 +123,14 @@ function payloadNamesOrganization(payload: ts.Expression, depth = 0): boolean {
       return returnedExpressions(callback).every((returned) => payloadNamesOrganization(returned, depth + 1));
     }
     if (method === 'filter' || method === 'slice' || method === 'concat') {
-      return payloadNamesOrganization(node.expression.expression, depth + 1);
+      const added = method === 'concat' ? node.arguments : [];
+      return [node.expression.expression, ...added].every((rows) =>
+        payloadNamesOrganization(ts.isSpreadElement(rows) ? rows.expression : rows, depth + 1),
+      );
     }
   }
   if (ts.isIdentifier(node)) {
-    const held = heldValue(node, ['organization_id']);
+    const held = isOwnBinding(node) ? heldValue(node, ['organization_id']) : undefined;
     return held !== undefined && payloadNamesOrganization(held, depth + 1);
   }
   return shownOrganization(node, ['organization_id']).passed === 'always';
@@ -141,7 +144,7 @@ function returnedExpressions(callback: ts.ArrowFunction | ts.FunctionExpression)
     if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
     ts.forEachChild(node, visit);
   });
-  return returned.length ? returned : [];
+  return returned;
 }
 
 function filtersOrganization({ method, call }: ChainCall): boolean {
@@ -630,9 +633,10 @@ test('planted overrides: no helper, branch or changed object hides a raw organiz
 });
 
 test('planted replacements: the organization is the last word of its arguments', () => {
-  const problems = (body: string): string[] =>
+  const problems = (body: string, helper?: string): string[] =>
     actionFindings(
       `const auth = await resolveActionContext(); if (!auth.success) return auth;\nconst admin = createSupabaseAdminClient();\n${body}`,
+      helper,
     );
   const own = 'p_organization_id: auth.context.orgId';
   const unread = 'rpc close_job: does not visibly pass its organization and has no tenant-scope annotation';
@@ -652,6 +656,8 @@ test('planted replacements: the organization is the last word of its arguments',
     `const args = { ${own} }; const draft = args; draft.p_organization_id = rawInput; await admin.rpc('close_job', args);`,
     `const args = rawInput; const send = () => { if (preview) { const args = { ${own} }; return show(args); } return run(() => admin.rpc('close_job', args)); }; await send();`,
     `let args = { ${own} }; const change = () => { ({ args, ...args } = rawInput); }; await admin.rpc('close_job', args);`,
+    // A function that runs later reads what the outer variable holds then.
+    `const args = { ${own} }; const draft = args; draft[key] = rawInput; const send = () => admin.rpc('close_job', args); await send();`,
   ])
     expect(problems(body)).toEqual([unread]);
   for (const body of [
@@ -664,6 +670,13 @@ test('planted replacements: the organization is the last word of its arguments',
     `await admin.rpc('close_job', rawInput ? { ${own}, p_job_id: rawInput } : { ${own} });`,
   ])
     expect(problems(body)).toEqual([]);
+  // A write in another function of the file changes an object of that function.
+  expect(
+    problems(
+      `const args = { ${own} }; await admin.rpc('close_job', args);`,
+      'function rename(draft, x) { draft.p_organization_id = x; }',
+    ),
+  ).toEqual([]);
   // A write that cannot supply the organization leaves its absence visible: no comment excuses it.
   for (const write of ['args.p_job_id = 2', 'args = { p_job_id: 2 }'])
     expect(
@@ -697,6 +710,14 @@ test('planted replacements: the organization is the last word of its arguments',
     ).toEqual([
       'rpc close_job: organization value `args.p_organization_id` does not derive from a resolved context or a loaded row (p_organization_id of an object literal)',
     ]);
+  // A trusted spread that lacks the member leaves the raw value before it.
+  expect(
+    problems(
+      `const input = { organization_id: rawInput, ...auth.context }; await admin.rpc('close_job', { p_organization_id: input['organization_id'] });`,
+    ),
+  ).toEqual([
+    "rpc close_job: organization value `input['organization_id']` is the Server Action's raw parameter rawInput",
+  ]);
   // The variable of the inner block is the one the call reads.
   expect(
     problems(
@@ -713,13 +734,17 @@ test('planted replacements: the organization is the last word of its arguments',
     `let row = { ${row} }; row = { title: 'x' }; await admin.from('jobs').insert(row);`,
     `const rows = [{ ${row} }]; for (const row of rows) row.organization_id = rawInput; await admin.from('jobs').insert(rows);`,
     `const rows = [{ ${row} }]; const change = () => { rows[0].organization_id = rawInput; }; await admin.from('jobs').insert(rows);`,
+    `const rows = [{ ${row} }]; await admin.from('jobs').insert(rows.concat({ ${row}, ...rawInput }));`,
+    `const rows = [{ ${row} }]; const save = () => admin.from('jobs').insert(rows); await save();`,
+    `const base = { ${row} }; await admin.from('jobs').insert(rawInput.map((title) => ({ title, ...base })));`,
   ])
     expect(problems(body)).toEqual(['jobs: no organization filter and no tenant-scope annotation']);
   for (const body of [
     `await admin.from('jobs').insert({ ...rawInput, ${row} });`,
     `await admin.from('jobs').insert({ ...rawInput, 'organization_id': auth.context.orgId });`,
     `const rows = [{ ${row} }]; rows[0].title = 'x'; await admin.from('jobs').insert(rows);`,
-    `const base = { ${row} }; await admin.from('jobs').insert(rawInput.map((title) => ({ title, ...base })));`,
+    `const rows = [{ ${row} }]; await admin.from('jobs').insert(rows.concat([{ ${row} }], ...[rows]));`,
+    `const base = { ${row} }; await admin.from('jobs').insert(rawInput.map((title) => ({ title, ...base, ${row} })));`,
   ])
     expect(problems(body)).toEqual([]);
 });

@@ -363,7 +363,10 @@ function identifierOrigin(
   );
 }
 
-/** The origin of `path` read from an object literal; a later property or spread wins over an earlier one. */
+/**
+ * The origin of `path` read from an object literal. The last property of that
+ * name wins; a spread after it may lack the member, so both must be trusted.
+ */
 function objectOrigin(
   node: ts.ObjectLiteralExpression,
   path: readonly string[],
@@ -372,16 +375,22 @@ function objectOrigin(
 ): Origin {
   const [member, ...rest] = path;
   if (member === undefined) return { kind: 'unknown', text: 'an object literal' };
+  const unknown: Origin = { kind: 'unknown', text: `${member} of an object literal` };
+  let spread: Origin | undefined;
   for (const property of [...node.properties].reverse()) {
-    if (ts.isSpreadAssignment(property)) return pathOrigin(property.expression, path, scope, depth + 1);
+    if (ts.isSpreadAssignment(property)) {
+      const origin = pathOrigin(property.expression, path, scope, depth + 1);
+      spread = spread ? both(spread, origin) : origin;
+      continue;
+    }
     // A computed key may name the member.
-    if (ts.isComputedPropertyName(property.name)) break;
+    if (ts.isComputedPropertyName(property.name)) return unknown;
     if (property.name.text !== member) continue;
-    if (ts.isShorthandPropertyAssignment(property)) return pathOrigin(property.name, rest, scope, depth + 1);
-    if (ts.isPropertyAssignment(property)) return pathOrigin(property.initializer, rest, scope, depth + 1);
-    break;
+    if (!ts.isShorthandPropertyAssignment(property) && !ts.isPropertyAssignment(property)) return unknown;
+    const value = ts.isPropertyAssignment(property) ? property.initializer : property.name;
+    return both(pathOrigin(value, rest, scope, depth + 1), spread ?? { kind: 'trusted' });
   }
-  return { kind: 'unknown', text: `${member} of an object literal` };
+  return spread ?? unknown;
 }
 
 /** The name of a module-level function that is not exported, so every caller is in this file. */
@@ -485,7 +494,6 @@ function readOrigin(start: ts.CallExpression, scope: OriginScope, depth: number)
 
 function callOrigin(call: ts.CallExpression, scope: OriginScope, depth: number): Origin {
   const name = calleeName(call);
-  if (name !== undefined && scope.resolvers.has(name)) return { kind: 'trusted' };
   const start = chainStart(call);
   if (start) return readOrigin(start, scope, depth);
   if (name === 'loggedRead' && call.arguments[1]) return pathOrigin(call.arguments[1], [], scope, depth + 1);
