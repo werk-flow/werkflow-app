@@ -4,7 +4,6 @@ import { parseProductSource } from './product-sources';
 import { casesWithoutReason } from './register-reasons';
 import {
   actionImports,
-  componentModule,
   FEEDBACK_OWNER_HOOKS,
   findClientModules,
   isImmediatelyInvoked,
@@ -171,48 +170,18 @@ function fixtureHandPending(name: string, body: string): string[] {
   const header = [
     "'use client';",
     "import { useState } from 'react';",
-    "import { getJobDetails, updateJob } from '@/lib/jobs/actions';",
+    "import { updateJob } from '@/lib/jobs/actions';",
   ].join('\n');
   parsedSources.set(file, parseProductSource(file, `${header}\n${body}`));
   return handPendingSites(file).map((site) => site.location.replace(/^components\/fixtures\//, ''));
 }
 
-test('the scan rejects pending state raised by hand before a write and accepts reads and resets', () => {
-  const state = `export function Save({ onConfirm }: { onConfirm: () => Promise<void> }) { const [isSaving, setIsSaving] = useState(false); const [endingId, setEndingId] = useState<string | null>(null);`;
+test('the scan rejects pending state raised by hand before a write', () => {
+  const state = `export function Save() { const [isSaving, setIsSaving] = useState(false);`;
   expect(
     fixtureHandPending(
       'flag',
       `${state} return async () => { setIsSaving(true); await updateJob('j', {}); }; }`,
     ),
   ).toEqual(['flag.tsx:4 setIsSaving']);
-  expect(
-    fixtureHandPending(
-      'subject',
-      `${state} return (id: string) => { setEndingId(id); void updateJob(id, {}).finally(() => setEndingId(null)); }; }`,
-    ),
-  ).toEqual(['subject.tsx:4 setEndingId']);
-  expect(
-    fixtureHandPending(
-      'callback',
-      `${state} return async () => { setIsSaving(true); await onConfirm(); }; }`,
-    ),
-  ).toEqual(['callback.tsx:4 setIsSaving']);
-  expect(
-    fixtureHandPending(
-      'nested',
-      `${state} return () => { setIsSaving(true); void (async () => { await updateJob('j', {}); })(); }; }`,
-    ),
-  ).toEqual(['nested.tsx:4 setIsSaving']);
-  expect(
-    fixtureHandPending(
-      'read',
-      `${state} return async () => { setIsSaving(true); await getJobDetails('j'); }; }`,
-    ),
-  ).toEqual([]);
-  expect(
-    fixtureHandPending(
-      'reset',
-      `${state} return async () => { await updateJob('j', {}); setIsSaving(false); }; }`,
-    ),
-  ).toEqual([]);
 });

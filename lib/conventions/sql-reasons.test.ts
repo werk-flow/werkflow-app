@@ -471,6 +471,19 @@ describe('a state read', () => {
       ).toHaveLength(count);
   });
 
+  test("keeps its lock when another field of the lock's record changes", () => {
+    const row = (text: string): string => text.replaceAll('id = p_id', 'id = v_job.id');
+    for (const [set, count] of [
+      ['v_job.planned_date := null;', 0],
+      ['v_job.id := p_id;', 1],
+      ['v_job := null;', 1],
+    ] as const)
+      expect(
+        check('state-read', [row(member(`${LOCK}\n${set}\n${FORMS[0]}\n${DECISION}\n${WRITE}`))]),
+        set,
+      ).toHaveLength(count);
+  });
+
   test('takes the alias of its own table, not that of a subquery over the same table', () => {
     for (const table of ['public.jobs', 'jobs']) {
       const sibling = `exists (select 1 from ${table} s where s.project_id = j.project_id and s.id <> j.id)`;
@@ -505,6 +518,18 @@ describe('a state read', () => {
       const both = `${LOCK}\n${LOCK.replace('p_id', 'p_other')}\n`;
       expect(check('state-read', [decides(read, both)]), read).toEqual([]);
     }
+  });
+
+  test('of a query named like a table, or of another schema, is none', () => {
+    for (const read of [
+      'with jobs as (select p_id as id, p_status as status) select status into v_status from jobs where id = p_id;',
+      'select status into v_status from private.jobs where id = p_id;',
+      'select status into v_status from jobs(p_id);',
+    ])
+      expect(check('state-read', [decides(read)]), read).toEqual([]);
+    // Nor does such a query lock the table.
+    const fake = 'with jobs as (select 1 as id) select 1 into v_x from jobs where id = p_id for update;\n';
+    expect(check('state-read', [decides(FORMS[0] ?? '', fake)])).toHaveLength(1);
   });
 
   test('passes by comparing the state on write only when it holds the state itself', () => {
@@ -544,5 +569,16 @@ describe('a state read', () => {
       expect(check('state-read', [member(`${record.replace('#', set)} ${compared}`)]), set).toHaveLength(
         count,
       );
+  });
+
+  test('states its reason above the read, one per read', () => {
+    const REASON = `-- state-read: final-state — ${WHY}`;
+    for (const read of FORMS.slice(0, 8))
+      expect(check('state-read', [decides(`${REASON}\n${read}`)]), read).toEqual([]);
+    const twice = `${DECISION}\n${FORMS[0]}`;
+    expect(check('state-read', [decides(`${REASON}\n${FORMS[0]}\n${twice}`)])).toHaveLength(1);
+    expect(
+      check('state-read', [decides(`${REASON}\n${FORMS[0]}\n${DECISION}\n${REASON}\n${FORMS[0]}`)]),
+    ).toEqual([]);
   });
 });

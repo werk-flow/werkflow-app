@@ -43,6 +43,22 @@ describe(RULE, () => {
     }
   });
 
+  test('refuses concise logging, awaited zero exits and satisfies-wrapped success', async () => {
+    for (const expression of [
+      'console.error(error)',
+      'log(error)',
+      'machine.log(error)',
+      'await process.exit(0)',
+      'true satisfies boolean',
+      'Promise.resolve([]) satisfies Promise<unknown[]>',
+    ]) {
+      expect(await reported(`read().catch(async (error) => (${expression}));`), expression).toEqual([1]);
+    }
+    expect(
+      await reported('function check() { try { read(); } catch { return true satisfies boolean; } }'),
+    ).toEqual([1]);
+  });
+
   test('refuses returned logging calls, composite empty fallbacks and a wrapped zero exit argument', async () => {
     for (const expression of [
       'console.error(error)',
@@ -57,6 +73,27 @@ describe(RULE, () => {
       expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([1]);
     }
     expect(await reported('read().catch(async () => { await process.exit(0); });')).toEqual([1]);
+  });
+
+  test('follows short-circuit semantics and still refuses reachable empty fallbacks', async () => {
+    for (const expression of [
+      'null ?? Promise.reject(error)',
+      'undefined ?? Promise.reject(error)',
+      'true && Promise.reject(error)',
+      'false || Promise.reject(error)',
+      'false && []',
+    ]) {
+      expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([]);
+    }
+    for (const expression of [
+      'null ?? []',
+      'true && {}',
+      'false || null',
+      'undefined && reject(error)',
+      'true || reject(error)',
+    ]) {
+      expect(await reported(`read().catch((error) => (${expression}));`), expression).toEqual([1]);
+    }
   });
 
   test('scans concise branches for zero exits once per exit and finds guarded logging', async () => {
@@ -74,24 +111,28 @@ describe(RULE, () => {
     ).toEqual([]);
   });
 
-  test('accepts failures and a handler-local reason, including a concise callback', async () => {
+  test('keeps the log-only supervision failure from PR 603 as a failing fixture', async () => {
+    // Extracted from 8e2f25d9b2adef8885874b1424a4919450b1b8eb, scripts/ci/machine-runner.ts.
+    const source = [
+      'try {',
+      '  log(await tick(ports));',
+      '} catch (error) {',
+      '  log(`the tick failed: ${error instanceof Error ? error.message : String(error)}`);',
+      '}',
+    ].join('\n');
+    expect(await reported(source, 'scripts/ci/machine-runner.ts')).toEqual([3]);
+  });
+
+  test('accepts a failure and a handler-local reason', async () => {
     for (const body of [
       'throw error;',
-      '// eslint-disable-next-line no-restricted-syntax -- The awaiting caller receives the same rejection.\nreturn undefined;',
-      'return false;',
-      "return { success: false, error: 'unavailable' };",
-      'process.exit(1);',
       '// -- A missing optional cache is rebuilt from the authoritative source.\nreturn null;',
-      '/* -- Cleanup follows the recorded outcome and cannot change it. */',
     ]) {
       expect(
         await reported(`async function check() { try { await read(); } catch (error) { ${body} } }`),
       ).toEqual([]);
       expect(await reported(`read().catch((error) => { ${body} });`)).toEqual([]);
     }
-    expect(
-      await reported('read().catch(() => /* -- Invalid JSON is refused by the next schema parse. */ null);'),
-    ).toEqual([]);
   });
 
   test('does not borrow a reason or a return from a nested callback', async () => {

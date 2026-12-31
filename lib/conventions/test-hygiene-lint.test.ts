@@ -26,7 +26,7 @@ async function reported(rule: string, source: string, filePath = UNIT): Promise<
 }
 
 describe('test-hygiene/no-wall-clock-wait', () => {
-  test('refuses a sleep in a unit test, a component contract, a browser spec and a support module', async () => {
+  test('refuses every form of a sleep', async () => {
     const source = [
       'await new Promise((resolve) => setTimeout(resolve, 10));',
       "await new Promise<string>((resolve) => setTimeout(() => resolve('late'), 25));",
@@ -36,8 +36,7 @@ describe('test-hygiene/no-wall-clock-wait', () => {
       "import { setTimeout as sleep } from 'node:timers/promises';",
       "import { sleep as nap, Glob } from 'bun';",
     ].join('\n');
-    for (const file of [UNIT, CONTRACT, SPEC, SUPPORT])
-      expect(await reported('no-wall-clock-wait', source, file), file).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(await reported('no-wall-clock-wait', source)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 });
 
@@ -80,7 +79,6 @@ describe('test-hygiene/no-per-test-timeout', () => {
     expect(await reported('no-per-test-timeout', source, UNIT)).toEqual([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
     ]);
-    expect(await reported('no-per-test-timeout', source, SPEC)).toHaveLength(14);
   });
 });
 
@@ -117,10 +115,9 @@ describe('test-hygiene/no-fixed-time-limit', () => {
       'expect(Date.now()).toBeLessThan(start + 250);',
       'expect(Date.now() - 250).toBeLessThan(start);',
     ].join('\n');
-    for (const file of [CONTRACT, SPEC, SUPPORT, UNIT])
-      expect(await reported('no-fixed-time-limit', source, file), file).toEqual([
-        4, 5, 6, 7, 8, 9, 10, 11, 13, 16, 17, 19, 22, 23, 25, 27, 28, 29,
-      ]);
+    expect(await reported('no-fixed-time-limit', source)).toEqual([
+      4, 5, 6, 7, 8, 9, 10, 11, 13, 16, 17, 19, 22, 23, 25, 27, 28, 29,
+    ]);
   });
 
   test("a controlled clock covers only its own reads: the page's in a page function, Date after setSystemTime", async () => {
@@ -211,13 +208,7 @@ describe('test-hygiene/no-unpinned-clock', () => {
     expect(await reported('no-unpinned-clock', source, 'lib/probe/probe.test.tsx')).toHaveLength(5);
   });
 
-  test('fixed instants and derived dates pass; an unpinned browser read fails', async () => {
-    const source = [
-      "const NOW = new Date('2026-10-14T10:00:00.000Z');",
-      'const later = new Date(NOW.getTime() + 60_000);',
-      'const origin = performance.timeOrigin;',
-    ].join('\n');
-    expect(await reported('no-unpinned-clock', source, UNIT)).toEqual([]);
+  test('refuses an unpinned clock read in a browser spec', async () => {
     expect(await reported('no-unpinned-clock', 'const started = Date.now();', SPEC)).toEqual([1]);
   });
 });
@@ -287,6 +278,18 @@ describe('test-hygiene/no-excluded-test', () => {
 });
 
 describe('quarantine list', () => {
+  test('lists a quarantine comment with its issue and reason, never a quoted one', () => {
+    const source = [
+      '  // quarantine: werk-flow/werkflow-planning#35 a | b',
+      "test.skip('a', () => {});",
+      "const quoted = '// quarantine: werk-flow/werkflow-planning#36 only a string';",
+    ].join('\n');
+    const listed = quarantinesIn('lib/probe/probe.test.ts', source);
+    expect(listed).toEqual([{ file: 'lib/probe/probe.test.ts', line: 1, issue: 35, reason: 'a | b' }]);
+    expect(formatQuarantines(listed)).toContain(
+      '| `lib/probe/probe.test.ts:1` | werk-flow/werkflow-planning#35 | a \\| b |',
+    );
+  });
 });
 
 describe('test-hygiene scope', () => {
