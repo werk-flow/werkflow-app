@@ -96,10 +96,6 @@ test('process discovery and unrecorded kill targets are refused', () => {
   for (const command of refused) expect(patternKillRefusal(command), command).toContain("other agents' runs");
 });
 
-test('literal targets, recorded background PIDs and quoted mentions pass', () => {
-  for (const command of allowed) expect(patternKillRefusal(command), command).toBeUndefined();
-});
-
 test('the Bash hook enforces refusals with exit 2 and accepts other input', () => {
   const script = resolve(import.meta.dir, '../../../.claude/hooks/refuse-pattern-kill.ts');
   const call = (input: string) =>

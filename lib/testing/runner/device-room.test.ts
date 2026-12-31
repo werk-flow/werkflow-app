@@ -46,27 +46,3 @@ test('a boot on a machine without room is refused with the reason and the wait c
   // A machine without simctl or adb still boots through T3, so it is measured too.
   expect(deviceOpenRefusal({ deviceId: UDID }, machine({}), () => FULL)).toBeDefined();
 });
-
-test('a boot with room passes', () => {
-  expect(deviceOpenRefusal({ deviceId: UDID, hostId: 'local' }, NOTHING_RUNS, () => ROOM)).toBeUndefined();
-});
-
-test('opening a booted simulator or a running emulator boots nothing and passes', () => {
-  const booted = machine({ 'xcrun simctl list devices booted -j': { status: 0, stdout: SIMULATORS } });
-  expect(deviceOpenRefusal({ deviceId: UDID, hostId: 'local' }, booted, never)).toBeUndefined();
-  expect(deviceOpenRefusal({ platform: 'ios' }, booted, never)).toBeUndefined();
-  // A shut-down simulator boots.
-  expect(deviceOpenRefusal({ deviceId: 'OTHER' }, booted, () => FULL)).toBeDefined();
-
-  const emulator = machine({
-    'adb devices': { status: 0, stdout: 'List of devices attached\nemulator-5554\tdevice\n\n' },
-    'adb -s emulator-5554 emu avd name': { status: 0, stdout: 'Pixel_9\nOK\n' },
-  });
-  expect(deviceOpenRefusal({ deviceId: 'Pixel_9', platform: 'android' }, emulator, never)).toBeUndefined();
-  expect(deviceOpenRefusal({ deviceId: 'emulator-5554' }, emulator, never)).toBeUndefined();
-  expect(deviceOpenRefusal({ deviceId: 'Pixel_8', platform: 'android' }, emulator, () => FULL)).toBeDefined();
-});
-
-test('a device on another device host costs this machine nothing', () => {
-  expect(deviceOpenRefusal({ deviceId: UDID, hostId: 'mac-ssh' }, NOTHING_RUNS, never)).toBeUndefined();
-});

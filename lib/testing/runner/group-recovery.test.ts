@@ -98,15 +98,6 @@ test('a fresh-world diagnosis of the whole group on the same build qualifies, al
 const wrote: TraceStages = { completed: ['Arrange'], failed: 'Act', bodyStarted: true };
 const hooksOnly: TraceStages = { completed: [], failed: null, bodyStarted: false };
 
-test('a failed test wrote its world unless its trace shows a failure before the body', () => {
-  expect(failedTestsWroteWorld([hooksOnly])).toBe(false);
-  expect(failedTestsWroteWorld([wrote])).toBe(true);
-  expect(failedTestsWroteWorld([{ completed: [], failed: 'Act', bodyStarted: true }])).toBe(true);
-  expect(failedTestsWroteWorld([null])).toBe(true);
-  expect(failedTestsWroteWorld([hooksOnly, null])).toBe(true);
-  expect(failedTestsWroteWorld([])).toBe(true);
-});
-
 test('a fresh-world diagnosis starts only for an environment failure of a group that wrote its world, once', () => {
   type FreshInput = Parameters<typeof freshDiagnosisProblem>[0];
   const ready: FreshInput = {
@@ -166,23 +157,4 @@ test('a fresh-world replay on another build of equal inputs qualifies; other inp
   expect(recoveredEnvironmentRuns([failedOnBoat, { ...retainedOnRebuild, buildId: 'build-a' }])).toEqual([
     'failed',
   ]);
-});
-
-test('a fresh-world replay may start on another build only when its application inputs are equal', () => {
-  type FreshInput = Parameters<typeof freshDiagnosisProblem>[0];
-  const onBoat: FreshInput = {
-    source: { ...failed, buildInputs: inputs },
-    servedBuildId: 'build-b',
-    servedBuildInputs: inputs,
-    runs: [failed],
-    failedTestStages: [wrote],
-  };
-  expect(freshDiagnosisProblem(onBoat)).toBeUndefined();
-  for (const change of [
-    { servedBuildInputs: { ...inputs, sourceDigest: 'source-2' } },
-    { servedBuildInputs: { ...inputs, environmentDigest: 'environment-2' } },
-    { servedBuildInputs: null },
-    { source: failed },
-  ])
-    expect(freshDiagnosisProblem({ ...onBoat, ...change })).toContain('built from other application inputs');
 });

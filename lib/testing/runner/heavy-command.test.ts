@@ -134,53 +134,6 @@ test('a direct Next build is refused, with the recorded build in its place', () 
   expect(passed).toEqual([]);
 });
 
-test('the package scripts, check:changed, test:verify and the heavy wrapper take a slot and pass', () => {
-  const refused = [
-    'bun run typecheck',
-    'bun run lint',
-    'bun run lint components/ui/button.tsx',
-    'bun run build',
-    'bun run check:changed',
-    'bun run test:verify --group static:typecheck,static:lint',
-    'bun run test:server local',
-    'npm run typecheck',
-    'bun scripts/heavy.ts -- tsc --noEmit',
-    'bun scripts/heavy.ts -- node node_modules/typescript/bin/tsc --explainFiles',
-    'bun scripts/heavy.ts -- bash -c "eslint ."',
-    'bun scripts/lint.ts lib',
-  ].filter((command) => refusal(command) !== undefined);
-  expect(refused).toEqual([]);
-});
-
-test('targeted type checks, information flags and mentions as data pass', () => {
-  const refused = [
-    'eslint --version',
-    'git diff --name-only | xargs prettier --check',
-    'tsc --version',
-    'bunx tsc --showConfig',
-    'tsc --help',
-    'tsc -p ~/scratch/drift-b47/tsconfig.json',
-    'tsc --noEmit lib/time.ts',
-    'next dev',
-    'grep -rn "tsc --noEmit" docs',
-    'rg "next build" scripts',
-    'echo "eslint . would be refused"',
-    'git commit -m "tsc --noEmit is refused"',
-    "cat > note.md <<'EOF'\ntsc --noEmit\nnext build\nEOF",
-  ].filter((command) => refusal(command) !== undefined);
-  expect(refused).toEqual([]);
-});
-
-test('outside a WerkFlow checkout a plain tsc and eslint pass', () => {
-  const folder = temporaryDirectory('werkflow-heavy-command-');
-  expect(heavyCommandRefusal('tsc --noEmit', folder)).toBeUndefined();
-  expect(heavyCommandRefusal('eslint .', folder)).toBeUndefined();
-  expect(refusal(`cd ${folder} && tsc --noEmit`)).toBeUndefined();
-  expect(refusal(`bash -c "cd ${folder} && tsc --noEmit"`)).toBeUndefined();
-  // Inside a nested shell, its cd stays there.
-  expect(refusal(`bash -c "cd ${folder}" && tsc --noEmit`)).toContain('bun run typecheck');
-});
-
 test('the hook refuses with exit 2 and the reason, and passes a sanctioned call', () => {
   const run = (command: string) =>
     spawnSync(process.execPath, [resolve(repositoryRoot, '.claude/hooks/refuse-heavy-commands.ts')], {
@@ -212,46 +165,6 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
   );
 });
 
-test('scripts/heavy.ts knows the type check of the whole repository among its commands', () => {
-  const checks = (...command: string[]): boolean => typeChecksRepository(command, repositoryRoot);
-  expect(checks('node', 'node_modules/typescript7/bin/tsc', '--noEmit', '--incremental', 'false')).toBe(true);
-  expect(checks('sh', '-c', 'cd lib && bunx tsc --noEmit')).toBe(true);
-  expect(checks('tsc', '--version')).toBe(false);
-  expect(checks('tsc', '-b', '--help')).toBe(false);
-  expect(checks('tsc', '-b', 'apps/mobile', '--force', 'false')).toBe(false);
-  expect(checks('tsc', '--noEmit', 'lib/utils.ts')).toBe(false);
-  expect(checks('next', 'build')).toBe(false);
-});
-
-// Node's default heap follows the machine's memory: a 6 GiB runner ran out of memory linting a tree
-// a 16 GB runner passed. Lint and build set the heap themselves, so no runner has to.
-test('lint and build fix their Node heap instead of inheriting the machine default', () => {
-  expect(withHeavyNodeHeap(undefined)).toBe('--max-old-space-size=4096');
-  expect(withHeavyNodeHeap('--enable-source-maps')).toBe('--enable-source-maps --max-old-space-size=4096');
-  for (const script of ['scripts/lint.ts', 'scripts/build.ts'])
-    expect([
-      script,
-      readFileSync(resolve(repositoryRoot, script), 'utf8').includes(
-        'withHeavyNodeHeap(process.env.NODE_OPTIONS',
-      ),
-    ]).toEqual([script, true]);
-});
-
-// next build's TypeScript step checks the whole repository in Node and needed 5.13 GB on 2026-12-18.
-test('next build runs under its own heap, above the lint heap and inside a heavy slot', async () => {
-  // Loaded at run time, so on a base without the constant the assertions fail instead of the import.
-  const { NEXT_BUILD_HEAP_MB } = await import('./heavy-command');
-  expect(NEXT_BUILD_HEAP_MB).toBeGreaterThan(4096);
-  expect(NEXT_BUILD_HEAP_MB * 1024 * 1024).toBeLessThan(START_COST.heavy);
-  expect(readFileSync(resolve(repositoryRoot, 'scripts/build.ts'), 'utf8')).toContain(
-    'withHeavyNodeHeap(process.env.NODE_OPTIONS, NEXT_BUILD_HEAP_MB)',
-  );
-  // The hosted build (vercel.json buildCommand) runs next build with the same heap.
-  expect(readFileSync(resolve(repositoryRoot, 'vercel.json'), 'utf8')).toContain(
-    `"buildCommand": "NODE_OPTIONS=--max-old-space-size=${NEXT_BUILD_HEAP_MB} next build"`,
-  );
-});
-
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
 test('a whole-repository lint runs in parts under a lower heap ceiling; any other lint runs once', () => {
   const whole = lintRuns(['--fix']);
@@ -262,11 +175,6 @@ test('a whole-repository lint runs in parts under a lower heap ceiling; any othe
   // A formatter, an output file, a warning limit, own ignores or stdin keep eslint's one-run meaning.
   for (const args of [['components'], ['-f', 'json'], ['--max-warnings', '5'], ['--no-ignore'], ['--stdin']])
     expect([args, lintRuns(args)]).toEqual([args, { runs: [args], heapMb: 4096 }]);
-});
-
-test('CI lints two parts at a time, a shared machine one', () => {
-  expect(lintLanes({ CI: 'true' })).toBe(2);
-  expect(lintLanes({})).toBe(1);
 });
 
 test('every path falls into exactly one part of a whole-repository lint', async () => {

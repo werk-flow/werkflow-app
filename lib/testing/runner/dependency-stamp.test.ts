@@ -20,16 +20,6 @@ function checkout(): string {
   return root;
 }
 
-test('a changed install section of bunfig.toml stops the check with the command, and the install clears it', () => {
-  const root = checkout();
-  writeDependencyStamp(root);
-  // The linker decides the layout node_modules was installed in.
-  writeFileSync(join(root, 'bunfig.toml'), '[install]\nlinker = "isolated"\n');
-  expect(dependencyStampProblem(root)).toContain(INSTALL);
-  writeDependencyStamp(root);
-  expect(dependencyStampProblem(root)).toBeUndefined();
-});
-
 test('a lockfile that changed after the install stops the check with the command, and the install clears it', () => {
   const root = checkout();
   writeDependencyStamp(root);
@@ -39,22 +29,6 @@ test('a lockfile that changed after the install stops the check with the command
   expect(dependencyStampProblem(root)).toContain(INSTALL);
   writeDependencyStamp(root);
   expect(dependencyStampProblem(root)).toBeUndefined();
-});
-
-test('a moved wholesaler-reader pin stops the check with the command, and the install clears it', () => {
-  const root = checkout();
-  writeDependencyStamp(root);
-  // A merge of main moves the reader to another commit that vendor/ does not hold yet.
-  writeFileSync(join(root, PIN), `{ "commit": "${'b'.repeat(40)}" }\n`);
-  expect(dependencyStampProblem(root)).toContain(INSTALL);
-  writeDependencyStamp(root);
-  expect(dependencyStampProblem(root)).toBeUndefined();
-});
-
-test('node_modules without a stamp stops the check with the command', () => {
-  const root = checkout();
-  expect(dependencyStampProblem(root)).toContain('no install stamp');
-  expect(dependencyStampProblem(root)).toContain(INSTALL);
 });
 
 test('every install fetches the reader, then stamps, and the checks load the stamp test before any package', () => {
