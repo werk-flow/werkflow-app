@@ -9,6 +9,46 @@ import { textInDom } from '../golden/support/steps/shared';
 // worker sees no reviewer reason, and the image fallback speaks German
 // (werk-flow/werkflow-planning#68).
 
+test.describe('employee work report on touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test('at 844 px a long report title clears the close button', async ({ page }) => {
+    const title = 'Wartung Wärmepumpe, Heizkreis 1, Speicher und Steuerung im Keller, Bericht Anlage 12';
+    await openContractFixture(page, 'work-artifact-customer-decision', { stylesheet: true });
+    const opener = page.getByRole('button', { name: /Wartung Heizung/ });
+    await expect(opener).toBeVisible();
+    await page.getByRole('main').evaluate((main, text) => {
+      main.setAttribute('data-field-worker', '');
+      const revision = window.uiContractWorkArtifacts.detail?.revisions[0];
+      if (!revision) throw new Error('Missing work report');
+      revision.title = text;
+    }, title);
+    await opener.tap();
+    const dialog = page.getByRole('dialog', { name: title });
+    const heading = dialog.getByRole('heading', { name: title });
+    await heading.tap({ trial: true });
+    const text = await heading.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { right, bottom } = range.getBoundingClientRect();
+      return { right, bottom };
+    });
+    // The title must clear both the close icon and the footer's Schließen action.
+    const controls = dialog.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(controls).toHaveCount(2);
+    expect(
+      await controls.evaluateAll(
+        (buttons, title) =>
+          buttons.every((button) => {
+            const { left, top } = button.getBoundingClientRect();
+            return left >= title.right || top >= title.bottom;
+          }),
+        text,
+      ),
+    ).toBe(true);
+  });
+});
+
 async function openReport(page: Page, viewer: 'employee' | 'admin' = 'employee'): Promise<Locator> {
   await page.addInitScript((who) => {
     window.uiContractWorkArtifactViewer = who;
