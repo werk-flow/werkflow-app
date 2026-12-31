@@ -408,6 +408,11 @@ assert.ok(
 // were missing or forbidden, never decides that they lead it, and never opens work to a caller without it.
 const { RegionLoadError } = await import('@/components/shared/region-load-error');
 const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
+const { OfficeProjectDownload, OfficeProjectPage } = await import(
+  '@/components/auftraege/project-detail/office-project-loader'
+);
+const { ProjectDetailContent } = await import('@/components/auftraege/project-detail/project-detail-content');
+const { PageShell } = await import('@/components/shared/page-shell');
 const { RouteRedirect } = await import('@/components/shared/route-redirect');
 const { LedProjectPage } = await import('@/components/auftraege/project-detail/led-project-overview');
 type Shown = 'work' | 'lead page' | 'sent away' | 'failed';
@@ -435,19 +440,27 @@ async function shownWhile(page: Render, failing: number): Promise<Shown> {
   failingRead = failing;
   let root: ReactElement;
   try {
-    root = await shownElement(page);
+    root = await shownElement(page, OfficeProjectDownload);
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('redirect:')) return 'sent away';
     throw error;
   }
   if (root.type === RegionLoadError) return 'failed';
-  if (root.type === OfficeJobPage) {
-    // The page keeps its last job under this key while a read fails, so the key names who may see it.
+  if (root.type === OfficeJobPage || root.type === OfficeProjectPage) {
+    // The page keeps its last job or project under this key while a read fails, so the key names who may see it.
     assert.deepEqual(String(field(root.props, 'readKey')).split('/').slice(0, 2), [viewedFrom, CALLER_ID]);
     return field(root.props, 'failure') ? 'failed' : 'work';
   }
   if (root.type === LedProjectPage) return 'lead page';
-  return root.type === RouteRedirect ? 'sent away' : 'work';
+  if (root.type === RouteRedirect) return 'sent away';
+  // A page that is none of these is no proof that the work shows. A field worker's job page has no component
+  // of its own: it draws its shell or its record. Nothing may stand before the office's page either, because
+  // a sibling on its successful path alone would restart it after a failed refresh.
+  assert.ok(
+    root.type === ProjectDetailContent || root.type === PageShell || root.type === 'div',
+    'the page shows an unknown element first',
+  );
+  return 'work';
 }
 
 const jobPage = pages['/auftraege/[jobNumber]'];

@@ -11,7 +11,7 @@ import { HeldUntilHydrated } from '../job-detail/held-until-hydrated';
 import { JobChargingBasisSection, JobOrdersSection } from '../job-detail/job-order-sections';
 import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { OFFICE_WORK } from '../lifecycle/work-lifecycle-office';
-import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
+import type { OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import { OfficeProjectJobs } from './office-project-jobs';
@@ -57,6 +57,7 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
   const lifecycle = useGroupRead(content.pageStale ? null : content.lifecycleSnapshot, liveProject.id);
   const handoverRead = useGroupRead(content.handoverWorkspace, liveProject.id);
   const handover = projectHandover(handoverRead.shown, liveProject);
+  const handoverFailed = content.handoverWorkspace === null;
 
   // Creating a job needs the current team. An open form keeps the last one and its draft.
   const membersFailed = state.reads.membersFailure !== null;
@@ -80,7 +81,8 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
         office={{
           work: OFFICE_WORK,
           projectSteps: {
-            handover: handover?.step ?? null,
+            // An outdated Übergabe may have moved on too: it stays below, but is no next step.
+            handover: (!handoverFailed && !content.pageStale && handover?.step) || null,
             firstJob: liveJobs.length === 0 && !membersFailed ? firstJob : null,
             record: (work) => (
               <ProjectRecord
@@ -98,8 +100,7 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                 }
                 details={<ProjectFields {...props} />}
               >
-                <OriginRequestLine originRequest={content.originRequest} />
-                {handoverRead.shown === null && (
+                {handoverFailed && !handover && (
                   <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />
                 )}
                 {handover && (
@@ -107,7 +108,7 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                     {handover.summary(work.promotedAction === 'handover' ? 'promoted' : 'secondary')}
                   </StaleRegion>
                 )}
-                <WorkRequestEntriesSection kind="project" id={liveProject.id} />
+                <WorkRequestEntriesSection bare kind="project" id={liveProject.id} />
                 {content.scopeSection}
                 <ProjectEvidence state={state} currentUserId={content.currentUserId} office />
                 <ProjectTime state={state} office />

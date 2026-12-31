@@ -234,6 +234,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('use-client-option.ts') ||
         args.importer.endsWith('use-request-work-targets.ts') ||
         args.importer.endsWith('use-work-billing-parties.ts') ||
+        args.importer.endsWith('work-request-entries-section.tsx') ||
         args.importer.endsWith('use-work-lifecycle-dependency-form.ts')
       )
         return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };

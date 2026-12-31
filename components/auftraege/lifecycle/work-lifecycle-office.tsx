@@ -138,6 +138,8 @@ function recommendation({
       if (step.kind === 'not_started' && projectSteps?.firstJob) {
         return { label: projectSteps.firstJob.label, action: projectSteps.firstJob };
       }
+      // An outdated state may have moved on, so it recommends nothing but a look at it.
+      if (view.isStale) return { label: 'Arbeitsstand prüfen' };
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
           label,

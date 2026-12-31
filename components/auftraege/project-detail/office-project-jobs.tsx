@@ -62,14 +62,13 @@ export function OfficeProjectJobs({
         ),
       })}
       {membersFailed && (
-        <RegionLoadError title="Die Mitarbeiterliste konnte nicht geladen werden" className="m-3">
+        <RegionLoadError title="Die Mitarbeiterliste konnte nicht geladen werden" className="mb-3">
           Neue Aufträge kannst du anlegen, sobald sie wieder geladen ist.
         </RegionLoadError>
       )}
       {jobs.length === 0 ? (
         <EmptyState
           size="compact"
-          className="p-4"
           title="Noch keine Aufträge in diesem Projekt."
           reason="Ein Projekt bündelt mehrere Aufträge; diesem ist noch keiner zugeordnet."
           nextStep="Ordne Aufträge über „Zuweisen“ zu."

@@ -38,7 +38,7 @@ export function ProjectDetailTimeSummaryCard({
 
   return (
     <div className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}>
-      <SectionTitle icon={<Clock className="size-4" />} className="mb-4">
+      <SectionTitle icon={<Clock className="size-4" />} className={cn('mb-4', bare && 'text-foreground')}>
         Gesamte Zeiterfassung
       </SectionTitle>
 
