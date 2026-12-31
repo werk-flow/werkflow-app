@@ -904,6 +904,8 @@ test('the employee day gives the current visit more room until personal actions 
   await loadWorkerStyles(page);
   await openStart(page, { stored: EMPTY_DAY }, '2026-11-17T07:00:00Z');
   const main = MAIN(page);
+  // The day arrives on its own and changes its height when it replaces its placeholder.
+  await expect(main.getByText('Keine Einsätze heute')).toBeVisible();
   const section = (name: string) =>
     main.getByRole('region', { name, exact: true }).evaluate((node) => {
       const { top, bottom, left, right, width } = node.getBoundingClientRect();
