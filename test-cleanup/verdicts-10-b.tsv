@@ -1,0 +1,111 @@
+lib/testing/selection/group-durations.test.ts#1	delete	no	A wrong median only makes shard packing slightly worse; the refresh is a manual script whose JSON diff is reviewed.	nothing, accepted; ci-plan.test.ts "every shard of a full run ends inside the Browser timeout on a slow runner" bounds the committed file
+lib/testing/selection/group-durations.test.ts#2	delete	no	A failed result counted by mistake only skews packing seconds; dropped ids are harmless leftovers in the JSON.	nothing, accepted; ci-plan.test.ts bounds the committed durations against the Browser timeout
+lib/testing/selection/group-durations.test.ts#3	keep	no	Growth no longer raising seconds packs component shards into their job timeout, which blocked merges once (#1701).	-
+lib/testing/selection/group-durations.test.ts#4	delete	no	The default for an unrecorded group only shifts shard packing slightly.	nothing, accepted
+lib/testing/selection/group-durations.test.ts#5	delete	no	106 lines on which receipts feed a manually refreshed packing hint; a wrong sample only worsens the schedule.	nothing, accepted; the refreshed JSON is reviewed in its PR
+lib/testing/selection/group-selection.test.ts#1	keep	yes	Unit, static or SQL gates silently leaving a change plan, or the advisory check no longer following dependency inputs.	-
+lib/testing/selection/group-selection.test.ts#2	keep	yes	Product change no longer selecting the critical journeys and the permission groups of its scope.	-
+lib/testing/selection/group-selection.test.ts#3	keep	yes	Changed spec or shared support no longer running its own group or the critical journeys.	-
+lib/testing/selection/group-selection.test.ts#4	keep	yes	Auth, session, dependency or schema file losing its security group; a renamed group id leaving the core table.	-
+lib/testing/selection/group-selection.test.ts#5	rows	yes	Drop the first two assertions (p1-24a.spec.ts and steps/shared.ts): same branches as #3. Keep the loop of files selecting no browser group.	lib/testing/selection/group-selection.test.ts#3
+lib/testing/selection/group-selection.test.ts#6	keep	yes	Shared fixture change no longer running the runner pilots and critical journeys.	-
+lib/testing/selection/group-selection.test.ts#7	keep	yes	Runner or planner change no longer running the integration pilots that prove the runner.	-
+lib/testing/selection/group-selection.test.ts#8	keep	yes	Repair absorbing changed test code or failed groups into the baseline without running them.	-
+lib/testing/selection/group-selection.test.ts#9	rows	yes	Keep the changed performance spec and the release assertion. Drop the two product files and the unresolved case.	lib/testing/selection/group-selection.test.ts#2 (product file) and #8 (unresolved performance group)
+lib/testing/selection/group-selection.test.ts#10	delete	yes	Each assertion repeats another case: product, style, dependency, docs, failed release-only group and release mode.	lib/testing/selection/group-selection.test.ts#4 (product, styles, package.json), #23 (docs, tests), #8 (failed release-only group), #9 (release)
+lib/testing/selection/group-selection.test.ts#11	keep	yes	Deleted or changed acceptance set no longer selecting the group that loads its directory; no import names it.	-
+lib/testing/selection/group-selection.test.ts#12	keep	yes	Changed drift page file, loaded by directory, silently selecting no drift check.	-
+lib/testing/selection/group-selection.test.ts#13	keep	yes	Proof reuse accepting a pass from older content of the selecting or product files.	-
+lib/testing/selection/group-selection.test.ts#14	keep	yes	Stale pilot pass reused after a registry row changed because another file gave the selection reason.	-
+lib/testing/selection/group-selection.test.ts#15	keep	yes	Baseline moving past an unresolved failure, so its groups are never run again.	-
+lib/testing/selection/group-selection.test.ts#16	keep	yes	Report from an old merge base used as baseline after merging main, hiding what changed.	-
+lib/testing/selection/group-selection.test.ts#17	keep	yes	Unresolved group on a new merge base replacing the change's own groups instead of joining them.	-
+lib/testing/selection/group-selection.test.ts#18	delete	no	measuredGroupsForChange only prints a hint line in verify.ts; it selects nothing.	nothing, accepted; the group staying unselected is proven by lib/testing/selection/group-selection.test.ts#2
+lib/testing/selection/group-selection.test.ts#19	delete	yes	The CI plan case drives the same selector through the same four situations; the failed release-only group is in repair mode.	lib/testing/selection/ci-plan.test.ts "layout groups and captures run in a pull request only when their own test code changed..."; lib/testing/selection/group-selection.test.ts#8 (repair) and #9 (performance group with its own spec changed)
+lib/testing/selection/group-selection.test.ts#20	rows	yes	Drop the fonts/postcss loop and the patch assertion: the same isProductFile and dependency row. Keep all other assertions.	lib/testing/selection/group-selection.test.ts#4 (fonts/text.woff2, postcss.config.mjs, patches/)
+lib/testing/selection/group-selection.test.ts#21	delete	no	Tier only decides which local groups run first; a fault gives a slightly worse order.	nothing, accepted
+lib/testing/selection/group-selection.test.ts#22	keep	yes	Changed audited page or dialog no longer running its layout sweep, or a stale pass counting for it.	-
+lib/testing/selection/group-selection.test.ts#23	keep	yes	Product change or reference edit no longer running the visual references; turned main red before (#694).	-
+lib/testing/selection/mobile-route-inventory.test.ts#1	keep	no	Rule over the real tree: a new page silently missing from the phone audits and visual references.	-
+lib/testing/selection/opened-fixtures.test.ts#1	delete	yes	A missed name fails the real contract specs, which all run when this reader changes.	lib/testing/selection/contract-comparison.test.ts "a fixture affects its own specs, its removal and a class it spells itself included"; openContractFixture fails any spec whose opened fixture was not read (tests/ui-contracts/open-fixture.ts, assertReadFixture)
+lib/testing/selection/opened-fixtures.test.ts#2	delete	yes	Real specs open template names; a missed one fails them, and all run when this reader changes.	tests/ui-contracts/time-history-arrival.spec.ts and invoice-editor.spec.ts (template fixture names); openContractFixture fails any spec whose opened fixture was not read (tests/ui-contracts/open-fixture.ts, assertReadFixture)
+lib/testing/selection/opened-fixtures.test.ts#3	delete	no	A letterless text matching every fixture only selects more specs than needed.	nothing, accepted: over-selection only
+lib/testing/selection/opened-fixtures.test.ts#4	delete	no	Only a checkout behind a symlink is affected, and there the contract specs fail at once.	loud failure: openContractFixture fails any spec whose opened fixture was not read (tests/ui-contracts/open-fixture.ts, assertReadFixture)
+lib/testing/selection/opened-fixtures.test.ts#5	delete	yes	Real specs open fixtures through support modules; missing them fails those specs.	tests/ui-contracts/request-attach.spec.ts (fixture named only in request-record-page.ts); openContractFixture fails any spec whose opened fixture was not read (tests/ui-contracts/open-fixture.ts, assertReadFixture)
+lib/testing/selection/opened-fixtures.test.ts#6	delete	yes	The fail-open half is proven on the comparison itself; the other half only avoids extra runs.	lib/testing/selection/contract-comparison.test.ts "a spec runs when its imports do not resolve, or when it opens a fixture under no name of its own"
+lib/testing/selection/page-tab-inventory.test.ts#1	keep	no	Rule over the real tree: a new tab is never opened by the layout audits.	-
+lib/testing/selection/page-tab-inventory.test.ts#2	keep	no	Rule over the real tree: a tab set on a page its role's audit does not visit.	-
+lib/testing/selection/page-tab-inventory.test.ts#3	keep	no	The scanner sample for a breach: a missing, a stale and an unreadable TabsTrigger value.	-
+lib/testing/selection/page-tab-inventory.test.ts#4	delete	no	Accept sample; a scanner that cannot read this form fails on the first real page using it.	lib/testing/selection/page-tab-inventory.test.ts#1 fails loudly with an unresolved entry
+lib/testing/selection/page-tab-inventory.test.ts#5	rows	no	Keep only the item form "T"; drop the .map and .filter forms, which real pages use and #1 therefore reads.	lib/testing/selection/page-tab-inventory.test.ts#1 (aufgaben-tabs.tsx, directory-frame.tsx)
+lib/testing/selection/page-tab-inventory.test.ts#6	delete	no	Narrow made-up form: a map callback replacing each tab value; no page does it.	nothing, accepted; unreadable PageTabs items stay covered by #5
+lib/testing/selection/read-paths.test.ts#1	keep	yes	File behind a joined name or an environment fallback no longer counting, so its change skips the contract spec.	-
+lib/testing/selection/read-paths.test.ts#2	delete	yes	The comparison test proves the same folder rule for resolve, template and served paths.	lib/testing/selection/contract-comparison.test.ts "a font a spec serves by a path the run completes counts, and so does one it deletes" and "a file a spec reads counts with every byte, and a folder with every file in it"
+lib/testing/selection/read-paths.test.ts#3	keep	yes	Path with an unknown start losing its known end or its any-file fallback, silently skipping the spec.	-
+lib/testing/selection/read-paths.test.ts#4	keep	yes	Ambiguous or reassigned name read as one file, so a change to the other file skips the spec.	-
+lib/testing/selection/read-paths.test.ts#5	keep	yes	Aliased or handed-on fs load going unseen, so a change to the loaded file skips the spec.	-
+lib/testing/selection/read-paths.test.ts#6	delete	no	A fault here only makes specs run more often than needed.	nothing, accepted: over-selection only; lib/testing/selection/contract-comparison.test.ts "a spec that loads a path only its run knows always runs, and one that writes there does not"
+lib/testing/selection/registry-rows.test.ts#1	keep	yes	Executable code or a changed import in a rows module passing as a row change, so runner groups are skipped.	-
+lib/testing/selection/registry-rows.test.ts#2	rows	yes	Drop the shorthand-property assertion (failure only selects more) and the "await using" one (unrealistic). Keep computed value and "let".	nothing, accepted: shorthand over-selects; lib/testing/selection/registry-rows.test.ts#1 covers code run at load
+lib/testing/selection/registry-rows.test.ts#3	keep	yes	Rule over the real tree: a renamed registry declaration or logic inside a rows-only module.	-
+lib/testing/selection/registry-rows.test.ts#4	keep	yes	Rule over the real tree: an unlisted data module makes every new row run all tooling groups.	-
+lib/testing/selection/registry-rows.test.ts#5	keep	yes	Local verification and CI selecting different groups for a row change, or a logic change treated as rows.	-
+lib/testing/selection/repository-plan.test.ts#1	keep	yes	Planner crashing or running everything when a change deletes a workspace package manifest.	-
+lib/testing/selection/repository-plan.test.ts#2	keep	yes	Deleted file or script a contract spec loads no longer selecting its area.	-
+lib/testing/selection/repository-plan.test.ts#3	keep	yes	Unreadable spec silently dropping component areas instead of running every area whole.	-
+lib/testing/selection/row-changes.test.ts#1	keep	yes	Checkout and CI disagreeing on which registry change is row-only, so logic changes skip groups.	-
+lib/testing/selection/row-changes.test.ts#2	keep	yes	New, deleted or base-less registry treated as a row change, which selects too little.	-
+lib/testing/selection/script-coverage.test.ts#1	rows	no	Keep the first accept, the not-statically-imported script and the type-only test import. Drop the dynamic test import and the type-only script import.	lib/testing/selection/script-coverage.test.ts#1 (remaining samples); bun run test:coverage reads the real entries
+lib/testing/selection/script-coverage.test.ts#2	delete	no	Extra breach sample of a bookkeeping check; an entry naming an absent test changes no selection.	nothing, accepted
+lib/testing/selection/script-coverage.test.ts#3	rows	no	Keep the plain spawn accept and the unused-label breach. Drop the "./" path accept and the comment breach.	lib/testing/selection/script-coverage.test.ts#3 (remaining samples)
+lib/testing/selection/script-coverage.test.ts#4	delete	no	Shadowed variable in a test naming a script is a made-up corner of the path reader.	nothing, accepted
+lib/testing/selection/selection-coverage.test.ts#1	keep	yes	File reached only by the fallback counted as covered, hiding that no group proves it.	-
+lib/testing/selection/selection-coverage.test.ts#2	keep	yes	Orphan CI script counted as covered because a tooling rule matches its folder.	-
+lib/testing/selection/selection-coverage.test.ts#3	keep	yes	Code directory silently leaving the coverage inventory, so its untested files are no longer reported.	-
+lib/testing/selection/selection-coverage.test.ts#4	keep	yes	Excepted group that runs in no plan at all staying unreported.	-
+lib/testing/selection/selection-coverage.test.ts#5	keep	yes	Script only mentioned in a workflow counted as executed, hiding that nothing runs it.	-
+lib/testing/selection/selection-coverage.test.ts#6	delete	no	A leftover exception for a covered script is list hygiene and hides no current gap.	nothing, accepted
+lib/testing/selection/sql-assertion-files.test.ts#1	delete	yes	The failing-second-file case already proves awaited order and that the second file runs.	lib/testing/selection/sql-assertion-files.test.ts#2
+lib/testing/selection/sql-assertion-files.test.ts#2	keep	yes	Failure in a later SQL assertion file not failing the group, faking its proof.	-
+lib/testing/selection/standalone-route-inventory.test.ts#1	keep	no	Rule over the real tree: a new page outside the app shell missing from the standalone audit.	-
+lib/testing/selection/standalone-route-inventory.test.ts#2	keep	no	Rule over the real tree: the not-found page or its audit entry removed; the page scan excludes it.	-
+lib/testing/selection/standalone-route-inventory.test.ts#3	keep	no	Rule over the real inventory: an entry auditing another page than the route it claims.	-
+lib/testing/selection/surface-closure.test.ts#1	keep	yes	Audited page or dialog no longer selecting its layout sweep.	-
+lib/testing/selection/surface-closure.test.ts#2	rows	yes	Drop the edit-job-dialog assertion: an inventoried dialog root. Keep the job-detail-header one, which proves imports are followed.	lib/testing/selection/surface-closure.test.ts#1
+lib/testing/selection/surface-closure.test.ts#3	keep	yes	Shared control selecting every sweep, or lib and test files entering the rendered list.	-
+lib/testing/selection/surface-closure.test.ts#4	keep	yes	Skeleton capture round losing the rendered inputs that select it.	-
+lib/testing/selection/surface-closure.test.ts#5	keep	yes	Split skeleton part no longer selected by its area's pages; #4 checks only the first part.	-
+lib/testing/selection/surface-groups.test.ts#1	keep	yes	Surface group without a registered spec, so its pages are never audited.	-
+lib/testing/selection/surface-groups.test.ts#2	keep	yes	Page, tab or dialog falling out of the split, or running twice.	-
+lib/testing/selection/surface-groups.test.ts#3	keep	no	Rule over the real inventory: tests that grow past four dialogs reach the per-test timeout on slow machines.	-
+lib/testing/selection/test-file-locations.test.ts#1	keep	yes	Rule over the real tree: a test file outside every runner location never runs and never fails.	-
+lib/testing/selection/test-file-locations.test.ts#2	keep	yes	Loosened location pattern letting never-run test files pass; the real tree has no breach to show it.	-
+lib/testing/selection/test-groups.test.ts#1	keep	yes	Unregistered or doubly owned spec no longer reported, so it silently never runs.	-
+lib/testing/selection/test-groups.test.ts#2	keep	yes	Group becoming release-only unnoticed, or a renamed visual group leaving every product change plan.	-
+lib/testing/selection/test-groups.test.ts#3	keep	yes	Golden slice losing its audit definition's scopes, so permission journeys stop following their product code.	-
+lib/testing/selection/test-groups.test.ts#4	keep	yes	Rule over the real tree: an audit spec without a group, or a group without its own world.	-
+lib/testing/selection/test-groups.test.ts#5	rows	no	Drop only the last assertion: the retired id golden:integrated coming back is not realistic. Keep the rest.	nothing, accepted
+lib/testing/selection/test-groups.test.ts#6	rows	yes	Drop the problem-reports half: a second copied group list through the same import closure. Keep the ki.ts half.	lib/testing/selection/test-groups.test.ts#6 (ki.ts half); lib/testing/spec-support/acceptance-groups.test.ts "every open set file holds one set named after it, and the sets group executes every file"
+lib/testing/selection/test-groups.test.ts#7	rows	yes	Drop the three plan(...) assertions. Keep the product-trigger list and the exclusive and required-step checks.	lib/testing/selection/group-selection.test.ts#20
+lib/testing/selection/test-groups.test.ts#8	delete	no	Repeats the declared p1-24a flag and the source detection.	lib/testing/selection/test-groups.test.ts#10 (p1-24a declared, exclusive) and #9 (detection from source)
+lib/testing/selection/test-groups.test.ts#9	keep	no	New live-latency spec sharing the machine with other groups, giving false slow failures.	-
+lib/testing/selection/test-groups.test.ts#10	keep	no	Declared freshness group losing exclusive time, giving false slow failures.	-
+lib/testing/selection/test-groups.test.ts#11	rows	no	Drop the exact scenario list of audit:performance:planning, a copy of measured-scenarios.ts, and the untimed group. Keep the rest.	lib/testing/measured-scenarios.ts; getGroupTimingRequirements throws when registry and source differ
+lib/testing/selection/test-groups.test.ts#12	keep	yes	Static gate pointing at no script, or the format or production unused pass silently weakened.	-
+lib/testing/selection/test-groups.test.ts#13	keep	yes	Contract spec in no component area, so CI never runs it.	-
+lib/testing/selection/test-groups.test.ts#14	delete	yes	Loosened matching gives a real spec two areas or none, which the real-tree case reports.	lib/testing/selection/test-groups.test.ts#13
+lib/testing/selection/test-groups.test.ts#15	delete	no	Convenience alias for a hand-typed --group; a broken alias is refused as unknown.	loud failure: verify.ts "Requested group is unknown or incompatible"
+lib/testing/selection/test-scope-prefixes.test.ts#1	keep	yes	Rule over the real tree: a renamed feature folder leaves a scope that owns nothing, so its groups stop running.	-
+lib/testing/selection/test-scope-prefixes.test.ts#2	keep	yes	Prefix matching widened or narrowed, so product files select the wrong permission groups.	-
+lib/testing/selection/test-scope-prefixes.test.ts#3	keep	yes	Rule over the real tree: a feature hook without a scope selects none of its feature's groups.	-
+lib/testing/selection/test-titles.test.ts#1	delete	no	Titles no longer read make the real coverage map fail with unknown titles.	lib/testing/selection/coverage-map.test.ts "one reviewed mapping can prove several flows without test-count equivalence"; bun run test:coverage fails loudly
+lib/testing/selection/test-titles.test.ts#2	delete	no	Unread unit titles make the real coverage map fail with unknown titles.	loud failure: bun run test:coverage reports "Unknown test title"
+lib/testing/selection/test-titles.test.ts#3	keep	no	Commented-out SQL assertion counting as the proof of a catalog clause.	-
+lib/testing/selection/test-titles.test.ts#4	delete	no	The coverage map tests prove the same exact-title and whole-tag rules through this function.	lib/testing/selection/coverage-map.test.ts "a tag carried by two tests is ambiguous; the full title resolves it" and "a tag only matches as a whole tag, not as a prefix"
+lib/testing/selection/visual-families.test.ts#1	keep	no	Rule over the real inventories: a new page without a visual reference.	-
+lib/testing/selection/visual-families.test.ts#2	delete	no	A repeated id gives two tests one title, which Playwright refuses.	loud failure: Playwright duplicate test title in tests/audit/visual/references.spec.ts
+lib/testing/selection/visual-families.test.ts#3	delete	no	Checks a copied text pattern; an error state would differ from the reference image and text anyway.	tests/audit/visual/references.spec.ts "rechnungen-freigabe matches its references"
+lib/testing/selection/visual-families.test.ts#4	keep	no	Rule over the real tree: a family without its dark or phone reference, or an orphaned reference.	-
+lib/testing/selection/visual-families.test.ts#5	delete	no	Dropping a mode from the required names leaves its real files orphaned, and lost pages break the exact comparison.	lib/testing/selection/visual-families.test.ts#4 and #1
+lib/testing/selection/visual-families.test.ts#6	rows	no	Keep that the run order holds every family. Drop the two-id tail list: a wrong order changes the job references.	tests/audit/visual/references.spec.ts fails on the job references when the calendar runs earlier
+lib/testing/selection/visual-families.test.ts#7	delete	no	A wrong order shows the uploaded invoice in the inbox reference, which then fails.	tests/audit/visual/references.spec.ts "rechnungen-eingang matches its references" and "einstellungen-konto-sicherheit matches its references"
