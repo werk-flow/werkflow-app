@@ -1,20 +1,24 @@
 import { expect, test } from 'bun:test';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { BannerProvider } from '@/components/ui/banner';
+import { inertRouter } from '@/lib/testing/inert-router';
 
 const section = (target: { jobId: string } | { projectId: string }, workCancelled?: boolean) =>
   renderToStaticMarkup(
-    <BannerProvider>
-      <JobMaterialsSection
-        {...target}
-        initialLines={[]}
-        inventoryItems={[]}
-        locations={[]}
-        isAdminOrManager
-        {...(workCancelled === undefined ? {} : { workCancelled })}
-      />
-    </BannerProvider>,
+    <AppRouterContext.Provider value={inertRouter}>
+      <BannerProvider>
+        <JobMaterialsSection
+          {...target}
+          initialLines={[]}
+          inventoryItems={[]}
+          locations={[]}
+          isAdminOrManager
+          {...(workCancelled === undefined ? {} : { workCancelled })}
+        />
+      </BannerProvider>
+    </AppRouterContext.Provider>,
   );
 
 test('cancelled work offers no shop: its material section hides „Im Shop bestellen“', () => {
