@@ -256,7 +256,7 @@ test('a failed document read keeps the link action of a report and its retry ins
 test('the project and each job keep their photos in one group, and an employee their plain list', async ({
   page,
 }) => {
-  await openProject(page, { failed: [], photos: true });
+  await openProject(page);
   const group = main(page).getByRole('button', { name: '2 Fotos · 02.11.2026', exact: true });
   await expect(group).toHaveCount(1);
   await expect(row(page, 'Erster', 'Kessel.png')).toBeVisible();
@@ -267,9 +267,9 @@ test('the project and each job keep their photos in one group, and an employee t
     .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
     .click();
   await expect(group).toHaveCount(2);
-  await expect(main(page).getByText('Auftrag Pumpe.png', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('Auftrag 202 Pumpe.png', { exact: true })).toBeVisible();
 
-  await refreshWith(page, { failed: [], photos: true, employee: true });
+  await refreshWith(page, { failed: [], employee: true });
   await expect(main(page).getByText('Projektdateien', { exact: true })).toBeVisible();
   await expect(group).toHaveCount(0);
 });
