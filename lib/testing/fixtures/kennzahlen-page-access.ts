@@ -2,11 +2,13 @@
 // and a field worker are sent to the dashboard before any database read and
 // find no entry in the navigation, and the reader refuses them on its own;
 // Admin reads the numbers of the organization of its own membership, also
-// when the cookie names another organization; a failed read throws to the
-// (app) error boundary, never an empty week. The background read of Admin's
+// when the cookie names another organization. A failed read keeps the heading
+// and offers the retry in the numbers' place, never an empty week; a caller
+// the reader refuses gets no page at all. The background read of Admin's
 // start page answers through the same reader: it refuses the same callers and
 // an input that names a foreign organization.
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import { isValidElement } from 'react';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
@@ -38,6 +40,7 @@ world.rpc = ({ name }) =>
 
 const { default: KennzahlenPage } = await import('@/app/(app)/kennzahlen/page');
 const { readWeeklyOutcomeNumbers } = await import('@/lib/weekly-numbers/reads');
+const { ListPage, ListPageContent } = await import('@/components/shared/list-page');
 const { WeeklyNumbersView } = await import('@/components/kennzahlen/weekly-numbers-view');
 const { navItemsFor } = await import('@/components/sidebar/sidebar-nav-items');
 const { GET } = await import('@/app/api/background-read/route');
@@ -88,14 +91,29 @@ assert.deepEqual(await backgroundRead(ORGANIZATION_A), refused(401, 'not_authent
 signInAs(world, 'admin');
 world.activeOrganizationCookie = ORGANIZATION_B;
 world.rpcCalls.length = 0;
-const elements = await renderTree(page);
+/** What the page shows: its title, the sentence below it and the region of the numbers. */
+async function shownPage() {
+  const elements = await renderTree(page);
+  const find = (type: unknown) => elements.find((element) => element.type === type);
+  return {
+    title: field(find(ListPage), 'props', 'title'),
+    summary: field(find(ListPage), 'props', 'summary'),
+    results: field(find(ListPageContent), 'props', 'results'),
+  };
+}
+const loaded = await shownPage();
 assert.deepEqual(
   world.rpcCalls.map((call) => [call.name, call.args.p_organization_id, call.args.p_week_count]),
   [['read_weekly_outcome_numbers', ORGANIZATION_A, 12]],
   'the reader read another organization than the admin’s own membership',
 );
-const view = elements.find((element) => isValidElement(element) && element.type === WeeklyNumbersView);
+const view = field(loaded.results, 'content');
+assert.ok(isValidElement(view) && view.type === WeeklyNumbersView, 'the numbers are not in the results');
 assert.deepEqual(field(view, 'props', 'weeks'), [WEEK]);
+assert.equal(
+  loaded.summary,
+  'Die ganze Firma, KW 46 bis KW 46, 09.11.–15.11. bis jetzt · nie für einzelne Personen',
+);
 assert.ok(navItemsFor('admin').some((item) => item.href === '/kennzahlen'));
 
 assert.deepEqual(await backgroundRead(ORGANIZATION_B), refused(403, 'organization_changed'));
@@ -111,8 +129,24 @@ assert.deepEqual(await backgroundRead(ORGANIZATION_A), {
   body: { success: false, error: 'load_failed' },
   organizations: [ORGANIZATION_A],
 });
-await assert.rejects(
-  renderTree(page),
-  /^Error: Failed to load weekly numbers: load_failed$/,
-  'a failed read rendered instead of reaching the error boundary',
+assert.deepEqual(
+  await shownPage(),
+  {
+    title: 'Wochenzahlen',
+    summary: 'Die Zahlen der ganzen Firma aus den letzten 12 Wochen, nie für einzelne Personen.',
+    results: { kind: 'failed', message: 'Die Wochenzahlen konnten nicht geladen werden' },
+  },
+  'a failed read lost the heading or its retry',
 );
+
+// The caller can lose the session or the role between the page's check and the reader's own.
+for (const error of ['not_authenticated', 'no_active_org', 'not_authorized']) {
+  mock.module('@/lib/weekly-numbers/reads', () => ({
+    readWeeklyOutcomeNumbers: async () => ({ success: false, error }),
+  }));
+  await assert.rejects(
+    renderTree(page),
+    new RegExp(`^Error: Failed to load weekly numbers: ${error}$`),
+    `the page rendered for a caller the reader refused: ${error}`,
+  );
+}

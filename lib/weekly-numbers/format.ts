@@ -174,6 +174,15 @@ export function weekLabel(week: Pick<WeeklyNumbers, 'weekStart' | 'lastDay'>): {
   };
 }
 
+/** What the page counts, with its first and its running week; null without a week. */
+export function weeksScope(weeks: readonly Pick<WeeklyNumbers, 'weekStart' | 'lastDay'>[]): string | null {
+  const [first] = weeks;
+  const running = weeks.at(-1);
+  if (!first || !running) return null;
+  const { title, range } = weekLabel(running);
+  return `Die ganze Firma, ${weekLabel(first).title} bis ${title}, ${range} bis jetzt · nie für einzelne Personen`;
+}
+
 /** Whether no number of any week has anything to show yet. */
 export function hasNoNumbers(weeks: readonly WeeklyNumbers[]): boolean {
   return weeks.every(

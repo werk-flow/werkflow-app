@@ -1,0 +1,24 @@
+{
+  "screens": ["admin-kennzahlen"],
+  "files": [
+    "app/(app)/kennzahlen/page.tsx",
+    "app/(app)/kennzahlen/loading.tsx",
+    "components/kennzahlen/weekly-numbers-view.tsx",
+    "components/loading-states/kennzahlen-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "badge"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "results"]
+    },
+    "1920": {
+      "rows": ["header", "results"]
+    }
+  }
+}
