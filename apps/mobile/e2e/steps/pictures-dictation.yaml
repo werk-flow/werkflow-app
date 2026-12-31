@@ -1,5 +1,6 @@
 # The longest things the microphone's row says, for a large text and a narrow phone: LOOK names the pictures.
-# flows/dictation.yaml takes every other state. The keyboard is closed, because a large text needs the page.
+# flows/dictation.yaml takes every other state. Run it with someone signed in, because the sign-in's own step
+# does not reach the password under a large text. The keyboard is closed, because a large text needs the page.
 appId: ${APP_ID}
 name: Pictures dictation
 env:
@@ -8,11 +9,6 @@ env:
 ---
 - evalScript: ${output.script = 'http://localhost:4698/stand-in/dictation?'}
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
-- runFlow:
-    file: sign-in.yaml
-    env:
-      PERSON: funkloch
-- runFlow: signed-in.yaml
 - evalScript: ${http.get(output.script + 'fault=dictationOff')}
 - runFlow:
     file: dictation-field.yaml

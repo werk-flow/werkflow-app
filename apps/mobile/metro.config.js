@@ -23,7 +23,7 @@ module.exports = {
   ...config,
   resolver: {
     ...config.resolver,
-    /** @type {import('metro-resolver').CustomResolver} */
+    /** @type {NonNullable<NonNullable<typeof config.resolver>['resolveRequest']>} */
     resolveRequest(context, name, platform) {
       const found = (resolveRequest ?? context.resolveRequest)(context, name, platform);
       const isEngine = found.type === 'sourceFile' && found.filePath === ENGINE;

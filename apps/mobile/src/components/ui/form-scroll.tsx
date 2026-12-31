@@ -69,8 +69,13 @@ export function FormScroll({
   const { view, content, show, contentChanged, touched } = useParts<ScrollViewInstance, ViewInstance>();
   const typed = useRef<TypedField | null>(null);
   const changed = useCallback((): void => {
-    if (contentChanged() || !typed.current || !view.current || !content.current) return;
-    void showWhole(typed.current, view.current, content.current);
+    if (contentChanged() || !typed.current) return;
+    // The app hears of a new layout before the phone draws it, and the phone would end a scroll where the old
+    // one ends. The next frame has the new one.
+    requestAnimationFrame(() => {
+      if (typed.current && view.current && content.current)
+        void showWhole(typed.current, view.current, content.current);
+    });
   }, [contentChanged, view, content]);
   const typing = useCallback(
     (field: TypedField | null): void => {

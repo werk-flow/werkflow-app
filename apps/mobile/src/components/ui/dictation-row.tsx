@@ -208,10 +208,12 @@ function Microphone({
       }}
       onResponderRelease={(event) => lift(event, dictation.release)}
       onResponderTerminate={(event) => lift(event, dictation.taken)}
-      className={`rounded-md ${pressed || runs ? 'bg-muted' : ''} ${off ? 'opacity-50' : ''}`}
+      className={off ? 'opacity-50' : ''}
       style={styles.microphone}
     >
-      <Icon symbol={listens ? 'square' : 'mic'} size={20} role={runs ? 'primary-text' : 'foreground'} />
+      <View className={`rounded-md ${pressed || runs ? 'bg-muted' : ''}`} style={styles.ground}>
+        <Icon symbol={listens ? 'square' : 'mic'} size={20} role={runs ? 'primary-text' : 'foreground'} />
+      </View>
     </View>
   );
 }
@@ -229,5 +231,7 @@ const styles = StyleSheet.create({
   },
   message: { flexShrink: 1, maxWidth: '100%', paddingVertical: 8 },
   heard: { width: '100%', paddingBottom: 8 },
-  microphone: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  microphone: { width: 48, height: 48, padding: 4 },
+  // Smaller than what takes the touch, so its colour leaves the field's lines free.
+  ground: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

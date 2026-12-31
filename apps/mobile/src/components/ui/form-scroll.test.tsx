@@ -18,6 +18,10 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   /** Where each thing stands in the window: its top and its height. */
   const frames = { page: [100, 700], content: [100, 900], field: [600, 200], text: [630, 60] };
   let keyboardTop: number | undefined;
+  /** What waits for the phone to draw the layout the app already knows. */
+  const waiting: FrameRequestCallback[] = [];
+  globalThis.requestAnimationFrame = (step) => waiting.push(step);
+  const draw = () => act(async () => waiting.splice(0).forEach((step) => step(0)));
   const at = (name: keyof typeof frames) => ({
     measureInWindow: (found: (x: number, y: number, width: number, height: number) => void) => {
       const [y = 0, height = 0] = frames[name];
@@ -212,9 +216,12 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
         keyboardTop = undefined;
         onInput.onFocus?.();
       });
+      await draw();
       expect(scrollTo).not.toHaveBeenCalled();
       keyboardTop = 500;
       await act(async () => keyboard?.());
+      expect(scrollTo).not.toHaveBeenCalled();
+      await draw();
       return scrollTo.mock.lastCall?.[0]?.y;
     };
     try {
@@ -230,9 +237,11 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
       expect(await opened('lines', [150, 700], [180, 560])).toBeUndefined();
       expect(await opened('line', [600, 80], [630, 48])).toBeUndefined();
       await opened('lines', [600, 200], [630, 60]);
+      await act(async () => keyboard?.());
       act(() => onInput.onBlur?.());
       scrollTo.mockClear();
       await act(async () => keyboard?.());
+      await draw();
       expect(scrollTo).not.toHaveBeenCalled();
     } finally {
       keyboardTop = undefined;
