@@ -315,6 +315,7 @@ export async function createMaintenanceVisit(input: {
   if ('success' in context) return context;
   const { data: replayEvents, error: replayError } = await loggedRead(
     'createMaintenanceVisit: earlier request read failed',
+    // unpaged-read: capped — one row per due item of the visit this key created, and maintenanceVisitSchema takes at most 20.
     context.admin
       .from('maintenance_due_work_events')
       .select('maintenance_due_work_id, request_payload')

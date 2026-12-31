@@ -1,6 +1,6 @@
 name: List growth
 
-# Reruns the head commit's Fast job, and with it Check, when a growth label changes
+# Reruns the head commit's Fast job, and with it Check, when the growth label changes
 # (docs/technical/testing.md, "Grow a shrink-only list"). Fast reads the labels at run time.
 on:
   # Any base, as ci.yml: a stacked PR's run reads the label too.
@@ -12,7 +12,7 @@ permissions: {}
 jobs:
   rerun:
     name: Rerun approval check
-    if: "github.event.label.name == 'approved: list growth' || github.event.label.name == 'approved: context growth'"
+    if: "github.event.label.name == 'approved: list growth'"
     # Serialize eligible events on this head. GitHub may replace an older pending event; the
     # survivor's rerun reads the newest labels.
     concurrency:

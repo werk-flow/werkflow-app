@@ -36,11 +36,13 @@ export type CalendarDensity = keyof typeof CARD_HEIGHT;
  * 208 px where the grid itself is wide, so Start's narrower pane keeps 184.
  */
 function gridStyle(columns: readonly BoardColumn[]): GridStyle {
+  // Until the landing week is known, reserve one undivided area next to the names.
+  const tracks = Math.max(1, columns.length);
   const dayMinWidth = columns.length > 7 ? DAY_MIN_WIDTH.weeks : DAY_MIN_WIDTH.week;
   const nameWidth = columns.length > 7 ? `${NAME_WIDTH}px` : `clamp(${NAME_WIDTH}px, 100% - 1216px, 208px)`;
   return {
-    minWidth: NAME_WIDTH + columns.length * dayMinWidth,
-    '--calendar-columns': `${nameWidth} repeat(${columns.length}, minmax(${dayMinWidth}px, 1fr))`,
+    minWidth: NAME_WIDTH + tracks * dayMinWidth,
+    '--calendar-columns': `${nameWidth} repeat(${tracks}, minmax(${dayMinWidth}px, 1fr))`,
     '--calendar-inset': 'clamp(5px, 100vw - 1535px, 6px)',
     '--calendar-gap': 'calc(var(--calendar-inset) - 1px)',
     // Today's frame is the edge of its own column.
@@ -85,8 +87,7 @@ const TODAY_FRAME_ROWS = { top: -8, bottom: 0, clipPath: 'inset(8px 0 0)' } as c
 
 /**
  * The sticky head: „Mitarbeiter“, then a day per column with its date, today's
- * mark and its holiday. `loading` draws it before the grid is there: with the
- * days it will show, or with `dates` before the browser knows today.
+ * mark and its holiday. The route reserves the header until it knows the days.
  */
 export const CalendarGridHead = memo(function CalendarGridHead({
   columns,
@@ -96,7 +97,7 @@ export const CalendarGridHead = memo(function CalendarGridHead({
   columns: readonly BoardColumn[];
   /** The holiday or closure per date. */
   labels?: ReadonlyMap<string, string>;
-  loading?: 'rows' | 'dates';
+  loading?: 'rows';
 }): ReactElement {
   return (
     <div
@@ -117,14 +118,18 @@ export const CalendarGridHead = memo(function CalendarGridHead({
       >
         Mitarbeiter
       </div>
+      {columns.length === 0 && (
+        <div className="border-b border-calendar-grid">
+          <Skeleton className="m-2 h-5" />
+        </div>
+      )}
       {columns.map((column, index) => {
         const label = labels?.get(column.date);
-        const today = column.isToday && loading !== 'dates';
-        const date = dayMonth(column.date);
+        const today = column.isToday;
         return (
           <div
             key={column.date}
-            ref={index === 0 && columns.length <= 7 && loading !== 'dates' ? revealWeek : undefined}
+            ref={index === 0 && columns.length <= 7 ? revealWeek : undefined}
             role="columnheader"
             data-today={today ? '' : undefined}
             {...(loading ? {} : { 'data-board-column': column.date })}
@@ -141,14 +146,7 @@ export const CalendarGridHead = memo(function CalendarGridHead({
               style={{ gap: 'clamp(2px, 100% - 99px, 6px)' }}
             >
               <span>
-                {WEEKDAY_SHORT[column.weekday]}{' '}
-                {loading === 'dates' ? (
-                  <Skeleton className="inline-block">
-                    <span className="invisible">{date}</span>
-                  </Skeleton>
-                ) : (
-                  date
-                )}
+                {WEEKDAY_SHORT[column.weekday]} {dayMonth(column.date)}
               </span>
               {today && (
                 <span className="rounded-sm bg-primary-text px-1.5 py-0.5 text-2xs text-background">

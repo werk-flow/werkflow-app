@@ -48,11 +48,11 @@ export async function nameWorkLead(rawInput: {
   const { error } = await createSupabaseAdminClient().rpc(
     'name_work_lead',
     rpcArgs('name_work_lead', {
-      p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       ...targetColumns(parsed.data),
       p_lead_user_id: parsed.data.userId,
       p_expected_lead_id: parsed.data.expectedLeadId,
+      p_organization_id: auth.context.orgId,
     }),
   );
   if (error) return writeFailure(error, 'nameWorkLead: name_work_lead failed');
@@ -75,10 +75,10 @@ export async function endWorkLead(rawInput: {
   const { error } = await createSupabaseAdminClient().rpc(
     'end_work_lead',
     rpcArgs('end_work_lead', {
-      p_organization_id: auth.context.orgId,
       p_actor_id: auth.context.userId,
       ...targetColumns(parsed.data),
       p_expected_lead_id: parsed.data.expectedLeadId,
+      p_organization_id: auth.context.orgId,
     }),
   );
   if (error) return writeFailure(error, 'endWorkLead: end_work_lead failed');

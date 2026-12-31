@@ -17,7 +17,7 @@ type RequirementRow = Tables['personnel_onboarding_requirements']['Row'];
 type AccessLifecycleRow = Tables['personnel_access_lifecycles']['Row'];
 type EmploymentLifecycleRow = Tables['personnel_employment_lifecycles']['Row'];
 type OnboardingPlanRow = Tables['personnel_onboarding_plans']['Row'];
-type PersonnelDocumentWithReleases = Tables['personnel_documents']['Row'] & {
+export type PersonnelDocumentWithReleases = Tables['personnel_documents']['Row'] & {
   documents: unknown;
   personnel_document_releases: ReadonlyArray<{ document_version_number: number; revoked_at: string | null }>;
 };

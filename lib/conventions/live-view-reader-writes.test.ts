@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
+import { isAssignmentOperator } from './query-chains';
 
 // Tier 2 for the reader contract of hooks/use-live-view.ts: a read the view
 // drops or aborts still completes, so whatever a reader writes while it runs
@@ -55,10 +56,6 @@ function inlineReaders(source: ts.SourceFile): ts.Node[] {
   return readers;
 }
 
-function isAssignment(kind: ts.SyntaxKind): boolean {
-  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
-}
-
 /** Findings of one file: each write a reader makes while it runs. */
 export function readerWriteFindings(file: string, text: string): string[] {
   const source = parseProductSource(file, text);
@@ -70,7 +67,7 @@ export function readerWriteFindings(file: string, text: string): string[] {
       if (isFunctionLike(node)) return;
       if (
         ts.isBinaryExpression(node) &&
-        isAssignment(node.operatorToken.kind) &&
+        isAssignmentOperator(node.operatorToken.kind) &&
         ts.isPropertyAccessExpression(node.left) &&
         node.left.name.text === 'current'
       ) {
