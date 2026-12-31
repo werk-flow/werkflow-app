@@ -30,7 +30,7 @@ export function buildProjectDetailMetadataFields(options: ProjectDetailMetadataO
       label: 'Status',
       value:
         isAdminOrManager && origin ? (
-          <span className="flex flex-wrap items-center gap-x-1.5">
+          <span className="flex flex-wrap items-center gap-1.5">
             <StatusPill {...word} /> <span className="text-xs text-muted-foreground">{origin}</span>
           </span>
         ) : (
