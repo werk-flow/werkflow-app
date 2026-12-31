@@ -14,6 +14,7 @@ import {
 import {
   AccessibilityInfo,
   Linking,
+  Platform,
   StyleSheet,
   View,
   type GestureResponderEvent,
@@ -26,6 +27,7 @@ import { dictation } from '@/dictation/phone-dictation';
 import { isBusy, type DictationField, type DictationRow as Row } from '@/dictation/session';
 import {
   dictateInto,
+  BLOCKED_BEFORE_IOS_26,
   DICTATION_MESSAGES,
   DOWNLOAD_GERMAN,
   DROP_WORDS,
@@ -37,8 +39,12 @@ import {
 import { CANCEL } from '@/messages';
 import { OPEN_SETTINGS } from '@/report-messages';
 
-const messageOf = (row: Row): string =>
-  row.at === 'words' ? refusedWords(row.why) : DICTATION_MESSAGES[row.at];
+function messageOf(row: Row): string {
+  if (row.at === 'words') return refusedWords(row.why);
+  if (row.at === 'blocked' && Platform.OS === 'ios' && Number.parseInt(Platform.Version, 10) < 26)
+    return BLOCKED_BEFORE_IOS_26;
+  return DICTATION_MESSAGES[row.at];
+}
 
 type Step = { label: string; onPress: () => void };
 /** What the person can do about what the row says. */
@@ -109,7 +115,8 @@ export function DictationRow({
   const fieldOf = useContext(FieldOfForm);
   const [field] = useState<DictationField>(() => fieldOf?.(label) ?? { current: null });
   const row = useSyncExternalStore(dictation.subscribe, () => dictation.row(field));
-  const usable = useIsFocused() && editable;
+  const focused = useIsFocused();
+  const usable = focused && editable;
   useImperativeHandle(field, () => ({ input, limit }), [input, limit]);
   useLayoutEffect(() => {
     if (!usable) dictation.cancel(field);
@@ -124,8 +131,8 @@ export function DictationRow({
 
   const message = row && messageOf(row);
   useEffect(() => {
-    if (message) AccessibilityInfo.announceForAccessibility(message);
-  }, [message]);
+    if (message && focused) AccessibilityInfo.announceForAccessibility(message);
+  }, [message, focused]);
   const spoken = row?.at === 'words' ? row.words : row && 'heard' in row ? row.heard : '';
   // While the form saves, or the words are on their way into the field, no step may start.
   const waits = !usable || isBusy(row);

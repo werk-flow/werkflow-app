@@ -33,7 +33,7 @@ tags:
     commands:
       - tapOn: Don.t [aA]llow
       - extendedWaitUntil:
-          visible: WerkFlow darf das Mikrofon nicht nutzen\..*
+          visible: (WerkFlow darf das Mikrofon nicht nutzen|Damit du diktieren kannst).*
           timeout: 60000
       - takeScreenshot: "pic-${LOOK || 'light'}-dictation-refused"
 - assertVisible: .*Dichtung fehlt noch.*
