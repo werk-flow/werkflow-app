@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
 import { comparedWidths, designOf, recordedViews, runProblems } from '../drift/compare-run';
+import { contactSheet } from '../drift/contact-sheet';
 import { designAddress, pageProblem } from '../drift/design-pages';
 import type { PartSize } from '../drift/grundlagen';
 import {
@@ -281,4 +282,19 @@ test('only a page of this very screen without a layout decides the parts, and a 
     mockup: 'formular',
     designNamesParts: false,
   });
+});
+
+test('the contact sheet labels each side and shows a missing one as missing', () => {
+  const sheet = contactSheet('admin-kunden', [
+    {
+      capture: 'admin-kunden',
+      width: 375,
+      scheme: 'dark',
+      design: { image: 'design.png' },
+      screen: { problem: 'the screen was not captured' },
+    },
+  ]);
+  expect(sheet).toContain('<b>Design</b> 375 dark');
+  expect(sheet).toContain('<b>Screen</b> 375 dark');
+  expect(sheet).toContain('Missing: the screen was not captured');
 });
