@@ -1,0 +1,187 @@
+tests/ui-contracts/task-section-anchor.spec.ts#1	keep	no	The link „Alle in Aufgaben“ would land at the page top when tasks arrive after the page.	- || -
+tests/ui-contracts/task-sections.spec.ts#1	delete	no	The toggle, the count line and the three oldest rows are one shared group that kept cases prove; only the list name differs.	tests/ui-contracts/refused-phone-work.spec.ts#4 (3 of 5, count line) and #6 (opens and closes)
+tests/ui-contracts/task-sections.spec.ts#2	delete	no	How a label is split into number and title, plus a fallback title. The number still names the job when either breaks.	nothing, accepted
+tests/ui-contracts/task-sections.spec.ts#3	keep	yes	The deletion request must name its person and open that person's record, not another one.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#1	keep	yes	A refused new team would stay in the list or lose its reason and typed name; also named in the selection coverage map.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#2	keep	no	Keyboard users would lose the focus when renaming starts or ends.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#3	delete	no	A focus pull after a refused blank name followed by renaming another team. Nothing is written or lost.	tests/ui-contracts/team-qualifications.spec.ts#2 (the rename starts in its field); the second team: nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#4	keep	yes	The first key after opening an entry would change the earlier draft's date and save a wrong validity.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#5	keep	yes	Validity date: the focus never leaves the field here, so a key would build on the old draft’s date. In #4 the focus moves and hides that.	-
+tests/ui-contracts/team-qualifications.spec.ts#6	keep	yes	Validity date: after a save with the focus in the field, the next entry must count from today. #7 proves the membership form, another caller.	-
+tests/ui-contracts/team-qualifications.spec.ts#7	keep	yes	The next member's certificate would silently start from the previous member's date.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#8	delete	no	Only when a field error disappears. A number above 365 is refused by the server too.	lib/qualifications/actions.ts createCapability (`warningDays > 365`); the moment of the error: nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#9	keep	yes	Editing must lock person and term and move the focus into the form and back.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#10	keep	yes	After a renewal the focus would fall to the page start.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#11	keep	yes	The second form of the tab could send a write while the first still saves.	- || -
+tests/ui-contracts/team-qualifications.spec.ts#12	delete	no	Only the label of a locked picker; the entry’s row still names the qualification.	nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#13	delete	no	Positions of long names. The states are proven by a unit test, the page width by the phone audit.	lib/ui/qualification-dates.test.tsx "an own entry counts through its last day, then it has expired"; tests/audit/layout/mobile-viewport.spec.ts (/qualifikationen at 375 px); name of the scroll region: nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#14	delete	no	A fixed info sentence and pictures without a comparison.	nothing, accepted || nothing, accepted
+tests/ui-contracts/team-qualifications.spec.ts#15	delete	no	Column widths in pixels. The skeleton audit measures this page, and the future state has a unit test.	tests/audit/layout/skeletons-people*.spec.ts (/qualifikationen at 1280 and 375 px); lib/ui/qualification-dates.test.tsx "an own entry counts through its last day, then it has expired"
+tests/ui-contracts/team-qualifications.spec.ts#16	keep	yes	A confirmed qualification would show late, or fall back after the accepted write.	- || -
+tests/ui-contracts/textbausteine.spec.ts#1	rows	no	The double row comes from the shared list state, not from the width. #2 shows the new row at both widths.	Keep the run at 1280: take the test out of the `for (const width of [375, 1280])` loop and set the viewport to 1280 × 900. Drop 375. All assertions stay. #2 stays in the loop at both widths.
+tests/ui-contracts/textbausteine.spec.ts#2	keep	yes	A new text block would show no pending row or stay unconfirmed; also covers deleted cases of another batch.	- || -
+tests/ui-contracts/textbausteine.spec.ts#3	rows	no	Taking the row back and keeping the text use the same code at each width. #2 shows the new row at both widths.	Keep the run at 1280: take the test out of the `for (const width of [375, 1280])` loop and set the viewport to 1280 × 900. Drop 375. All assertions stay. #2 stays in the loop at both widths.
+tests/ui-contracts/textbausteine.spec.ts#4	delete	no	A press on 2 px of cell padding and an inset. The name opens the row and the menu works without it.	nothing, accepted
+tests/ui-contracts/textbausteine.spec.ts#5	keep	no	The use filter would stop narrowing the list, or a new text block would start with the wrong use.	- || -
+tests/ui-contracts/textbausteine.spec.ts#6	delete	no	Closing with focus return is the shared preview hook, opening the editor from the preview is proven here. Line breaks are only shown.	tests/ui-contracts/leistungen.spec.ts#8 (close and focus, same useRowPreview) and tests/ui-contracts/textbausteine.spec.ts#9 (edit from the preview); line breaks: nothing, accepted
+tests/ui-contracts/textbausteine.spec.ts#7	delete	no	The same line in the shared CatalogList hides the action; the services case also proves the search and the return.	tests/ui-contracts/leistungen.spec.ts#6 (stays; not #20, which goes)
+tests/ui-contracts/textbausteine.spec.ts#8	delete	no	Measures centring and distances of filter options in pixels.	nothing, accepted || nothing, accepted
+tests/ui-contracts/textbausteine.spec.ts#9	keep	yes	A just created text could be edited before its saved version arrives, and the save would be refused.	- || -
+tests/ui-contracts/textbausteine.spec.ts#10	keep	yes	A saved text block beyond page one would hang as pending; also covers deleted cases of another batch.	- || -
+tests/ui-contracts/textbausteine.spec.ts#11	delete	no	A new row would show in the archive until the next read. Nothing wrong is saved.	nothing, accepted
+tests/ui-contracts/time-account-adjustment.spec.ts#1	keep	yes	A decision on a time account request would go out without its version or reason, or for the wrong request.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#2	keep	yes	A proposer could be offered to approve their own request on a time account.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#3	keep	yes	The form's one case for marking empty fields and focusing the first one.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#4	keep	yes	Time balance: „750“ must send nothing. Only this case runs the figure rule in the browser form; #3 leaves the hours blank.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#5	keep	yes	Time balance: a payout of 0:00 must send nothing. No other browser case types zero.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#6	keep	yes	Hours would be changed on the way or booked as the wrong kind, such as payout for correction.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#7	keep	yes	Enter would book hours as whichever kind stands first.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#8	keep	yes	A reopened dialog would send old hours or an outdated account version.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#9	keep	yes	A live refresh would swap the version under a draft and book against a balance nobody saw.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#10	keep	yes	Effective date of a balance correction: an emptied date must send nothing. #3 never empties the date.	-
+tests/ui-contracts/time-account-adjustment.spec.ts#11	delete	no	It proves only that a text describes its input, which Field does for every form. Refusing to send is proven by #3 to #5.	lib/ui/field-contracts.test.tsx "a duration in a form is one framed input that carries its Field's id and error"; tests/ui-contracts/time-settings.spec.ts#1 (description of an Input); time-account-adjustment.spec.ts#3 and #4
+tests/ui-contracts/time-account-adjustment.spec.ts#12	keep	yes	A draft with only a new date would be sent against a newer account version.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#13	keep	yes	The next person's hours would be booked on the date picked for the last one.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#14	keep	yes	After a refusal the retry would use another date or account version than the draft.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#15	keep	yes	Enter in the date would book hours as a kind nobody chose.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#16	keep	yes	Enter in the date would assign a working-time rule nobody chose.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#17	keep	yes	A refused rule would lose its reason or could not be sent again.	- || -
+tests/ui-contracts/time-account-adjustment.spec.ts#18	keep	yes	A working-time rule could be sent with a start in a mistyped year.	- || -
+tests/ui-contracts/time-account-bulk-opening.spec.ts#1	keep	yes	A mistyped balance would be sent when all accounts are opened together.	- || -
+tests/ui-contracts/time-account-bulk-opening.spec.ts#2	keep	yes	A second press could open accounts twice, or a person would be missing from the write.	- || -
+tests/ui-contracts/time-account-bulk-opening.spec.ts#3	keep	yes	Time account: when the row or the form leaves during the request, only this case proves that the refused opening is still reported.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#4	keep	yes	A refused opening would lose the typed balances of every person.	- || -
+tests/ui-contracts/time-account-bulk-opening.spec.ts#5	keep	yes	Enter in one balance would open the accounts of everybody.	- || -
+tests/ui-contracts/time-account-bulk-opening.spec.ts#6	delete	no	Only when the mark of the reason disappears. The case sends nothing and checks no write; the server refuses a blank reason.	lib/time-accounts/actions.ts openTimeAccounts (`reason_required`); mark and focus: nothing, accepted
+tests/ui-contracts/time-account-bulk-opening.spec.ts#7	keep	yes	Opening date of a time account: a date beyond ten years must send nothing. The unit tests prove only the bound, not the form.	-
+tests/ui-contracts/time-account-bulk-opening.spec.ts#8	keep	yes	Balances would be opened on another date than the one picked.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#1	keep	yes	The next correction would start from the refused date and could be booked wrongly.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#2	keep	yes	The dialog's one case for marking a missing date or reason and sending nothing.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#3	keep	yes	An accepted correction would not appear in the history or show the old date.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#4	keep	yes	The opening date could be corrected although a month is closed.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#5	keep	yes	Büro would see the opening date correction that belongs to the Admin.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#6	keep	yes	Enter would send another date than the one typed.	- || -
+tests/ui-contracts/time-account-opening.spec.ts#7	keep	yes	An opening date in a mistyped year would be sent.	- || -
+tests/ui-contracts/time-approval-echo.spec.ts#1	keep	no	Without the filter's wiring each approval would read the whole list twice.	- || -
+tests/ui-contracts/time-approval-echo.spec.ts#2	delete	no	The order of the entries is decided in a pure function that is tested.	review-save-echo.test.ts "covers the whole review whichever reviewed entry arrives first"; #1 for the wiring || lib/time-tracking/review-save-echo.test.ts#4
+tests/ui-contracts/time-approval-echo.spec.ts#3	delete	no	It counts one additional read when the event arrives before the answer. The list is right either way.	lib/realtime/save-echoes.test.ts "nothing is covered before the echo arrives, by another version, or without a commit timestamp"
+tests/ui-contracts/time-approval-echo.spec.ts#4	delete	no	Whether an entry belongs to the review is decided in two pure functions with this exact case; #5 proves the wiring.	lib/time-tracking/review-save-echo.test.ts "is never another entry, …" and "wrote only the reviewed entries"; lib/realtime/save-echoes.test.ts "another row in the same millisecond reads"; time-approval-echo.spec.ts#5
+tests/ui-contracts/time-approval-echo.spec.ts#5	keep	yes	A later change to a reviewed entry would be taken for the own echo and stay unseen.	- || -
+tests/ui-contracts/time-approval-heading.spec.ts#1	delete	no	Seven runs of heights and gaps. Who may approve and what is sent is not asserted; the actions are proven elsewhere.	tests/ui-contracts/time-approvals.spec.ts#8 (confirmation, no bulk action for one session) and #9; surface audit opener time.approve-all (Escape returns the focus); time-queues.spec.ts#1 (refresh reads again) and #3 (height)
+tests/ui-contracts/time-calendar-entry.spec.ts#1	keep	yes	On a device in another time zone the dialog would show and write wrong working times.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#2	keep	yes	A midnight end would be written to the wrong day.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#3	keep	yes	Break end and clock-out at midnight would land at the start of the day.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#4	keep	yes	A block would show the device's day instead of the Berlin day.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#5	keep	yes	Moving a block over a clock change would shift its working times by an hour.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#6	keep	yes	A change within the repeated hour would shift the recorded time by an hour.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#7	keep	yes	An unchanged time in the repeated hour would be written as a correction.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#8	keep	yes	Stepping over the skipped hour would leave a time nobody typed.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#9	keep	yes	A date step would drop the time typed just before.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#10	keep	yes	The skipped hour would change the typed time silently.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#11	keep	yes	A half typed year would move the block to a wrong date.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#12	keep	yes	A half typed year would turn 29 February into another day.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#13	keep	yes	Another person's change would replace the values in an open form, and the save would write them.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#14	keep	yes	A refresh would swap the end or versions, and the save would overwrite foreign time.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#15	keep	yes	After a conflict the typed times would be lost or overwrite the other person's change.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#16	keep	yes	Recorded time: typed times must survive a failed save. entry-details.spec.ts#9 proves it for another refusal; it is not needed as cover.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#17	keep	yes	Month view and details would show different working times for one block.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#18	keep	yes	An open dialog would show outdated working times as current.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#19	keep	yes	Another person's change would replace a typed end.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#20	keep	yes	The shown working time would not match the times about to be saved.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#21	keep	yes	The automatic break would still be taken off below its threshold.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#22	keep	yes	The working time would change when only the closing break or the day changes.	- || -
+tests/ui-contracts/time-calendar-entry.spec.ts#23	keep	yes	Recorded time: a closed job must not show as running under automatic breaks. The unit test never sets the automatic mode.	-
+tests/ui-contracts/time-calendar-entry.spec.ts#24	keep	yes	A running block would count wrong hours in the month view or in its details.	- || -
+tests/ui-contracts/time-correction-history.spec.ts#1	delete	no	It proves only that a needless button is absent; every row shows either way.	tests/ui-contracts/time-correction-history.spec.ts#3 (last page with one row, no button) and #2 (four rows, three shown); exactly three rows: nothing, accepted
+tests/ui-contracts/time-correction-history.spec.ts#2	keep	yes	Opening the list would lose the focus or skip an open question by keyboard.	- || -
+tests/ui-contracts/time-correction-history.spec.ts#3	rows	no	The run with 51 opens the same 50 rows and adds paging and the kept answers. 50 adds only an absent pager.	Keep the run with 51 as a plain test: drop the loop over [50, 51] and the `if (total === 50) { … }` block. All other assertions stay.
+tests/ui-contracts/time-correction-history.spec.ts#4	keep	yes	A failed refresh would delete the answers somebody is writing.	- || -
+tests/ui-contracts/time-correction-history.spec.ts#5	delete	no	Resizing a window from phone to desktop with a draft. The draft lives above the rows, and nothing is sent.	nothing, accepted
+tests/ui-contracts/time-correction-history.spec.ts#6	delete	no	Checks colours, distances and words of an empty state.	nothing, accepted || nothing, accepted
+tests/ui-contracts/time-corrections.spec.ts#1	keep	yes	A correction would be decided without a reason or for another revision than the one read.	- || -
+tests/ui-contracts/time-corrections.spec.ts#2	keep	yes	A batch would decide only some of the corrections, or lose the selection after a refusal.	- || -
+tests/ui-contracts/time-corrections.spec.ts#3	keep	yes	A failed refresh would delete the question an approver is writing.	- || -
+tests/ui-contracts/time-corrections.spec.ts#4	keep	yes	A replaced revision would stay selected and be approved unread.	- || -
+tests/ui-contracts/time-corrections.spec.ts#5	keep	yes	Outdated corrections could be decided after a failed refresh.	- || -
+tests/ui-contracts/time-corrections.spec.ts#6	keep	yes	The requester's answer would be lost, or the correction would not go back to review.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#1	delete	no	Measures the position of a status label in pixels.	nothing, accepted || nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#2	delete	no	Measures two buttons and their icons in pixels.	nothing, accepted || nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#3	keep	yes	A split of the drive would move a break and change paid time.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#4	keep	yes	A person could reassign or split recorded time at a wrong moment.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#5	keep	yes	It would be hidden whose recorded time was changed or deleted, and by whom.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#6	keep	yes	Pending corrections would vanish or be counted as approved time.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#7	keep	yes	A split would be offered in a final break and send wrong times.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#8	keep	yes	A correction would be sent although its source changed or is gone.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#9	keep	yes	The correction would jump to another entry when an earlier clock-in is saved.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#10	keep	yes	The form would close or change before the answer, and the correction could be sent twice.	- || -
+tests/ui-contracts/time-entry-history.spec.ts#11	delete	no	Measures filter widths in a loop over many window widths for several roles; slow.	nothing, accepted || nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#12	rows	no	Only case that resets all desktop filters of the history together. The styling loop measures pixels.	Drop `await page.evaluate(() => document.fonts.ready);` and the whole `for (const [control, label, value] of [ … ] as const) { … }` loop. Keep everything from `await start.getByText('08', …).click()` to the end, also the width 768 and the insets.
+tests/ui-contracts/time-entry-history.spec.ts#13	rows	no	The skeleton audit leaves out /zeiterfassung/** and never compares a dialog. One phone and one desktop width show a jump.	Set the widths to [375, 1280]; drop 320, 768 and 1920. All assertions stay.
+tests/ui-contracts/time-entry-history.spec.ts#14	delete	no	Only when a field error disappears. It asserts no write, and #15 proves the same in the other correction form.	tests/ui-contracts/time-entry-history.spec.ts#15; focus on the blank reason: nothing, accepted
+tests/ui-contracts/time-entry-history.spec.ts#15	keep	yes	Time added on a closed day would be sent, or the refusal would block the corrected form.	- || -
+tests/ui-contracts/time-history-arrival.spec.ts#1	delete	no	Layout frames at six widths for six data sets. The kept cases show that entries wait and keep their place.	tests/ui-contracts/time-history-arrival.spec.ts#3 (entries wait for the corrections), time-history-pages.spec.ts#2 (employee) and #5 (office); corrections beside the entries: nothing, accepted
+tests/ui-contracts/time-history-arrival.spec.ts#2	delete	no	Rows and buttons inside the viewport and unmoved entries. It presses nothing and shows no role difference.	tests/ui-contracts/time-history-arrival.spec.ts#3 (waiting, then shown); tests/audit/layout/surfaces-time.spec.ts and surfaces-field-time.spec.ts (history tab at each width); inner scrolling: nothing, accepted
+tests/ui-contracts/time-history-arrival.spec.ts#3	rows	no	Entries must show although the corrections failed. Both widths stack the parts with one rule; the two roles have different rules.	Set the inner loop to the width 375 for both roles (`employee`, `buero`); drop 768. All assertions stay.
+tests/ui-contracts/time-history-arrival.spec.ts#4	delete	no	Aligns button edges over five widths and changed contents. The kept cases compare the loading rows with the real ones.	tests/ui-contracts/time-history-pages.spec.ts#2 and #5 (first row in place); button edges: nothing, accepted
+tests/ui-contracts/time-history-date-picker.spec.ts#1	rows	no	Days could be cut off in the phone sheet or in the desktop toolbar. 320 repeats the sheet; 375 is the promised phone width.	Set the widths to [375, 1280]; drop 320. All assertions stay.
+tests/ui-contracts/time-history-date-picker.spec.ts#2	keep	yes	By keyboard the calendar would open on the wrong day or lose the focus.	- || -
+tests/ui-contracts/time-history-date-picker.spec.ts#3	keep	no	Escape would leave the date field locked or close the filter.	- || -
+tests/ui-contracts/time-history-date-picker.spec.ts#4	keep	no	After a failed download the keyboard would fall out of the calendar.	- || -
+tests/ui-contracts/time-history-pages.spec.ts#1	keep	yes	Recorded time beyond the first page would be missing, or an activity would be split and lose its day.	- || -
+tests/ui-contracts/time-history-pages.spec.ts#2	rows	no	The skeleton audit leaves this page out, and no other case compares the employee’s rows. The rest are heights and fonts.	Keep `loadingRows` (count 5), `document.fonts.ready`, `loadingTop`, the release, `day` with its text, `rows` (count 50), the firstTop comparison and the scroll to the pager with `expect(day).toBeInViewport()`. Drop `loadingDays`, `actions` with all their assertions and the four `toHaveCSS` checks of `day`.
+tests/ui-contracts/time-history-pages.spec.ts#3	delete	no	Box and icon of one filter button during a download. The kept loading cases show the toolbar’s place.	tests/ui-contracts/time-history-pages.spec.ts#5 (toolbar at 375 px)
+tests/ui-contracts/time-history-pages.spec.ts#4	rows	no	The active filter, its removal and the focus matter: a hidden filter makes entries look lost. The icon and height are pixels.	Drop `await expect(counted).toHaveCSS('height', '44px');` and `expect(await counted.locator('svg').boundingBox()).toMatchObject({ width: 15, height: 15 });`. Everything else stays.
+tests/ui-contracts/time-history-pages.spec.ts#5	rows	no	The skeleton audit leaves this page out. The office sees rows below 1280 px and a table from there.	Set the widths to [375, 1280]; drop 320, 768 and 1920. All assertions stay.
+tests/ui-contracts/time-history-pages.spec.ts#6	delete	no	Pixels of a sticky heading at three widths. That the day stays in sight is proven in the kept part of #2.	tests/ui-contracts/time-history-pages.spec.ts#2 (the day is in the viewport at the last row); its opaque background: nothing, accepted
+tests/ui-contracts/time-history-pages.spec.ts#7	delete	no	A sticky table head by its pixel position. The pager is pressed elsewhere.	tests/ui-contracts/time-history-pages.spec.ts#1 (pager of the office); sticky head: nothing, accepted
+tests/ui-contracts/time-history-pages.spec.ts#8	delete	no	Measures how a long name wraps.	nothing, accepted || nothing, accepted
+tests/ui-contracts/time-history-range.spec.ts#1	keep	yes	A reversed range would keep loading or show entries that do not belong to it.	- || -
+tests/ui-contracts/time-history-range.spec.ts#2	keep	yes	A one-day history would miss working time at the edges of the Berlin day.	- || -
+tests/ui-contracts/time-manual-entry.spec.ts#1	keep	yes	Time would be saved although the day could not be checked, or the typed times would be lost.	- || -
+tests/ui-contracts/time-manual-entry.spec.ts#2	keep	yes	A refused future start would show no reason or lose the typed start.	- || -
+tests/ui-contracts/time-manual-entry.spec.ts#3	keep	yes	The retry would save against an outdated day or in the device's time zone.	- || -
+tests/ui-contracts/time-manual-entry.spec.ts#4	delete	no	Checks a distance of the save button in pixels.	nothing, accepted || nothing, accepted
+tests/ui-contracts/time-manual-entry.spec.ts#5	keep	yes	A held Enter key would record the same time twice.	- || -
+tests/ui-contracts/time-manual-entry.spec.ts#6	keep	yes	Around midnight the form would propose the wrong working day or skip the reason for a past day.	- || -
+tests/ui-contracts/time-overview.spec.ts#1	keep	yes	The balance and month figures would be wrong or show an unfinished month; four widths and the heading positions add little.	- || -
+tests/ui-contracts/time-period-record.spec.ts#1	keep	yes	Old figures would stay on the page after the month is calculated again.	- || -
+tests/ui-contracts/time-period-record.spec.ts#2	keep	yes	A month could be closed although findings block it.	- || -
+tests/ui-contracts/time-period-record.spec.ts#3	keep	yes	A role would be offered to reopen a month or export payroll without the right.	- || -
+tests/ui-contracts/time-period-record.spec.ts#4	rows	no	The skeleton audit leaves this page out. One phone and one desktop width show a jump; no figure is asserted.	Set the widths to [375, 1280]. Drop the whole `if (width >= 768) { … }` block and `if (width < 1024) expect(ready['facts']?.top)…`. Keep the six region comparisons (header, next, findings, results, facts, export).
+tests/ui-contracts/time-period-record.spec.ts#5	keep	yes	A month would look closed before the answer, or the running clock would not be named.	- || -
+tests/ui-contracts/time-period-record.spec.ts#6	keep	yes	The payroll download would offer an outdated file or hide its failure.	- || -
+tests/ui-contracts/time-period-record.spec.ts#7	keep	yes	After closing again the outdated payroll file would be offered as the current one.	- || -
+tests/ui-contracts/time-period-record.spec.ts#8	keep	yes	An approver outside the office would be offered preparation, or could not close.	- || -
+tests/ui-contracts/time-periods.spec.ts#1	rows	no	Only case that checks where a month leads, from its link and from a table cell. It asserts no figure and no write.	Set the widths to [375, 1280]. Drop `placeholders`, `loadingRows`, the 52/36 height check, `box` with its throw, `expect(after.y > box.y)…` and the `if (width < 768) { … }` block. Keep the x, y, width and height comparison of the action, the link’s href, its focus and the `if (width >= 768)` cell check.
+tests/ui-contracts/time-periods.spec.ts#2	keep	yes	A refused preparation would open or keep the wrong month.	- || -
+tests/ui-contracts/time-periods.spec.ts#3	keep	yes	An approver outside the office would be offered preparation or miss the month in the list.	- || -
+tests/ui-contracts/time-queues.spec.ts#1	keep	yes	The page would say that nothing is pending while leave requests are still loading or failed.	- || -
+tests/ui-contracts/time-queues.spec.ts#2	keep	yes	Approvers would not see that „Genehmigen“ confirms a deletion, or in which year.	- || -
+tests/ui-contracts/time-queues.spec.ts#3	rows	no	The skeleton audit leaves this page out. The first row must not jump under the approval buttons.	Set the widths to [375, 1280]. Drop `rowWidths`, `room`, `rowWidth`, both `rowWidths()` expects and the comment above, and everything from `const submission =` to the end. Keep the `offset()` comparison and `Alle genehmigen` enabled.
+tests/ui-contracts/time-rules.spec.ts#1	delete	no	One sentence for a company without employees. No figure, right or write depends on it.	nothing, accepted
+tests/ui-contracts/time-rules.spec.ts#2	keep	yes	The month link would stay although the right is gone, or the pressed tab would lose the focus.	- || -
+tests/ui-contracts/time-rules.spec.ts#3	keep	yes	Büro would see the Admin's settings or could not request a correction.	- || -
+tests/ui-contracts/time-rules.spec.ts#4	rows	no	The skeleton audit leaves /zeiterfassung/einstellungen out. One phone and one desktop width show a jump.	Set the widths to [375, 1280]; drop 320 and the comment about 320 px. All assertions stay.
+tests/ui-contracts/time-rules.spec.ts#5	keep	yes	A wage type could get two codes, or a refused save would lose the draft for payroll.	- || -
+tests/ui-contracts/time-rules.spec.ts#6	keep	yes	A working-time rule would be saved without a deliberate choice.	- || -
+tests/ui-contracts/time-settings.spec.ts#1	keep	yes	A value of the break rule would be missing in the save and change everybody's paid time.	- || -
+tests/ui-contracts/time-settings.spec.ts#2	keep	yes	The second break step would be checked or saved although it is switched off.	- || -
+tests/ui-contracts/time-settings.spec.ts#3	keep	yes	A refresh would replace the break draft, or a late refusal would vanish.	- || -
+tests/ui-contracts/time-settings.spec.ts#4	keep	yes	The old break duration would come back after the save and look current.	- || -
+tests/ui-contracts/time-settings.spec.ts#5	keep	yes	The page would show a break rule that somebody already changed back.	- || -
+tests/ui-contracts/time-settings.spec.ts#6	keep	yes	Break rule for recorded time: restoring the saved rule must send no second write and must not leave the refusal standing.	-
+tests/ui-contracts/time-settings.spec.ts#7	keep	yes	The allowance would be sent in the wrong unit, amount, date or against an outdated history.	- || -
+tests/ui-contracts/time-settings.spec.ts#8	keep	yes	A late refusal would be shown for the wrong date or replace the new one.	- || -
+tests/ui-contracts/time-settings.spec.ts#9	keep	yes	A newer allowance history would hide a running save or its refusal.	- || -
+tests/ui-contracts/time-settings.spec.ts#10	keep	yes	A switched-off allowance would still send an amount, or an old draft would survive.	- || -
+tests/ui-contracts/time-settings.spec.ts#11	keep	yes	The standby rule would be saved against an outdated history.	- || -
+tests/ui-contracts/time-settings.spec.ts#12	keep	yes	The wrong holiday region, and so wrong target hours, would be saved.	- || -
+tests/ui-contracts/time-settings.spec.ts#13	keep	yes	The page would show another holiday region than the saved one.	- || -
+tests/ui-contracts/time-settings.spec.ts#14	keep	yes	An untouched region would overwrite the choice of another Admin.	- || -
+tests/ui-contracts/time-settings.spec.ts#15	keep	yes	A past closure day could be removed, or a role would lose or gain that right.	- || -
+tests/ui-contracts/time-settings.spec.ts#16	keep	yes	Büro would be offered to save rules that belong to the Admin.	- || -
+tests/ui-contracts/time-settings.spec.ts#17	keep	yes	A failed read would look like a rule that is off, or block the other forms.	- || -
+tests/ui-contracts/time-standby-rule.spec.ts#1	keep	yes	The switch for paid standby would be sent wrongly or look saved too early.	- || -
+tests/ui-contracts/time-standby-rule.spec.ts#2	keep	yes	A start in a closed month would show no reason or lose the choice.	- || -
+tests/ui-contracts/time-standby-rule.spec.ts#3	delete	no	Only the wording of a refusal after 500 rule changes. Nothing is saved, and #2 proves that a refusal keeps the draft.	lib/testing/fixtures/standby-rule-action-boundaries.ts (`history_full`) for the code; tests/ui-contracts/time-standby-rule.spec.ts#2; the wording: nothing, accepted
+tests/ui-contracts/time-standby-rule.spec.ts#4	keep	yes	Büro would be offered to save the Admin's standby rule.	- || -
