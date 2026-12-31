@@ -30,7 +30,9 @@ test.describe('employee clock on touch', () => {
     const sheet = await openRunningClockSheet(page);
     const pause = sheet.getByRole('button', { name: 'Pause', exact: true });
     await expect(pause).toBeVisible();
-    expect(await pause.evaluate((button) => button.offsetHeight)).toBeGreaterThanOrEqual(48);
+    await expect
+      .poll(() => pause.evaluate((button) => button.getBoundingClientRect().height))
+      .toBeGreaterThanOrEqual(48);
   });
 });
 
