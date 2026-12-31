@@ -34,3 +34,14 @@ test('a boot on a machine without room is refused with the reason and the wait c
   // A machine without simctl or adb still boots through T3, so it is measured too.
   expect(deviceOpenRefusal({ deviceId: UDID }, machine({}), () => FULL)).toBeDefined();
 });
+
+test('a running emulator is opened on a full machine, another one is refused', () => {
+  const emulator = machine({
+    'adb devices': { status: 0, stdout: 'List of devices attached\nemulator-5554\tdevice\n\n' },
+    'adb -s emulator-5554 emu avd name': { status: 0, stdout: 'Pixel_9\nOK\n' },
+  });
+  expect(
+    deviceOpenRefusal({ deviceId: 'Pixel_9', platform: 'android' }, emulator, () => FULL),
+  ).toBeUndefined();
+  expect(deviceOpenRefusal({ deviceId: 'Pixel_8', platform: 'android' }, emulator, () => FULL)).toBeDefined();
+});

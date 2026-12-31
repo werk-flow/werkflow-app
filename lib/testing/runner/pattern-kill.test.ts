@@ -11,6 +11,7 @@ const refused = [
   'kill $(pgrep verify)',
   'pid=$(pgrep verify); kill "$pid"',
   'command pkill bun',
+  'kill 123 "$other"',
   'kill -- -1',
   'kill -TERM 0',
   'pgrep verify | xargs -rn 1 kill',

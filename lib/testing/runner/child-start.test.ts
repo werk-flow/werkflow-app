@@ -57,6 +57,20 @@ test('several threads in one call each cost an agent', () => {
   expect(childStartRefusal(create(undefined, undefined, undefined, undefined), measured, HERE)).toContain(
     'no room to start 4 threads',
   );
+  // Only the threads placed here count, and one of them is enough to measure the whole call.
+  const full = (threads: number) =>
+    admission(
+      'thread',
+      { room: { ...room, available: GIB, load: 2, cores: 14, normalLoad: 21 } },
+      [],
+      threads,
+    );
+  expect(childStartRefusal(create(undefined, { environmentId: MAC }), full, HERE)).toContain(
+    'no room to start a thread',
+  );
+  expect(
+    childStartRefusal(create(undefined, { environmentId: MAC }, { environmentId: HERE }), full, HERE),
+  ).toContain('no room to start 2 threads');
 });
 
 const scratch = temporaryDirectory('werkflow-child-start-');

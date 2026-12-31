@@ -1,13 +1,20 @@
 // Rule test: a whole-repository tsc, a type-aware eslint and `next build` run only through a
 // command that waits for a heavy slot or room (lib/testing/runner/heavy-slot.ts) or on Boat; a direct run is refused
 // with the sanctioned command.
+// check:changed scans lib/testing/**
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { z } from 'zod';
-import { heavyCommandRefusal, lintRuns, WHOLE_LINT_PARTS } from './heavy-command';
+import {
+  BROAD_LINT_FILES,
+  heavyCommandRefusal,
+  lintedFileCount,
+  lintRuns,
+  WHOLE_LINT_PARTS,
+} from './heavy-command';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const refusal = (command: string) => heavyCommandRefusal(command, repositoryRoot);
@@ -17,6 +24,8 @@ test('a whole-repository type check is refused through every launcher, prefix an
     'tsc --noEmit',
     // In build mode `-v` means verbose, and every operand is a project.
     'tsc -b -v --force',
+    'tsc -b apps/mobile .',
+    'tsc -b --generateTrace /tmp/trace --force',
     'bunx tsc --noEmit',
     'node node_modules/typescript7/bin/tsc --noEmit --incremental false',
     'timeout 600 bunx tsc --noEmit',
@@ -38,6 +47,8 @@ test('a direct type-aware lint is refused in a checkout, whether it names the re
     'git diff --name-only -z | xargs -0 bunx eslint',
   ].filter((command) => !refusal(command)?.includes('bun run test:verify --group static:lint'));
   expect(passed).toEqual([]);
+  // A folder counts all its files, so `bun run lint lib/testing` takes the slot of a broad lint.
+  expect(lintedFileCount(['lib/testing'], repositoryRoot)).toBeGreaterThan(BROAD_LINT_FILES);
 });
 
 test('a direct Next build is refused, with the recorded build in its place', () => {
@@ -79,7 +90,7 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
 });
 
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
-test('a whole-repository lint runs in parts under a lower heap ceiling, any other lint once', () => {
+test('a whole-repository lint runs in parts, any other lint once', () => {
   const whole = lintRuns(['--fix']);
   expect(whole.runs.length).toBe(WHOLE_LINT_PARTS.length);
   expect(whole.runs[0]).toEqual(['--fix', 'lib', '--ignore-pattern', 'lib/[d-z]*']);

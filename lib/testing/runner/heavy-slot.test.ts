@@ -164,6 +164,12 @@ test('the only heavy command without measured room may take slot 0 alone', () =>
   expect(offeredHeavySlots(pcRoom(3), [], 2)).toMatchObject({ slots: [0], admitted: true, measured: false });
 });
 
+test('a watch without its load line leaves the VM two heavy slots, as no watch does', () => {
+  // A third command could start on an overloaded machine that nothing measures.
+  expect(heavySlotCount(VM_MEMORY, pcRoom(8))).toBe(3);
+  expect(heavySlotCount(VM_MEMORY, { room: { ...pcRoom(8).room, normalLoad: null } })).toBe(2);
+});
+
 test('the gate admits no more heavy commands than their measured peak fits: two on the VM, one on the PC', () => {
   for (const machine of [
     // The VM idle on 2026-12-09: 28.6 of 31.3 GiB available. Its floor is 10 % of RAM, 20 % with full swap.

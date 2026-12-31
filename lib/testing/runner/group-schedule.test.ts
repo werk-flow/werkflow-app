@@ -88,6 +88,23 @@ test('workers take the longest eligible group across exclusive entries and leave
   expect(starts).toEqual(['ki-first', 'long', 'short', 'ki-second', 'freshness', 'sql']);
 });
 
+test('KI and support can run together but a visual group needs both fixtures free', async () => {
+  const events: string[] = [];
+  await runGroupSchedule({
+    entries: ['ki', 'visual', 'support'],
+    jobs: 3,
+    canOverlap: () => true,
+    sharedFixtures: (entry) => (entry === 'visual' ? ['ki', 'support'] : [entry]),
+    run: async (entry) => {
+      events.push(entry);
+      if (entry === 'support') await new Promise((done) => setImmediate(done));
+      else await Promise.resolve();
+      events.push(entry + ' done');
+    },
+  });
+  expect(events).toEqual(['ki', 'support', 'ki done', 'support done', 'visual', 'visual done']);
+});
+
 test('SQL and exclusive browser groups run alone; the other groups overlap', () => {
   for (const kind of ['static', 'unit', 'ui', 'audit', 'golden'])
     expect(overlapsNeighbours(kind, false), kind).toBe(true);

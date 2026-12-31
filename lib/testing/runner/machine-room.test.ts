@@ -11,6 +11,7 @@ import {
   runningHeavyCommands,
   smallLintFits,
   START_COST,
+  typeCheckRefusal,
   type RoomReading,
   type StartKind,
 } from './machine-room';
@@ -118,6 +119,21 @@ test('a stopped timer still blocks every start and small lint for "macOS reports
   expect(smallLintFits(reading, [])).toBe(false);
 });
 
+test("a stopped timer keeps the PC's agent limit, so a whole type check stays refused there", () => {
+  const stopped = watchAnswering(
+    JSON.stringify({
+      available: 1,
+      floor: 2,
+      agentLimit: 9.6 * GIB,
+      blocked: null,
+      alerted: false,
+      watching: false,
+    }),
+  );
+  expect(stopped).toHaveProperty('unwatched');
+  expect(typeCheckRefusal(stopped)).toContain('Push the draft');
+});
+
 // On 2026-12-23 the PC stalled at load 60, the watch missed its 10 s, and `room --wait heavy` admitted a
 // chain of test runs as on a machine without a watch (werk-flow/werkflow-app#1263).
 test('a watch that gives no answer in time blocks every start', () => {
@@ -168,6 +184,8 @@ test('the process table is every pid with its parent, resident bytes and state',
     { pid: 1, parent: 0, resident: 12400 * 1024, state: 'Ss' },
     { pid: 812, parent: 1, resident: 353000 * 1024, state: 'Z+' },
   ]);
+  // Rows from a ps that failed are not every process.
+  expect(processTable(() => ({ status: 1, stdout: '    1     0  12400 Ss\n', stderr: '' }))).toBeUndefined();
 });
 
 test('a running heavy command is the whole process tree of the pid its slot file names', () => {
