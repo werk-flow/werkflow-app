@@ -32,7 +32,8 @@ const ROLES = Object.keys(ROLE_LABELS).filter(isOrgRole);
 /**
  * A note longer than each memory's cap, so the builder cuts it there. The input escapes a note twice,
  * so its line breaks and quotes count more than their bytes: three in each 50 bytes here. No ceiling
- * holds for a note with more of them. Its only effect is that older messages drop earlier.
+ * holds for a note with more of them: older messages drop earlier, and next to a message near the
+ * turn's cap the input can be too large.
  */
 const NOTE = '- "Haus 10": Heizung im Keller, Zugang über Hof.\n'.repeat(100);
 
