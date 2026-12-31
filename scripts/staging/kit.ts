@@ -373,6 +373,8 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
   const email = invitedAs ? runMemberEmail(runId, invitedAs) : runActorEmail(runId);
   const password = newPassword();
   kit.secrets.push(password);
+  // Before the account exists: a write that fails then leaves nobody on staging the caller cannot name.
+  writePrivate(runId, 'actor.json', JSON.stringify({ runId, email, password }));
   const claim = kit.photoClaim;
   const created = userAnswer.parse(
     await json(
@@ -395,9 +397,7 @@ export async function createActor(kit: Kit, runId: string, invitedAs?: MemberRol
   if (claim) claim.actorId = created.id;
   if (created.email !== email || !matchesRun(created, runId, claim))
     throw new StagingFailure('The created user carries another address or no run marker.');
-  const actor = issue({ runId, id: created.id, email, password });
-  writePrivate(runId, 'actor.json', JSON.stringify(actor));
-  return actor;
+  return issue({ runId, id: created.id, email, password });
 }
 
 async function checkedActor(kit: Kit, actorId: string, runId: string) {
