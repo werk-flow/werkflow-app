@@ -39,18 +39,21 @@ for (const [id, title, number, revision] of [
   });
 }
 
-for (const [extra, acceptances] of [
-  ['current', 1],
-  ['outdated', 0],
+for (const [extra, note, acceptances] of [
+  ['current', 'Nachtragsangebot zum Nachtrag', 1],
+  ['outdated', 'Nachtragsangebot zum Nachtrag', 0],
+  ['failed', 'Der Nachtrag ist gerade nicht erreichbar', 0],
 ] as const) {
-  test(`a sent Nachtragsangebot with a ${extra} Nachweis offers ${acceptances} Annahme`, async ({ page }) => {
+  test(`a sent Nachtragsangebot whose Nachweis reads ${extra} offers ${acceptances} Annahme`, async ({
+    page,
+  }) => {
     await openContractFixture(page, 'offer-list', { heading: 'Angebote' });
     await page.evaluate(
       (extra) => window.listNavigationContract.commit(`/angebote/offer-therme?detail=1&extra=${extra}`),
       extra,
     );
     const main = page.getByRole('main');
-    await expect(main.getByText('Nachtragsangebot zum Nachtrag', { exact: false })).toBeVisible();
+    await expect(main.getByText(note, { exact: false })).toBeVisible();
     await expect(main.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeVisible();
     await expect(main.getByRole('button', { name: 'Annahme erfassen', exact: true })).toHaveCount(
       acceptances,

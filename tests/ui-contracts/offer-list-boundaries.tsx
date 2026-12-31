@@ -26,7 +26,7 @@ import {
   type OfferRevision,
   offerStatusSchema,
 } from '@/lib/offers/types';
-import { isOutdatedExtra, type OfferExtra } from '@/lib/orders/types';
+import { offerExtraBlock, type OfferExtra } from '@/lib/orders/types';
 import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { answerReads } from './background-read-boundaries';
@@ -199,6 +199,12 @@ const EXTRA: OfferExtra = {
   work: { kind: 'job', id: 'job', number: 'A-2026-0007', title: 'Sanierung Hinterhaus', projectNumber: null },
 };
 
+/** `?extra=` names how the page read the Nachtrag: `current`, `outdated` or `failed`. */
+function shownExtra(read: string | null): OfferExtra | null | 'failed' {
+  if (read === 'failed') return read;
+  return read ? { ...EXTRA, current: read === 'current' } : null;
+}
+
 /** The page of a draft after its first sent revision, or the record of a sent offer. */
 function OfferPage({
   offer,
@@ -207,10 +213,10 @@ function OfferPage({
 }: {
   offer: OfferDetail;
   positionsLoading: boolean;
-  extra: OfferExtra | null;
+  extra: OfferExtra | null | 'failed';
 }) {
   return (
-    <OfferSteps offer={offer} newest={REVISION} extraOutdated={isOutdatedExtra(extra)}>
+    <OfferSteps offer={offer} newest={REVISION} extraBlock={offerExtraBlock(extra)}>
       {offer.status === 'entwurf' ? (
         <OfferDraftFrame
           offer={offer}
@@ -266,9 +272,7 @@ export function OfferListContractFixture(): React.JSX.Element {
                 <OfferPage
                   offer={offerDetail(detail, params)}
                   positionsLoading={params.get('positionsLoading') === '1'}
-                  extra={
-                    params.has('extra') ? { ...EXTRA, current: params.get('extra') !== 'outdated' } : null
-                  }
+                  extra={shownExtra(params.get('extra'))}
                 />
               </main>
             ) : catalog ? (

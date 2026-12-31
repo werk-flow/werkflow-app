@@ -12,7 +12,7 @@ export function OfferExtraNote({ extra }: { extra: OfferExtra }) {
       <p className="font-medium">{`Nachtragsangebot zum Nachtrag „${extra.title}“`}</p>
       <p className="text-muted-foreground">
         {'Auf '}
-        <OfferWorkLink work={extra.work} />
+        <OfferWorkLink work={extra.work} nachweise />
         {extra.orderOfferNumber === null
           ? ', mit Festpreis. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“. Der Festpreis bleibt, wie er ist; freigegeben wird der Umfang neben ihm abgerechnet.'
           : `, Auftrag aus Angebot ${extra.orderOfferNumber}. Die Annahme setzt den Nachtrag auf „Mit dem Kunden vereinbart“ und fügt seinen Umfang dem Auftrag als Änderung hinzu.`}

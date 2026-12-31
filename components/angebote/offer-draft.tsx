@@ -8,7 +8,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import type { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import type { OfferDecisions, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
-import { isOutdatedExtra, type OfferExtra } from '@/lib/orders/types';
+import { offerExtraBlock, type OfferExtra } from '@/lib/orders/types';
 import { OfferAiDraftLabel } from './offer-ai-draft-label';
 import { hasOfferDecision, OfferDecision } from './offer-decision';
 import { OfferDraftFrame } from './offer-draft-frame';
@@ -81,7 +81,7 @@ export function OfferDraft({
           newest={newest}
           revisions={revisions}
           acceptance={
-            !isOutdatedExtra(extra) && (
+            !offerExtraBlock(extra) && (
               <Suspense
                 fallback={
                   <ButtonSkeleton variant="outline">

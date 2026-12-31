@@ -4,6 +4,7 @@ import { createContext, type ReactNode, use, useState } from 'react';
 
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { OfferDetail, OfferRevision } from '@/lib/offers/types';
+import type { OfferExtraBlock } from '@/lib/orders/types';
 import { type AcceptanceRevision, AcceptOfferDialog } from './offer-acceptance-dialog';
 import { OfferConversionDialog } from './offer-conversion-dialog';
 import { OfferReasonDialog, type OfferReasonStep } from './offer-decision-reason';
@@ -32,14 +33,14 @@ export function useOpenOfferStep(): (step: OpenedStep) => void {
 export function OfferSteps({
   offer,
   newest,
-  extraOutdated,
+  extraBlock,
   children,
 }: {
   offer: OfferDetail;
   /** The newest sent revision, if one was sent. */
   newest: OfferRevision | undefined;
-  /** The offer prices an earlier revision of its Nachtrag, so it can no longer be sent. */
-  extraOutdated: boolean;
+  /** Why its Nachtrag keeps the offer from being sent or accepted. */
+  extraBlock: OfferExtraBlock;
   children: ReactNode;
 }) {
   // The page shows the current names and addresses of customer, Einsatzort, contact and responsible person.
@@ -55,12 +56,18 @@ export function OfferSteps({
         <OfferPreviewDialog
           offer={offer}
           sendable={offer.status === 'entwurf'}
-          extraOutdated={extraOutdated}
+          extraBlock={extraBlock}
           onClose={close}
         />
       )}
       {opened?.step === 'annehmen' && newest && (
-        <AcceptOfferDialog offer={offer} revision={newest} sent={opened.sent} onClose={close} />
+        <AcceptOfferDialog
+          offer={offer}
+          revision={newest}
+          sent={opened.sent}
+          extraUnknown={extraBlock === 'unknown'}
+          onClose={close}
+        />
       )}
       {opened?.step === 'begruenden' && (
         <OfferReasonDialog offer={offer} step={opened.reason} onClose={close} />

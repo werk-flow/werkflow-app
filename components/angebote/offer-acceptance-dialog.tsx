@@ -13,6 +13,7 @@ import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -215,18 +216,22 @@ export function AcceptOfferDialog({
   offer,
   revision,
   sent,
+  extraUnknown,
   onClose,
 }: {
   offer: AcceptableOffer;
   revision: Revision;
   sent: AcceptanceRevision;
+  /** The last read of the offer's Nachtrag failed, so whether it can still be accepted is unknown. */
+  extraUnknown: boolean;
   onClose: () => void;
 }) {
   // The revision, its content and tiers and the version the office opened the dialog on: a page refresh
   // while it is open never moves the choices to another revision; a changed offer refuses the Annahme.
   const [opened] = useState(() => ({ revision, ...sent, expectedVersion: offer.version }));
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
-  const guard = useKeptOfferGuard(submit);
+  const extra = useGroupRead(extraUnknown ? null : true).stale;
+  const guard = useKeptOfferGuard(submit, extra.stale ? extra.onRetry : undefined);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
   const fields = (

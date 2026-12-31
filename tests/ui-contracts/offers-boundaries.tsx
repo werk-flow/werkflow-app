@@ -23,6 +23,7 @@ import { UserProfileProvider, useUserProfile } from '@/components/user/user-prof
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
 import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import type { OfferCostedSection, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
+import type { OfferExtraBlock } from '@/lib/orders/types';
 
 // „Angebot anlegen“: a press without title or customer marks both fields,
 // focuses the first and sends nothing. „Angebotskopf bearbeiten“ of a draft
@@ -46,7 +47,8 @@ import type { OfferCostedSection, OfferRevision, OfferWithCosts } from '@/lib/of
 // With `uiContractOfferKi` set, the organization has „Mit KI erstellen“.
 // `uiContractOfferFailedRender` renders the page after a refresh that failed,
 // `uiContractOfferOwnersFailedRender` after one that failed only for the office's members.
-// With `uiContractOfferExtraOutdated` set, the Nachtrag it prices has a newer Nachweis.
+// `uiContractOfferExtraBlock` says why its Nachtrag keeps the offer from being sent or accepted;
+// `uiContractOfferExtraRender` renders the page with another answer.
 declare global {
   interface Window {
     uiContractOfferUserId?: string;
@@ -63,7 +65,8 @@ declare global {
     uiContractOfferKi?: boolean;
     uiContractOfferFailedRender: ((failed: boolean) => void) | null;
     uiContractOfferOwnersFailedRender: ((failed: boolean) => void) | null;
-    uiContractOfferExtraOutdated?: boolean;
+    uiContractOfferExtraBlock?: OfferExtraBlock;
+    uiContractOfferExtraRender: ((block: OfferExtraBlock) => void) | null;
     uiContractOfferServerRender: ((version: number) => void) | null;
     uiContractOfferContentRender: ((contentVersion: number, sections: OfferCostedSection[]) => void) | null;
   }
@@ -255,6 +258,7 @@ export function OffersContractFixture(): React.JSX.Element {
   const [movedOn, setMovedOn] = useState(false);
   const [failed, setFailed] = useState(false);
   const [ownersFailed, setOwnersFailed] = useState(false);
+  const [extraBlock, setExtraBlock] = useState(window.uiContractOfferExtraBlock ?? null);
   // Only a send moves the draft on; from then on the page shows its revision.
   const shown = movedOn && initial === 'entwurf' ? 'gesendet' : initial;
   useEffect(() => {
@@ -267,6 +271,7 @@ export function OffersContractFixture(): React.JSX.Element {
     window.uiContractOfferServerRender = setVersion;
     window.uiContractOfferFailedRender = setFailed;
     window.uiContractOfferOwnersFailedRender = setOwnersFailed;
+    window.uiContractOfferExtraRender = setExtraBlock;
     window.uiContractOfferContentRender = (contentVersion, sections) =>
       setContent({ contentVersion, sections });
   }, []);
@@ -306,7 +311,7 @@ export function OffersContractFixture(): React.JSX.Element {
                     status: shown === 'revidiert' ? 'entwurf' : shown,
                   }}
                   newest={shown === 'entwurf' ? undefined : REVISION}
-                  extraOutdated={window.uiContractOfferExtraOutdated === true}
+                  extraBlock={extraBlock}
                 >
                   <OfferControls
                     state={movedOn ? 'fertig' : initial}
@@ -351,7 +356,7 @@ export function mountOfferEditorHydration(root: HTMLElement): void {
     <BannerProvider>
       <UserProfileProvider>
         <ProfileReady />
-        <OfferSteps offer={OFFER} newest={REVISION} extraOutdated={false}>
+        <OfferSteps offer={OFFER} newest={REVISION} extraBlock={null}>
           <OfferToolsMenu revisable reasons={['abgelehnt', 'zurueckgezogen']} />
         </OfferSteps>
         {[undefined, 2].map((replacedBy) => (

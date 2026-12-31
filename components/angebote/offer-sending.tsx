@@ -31,7 +31,9 @@ import {
   type OfferChannel,
   type OfferDetail,
 } from '@/lib/offers/types';
+import type { OfferExtraBlock } from '@/lib/orders/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { OfferExtraFailure } from './offer-extra-note';
 import { useOfferUnsaved } from './offer-unsaved';
 
 type SendableOffer = Pick<
@@ -173,6 +175,14 @@ function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, num
   return [shown.version, shown.contentVersion];
 }
 
+/** Why the draft cannot be sent as it is; a failed read of its Nachtrag brings its retry. */
+function sendBlockerNote(offer: SendableOffer, extraBlock: OfferExtraBlock) {
+  if (extraBlock === 'unknown') return <OfferExtraFailure />;
+  const reason =
+    extraBlock === 'outdated' ? 'order_extra_changed' : offerSendBlocker(offer, getBusinessTodayIso());
+  return reason && <p className="text-sm text-muted-foreground">{SEND_FAILURE_MESSAGES[reason]}</p>;
+}
+
 /**
  * The saved draft as the PDF its customer gets, rendered by the server, and
  * „Als gesendet festhalten“ below it: the office names how it sent the offer,
@@ -182,13 +192,13 @@ function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, num
 export function OfferPreviewDialog({
   offer,
   sendable,
-  extraOutdated,
+  extraBlock,
   onClose,
 }: {
   offer: SendableOffer;
   sendable: boolean;
-  /** The offer prices an earlier revision of its Nachtrag, which can no longer be sent. */
-  extraOutdated: boolean;
+  /** Why its Nachtrag keeps the offer from being sent. */
+  extraBlock: OfferExtraBlock;
   onClose: () => void;
 }) {
   const preview = usePdfRead({
@@ -198,7 +208,7 @@ export function OfferPreviewDialog({
   });
   const send = useOfferSend(offer, preview, onClose);
   const unsaved = useOfferUnsaved();
-  const blocker = extraOutdated ? 'order_extra_changed' : offerSendBlocker(offer, getBusinessTodayIso());
+  const blocker = sendBlockerNote(offer, extraBlock);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} pending={send.pending}>
       <DialogContent data-pattern="dialog" size="form">
@@ -220,7 +230,7 @@ export function OfferPreviewDialog({
             aria-label={blocker ? `Vorschau ${offer.offerNumber}` : undefined}
             tabIndex={blocker ? 0 : undefined}
           >
-            {blocker && <p className="text-sm text-muted-foreground">{SEND_FAILURE_MESSAGES[blocker]}</p>}
+            {blocker}
             {preview.failure ? (
               <SectionError failure={preview.failure} />
             ) : (

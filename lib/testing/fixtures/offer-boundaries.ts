@@ -475,7 +475,7 @@ assert.deepEqual(
   ['get_offer_with_revisions', 'get_offer_extra', 'get_offer_order'],
   'work read before the snapshot could miss the conversion',
 );
-// The draft after a sent Nachtragsangebot: once its Nachweis has a newer revision, nothing accepts or sends it.
+// The draft after a sent Nachtragsangebot: once its Nachweis has a newer revision, or while that is unknown, nothing accepts or sends it.
 const { OfferDraft } = await import('@/components/angebote/offer-draft');
 const { OfferDraftAcceptance } = await import('@/components/angebote/offer-step-controls');
 const { OfferSteps } = await import('@/components/angebote/offer-steps');
@@ -501,9 +501,13 @@ world.tables.offer_revisions = [
   { organization_id: ORGANIZATION_A, offer_id: ownOfferId, revision: 1, content: [], skonto_tiers: [] },
 ];
 world.tables.organization_members = [];
-for (const current of [true, false]) {
+for (const read of ['current', 'outdated', 'failed'] as const) {
   world.rpc = ({ name }) => {
-    if (name === 'get_offer_extra') return { data: { ...pricedExtra, current }, error: null };
+    if (name === 'get_offer_extra') {
+      return read === 'failed'
+        ? { data: null, error: { code: 'P0001', message: 'unavailable' } }
+        : { data: { ...pricedExtra, current: read === 'current' }, error: null };
+    }
     if (name !== 'get_offer_with_revisions') return { data: null, error: null };
     const offer = { ...sparse, site: null, contact: null };
     const snapshot = pageOf({ costs: [], priceSources: [], packageSources: [], offer });
@@ -513,19 +517,19 @@ for (const current of [true, false]) {
     () => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }),
     new Set([OfferDraft]),
   );
-  const named = `with ${current ? 'its current' : 'an outdated'} Nachweis`;
+  const named = `with a Nachweis read as ${read}`;
   assert.equal(
     page.some((element) => element.type === OfferDraftAcceptance),
-    current,
+    read === 'current',
     `the Annahme ${named}`,
   );
   assert.equal(
     field(
       page.find((element) => element.type === OfferSteps),
       'props',
-      'extraOutdated',
+      'extraBlock',
     ),
-    !current,
+    { current: null, outdated: 'outdated', failed: 'unknown' }[read],
     `the sending ${named}`,
   );
 }

@@ -4,7 +4,7 @@ import { Suspense, use } from 'react';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { OfferDetail, OfferRevision } from '@/lib/offers/types';
-import { isOutdatedExtra, type OfferExtra, type OfferWork } from '@/lib/orders/types';
+import { offerExtraBlock, type OfferExtra, type OfferWork } from '@/lib/orders/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { AcceptanceRevision } from './offer-acceptance-dialog';
 import { OfferExtraFailure, OfferExtraNote } from './offer-extra-note';
@@ -42,7 +42,7 @@ function awaitedOfferStep({
   newest: OfferRevision | undefined;
   convertible: boolean;
 }) {
-  if (offer.status === 'gesendet' && newest && !isOutdatedExtra(extra)) {
+  if (offer.status === 'gesendet' && newest && !offerExtraBlock(extra)) {
     const detail = `Revision ${newest.revision} · gültig bis ${formatGermanDate(newest.validUntil)}`;
     return (
       <Suspense

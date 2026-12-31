@@ -1371,7 +1371,7 @@ test('the preview of an outdated Nachtragsangebot names the new Nachweis and off
     route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
   );
   await page.addInitScript(() => {
-    window.uiContractOfferExtraOutdated = true;
+    window.uiContractOfferExtraBlock = 'outdated';
   });
   await openContractFixture(page, 'offers');
   await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
@@ -1379,6 +1379,59 @@ test('the preview of an outdated Nachtragsangebot names the new Nachweis and off
   await expect(dialog.getByText(/^Der Nachweis zu diesem Nachtrag hat inzwischen/)).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
+});
+
+test('a failed read of the Nachtrag blocks the send until the retry in the preview lands', async ({
+  page,
+}) => {
+  // Before the draft's „Gültig bis“.
+  await page.clock.setFixedTime(new Date('2026-11-30T09:00:00Z'));
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await openContractFixture(page, 'offers');
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+    ]),
+  );
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  const channel = dialog.getByRole('combobox', { name: 'Gesendet per' });
+  const send = dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true });
+  await channel.click();
+  await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+  await expect(send).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractOfferExtraRender?.('unknown');
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferExtraRender?.(null));
+  });
+  const alert = dialog.getByRole('alert').filter({ hasText: 'Der Nachtrag ist gerade nicht erreichbar' });
+  await expect(alert).toBeVisible();
+  await expect(send).toHaveCount(0);
+  await alert.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(send).toBeVisible();
+  await expect(channel).toHaveText('Heruntergeladen');
+});
+
+test('an open Annahme waits while the Nachtrag cannot be read and keeps its values through the retry', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  const name = dialog.getByRole('textbox', { name: 'Angenommen von', exact: true });
+  await name.fill('Erika Musterfrau');
+  await page.evaluate(() => {
+    window.uiContractOfferExtraRender?.('unknown');
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferExtraRender?.(null));
+  });
+  await recoverInDialog(page, dialog, 'Annahme erfassen');
+  await expect(name).toHaveValue('Erika Musterfrau');
 });
 
 // The preview reads the PDF as bytes and shows it through a blob: URL. Closed
