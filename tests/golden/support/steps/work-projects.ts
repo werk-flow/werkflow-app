@@ -63,6 +63,11 @@ export function projectEditDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: PROJECT_DIALOG_COPY.editTitle, exact: true });
 }
 
+/** The row of one of the project's jobs, which opens the job. */
+export function projectJobRow(page: Page, jobNumber: string): Locator {
+  return page.getByRole('main').getByRole('link').filter({ hasText: jobNumber });
+}
+
 /** The delete confirmation of a project, opened from the detail header or the list's row menu. */
 export function projectDeleteConfirmation(page: Page): Locator {
   return page.getByRole('alertdialog', { name: PROJECT_DIALOG_COPY.deleteTitle, exact: true });
