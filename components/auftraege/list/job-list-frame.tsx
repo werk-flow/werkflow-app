@@ -1,12 +1,15 @@
 import type { ComponentProps, ReactNode, ReactElement } from 'react';
 import { Building2, Calendar, Layers, Users } from 'lucide-react';
 
+import { RegionContent, type RegionState } from '@/components/shared/section';
+import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
+import { AuftraegeTableSkeleton } from './unified-auftraege-table-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { PAGE_TAB } from '@/components/ui/page-tab-classes';
 import { PageTabLabel } from '@/components/ui/page-tab-label';
 import { PlainButton } from '@/components/ui/plain-button';
-import { UNIFIED_STATUS_LABELS } from '@/lib/jobs/unified-list';
+import { UNIFIED_STATUS_LABELS } from '@/lib/work-lifecycle/status-labels';
 import { cn } from '@/lib/utils';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 
@@ -42,13 +45,33 @@ export function ParkedJump({
   );
 }
 
+/** Saved column choices survive a failed read. Sorting needs rows, retry does not. */
+export function failedJobListResults(officeColumns: AuftraegeColumnId[] | null): RegionState {
+  const failure: RegionState = { kind: 'failed', message: 'Aufträge konnten nicht geladen werden' };
+  if (!officeColumns) return failure;
+  return {
+    kind: 'ready',
+    content: (
+      <div className="@container">
+        <AuftraegeTableSkeleton standalone count={0} visibleColumns={officeColumns} showActions />
+        {/* Shown once, by the same pair of classes as the rows it stands for. */}
+        <div className="@3xl:hidden">
+          <RegionContent state={failure} />
+        </div>
+        <div className="hidden border-b px-3 py-2 @3xl:block">
+          <RegionContent state={failure} />
+        </div>
+      </div>
+    ),
+  };
+}
+
 type Content = ComponentProps<typeof ListContentFrame<AuftraegeActiveStatusFilter>>;
 
-/** The active list: on a phone its title with the refresh, then the status tabs, search, filters and entries. */
+/** The heading names the active section. Refresh shares the page summary on phones. */
 export function ActiveJobListFrame({
   titleId,
   title,
-  refresh,
   counts,
   tabs,
   search,
@@ -61,8 +84,6 @@ export function ActiveJobListFrame({
   title?: ReactNode;
   figures?: ReactElement | undefined;
   detail?: ReactElement | undefined;
-  /** The phone's refresh. From the tablet on it stands beside the search. */
-  refresh?: ReactNode;
   counts?: Record<AuftraegeActiveStatusFilter, number>;
   tabs:
     | { loading: true }
@@ -71,12 +92,8 @@ export function ActiveJobListFrame({
 }) {
   return (
     <section aria-labelledby={titleId}>
-      {(title || refresh) && (
-        <div className={figures ? 'sr-only' : 'mb-3 flex items-center justify-between gap-2 md:sr-only'}>
-          {title ?? <Skeleton className="h-6 w-64 max-w-full" />}
-          {!figures && <div className="md:hidden">{refresh}</div>}
-        </div>
-      )}
+      {/* Stands while loading too, so both views have the same regions. */}
+      <div className="sr-only">{title}</div>
       <ListContentFrame<AuftraegeActiveStatusFilter>
         tabs={{
           label: 'Status',
@@ -102,7 +119,7 @@ export function ActiveJobListFrame({
               hidePhoneCount: true,
             },
           ],
-          ...('loading' in tabs ? { loading: true as const, reserveCountGap: Boolean(figures) } : tabs),
+          ...('loading' in tabs ? { loading: true as const, reserveCountGap: true } : tabs),
         }}
         search={{
           label: 'Aufträge durchsuchen',
@@ -132,15 +149,38 @@ export function JobListSections({
   );
 }
 
-export function JobListSummary({ total, running }: { total: string; running: number }) {
+export function JobListSummary({
+  total,
+  running,
+  undated,
+}: {
+  total: string;
+  running: number;
+  undated?: number | undefined;
+}) {
   return (
     <>
       {total}
-      <span className="hidden md:inline"> · {running} in Ausführung</span>
+      <span className="hidden md:inline">
+        {undated !== undefined && ` · ${undated} ohne Termin`} · {running} in Ausführung
+      </span>
     </>
   );
 }
 
 export function JobListSummarySkeleton() {
   return <Skeleton className="h-5 w-24" />;
+}
+
+export function JobPreviewFacts({ children }: { children: ReactNode }) {
+  return <div className="mt-1 grid gap-2.5 empty:hidden">{children}</div>;
+}
+
+export function JobPreviewFactsSkeleton() {
+  return (
+    <JobPreviewFacts>
+      <Skeleton className="h-5 w-full" />
+      <Skeleton className="h-5 w-32" />
+    </JobPreviewFacts>
+  );
 }

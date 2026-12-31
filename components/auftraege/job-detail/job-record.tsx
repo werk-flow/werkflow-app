@@ -121,7 +121,7 @@ function visits(job: JobWithDetails) {
     <Section
       title="Einsätze"
       {...(count !== undefined && { count })}
-      action={{ ...JOB_BOARD, href: date ? `/kalender?date=${date}` : '/kalender', onIntent: true }}
+      action={{ ...JOB_BOARD, href: date ? `/kalender?date=${date}` : '/kalender', prefetch: 'intent' }}
       state={{
         kind: 'ready',
         content: (

@@ -45,8 +45,11 @@ type SectionAction = {
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   outline?: true;
 } &
-  /** `onIntent` loads a destination in another area on the person's intent instead of when the heading shows. */
-  (| { href: string; onIntent?: true }
+  /**
+   * `prefetch: false` where the page refreshes often, and each refresh would read the target again. `'intent'`
+   * loads a destination in another area when a person points at it instead of when the heading shows.
+   */
+  (| { href: string; prefetch?: false | 'intent' }
     | {
         onClick: () => void;
         pending?: boolean;
@@ -69,10 +72,14 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
   );
   if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action) {
-    const ActionLink = action.onIntent ? IntentLink : Link;
+    const ActionLink = action.prefetch === 'intent' ? IntentLink : Link;
     return (
       <Button {...look} asChild>
-        <ActionLink href={action.href} aria-label={action.name}>
+        <ActionLink
+          href={action.href}
+          aria-label={action.name}
+          {...(action.prefetch === false && { prefetch: false })}
+        >
           {words}
         </ActionLink>
       </Button>
@@ -122,7 +129,7 @@ type SectionHeading = {
    * A number, or a count in words („3 Einsätze“, „2 von 4“). Null reserves room for a short one while it is
    * unknown; pass a count that is already known while the content loads.
    */
-  count?: number | string | null;
+  count?: number | string | null | undefined;
   action?: SectionAction;
   /** Several steps of equal weight in place of the one `action`. */
   actions?: readonly SectionAction[] | undefined;

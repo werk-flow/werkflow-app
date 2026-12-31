@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { IntentLink } from '@/components/shared/intent-link';
 import { figureClass } from '@/components/ui/figure';
@@ -23,9 +23,17 @@ type Figure = {
 const CELL =
   'flex min-w-0 flex-1 flex-col items-start bg-panel px-3.5 py-3 text-left text-action leading-normal md:px-4 wrap-anywhere';
 
-function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; wide: boolean }) {
+/** `memo` leaves the other cells still while one figure changes, as long as their `action` keeps its identity. */
+const FigureCell = memo(function FigureCell({
+  family,
+  value,
+  detail,
+  label,
+  action,
+  loading,
+  wide,
+}: Figure & { loading: boolean; wide: boolean }) {
   const cell = cn(CELL, wide && 'col-span-2');
-  const { family, value, detail, label, action } = item;
   if (loading)
     return (
       <div className={cell}>
@@ -70,7 +78,7 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
       {content}
     </PlainButton>
   );
-}
+});
 
 export function ListFigures({ items, loading = false }: { items: readonly Figure[]; loading?: boolean }) {
   // Hidden while empty: no supported figures. The results own the empty state.
@@ -81,7 +89,7 @@ export function ListFigures({ items, loading = false }: { items: readonly Figure
         <FigureCell
           wide={index === items.length - 1 && index % 2 === 0}
           key={item.label}
-          item={item}
+          {...item}
           loading={loading}
         />
       ))}

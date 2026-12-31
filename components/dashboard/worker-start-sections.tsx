@@ -1,103 +1,70 @@
 'use client';
 
 import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
-import { ChevronRight, ListChecks, WifiOff } from 'lucide-react';
-import Link from 'next/link';
+import { ListChecks } from 'lucide-react';
 import { memo, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
-import { DAY_TIME_TRACK, dayRowClass } from '@/components/shared/list-day';
-import { SectionTitle } from '@/components/shared/section-title';
+import {
+  ListDayLink,
+  listDayRow,
+  ListDaySchedule,
+  ListDaySummary,
+  listDaySummaryLines,
+} from '@/components/shared/list-day';
+import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { ReadFailure } from '@/hooks/use-client-read';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { cn, formatBerlinTime } from '@/lib/utils';
+import { formatBerlinTime } from '@/lib/utils';
 import type { WorkerStartClockView } from './worker-start-clock';
 import { workerStartRow, visitTime } from './worker-start-rows';
-import { CLOCK_LINK, EinsaetzeSkeleton, TASK_LINK } from './worker-start-skeleton';
+import { EinsaetzeSkeleton } from './worker-start-skeleton';
 
 // The three parts of a field worker's start page, from what the page hands
 // them; worker-start-content.tsx reads the device, the clock and the counts.
 // Links skip the prefetch in view: every clock action refreshes this page, and
 // a prefetch in view would read each work pack again after it.
 
-function StartSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3" aria-labelledby={id}>
-      <SectionTitle as="h2" id={id} className="text-foreground">
-        {title}
-      </SectionTitle>
-      {children}
-    </section>
-  );
-}
-
 function einsatzRow(assignment: FieldSyncTodayAssignment, current: boolean, now: number): ReactElement {
   const { href, place, nextStep, instructionsDone } = workerStartRow(assignment);
-  const secondary = current ? 'text-foreground' : 'text-muted-foreground';
+  const { customerName } = assignment;
   const upcoming = assignment.visits.every(
     ({ startAt, endAt }) => startAt && endAt && Date.parse(startAt) > now,
   );
-  return (
-    <li key={assignment.jobId} className={cn(!current && 'border-b last:border-b-0')}>
-      <div style={{ marginInline: 'calc(var(--spacing) * -3)' }}>
-        <Button asChild size="choice" variant="ghost" className={dayRowClass(current)}>
-          <Link href={href} prefetch={false} data-row-id={assignment.jobId}>
-            <span className="shrink-0 text-action tabular-nums" style={DAY_TIME_TRACK}>
-              {assignment.visits.map((visit, index) => {
-                const { start, end } = visitTime(visit);
-                return (
-                  <span key={index} className="block">
-                    {start ? (
-                      <>
-                        {start}
-                        <span className="sr-only"> Uhr</span>
-                      </>
-                    ) : (
-                      'Ganztägig'
-                    )}
-                    {end && <span className={cn('block text-xs font-normal', secondary)}>bis {end}</span>}
-                  </span>
-                );
-              })}
-            </span>
-            <span className="min-w-0 flex-1 text-xs font-normal wrap-anywhere">
-              <span className="block truncate text-sm font-semibold" title={assignment.title}>
-                {assignment.title}
-              </span>
-              <span className={cn('block', secondary)}>
-                {assignment.customerName && <span>{assignment.customerName}</span>}
-                {assignment.customerName && place && ' · '}
-                {place && <span>{place}</span>}
-              </span>
-              {nextStep ? (
-                <span className="block">
-                  <span className={secondary}>Als Nächstes:</span> {nextStep}
-                </span>
-              ) : (
-                instructionsDone && <span className={secondary}>Alle Arbeitsschritte erledigt</span>
-              )}
-            </span>
-            {current ? (
-              <StatusPill domain="work" state="in_progress" washed>
-                Läuft
-              </StatusPill>
-            ) : (
-              upcoming && (
-                <StatusPill domain="planning" state="planned">
-                  Geplant
-                </StatusPill>
-              )
-            )}
-          </Link>
-        </Button>
-      </div>
-    </li>
-  );
+  return listDayRow({
+    id: assignment.jobId,
+    href,
+    title: assignment.title,
+    about: (
+      <>
+        {customerName && <span>{customerName}</span>}
+        {customerName && place && ' · '}
+        {place && <span>{place}</span>}
+      </>
+    ),
+    next: nextStep
+      ? { label: 'Als Nächstes:', step: nextStep }
+      : instructionsDone
+        ? { label: 'Alle Arbeitsschritte erledigt' }
+        : null,
+    times: assignment.visits.map(visitTime),
+    current,
+    status: current ? (
+      <StatusPill domain="work" state="in_progress" washed>
+        Läuft
+      </StatusPill>
+    ) : (
+      upcoming && (
+        <StatusPill domain="planning" state="planned">
+          Geplant
+        </StatusPill>
+      )
+    ),
+  });
 }
 
 /** Starts the app again in this tab: the start page's refresh then fetches the day. */
@@ -194,19 +161,18 @@ function noDayContent({ settled, ended, waited, failure, online }: EinsaetzeProp
 export const WorkerStartEinsaetze = memo(function WorkerStartEinsaetze(props: EinsaetzeProps): ReactElement {
   const { stored, failure, online } = props;
   return (
-    <StartSection id="worker-start-einsaetze" title="Deine Einsätze heute">
-      {stored && !online && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <WifiOff className="size-4 shrink-0" aria-hidden="true" />
-          Offline · Stand {formatBerlinTime(stored.confirmedAt)}
-        </p>
-      )}
-      {/* A failed re-read keeps the day it read before, with the failure and its retry above it. */}
-      {failure && stored && (
-        <SectionError title="Deine Einsätze von heute konnten nicht gelesen werden" failure={failure} />
-      )}
+    <ListDaySchedule
+      offlineSince={stored && !online ? formatBerlinTime(stored.confirmedAt) : null}
+      // A failed re-read keeps the day it read before, with the failure and its retry above it.
+      failure={
+        failure &&
+        stored && (
+          <SectionError title="Deine Einsätze von heute konnten nicht gelesen werden" failure={failure} />
+        )
+      }
+    >
       {stored ? <Schedule stored={stored} current={props.current} /> : noDayContent(props)}
-    </StartSection>
+    </ListDaySchedule>
   );
 });
 
@@ -217,67 +183,54 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
   let status: ReactNode;
   let hours: ReactNode;
   if (view.kind === 'ready') {
-    status = <span className="truncate font-medium">{view.status}</span>;
+    status = <span className="font-semibold text-balance">{view.status}</span>;
     hours =
       view.workingMinutes === null ? (
         <span className="text-muted-foreground">Deine Stunden von heute siehst du in der Zeiterfassung.</span>
       ) : (
         <span className="tabular-nums text-muted-foreground">
           {view.asOf ? `Heute bis ${formatBerlinTime(view.asOf)} Uhr gearbeitet: ` : 'Heute gearbeitet: '}
-          <span className="text-foreground">{formatDuration(view.workingMinutes)}</span>
+          <span className="whitespace-nowrap text-foreground">{formatDuration(view.workingMinutes)}</span>
         </span>
       );
   } else if (view.kind === 'loading') {
-    status = <Skeleton className="h-4 w-36" />;
-    hours = <Skeleton className="h-4 w-44" />;
+    return listDaySummaryLines();
   } else {
     // The clock dock shows the failure and its retry; one failure gets one surface.
     status = <span className="text-muted-foreground">Die Uhr ist gerade nicht erreichbar.</span>;
     hours = <span className="text-muted-foreground">Deine Stunden siehst du in der Zeiterfassung.</span>;
   }
-  return (
-    <div className="min-w-0 space-y-1 text-sm">
-      <div className="flex min-h-5 items-center">{status}</div>
-      <div className="flex min-h-5 items-center">{hours}</div>
-    </div>
-  );
+  return listDaySummaryLines(status, hours);
 }
 
 /** The clock part, linking to the Zeiterfassung; `children` are its `clockLines`. */
 export function WorkerStartClock({ children }: { children: ReactNode }): ReactElement {
   return (
-    <StartSection id="worker-start-clock" title="Zeiterfassung">
-      <Button asChild {...CLOCK_LINK}>
-        <Link href="/zeiterfassung" prefetch={false} data-testid="worker-start-clock">
-          {children}
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </Link>
-      </Button>
-    </StartSection>
+    <Section
+      title="Zeiterfassung"
+      state={{
+        kind: 'ready',
+        content: (
+          <ListDaySummary href="/zeiterfassung" testId="worker-start-clock">
+            {children}
+          </ListDaySummary>
+        ),
+      }}
+    />
   );
 }
 
-/** The count of the own open Aufgaben, as a plain element; nothing while none is open. */
-export function taskCount(count: number): ReactElement | null {
-  return count > 0 ? <span className="text-sm font-medium tabular-nums">{count} offen</span> : null;
-}
-
-/** The person's own open Aufgaben, linking to them; `children` is their `taskCount`. */
-export function WorkerStartTasks({ children }: { children: ReactNode }): ReactElement {
+export function WorkerStartTasks({ count }: { count: number }): ReactElement {
   return (
-    <StartSection id="worker-start-tasks" title="Aufgaben">
-      <Button asChild {...TASK_LINK}>
-        <Link href="/aufgaben" prefetch={false} data-testid="worker-start-tasks">
-          <span className="flex min-w-0 items-center gap-2 text-sm">
-            <ListChecks className="size-4 shrink-0" aria-hidden="true" />
-            Deine Aufgaben
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {children}
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </span>
-        </Link>
-      </Button>
-    </StartSection>
+    <Section
+      title="Für dich"
+      count={count > 0 ? `${count} offen` : undefined}
+      state={{
+        kind: 'ready',
+        content: (
+          <ListDayLink href="/aufgaben" testId="worker-start-tasks" icon={ListChecks} label="Alle Aufgaben" />
+        ),
+      }}
+    />
   );
 }

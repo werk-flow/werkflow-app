@@ -6,6 +6,8 @@ import { WORK_ARTIFACT_KINDS } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
+export { WORK_EXECUTION_LABELS } from './status-labels';
+
 export type WorkTargetType = 'job' | 'project';
 export type WorkExecutionState = Database['public']['Enums']['work_execution_state'];
 export type WorkBlockerReason = Database['public']['Enums']['work_blocker_reason'];
@@ -118,15 +120,6 @@ export type WorkLifecycleSnapshot = {
   readinessLoadFailed: boolean;
   ownOwnerId: string | null;
   ownerOptions: WorkEntityOption[];
-};
-
-export const WORK_EXECUTION_LABELS: Record<WorkExecutionState, string> = {
-  not_started: 'Nicht begonnen',
-  in_progress: 'In Ausführung',
-  interrupted: 'Unterbrochen',
-  execution_complete: 'Übergabe offen',
-  handed_over: 'Übergeben',
-  cancelled: 'Storniert',
 };
 
 export const WORK_BLOCKER_REASON_LABELS: Record<WorkBlockerReason, string> = {
