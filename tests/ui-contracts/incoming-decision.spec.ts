@@ -23,6 +23,8 @@ test('a double press approves once and its second click cannot follow the replac
   const approve = button(page, 'Freigeben');
   await approve.dblclick();
   await expectHeldWrite(page, 'approve');
+  await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
+  await expect(button(page, 'Skonto bis bearbeiten')).toHaveCount(0);
   await expect(approve).toHaveAttribute('aria-busy', 'true');
   await expect(page.getByRole('main').getByText('Zu prüfen', { exact: true })).toBeVisible();
   await page.clock.pauseAt(new Date('2026-12-01T10:01:00Z'));
@@ -151,15 +153,14 @@ test('a disputed revisit offers approval, rejection and reopening without a seco
   await expect(button(page, 'Freigeben')).toBeVisible();
 });
 
-test('a blocked approval leaves only dispute and rejection, then no card for an empty queue', async ({
+test('a missing supplier offers assignment, dispute and rejection, then no card for an empty queue', async ({
   page,
 }) => {
   await open(page, 'standard');
   await expect(page.getByRole('main').getByText('Noch nicht zugeordnet')).toBeVisible();
-  await expect(nextStepPanel(page)).toHaveCount(0);
-  await button(page, 'Weitere Aktionen').click();
-  await expect(page.getByRole('menuitem', { name: 'Als strittig markieren' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Ablehnen' }).click();
+  await expect(button(page, 'Lieferant zuordnen')).toBeVisible();
+  await expect(button(page, 'Als strittig markieren')).toBeVisible();
+  await button(page, 'Ablehnen').click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill('Nie bestellt');
   await dialog.getByRole('button', { name: 'Ablehnen' }).click();
@@ -185,6 +186,7 @@ test('the Skonto day appears immediately, rolls back with a refusal and answers 
   await page.keyboard.type('03012027');
   await button(page, 'Speichern').click();
   await expectHeldWrite(page, 'day');
+  await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
   await expect(facts).toContainText('03.01.2027');
   await answerHeldWrite(page, 'invalid_input');
   await expect(facts).not.toContainText('03.01.2027');

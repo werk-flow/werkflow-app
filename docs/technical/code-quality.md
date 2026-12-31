@@ -66,7 +66,7 @@ A user action that changes more than one row, or one row plus its history, audit
 5. A function that writes a job's visits or team keeps the [job team and visit plan](data-model.md#job-team-and-visit-plan) rules; add the path to `supabase/tests/job_plan_bridge.sql`.
 6. Writes that no transaction can join, such as those before and after a mail, stay separate. A `// separate-writes: <reason> — <why>` comment above the action names each write and what holds if a later one never happens (`lib/conventions/related-writes.test.ts`).
 
-A confirm, discard, remove, book or submit of reviewed rows takes the shown revision, preview digest or row ids and passes it to the write predicate (`lib/conventions/reviewed-set-actions.test.ts`). Keep the client’s opening snapshot; compare it under the write’s locks.
+A confirm, discard, remove, book or submit of reviewed rows takes the shown revision, preview digest or row ids and passes it to the write predicate (`lib/conventions/reviewed-set-actions.test.ts`). An action with no reviewed set says so above it: `// reviewed-set: <reason> — <why>`. Keep the client’s opening snapshot; compare it under the write’s locks.
 
 A write that depends on a state the action read (a status, a version, a quantity) filters on that state, so a change in between leaves zero rows and the action reports it stale. A save of one key in a shared JSON document sets that key in one call and never writes back the document it read.
 

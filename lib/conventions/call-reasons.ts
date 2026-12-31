@@ -14,6 +14,7 @@ import { commentsAbove, lineComments, type LineComment } from './source-comments
 
 /** The rules whose cases state their reason, each with the product roots its scan reads. */
 export const CALL_REASON_ROOTS = {
+  'reviewed-set': ['app', 'lib'],
   'separate-writes': ['app', 'lib'],
   'unpaged-read': PRODUCT_ROOTS,
 } as const satisfies Readonly<Record<string, readonly ProductRoot[]>>;

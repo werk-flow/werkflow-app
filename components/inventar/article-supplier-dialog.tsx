@@ -30,6 +30,8 @@ export const ARTICLE_TERMS_FAILURE_MESSAGES: Record<string, string> = {
   supplier_not_found: 'Der ausgewählte Lieferant wurde nicht gefunden.',
   supplier_required: 'Bitte wähle einen Lieferanten aus.',
   supplier_reference_not_found: 'Dieser Lieferant ist nicht mehr am Artikel hinterlegt.',
+  supplier_reference_changed:
+    'Jemand hat diesen Lieferanten oder seine Artikelnummer inzwischen geändert. Schließe den Dialog und prüfe den aktuellen Eintrag.',
   unit_changed:
     'Die Einheit des Artikels hat sich inzwischen geändert. Schließe den Artikel, öffne ihn neu und prüfe die Angaben.',
   supplier_reference_taken:

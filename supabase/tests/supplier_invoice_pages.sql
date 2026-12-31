@@ -44,7 +44,7 @@ create function pg_temp.register(n integer, given jsonb, reading jsonb default n
     encode(sha256(n::text::bytea), 'hex'), case when given is not null then 'structured' end, given, known, reason, reading);
 $$;
 create function pg_temp.review(invoice uuid, version integer, given jsonb) returns integer language sql as $$
-  select app_private.review_supplier_invoice('13280000-0000-4000-8000-000000000001',
+  select public.review_supplier_invoice('13280000-0000-4000-8000-000000000001',
     '13280000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), 'typed', given);
 $$;
 create function pg_temp.decide(invoice uuid, version integer, decision text, reason text default 'Menge falsch')
@@ -413,6 +413,39 @@ begin
     raise exception 'another organization must read no invoice';
   end if;
 end $$;
+-- Changing the supplier and number must acknowledge every matching invoice in one audited write.
+do $$
+declare
+  actor constant uuid := '13280000-0000-4000-8000-000000000002';
+  org constant uuid := '13280000-0000-4000-8000-000000000010';
+  first_id uuid := pg_temp.register(128, pg_temp.values_of('E-88', 30));
+  second_id uuid := pg_temp.register(129, pg_temp.values_of('E-88', 31), known => array[first_id], reason => 'Beleg B');
+  scan uuid := pg_temp.register(127, null);
+  prior jsonb := pg_temp.detail(scan);
+  given jsonb := pg_temp.values_of('e- 88', 32);
+  matches uuid[] := array[first_id, second_id];
+  attempt uuid := gen_random_uuid();
+  result jsonb;
+begin
+  perform pg_temp.refused('partial override', format(
+    'select public.review_supplier_invoice(%L,%L,%L,1,%L,''typed'',%L,%L,''Beleg C'')',
+    actor, org, scan, attempt, given, array[first_id]), 'supplier_invoice_duplicate');
+  perform pg_temp.refused('blank reason', format(
+    'select public.review_supplier_invoice(%L,%L,%L,1,%L,''typed'',%L,%L,'' '')',
+    actor, org, scan, attempt, given, matches), 'reason_required');
+  if pg_temp.detail(scan) is distinct from prior then
+    raise exception 'a refused duplicate must change neither values nor history';
+  end if;
+  perform public.review_supplier_invoice(actor, org, scan, 1, attempt, 'typed', given, matches, 'Beleg C');
+  perform public.review_supplier_invoice(actor, org, scan, 1, attempt, 'typed', given, matches, 'Beleg C');
+  result := pg_temp.detail(scan);
+  if (result @> '{"version":2,"state":"to_check","values":{"invoice_number":"e- 88"}}') is not true
+    or jsonb_array_length(result -> 'history') is distinct from 2
+    or (result #> '{history,1}' @> jsonb_build_object('event_type','reviewed','reason','Beleg C',
+      'actor_name','Erika Muster 2','duplicate_of_ids',matches)) is not true then
+    raise exception 'a retried override must record the office actor, reason and both matches once';
+  end if;
+end $$;
 -- Walk every allowed edge. At each stop all other decisions must leave the page unchanged.
 do $$
 declare
@@ -463,6 +496,7 @@ declare
   reader regprocedure;
 begin
   foreach reader in array array['public.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)',
+    'public.review_supplier_invoice(uuid, uuid, uuid, integer, uuid, text, jsonb, uuid[], text)',
     'public.get_supplier_invoice(uuid, uuid, uuid, date)']::regprocedure[] loop
     if not has_function_privilege('service_role', reader, 'execute')
       or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = reader and grants.grantee = 0)
