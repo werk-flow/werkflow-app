@@ -1,13 +1,17 @@
 'use client';
 
 import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Undo2 } from 'lucide-react';
 import { CalendarDragProvider } from './drag-engine/drag-engine';
 import { CalendarLiveRegion, useCalendarAnnounce } from './surface/live-region';
 import { useCalendarMutations, type CalendarMutations } from './mutations/use-calendar-mutations';
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
 import { useBanner } from '@/components/ui/banner';
-import { CalendarPage, CalendarQueueContext, useCalendarQueue } from '@/components/shared/calendar-page';
+import {
+  CalendarPage,
+  CalendarQueueContext,
+  CalendarUndoIcon,
+  useCalendarQueue,
+} from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { usePlanningWarningConfirmation } from './use-planning-warning-dialog';
@@ -159,7 +163,7 @@ function useScopedCalendarMutations({
         if (!scopeActive.current) return () => {};
         return showBanner({
           ...banner,
-          ...(banner.actionLabel ? { actionIcon: <Undo2 size={14} /> } : {}),
+          ...(banner.actionLabel ? { actionIcon: <CalendarUndoIcon /> } : {}),
         });
       },
       [scopeActive, showBanner],
