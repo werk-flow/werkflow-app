@@ -1,10 +1,10 @@
 // The host tests of the phone app's native modules (.github/workflows/mobile.yml): the whole phone
 // run tests every module, a run of one platform only what differs from main.
-import { afterAll, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { expect, test } from 'bun:test';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readWorkflow } from '../ci-workflow';
+import { temporaryDirectory } from '../temporary-directory';
 
 const STEP = 'Test the native modules on the host';
 const JOBS = [
@@ -16,8 +16,7 @@ const JOBS = [
   { job: 'ios-device', platform: 'ios', check: { dictation: 'check-ios.sh', insertion: 'check-ios.sh' } },
 ] as const;
 
-const folder = mkdtempSync(join(tmpdir(), 'mobile-modules-'));
-afterAll(() => rmSync(folder, { recursive: true }));
+const folder = temporaryDirectory('mobile-modules-');
 
 function script(path: string, body: string): void {
   const file = join(folder, path);
