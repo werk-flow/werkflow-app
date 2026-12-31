@@ -104,6 +104,7 @@ for (const way of ['pointer', 'keyboard'] as const) {
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowUp');
     await expect(date).toContainText('11.12.2026');
+    await expect(page.getByRole('grid')).toHaveCount(0);
     await expect(date).toBeFocused();
   });
 }
