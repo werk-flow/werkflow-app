@@ -35,7 +35,12 @@ const monday = busy
   : Array.from({ length: overflow === 'stack' || overflow === 'mixed' ? 14 : 0 }, (_, i) => 'Wartung ' + i);
 const prefetched = {
   initialDate,
-  holidayCalendar: EMPTY_HOLIDAY_CALENDAR,
+  holidayCalendar: {
+    ...EMPTY_HOLIDAY_CALENDAR,
+    closureDays: location.search.includes('closure')
+      ? [{ closureDate: initialDate, label: 'Betriebsversammlung und gemeinsame Inventur' }]
+      : [],
+  },
   initialData: {
     range: getBerlinWeekFetchRange(initialDate, 1),
     entries: [],

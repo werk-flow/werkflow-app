@@ -77,21 +77,15 @@ const VISIT_LAYOUT = {
   line: 'h-6 justify-center px-1.5',
   day: 'px-1.5 py-1 leading-tight',
   board: 'px-2 py-1.5 leading-4',
-  desktop: 'gap-px px-2 py-1.5',
-  wide: 'gap-px px-2.5 pt-1.5 pb-2',
+  week: 'gap-px px-2 py-1.5 2xl:px-2.5 2xl:pb-2',
 };
-export type WeekVisitSize = 'desktop' | 'wide';
-// The grid owns one breakpoint listener. Outside it the personal phone day uses the board placeholder.
-export const WeekVisitContext = createContext<WeekVisitSize | undefined>(undefined);
+// Only the week grid sets it. Outside, the personal phone day uses the board placeholder.
+export const WeekVisitContext = createContext(false);
 
-const WEEK_LINE = 'h-lh leading-tight';
+const WEEK_TITLE = 'h-lh leading-tight 2xl:text-action';
 
-function weekTitle(week: WeekVisitSize) {
-  return cn(week === 'wide' && 'text-action', WEEK_LINE);
-}
-
-export function visitPlace(week: WeekVisitSize | undefined) {
-  return week ? cn(week === 'desktop' && 'text-2xs', WEEK_LINE) : 'h-4';
+export function visitPlace(week: boolean) {
+  return week ? 'h-lh text-2xs leading-tight 2xl:text-xs' : 'h-4';
 }
 
 export function visitFrame(
@@ -115,18 +109,21 @@ export function loadingVisit() {
   return <WeekVisitContext.Consumer>{visitSkeleton}</WeekVisitContext.Consumer>;
 }
 
-function visitSkeleton(week: WeekVisitSize | undefined) {
+function visitSkeleton(week: boolean) {
   return (
     <div
       data-loading-visit={week ? 'week' : 'day'}
-      className={cn(VISIT_LAYOUT[week ?? 'board'], 'flex h-full flex-col rounded-sm border bg-card text-xs')}
+      className={cn(
+        VISIT_LAYOUT[week ? 'week' : 'board'],
+        'flex h-full flex-col rounded-sm border bg-card text-xs',
+      )}
     >
-      <div className={cn(TITLE, week && weekTitle(week))}>
+      <div className={cn(TITLE, week && WEEK_TITLE)}>
         <Skeleton className={ICON} />
         <Skeleton className={cn('w-2/3', week ? 'h-full' : 'h-4')} />
       </div>
       <Skeleton className={cn('w-3/4', week ? visitPlace(week) : 'my-1 h-2')} />
-      <Skeleton className={cn('w-1/2', week === 'desktop' ? 'h-3.5' : 'h-4')} />
+      <Skeleton className={cn('w-1/2', week ? 'h-3.5 2xl:h-4' : 'h-4')} />
     </div>
   );
 }
@@ -140,7 +137,7 @@ type VisitProps = {
   inactive: string | undefined;
   alert: string | undefined;
   day: boolean;
-  week: WeekVisitSize | undefined;
+  week: boolean;
   number: string | null;
   compact: boolean;
 };
@@ -181,12 +178,7 @@ export function calendarVisitTitle({
   );
   const line = (
     <span
-      className={cn(
-        TITLE,
-        week && weekTitle(week),
-        markedDay && 'flex-wrap',
-        number && compact && 'w-20 grow',
-      )}
+      className={cn(TITLE, week && WEEK_TITLE, markedDay && 'flex-wrap', number && compact && 'w-20 grow')}
     >
       <Icon className={cn(ICON, day && 'size-3', !inactive && !note && VISITS[family].ink)} aria-hidden />
       <span
@@ -219,13 +211,13 @@ export function calendarVisitTime(
   family: VisitFamily,
   value: string,
   muted: boolean,
-  layout: 'phone' | 'entry' | WeekVisitSize,
+  layout: 'phone' | 'entry' | 'week',
 ) {
-  const week = layout === 'wide' || layout === 'desktop';
+  const week = layout === 'week';
   return (
     <span
       className={figureClass(
-        layout === 'phone' || layout === 'wide' ? 'row' : 'entry',
+        layout === 'phone' ? 'row' : layout,
         cn(
           'shrink-0',
           week ? 'wrap-anywhere leading-none' : 'truncate',

@@ -11,7 +11,6 @@ import {
   calendarVisitTitle,
   calendarVisitTime,
   type VisitFamily,
-  type WeekVisitSize,
 } from '@/components/shared/calendar-visit';
 import { visitInterval } from '@/lib/calendar/visit-overlaps';
 import { cn, formatBerlinTime } from '@/lib/utils';
@@ -86,7 +85,7 @@ export type CalendarCardProps = {
   job: CalendarJob;
   size: CalendarCardSize;
   /** Only the week grid. The phone day list also uses the board size. */
-  week?: WeekVisitSize | undefined;
+  week?: boolean;
   chips?: readonly string[];
   details?: VisitDetails | undefined;
   conflict?: boolean;
@@ -157,7 +156,7 @@ function cardPresentation(props: CalendarCardProps) {
     .join(', ');
   const frame = visitFrame(
     family,
-    oneLine ? 'line' : size === 'phone' ? 'phone' : day ? 'day' : (props.week ?? 'board'),
+    oneLine ? 'line' : size === 'phone' ? 'phone' : day ? 'day' : props.week ? 'week' : 'board',
     note,
     Boolean(inactive),
   );
@@ -184,7 +183,7 @@ function visitExtras({ compact, chips = [], details, size, week }: CalendarCardP
 }
 
 function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof cardPresentation>) {
-  const { job, size, compact = false, locked = false, week } = props;
+  const { job, size, compact = false, locked = false, week = false } = props;
   const { family, note, day, inactive, signal, oneLine, subtitle, time } = presentation;
   const place = job.location ?? job.clientAddress;
 
@@ -204,7 +203,7 @@ function cardContent(props: CalendarCardProps, presentation: ReturnType<typeof c
   if (oneLine) return title;
   const extra = visitExtras(props);
   const when = job.plannedTime ? (
-    calendarVisitTime(family, time, Boolean(inactive), week ?? (size === 'phone' ? 'phone' : 'entry'))
+    calendarVisitTime(family, time, Boolean(inactive), week ? 'week' : size === 'phone' ? 'phone' : 'entry')
   ) : (
     <span className="text-muted-foreground">{time}</span>
   );

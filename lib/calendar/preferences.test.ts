@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_CALENDAR_PREFERENCES, readCalendarPreferences, resolveShowActualTime } from './preferences';
+import {
+  DEFAULT_CALENDAR_PREFERENCES,
+  readCalendarPreferences,
+  resolveShowActualTime,
+  shownCalendarPreferences,
+  type CalendarPreferences,
+} from './preferences';
 
 describe('calendar preferences', () => {
   test('reads defaults for missing, damaged and foreign JSON', () => {
@@ -27,6 +33,28 @@ describe('calendar preferences', () => {
       hideWeekends: true,
       search: 'Heizung',
       view: 'week',
+    });
+  });
+
+  test('an employee keeps only the choices their own toolbar offers', () => {
+    const office: CalendarPreferences = {
+      view: 'week',
+      horizonWeeks: 4,
+      density: 'comfortable',
+      hideWeekends: true,
+      showActualTime: false,
+      showJobs: false,
+      memberUserIds: ['colleague'],
+      teamIds: ['team'],
+      dispatchStates: ['rueckfrage'],
+      onlyConflicts: true,
+      search: 'Heizung',
+    };
+    expect(shownCalendarPreferences(office, true)).toEqual(office);
+    expect(shownCalendarPreferences(office, false)).toEqual({
+      ...DEFAULT_CALENDAR_PREFERENCES,
+      view: 'week',
+      showJobs: false,
     });
   });
 

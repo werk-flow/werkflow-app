@@ -37,7 +37,6 @@ import {
   PhoneGroup,
   PHONE_DAY_CLASS,
   PHONE_DAY_OFFSET,
-  revealSelectedPhoneDate,
 } from './phone-week-parts';
 
 type PhoneProps = Pick<
@@ -328,15 +327,7 @@ export function PhoneBoard(props: PhoneProps) {
   const dates = model.columns.map((column) => column.date);
   const rows = model.rowModels.map((person) => phoneWeekRow(props, person, dates));
   return (
-    <div
-      data-plantafel=""
-      data-layout="list"
-      aria-label="Woche"
-      onFocus={(event) => {
-        // A second Heute jump focuses the same day without changing the selection.
-        if (event.target.id === id + phoneSelection.date) revealSelectedPhoneDate(event.currentTarget);
-      }}
-    >
+    <div data-plantafel="" data-layout="list" aria-label="Woche">
       <PhoneDates columns={model.columns} id={id} selection={phoneSelection} />
       {model.columns.map((column) => {
         const label = headerLabels.get(column.date);

@@ -90,6 +90,13 @@ for (const width of [320, 375]) {
     await jump.press('Enter');
     await expect(tuesday).toBeFocused();
     await expect(today).toBeInViewport();
+    // Today keeps the focus while a finger moves its date out of the strip.
+    await sunday.evaluate((date) => date.scrollIntoView({ inline: 'end', block: 'nearest' }));
+    await expect(today).not.toBeInViewport();
+    await expect(tuesday).toBeFocused();
+    await page.keyboard.press('t');
+    await expect(today).toBeInViewport();
+    await expect(tuesday).toBeFocused();
     await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(2);
   });
 }

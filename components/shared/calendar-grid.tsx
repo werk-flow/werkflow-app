@@ -2,7 +2,6 @@ import { memo, type ComponentProps, type CSSProperties, type ReactElement, type 
 
 import { CALENDAR_LAYER_CLASS } from '@/components/kalender/surface/layers';
 import { WeekVisitContext } from '@/components/shared/calendar-visit';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   WEEKDAY_SHORT,
@@ -41,6 +40,8 @@ const CARD_HEIGHT = {
   comfortable: 'max(84px, var(--calendar-compact) + 21px)',
 } as const;
 const LINE = 1;
+// Jumps past every bound at Tailwind's `2xl`, so the wide lanes stand in the server's first frame.
+const WIDE = '(100vw - 96rem + 1px) * 99';
 
 export type CalendarDensity = keyof typeof CARD_HEIGHT;
 
@@ -48,7 +49,7 @@ export type CalendarDensity = keyof typeof CARD_HEIGHT;
  * The columns of every row, set once for the grid. The name column takes
  * 208 px where the grid itself is wide, so Start's narrower pane keeps 184.
  */
-function gridStyle(columns: readonly BoardColumn[], wide: boolean): GridStyle {
+function gridStyle(columns: readonly BoardColumn[]): GridStyle {
   // Until the landing week is known, reserve one undivided area next to the names.
   const tracks = Math.max(1, columns.length);
   const dayMinWidth = columns.length > 7 ? DAY_MIN_WIDTH.weeks : DAY_MIN_WIDTH.week;
@@ -56,8 +57,8 @@ function gridStyle(columns: readonly BoardColumn[], wide: boolean): GridStyle {
   return {
     minWidth: NAME_WIDTH + tracks * dayMinWidth,
     '--calendar-columns': `${nameWidth} repeat(${tracks}, minmax(${dayMinWidth}px, 1fr))`,
-    '--calendar-compact': wide ? '65.25px' : '58.75px',
-    '--calendar-inset': wide ? '6px' : '5px',
+    '--calendar-compact': `clamp(58.75px, ${WIDE}, 65.25px)`,
+    '--calendar-inset': `clamp(5px, ${WIDE}, 6px)`,
     '--calendar-gap': 'calc(var(--calendar-inset) - 1px)',
     // Today's frame is the edge of its own column.
     '--calendar-name-edge': columns[0]?.isToday ? 'transparent' : 'var(--calendar-grid)',
@@ -72,11 +73,10 @@ export function CalendarGrid({
   children,
   ...props
 }: PartProps & { columns: readonly BoardColumn[]; children: ReactNode }): ReactElement {
-  const wide = useMediaQuery('(min-width: 1536px)');
   return (
-    <WeekVisitContext value={wide ? 'wide' : 'desktop'}>
+    <WeekVisitContext value>
       <div {...props} className="relative min-w-0">
-        <div className="relative" style={gridStyle(columns, wide)}>
+        <div className="relative" style={gridStyle(columns)}>
           {children}
         </div>
       </div>

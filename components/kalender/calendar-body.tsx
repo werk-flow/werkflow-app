@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
+import { useContext, useMemo } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import {
   CalendarGrid,
@@ -21,10 +21,10 @@ import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { useCalendarAnnounce } from './surface/live-region';
 import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
-import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
-import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
+import { knownDayLabel } from '@/lib/calendar/header-labels';
+import { calendarAnchorDate } from '@/lib/calendar/navigation';
+import { cn, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
 import { CalendarColumn, CalendarQueueContext } from '@/components/shared/calendar-page';
@@ -38,6 +38,7 @@ import type { CalendarData } from './use-calendar-data';
 import type { CalendarOverlays } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
+import { useTodayJump } from './use-today-jump';
 import type { ParkFlowState } from './use-park-flow';
 
 type CalendarSurfaceProps = {
@@ -302,13 +303,20 @@ function LoadingSurface({
   viewState,
   todayIso,
   isAdminOrManager,
-}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
+  data,
+  currentUserId,
+}: CalendarSurfaceProps): React.JSX.Element {
   const { density } = viewState.preferences;
   return (
     <KalenderContentSkeleton
       view={viewState.view}
       selectedDate={viewState.phoneSelection.date}
       monthAnchor={toLocalDateString(viewState.currentDate)}
+      dayLabel={
+        isAdminOrManager
+          ? undefined
+          : knownDayLabel(data.range, currentUserId, toLocalDateString(viewState.currentDate))
+      }
       isAdminOrManager={isAdminOrManager}
       density={density}
       columns={viewState.view === 'week' ? weekColumns(viewState, todayIso) : undefined}
@@ -460,41 +468,4 @@ function isolateBoardRow(
       memberUserIds:
         selectedMemberIds?.length === 1 && selectedMemberIds[0] === row.userId ? null : [row.userId],
     });
-}
-
-// A repeated jump in the same week still scrolls. An uncovered window waits
-// for the ready render, when the requested day actually belongs to the board.
-function useTodayJump(
-  ref: React.RefObject<HTMLDivElement | null>,
-  { todayIso, viewState: { todayJump, view } }: CalendarSurfaceProps,
-  ready: boolean,
-) {
-  const last = useRef<Date | null>(null);
-  const announce = useCalendarAnnounce();
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (
-      !root ||
-      !ready ||
-      !todayJump ||
-      todayJump === last.current ||
-      !isCurrentCalendarPeriod(todayJump, 'day', todayIso)
-    )
-      return;
-    last.current = todayJump;
-    const section = root.querySelector<HTMLElement>(
-      `[data-calendar-day="${todayIso}"],[data-month-cell="${todayIso}"]`,
-    );
-    const column = root.querySelector<HTMLElement>(`[data-board-column="${todayIso}"]`);
-    const target = section ?? root;
-    target.focus({ preventScroll: true });
-    if (section) section.scrollIntoView({ block: view === 'month' ? 'center' : 'start', inline: 'nearest' });
-    else {
-      root.scrollTop = 0;
-      // The day timeline owns its hour offset, even on a repeated jump to the same date.
-      if (view === 'week') root.scrollLeft = 0;
-      column?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    }
-    announce(`Heute, ${formatGermanDate(todayIso)}`);
-  }, [ref, ready, todayJump, todayIso, view, announce]);
 }

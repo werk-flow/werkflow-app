@@ -51,11 +51,14 @@ export function KalenderContentSkeleton({
   columns,
   selectedDate,
   monthAnchor,
+  dayLabel,
   density = DEFAULT_BOARD_DENSITY,
 }: {
   view: CalendarNavigationView;
   selectedDate?: string | undefined;
   monthAnchor?: string | undefined;
+  /** The line above an employee's own day, where it is known. Its length decides how many lines it takes. */
+  dayLabel?: string | undefined;
   isAdminOrManager: boolean;
   /** The week's days, once the saved preferences and anchor are known. */
   columns?: readonly BoardColumn[] | undefined;
@@ -77,7 +80,7 @@ export function KalenderContentSkeleton({
           people={isAdminOrManager ? LOADING_ROWS.length : 1}
         />
       )}
-      {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} />}
+      {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} ownLabel={dayLabel} />}
       {view === 'month' && <MonthSkeleton monthAnchor={monthAnchor} />}
     </div>
   );
@@ -151,7 +154,7 @@ function LoadingPerson({
   );
 }
 
-function DaySkeleton({ rows }: { rows: number }): ReactElement {
+function DaySkeleton({ rows, ownLabel }: { rows: number; ownLabel: string | undefined }): ReactElement {
   const people = PEOPLE.slice(0, rows);
   const label = <Skeleton className="h-5 w-32" />;
   const entry = <Skeleton className="h-11 w-full rounded-sm" />;
@@ -175,7 +178,7 @@ function DaySkeleton({ rows }: { rows: number }): ReactElement {
       </div>
       {rows === 1 ? (
         <>
-          <div className="mx-4 mt-3 sm:hidden">{label}</div>
+          <div className="mx-4 mt-3 text-sm text-muted-foreground sm:hidden">{ownLabel ?? label}</div>
           <div className="mx-4 mt-2 sm:hidden">
             <ListRow variant="record" skeleton className="py-0">
               {loadingVisit()}
