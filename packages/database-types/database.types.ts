@@ -29193,6 +29193,7 @@ export type Database = {
           p_pack_quantity: number;
           p_purchase_unit: string;
           p_reference_id: string;
+          p_shown_preferred_id: string;
           p_shown_reference_ids: string[];
           p_supplier_article_number: string;
           p_supplier_id: string;

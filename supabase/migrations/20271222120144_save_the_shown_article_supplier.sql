@@ -20,7 +20,8 @@ create function public.save_shown_inventory_item_supplier(
   p_expected_pack_quantity numeric,
   p_expected_base_quantity numeric,
   p_expected_is_preferred boolean,
-  p_shown_reference_ids uuid[]
+  p_shown_reference_ids uuid[],
+  p_shown_preferred_id uuid
 )
 returns uuid
 language plpgsql
@@ -30,6 +31,7 @@ as $$
 declare
   v_supplier_id uuid := p_supplier_id;
   v_reference public.inventory_item_suppliers;
+  v_preferred_id uuid;
   v_number text := nullif(btrim(p_supplier_article_number), '');
   v_unit text;
 begin
@@ -78,6 +80,9 @@ begin
            p_pack_quantity, p_base_quantity, p_is_preferred) then
       return v_reference.id;
     end if;
+    if p_reference_id is null and v_reference.id = any(p_shown_reference_ids) then
+      raise exception 'supplier_reference_taken';
+    end if;
     if p_reference_id is null or
       row(v_reference.supplier_id, v_reference.supplier_article_number, v_reference.purchase_unit,
           v_reference.pack_quantity, v_reference.base_quantity, v_reference.is_preferred)
@@ -87,6 +92,14 @@ begin
     end if;
   elsif p_reference_id is not null then
     raise exception 'supplier_reference_not_found';
+  end if;
+
+  -- The preferred mark moves only from the reference the form showed. An only
+  -- reference gets the mark too, so a list emptied meanwhile also counts.
+  select ref.id into v_preferred_id from public.inventory_item_suppliers ref
+  where ref.organization_id = p_organization_id and ref.item_id = p_item_id and ref.is_preferred;
+  if (p_is_preferred or v_preferred_id is null) and v_preferred_id is distinct from p_shown_preferred_id then
+    raise exception 'supplier_reference_changed';
   end if;
 
   update public.inventory_items item set updated_at = now()
@@ -100,9 +113,9 @@ $$;
 
 revoke all on function public.save_shown_inventory_item_supplier(
   uuid, uuid, uuid, text, uuid, uuid, text, text, text, numeric, numeric, boolean,
-  uuid, text, text, numeric, numeric, boolean, uuid[]
+  uuid, text, text, numeric, numeric, boolean, uuid[], uuid
 ) from public, anon, authenticated;
 grant execute on function public.save_shown_inventory_item_supplier(
   uuid, uuid, uuid, text, uuid, uuid, text, text, text, numeric, numeric, boolean,
-  uuid, text, text, numeric, numeric, boolean, uuid[]
+  uuid, text, text, numeric, numeric, boolean, uuid[], uuid
 ) to service_role;

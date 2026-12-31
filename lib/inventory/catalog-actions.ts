@@ -251,6 +251,7 @@ export async function saveArticleSupplier(
       p_expected_base_quantity: input.shown?.baseQuantity ?? null,
       p_expected_is_preferred: input.shown?.isPreferred ?? null,
       p_shown_reference_ids: input.shownReferenceIds,
+      p_shown_preferred_id: input.shownPreferredId,
       p_supplier_id: input.supplierId,
       p_supplier_name: input.supplierId ? null : supplierName,
       p_supplier_article_number: cleanText(input.supplierArticleNumber),

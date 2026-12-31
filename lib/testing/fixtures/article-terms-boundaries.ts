@@ -59,6 +59,7 @@ const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]
   unit: 'meter',
   shown: null,
   shownReferenceIds: [],
+  shownPreferredId: null,
   supplierId: ownSupplierId,
   supplierName: null,
   supplierArticleNumber: ' NR-4711 ',
@@ -206,7 +207,12 @@ assert.deepEqual(revalidatedPaths, ['/inventar']);
 revalidatedPaths.length = 0;
 await assertRefused(
   world,
-  [['saveArticleSupplier', () => saveArticleSupplier(supplierInput({ shown }))]],
+  [
+    [
+      'saveArticleSupplier',
+      () => saveArticleSupplier(supplierInput({ shown, shownPreferredId: foreignReferenceId })),
+    ],
+  ],
   { success: false, error: 'supplier_reference_changed' },
   'one-call',
 );
@@ -219,6 +225,7 @@ assert.equal(edit?.p_expected_purchase_unit, 'bundle');
 assert.equal(edit?.p_expected_pack_quantity, 2);
 assert.equal(edit?.p_expected_base_quantity, 25);
 assert.equal(edit?.p_expected_is_preferred, false);
+assert.equal(edit?.p_shown_preferred_id, foreignReferenceId);
 world.rpc = () => ({ data: null, error: null });
 world.rpcCalls.length = 0;
 assert.deepEqual(await removeArticleSupplier(removalInput(ownReferenceId)), { success: true });
@@ -265,6 +272,7 @@ assert.deepEqual(world.rpcCalls[0], {
     p_expected_base_quantity: null,
     p_expected_is_preferred: null,
     p_shown_reference_ids: [],
+    p_shown_preferred_id: null,
     p_supplier_id: ownSupplierId,
     p_supplier_name: null,
     p_supplier_article_number: 'NR-4711',

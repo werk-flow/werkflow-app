@@ -169,15 +169,15 @@ begin
   perform public.save_shown_inventory_item_supplier('49000000-0000-4000-8000-000000000010',
     '49000000-0000-4000-8000-000000000001', '49000000-0000-4000-8000-000000000020', 'meter', %L,
     '49000000-0000-4000-8000-000000000031', null, 'SR-MV16', 'roll', 1, 50, true,
-    '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}');
+    '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}', %L);
 end $body$
-$change$, (select id from article_terms_reference)));
+$change$, (select id from article_terms_reference), (select id from article_terms_reference)));
 select dblink_send_query('article_terms_unit', format($save$
 select public.save_shown_inventory_item_supplier('49000000-0000-4000-8000-000000000010',
   '49000000-0000-4000-8000-000000000001', '49000000-0000-4000-8000-000000000020', 'meter', %L,
   '49000000-0000-4000-8000-000000000031', null, 'NR-MV16', 'roll', 1, 25, true,
-  '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}')
-$save$, (select id from article_terms_reference)));
+  '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}', %L)
+$save$, (select id from article_terms_reference), (select id from article_terms_reference)));
 
 do $$
 declare

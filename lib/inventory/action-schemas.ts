@@ -76,6 +76,7 @@ export const saveArticleSupplierSchema = z.object({
     })
     .nullable(),
   shownReferenceIds: z.array(uuidSchema),
+  shownPreferredId: uuidSchema.nullable(),
   supplierId: uuidSchema.nullable(),
   supplierName: nullableBoundedText(300),
   supplierArticleNumber: nullableBoundedText(200),

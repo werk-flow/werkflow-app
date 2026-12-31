@@ -105,9 +105,8 @@ function toSaveInput(
   const hasPack = form.purchaseUnit !== BASE_UNIT_VALUE;
   return {
     ...target,
-    shownReferenceIds: target.shown
-      ? []
-      : references.filter((ref) => ref.supplierId === form.supplierId).map((ref) => ref.id),
+    shownReferenceIds: references.map((ref) => ref.id),
+    shownPreferredId: references.find((ref) => ref.isPreferred)?.id ?? null,
     supplierId: isNew ? null : form.supplierId,
     supplierName: isNew ? form.supplierName : null,
     supplierArticleNumber: form.supplierArticleNumber,
