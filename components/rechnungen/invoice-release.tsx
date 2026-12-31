@@ -7,7 +7,6 @@ import { useState } from 'react';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
@@ -32,11 +31,14 @@ export function SubmitInvoiceButton({
   invoice,
   unsaved,
   onFindings,
+  onError,
 }: {
   invoice: { id: string; version: number };
   /** The editor holds changes the draft does not have yet. */
   unsaved: boolean;
   onFindings: (findings: IssueFinding[]) => void;
+  /** Why the last submit was refused, for the form's answer above its buttons. Null when a new one starts. */
+  onError: (message: string | null) => void;
 }) {
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -44,13 +46,12 @@ export function SubmitInvoiceButton({
   // return takes a new one.
   const [attempt, setAttempt] = useState(() => ({ key: crypto.randomUUID(), version: invoice.version }));
   const attemptKey = attempt.version === invoice.version ? attempt.key : null;
-  const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction(submitInvoiceForRelease);
   const submit = async () => {
-    setError(null);
+    onError(null);
     onFindings([]);
     if (unsaved) {
-      setError('Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.');
+      onError('Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.');
       return;
     }
     const key = attemptKey ?? crypto.randomUUID();
@@ -61,12 +62,12 @@ export function SubmitInvoiceButton({
       attemptKey: key,
     }).catch(() => null);
     if (!result) {
-      setError(SUBMIT_FAILED);
+      onError(SUBMIT_FAILED);
       return;
     }
     if (!result.success) {
       if ('findings' in result) onFindings(result.findings);
-      else setError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SUBMIT_FAILED));
+      else onError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SUBMIT_FAILED));
       return;
     }
     setAttempt({ key: crypto.randomUUID(), version: invoice.version });
@@ -74,13 +75,10 @@ export function SubmitInvoiceButton({
     router.refresh();
   };
   return (
-    <>
-      <ErrorText>{error}</ErrorText>
-      <Button type="button" variant="outline" pending={isPending} onClick={() => void submit()}>
-        <Send className="size-4" />
-        Zur Freigabe vorlegen
-      </Button>
-    </>
+    <Button type="button" variant="outline" pending={isPending} onClick={() => void submit()}>
+      <Send className="size-4" />
+      Zur Freigabe vorlegen
+    </Button>
   );
 }
 
@@ -188,7 +186,7 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
   if (!release.returned) return null;
   const by = release.returned.byName ? ` von ${release.returned.byName}` : '';
   return (
-    <div className="rounded-lg border border-warning-line bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
+    <div className="rounded-lg bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
       {release.returned.releaseOff ? (
         <>
           <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,

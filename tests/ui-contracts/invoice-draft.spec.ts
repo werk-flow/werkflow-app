@@ -1,0 +1,361 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { expectNoAxeViolations } from '../audit/support/axe';
+import { appFonts } from './app-fonts';
+import type { DraftExample } from './invoice-draft-boundaries';
+import { answerHeldWrite, expectHeldWrite, formFeedback, openContractFixture } from './open-fixture';
+
+// An invoice before its issue is one form (docs/features/commercial-and-finance.md, "Invoice drafts" and
+// "Release"): what stands where, at every width, and that neither a refused save nor a failed read takes
+// away what was typed.
+
+async function openDraft(
+  page: Page,
+  example: DraftExample,
+  { width = 1280, heading = 'Rechnungsentwurf' }: { width?: number; heading?: string } = {},
+): Promise<void> {
+  await page.setViewportSize({ width, height: 900 });
+  await page.addInitScript((name) => {
+    window.uiContractInvoiceDraft = name;
+  }, example);
+  await openContractFixture(page, 'invoice-draft', { stylesheet: true, extraCss: appFonts(), heading });
+}
+
+const main = (page: Page) => page.getByRole('main');
+const saveButton = (page: Page) => page.getByRole('button', { name: 'Speichern', exact: true });
+/** The first line, also while it loads. */
+const firstLine = (page: Page) => main(page).getByRole('listitem').filter({ hasText: /^1\./ });
+const readAgain = (page: Page, read: 'newer' | 'same' | 'failed') =>
+  page.evaluate((state) => window.uiContractDraftRead?.(state), read);
+const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
+const mainText = async (page: Page) => ((await main(page).textContent()) ?? '').replace(/\s+/g, ' ');
+
+async function box(target: Locator) {
+  const found = await target.boundingBox();
+  if (!found) throw new Error('No box to measure.');
+  return found;
+}
+
+/** Every figure and sentence a Schlussrechnung states beside its fields. */
+const FINAL_SAYS = [
+  'Summe netto10.000,00 €',
+  'USt. 19 % auf 10.000,00 €1.900,00 €',
+  'Gesamt brutto11.900,00 €',
+  'Vereinbart: 2 % Skonto bei 30 % Anzahlung.',
+  'Angezahlt: 30 % der Gesamtleistung (3.000,00 € von 10.000,00 € netto, aus den abgezogenen Anzahlungsrechnungen).',
+  '2 % auf 10.000,00 € netto · USt. 19 %-200,00 €',
+  'Anzahlungsrechnung RE-2037-031vom 15.09.2037netto 3.000,00 € · USt. 19 % 570,00 €',
+  'Abschlagsrechnung RE-2037-032vom 15.10.2037netto 2.500,00 € · USt. 19 % 475,00 €',
+  'Nicht abgezogen, weil an einen anderen Kunden oder Rechnungsempfänger gestellt: Abschlagsrechnung RE-2037-033 (Hausverwaltung Lindenhof GmbH).',
+  'Stand der letzten Speicherung',
+  'Gesamtleistung brutto nach Skonto11.662,00 €',
+  'abzüglich Anzahlungen und Abschläge-6.545,00 €',
+  'Zu zahlen5.117,00 €',
+  '21.11.2037Rechnung RE-2037-201',
+];
+
+test('a Schlussrechnung draft states every figure and offers its steps, each at its place', async ({
+  page,
+}) => {
+  await openDraft(page, 'final', { heading: 'Schlussrechnung' });
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText([
+    'Positionen',
+    'Skonto für Anzahlung',
+    'Abzüge',
+    'Leistung und Zahlung',
+    'Texte',
+    'Storno und Korrektur',
+  ]);
+  const text = await mainText(page);
+  expect(FINAL_SAYS.filter((part) => !text.includes(part))).toEqual([]);
+  await expect(main(page).getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue('Badsanierung komplett');
+  const actions = main(page).locator('[data-pattern-region="actions"]');
+  await expect(actions.getByRole('link')).toHaveText(['Abbrechen', 'Vorschau']);
+  await expect(actions.getByRole('link', { name: 'Abbrechen' })).toHaveAttribute('href', '/rechnungen');
+  await expect(actions.getByRole('button')).toHaveText(['Ausstellen', 'Speichern']);
+});
+
+test('an instalment draft ends with the instalments of its work', async ({ page }) => {
+  await openDraft(page, 'instalment', { heading: 'Abschlagsrechnung' });
+  await expect(main(page).getByRole('heading', { level: 2 })).toHaveText([
+    'Positionen',
+    'Leistung und Zahlung',
+    'Texte',
+    'Anzahlungen und Abschläge',
+  ]);
+});
+
+test('„Entwurf löschen“ asks first and gives the focus back to its menu', async ({ page }) => {
+  await openDraft(page, 'draft');
+  const menu = main(page).getByRole('button', { name: 'Weitere Aktionen' });
+  await menu.click();
+  await page.getByRole('menuitem', { name: 'Entwurf löschen' }).click();
+  await expect(
+    page.getByRole('alertdialog', { name: 'Entwurf für „Familie Sommer“ löschen?' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
+
+test('a returned draft says why, and Büro submits it only once it is saved', async ({ page }) => {
+  await openDraft(page, 'returned');
+  await expect(visibleText(page, 'Leistungszeitraum prüfen')).toBeVisible();
+  await expect(main(page).getByRole('button', { name: 'Ausstellen' })).toHaveCount(0);
+  const submit = main(page).getByRole('button', { name: 'Zur Freigabe vorlegen' });
+  await main(page).getByRole('textbox', { name: 'Zahlungsziel in Tagen' }).fill('30');
+  await submit.click();
+  await expect(formFeedback(page)).toHaveText(
+    'Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.',
+  );
+  expect(await writes(page)).toEqual([]);
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  await answerHeldWrite(page, null);
+  await expect(formFeedback(page)).toHaveCount(0);
+  await submit.click();
+  await expectHeldWrite(page, 'saveInvoiceDraft', 'submitInvoiceForRelease');
+  await answerHeldWrite(page, 'submit_failed');
+  await expect(formFeedback(page).getByRole('alert')).toBeVisible();
+});
+
+test('a refused save keeps the text, marks the field and answers above the buttons', async ({ page }) => {
+  await openDraft(page, 'draft');
+  const days = page.getByRole('textbox', { name: 'Zahlungsziel in Tagen' });
+  await days.fill('');
+  await saveButton(page).click();
+  await expect(days).toBeFocused();
+  await expect(days).toHaveAttribute('aria-invalid', 'true');
+  expect(await writes(page)).toEqual([]);
+  await days.fill('30');
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  await expect(days).toBeDisabled();
+  // No line joins a draft that is being saved: it would look saved and is not.
+  const add = page.getByRole('button', { name: 'Position hinzufügen' });
+  await expect(add).toBeDisabled();
+  await answerHeldWrite(page, 'save_failed');
+  await expect(formFeedback(page).getByRole('alert')).toBeVisible();
+  await expect(add).toBeEnabled();
+  await expect(days).toHaveValue('30');
+  await saveButton(page).click();
+  await expectHeldWrite(page, 'saveInvoiceDraft', 'saveInvoiceDraft');
+  const [first, second] = await writes(page);
+  // A repeat of the same press answers with the first save.
+  expect(second?.input).toEqual(first?.input);
+  await answerHeldWrite(page, null);
+  await expect(formFeedback(page)).toHaveCount(0);
+});
+
+// Amounts are money (Tier 1): the page sends each line, term and source as it was read, plus what was typed.
+test('a save sends every untouched line and term as it was read', async ({ page }) => {
+  await openDraft(page, 'draft');
+  await main(page).getByRole('textbox', { name: 'Bestellnummer des Kunden' }).fill('BE-9');
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+  const [save] = await writes(page);
+  expect(save?.input).toMatchObject({
+    expectedVersion: 3,
+    terms: {
+      serviceStart: '2037-11-02',
+      serviceEnd: '2037-11-06',
+      paymentDueDays: 14,
+      discountDays: 7,
+      discountBasisPoints: 200,
+      orderReference: 'BE-9',
+      buyerReference: 'KST-900',
+      openingText: 'Vielen Dank für den Auftrag. Wir berechnen die folgenden Leistungen:',
+      closingText: 'Bitte überweise den Betrag auf das unten genannte Konto.',
+    },
+    lines: [
+      {
+        name: 'Monteurstunde',
+        quantity: '3.5',
+        unitPriceCents: 7400,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        source: { kind: 'leistung', id: 'l-7' },
+      },
+      { name: 'Rohrschelle', quantity: '20', unitPriceCents: 13_450, priceQuantity: 100, source: null },
+      { quantity: '1', unitPriceCents: 5000, priceQuantity: 1, taxRateBasisPoints: 700, source: null },
+    ],
+  });
+});
+
+test('Enter in a field of a Schlussrechnung saves the draft and never removes its Skonto', async ({
+  page,
+}) => {
+  await openDraft(page, 'final', { heading: 'Schlussrechnung' });
+  await expect(main(page).getByRole('button', { name: 'Skonto entfernen' })).toHaveAttribute(
+    'type',
+    'button',
+  );
+  await main(page).getByRole('textbox', { name: 'Bezeichnung' }).press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceDraft');
+});
+
+test('„Ausstellen“ sends what the page showed, and the findings stand over the fields', async ({ page }) => {
+  await openDraft(page, 'final', { heading: 'Schlussrechnung' });
+  await main(page).getByRole('button', { name: 'Ausstellen' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Rechnung ausstellen?' })
+    .getByRole('button', { name: 'Jetzt ausstellen' })
+    .click();
+  await expectHeldWrite(page, 'issueInvoice');
+  const [issue] = await writes(page);
+  expect(issue?.input).toMatchObject({
+    expectedVersion: 3,
+    deductedInvoiceIds: ['96000000-0000-4000-8000-000000000301', '96000000-0000-4000-8000-000000000302'],
+    expectedSkontoBasisPoints: 200,
+  });
+  await answerHeldWrite(page, 'findings');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  const findings = page.getByRole('alert').filter({ hasText: 'Die Rechnung besteht die Prüfung nicht' });
+  await expect(findings.getByRole('link', { name: /^Rechnungsempfänger: Name/ })).toBeVisible();
+  const facts = main(page).getByRole('group', { name: 'Kunde' });
+  expect((await box(findings)).y).toBeLessThan((await box(facts)).y);
+});
+
+test('typed text survives a failed refresh, and a newer version waits for the reload', async ({ page }) => {
+  await openDraft(page, 'draft');
+  const name = firstLine(page).getByRole('textbox', { name: 'Bezeichnung' });
+  await name.fill('Kundendienst');
+  await readAgain(page, 'failed');
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await expect(textInDom(page, 'Keine Rechnung')).toHaveCount(0);
+  await expect(name).toHaveValue('Kundendienst');
+  // Nothing saves on top of data that may be out of date.
+  const locked = name.locator('xpath=ancestor::*[@inert]');
+  await expect(locked).toHaveCount(1);
+  await readAgain(page, 'same');
+  await expect(retry).toHaveCount(0);
+  await expect(locked).toHaveCount(0);
+  await expect(name).toHaveValue('Kundendienst');
+  await readAgain(page, 'newer');
+  await expect(visibleText(page, 'Jemand hat die Rechnung inzwischen geändert.')).toBeVisible();
+  await expect(name).toHaveValue('Kundendienst');
+  await page.getByRole('button', { name: 'Neu laden' }).click();
+  await expect(name).toHaveValue('Meisterstunde');
+});
+
+test('a newer version replaces an untouched draft at once', async ({ page }) => {
+  await openDraft(page, 'draft');
+  await readAgain(page, 'newer');
+  await expect(firstLine(page).getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue('Meisterstunde');
+});
+
+test('an empty draft says how it starts', async ({ page }) => {
+  await openDraft(page, 'empty');
+  await expect(visibleText(page, 'Noch keine Positionen')).toBeVisible();
+  await page.getByRole('button', { name: 'Position hinzufügen' }).click();
+  await expect(main(page).getByRole('textbox', { name: 'Bezeichnung' })).toHaveCount(1);
+});
+
+test('a waiting invoice changes nothing: the Admin releases or returns it, Büro reads', async ({ page }) => {
+  await openDraft(page, 'waiting');
+  const fields = main(page).getByRole('textbox');
+  await expect(fields.first()).toBeVisible();
+  expect(await fields.evaluateAll((all) => all.every((field) => field.matches(':disabled')))).toBe(true);
+  await expect(main(page).getByRole('button', { disabled: false })).toHaveText(['Zurückgeben', 'Freigeben']);
+  await expect(main(page).getByRole('link', { name: 'Vorschau' })).toBeVisible();
+  await main(page).getByRole('button', { name: 'Freigeben' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Freigeben' }).click();
+  await expectHeldWrite(page, 'issueInvoice');
+
+  await openDraft(page, 'waiting-buero');
+  await expect(visibleText(page, 'Bis ein Admin sie freigibt oder zurückgibt')).toBeVisible();
+  await expect(main(page).getByRole('button', { disabled: false })).toHaveCount(0);
+  await expect(main(page).getByRole('link', { name: 'Vorschau' })).toHaveCount(0);
+});
+
+/** Where the parts of a draft stand, as its loading view holds them. */
+async function places(page: Page) {
+  // The form marks a required field, the loading view does not.
+  const field = (scope: Locator, label: string) =>
+    box(scope.getByText(new RegExp(`^${label}\\s*\\*?$`)).first());
+  const line = firstLine(page);
+  return {
+    title: await box(main(page).getByRole('heading', { level: 1 })),
+    customer: await field(main(page), 'Kunde'),
+    line: await box(line),
+    quantity: await field(line, 'Menge'),
+    unit: await field(line, 'Einheit'),
+    due: await field(main(page), 'Zahlungsziel in Tagen'),
+    closing: await field(main(page), 'Schlusstext'),
+    save: await box(main(page).getByText('Speichern', { exact: true })),
+  };
+}
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  test(`at ${width} px the loading view holds the draft's places, and its amounts end on one line`, async ({
+    page,
+  }) => {
+    await openDraft(page, 'loading', { width, heading: 'Rechnung' });
+    await page.getByRole('button', { name: 'Entwurf öffnen' }).click();
+    await expect(main(page).getByRole('heading', { level: 1, name: 'Rechnungsentwurf' })).toBeVisible();
+    // The fixture's button stands below the page, so its press scrolled there.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const loading = await places(page);
+    await openDraft(page, 'plain', { width });
+    const ready = await places(page);
+    for (const [name, place] of Object.entries(ready)) {
+      const held = Object.entries(loading).find(([key]) => key === name)?.[1];
+      expect(Math.abs(place.y - (held?.y ?? Infinity)), `${name} moves down or up`).toBeLessThanOrEqual(8);
+      expect(Math.abs(place.x - (held?.x ?? Infinity)), `${name} moves sideways`).toBeLessThanOrEqual(8);
+    }
+    const oneRow = width >= 1024;
+    expect(ready.unit.y > ready.quantity.y).toBe(!oneRow);
+    expect(ready.unit.x > ready.quantity.x).toBe(oneRow);
+    const line = firstLine(page);
+    const ends = await Promise.all(
+      [
+        line.getByText('259,00 €'),
+        line.getByRole('button', { name: 'Position 1 entfernen' }),
+        main(page).getByRole('region', { name: 'Summen' }),
+      ].map(async (part) => {
+        const { x, width: wide } = await box(part);
+        return Math.round(x + wide);
+      }),
+    );
+    expect(new Set(ends).size).toBe(1);
+  });
+}
+
+for (const width of [320, 375, 768, 1280]) {
+  test(`at ${width} px nothing of a draft with long words and amounts leaves the page`, async ({ page }) => {
+    await openDraft(page, 'long', { width });
+    await expect(firstLine(page)).toBeVisible();
+    const wide = await main(page).evaluate((root) =>
+      [...root.querySelectorAll<HTMLElement>('*')]
+        .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+        .map((element) => element.outerHTML.slice(0, 120)),
+    );
+    expect(wide).toEqual([]);
+  });
+}
+
+test('on a phone the save comes last, over the full width', async ({ page }) => {
+  await openDraft(page, 'draft', { width: 375 });
+  const actions = main(page).locator('[data-pattern-region="actions"]');
+  await expect(actions.getByRole('link', { name: 'Abbrechen' })).toBeHidden();
+  const [preview, issue, save, row] = await Promise.all([
+    box(actions.getByRole('link', { name: 'Vorschau' })),
+    box(actions.getByRole('button', { name: 'Ausstellen' })),
+    box(saveButton(page)),
+    box(actions),
+  ]);
+  expect(preview.height).toBe(44);
+  expect(issue.y).toBeGreaterThan(preview.y);
+  expect(save.y).toBeGreaterThan(issue.y);
+  expect([preview.width, issue.width, save.width]).toEqual([row.width, row.width, row.width]);
+});
+
+for (const example of ['final', 'returned', 'waiting'] as const) {
+  test(`a draft has no accessibility violation: ${example}`, async ({ page }) => {
+    await openDraft(page, example, {
+      heading: example === 'final' ? 'Schlussrechnung' : 'Rechnungsentwurf',
+    });
+    await expectNoAxeViolations(page, `invoice-draft ${example}`, { include: 'main' });
+  });
+}

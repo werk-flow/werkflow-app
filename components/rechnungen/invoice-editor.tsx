@@ -1,12 +1,13 @@
 'use client';
 
-import { Save } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { ReloadNotice } from '@/components/angebote/editor/reload-notice';
+import { FormBody, type FormSection } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { ErrorText } from '@/components/ui/error-text';
+import { Separator } from '@/components/ui/separator';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -22,15 +23,16 @@ import {
 } from '@/lib/invoices/draft-form';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import type { DraftAction } from '@/lib/invoices/release';
-import { INVOICE_WORK_TABLES, type InvoiceDetail } from '@/lib/invoices/types';
+import { INVOICE_WORK_TABLES, INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { InvoiceCatalogLine } from './invoice-catalog-line';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
 import { InvoicePreviewLink, IssueFindings, IssueInvoiceButton } from './invoice-issue';
 import { InvoiceLinesFields } from './invoice-lines-fields';
 import { SubmitInvoiceButton } from './invoice-release';
-import { InvoiceTermsFields, InvoiceTextFields } from './invoice-terms-fields';
+import { termsSections } from './invoice-terms-fields';
 import { InvoiceTotals } from './invoice-totals';
+import { InvoiceWaitingForm } from './invoice-waiting-form';
 
 const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
@@ -54,44 +56,135 @@ function liveAmounts(form: DraftForm): DraftAmounts | null {
  * reload, and a save from the older version is refused. A draft that waits
  * for release shows the same fields, none of them editable. `action` says
  * what a draft offers its caller (lib/invoices/release.ts). A change into or
- * out of a waiting draft mounts a new editor: an answer the draft's editor
+ * out of a waiting draft mounts another form: an answer the draft's editor
  * still waits for, such as a catalog line, lands on nothing. An issued invoice
  * is a record (invoice-record.tsx) and never comes here.
  */
 export function InvoiceEditor({
   invoice,
   action = 'issue',
+  facts,
+  settlement = [],
+  related = [],
 }: {
   invoice: InvoiceDetail;
   action?: DraftAction;
+  /** Whom and what the draft bills, over its fields. */
+  facts?: ReactElement;
+  /** What comes off the lines' totals, right under them. */
+  settlement?: readonly FormSection[];
+  /** The invoices this one belongs with, last. */
+  related?: readonly FormSection[];
 }) {
+  // The facts show the customer's and recipient's names and the work's label, which other sessions change.
+  useRealtimeRouterRefresh({
+    tables: ['invoices', 'clients', ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : [])],
+  });
+  // The server's HTML shows the fields before this script runs. React drops a text typed until then.
+  const hydrated = useHydrated();
+  const sections = { invoice, facts, settlement, related };
   // Between „Ausstellen“ and „Zur Freigabe vorlegen“ the editor stays, with what is typed in it.
-  const waiting = action === 'release' || action === 'waiting';
-  return <InvoiceEditorForm key={`${invoice.id}:${waiting}`} invoice={invoice} action={action} />;
+  return (
+    <div inert={!hydrated}>
+      {action === 'release' || action === 'waiting' ? (
+        <InvoiceWaitingForm key={invoice.id} {...sections} releases={action === 'release'} />
+      ) : (
+        <InvoiceEditorForm key={invoice.id} {...sections} submits={action === 'submit'} />
+      )}
+    </div>
+  );
 }
 
-function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action: DraftAction }) {
-  const router = useRouter();
-  const { showBanner } = useBanner();
+function InvoiceEditorForm({
+  invoice,
+  submits,
+  facts,
+  settlement,
+  related,
+}: {
+  invoice: InvoiceDetail;
+  /** Büro's draft while invoices need a release: it is submitted, not issued. */
+  submits: boolean;
+  facts: ReactElement | undefined;
+  settlement: readonly FormSection[];
+  related: readonly FormSection[];
+}) {
   const draft = useDraftState(invoice);
-  const { form, setForm, baseVersion } = draft;
-  const [attempted, setAttempted] = useState(false);
+  const { form, setForm } = draft;
+  // Why the last save or submit was refused. The next press of either clears it.
   const [error, setError] = useState<string | null>(null);
   // What the last „Ausstellen“ found at fault; the draft stays a draft.
   const [findings, setFindings] = useState<IssueFinding[]>([]);
+  const { save, errors, isPending } = useDraftSave(invoice, draft, setError);
+  const positions = usePositionsSection(draft, errors, isPending);
+  const step = {
+    invoice: { ...invoice, version: draft.baseVersion },
+    unsaved: draft.dirty,
+    onFindings: setFindings,
+  };
+
+  return (
+    <FormBody
+      record={{
+        back: INVOICES_CRUMB.href,
+        steps: (
+          <>
+            <InvoicePreviewLink invoiceId={invoice.id} />
+            {submits ? (
+              <SubmitInvoiceButton {...step} onError={setError} />
+            ) : (
+              <IssueInvoiceButton {...step} />
+            )}
+          </>
+        ),
+      }}
+      state={{
+        kind: 'ready',
+        sections: [
+          {
+            fields: (
+              <>
+                {draft.newerElsewhere && (
+                  <ReloadNotice
+                    onReload={() => {
+                      draft.reload();
+                      setError(null);
+                    }}
+                  >
+                    Jemand hat die Rechnung inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei
+                    verloren.
+                  </ReloadNotice>
+                )}
+                <IssueFindings findings={findings} />
+                {facts}
+              </>
+            ),
+          },
+          positions,
+          ...settlement,
+          ...termsSections({ form, onChange: setForm, errors, disabled: isPending }),
+          ...related,
+        ],
+        onSubmit: save,
+        submit: { label: 'Speichern', pending: isPending },
+        error,
+      }}
+    />
+  );
+}
+
+/** The save of the whole draft: a refused one keeps the text, marks its fields and says why. */
+function useDraftSave(
+  invoice: InvoiceDetail,
+  draft: ReturnType<typeof useDraftState>,
+  setError: (message: string | null) => void,
+) {
+  const router = useRouter();
+  const { showBanner } = useBanner();
+  const [attempted, setAttempted] = useState(false);
   const { run, isPending } = usePendingTask();
-  // A draft that waits for release shows its fields read only.
-  const readOnly = action === 'release' || action === 'waiting';
-  // The server's HTML shows the fields before this script runs. React drops a text typed until then.
-  const hydrated = useHydrated();
-  const pending = isPending || readOnly;
-
-  const parsed = parseDraftForm(form);
-  const errors = attempted && !parsed.ok ? parsed.errors : {};
-  const amounts = liveAmounts(form);
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const parsed = parseDraftForm(draft.form);
+  const save = () => {
     setAttempted(true);
     if (!parsed.ok) {
       focusFirstInvalidField(parsed.errors);
@@ -102,7 +195,7 @@ function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action
       setError(null);
       const result = await saveInvoiceDraft({
         invoiceId: invoice.id,
-        expectedVersion: baseVersion,
+        expectedVersion: draft.baseVersion,
         attemptKey: draft.attemptKey,
         terms: parsed.terms,
         lines: parsed.lines,
@@ -117,82 +210,48 @@ function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action
       router.refresh();
     });
   };
-
-  return (
-    <form onSubmit={submit} noValidate inert={!hydrated} className="space-y-8">
-      <IssueFindings findings={findings} />
-      {draft.newerElsewhere && (
-        <StaleNotice
-          onReload={() => {
-            draft.reload();
-            setError(null);
-          }}
-        />
-      )}
-      <EditorLines
-        form={form}
-        setForm={setForm}
-        amounts={amounts}
-        errors={errors}
-        disabled={pending}
-        readOnly={readOnly}
-      />
-      <InvoiceTotals amounts={amounts} />
-      <InvoiceTermsFields form={form} onChange={setForm} errors={errors} disabled={pending} />
-      <InvoiceTextFields form={form} onChange={setForm} disabled={pending} />
-      {action !== 'waiting' && (
-        <DraftActions
-          invoice={{ ...invoice, version: draft.baseVersion }}
-          unsaved={draft.dirty}
-          error={error}
-          saving={isPending}
-          onFindings={setFindings}
-          action={action}
-        />
-      )}
-    </form>
-  );
+  return { save, errors: attempted && !parsed.ok ? parsed.errors : {}, isPending };
 }
 
-/** The lines with their amounts. A draft adds an empty or a catalog line; one that waits for release adds none. */
-function EditorLines({
-  form,
-  setForm,
-  amounts,
-  errors,
-  disabled,
-  readOnly,
-}: {
-  form: DraftForm;
-  setForm: (next: DraftForm | ((current: DraftForm) => DraftForm)) => void;
-  amounts: DraftAmounts | null;
-  errors: Record<string, string | undefined>;
-  disabled: boolean;
-  readOnly: boolean;
-}) {
+/** „Positionen“: the lines as typed, the catalog's way to a new one, and the totals they give. */
+function usePositionsSection(
+  { form, setForm }: Pick<ReturnType<typeof useDraftState>, 'form' | 'setForm'>,
+  errors: Record<string, string | undefined>,
+  disabled: boolean,
+): FormSection {
   const [nextKey, setNextKey] = useState(0);
-  return (
-    <>
-      <InvoiceLinesFields
-        lines={form.lines}
-        lineNetCents={form.lines.map((_line, index) => amounts?.lineNetCents[index] ?? null)}
-        onChange={(lines) => setForm({ ...form, lines })}
-        onAdd={() => {
-          setForm({ ...form, lines: [...form.lines, emptyLine(`new-${nextKey}`)] });
-          setNextKey(nextKey + 1);
-        }}
-        errors={errors}
-        disabled={disabled}
-        readOnly={readOnly}
-      />
-      {!readOnly && (
+  const amounts = liveAmounts(form);
+  return {
+    title: 'Positionen',
+    count: form.lines.length,
+    action: {
+      label: 'Position hinzufügen',
+      icon: Plus,
+      outline: true,
+      disabled,
+      onClick: () => {
+        setForm({ ...form, lines: [...form.lines, emptyLine(`new-${nextKey}`)] });
+        setNextKey(nextKey + 1);
+      },
+    },
+    fields: (
+      <>
+        <InvoiceLinesFields
+          lines={form.lines}
+          lineNetCents={form.lines.map((_line, index) => amounts?.lineNetCents[index] ?? null)}
+          onChange={(lines) => setForm({ ...form, lines })}
+          errors={errors}
+          disabled={disabled}
+        />
+        <Separator />
         <InvoiceCatalogLine
           onAdd={(line) => setForm((current) => ({ ...current, lines: [...current.lines, line] }))}
           disabled={disabled}
         />
-      )}
-    </>
-  );
+        <InvoiceTotals amounts={amounts} record />
+      </>
+    ),
+  };
 }
 
 /**
@@ -202,10 +261,6 @@ function EditorLines({
  * same press answers with the first save.
  */
 function useDraftState(invoice: InvoiceDetail) {
-  // The facts show the customer's and recipient's names and the work's label, which other sessions change.
-  useRealtimeRouterRefresh({
-    tables: ['invoices', 'clients', ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : [])],
-  });
   const [form, setFormState] = useState(() => draftFormOf(invoice));
   const [baseVersion, setBaseVersion] = useState(invoice.version);
   const [dirty, setDirty] = useState(false);
@@ -244,60 +299,4 @@ function useDraftState(invoice: InvoiceDetail) {
       setDirty(false);
     },
   };
-}
-
-/**
- * Preview, then issue, submit or release, and save of a draft, under its
- * fields. A draft that waits for release is not saved.
- */
-function DraftActions({
-  invoice,
-  unsaved,
-  error,
-  saving,
-  onFindings,
-  action,
-}: {
-  invoice: Pick<InvoiceDetail, 'id' | 'version' | 'kind' | 'deductions' | 'allowances'>;
-  unsaved: boolean;
-  error: string | null;
-  saving: boolean;
-  onFindings: (findings: IssueFinding[]) => void;
-  action: Exclude<DraftAction, 'waiting'>;
-}) {
-  return (
-    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
-      <ErrorText>{error}</ErrorText>
-      <InvoicePreviewLink invoiceId={invoice.id} />
-      {action === 'submit' ? (
-        <SubmitInvoiceButton invoice={invoice} unsaved={unsaved} onFindings={onFindings} />
-      ) : (
-        <IssueInvoiceButton
-          invoice={invoice}
-          unsaved={unsaved}
-          onFindings={onFindings}
-          releasing={action === 'release'}
-        />
-      )}
-      {action !== 'release' && (
-        <Button type="submit" pending={saving}>
-          <Save className="size-4" />
-          Speichern
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function StaleNotice({ onReload }: { onReload: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
-      <p className="min-w-0 flex-1">
-        Jemand hat die Rechnung inzwischen geändert. Lade sie neu, deine Eingaben gehen dabei verloren.
-      </p>
-      <Button type="button" variant="outline" size="sm" onClick={onReload}>
-        Neu laden
-      </Button>
-    </div>
-  );
 }

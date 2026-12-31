@@ -1,13 +1,13 @@
-import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { RecordFormFrame } from '@/components/shared/record-form-frame';
 import { draftActionOf, type InvoiceRelease } from '@/lib/invoices/release';
-import { INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
+import { INVOICES_CRUMB, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { canAdminister } from '@/lib/org/can-administer';
-import { InvoiceChain } from './invoice-chain';
-import { InvoiceDeductions } from './invoice-deductions';
+import { InvoiceChainRows } from './invoice-chain';
+import { DeductionsContent } from './invoice-deductions';
 import { InvoiceEditor } from './invoice-editor-lazy';
-import { DeleteInvoiceDraftButton, InvoiceFacts } from './invoice-header';
-import { InvoiceInstalments } from './invoice-instalments';
-import { InvoicePrepaymentSkonto } from './invoice-prepayment-skonto';
+import { InvoiceDraftMenu, InvoiceFacts } from './invoice-header';
+import { InstalmentsContent } from './invoice-instalments';
+import { hasPrepaymentSkonto, PrepaymentSkontoContent } from './invoice-prepayment-skonto';
 import { InvoiceReleaseNotice, ReturnInvoiceButton } from './invoice-release';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 
@@ -24,39 +24,48 @@ export function InvoiceDraft({
   title: string;
 }) {
   const isAdmin = canAdminister(role);
+  const waiting = release.submission !== null;
   return (
-    <RecordPageFrame
-      variant="standard"
+    <RecordFormFrame
       back={INVOICES_CRUMB}
-      fallback={title}
-      tools={
-        !release.submission ? (
-          <DeleteInvoiceDraftButton invoice={invoice} />
-        ) : isAdmin ? (
-          <ReturnInvoiceButton invoice={invoice} />
-        ) : null
+      title={title}
+      badges={<InvoiceStatusBadge status={invoice.status} submitted={waiting} />}
+      details={[]}
+      actions={
+        !waiting ? (
+          <InvoiceDraftMenu invoice={invoice} />
+        ) : (
+          isAdmin && <ReturnInvoiceButton invoice={invoice} />
+        )
       }
-      state={{
-        kind: 'ready',
-        title,
-        badges: <InvoiceStatusBadge status={invoice.status} submitted={release.submission !== null} />,
-        main: [
-          {
-            id: 'entwurf',
-            region: (
-              <div className="space-y-8">
-                <InvoiceReleaseNotice release={release} isAdmin={isAdmin} />
-                <InvoiceChain invoice={invoice} />
-                <InvoiceFacts invoice={invoice} />
-                <InvoiceInstalments invoice={invoice} />
-                <InvoiceEditor invoice={invoice} action={draftActionOf(role, release)} />
-                <InvoicePrepaymentSkonto invoice={invoice} editable={release.submission === null} />
-                <InvoiceDeductions invoice={invoice} />
-              </div>
-            ),
-          },
-        ],
-      }}
-    />
+    >
+      <InvoiceReleaseNotice release={release} isAdmin={isAdmin} />
+      <InvoiceEditor
+        invoice={invoice}
+        action={draftActionOf(role, release)}
+        facts={<InvoiceFacts invoice={invoice} />}
+        settlement={[
+          ...(hasPrepaymentSkonto(invoice)
+            ? [
+                {
+                  title: 'Skonto für Anzahlung',
+                  fields: <PrepaymentSkontoContent invoice={invoice} editable={!waiting} />,
+                },
+              ]
+            : []),
+          ...(invoice.kind === 'schlussrechnung'
+            ? [{ title: 'Abzüge', fields: <DeductionsContent invoice={invoice} /> }]
+            : []),
+        ]}
+        related={[
+          ...(isInstalment(invoice.kind)
+            ? [{ title: 'Anzahlungen und Abschläge', fields: <InstalmentsContent invoice={invoice} /> }]
+            : []),
+          ...(invoice.chain.length > 1
+            ? [{ title: 'Storno und Korrektur', fields: <InvoiceChainRows invoice={invoice} /> }]
+            : []),
+        ]}
+      />
+    </RecordFormFrame>
   );
 }

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import type { CancelMode } from '@/components/rechnungen/invoice-cancel';
+import { KeptOffer } from '@/components/angebote/kept-offer';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
@@ -15,6 +16,7 @@ import {
   billsWorkChain,
   INVOICE_KIND_LABELS,
   INVOICES_CRUMB,
+  invoiceDraftTitle,
   type InvoiceDetail,
 } from '@/lib/invoices/types';
 import { logError } from '@/lib/logging';
@@ -57,41 +59,47 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
 
   if (invoice === 'failed' || !release) {
     return (
-      <RecordPage
-        variant="standard"
-        back={INVOICES_CRUMB}
-        fallback="Rechnung"
-        state={{ kind: 'failed', message: 'Die Rechnung konnte nicht geladen werden' }}
-      />
+      <KeptOffer offerId={invoiceId.data ?? ''} failed>
+        <RecordPage
+          variant="standard"
+          back={INVOICES_CRUMB}
+          fallback="Rechnung"
+          state={{ kind: 'failed', message: 'Die Rechnung konnte nicht geladen werden' }}
+        />
+      </KeptOffer>
     );
   }
   const title = invoiceTitle(invoice);
   if (invoice.status === 'entwurf')
-    return <InvoiceDraft invoice={invoice} release={release} role={role} title={title} />;
+    return (
+      <KeptOffer offerId={invoice.id} failed={false}>
+        <InvoiceDraft invoice={invoice} release={release} role={role} title={title} />
+      </KeptOffer>
+    );
   // A cancelled invoice shows its history, also when its original was never filed and so never sent.
   const sendable = invoice.status === 'storniert' || invoice.original?.filed;
   return (
-    <InvoiceRecord
-      key={invoice.id}
-      invoice={invoice}
-      title={title}
-      payments={readInvoicePayments(user.id, membership.orgId, invoice.id)}
-      phone={await phone}
-      cancelModes={cancelModesOf(invoice, release, role)}
-      deliveries={
-        sendable
-          ? readInvoiceDeliveryState({ orgId: membership.orgId, isManagerOrAbove: true }, invoice)
-          : null
-      }
-    />
+    <KeptOffer offerId={invoice.id} failed={false}>
+      <InvoiceRecord
+        key={invoice.id}
+        invoice={invoice}
+        title={title}
+        payments={readInvoicePayments(user.id, membership.orgId, invoice.id)}
+        phone={await phone}
+        cancelModes={cancelModesOf(invoice, release, role)}
+        deliveries={
+          sendable
+            ? readInvoiceDeliveryState({ orgId: membership.orgId, isManagerOrAbove: true }, invoice)
+            : null
+        }
+      />
+    </KeptOffer>
   );
 }
 
 /** „Abschlagsrechnung RE-2027-014“; a draft of a work's chain by its kind, its status badge says „Entwurf“. */
 function invoiceTitle(invoice: InvoiceDetail): string {
-  if (!invoice.invoiceNumber) {
-    return billsWorkChain(invoice.kind) ? INVOICE_KIND_LABELS[invoice.kind] : 'Rechnungsentwurf';
-  }
+  if (!invoice.invoiceNumber) return invoiceDraftTitle(invoice.kind);
   return `${invoice.cancels ? 'Stornorechnung' : INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber}`;
 }
 
