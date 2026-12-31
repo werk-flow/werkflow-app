@@ -79,11 +79,12 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
 });
 
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
-test('a whole-repository lint runs in parts under a lower heap ceiling; any other lint runs once', () => {
+test('a whole-repository lint runs in parts under a lower heap ceiling, any other lint once', () => {
   const whole = lintRuns(['--fix']);
   expect(whole.runs.length).toBe(WHOLE_LINT_PARTS.length);
   expect(whole.runs[0]).toEqual(['--fix', 'lib', '--ignore-pattern', 'lib/[d-z]*']);
   expect(lintRuns([]).runs.length).toBe(WHOLE_LINT_PARTS.length);
+  for (const args of [['components'], ['--stdin']]) expect(lintRuns(args).runs).toEqual([args]);
 });
 
 test('every path falls into exactly one part of a whole-repository lint', async () => {

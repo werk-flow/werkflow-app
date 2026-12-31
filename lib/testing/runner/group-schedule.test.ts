@@ -8,6 +8,7 @@ import {
   CI_JOB_STOP_GRACE_MS,
   MIDNIGHT_START_WINDOW,
   midnightStartWaitMs,
+  overlapsNeighbours,
   runGroupSchedule,
 } from './group-schedule';
 import { WORKFLOWS_FOLDER } from '../ci-workflow';
@@ -47,6 +48,12 @@ test("no shard of a GitHub-hosted runner sees its business date change, whatever
   }
 });
 
+test('a hosted browser shard moves its clock once its end, stop grace included, reaches the midnight window', () => {
+  // 20 minutes before midnight the window opens; the job takes 45 minutes and 10 seconds at most.
+  expect(clockPastMidnight(new Date('2026-07-01T22:54:49+02:00'))).toBeUndefined();
+  expect(clockPastMidnight(new Date('2026-07-01T22:54:50+02:00'))).toBeDefined();
+});
+
 test('ci.yml keeps the Browser timeout the start rule is built on', () => {
   const workflow = readFileSync(resolve(import.meta.dir, '../../..', WORKFLOWS_FOLDER, 'ci.yml'), 'utf8');
   const timeoutOf = (job: string): number =>
@@ -79,6 +86,13 @@ test('workers take the longest eligible group across exclusive entries and leave
   });
   expect(maximum).toBe(2);
   expect(starts).toEqual(['ki-first', 'long', 'short', 'ki-second', 'freshness', 'sql']);
+});
+
+test('SQL and exclusive browser groups run alone; the other groups overlap', () => {
+  for (const kind of ['static', 'unit', 'ui', 'audit', 'golden'])
+    expect(overlapsNeighbours(kind, false), kind).toBe(true);
+  expect(overlapsNeighbours('sql', false)).toBe(false);
+  expect(overlapsNeighbours('golden', true)).toBe(false);
 });
 
 test('an unexpected runner error waits for active work and starts nothing more', async () => {

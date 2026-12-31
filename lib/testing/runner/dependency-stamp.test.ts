@@ -31,6 +31,14 @@ test('a lockfile that changed after the install stops the check with the command
   expect(dependencyStampProblem(root)).toBeUndefined();
 });
 
+test('a moved wholesaler-reader pin stops the check until the next install', () => {
+  const root = checkout();
+  writeDependencyStamp(root);
+  // A merge of main moves the reader to another commit that vendor/ does not hold yet.
+  writeFileSync(join(root, PIN), `{ "commit": "${'b'.repeat(40)}" }\n`);
+  expect(dependencyStampProblem(root)).toContain(INSTALL);
+});
+
 test('every install fetches the reader, then stamps, and the checks load the stamp test before any package', () => {
   const scripts = z
     .object({ scripts: z.record(z.string(), z.string()) })

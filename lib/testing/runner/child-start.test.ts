@@ -4,6 +4,8 @@ import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { childStartRefusal } from './child-start';
+import { admission } from './machine-room';
 import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -45,6 +47,17 @@ const create = (...targets: (object | undefined)[]) =>
       ...(target && { target }),
     })),
   });
+
+test('several threads in one call each cost an agent', () => {
+  // 9 GiB fits two threads (8.56 needed) and not four (9.56).
+  const room = { available: 9 * GIB, floor: 1.56 * GIB, blocked: null, alerted: false };
+  const measured = (threads: number) =>
+    admission('thread', { room: { ...room, load: 2, cores: 14, normalLoad: 21 } }, [], threads);
+  expect(childStartRefusal(create(undefined, undefined), measured, HERE)).toBeUndefined();
+  expect(childStartRefusal(create(undefined, undefined, undefined, undefined), measured, HERE)).toContain(
+    'no room to start 4 threads',
+  );
+});
 
 const scratch = temporaryDirectory('werkflow-child-start-');
 

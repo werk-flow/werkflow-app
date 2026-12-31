@@ -58,7 +58,7 @@ function manifestStore(): {
 }
 
 describe('explicit interrupted-run recovery', () => {
-  test('rejects completed runs, weak explanations and invalid completion times', () => {
+  test('rejects a completed run', () => {
     expect(() =>
       interruptedRecoveryPatch(
         { ...unfinished, status: 'passed', completedAt: '2026-09-05T06:10:00Z' },

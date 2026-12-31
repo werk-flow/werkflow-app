@@ -12,6 +12,8 @@ const refused = [
   'pid=$(pgrep verify); kill "$pid"',
   'command pkill bun',
   'kill -- -1',
+  'kill -TERM 0',
+  'pgrep verify | xargs -rn 1 kill',
 ];
 
 test('process discovery and unrecorded kill targets are refused', () => {

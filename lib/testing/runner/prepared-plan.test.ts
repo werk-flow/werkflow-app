@@ -25,6 +25,9 @@ test('discovery includes only selected files, without inherited setup journeys',
   expect(argumentsForGolden.some((pattern) => new RegExp(pattern).test('tests/golden/p1-22XspecXts'))).toBe(
     false,
   );
+  expect(
+    argumentsForGolden.some((pattern) => new RegExp(pattern).test('tests/golden/p1-22.spec.ts.bak')),
+  ).toBe(false);
   expect(argumentsForGolden.some((pattern) => new RegExp(pattern).test('tests/audit/planning.spec.ts'))).toBe(
     false,
   );

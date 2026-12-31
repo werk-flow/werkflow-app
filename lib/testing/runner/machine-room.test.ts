@@ -24,7 +24,7 @@ const watched = (
   available: number,
   floor: number,
   blocked: string | null = null,
-  load: { load: number; cores: number; normalLoad: number | null } = {
+  load: { load: number; cores: number; normalLoad: number | null; onMac?: boolean } = {
     load: 2,
     cores: 14,
     normalLoad: 21,
@@ -50,6 +50,11 @@ test('each machine admits a start exactly when its cost fits above the floor', (
   expect(admitted('thread', at(floor + 6.49))).toBe(false);
   expect(admitted('device', at(floor + 3.51))).toBe(true);
   expect(admitted('device', at(floor + 3.49))).toBe(false);
+});
+
+test('a thread on the Mac needs its room free now: what a running check holds counts for nothing', () => {
+  const mac = watched(2, 1.8, null, { load: 2.8, cores: 11, normalLoad: 16.5, onMac: true });
+  expect(admitted('thread', mac, [4])).toBe(false);
 });
 
 test('without a heavy command a lint of a few files waits where the next heavy command would meet it', () => {

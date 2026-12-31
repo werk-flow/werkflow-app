@@ -159,6 +159,11 @@ function startedFromIdle(idle: number, floor: number, count: number, grown: numb
   }
 }
 
+test('the only heavy command without measured room may take slot 0 alone', () => {
+  // Two commands that start together both see "no heavy command runs": one slot means one of them waits.
+  expect(offeredHeavySlots(pcRoom(3), [], 2)).toMatchObject({ slots: [0], admitted: true, measured: false });
+});
+
 test('the gate admits no more heavy commands than their measured peak fits: two on the VM, one on the PC', () => {
   for (const machine of [
     // The VM idle on 2026-12-09: 28.6 of 31.3 GiB available. Its floor is 10 % of RAM, 20 % with full swap.
