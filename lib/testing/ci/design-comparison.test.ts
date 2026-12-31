@@ -200,11 +200,11 @@ test('a page file that leaves takes its screens back to the unconverted ones, wh
   const files = { 'lib/testing/drift/converted-files.json': '{}', ...pageFile('kunden', 'kunden-buero') };
   const base = pr.commit(files);
   const lists = SHRINK_ONLY_LISTS.filter(({ id }) => id === 'converted screen files');
-  const problems = (head: string, growthApproved = false): string[] =>
+  const problems = (head: string): string[] =>
     shrinkOnlyProblems(
       (file) => committedFileText(pr.root, base, file),
       (file) => committedFileText(pr.root, head, file),
-      { growthApproved, renamed: renamedFiles(pr.root, base, head) },
+      { renamed: renamedFiles(pr.root, base, head) },
       lists,
     );
   expect(problems(pr.commit(pageFile('anlagen')))).toEqual([]);
@@ -213,7 +213,6 @@ test('a page file that leaves takes its screens back to the unconverted ones, wh
   expect(problems(without)).toEqual([
     'converted screen files (lib/testing/drift/converted-files.json) lost "kunden", which lib/testing/drift/unconverted-screens.json still names: a screen leaves both when it is gone',
   ]);
-  expect(problems(without, true)).toEqual([]);
   // An entry that moves between the file and the folder is no loss.
   const moved = pr.commit({
     'lib/testing/drift/converted-files.json': JSON.stringify({ kunden: [PAGE] }),

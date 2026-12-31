@@ -401,6 +401,47 @@ describe('the probe catches the flagged code', () => {
     ).toEqual(['app_private.holders(uuid, uuid)']);
   });
 
+  test('a check covers only its own arm of a union, and an assignment is no equality', () => {
+    const arm = (where: string): string =>
+      `select member.user_id from public.organization_members member where ${where}`;
+    const checked = 'app_private.p1_24_has_effective_access(member.organization_id, member.user_id)';
+    const people = (body: string): string[] =>
+      keysOf(
+        uncheckedReads(
+          planted(
+            [
+              'create function app_private.people(p_organization_id uuid, p_actor_id uuid) returns setof uuid',
+              `language sql stable security definer set search_path = '' as $$ ${body} $$;`,
+            ].join('\n'),
+          ),
+        ),
+      );
+    const flagged = ['app_private.people(uuid, uuid)'];
+    for (const operator of ['union', 'union all', 'intersect', 'except']) {
+      const arms = (first: string, second: string): string => `${arm(first)} ${operator} ${arm(second)}`;
+      expect(people(arms(checked, "member.role = 'admin'")), operator).toEqual(flagged);
+      expect(people(arms("member.role = 'admin'", checked)), operator).toEqual(flagged);
+      expect(people(arms(checked, checked)), operator).toEqual([]);
+      const nested = (sql: string): string => `select person.user_id from (${sql}) person`;
+      expect(people(nested(arms(checked, "member.role = 'admin'"))), operator).toEqual(flagged);
+      expect(people(nested(arms(checked, checked))), operator).toEqual([]);
+    }
+    // One arm's check does not filter the rows around the union.
+    expect(
+      people(arm(`exists (select 1 where ${checked} union select 1 from public.organizations)`)),
+    ).toEqual(flagged);
+    // A comparison in the select list keeps every row.
+    expect(
+      people(
+        [
+          'select member.user_id = p_actor_id, member.organization_id = p_organization_id',
+          'from public.organization_members member',
+          'where app_private.p1_24_has_effective_access(p_organization_id, p_actor_id)',
+        ].join(' '),
+      ),
+    ).toEqual(flagged);
+  });
+
   test('an ALTER FUNCTION that changes the volatility decides which predicate the body needs', () => {
     const reader = (volatility: string): string =>
       [

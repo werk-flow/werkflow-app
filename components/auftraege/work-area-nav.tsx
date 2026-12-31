@@ -1,6 +1,6 @@
 import { AreaNav } from '@/components/shared/area-nav';
 
-export const WORK_CREATE_LABEL = 'Erstellen';
+export const WORK_PRIMARY = { label: 'Auftrag', docked: true };
 
 const WORK_ROUTES = [
   { href: '/auftraege', label: 'Aufträge', exact: true },
