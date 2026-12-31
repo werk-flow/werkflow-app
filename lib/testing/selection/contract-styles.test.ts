@@ -66,6 +66,19 @@ test('a property defined beside a nested rule that defines it too counts in the 
   expect(applied(before)).not.toEqual(applied(after));
 });
 
+test('a property defined beside a nested rule still counts only for the pages that read it', () => {
+  const sheet = (color: string) =>
+    readStylesheet(
+      `:root { --accent: ${color}; --brand: red; @media (min-width: 48rem) { --brand: blue; } }
+       .bg-brand { color: var(--brand); }`,
+    );
+  const [before, after] = changedRules(sheet('red'), sheet('green'));
+  const applied = (rules: typeof before, variables: string[]): string[] =>
+    applicableRules(rules, { classes: ['bg-brand'], variables }, SCANNED);
+  expect(applied(before, [])).toEqual(applied(after, []));
+  expect(applied(before, ['--accent'])).not.toEqual(applied(after, ['--accent']));
+});
+
 test('a layer that a rule names inside itself counts in the order of the layers', () => {
   const sheet = (first: string, second: string) =>
     readStylesheet(`button { @layer ${first} { color: red; } } @layer ${second} { a { color: blue; } }`)[0];

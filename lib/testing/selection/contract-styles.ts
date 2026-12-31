@@ -81,9 +81,31 @@ const byProperty = (one: StyleRule, other: StyleRule): number =>
   (one.defines ?? '').localeCompare(other.defines ?? '');
 
 /**
+ * What a rule declares, the rules inside it included: a body for each custom property it defines, and
+ * one for the rest. Each keeps its declarations in order, for of two that compete the later one wins.
+ */
+function declarationsOf(parent: Container<ChildNode>): { rest: string; definitions: Map<string, string> } {
+  const definitions = new Map<string, string>();
+  let rest = '';
+  const define = (name: string, text: string): unknown =>
+    definitions.set(name, (definitions.get(name) ?? '') + text);
+  for (const node of parent.nodes ?? []) {
+    if (node.type === 'comment') continue;
+    if (node.type === 'decl' && node.prop.startsWith('--')) define(node.prop, `${node.toString()};`);
+    else if (node.type === 'decl' || !node.nodes) rest += `${node.toString()};`;
+    else {
+      const head = node.type === 'rule' ? node.selector : `@${node.name} ${node.params}`;
+      const inner = declarationsOf(node);
+      for (const [name, text] of inner.definitions) define(name, `${head}{${text}}`);
+      if (inner.rest) rest += `${head}{${inner.rest}}`;
+    }
+  }
+  return { rest, definitions };
+}
+
+/**
  * Splits a compiled stylesheet into rules, in the order the cascade reads them. Definitions of
  * different custom properties never compete: Tailwind orders its own by first use, so they are sorted.
- * A rule that holds another one stays whole, for the two can define the same property and the later wins.
  */
 export function readStylesheet(css: string): StyleRule[] {
   const sheet = postcss.parse(css);
@@ -103,22 +125,12 @@ export function readStylesheet(css: string): StyleRule[] {
         continue;
       }
       const classes = selectorsOf(node.selector).map(requiredClasses);
-      if (node.nodes.some(({ type }) => type === 'rule' || type === 'atrule')) {
-        rules.push(ruleOf(`${around}${node.toString()}`, classes));
-        continue;
-      }
-      const rest = node.clone();
-      const definitions: StyleRule[] = [];
-      for (const declaration of [...rest.nodes])
-        if (declaration.type === 'decl' && declaration.prop.startsWith('--')) {
-          definitions.push(
-            ruleOf(`${around}${node.selector}{${declaration.toString()}}`, classes, declaration.prop),
-          );
-          declaration.remove();
-        }
-      rules.push(...definitions.sort(byProperty));
-      if (rest.nodes.some(({ type }) => type !== 'comment'))
-        rules.push(ruleOf(`${around}${rest.toString()}`, classes));
+      const { rest, definitions } = declarationsOf(node);
+      const text = (body: string): string => `${around}${node.selector}{${body}}`;
+      rules.push(
+        ...[...definitions].map(([name, body]) => ruleOf(text(body), classes, name)).sort(byProperty),
+      );
+      if (rest) rules.push(ruleOf(text(rest), classes));
     }
   };
   walk(sheet, '');
