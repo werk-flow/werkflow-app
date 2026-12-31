@@ -207,6 +207,9 @@ for (const width of [375, 1280]) {
         sum_cents: 3986500,
         export_id: String(month),
         number: month,
+        period_from: `2026-${String(month).padStart(2, '0')}-01`,
+        period_to: new Date(Date.UTC(2026, month, 0)).toISOString().slice(0, 10),
+        replaces_export_id: null,
         replaces_number: null,
       })),
     });
