@@ -223,9 +223,9 @@ function useClockTransitionCommands(
 
 /** The clock state as the server answers it, live, and when it was last read. */
 function useClockServerView(activeOrgId: string | null, viewerId: string | null) {
-  // The running session's job, for the `jobs` event filter below; a ref so
+  // The clock last read, for the `jobs` event filter below; a ref so
   // the filter reads the latest value without re-registering.
-  const activeJobIdRef = useRef<string | null>(null);
+  const serverStateRef = useRef<LiveClockState | null>(null);
   const readStartRef = useRef(-1);
   // When the newest failed read started: with network it ends the shown clock's wait (shown-clock.ts).
   const [failedFrom, setFailedFrom] = useState(-1);
@@ -243,7 +243,7 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
       'organization_settings',
       'jobs',
     ],
-    eventFilter: (event) => isClockStateEventRelevant(event, activeJobIdRef.current, viewerId),
+    eventFilter: (event) => isClockStateEventRelevant(event, serverStateRef.current, viewerId),
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: true, data: null };
       const readAt = new Date();
@@ -262,8 +262,8 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
   const confirmed = view.data?.state?.organizationId === activeOrgId ? view.data : null;
   const serverState = confirmed?.state ?? null;
   useEffect(() => {
-    activeJobIdRef.current = serverState?.activeJobId ?? null;
-  }, [serverState?.activeJobId]);
+    serverStateRef.current = serverState;
+  }, [serverState]);
   const lastStart = useCallback(() => readStartRef.current, []);
   // The clock owns its failure contract (lib/conventions/live-view-stale.test.ts): a failed read shows statusError.
   const { isLoading, error, refresh, replace, invalidate, setData } = view;

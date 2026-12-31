@@ -34,6 +34,7 @@ export async function runProblemReportRetention(): Promise<ProblemReportRetentio
   };
   let after: string | null = null;
   for (;;) {
+    // tenant-scope: cross-organization-by-design — the scheduled run has no caller and spans every organization; each listed report names its organization, which the deletion call passes
     const page = await admin.rpc('list_problem_reports_due_for_retention', {
       p_limit: RETENTION_PAGE_SIZE,
       ...(after === null ? {} : { p_after: after }),

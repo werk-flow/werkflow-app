@@ -92,6 +92,7 @@ async function redeemAfterCodeExchange(
   if (verdict === 'limited') return inviteError('too_many_attempts');
   if (verdict === 'unavailable') return inviteError('redeem_failed');
 
+  // tenant-scope: cross-organization-by-design — the invite code names the organization, and only the user of the confirmed session joins it
   const { data, error } = await createSupabaseAdminClient().rpc('redeem_organization_invite_for_user', {
     p_invite_code: inviteCode,
     p_user_id: userId,

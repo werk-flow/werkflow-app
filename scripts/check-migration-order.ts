@@ -21,6 +21,6 @@ const problems = migrationOrderProblems({ repositoryRoot, mainRef, openPullReque
 for (const problem of problems) console.error(problem);
 if (!problems.length)
   console.info(
-    `[migrations:order] Added migrations pass the version and compatibility checks against ${mainRef}.`,
+    `[migrations:order] Added migrations pass the version and compatibility checks against ${mainRef}, and none of its own changed.`,
   );
 process.exitCode = problems.length ? 1 : 0;

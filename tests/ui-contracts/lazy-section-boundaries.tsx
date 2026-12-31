@@ -5,6 +5,7 @@ import {
   CorrectionTimelineSection,
   EntryHistory,
   PendingApprovals,
+  TimeCorrectionRequests,
   VacationApprovals,
 } from '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 
@@ -13,6 +14,7 @@ const sections: Record<string, ReactElement> = {
   Freigaben: (
     <PendingApprovals organizationId="organization" isAdmin currentUserRole="admin" currentUserId="worker" />
   ),
+  Zeitkorrekturen: <TimeCorrectionRequests organizationId="organization" mode="history" />,
   Verlauf: <EntryHistory organizationId="organization" />,
   Zeitachse: (
     <CorrectionTimelineSection

@@ -16,7 +16,7 @@ import {
 import type { DependencyChange } from './dependency-change';
 import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
-import { browserPlannedFiles, FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tier';
+import { browserPlannedFiles, fastTierGraphRoots, prepareFastTier, tailwindScan } from './fast-tier';
 import {
   declaredComponentTests,
   GROUP_DURATIONS_FILE,
@@ -150,7 +150,7 @@ export async function prepareRepositoryPlan(
         Object.values(RUNTIME_LOADED_SUPPORT).some((folder) => file.startsWith(folder)),
       ),
       ...runnerGraphRoots([...files], [...ciScripts, ...workflowScripts, ...CI_JOB_BODIES]),
-      ...FAST_TIER_GRAPH_ROOTS,
+      ...fastTierGraphRoots(files),
       ...E_INVOICE_GRAPH_ROOTS,
       ...deviceGraphRoots([...files]),
     ],
@@ -180,7 +180,7 @@ export async function prepareRepositoryPlan(
     [
       ...CI_JOB_BODIES,
       ...workflowScripts,
-      ...FAST_TIER_GRAPH_ROOTS,
+      ...fastTierGraphRoots(files),
       ...E_INVOICE_GRAPH_ROOTS,
       ...declaredJobInputs(groups, files),
     ],

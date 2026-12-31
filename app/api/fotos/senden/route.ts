@@ -20,6 +20,7 @@ const sentSchema = z.union([
 /** The first sending: the case becomes an open Anfrage. */
 function sendEntry(admin: AdminClient, link: CustomerLink, entry: CustomerEntry) {
   const { summary, details, address, phone, answers } = customerRequest(entry);
+  // tenant-scope: cross-organization-by-design — the photo link's token row names the organization and the case; the caller has no account
   return admin.rpc(
     'send_photo_case',
     rpcArgs('send_photo_case', {

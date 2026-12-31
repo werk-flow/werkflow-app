@@ -25,6 +25,7 @@ export async function runPhotoCaseRetention(): Promise<PhotoCaseRetentionResult>
   let after: string | undefined = start;
   let wrapped = false;
   for (;;) {
+    // tenant-scope: cross-organization-by-design — the scheduled run has no caller and spans every organization; each listed case names its organization, which the deletion call passes
     const { data: due, error } = await admin.rpc('list_photo_cases_due_for_retention', {
       p_limit: RETENTION_PAGE_SIZE,
       ...(after !== undefined && { p_after: after }),
