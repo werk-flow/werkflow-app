@@ -47,7 +47,7 @@ export function ArticleSuppliersPanel({
   orphanArticleNumber: string | null;
   suppliers: Array<{ id: string; name: string }>;
   onSave: (input: SaveArticleSupplierInput) => Promise<ActionResult<{ referenceId: string }> | null>;
-  onRemove: (referenceId: string) => Promise<ActionResult | null>;
+  onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const [edited, setEdited] = useState<EditedReference | null>(null);
   const [removing, setRemoving] = useState<ArticleSupplierReference | null>(null);
@@ -164,7 +164,7 @@ function RemoveSupplierDialog({
   name: string;
   reference: ArticleSupplierReference;
   onClose: () => void;
-  onRemove: (referenceId: string) => Promise<ActionResult | null>;
+  onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const { run, isPending } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
@@ -189,7 +189,7 @@ function RemoveSupplierDialog({
               event.preventDefault();
               void run(async () => {
                 setError(null);
-                const result = await onRemove(reference.id).catch(() => null);
+                const result = await onRemove(reference).catch(() => null);
                 if (!result?.success) {
                   setError(
                     describeFailure(

@@ -309,6 +309,7 @@ test('an action is found however it is declared and exported', () => {
     'wrapped by name': `async function dropX(id: string) { ${DISCARD} }\nexport const discardX = wrap(dropX);`,
     conditional: `export const discardX = on ? async (id: string) => { ${DISCARD} } : async () => {};`,
     nullish: `export const discardX = given ?? (async (id: string) => { ${DISCARD} });`,
+    'wrapped branch': `async function safe() {}\nexport const discardX = wrap(on ? safe : actions.drop);`,
     'unreadable value': `export const discardX = actions.discard;`,
     'quoted rpc': `export async function discardX(id: string) { await db['rpc']('discard_x', { p_id: id }); }`,
     'local function': `async function drop(id: string) { ${DISCARD} }\nexport async function discardX(id: string) { await drop(id); }`,
@@ -345,7 +346,10 @@ const REASON = '// reviewed-set: one-row — it deletes the one shown row, which
 const discard = (name: string): string => `export async function ${name}(id: string) { ${DISCARD} }`;
 /** What the check reports for the source: the refused actions, then the comments that excuse none. */
 const problems = (source: string, debt?: Set<string>): string[] => {
-  const others = { 'lib/probe/other.ts': `\n${REASON}\n${discard('discardX')}` };
+  const others = {
+    'lib/probe/other.ts': `\n${REASON}\n${discard('discardX')}`,
+    'lib/probe/empty.ts': 'export {};',
+  };
   const { findings, unused } = inspect(HEAD + source, { debt, others });
   return [
     ...findings.flatMap(({ key, problem }) => (problem === null ? [] : [`${key.split('::')[1]} ${problem}`])),
@@ -360,11 +364,6 @@ test('a full reason excuses the one action it stands above', () => {
     problems(`${REASON}\nasync function dropX(id: string) { ${DISCARD} }\nexport { dropX as discardX };`),
   ).toEqual([]);
   expect(problems(`export {\n  ${REASON}\n  discardX,\n} from './other';`)).toEqual([]);
-  expect(problems(`${REASON}\nexport * from './other';`)).toEqual([]);
-  expect(problems(`${discard('removeY')}\nexport * from './other';`)).toEqual([
-    `discardX ${MISSING}`,
-    `removeY ${MISSING}`,
-  ]);
   // Another rule's comment may stand between them.
   expect(
     problems(
@@ -374,6 +373,30 @@ test('a full reason excuses the one action it stands above', () => {
   expect(problems(`${REASON}\n${discard('discardX')}\n${discard('removeY')}`)).toEqual([
     `removeY ${MISSING}`,
   ]);
+});
+
+test('a star export states no reason: its action must be exported by name', () => {
+  const star = `discardX comes from an "export *", which can't state a reason per action; export the action by name`;
+  expect(problems(`export * from './other';`)).toEqual([star]);
+  // The comment above one star export must not excuse an action that a later one brings.
+  expect(problems(`${REASON}\nexport * from './empty';\nexport * from './other';`)).toEqual([
+    star,
+    'unused 2',
+  ]);
+  expect(problems(`${discard('removeY')}\nexport * from './other';`)).toEqual([star, `removeY ${MISSING}`]);
+});
+
+test('a type-only export runs nothing and needs no reason', () => {
+  for (const source of [
+    `export type { discardX } from './other';`,
+    `export { type discardX } from './other';`,
+    `import type { discardX } from './other';\nexport { discardX };`,
+    `import { type discardX } from './other';\nexport { discardX };`,
+    `export type * from './other';`,
+    `export type discardX = string;`,
+  ])
+    expect(problems(source), source).toEqual([]);
+  expect(problems(`export { discardX } from './other';`)).toEqual([`discardX ${MISSING}`]);
 });
 
 test('one comment above two actions excuses the first one only', () => {

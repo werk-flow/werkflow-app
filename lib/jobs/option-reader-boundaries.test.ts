@@ -56,6 +56,8 @@ function recordingClient() {
       const filters: Array<[string, unknown]> = [];
       for (const method of [
         'select',
+        'filter',
+        'ilike',
         'eq',
         'in',
         'or',
@@ -104,7 +106,21 @@ mock.module('@/lib/jobs/auth', () => ({
   authenticateAndAuthorize: async () => ({ success: true, context: caller }),
 }));
 
-const { readEntityOptions } = await import('./option-server');
+const { readEntityOptions, readSupplierOptions } = await import('./option-server');
+
+test('only the office can page suppliers in the active company, through the supplier reader alone', async () => {
+  calls.length = 0;
+  const input = { organizationId, kind: 'inventory-suppliers', query: 'A_B*100%', offset: 50 } as const;
+  expect((await readEntityOptions(input)).success).toBe(false);
+  expect((await readSupplierOptions({ ...input, kind: 'jobs' })).success).toBe(false);
+  expect((await readSupplierOptions({ ...input, organizationId: foreignOrganizationId })).success).toBe(
+    false,
+  );
+  expect(calls).toEqual([]);
+  expect((await readSupplierOptions(input)).success).toBe(true);
+  expect(calls.find((c) => c.method === 'range')?.args).toEqual([50, 100]);
+  expect(calls.find((c) => c.method === 'filter')?.args).toEqual(['name', 'imatch', 'A_B\\*100%']);
+});
 
 test('another organization is refused before any read', async () => {
   calls.length = 0;
@@ -127,12 +143,17 @@ test('every kind reads only the caller organization, also for a foreign selected
     'equipment',
     'service-cases',
     'inventory-items',
+    'inventory-suppliers',
     'coverages',
   ] as const;
   for (const kind of kinds) {
     calls.length = 0;
     rpcs.length = 0;
-    const result = await readEntityOptions({ organizationId, kind, selectedIds: [foreignRecordId] });
+    const result = await (kind === 'inventory-suppliers' ? readSupplierOptions : readEntityOptions)({
+      organizationId,
+      kind,
+      selectedIds: [foreignRecordId],
+    });
     expect(result.success, kind).toBe(true);
     if (result.success) expect(result.selected, kind).toEqual([]);
     for (const table of new Set(calls.map((call) => call.table))) {
@@ -277,6 +298,7 @@ test("an employee cannot reach a manager's kind or purpose, and no read starts",
     { kind: 'equipment' },
     { kind: 'service-cases' },
     { kind: 'inventory-items' },
+    { kind: 'inventory-suppliers' },
     { kind: 'coverages' },
     { kind: 'jobs', purpose: 'project-jobs' },
     { kind: 'jobs', purpose: 'equipment-work' },
@@ -285,7 +307,10 @@ test("an employee cannot reach a manager's kind or purpose, and no read starts",
   ] as const) {
     calls.length = 0;
     rpcs.length = 0;
-    const result = await readEntityOptions({ organizationId, ...request });
+    const result = await (request.kind === 'inventory-suppliers' ? readSupplierOptions : readEntityOptions)({
+      organizationId,
+      ...request,
+    });
     expect(result, JSON.stringify(request)).toEqual({ success: false, error: 'not_authorized' });
     expect(calls).toEqual([]);
     expect(rpcs).toEqual([]);

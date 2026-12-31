@@ -44,8 +44,6 @@ export function queueDecision(
   const paths = pull.files.flatMap(({ filename, previous_filename }) =>
     previous_filename === undefined ? [filename] : [filename, previous_filename],
   );
-  if (paths.includes('AGENTS.md'))
-    return { kind: 'refuse', message: 'the owner merges a change to AGENTS.md' };
   if (pull.baseRefName !== 'main')
     return { kind: 'refuse', message: `its base is ${pull.baseRefName}: queue the PR below it first` };
   if (pull.queuePosition === 1) return { kind: 'unchanged', message: 'already first' };

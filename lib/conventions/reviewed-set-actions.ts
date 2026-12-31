@@ -278,8 +278,9 @@ function actionFunctions(
   if (ts.isConditionalExpression(node)) return [...follow(node.whenTrue), ...follow(node.whenFalse)];
   if (ts.isBinaryExpression(node)) return [...follow(node.left), ...follow(node.right)];
   if (!ts.isCallExpression(node)) return [null];
-  const wrapped = node.arguments.flatMap(follow).filter((fn) => fn !== null);
-  return wrapped.length > 0 ? wrapped : [null];
+  // An argument without any function is data, such as options. In one with a function, each other branch counts too.
+  const wrapped = node.arguments.map(follow).filter((parts) => parts.some((fn) => fn !== null));
+  return wrapped.length > 0 ? wrapped.flat() : [null];
 }
 
 /** Whether every write of the action carries the reviewed premise. An action without a visible write does not. */
@@ -308,26 +309,44 @@ function guardsItsWrites(
 
 type ExportedAction = {
   name: string;
-  /** Where the action is declared in this file, or its export when another file declares it. */
-  node: ts.Node;
+  /** Where the action is declared in this file, or its named export. Null when only `export *` brings it. */
+  node: ts.Node | null;
   functions: (ts.FunctionLikeDeclaration | null)[];
 };
+
+/** Whether the export exists for the type checker only: `export type { x }`, or `x` from an `import type`. */
+function isTypeOnlyExport(exported: ts.Symbol, checker: ts.TypeChecker): boolean {
+  return (exported.declarations ?? []).some((declaration) => {
+    if (!ts.isExportSpecifier(declaration)) return false;
+    const local = checker.getExportSpecifierLocalTargetSymbol(declaration)?.declarations ?? [];
+    return ts.isTypeOnlyExportDeclaration(declaration) || local.some(ts.isTypeOnlyImportDeclaration);
+  });
+}
+
+const isValueStarExport = (statement: ts.Statement): boolean =>
+  ts.isExportDeclaration(statement) && !statement.exportClause && !statement.isTypeOnly;
+
+const STAR_EXPORT =
+  'comes from an "export *", which can\'t state a reason per action; export the action by name';
 
 /** The module's exported values whose name says that they act on reviewed rows, however they are exported. */
 function reviewActions(source: ts.SourceFile, checker: ts.TypeChecker): ExportedAction[] {
   const exporting = checker.getSymbolAtLocation(source);
   return (exporting ? checker.getExportsOfModule(exporting) : []).flatMap((exported) => {
     const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+    if (!(symbol.flags & ts.SymbolFlags.Value) || isTypeOnlyExport(exported, checker)) return [];
     // The implementation, not an overload's signature.
     const declaration =
       symbol.declarations?.find((node) => ts.isFunctionDeclaration(node) && node.body) ??
       symbol.valueDeclaration;
     const own = declaration && ts.isFunctionDeclaration(declaration) ? declaration.name?.text : undefined;
     const name = exported.name === 'default' ? (own ?? symbol.name) : exported.name;
+    if (!REVIEW_ACTION.test(name)) return [];
     const node =
       [declaration, ...(exported.declarations ?? [])].find((part) => part?.getSourceFile() === source) ??
-      source.statements.find((statement) => ts.isExportDeclaration(statement) && !statement.exportClause);
-    if (!REVIEW_ACTION.test(name) || !node) return [];
+      null;
+    // `export type *` brings no value; every other star export may bring this one.
+    if (!node && !source.statements.some(isValueStarExport)) return [];
     return [{ name, node, functions: declaration ? actionFunctions(declaration, checker) : [null] }];
   });
 }
@@ -369,7 +388,8 @@ export function reviewedSetFindings(
     for (const action of useServer ? reviewActions(source, checker) : []) {
       if (action.functions.every((fn) => fn !== null && guardsItsWrites(fn, checker, functions))) continue;
       const key = `${file}::${action.name}`;
-      findings.push({ key, problem: debt.has(key) ? null : reasons.problemAt(action.node) });
+      if (debt.has(key)) findings.push({ key, problem: null });
+      else findings.push({ key, problem: action.node ? reasons.problemAt(action.node) : STAR_EXPORT });
     }
     unused.push(...reasons.unused().map((line) => `${file}:${line}`));
   }

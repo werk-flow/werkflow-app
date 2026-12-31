@@ -403,3 +403,7 @@ Play App Signing holds the key for installs from Play. The different signatures 
 ## Amendment 2026-12-29: staging
 
 “DEV” here means [staging](../technical/environments.md).
+
+## Amendment 2026-12-30: the move PR follows the usual merge gate
+
+No PR waits for the owner because of its files ([decision 0012](0012-pull-requests-ci-and-releases.md)). This withdraws the owner's merge of the PR that moves the web app to `apps/web`, and of the `AGENTS.md` change that adds Android and iOS. The move's window with no other open PR stays.

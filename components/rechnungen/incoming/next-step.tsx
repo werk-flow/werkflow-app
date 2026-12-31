@@ -12,6 +12,8 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import { useInvoiceReview } from './review-step';
+import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { invoiceRefusalText } from '@/lib/incoming-invoices/write-refusals';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
@@ -43,11 +45,14 @@ function invoiceDeadline(record: InvoiceRecord) {
 function invoiceNextStep(
   record: InvoiceRecord,
   justDisputed: boolean,
+  review: ReturnType<typeof useInvoiceReview>,
   approve: RecordAction,
   secondary: RecordAction[],
   advance: RecordAction,
 ): RecordStep | null {
   const { state, values, other_to_check_count: count, next_to_check_id: next } = record;
+  if (review.assignment) return { title: 'Lieferant', content: review.assignment };
+  if (review.form && (values || review.busy)) return review.step;
   if (state === 'approved' || state === 'rejected' || justDisputed)
     return next && count > 0
       ? {
@@ -55,6 +60,7 @@ function invoiceNextStep(
           action: advance,
         }
       : null;
+  if (review.step) return { ...review.step, secondary };
   if (record.approval_refusal || !values) return null;
   if (state === 'disputed') {
     const event = record.history.findLast((item) => item.event_type === 'disputed');
@@ -179,11 +185,12 @@ function useNextInvoice(record: InvoiceRecord, saved: Saved | null, locked: bool
   };
 }
 export function useInvoiceDecision(
-  record: InvoiceRecord,
+  shown: IncomingSnapshot,
   organizationId: string,
   stale: ReturnType<typeof useGroupRead>['stale'],
   savingDay: boolean,
 ) {
+  const { record } = shown;
   const {
     open,
     saved,
@@ -192,6 +199,7 @@ export function useInvoiceDecision(
     approve: submit,
     dialog,
   } = useInvoiceWrite(record, organizationId, savingDay);
+  const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
   function command(decision: InvoiceReason): RecordAction {
     return {
@@ -218,12 +226,13 @@ export function useInvoiceDecision(
       : record.state === 'disputed'
         ? [command('reject')]
         : [];
-  const step = invoiceNextStep(record, justDisputed, approve, secondary, advance);
+  const step = invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
   const menu = record.state === 'to_check' ? [] : [command('reopen')];
+  if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {
     tools: {
-      menu: stale.stale ? [] : menu,
+      menu: stale.stale || locked || review.busy || (review.form && record.values) ? [] : menu,
       ...(step && {
         next: {
           region: (
@@ -235,5 +244,7 @@ export function useInvoiceDecision(
       }),
     },
     dialog,
+    form: justDisputed && !record.values && !review.busy ? null : review.form,
+    canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
 }

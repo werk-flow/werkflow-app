@@ -28167,6 +28167,16 @@ export type Database = {
         };
         Returns: undefined;
       };
+      remove_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_expected_supplier_article_number: string;
+          p_expected_supplier_id: string;
+          p_organization_id: string;
+          p_reference_id: string;
+        };
+        Returns: undefined;
+      };
       remove_work_dependency: {
         Args: {
           p_actor_id: string;
@@ -28698,6 +28708,20 @@ export type Database = {
           p_actor_id: string;
           p_organization_id: string;
           p_stock_count_id: string;
+        };
+        Returns: number;
+      };
+      review_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_duplicate_of_ids?: string[];
+          p_duplicate_reason?: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_value_source: string;
+          p_values: Json;
         };
         Returns: number;
       };
