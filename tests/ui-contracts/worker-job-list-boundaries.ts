@@ -2,9 +2,8 @@ import { readInBackground as readFixture } from './background-read-boundaries';
 import type { CreateJobInput } from '@/lib/jobs/actions';
 import type { CreateJobResult } from '@/lib/jobs/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
-// These two import each other. The other order reads `job` before it exists.
 import { createJob as createWarnedJob } from './warning-download-boundaries';
-import { job } from './edit-job-boundaries';
+import { job } from './example-job';
 
 export const CREATED_JOB_ID = 'created';
 export const createdJob = () => ({

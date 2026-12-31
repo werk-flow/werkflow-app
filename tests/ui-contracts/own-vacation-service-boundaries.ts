@@ -2,6 +2,7 @@
 // A count and a write stay open until the spec lets them answer.
 import type { VacationRequestListItem } from '@/lib/vacation/actions';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type VacationActions = typeof import('@/lib/vacation/actions');
 
@@ -49,7 +50,7 @@ export function useOrganization(): { activeOrgId: string } {
   return { activeOrgId: 'contract-organization' };
 }
 
-export function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
+function readOwnVacationContract(): Awaited<ReturnType<VacationActions['getOwnVacationOverview']>> {
   const { employeeRecordId, requests } = window.uiContractOwnVacation;
   return {
     success: true,
@@ -65,7 +66,7 @@ export function readOwnVacationContract(): Awaited<ReturnType<VacationActions['g
   };
 }
 
-export async function readVacationDaysContract(): Promise<{ success: true; totalDays: number }> {
+async function readVacationDaysContract(): Promise<{ success: true; totalDays: number }> {
   await new Promise<void>((resolve) => {
     window.uiContractOwnVacation.count = resolve;
   });
@@ -93,3 +94,8 @@ export async function createVacationRequest(
   state.requests = [created, ...state.requests];
   return { success: true, request: created };
 }
+
+answerReads({
+  'own-vacation-overview': () => readOwnVacationContract(),
+  'vacation-days-preview': () => readVacationDaysContract(),
+});

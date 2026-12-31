@@ -4,7 +4,7 @@
 import type { SaveMemoryResult, savePersonMemory as save } from '@/lib/ai/memory/actions';
 import type { PersonMemory, PersonMemoryVersion } from '@/lib/ai/memory/person-memory';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

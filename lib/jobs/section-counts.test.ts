@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+import { job } from '../../tests/ui-contracts/example-job';
 import { currentSectionCounts } from './list-page';
 import type { Job, ProjectWithDetails } from './types';
 import { buildUnifiedList } from './unified-list';
