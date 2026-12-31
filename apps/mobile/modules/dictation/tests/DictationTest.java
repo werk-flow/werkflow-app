@@ -12,12 +12,20 @@ import java.util.function.Consumer;
 public final class DictationTest {
   private final List<SpeechRecognizer> made = new ArrayList<>();
   private final List<String> sent = new ArrayList<>();
+  private final List<Runnable> waiting = new ArrayList<>();
   private boolean available = true;
+  private boolean busy;
   private final Dictation dictation = new Dictation(() -> {
     if (!available) throw new UnsupportedOperationException();
     made.add(new SpeechRecognizer());
     return made.get(made.size() - 1);
-  }, Runnable::run, null, this::write);
+  }, this::post, null, this::write);
+
+  // The main thread. Busy, it keeps what is posted behind what already waits.
+  private void post(Runnable work) {
+    if (busy) waiting.add(work);
+    else work.run();
+  }
 
   private void write(Map<String, Object> event) {
     var line = event.get("attempt") + " " + event.get("type");
@@ -87,6 +95,14 @@ public final class DictationTest {
       phone.answer();
       same("nor one that ended before the answer", phone.calls, "check", "cancel", "destroy");
     }
+    var behind = new DictationTest();
+    var waits = behind.unconnected(1);
+    waits.connect();
+    behind.busy = true;
+    waits.answer();
+    behind.dictation.interrupt();
+    behind.waiting.forEach(Runnable::run);
+    same("nor one whose pause already waited behind the answer", waits.calls, "check", "cancel", "destroy");
     var twice = new DictationTest();
     var phone = twice.start(1);
     phone.answer();
