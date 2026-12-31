@@ -116,6 +116,32 @@ test('a number suggested after the first press never changes the retry', async (
   await expect(number).toHaveValue('AN-2026-8');
 });
 
+test('a number suggested in the moment of the first press never changes the retry', async ({ page }) => {
+  await openContractFixture(page, 'request-capture');
+  const save = page.getByRole('button', { name: 'Anfrage erfassen' });
+  await save.click();
+  await page.getByLabel('Anliegen').fill('Heizung fällt aus');
+  // The press runs after the suggestion queued its update and before React renders it.
+  await save.evaluate(
+    (button: HTMLElement) =>
+      new Promise<void>((resolve) => {
+        const press = new MessageChannel();
+        press.port1.onmessage = () => {
+          button.click();
+          resolve();
+        };
+        press.port2.postMessage(null);
+        window.uiContractSuggestNumber?.('AN-2026-7');
+      }),
+  );
+  await heldSaveKeys(page, 1);
+  await answerHeldWrite(page, 'lost');
+  await save.click();
+  await heldSaveKeys(page, 2);
+  const sent = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(sent[1]).toEqual(sent[0]);
+});
+
 // A refresh that fails keeps the last request on screen, so an open dialog and
 // what was typed there outlive it (werk-flow/werkflow-planning#1006).
 test('a failed refresh keeps the request, its open dialog and the typed text', async ({ page }) => {

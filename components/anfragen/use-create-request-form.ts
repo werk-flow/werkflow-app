@@ -234,12 +234,14 @@ function useCreateRequestFields(currentUserId: string): {
   const [callbackDueAt, setCallbackDueAt] = useState('');
   const [assignedTo, setAssignedTo] = useState(currentUserId);
 
+  // Sets the number again as it was rendered, over a suggestion React has queued but not yet shown.
   const keepRequestNumber = () => {
     requestNumberKeptRef.current = true;
+    setRequestNumber(requestNumber);
   };
 
   const handleRequestNumberChange = (nextRequestNumber: string) => {
-    keepRequestNumber();
+    requestNumberKeptRef.current = true;
     setRequestNumber(nextRequestNumber);
   };
 

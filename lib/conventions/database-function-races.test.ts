@@ -403,18 +403,14 @@ describe('the probes catch the flagged code', () => {
       'takes p_attempt_key and claims no attempt',
     );
 
-    // A definer function claims through the step, behind a manager lock that raises. Every demand stays.
+    // A definer function claims through the step, behind the request manager lock, which raises. Every demand stays.
     const step = claim().replace('claim_write_attempt', 'claim_write_attempt_step');
-    for (const manager of ['lock_request_manager', 'lock_inventory_manager']) {
-      const check = `  perform app_private.${manager}(p_organization_id, p_actor_id);`;
-      expect(problem({ check, afterCheck: step }), manager).toBeUndefined();
-      expect(problem({ check }), manager).toBe('takes p_attempt_key and claims no attempt');
-      expect(problem({ check, beforeCheck: step }), manager).toBe(unguarded);
-      expect(problem({ check, afterReplay: step }), manager).toBe('returns before it claims its attempt');
-      expect(problem({ check: check.replace('p_actor_id', 'p_client_id'), afterCheck: step }), manager).toBe(
-        unguarded,
-      );
-    }
+    const check = '  perform app_private.lock_request_manager(p_organization_id, p_actor_id);';
+    expect(problem({ check, afterCheck: step })).toBeUndefined();
+    expect(problem({ check })).toBe('takes p_attempt_key and claims no attempt');
+    expect(problem({ check, beforeCheck: step })).toBe(unguarded);
+    expect(problem({ check, afterReplay: step })).toBe('returns before it claims its attempt');
+    expect(problem({ check: check.replace('p_actor_id', 'p_client_id'), afterCheck: step })).toBe(unguarded);
     expect(problem({ check: '', afterCheck: step })).toBe(unguarded);
     // Another manager lock, or another step whose name only starts alike, proves nothing.
     expect(
