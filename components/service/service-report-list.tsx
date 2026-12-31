@@ -1,10 +1,14 @@
 'use client';
 
 import { useRef, useState, type ReactElement } from 'react';
-import { MapPin } from 'lucide-react';
 
 import { useOrganization } from '@/components/organization/organization-context';
-import { MaintenanceCell, MaintenanceRows, RecordText } from '@/components/service/maintenance-rows';
+import {
+  MaintenanceCell,
+  MaintenanceRows,
+  MaintenanceSite,
+  RecordText,
+} from '@/components/service/maintenance-rows';
 import { ServiceReportDeliveryDialog } from '@/components/service/service-report-delivery-dialog';
 import { VISIT_COLUMNS } from '@/components/service/service-report-list-skeleton';
 import { ListPagination } from '@/components/shared/list-pagination';
@@ -50,23 +54,6 @@ const visitPill = (visit: CompletedVisit): ReactElement => (
     {MAINTENANCE_SCOPE_OUTCOME_LABELS[visit.outcome]}
   </StatusPill>
 );
-
-function VisitSite({ visit }: { visit: CompletedVisit }): ReactElement {
-  return (
-    <span className="flex items-start gap-1">
-      <MapPin aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-      <span className="min-w-0 wrap-anywhere">
-        {visit.siteName}
-        {visit.jobNumber && (
-          <>
-            {' · '}
-            <span className="inline-block max-w-full">Auftrag {visit.jobNumber}</span>
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
 
 /** What the office does with a visit's report, held while its last action runs. */
 function VisitActions({ visit, actions }: { visit: CompletedVisit; actions: ReportActions }): ReactElement {
@@ -115,7 +102,7 @@ function StackedVisit({ visit, actions }: VisitRowProps): ReactElement {
               <RecordText>{`${visit.planNumber} · ${visit.equipmentNames.join(', ')}`}</RecordText>
             </p>
             <p>{visit.clientName}</p>
-            <VisitSite visit={visit} />
+            <MaintenanceSite siteName={visit.siteName} jobNumber={visit.jobNumber} />
           </div>
         }
       />
@@ -142,7 +129,7 @@ function VisitRow({ visit, actions }: VisitRowProps): ReactElement {
       <MaintenanceCell>
         <div>{visit.clientName}</div>
         <div className="text-xs text-muted-foreground">
-          <VisitSite visit={visit} />
+          <MaintenanceSite siteName={visit.siteName} jobNumber={visit.jobNumber} />
         </div>
       </MaintenanceCell>
       <MaintenanceCell>
