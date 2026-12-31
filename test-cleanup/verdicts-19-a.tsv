@@ -1,0 +1,197 @@
+tests/ui-contracts/inventory-list.spec.ts#1	delete	no	Loading frame at five widths plus a cell height in pixels; the page audit measures the same frame on the real app.	tests/audit/layout/skeletons-inventory.spec.ts (/inventar, 1280 and 375 px); the row and transfer: a1-inventar "office transfer preserves total stock…"
+tests/ui-contracts/inventory-list.spec.ts#2	rows	no	Keep one width (375) for planned IDs and thousandths; drop the 320, 768, 1280 and 1920 rows and the checkLoading call.	tests/audit/layout/skeletons-inventory*.spec.ts, planned tab
+tests/ui-contracts/inventory-list.spec.ts#3	delete	no	Loading frame at five widths; the texts repeat stock facts and the count button that other tests prove.	skeletons-inventory*.spec.ts, locations tab; lib/inventory/stock-facts.test.ts; inventory-unit.spec.ts#7
+tests/ui-contracts/inventory-list.spec.ts#4	rows	no	Keep orders-and-baskets-failed at 375 px (retry keeps focus while code loads); drop its other widths and both other answers, which only measure displacement.	skeletons-inventory*.spec.ts, orders tab; inventory-list.spec.ts#14
+tests/ui-contracts/inventory-list.spec.ts#5	delete	no	Loading frame at five widths, a plain href and the preview's breakpoint.	skeletons-inventory*.spec.ts, orders tab; inventory-list.spec.ts#16 (order href)
+tests/ui-contracts/inventory-list.spec.ts#6	delete	no	Loading frame and one table width in pixels; history rows are read in the real app.	skeletons-inventory*.spec.ts, movements tab; a1-inventar "A1-41: Zu-/Abgang…" (cells)
+tests/ui-contracts/inventory-list.spec.ts#7	delete	no	Checks the wording of a help sentence in an empty state.	nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#8	delete	no	A failed history read takes the same page-level stale branch as a failed article read.	inventory-unit.spec.ts#2; inventory-list.spec.ts#16
+tests/ui-contracts/inventory-list.spec.ts#9	delete	no	Alignment of names, buttons and pills in pixels; the quantity text comes from a pure function.	lib/inventory/stock-facts.test.ts; alignment: nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#10	keep	yes	A stock quantity rounded to two decimals in the form, the optimistic row or the confirmed row.	-
+tests/ui-contracts/inventory-list.spec.ts#11	keep	no	Preview shows another article than the selected one, or closing it loses keyboard focus.	-
+tests/ui-contracts/inventory-list.spec.ts#12	keep	yes	A refused booking loses the entry, or row and preview show stock that was not confirmed.	-
+tests/ui-contracts/inventory-list.spec.ts#13	delete	no	Rare order: last basket leaves, then only the basket read fails; fault is a missing heading.	nothing, accepted
+tests/ui-contracts/inventory-list.spec.ts#14	keep	no	A failed first read shows no failure or no retry, so orders look empty.	-
+tests/ui-contracts/inventory-list.spec.ts#15	delete	no	Both regions failing together is the sum of the two single failures; focus refusal is native inert behaviour.	inventory-list.spec.ts#16
+tests/ui-contracts/inventory-list.spec.ts#16	keep	no	One failed read blocks the whole page, or leaves stale rows usable without a retry.	-
+tests/ui-contracts/inventory-movements.spec.ts#1	keep	no	Filters that match nothing would claim there is no history, or the reset leaves a filter set.	-
+tests/ui-contracts/inventory-movements.spec.ts#2	delete	no	Field widths in the filter sheet; clearing a range and focus return repeat the shared sheet.	job-list-filters.spec.ts#8 (sheet and focus); width: nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#3	keep	no	A page past the end would say there are no movements or orders although some exist.	-
+tests/ui-contracts/inventory-movements.spec.ts#4	rows	no	Keep the phone part (stock against use) and the link text; drop the ten desktop cells and the line-height measurement.	a1-inventar "A1-41: Zu-/Abgang, Negativsperre und nachvollziehbare Bewegung" (all ten cells)
+tests/ui-contracts/inventory-movements.spec.ts#5	delete	no	An href, a filter reset and one unbroken order number on a phone.	list-navigation.spec.ts "a timed-out order reset restores…"; line break: nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#6	delete	no	Only positions and heights of one row in pixels.	tests/audit/layout/surfaces-field.spec.ts (overflow, targets); rest: nothing, accepted
+tests/ui-contracts/inventory-movements.spec.ts#7	rows	no	Keep the pager and the way back from a vanished page; drop the border-bottom-width assertion.	nothing, accepted (border)
+tests/ui-contracts/inventory-movements.spec.ts#8	keep	yes	A failed refresh drops the open transfer's entries, or a stale dialog books stock.	-
+tests/ui-contracts/inventory-movements.spec.ts#9	delete	no	Loading frame at five widths; the audit measures the employee's page too.	tests/audit/layout/skeletons-field*.spec.ts (employee /inventar)
+tests/ui-contracts/inventory-movements.spec.ts#10	delete	no	Four pictures without a comparison.	inventory-movements.spec.ts#1 (the state itself)
+tests/ui-contracts/inventory-omd-prices.spec.ts#1	keep	yes	Dialog closes while a price fetch runs, or an accepted price is not confirmed.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#2	keep	yes	A late quote steals focus, so Enter accepts the wholesaler price instead of the typed one.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#3	keep	yes	A failed confirmation loses the preview, or Enter saves the wholesaler price with the manual one.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#4	keep	yes	A second Enter in the article dialog accepts a price the person has not seen.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#5	delete	no	A preview left behind has changed no price, and the 12-hour sweep removes it.	the sweep named in components/inventar/omd-draft.ts; inventory-omd-prices.spec.ts#10 (Verwerfen drops the draft)
+tests/ui-contracts/inventory-omd-prices.spec.ts#6	keep	yes	A double tap in the article dialog accepts a changed price unseen.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#7	keep	yes	A double tap, held or overlapping press accepts a repriced batch unseen; each row is its own branch of the guard.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#8	keep	yes	A second Enter in the bulk refresh accepts prices that changed meanwhile.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#9	keep	yes	A failed bulk confirmation closes with its preview, or claims success; the timeout streak restarts per part.	-
+tests/ui-contracts/inventory-omd-prices.spec.ts#10	keep	yes	A long fetch looks frozen or closes, unpriced articles are not named, or a discarded preview stays.	-
+tests/ui-contracts/inventory-order-columns.spec.ts#1	delete	no	Placeholder size, column positions and overflow in pixels at five widths.	skeletons-inventory*.spec.ts and surfaces-inventory.spec.ts, orders tab
+tests/ui-contracts/inventory-record-loading.spec.ts#1	rows	no	Keep the three basket records at one width with their state words; drop Bestellung, Zählung, the other widths and all geometry.	skeletons-inventory*.spec.ts (order, count and basket record routes)
+tests/ui-contracts/inventory-record-loading.spec.ts#2	keep	yes	The page claims nothing was ordered although the shop may have the order, so goods are bought twice.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#1	keep	yes	An invalid count hidden by the search blocks the review without a visible reason or focus.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#2	keep	yes	A refused count is lost when a new stock level arrives.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#3	keep	yes	The second half of a double press books the whole count unreviewed; rows are touch, click detail and remounted button.	-
+tests/ui-contracts/inventory-stock-count.spec.ts#4	keep	yes	A count that changed under review shows a wrong number of differences, or its item vanishes.	-
+tests/ui-contracts/inventory-unit.spec.ts#1	delete	no	A hint pill on card and row; the save is where the rule counts.	inventory-unit.spec.ts#10; lib/inventory/unit-refusal.test.ts
+tests/ui-contracts/inventory-unit.spec.ts#2	keep	no	A failed refresh closes the open article dialog with its entries, or another query shows the old articles.	-
+tests/ui-contracts/inventory-unit.spec.ts#3	delete	no	A retry that is enabled again too early costs one more read.	nothing, accepted
+tests/ui-contracts/inventory-unit.spec.ts#4	delete	no	Same rule as the next case, from a page that had no count before.	inventory-unit.spec.ts#5
+tests/ui-contracts/inventory-unit.spec.ts#5	rows	no	Keep the row Werkzeug; „Alle Typen“ takes the same branch.	inventory-unit.spec.ts#5, row Werkzeug
+tests/ui-contracts/inventory-unit.spec.ts#6	delete	no	Number of table columns per width.	surfaces-inventory.spec.ts (overflow); rest: nothing, accepted
+tests/ui-contracts/inventory-unit.spec.ts#7	rows	no	Keep: only an active Lager offers a count. Drop the one-line measurement of „4 Meter“.	nothing, accepted (line break)
+tests/ui-contracts/inventory-unit.spec.ts#8	rows	yes	Keep direction, invalid zero, effect sentence and the saved input; drop sameEdges and the click on the frame's free end.	nothing, accepted (frame width)
+tests/ui-contracts/inventory-unit.spec.ts#9	delete	no	A tap on the very edge of a disabled step opens the keyboard: a small annoyance.	nothing, accepted
+tests/ui-contracts/inventory-unit.spec.ts#10	keep	yes	A unit outside the list is saved again, or the save fails without showing where.	-
+tests/ui-contracts/inventory-unit.spec.ts#11	delete	no	Eight pictures without a comparison.	inventory-unit.spec.ts#10 (the state itself)
+tests/ui-contracts/invoice-settings.spec.ts#1	keep	yes	A refused number series loses the draft, sends twice, or saves against the wrong version.	-
+tests/ui-contracts/invoice-settings.spec.ts#2	keep	yes	The number format of a series with issued invoices becomes editable or removable.	-
+tests/ui-contracts/invoice-settings.spec.ts#3	keep	yes	A series is removed while its save still runs.	-
+tests/ui-contracts/invoice-settings.spec.ts#4	keep	yes	Used series offer removal, a removal and a save run together, or a refusal disappears.	-
+tests/ui-contracts/invoice-settings.spec.ts#5	keep	yes	A new series starts with a wrong year or number, or invalid input is sent.	-
+tests/ui-contracts/invoice-settings.spec.ts#6	keep	yes	Inactive series can be chosen, or a refused assignment resets the choice unnoticed.	-
+tests/ui-contracts/invoice-settings.spec.ts#7	keep	yes	A save after a refresh writes old assignments back for the other invoice kinds.	-
+tests/ui-contracts/invoice-settings.spec.ts#8	keep	yes	A refused assignment stays silent once the read or the permission changed meanwhile.	-
+tests/ui-contracts/invoice-settings.spec.ts#9	keep	yes	The save sends a removed series, or a removal elsewhere resets the other choices.	-
+tests/ui-contracts/invoice-settings.spec.ts#10	keep	yes	Büro gets an enabled control for number series, terms or release.	-
+tests/ui-contracts/invoice-settings.spec.ts#11	keep	yes	Terms with a wrong Skonto period are sent, or a version conflict loses the draft.	-
+tests/ui-contracts/invoice-settings.spec.ts#12	keep	yes	The release switch costs the terms' draft, or a stale draft overwrites newer terms.	-
+tests/ui-contracts/invoice-settings.spec.ts#13	keep	yes	The switch shows a release rule the server refused, or hides that submitted invoices become drafts.	-
+tests/ui-contracts/invoice-settings.spec.ts#14	keep	yes	A failed refresh loses the chosen series for an invoice kind; no other case holds that draft through a failure.	-
+tests/ui-contracts/invoice-settings.spec.ts#15	keep	yes	A failed refresh drops drafts, or stale forms still submit invoice settings.	-
+tests/ui-contracts/invoice-settings.spec.ts#16	keep	yes	A failed first read shows empty forms that would save wrong invoice settings.	-
+tests/ui-contracts/job-list-filters.spec.ts#1	rows	no	Keep 1280 px (focus reaches the late field and returns); drop 375 px and the equal-height assertion.	job-list-filters.spec.ts#8 (phone sheet and focus return)
+tests/ui-contracts/job-list-filters.spec.ts#2	rows	no	Keep 1280 px: a failed download leaves a retry that works; 375 px uses the same error and retry.	job-list-filters.spec.ts#2 at 1280 px
+tests/ui-contracts/job-list-filters.spec.ts#3	delete	no	Hovering a second filter during a failed download: rare, and only focus moves.	job-list-filters.spec.ts#2
+tests/ui-contracts/job-list-filters.spec.ts#4	delete	no	The delay, the trailing space and the cancelled search belong to the shared hook, tested there.	list-navigation.spec.ts "a settled search keeps the space before the next word", "clearing a search before its first dispatch…"
+tests/ui-contracts/job-list-filters.spec.ts#5	delete	no	The registry's calendar picks a day in many tests; a bound reaching the address is proved beside it.	job-list-filters.spec.ts#6; forgiving-field.spec.ts "a day picked in the calendar replaces a year still being typed"
+tests/ui-contracts/job-list-filters.spec.ts#6	rows	no	Keep the filter rules and the reset per section; drop the two bounding boxes of the parked section.	nothing, accepted (position)
+tests/ui-contracts/job-list-filters.spec.ts#7	keep	no	A pending search resets the tab or closes the archive that a link opened.	-
+tests/ui-contracts/job-list-filters.spec.ts#8	rows	no	Keep the sheet, its count and focus return; drop the four padding assertions on the search field.	nothing, accepted (padding)
+tests/ui-contracts/job-list-filters.spec.ts#9	keep	no	Keyboard focus falls to the page when a chip removes itself; the way out differs per width.	-
+tests/ui-contracts/job-list-filters.spec.ts#10	delete	no	Drawn order of tabs and placeholders per width.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#11	delete	no	Strip widths, gaps and positions in pixels at five widths.	tests/audit/layout/surfaces-work.spec.ts (overflow); rest: nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#12	delete	no	Strip and placeholder positions at 768 px.	nothing, accepted
+tests/ui-contracts/job-list-filters.spec.ts#13	delete	no	Positions of tabs, search and filters of three other lists at 768 px.	nothing, accepted
+tests/ui-contracts/join-requests.spec.ts#1	keep	yes	A membership is confirmed before the server accepted it, or the press can be repeated.	-
+tests/ui-contracts/join-requests.spec.ts#2	keep	yes	A refused decision removes the request or claims success.	-
+tests/ui-contracts/journey-clicks.spec.ts#1	keep	no	The probe misses presses, drags, backs or fields, so the click ratchet passes a longer journey.	-
+tests/ui-contracts/journey-clicks.spec.ts#2	delete	no	Exact attribution of focus under frozen timers; a wrong count fails the lab against its reference.	journey-clicks.spec.ts#1; lib/testing/journey-clicks.json (lab count mismatch fails)
+tests/ui-contracts/journey-clicks.spec.ts#3	delete	no	Cancelled touches and labels are rare in the few lab journeys; a wrong count fails there.	journey-clicks.spec.ts#1; lib/testing/journey-clicks.json (lab count mismatch fails)
+tests/ui-contracts/journey-clicks.spec.ts#4	keep	no	The dead-end check stops finding dialogs, or flags correct ones; one row each.	-
+tests/ui-contracts/journey-clicks.spec.ts#5	keep	no	A journey that ends on a page with only a way back passes unnoticed.	-
+tests/ui-contracts/journey-clicks.spec.ts#6	delete	no	A false dead end during loading fails the lab visibly.	loud failure of the lab journey (countJourneyClicks)
+tests/ui-contracts/journey-clicks.spec.ts#7	delete	no	A browser back across full document loads hardly occurs in an app with client navigation.	journey-clicks.spec.ts#1 (backs), #5 (page dead end)
+tests/ui-contracts/journey-clicks.spec.ts#8	delete	no	A miscounted autofocus field fails the lab visibly.	loud failure of the lab journey (countJourneyClicks)
+tests/ui-contracts/ki-approval.spec.ts#1	keep	yes	Text the KI wrote is rendered as a link on the card a person confirms.	-
+tests/ui-contracts/ki-approval.spec.ts#2	rows	no	Keep that each width shows the disclaimer exactly once; drop the position measurement.	nothing, accepted (position)
+tests/ui-contracts/ki-approval.spec.ts#3	delete	no	Which of two buttons is filled while typing; both work.	nothing, accepted
+tests/ui-contracts/ki-approval.spec.ts#4	delete	no	The expired text comes from the card's own state and is shown elsewhere.	ki-approval.spec.ts#12
+tests/ui-contracts/ki-approval.spec.ts#5	keep	no	An unchecked phone number read by the KI is confirmed without its warning.	-
+tests/ui-contracts/ki-approval.spec.ts#6	keep	no	„Ändern“ loses the draft or leaves focus on a dead control.	-
+tests/ui-contracts/ki-approval.spec.ts#7	keep	no	A superseded proposal can still be confirmed after a new message.	-
+tests/ui-contracts/ki-approval.spec.ts#8	delete	no	Label line breaks and value widths in pixels for three card kinds.	nothing, accepted
+tests/ui-contracts/ki-approval.spec.ts#9	keep	yes	A corrected delivery quantity is lost by scrolling, and the wrong quantity is booked.	-
+tests/ui-contracts/ki-approval.spec.ts#10	keep	yes	A confirmation can be sent twice, or shows no answer.	-
+tests/ui-contracts/ki-approval.spec.ts#11	keep	no	A broken-off decision hides the card, so the person thinks it was saved.	-
+tests/ui-contracts/ki-approval.spec.ts#12	keep	no	A card expires during its decision and the failure disappears with it.	-
+tests/ui-contracts/ki-approval.spec.ts#13	delete	no	Needs a second message during a held decision and then a failure; the notice above the composer is the same.	ki-approval.spec.ts#12
+tests/ui-contracts/ki-approval.spec.ts#14	keep	no	A card decided elsewhere stays open, or the refusal gives no reason.	-
+tests/ui-contracts/ki-approval.spec.ts#15	delete	no	One chat's held decision across a switch is the smaller form of two chats deciding.	ki-approval.spec.ts#20
+tests/ui-contracts/ki-approval.spec.ts#16	keep	no	The list keeps sending people to a chat that waits for nothing.	-
+tests/ui-contracts/ki-approval.spec.ts#17	delete	no	The same cleared mark, once more while a turn runs.	ki-approval.spec.ts#16
+tests/ui-contracts/ki-approval.spec.ts#18	delete	no	A mark that appears only after the list's next read costs little; the open card shows the change.	nothing, accepted
+tests/ui-contracts/ki-approval.spec.ts#19	keep	no	A chat with an older waiting change loses its mark, so the approval is forgotten.	-
+tests/ui-contracts/ki-approval.spec.ts#20	rows	no	Keep the row „Material für die Heizung“; the other row is the mirror of the same lock.	ki-approval.spec.ts#20, first row
+tests/ui-contracts/ki-chat.spec.ts#1	keep	no	A sent message does not show, never confirms, or every block renders again with each word.	-
+tests/ui-contracts/ki-chat.spec.ts#2	rows	no	Keep copy, refused clipboard and „Neu antworten“; drop the header text and the times in the item texts.	nothing, accepted (times and header text)
+tests/ui-contracts/ki-chat.spec.ts#3	keep	yes	An employee is offered planning, waiting days are a day off, or a project opens the wrong record.	-
+tests/ui-contracts/ki-chat.spec.ts#4	delete	no	Phone variant of the same row: one link and no button.	ki-chat.spec.ts#3 (links)
+tests/ui-contracts/ki-chat.spec.ts#5	delete	no	An explaining sentence in the dialog; planning works either way.	nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#6	keep	no	Planning from an old answer picks another job when the asked one is closed.	-
+tests/ui-contracts/ki-chat.spec.ts#7	keep	no	Keyboard focus is lost when the used button leaves the row.	-
+tests/ui-contracts/ki-chat.spec.ts#8	keep	no	After scrolling, a planned job is offered for planning again.	-
+tests/ui-contracts/ki-chat.spec.ts#9	keep	no	The dialog opens for another job, or the chat confirms the clicked instead of the saved one.	-
+tests/ui-contracts/ki-chat.spec.ts#10	delete	no	Same PlanningEntryForm as in the calendar, where the changed warning is tested.	calendar-board.spec.ts "a visit whose warnings changed meanwhile is not saved by a second Enter…"
+tests/ui-contracts/ki-chat.spec.ts#11	keep	no	Asking again declines the card whose confirmation is on its way.	-
+tests/ui-contracts/ki-chat.spec.ts#12	delete	no	Title and start time of an older chat, tested at the KI start.	ki-start.spec.ts "a reply to an older chat…keeps its title", "the desktop header of an older chat…"
+tests/ui-contracts/ki-chat.spec.ts#13	keep	no	A refused message loses its text, or an unchanged resend runs twice.	-
+tests/ui-contracts/ki-chat.spec.ts#14	keep	no	A spent command is sent again for ever, so the person is stuck.	-
+tests/ui-contracts/ki-chat.spec.ts#15	delete	no	An empty send that shows no hint costs nothing.	nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#16	keep	no	Drafts are lost or appear in another chat after a switch or reload.	-
+tests/ui-contracts/ki-chat.spec.ts#17	keep	no	A chat that cannot load has no retry, or old content looks confirmed.	-
+tests/ui-contracts/ki-chat.spec.ts#18	keep	no	A refusal overwrites what was typed meanwhile, or its reason shows in another chat.	-
+tests/ui-contracts/ki-chat.spec.ts#19	keep	yes	A chat the person may no longer read stays on screen or in the list.	-
+tests/ui-contracts/ki-chat.spec.ts#20	keep	no	A late refusal removes the live answer; the two orders pass different guards.	-
+tests/ui-contracts/ki-chat.spec.ts#21	keep	no	A message is lost by a reload before it was saved, or is sent as a second command.	-
+tests/ui-contracts/ki-chat.spec.ts#22	keep	no	The follow-up typed during the first save is lost or lands in the next new chat.	-
+tests/ui-contracts/ki-chat.spec.ts#23	delete	no	The merge rule is a pure function with its own case.	lib/ai/live/follow.test.ts "a read never takes back a finished answer or shortens one still being written"
+tests/ui-contracts/ki-chat.spec.ts#24	keep	no	An answer started elsewhere does not appear, or the page stays joined to a chat it left.	-
+tests/ui-contracts/ki-chat.spec.ts#25	delete	no	Gap handling is pure and tested there; the read from the cursor is seen in the case before.	lib/ai/live/follow.test.ts "text past a gap is not applied…", "a gap is read only once…"; ki-chat.spec.ts#24
+tests/ui-contracts/ki-chat.spec.ts#26	keep	no	An answer stays open for ever because its end arrived during a read.	-
+tests/ui-contracts/ki-chat.spec.ts#27	keep	no	A lost connection shows a failure although the server finishes the answer.	-
+tests/ui-contracts/ki-chat.spec.ts#28	keep	no	A finished answer turns into a failed or endless one when the own stream breaks late.	-
+tests/ui-contracts/ki-chat.spec.ts#29	keep	no	Activation without a pointer press, as assistive technology does it, sends nothing.	-
+tests/ui-contracts/ki-chat.spec.ts#30	rows	no	Keep one send and no stop after a double click; drop box, colour and icon assertions.	nothing, accepted (looks)
+tests/ui-contracts/ki-chat.spec.ts#31	rows	no	Keep the rows mouse and Space; drop „mouse after Enter“ and „mouse after Space“, two inputs at once.	ki-chat.spec.ts#31, the two kept rows
+tests/ui-contracts/ki-chat.spec.ts#32	delete	no	Needs Enter held exactly while an answer ends.	ki-chat.spec.ts#34 (Enter during an answer sends nothing); rest: nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#33	keep	no	Keyboard focus is lost when Senden and Stopp swap, or a held Enter stops the answer.	-
+tests/ui-contracts/ki-chat.spec.ts#34	keep	no	Stopp stops nothing, or the page shows text the server did not keep.	-
+tests/ui-contracts/ki-chat.spec.ts#35	keep	no	A stop pressed early is dropped and the answer runs on.	-
+tests/ui-contracts/ki-chat.spec.ts#36	keep	no	An answer that finished before the stop stays cut off on screen.	-
+tests/ui-contracts/ki-chat.spec.ts#37	delete	no	A late error line of an earlier stop at the next draft: confusing, harmless and rare.	nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#38	keep	no	An answer found running after a reload cannot be stopped, or the refusal is silent.	-
+tests/ui-contracts/ki-chat.spec.ts#39	delete	no	The same late error line, for an answer found running.	nothing, accepted
+tests/ui-contracts/ki-chat.spec.ts#40	delete	no	Needs a stop, a refused message in another chat and a refused stop in one go.	ki-chat.spec.ts#38, #41 (a refused stop runs on)
+tests/ui-contracts/ki-chat.spec.ts#41	keep	no	A refused stop freezes the answer or stays silent.	-
+tests/ui-contracts/ki-chat.spec.ts#42	delete	no	The rule that a shorter kept text is read is pure and tested there.	lib/ai/live/follow.test.ts "a stopped answer that kept less than the page holds is read, never cut on the page"
+tests/ui-contracts/ki-files.spec.ts#1	keep	no	A message goes without its file, a refused file gives no reason, or a refused removal hides it.	-
+tests/ui-contracts/ki-files.spec.ts#2	keep	yes	A hostile file name renders as image or link, or a file opens without its signed address.	-
+tests/ui-contracts/ki-files.spec.ts#3	keep	yes	A file name returns to the tab after sign-out, or a reload loses the files.	-
+tests/ui-contracts/ki-files.spec.ts#4	keep	no	A resend after a reload drops the files or reuses a command whose files changed.	-
+tests/ui-contracts/ki-files.spec.ts#5	keep	no	A changed resend goes without the file it shows, or shows a file twice.	-
+tests/ui-contracts/ki-files.spec.ts#6	keep	no	A changed resend opens a second chat, where the kept file is refused.	-
+tests/ui-contracts/ki-files.spec.ts#7	delete	no	The older question missing until the next load, after refusal, reload and change.	ki-files.spec.ts#5, #6; rest: nothing, accepted
+tests/ui-contracts/ki-files.spec.ts#8	keep	no	A cancelled or removed file is still sent, or a sixth file is accepted.	-
+tests/ui-contracts/ki-files.spec.ts#9	delete	no	The same reserved place, once more across leaving and returning to the chat.	ki-files.spec.ts#8; the server's limit (p_max_files in lib/ai/turn.ts)
+tests/ui-contracts/ki-files.spec.ts#10	delete	no	Six coincidences in a row; the server refuses a message over the cap.	p_max_files in lib/ai/turn.ts; ki-files.spec.ts#8
+tests/ui-contracts/ki-files.spec.ts#11	delete	no	Needs a pending removal, a failed sign-out and five new files; the fault is one refused file.	nothing, accepted
+tests/ui-contracts/ki-files.spec.ts#12	delete	no	A refused removal following into the saved chat is proved in the next case, its reason in the first.	ki-files.spec.ts#13, #1
+tests/ui-contracts/ki-files.spec.ts#13	keep	yes	Text or file names return to the tab after sign-out, or files stay behind in the new chat.	-
+tests/ui-contracts/ki-files.spec.ts#14	keep	no	Resending a failed question takes the current draft and its files along.	-
+tests/ui-contracts/ki-memory.spec.ts#1	keep	no	A save overwrites what was typed while it ran.	-
+tests/ui-contracts/ki-memory.spec.ts#2	keep	no	A note saved elsewhere overwrites an edited draft, or the save names the wrong version.	-
+tests/ui-contracts/ki-memory.spec.ts#3	keep	no	After a save the old note returns to the field until the read arrives.	-
+tests/ui-contracts/ki-memory.spec.ts#4	delete	no	Typing exactly the old text during a save is a coincidence of the first case.	ki-memory.spec.ts#1
+tests/ui-contracts/ki-memory.spec.ts#5	keep	no	A refused save loses the typed text or stays silent.	-
+tests/ui-contracts/ki-memory.spec.ts#6	keep	no	A failed refresh loses the draft or shows an old note as current.	-
+tests/ui-contracts/ki-memory.spec.ts#7	delete	no	Counts one back link and one button.	nothing, accepted
+tests/ui-contracts/ki-memory.spec.ts#8	keep	no	Restoring a version also saves or drops the draft.	-
+tests/ui-contracts/ki-memory.spec.ts#9	delete	no	The empty text and an editable empty field.	nothing, accepted
+tests/ui-contracts/ki-memory.spec.ts#10	keep	no	A failed read shows an empty note, and saving it would erase the real one.	-
+tests/ui-contracts/ki-navigation.spec.ts#1	keep	no	The chat search opens nothing or searches other records.	-
+tests/ui-contracts/ki-navigation.spec.ts#2	delete	no	A missing title for an unlisted chat and a new-tab press.	ki-navigation.spec.ts#1; ki-start.spec.ts "a reply to an older chat…"; rest: nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#3	keep	no	A press opens a chat twice, so Back seems dead, or the keyboard opens nothing.	-
+tests/ui-contracts/ki-navigation.spec.ts#4	keep	no	Every chat of the list is read at once, or an opened one stays empty until its read.	-
+tests/ui-contracts/ki-navigation.spec.ts#5	delete	no	The order of reads ahead when a minute turns.	nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#6	keep	no	Older messages never load, move the reader's place, or a long chat renders whole.	-
+tests/ui-contracts/ki-navigation.spec.ts#7	delete	no	Forces a resize between two frames; the jump to the top is tested without it.	ki-navigation.spec.ts#6
+tests/ui-contracts/ki-navigation.spec.ts#8	rows	no	Keep „narrower“ (answer stays followed) and „scroll into new text“ (reader is not pulled down); drop the other three.	ki-navigation.spec.ts#8, the two kept rows
+tests/ui-contracts/ki-navigation.spec.ts#9	delete	no	Exact offsets after a forced browser clamp.	ki-navigation.spec.ts#8; rest: nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#10	delete	no	Half-pixel rounding under a forced double zoom.	nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#11	delete	no	A page boundary inside one turn moves the text a little.	ki-navigation.spec.ts#6; lib/ai/live/follow.test.ts "an older page stays when the window read starts right after a tool row…"
+tests/ui-contracts/ki-navigation.spec.ts#12	delete	no	Extra renders of saved messages; the render rule while streaming is proved on the answer's blocks.	ki-chat.spec.ts#1; lib/conventions/react-compiler-scope.test.ts
+tests/ui-contracts/ki-navigation.spec.ts#13	delete	no	A chat looks confirmed a moment too early.	nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#14	keep	no	A failed read loses its notice and retry because older history arrived.	-
+tests/ui-contracts/ki-navigation.spec.ts#15	delete	no	One chat is read twice.	nothing, accepted
+tests/ui-contracts/ki-navigation.spec.ts#16	delete	no	The same kept failure, reached through the live channel.	ki-navigation.spec.ts#14
+tests/ui-contracts/ki-navigation.spec.ts#17	delete	no	Fixed heights of three phone shells; the same check runs on the real app per role.	tests/audit/support/company/screens.ts (expectKiHistory at 375 px)
+tests/ui-contracts/ki-navigation.spec.ts#18	keep	no	The only case that shows this drift check finds a breach; without it the check can go blind.	-
