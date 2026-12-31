@@ -1,12 +1,12 @@
-import { EntryHistory } from '@/components/zeiterfassung/entry-history';
 import { BannerProvider } from '@/components/ui/banner';
+import { EntryHistoryFixture } from '../entry-history-fixture';
 import { mountFixture } from '../mount-fixture';
 
 mountFixture(
   <BannerProvider>
     <main>
       <h1>Komponentenverträge</h1>
-      <EntryHistory organizationId="contract-organization" showDirectEntryChanges />
+      <EntryHistoryFixture />
     </main>
   </BannerProvider>,
 );
