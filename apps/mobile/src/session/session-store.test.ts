@@ -98,12 +98,11 @@ describe('the session at rest', () => {
     expect(await locked.load()).toBeNull();
   });
 
-  test('a marked session stays ended when its file only looked deleted', async () => {
+  test('a marked session stays ended when the phone only claimed its deletion', async () => {
     const { phone, vault } = memoryVault();
     const store = createSessionStore({
       ...vault,
       deleteKey: () => Promise.reject(new Error('busy')),
-      // Expo calls a file it cannot read missing, so there is nothing to delete.
       deleteFile: async () => undefined,
     });
     await store.save(session, 'new');

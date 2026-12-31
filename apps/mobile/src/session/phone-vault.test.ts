@@ -45,6 +45,13 @@ mock.module('expo-file-system', () => ({
 }));
 const { phoneVault } = await import('./phone-vault');
 
+test('a session file the phone does not find counts as not deleted', async () => {
+  expect(phoneVault.deleteFile()).rejects.toThrow('does not exist');
+  files.add('session');
+  await phoneVault.deleteFile();
+  expect([...files]).toEqual([]);
+});
+
 test('the mark of an ended session keeps its file name, and writing or deleting it twice is no fault', () => {
   expect(phoneVault.hasMark()).toBe(false);
   phoneVault.writeMark();

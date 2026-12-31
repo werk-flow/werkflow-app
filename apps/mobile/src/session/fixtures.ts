@@ -63,7 +63,10 @@ export function memoryVault() {
     },
     readFile: async () => phone.file,
     writeFile: async (bytes) => void (phone.file = bytes),
-    deleteFile: async () => void (phone.file = null),
+    deleteFile: async () => {
+      if (phone.file === null) throw new Error('does not exist');
+      phone.file = null;
+    },
     hasMark: () => phone.mark === true,
     writeMark: () => void (phone.mark = true),
     deleteMark: () => void delete phone.mark,

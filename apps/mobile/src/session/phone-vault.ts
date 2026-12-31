@@ -28,10 +28,8 @@ export const phoneVault: Vault = {
   writeFile: async (bytes) => {
     await sessionFile().write(bytes);
   },
-  deleteFile: async () => {
-    const file = sessionFile();
-    if (file.exists) file.delete();
-  },
+  // Not asked first whether it exists: Expo also calls a file missing that it cannot read.
+  deleteFile: async () => sessionFile().delete(),
   // Expo's calls for the mark are synchronous, so none of them waits behind the key store.
   hasMark: () => endMark().exists,
   writeMark: () => {

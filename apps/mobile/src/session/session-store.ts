@@ -32,6 +32,7 @@ export type Vault = {
   decrypt: (bytes: Uint8Array, key: string) => Promise<string>;
   readFile: () => Promise<Uint8Array | null>;
   writeFile: (bytes: Uint8Array) => Promise<void>;
+  /** Throws unless it deleted the file, also when the phone finds none. */
   deleteFile: () => Promise<void>;
   /** Throws when the phone cannot say. */
   hasMark: () => boolean;
@@ -92,7 +93,7 @@ export function createSessionStore(vault: Vault) {
 
   /**
    * Without its key the file is unreadable, so one of the two deletions is enough to end it. The mark
-   * stays: a phone can call a file gone that it only could not read.
+   * stays, so a deletion that the phone only claimed opens nobody.
    */
   async function clear(): Promise<void> {
     const deletions = await Promise.allSettled([vault.deleteKey(), vault.deleteFile()]);
