@@ -5,10 +5,10 @@ import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
 import { NOTHING_SHOWN } from '@werkflow/domain/shown-clock-rule';
 import type { createFieldSyncClient } from '../api/field-sync-client';
+import { app as appWithClock, clockOf, newPhone, quiet } from '../outbox/fixtures';
 import {
   ANNA,
   BEN,
-  memoryVault,
   meOf,
   ORGANIZATION,
   OTHER_ORGANIZATION,
@@ -16,13 +16,13 @@ import {
   settled,
   tokensOf,
 } from '../session/fixtures';
-import { createSession } from '../session/session';
+import { createSession, type AppSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { createDay } from './day';
 import { createDocumentOpener } from './documents';
 import { clearingDay, createDayStore } from './day-store';
 import { createDeviceStore } from './device-store';
-import { memoryDatabase, packOf, todayOf } from './fixtures';
+import { packOf, todayOf } from './fixtures';
 import { createPackStore } from './pack-store';
 import { createPacks } from './packs';
 
@@ -49,8 +49,8 @@ function dayWith(jobIds: readonly string[], version = '1', owner = anna): FieldS
 type Request = ReturnType<typeof createFieldSyncClient>['request'];
 type Reply = 'offline' | 'failed' | 'forbidden' | FieldWorkPack;
 
-/** The app on `phone`, whose server has `day` and answers a job with `reply`. A second one is a restart. */
-function app(phone = { database: memoryDatabase(), vault: memoryVault().vault }) {
+/** The server of `session`: it has `day`, and answers a job with `reply`. */
+function serverOf(session: AppSession) {
   const server: {
     day: (owner: typeof anna) => FieldSyncToday | 'offline';
     reply: (jobId: string, owner: typeof anna) => Reply | Promise<Reply>;
@@ -60,16 +60,6 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
     reply: (jobId, owner) => packOf(jobId, owner),
     asked: [],
   };
-  const { auth } = scriptedAuth({
-    signIn: async (email) => ({
-      kind: 'session',
-      tokens: tokensOf(email.startsWith('ben') ? BEN : ANNA, 'token'),
-    }),
-  });
-  const device = createDeviceStore(phone.database.parts);
-  const dayStore = createDayStore(device);
-  const store = createPackStore(device);
-  const session = createSession({ store: clearingDay(createSessionStore(phone.vault), dayStore), auth });
   const request: Request = async (binding, { path, onForbidden }, schema) => {
     const owner = { userId: binding.userId, organizationId: binding.organizationId ?? '' };
     const jobId = path.split('/jobs/')[1];
@@ -84,6 +74,26 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
     }
     return typeof reply === 'string' ? { kind: reply } : { kind: 'ok', value: schema.parse(reply) };
   };
+  return { server, request };
+}
+
+const keptOn = (phone: ReturnType<typeof newPhone>): unknown[] =>
+  phone.database.phone.file?.sqlite.query('SELECT job_id FROM work_packs ORDER BY job_id').values().flat() ??
+  [];
+
+/** The app on `phone` with a scripted clock. A second one is a restart. */
+function app(phone = newPhone()) {
+  const { auth } = scriptedAuth({
+    signIn: async (email) => ({
+      kind: 'session',
+      tokens: tokensOf(email.startsWith('ben') ? BEN : ANNA, 'token'),
+    }),
+  });
+  const device = createDeviceStore(phone.database.parts);
+  const dayStore = createDayStore(device);
+  const store = createPackStore(device);
+  const session = createSession({ store: clearingDay(createSessionStore(phone.vault), dayStore), auth });
+  const { server, request } = serverOf(session);
   const day = createDay({ session, request, store: dayStore });
   const clock = scriptedClock();
   const packs = createPacks({ session, request, store, day, clock });
@@ -101,17 +111,16 @@ function app(phone = { database: memoryDatabase(), vault: memoryVault().vault })
     await session.signIn(`${name}@example.test`, 'x');
     await checked();
   };
-  const kept = (): unknown[] =>
-    phone.database.phone.file?.sqlite
-      .query('SELECT job_id FROM work_packs ORDER BY job_id')
-      .values()
-      .flat() ?? [];
+  const kept = () => keptOn(phone);
   return { phone, server, request, store, dayStore, session, day, clock, packs, checked, signIn, kept };
 }
 
+/** Anna's shift. She works on `ONE`. */
+const STARTED = '2026-12-23T05:00:00.000Z';
+const ON_ONE = { ...WORKING, activeJobId: ONE, clockInTime: STARTED } satisfies LiveClockState;
 /** Anna's break from the job `ONE`: the server names the job until the office finishes or parks it. */
 const PAUSED = {
-  ...WORKING,
+  ...ON_ONE,
   activeJobId: null,
   currentActivity: { kind: 'break', allocationKind: 'none' },
   resumeActivity: { kind: 'work', allocationKind: 'job', jobId: ONE },
@@ -155,7 +164,7 @@ function scriptedClock() {
     await rest();
   };
   const runOn = (jobId: string | null, shownPart: Partial<ShownClock['shown']> = {}) =>
-    change(showing({ state: jobId ? { ...WORKING, activeJobId: jobId } : CLOCKED_OUT, ...shownPart }));
+    change(showing({ state: jobId ? { ...ON_ONE, activeJobId: jobId } : CLOCKED_OUT, ...shownPart }));
   /** The server's clock cannot be read, and the phone keeps none. */
   const fail = () => change({ ...showing({}), failed: true });
   return { ...part, runOn, fail };
@@ -406,6 +415,7 @@ describe('a job that is no longer theirs', () => {
   test('shows with signal when it is not planned today, and is not kept', async () => {
     const running = app();
     await running.signIn();
+    await running.clock.runOn(null);
     running.packs.watch(THREE);
     await rest();
     expect(running.packs.state(THREE)).toMatchObject({
@@ -1306,6 +1316,249 @@ describe('a break on a job the server withholds', () => {
     expect(kept()).toEqual([]);
     await signIn('ben');
     expect(await store.read(anna, ONE)).toBeNull();
+  });
+});
+
+describe('a pack beside the real clock', () => {
+  const LIMIT = new Date('2026-12-24T05:00:00.000Z');
+  const NEXT_MIDNIGHT = '2026-12-24T23:00:00.000Z';
+  const named = { id: ONE, title: 'Heizung warten' };
+  const onOne = {
+    clockInTime: STARTED,
+    currentActivity: { kind: 'work', allocationKind: 'job', jobId: ONE },
+    currentJob: named,
+    resumeActivity: { kind: 'work', allocationKind: 'job', jobId: ONE },
+    resumeJob: named,
+  };
+  const paused = {
+    ...onOne,
+    status: 'on_break',
+    currentSegmentId: '60000000-0000-4000-8000-000000000003',
+    currentActivity: { kind: 'break', allocationKind: 'none' },
+    currentJob: null,
+  };
+  const withheld = {
+    ...paused,
+    resumeActivity: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+    resumeJob: null,
+  };
+
+  /** The app on `phone` with its own clock and store. Only the server is scripted. */
+  function real(phone = newPhone()) {
+    const { server: access, answers, session, device, client, clock, signIn } = appWithClock(phone);
+    // Hours pass here, so a token ends and is renewed.
+    answers.refresh = async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna') });
+    const { server, request } = serverOf(session);
+    const store = createPackStore(device);
+    const day = createDay({ session, request, store: createDayStore(device) });
+    const packs = createPacks({ session, request, store, day, clock });
+    /** The person returns to the app. */
+    const comeBack = async (): Promise<void> => {
+      await client.checkAccess();
+      await quiet();
+    };
+    const runOn = (change: object, version = 4): void => {
+      access.clock = (userId, organization) =>
+        clockOf(userId, organization, version, { confirmedAt: NOW.toISOString(), ...change });
+    };
+    return {
+      phone,
+      server,
+      session,
+      store,
+      day,
+      packs,
+      clock,
+      comeBack,
+      runOn,
+      signIn: async (): Promise<void> => {
+        await signIn('anna');
+        await quiet();
+      },
+      /** Without signal nothing of the server answers. */
+      offline: (): void => {
+        server.day = server.reply = () => 'offline';
+        access.clock = () => 'cut';
+        access.me = () => {
+          throw new Error('no connection');
+        };
+      },
+      kept: () => keptOn(phone),
+    };
+  }
+
+  /** A restart without signal. */
+  async function restarted({ phone }: { phone: ReturnType<typeof newPhone> }) {
+    const again = real(phone);
+    again.offline();
+    await again.session.restore();
+    await again.comeBack();
+    return again;
+  }
+
+  /** Anna worked on `ONE`, and the server let its pack last as long as her shift may run. */
+  async function atWork(start = {}) {
+    const running = real();
+    running.server.day = () => dayWith([ONE]);
+    running.server.reply = (jobId) => ({ ...packOf(jobId), validUntil: LIMIT.toISOString() });
+    running.runOn({ ...onOne, ...start }, 3);
+    await running.signIn();
+    expect((await running.store.read(anna, ONE))?.validUntil).toBe(LIMIT.toISOString());
+    return running;
+  }
+
+  /** She takes a break, and the office finishes the job. The new day no longer has it. */
+  async function pastMidnight(start = {}) {
+    const running = await atWork(start);
+    running.server.reply = (jobId) => packOf(jobId);
+    running.runOn({ ...paused, ...start });
+    await running.comeBack();
+    running.runOn({ ...withheld, ...start });
+    await running.comeBack();
+    jest.setSystemTime(MIDNIGHT);
+    running.server.day = () => ({ ...dayWith([], '2'), validUntil: NEXT_MIDNIGHT });
+    running.server.reply = (jobId) => ({ ...packOf(jobId), validUntil: NEXT_MIDNIGHT });
+    await running.comeBack();
+    return running;
+  }
+
+  test('a break past midnight within 24 hours keeps the interrupted visit without signal', async () => {
+    const first = await pastMidnight();
+    jest.setSystemTime(LIMIT.getTime() - 1);
+    const again = await restarted(first);
+    again.packs.watch(ONE);
+    await quiet();
+    expect(again.packs.state(ONE).pack?.job.id).toBe(ONE);
+  });
+
+  test.each([
+    ['24 hours', {}],
+    [
+      '24 hours of a shift with a corrected start',
+      { clockInTime: '2026-12-23T06:30:00.000Z', recoveryMeasuredFrom: STARTED },
+    ],
+  ])('no new day lets a pack that only the clock keeps outlast %s', async (_, start) => {
+    const { store, comeBack, kept } = await pastMidnight(start);
+    expect((await store.read(anna, ONE))?.validUntil).toBe(LIMIT.toISOString());
+    jest.setSystemTime(LIMIT);
+    await comeBack();
+    expect(kept()).toEqual([]);
+    jest.setSystemTime(new Date('2026-12-25T00:00:00.000Z'));
+    await comeBack();
+    expect(kept()).toEqual([]);
+  });
+
+  test('an open visit that only the clock keeps closes after 24 hours without signal', async () => {
+    const { packs, offline } = await pastMidnight();
+    packs.watch(ONE);
+    await quiet();
+    expect(packs.state(ONE).pack?.validUntil).toBe(LIMIT.toISOString());
+    offline();
+    jest.advanceTimersByTime(LIMIT.getTime() - MIDNIGHT.getTime());
+    await quiet();
+    expect(packs.state(ONE)).toMatchObject({ pack: null, noAnswer: 'offline' });
+  });
+
+  test('a pack stored for the day opens no longer than 24 hours once only the clock keeps it', async () => {
+    const { phone, store } = await pastMidnight();
+    // The job was still in the day when the phone stored this end.
+    await store.save({ ...packOf(ONE), validUntil: NEXT_MIDNIGHT }, '2');
+    const early = await restarted({ phone });
+    early.packs.watch(ONE);
+    await quiet();
+    expect(early.packs.state(ONE).pack?.validUntil).toBe(LIMIT.toISOString());
+    jest.setSystemTime(LIMIT);
+    const late = await restarted({ phone });
+    late.packs.watch(ONE);
+    await quiet();
+    expect(late.packs.state(ONE).pack).toBeNull();
+    expect(late.kept()).toEqual([]);
+  });
+
+  test("a job in the day keeps the server's end, also while the clock is on it", async () => {
+    const { server, store, comeBack } = await pastMidnight();
+    server.day = () => ({ ...dayWith([ONE], '3'), validUntil: NEXT_MIDNIGHT });
+    await comeBack();
+    expect((await store.read(anna, ONE))?.validUntil).toBe(NEXT_MIDNIGHT);
+    jest.setSystemTime(LIMIT);
+    await comeBack();
+    expect((await store.read(anna, ONE))?.validUntil).toBe(NEXT_MIDNIGHT);
+  });
+
+  test('an open visit that leaves the day during the break takes the end of the clock', async () => {
+    const { server, packs, comeBack, offline } = await pastMidnight();
+    server.day = () => ({ ...dayWith([ONE], '3'), validUntil: NEXT_MIDNIGHT });
+    packs.watch(ONE);
+    await comeBack();
+    expect(packs.state(ONE).pack?.validUntil).toBe(NEXT_MIDNIGHT);
+    server.day = () => ({ ...dayWith([], '4'), validUntil: NEXT_MIDNIGHT });
+    server.reply = () => 'offline';
+    await comeBack();
+    expect(packs.state(ONE).pack?.validUntil).toBe(LIMIT.toISOString());
+    offline();
+    jest.advanceTimersByTime(LIMIT.getTime() - MIDNIGHT.getTime());
+    await quiet();
+    expect(packs.state(ONE).pack).toBeNull();
+  });
+
+  test('a new day still notices that the job is no longer theirs', async () => {
+    const { server, kept, comeBack } = await pastMidnight();
+    expect(kept()).toEqual([ONE]);
+    server.day = () => ({ ...dayWith([], '3'), validUntil: NEXT_MIDNIGHT });
+    server.reply = () => 'forbidden';
+    await comeBack();
+    expect(kept()).toEqual([]);
+  });
+
+  test('a clock that cannot be read for a moment does not cost the later end', async () => {
+    const first = await atWork();
+    first.runOn(paused);
+    await first.comeBack();
+    const again = real(first.phone);
+    again.server.day = () => dayWith([ONE], '2');
+    again.runOn(paused);
+    again.phone.database.phone.meddle = (sql) => {
+      if (sql.includes('FROM time_events')) throw new Error('database is locked');
+    };
+    await again.session.restore();
+    await again.comeBack();
+    expect(again.clock.state()).toMatchObject({ failed: true, shown: { state: null } });
+    expect(again.server.asked).toEqual([ONE]);
+    again.phone.database.phone.meddle = () => undefined;
+    again.offline();
+    await again.clock.retry();
+    jest.setSystemTime(MIDNIGHT);
+    const late = await restarted(again);
+    late.packs.watch(ONE);
+    await quiet();
+    expect(late.packs.state(ONE).pack?.validUntil).toBe(LIMIT.toISOString());
+  });
+
+  test('an unsent departure takes the pack once the day can be read again', async () => {
+    const first = await atWork();
+    jest.setSystemTime(MIDNIGHT);
+    first.offline();
+    await first.comeBack();
+    // The app closes before the departure takes the pack.
+    first.phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('DELETE FROM work_packs')) throw new Error('database is locked');
+    };
+    expect(await first.clock.act(null)).toBe(true);
+    await quiet();
+    const again = real(first.phone);
+    again.offline();
+    again.phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT snapshot FROM day_snapshots')) throw new Error('database is locked');
+    };
+    await again.session.restore();
+    await again.comeBack();
+    expect(again.clock.state().shown.state?.isClockedIn).toBe(false);
+    expect(again.day.state()).toMatchObject({ day: null, loading: false, storage: 'failed' });
+    expect(again.kept()).toEqual([ONE]);
+    again.phone.database.phone.meddle = () => undefined;
+    await again.comeBack();
+    expect(again.day.state().storage).toBe('ok');
+    expect(again.kept()).toEqual([]);
   });
 });
 

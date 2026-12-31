@@ -2,6 +2,8 @@ import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { uuidSchema } from '@werkflow/contracts/uuid';
 import { fieldWorkPackSchema, type FieldWorkPack } from '@werkflow/contracts/work-pack';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { recordedStart, UNUSUALLY_LONG_SESSION_MS } from '@werkflow/domain/kept-clock';
 import { jobOnClock } from '@werkflow/domain/paused-job';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { createClock } from '@/clock/clock';
@@ -41,10 +43,18 @@ type Shown = {
 };
 type Outcome = 'ok' | 'ended' | NonNullable<PackState['noAnswer']>;
 
-/** The one job the person is clocked in on, also through a break; null for none, undefined while the phone does not know. */
+/** When the clock stops keeping a pack beside the day (decision 0013, "What the phone keeps offline"). */
+const clockKeepsUntil = (state: LiveClockState): number =>
+  new Date(recordedStart(state) ?? 0).getTime() + UNUSUALLY_LONG_SESSION_MS;
+
+/**
+ * The one job the person is clocked in on, also through a break; null for none and after the shift's 24
+ * hours, undefined while the phone does not know.
+ */
 function runningJob(clock: Pick<ReturnType<typeof createClock>, 'state'>): string | null | undefined {
   const { state } = clock.state().shown;
-  return state ? jobOnClock(state) : undefined;
+  if (!state) return undefined;
+  return Date.now() < clockKeepsUntil(state) ? jobOnClock(state) : null;
 }
 
 /** The job of a break the server no longer names: the office finished or parked it, or it is no longer the person's. */
@@ -106,13 +116,22 @@ export function createPacks({
     return { binding, owner: { userId: binding.userId, organizationId: binding.organizationId } };
   }
   const dayVersion = (): string => day.state().day?.version ?? '';
+  const inDay = (jobId: string): boolean =>
+    day.state().day?.assignments.some((assignment) => assignment.jobId === jobId) ?? false;
   /** The phone keeps the packs of the day's jobs, and the one the person is clocked in on. */
-  const belongsHere = (jobId: string): boolean =>
-    jobId === runningJob(clock) ||
-    (day.state().day?.assignments.some((assignment) => assignment.jobId === jobId) ?? false);
+  const belongsHere = (jobId: string): boolean => jobId === runningJob(clock) || inDay(jobId);
+
+  /** `pack`, or the same with an earlier end: one that only the clock keeps goes with the shift's 24 hours. */
+  function bounded(pack: FieldWorkPack): FieldWorkPack {
+    const { state } = clock.state().shown;
+    if (!state || inDay(pack.job.id) || runningJob(clock) !== pack.job.id) return pack;
+    const end = clockKeepsUntil(state);
+    return Date.parse(pack.validUntil) <= end ? pack : { ...pack, validUntil: new Date(end).toISOString() };
+  }
 
   /** Shows `pack` until it ends. The phone must not show it a moment longer, also when the app stays open. */
-  function show(jobId: string, pack: FieldWorkPack): void {
+  function show(jobId: string, answered: FieldWorkPack): void {
+    const pack = bounded(answered);
     const shown = open.get(jobId);
     if (!shown || Date.parse(pack.validUntil) <= Date.now()) return;
     clearTimeout(shown.ending);
@@ -169,17 +188,19 @@ export function createPacks({
   /**
    * The pack with the end the server granted while the clock ran on its job, when that is later. During a
    * break the server names the next midnight, and a phone without signal would then lose the interrupted visit.
-   * The pack may arrive before the clock knows of the break. Once the clock leaves the job, `tidy` takes the pack.
+   * The pack may arrive before the clock knows of the break, or before the phone can read its clock. Once
+   * the clock leaves the job, `tidy` takes the pack.
    */
   async function throughBreak(
     pack: FieldWorkPack,
     owner: Owner,
     shown: FieldWorkPack | null,
   ): Promise<FieldWorkPack> {
-    if (runningJob(clock) !== pack.job.id) return pack;
+    const running = runningJob(clock);
+    if (running !== undefined && running !== pack.job.id) return pack;
     const before = shown ?? (await store.read(owner, pack.job.id).catch(() => null));
-    if (!before || Date.parse(before.validUntil) <= Date.parse(pack.validUntil)) return pack;
-    return { ...pack, validUntil: before.validUntil };
+    const later = before && Date.parse(before.validUntil) > Date.parse(pack.validUntil);
+    return bounded(later ? { ...pack, validUntil: before.validUntil } : pack);
   }
 
   async function askServer(
@@ -411,7 +432,7 @@ export function createPacks({
     }
     if (!held) return;
     // The timer of an app that slept past a pack's end comes late.
-    const { day: today, loading, noAnswer } = day.state();
+    const { day: today, loading, noAnswer, storage } = day.state();
     const restored = wasRestoring && !day.restoring();
     wasRestoring = day.restoring();
     const currentJob = runningJob(clock);
@@ -433,6 +454,8 @@ export function createPacks({
       if (pack && Date.parse(pack.validUntil) <= Date.now()) set(jobId, { pack: null });
       const wasAssigned = seenDay?.assignments.some((job) => job.jobId === jobId);
       if (belongsHere(jobId)) {
+        // The day or the clock may have changed what keeps the pack.
+        if (pack && bounded(pack) !== pack) show(jobId, pack);
         // A link can open the visit before either the stored day or the clock has loaded.
         if (state && !pack && (restored || (!wasAssigned && left !== jobId))) void readKept(jobId, held);
         continue;
@@ -446,7 +469,7 @@ export function createPacks({
     }
     // Either may settle last, and what `tidy` left for want of an answer goes then.
     let basisNow: typeof basis = null;
-    if (today !== null || !loading) {
+    if (today !== null || (!loading && storage !== 'failed')) {
       if (currentJob !== undefined) basisNow = 'clock';
       else if (clock.state().failed) basisNow = 'no clock';
     }

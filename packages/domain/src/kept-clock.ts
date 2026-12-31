@@ -30,10 +30,9 @@ export function onDayOf(state: LiveClockState, at: Date): LiveClockState {
   };
 }
 
-function recoveryStart(state: LiveClockState): string | null {
-  if (state.legacyOpen) return null;
-  return state.recoveryMeasuredFrom ?? state.clockInTime;
-}
+/** When the running shift was recorded to begin. An approved correction can show another start. */
+export const recordedStart = (state: LiveClockState): string | null =>
+  state.recoveryMeasuredFrom ?? state.clockInTime;
 
 /**
  * A kept clock as it stands at `now`. On a later Berlin day its closed minutes are none of today's; the
@@ -44,6 +43,7 @@ export function keptClockAt(state: LiveClockState, now: Date): LiveClockState {
   const today = Date.parse(state.fetchedAt) < now.getTime() ? onDayOf(state, now) : state;
   const tooLong =
     state.isClockedIn &&
-    getNonNegativeElapsedMs(recoveryStart(state), now.getTime()) > UNUSUALLY_LONG_SESSION_MS;
+    !state.legacyOpen &&
+    getNonNegativeElapsedMs(recordedStart(state), now.getTime()) > UNUSUALLY_LONG_SESSION_MS;
   return tooLong && state.recoveryReason === null ? { ...today, recoveryReason: 'unusually_long' } : today;
 }
