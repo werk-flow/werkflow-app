@@ -4,7 +4,7 @@ import { Suspense, use } from 'react';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { OfferDetail, OfferRevision } from '@/lib/offers/types';
-import type { OfferExtra, OfferWork } from '@/lib/orders/types';
+import { isOutdatedExtra, type OfferExtra, type OfferWork } from '@/lib/orders/types';
 import { formatGermanDate } from '@/lib/utils';
 import type { AcceptanceRevision } from './offer-acceptance-dialog';
 import { OfferExtraFailure, OfferExtraNote } from './offer-extra-note';
@@ -31,16 +31,18 @@ function awaitedOfferStep({
   offer,
   newest,
   work,
+  extra,
   convertible,
   sent,
 }: {
   offer: OfferDetail;
   work: OfferWork | null | 'failed';
+  extra: OfferExtra | null | 'failed';
   sent: SentRead;
   newest: OfferRevision | undefined;
   convertible: boolean;
 }) {
-  if (offer.status === 'gesendet' && newest) {
+  if (offer.status === 'gesendet' && newest && !isOutdatedExtra(extra)) {
     const detail = `Revision ${newest.revision} · gültig bis ${formatGermanDate(newest.validUntil)}`;
     return (
       <Suspense
@@ -70,9 +72,7 @@ function awaitedOfferStep({
 }
 
 /** The step a sent offer waits for. The note says what it changes, so it stands above it. */
-export function offerNextStep(
-  props: Parameters<typeof awaitedOfferStep>[0] & { extra: OfferExtra | null | 'failed' },
-) {
+export function offerNextStep(props: Parameters<typeof awaitedOfferStep>[0]) {
   const { extra } = props;
   const step = awaitedOfferStep(props);
   if (!step && !extra) return {};

@@ -474,6 +474,60 @@ assert.deepEqual(
   ['get_offer_with_revisions', 'get_offer_extra', 'get_offer_order'],
   'work read before the snapshot could miss the conversion',
 );
+// The draft after a sent Nachtragsangebot: once its Nachweis has a newer revision, nothing accepts or sends it.
+const { OfferDraft } = await import('@/components/angebote/offer-draft');
+const { OfferDraftAcceptance } = await import('@/components/angebote/offer-step-controls');
+const { OfferSteps } = await import('@/components/angebote/offer-steps');
+const sentRevision = {
+  revision: 1,
+  sentOn: '2026-11-30',
+  channel: 'email',
+  validUntil: '2099-12-31',
+  grossCents: 100,
+  recipientName: 'Haustechnik Sonnenberg GmbH',
+  documentId: ownOfferId,
+  sentBy: null,
+};
+const extraWork = { kind: 'job', workId: ownClientId, number: 'A-1', title: 'Bad', projectNumber: null };
+const pricedExtra = {
+  extraId: ownClientId,
+  title: 'Heizkörper',
+  orderOfferNumber: 'ANG-2026-2',
+  baseline: 'order',
+  work: extraWork,
+};
+world.tables.offer_revisions = [
+  { organization_id: ORGANIZATION_A, offer_id: ownOfferId, revision: 1, content: [], skonto_tiers: [] },
+];
+world.tables.organization_members = [];
+for (const current of [true, false]) {
+  world.rpc = ({ name }) => {
+    if (name === 'get_offer_extra') return { data: { ...pricedExtra, current }, error: null };
+    if (name !== 'get_offer_with_revisions') return { data: null, error: null };
+    const offer = { ...sparse, site: null, contact: null };
+    const snapshot = pageOf({ costs: [], priceSources: [], packageSources: [], offer });
+    return { data: { ...snapshot, revisions: [sentRevision] }, error: null };
+  };
+  const page = await renderTree(
+    () => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }),
+    new Set([OfferDraft]),
+  );
+  const named = `with ${current ? 'its current' : 'an outdated'} Nachweis`;
+  assert.equal(
+    page.some((element) => element.type === OfferDraftAcceptance),
+    current,
+    `the Annahme ${named}`,
+  );
+  assert.equal(
+    field(
+      page.find((element) => element.type === OfferSteps),
+      'props',
+      'extraOutdated',
+    ),
+    !current,
+    `the sending ${named}`,
+  );
+}
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'unavailable' } });
 const failedPage = await renderTree(() => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }));
 assert.equal(

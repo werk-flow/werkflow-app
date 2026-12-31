@@ -34,14 +34,18 @@ export function OfferToolsMenu({
   reasons: readonly OfferReasonStep[];
 }) {
   const open = useOpenOfferStep();
+  // The server's HTML shows both controls before their handlers are there.
+  const disabled = !useHydrated();
   return (
     <RecordToolsMenu
+      disabled={disabled}
       {...(revisable && {
         action: {
           id: 'bearbeiten',
           label: 'Bearbeiten',
           icon: Pencil,
           focusKey: 'offer-edit',
+          disabled,
           onClick: () => open({ step: 'revision' }),
         },
       })}

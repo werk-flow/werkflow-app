@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
 import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
-import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
+import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
 import { OfferHeaderFacts } from '@/components/angebote/offer-header-facts';
 import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
 import { OfferRecord } from '@/components/angebote/offer-record';
@@ -26,6 +26,7 @@ import {
   type OfferRevision,
   offerStatusSchema,
 } from '@/lib/offers/types';
+import { isOutdatedExtra, type OfferExtra } from '@/lib/orders/types';
 import { z } from '@/lib/zod';
 import { useSearchParams } from './list-navigation-service-boundaries';
 import { answerReads } from './background-read-boundaries';
@@ -190,17 +191,33 @@ const REVISION: OfferRevision = {
 };
 const SENT = Promise.resolve({ content: [], skontoTiers: [], organizationId: ORGANIZATION_ID });
 
+const EXTRA: OfferExtra = {
+  extraId: 'extra',
+  title: 'Zusätzlicher Heizkörper im Bad',
+  current: true,
+  orderOfferNumber: 'ANG-2026-0040',
+  work: { kind: 'job', id: 'job', number: 'A-2026-0007', title: 'Sanierung Hinterhaus', projectNumber: null },
+};
+
 /** The page of a draft after its first sent revision, or the record of a sent offer. */
-function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsLoading: boolean }) {
+function OfferPage({
+  offer,
+  positionsLoading,
+  extra,
+}: {
+  offer: OfferDetail;
+  positionsLoading: boolean;
+  extra: OfferExtra | null;
+}) {
   return (
-    <OfferSteps offer={offer} newest={REVISION}>
+    <OfferSteps offer={offer} newest={REVISION} extraOutdated={isOutdatedExtra(extra)}>
       {offer.status === 'entwurf' ? (
         <OfferDraftFrame
           offer={offer}
           sentRevision={1}
           tools={
             <>
-              <EditOfferHeaderButton offer={offer} owners={[]} />
+              <OfferHeaderEdit offer={offer} owners={[]} />
               <OfferPreviewButton />
             </>
           }
@@ -214,7 +231,7 @@ function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsL
           revisions={[REVISION]}
           decisions={{ acceptances: [], closing: null }}
           work={null}
-          extra={null}
+          extra={extra}
           phone={{ contactId: 'contact', phone: '030 1234567', href: 'tel:0301234567' }}
           sent={SENT}
         />
@@ -249,6 +266,9 @@ export function OfferListContractFixture(): React.JSX.Element {
                 <OfferPage
                   offer={offerDetail(detail, params)}
                   positionsLoading={params.get('positionsLoading') === '1'}
+                  extra={
+                    params.has('extra') ? { ...EXTRA, current: params.get('extra') !== 'outdated' } : null
+                  }
                 />
               </main>
             ) : catalog ? (

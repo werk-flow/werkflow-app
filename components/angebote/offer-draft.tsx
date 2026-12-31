@@ -1,5 +1,5 @@
 import { CheckCircle2, Pencil } from 'lucide-react';
-import { Suspense } from 'react';
+import { type ReactNode, Suspense } from 'react';
 
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -8,12 +8,12 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import type { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import type { OfferDecisions, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
-import type { OfferExtra } from '@/lib/orders/types';
+import { isOutdatedExtra, type OfferExtra } from '@/lib/orders/types';
 import { OfferAiDraftLabel } from './offer-ai-draft-label';
 import { hasOfferDecision, OfferDecision } from './offer-decision';
 import { OfferDraftFrame } from './offer-draft-frame';
 import { OfferExtraFailure, OfferExtraNote } from './offer-extra-note';
-import { EditOfferHeaderButton } from './offer-header-dialog';
+import { OfferHeaderEdit } from './offer-header-dialog';
 import { OfferHeaderFacts } from './offer-header-facts';
 import { OfferKiButton } from './offer-ki';
 import { SentRevisionFailure, type SentRead } from './offer-next-step';
@@ -75,7 +75,27 @@ export function OfferDraft({
           state={{ kind: 'ready', content: <OfferDecision decisions={decisions} work={null} /> }}
         />
       )}
-      {newest && <SentRevisions offerId={offer.id} newest={newest} revisions={revisions} sent={sent} />}
+      {newest && (
+        <SentRevisions
+          offerId={offer.id}
+          newest={newest}
+          revisions={revisions}
+          acceptance={
+            !isOutdatedExtra(extra) && (
+              <Suspense
+                fallback={
+                  <ButtonSkeleton variant="outline">
+                    <CheckCircle2 />
+                    Annahme erfassen
+                  </ButtonSkeleton>
+                }
+              >
+                <DraftAcceptance sent={sent} />
+              </Suspense>
+            )
+          }
+        />
+      )}
       <Suspense fallback={<OfferPositionsSkeleton sections={offer.sections} kiStart={kiStart} />}>
         <Positions offer={offer} aiDraft={aiDraft} />
       </Suspense>
@@ -85,13 +105,7 @@ export function OfferDraft({
 
 async function HeaderEdit({ offer, owners }: { offer: OfferWithCosts; owners: Owners }) {
   const members = await owners;
-  if (members.success) return <EditOfferHeaderButton offer={offer} owners={members.options} />;
-  // The offer stays on screen; only its editing waits for the office's members.
-  return (
-    <RegionLoadError title="Bearbeiten ist gerade nicht möglich">
-      Die Personen des Büros konnten nicht geladen werden.
-    </RegionLoadError>
-  );
+  return <OfferHeaderEdit offer={offer} owners={members.success ? members.options : null} />;
 }
 
 /** The customer still decides on the newest sent revision while its successor is a draft. */
@@ -99,12 +113,12 @@ function SentRevisions({
   offerId,
   newest,
   revisions,
-  sent,
+  acceptance,
 }: {
   offerId: string;
   newest: OfferRevision;
   revisions: readonly OfferRevision[];
-  sent: SentRead;
+  acceptance: ReactNode;
 }) {
   return (
     <Section
@@ -118,16 +132,7 @@ function SentRevisions({
             revisions={revisions}
             steps={
               <>
-                <Suspense
-                  fallback={
-                    <ButtonSkeleton variant="outline">
-                      <CheckCircle2 />
-                      Annahme erfassen
-                    </ButtonSkeleton>
-                  }
-                >
-                  <DraftAcceptance sent={sent} />
-                </Suspense>
+                {acceptance}
                 <OfferToolsMenu reasons={['abgelehnt', 'zurueckgezogen']} />
               </>
             }

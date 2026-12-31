@@ -7,12 +7,15 @@ import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fi
 import { SiteRecipientChoice } from '@/components/auftraege/shared/site-recipient-choice';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-body';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -54,6 +57,7 @@ const HEADER_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   owner_not_found: 'Die verantwortliche Person gehört nicht mehr zum Büro. Wähle eine andere.',
 };
 const SAVE_FAILED = OFFER_FAILURE_MESSAGES.save_failed ?? '';
+const OWNERS_FAILED = 'Die Personen des Büros konnten nicht geladen werden.';
 
 type HeaderForm = {
   title: string;
@@ -111,8 +115,32 @@ function headerInput(offer: OfferDetail, expectedVersion: number, attemptKey: st
   };
 }
 
+/**
+ * „Bearbeiten“ of a draft with the office's members its picker offers. A refresh that fails to read them
+ * keeps the open dialog and what was typed in it.
+ */
+export function OfferHeaderEdit({
+  offer,
+  owners,
+}: {
+  offer: OfferDetail;
+  /** Null when this render could not read them. */
+  owners: readonly ManagerAssigneeOption[] | null;
+}) {
+  const { shown, stale } = useGroupRead(owners, offer.id);
+  // The offer stays on screen; only its editing waits for the office's members.
+  if (!shown) {
+    return <RegionLoadError title="Bearbeiten ist gerade nicht möglich">{OWNERS_FAILED}</RegionLoadError>;
+  }
+  return (
+    <StaleRegion {...stale} notice={OWNERS_FAILED}>
+      <EditOfferHeaderButton offer={offer} owners={shown} />
+    </StaleRegion>
+  );
+}
+
 /** „Bearbeiten“ on the page of an offer in „Entwurf“. */
-export function EditOfferHeaderButton({
+function EditOfferHeaderButton({
   offer,
   owners,
 }: {

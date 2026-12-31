@@ -47,6 +47,11 @@ export type OfferExtra = {
   work: OfferWork;
 };
 
+/** The Nachtrag reports a later revision than its offer priced, so the offer is neither sent nor accepted. */
+export function isOutdatedExtra(extra: OfferExtra | null | 'failed'): boolean {
+  return extra !== null && extra !== 'failed' && !extra.current;
+}
+
 /** An order as Admin and Büro read it on its work: the offer, the Annahme and the Auftragsumfang with its prices. */
 export type WorkOrder = {
   id: string;

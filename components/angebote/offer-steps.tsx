@@ -32,11 +32,14 @@ export function useOpenOfferStep(): (step: OpenedStep) => void {
 export function OfferSteps({
   offer,
   newest,
+  extraOutdated,
   children,
 }: {
   offer: OfferDetail;
   /** The newest sent revision, if one was sent. */
   newest: OfferRevision | undefined;
+  /** The offer prices an earlier revision of its Nachtrag, so it can no longer be sent. */
+  extraOutdated: boolean;
   children: ReactNode;
 }) {
   // The page shows the current names and addresses of customer, Einsatzort, contact and responsible person.
@@ -49,7 +52,12 @@ export function OfferSteps({
     <OfferStepContext value={setOpened}>
       {children}
       {opened?.step === 'vorschau' && (
-        <OfferPreviewDialog offer={offer} sendable={offer.status === 'entwurf'} onClose={close} />
+        <OfferPreviewDialog
+          offer={offer}
+          sendable={offer.status === 'entwurf'}
+          extraOutdated={extraOutdated}
+          onClose={close}
+        />
       )}
       {opened?.step === 'annehmen' && newest && (
         <AcceptOfferDialog offer={offer} revision={newest} sent={opened.sent} onClose={close} />

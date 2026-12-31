@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
 import { KeptOffer } from '@/components/angebote/kept-offer';
-import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
+import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
 import { OfferKi } from '@/components/angebote/offer-ki';
 import {
   OfferAcceptanceStep,
@@ -43,7 +43,9 @@ import type { OfferCostedSection, OfferRevision, OfferWithCosts } from '@/lib/of
 // `uiContractOfferMovedOnRender` renders the page after a send, a started
 // revision or an Annahme: no action of the earlier state is offered any more.
 // With `uiContractOfferKi` set, the organization has „Mit KI erstellen“.
-// `uiContractOfferFailedRender` renders the page after a refresh that failed.
+// `uiContractOfferFailedRender` renders the page after a refresh that failed,
+// `uiContractOfferOwnersFailedRender` after one that failed only for the office's members.
+// With `uiContractOfferExtraOutdated` set, the Nachtrag it prices has a newer Nachweis.
 declare global {
   interface Window {
     uiContractOfferUserId?: string;
@@ -59,6 +61,8 @@ declare global {
     uiContractOfferConvertedRender: ((version: number) => void) | null;
     uiContractOfferKi?: boolean;
     uiContractOfferFailedRender: ((failed: boolean) => void) | null;
+    uiContractOfferOwnersFailedRender: ((failed: boolean) => void) | null;
+    uiContractOfferExtraOutdated?: boolean;
     uiContractOfferServerRender: ((version: number) => void) | null;
     uiContractOfferContentRender: ((contentVersion: number, sections: OfferCostedSection[]) => void) | null;
   }
@@ -170,6 +174,8 @@ const REVISION: OfferRevision = {
   sentBy: 'Erika Musterfrau',
 };
 
+const OWNERS = [{ userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' }];
+
 type PageState = 'entwurf' | 'revidiert' | 'gesendet' | 'angenommen';
 
 /** What the page shows of the offer's state; a change takes the controls of the earlier one away. */
@@ -177,10 +183,12 @@ function OfferControls({
   state,
   skontoTiers,
   header,
+  ownersFailed,
 }: {
   state: PageState | 'fertig';
   skontoTiers: SkontoTier[];
   header: OfferWithCosts;
+  ownersFailed: boolean;
 }) {
   const sent = { content: SENT_CONTENT, skontoTiers, organizationId: 'contract-organization' };
   if (state === 'fertig') return null;
@@ -210,10 +218,7 @@ function OfferControls({
   }
   return (
     <>
-      <EditOfferHeaderButton
-        offer={header}
-        owners={[{ userId: '93000000-0000-4000-8000-000000000001', name: 'Erika Musterfrau' }]}
-      />
+      <OfferHeaderEdit offer={header} owners={ownersFailed ? null : OWNERS} />
       <OfferPreviewButton />
     </>
   );
@@ -248,6 +253,7 @@ export function OffersContractFixture(): React.JSX.Element {
     : null;
   const [movedOn, setMovedOn] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [ownersFailed, setOwnersFailed] = useState(false);
   // Only a send moves the draft on; from then on the page shows its revision.
   const shown = movedOn && initial === 'entwurf' ? 'gesendet' : initial;
   useEffect(() => {
@@ -259,6 +265,7 @@ export function OffersContractFixture(): React.JSX.Element {
     window.uiContractOfferConvertedRender = moveOn;
     window.uiContractOfferServerRender = setVersion;
     window.uiContractOfferFailedRender = setFailed;
+    window.uiContractOfferOwnersFailedRender = setOwnersFailed;
     window.uiContractOfferContentRender = (contentVersion, sections) =>
       setContent({ contentVersion, sections });
   }, []);
@@ -278,11 +285,13 @@ export function OffersContractFixture(): React.JSX.Element {
             status: shown === 'revidiert' ? 'entwurf' : shown,
           }}
           newest={shown === 'entwurf' ? undefined : REVISION}
+          extraOutdated={window.uiContractOfferExtraOutdated === true}
         >
           <OfferControls
             state={movedOn ? 'fertig' : initial}
             skontoTiers={skontoTiers}
             header={{ ...headerOffer, version }}
+            ownersFailed={ownersFailed}
           />
         </OfferSteps>
         <UserProfileProvider
@@ -341,6 +350,9 @@ export function mountOfferEditorHydration(root: HTMLElement): void {
     <BannerProvider>
       <UserProfileProvider>
         <ProfileReady />
+        <OfferSteps offer={OFFER} newest={REVISION} extraOutdated={false}>
+          <OfferToolsMenu revisable reasons={['abgelehnt', 'zurueckgezogen']} />
+        </OfferSteps>
         <OfferContentEditor offer={{ ...OFFER, contentVersion, sections }} />
       </UserProfileProvider>
     </BannerProvider>

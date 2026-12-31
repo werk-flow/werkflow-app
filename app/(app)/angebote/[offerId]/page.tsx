@@ -21,6 +21,7 @@ import { readSentRevision } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferWithCosts } from '@/lib/offers/types';
 import { readOfferExtra, readOfferWork } from '@/lib/orders/reads';
+import { isOutdatedExtra } from '@/lib/orders/types';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -173,7 +174,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
     <KeptOffer offerId={offer.id} failed={false}>
       <OfferUnsavedProvider>
         {/* The offer's dialogs outlast the change of status that swaps the draft for the record. */}
-        <OfferSteps offer={offer} newest={newest}>
+        <OfferSteps offer={offer} newest={newest} extraOutdated={isOutdatedExtra(extra)}>
           {content}
         </OfferSteps>
       </OfferUnsavedProvider>

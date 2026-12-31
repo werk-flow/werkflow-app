@@ -182,10 +182,13 @@ function useDraftVersions(offer: SendableOffer, sendable: boolean): [number, num
 export function OfferPreviewDialog({
   offer,
   sendable,
+  extraOutdated,
   onClose,
 }: {
   offer: SendableOffer;
   sendable: boolean;
+  /** The offer prices an earlier revision of its Nachtrag, which can no longer be sent. */
+  extraOutdated: boolean;
   onClose: () => void;
 }) {
   const preview = usePdfRead({
@@ -195,7 +198,7 @@ export function OfferPreviewDialog({
   });
   const send = useOfferSend(offer, preview, onClose);
   const unsaved = useOfferUnsaved();
-  const blocker = offerSendBlocker(offer, getBusinessTodayIso());
+  const blocker = extraOutdated ? 'order_extra_changed' : offerSendBlocker(offer, getBusinessTodayIso());
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} pending={send.pending}>
       <DialogContent data-pattern="dialog" size="form">

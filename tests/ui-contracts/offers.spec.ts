@@ -608,6 +608,16 @@ test('a slow offer editor accepts edits only once it can save the visible descri
   await expect(description).toHaveValue('Neu');
 });
 
+test('the steps of a slow sent offer wait for their handlers', async ({ page }) => {
+  await openHydrationFixture(page, 'offer-editor-hydration');
+  const steps = ['Bearbeiten', 'Weitere Aktionen'].map((name) =>
+    page.getByRole('button', { name, exact: true }),
+  );
+  for (const step of steps) await expect(step).toBeDisabled();
+  await page.evaluate(() => window.uiContractHydrateEditor?.());
+  for (const step of steps) await expect(step).toBeEnabled();
+});
+
 test('„Mit KI erstellen“ on an empty draft opens the panel and saves nothing', async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractOfferKi = true;
@@ -645,6 +655,32 @@ test('a refresh that fails keeps the typed positions, and the retry brings the e
   await expect(retry).toHaveCount(0);
   await expect(locked).toHaveCount(0);
   await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
+});
+
+test('a refresh that fails only for the office’s members keeps the open header and what was typed in it', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const edit = page.getByRole('button', { name: 'Bearbeiten', exact: true });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
+  const title = dialog.getByRole('textbox', { name: 'Titel', exact: true });
+  await title.fill('Austausch Gastherme und Speicher');
+  await page.evaluate(() => window.uiContractOfferOwnersFailedRender?.(true));
+  await expect(textInDom(page, 'Die Personen des Büros konnten nicht geladen werden.')).toHaveCount(1);
+  await expect(title).toHaveValue('Austausch Gastherme und Speicher');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() =>
+    window.addEventListener('ui-contract:route-refresh', () =>
+      window.uiContractOfferOwnersFailedRender?.(false),
+    ),
+  );
+  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await edit.click();
+  await expect(dialog).toBeVisible();
 });
 
 // „Titel und Positionen“: the submit stays enabled; a press with an unnamed
@@ -1253,6 +1289,23 @@ test('a blocked phone preview scrolls by keyboard and offers only the saved PDF 
   await page.keyboard.press('End');
   await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
+});
+
+test('the preview of an outdated Nachtragsangebot names the new Nachweis and offers no send', async ({
+  page,
+}) => {
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await page.addInitScript(() => {
+    window.uiContractOfferExtraOutdated = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  await expect(dialog.getByText(/^Der Nachweis zu diesem Nachtrag hat inzwischen/)).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
 });
 

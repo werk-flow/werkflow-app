@@ -39,6 +39,25 @@ for (const [id, title, number, revision] of [
   });
 }
 
+for (const [extra, acceptances] of [
+  ['current', 1],
+  ['outdated', 0],
+] as const) {
+  test(`a sent Nachtragsangebot with a ${extra} Nachweis offers ${acceptances} Annahme`, async ({ page }) => {
+    await openContractFixture(page, 'offer-list', { heading: 'Angebote' });
+    await page.evaluate(
+      (extra) => window.listNavigationContract.commit(`/angebote/offer-therme?detail=1&extra=${extra}`),
+      extra,
+    );
+    const main = page.getByRole('main');
+    await expect(main.getByText('Nachtragsangebot zum Nachtrag', { exact: false })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Annahme erfassen', exact: true })).toHaveCount(
+      acceptances,
+    );
+  });
+}
+
 test('a long name in the path stays inside the phone bar', async ({ page }) => {
   await openContractFixture(page, 'offer-list', {
     stylesheet: true,
