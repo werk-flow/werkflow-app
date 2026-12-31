@@ -3,6 +3,8 @@
 -- the first call made and writes nothing more. Another key, another target or
 -- a closed request is refused before it writes (migration
 -- 20261130090002_answer_a_retried_request_write_with_its_first_result.sql).
+-- A capture whose content changed under its key is refused (migration
+-- 20271222120148_refuse_a_changed_request_capture.sql).
 begin;
 
 insert into auth.users (
@@ -181,38 +183,90 @@ returns public.offers language sql as $$
 $$;
 grant execute on function pg_temp.convert_to_offer(uuid, uuid, text, uuid, uuid, uuid) to service_role;
 
+-- The capture form's save by the actor under the attempt key: the first press's values with the changes over them.
+create function pg_temp.capture(p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_changes jsonb default '{}')
+returns public.client_requests language sql as $$
+  select public.create_client_request(p_actor_id, p_organization_id,
+    sent ->> 'summary', sent ->> 'details', sent ->> 'number',
+    (sent ->> 'client')::uuid, (sent ->> 'site')::uuid, (sent ->> 'contact')::uuid,
+    sent ->> 'caller_name', sent ->> 'caller_phone', sent ->> 'caller_email', sent ->> 'caller_address',
+    (sent ->> 'category')::public.request_category, (sent ->> 'urgency')::public.request_urgency,
+    (sent ->> 'source')::public.request_source, (sent ->> 'assigned_to')::uuid,
+    (sent ->> 'received_at')::timestamptz, (sent ->> 'callback_due_at')::timestamptz,
+    (sent ->> 'equipment')::uuid, p_attempt_key)
+  from (select '{"summary": "Heizung fällt aus", "details": "Seit heute früh", "number": "RT-AN-1",
+    "client": "41932400-0000-0000-0000-000000000020", "site": "41932400-0000-0000-0000-000000000030",
+    "contact": "41932400-0000-0000-0000-000000000035", "caller_name": "Erika Musterfrau",
+    "caller_phone": "030 4440123", "caller_email": "erika@example.test", "caller_address": "Lindenhof 1",
+    "category": "sonstiges", "urgency": "normal", "source": "telefon",
+    "assigned_to": "41932400-0000-0000-0000-000000000002", "received_at": "2026-12-01T08:00:00Z",
+    "callback_due_at": "2026-12-01T12:00:00Z", "equipment": null}'::jsonb || p_changes as sent) form;
+$$;
+grant execute on function pg_temp.capture(uuid, uuid, uuid, jsonb) to service_role;
+
+-- No role runs the claim's step by itself: only definer functions reach it.
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    if has_function_privilege(v_role, 'app_private.claim_write_attempt_step(uuid,uuid,uuid,text,jsonb)', 'EXECUTE') then
+      raise exception '% can run the claim step', v_role;
+    end if;
+  end loop;
+end;
+$$;
+
 set local role service_role;
 
--- Two captures under one key make one request with one history row; the
--- second answers with the first even when its content changed. The same key
--- in another organization is another capture.
+-- The same capture again under its key answers with the first request and its
+-- one history row. A capture that changed in any value is refused and leaves
+-- both as they were. The same key in another organization is another capture.
 do $$
 declare
   v_org constant uuid := '41932400-0000-0000-0000-000000000010';
   v_actor constant uuid := '41932400-0000-0000-0000-000000000002';
   v_key constant uuid := '41932400-0000-0000-0000-0000000000a1';
+  v_changes constant jsonb[] := array[
+    '{"summary": "Heizung fällt aus, Nachtrag"}', '{"details": null}', '{"number": "RT-AN-2"}', '{"number": null}',
+    '{"client": "41932400-0000-0000-0000-000000000021"}', '{"site": null}', '{"contact": null}',
+    '{"caller_name": "Max Mustermann"}', '{"caller_phone": null}', '{"caller_email": "max@example.test"}',
+    '{"caller_address": null}', '{"category": "wartung"}', '{"urgency": "notfall"}', '{"source": "email"}',
+    '{"assigned_to": null}', '{"received_at": "2026-12-01T08:01:00Z"}', '{"callback_due_at": null}',
+    '{"callback_due_at": "2026-12-01T13:00:00Z"}', '{"equipment": "41932400-0000-0000-0000-0000000000e1"}'];
+  v_change jsonb;
   v_first public.client_requests;
   v_retry public.client_requests;
   v_other public.client_requests;
-  v_requests_before bigint := (select count(*) from public.client_requests
-    where organization_id in ('41932400-0000-0000-0000-000000000010', '41932400-0000-0000-0000-000000000011'));
-  v_events_before bigint := (select count(*) from public.client_request_events
-    where organization_id in ('41932400-0000-0000-0000-000000000010', '41932400-0000-0000-0000-000000000011'));
+  v_after_first text;
 begin
-  v_first := public.create_client_request(v_actor, v_org,
-    'Heizung fällt aus', null, null, null, null, null, 'Erika Musterfrau', null, null, null,
-    null, null, null, v_actor, null, p_attempt_key => v_key);
-  v_retry := public.create_client_request(v_actor, v_org,
-    'Heizung fällt aus, Nachtrag', null, null, null, null, null, 'Erika Musterfrau', null, null, null,
-    null, null, null, v_actor, null, p_attempt_key => v_key);
-  if v_retry.id is distinct from v_first.id or v_retry.summary is distinct from 'Heizung fällt aus' then
+  v_first := pg_temp.capture(v_actor, v_org, v_key);
+  v_after_first := pg_temp.written_rows();
+  v_retry := pg_temp.capture(v_actor, v_org, v_key);
+  if v_retry is distinct from v_first then
     raise exception 'a retried capture did not answer with the first request: % then %',
       to_jsonb(v_first), to_jsonb(v_retry);
   end if;
-  if (select count(*) from public.client_requests where organization_id = v_org and attempt_key = v_key) <> 1
+
+  foreach v_change in array v_changes loop
+    perform pg_temp.expect_refusal('a capture changed by ' || v_change::text,
+      format('select pg_temp.capture(%L, %L, %L, %L)', v_actor, v_org, v_key, v_change), 'attempt_changed');
+  end loop;
+  perform pg_temp.expect_refusal('another person''s capture under a used key',
+    format('select pg_temp.capture(%L, %L, %L)', '41932400-0000-0000-0000-000000000001', v_org, v_key),
+    'attempt_changed');
+  perform pg_temp.expect_refusal('another operation under a capture''s key',
+    format('select app_private.claim_write_attempt(%L, %L, %L, %L, %L)', v_org, v_actor, v_key, 'retry_probe', '[]'),
+    'attempt_changed');
+  select * into v_retry from public.client_requests where organization_id = v_org and attempt_key = v_key;
+  if v_retry is distinct from v_first or pg_temp.written_rows() is distinct from v_after_first
     or (select count(*) from public.client_request_events where request_id = v_first.id) <> 1
   then
-    raise exception 'two captures under one key wrote more than one request and history row';
+    raise exception 'a repeated or refused capture wrote: % then %', v_after_first, pg_temp.written_rows();
+  end if;
+  -- A refusal keeps the claim: the unchanged capture still answers.
+  if (pg_temp.capture(v_actor, v_org, v_key)).id is distinct from v_first.id then
+    raise exception 'the unchanged capture did not answer after a refused one';
   end if;
 
   v_other := public.create_client_request('41932400-0000-0000-0000-000000000004',
@@ -221,12 +275,73 @@ begin
   if v_other.id = v_first.id or v_other.organization_id is distinct from '41932400-0000-0000-0000-000000000011' then
     raise exception 'a key of another organization answered with this organization''s request';
   end if;
-  if (select count(*) from public.client_requests
-      where organization_id in ('41932400-0000-0000-0000-000000000010', '41932400-0000-0000-0000-000000000011')) is distinct from v_requests_before + 2
-    or (select count(*) from public.client_request_events
-      where organization_id in ('41932400-0000-0000-0000-000000000010', '41932400-0000-0000-0000-000000000011')) is distinct from v_events_before + 2
+end;
+$$;
+
+-- A key another operation claimed captures nothing, and a capture without a key captures every time.
+do $$
+declare
+  v_org constant uuid := '41932400-0000-0000-0000-000000000010';
+  v_actor constant uuid := '41932400-0000-0000-0000-000000000002';
+  v_key constant uuid := '41932400-0000-0000-0000-0000000000a2';
+  v_before bigint := (select count(*) from public.client_requests where organization_id = v_org);
+begin
+  perform app_private.claim_write_attempt(v_org, v_actor, v_key, 'retry_probe', '[]');
+  perform pg_temp.expect_refusal('a capture under another operation''s key',
+    format('select pg_temp.capture(%L, %L, %L, %L)', v_actor, v_org, v_key, '{"number": null}'), 'attempt_changed');
+  if (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
+    = (pg_temp.capture(v_actor, v_org, null, '{"number": null}')).id
+    or (select count(*) from public.client_requests where organization_id = v_org) <> v_before + 2
   then
-    raise exception 'three captures under one key in two organizations did not write two requests';
+    raise exception 'two captures without a key did not make two requests';
+  end if;
+end;
+$$;
+
+-- A request saved before captures claimed their key has no claim. Its 'created' entry keeps the person,
+-- summary, category, urgency, source, customer, callback and Anlage as sent, so a change in one of them is
+-- refused, also after an edit of the row. The entry does not hold the other values; those answer as before.
+select pg_temp.capture('41932400-0000-0000-0000-000000000002', '41932400-0000-0000-0000-000000000010',
+  '41932400-0000-0000-0000-0000000000a3', '{"number": "RT-AN-3"}');
+reset role;
+update public.client_requests set summary = 'Heizung fällt aus, später bearbeitet', callback_due_at = null
+where attempt_key = '41932400-0000-0000-0000-0000000000a3';
+create function pg_temp.forget_claim() returns void language sql security definer as $$
+  delete from app_private.write_attempts where attempt_key = '41932400-0000-0000-0000-0000000000a3';
+$$;
+grant execute on function pg_temp.forget_claim() to service_role;
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '41932400-0000-0000-0000-000000000010';
+  v_actor constant uuid := '41932400-0000-0000-0000-000000000002';
+  v_key constant uuid := '41932400-0000-0000-0000-0000000000a3';
+  v_sent constant jsonb := '{"number": "RT-AN-3"}';
+  v_id uuid := (select id from public.client_requests where organization_id = v_org and attempt_key = v_key);
+  v_before text := pg_temp.written_rows();
+  v_change jsonb;
+begin
+  perform pg_temp.forget_claim();
+  foreach v_change in array array[
+    '{"summary": "Heizung fällt aus, später bearbeitet"}', '{"category": "wartung"}', '{"urgency": "notfall"}',
+    '{"source": "email"}', '{"client": null}', '{"callback_due_at": null}',
+    '{"equipment": "41932400-0000-0000-0000-0000000000e1"}']::jsonb[]
+  loop
+    perform pg_temp.expect_refusal('an older capture changed by ' || v_change::text,
+      format('select pg_temp.capture(%L, %L, %L, %L)', v_actor, v_org, v_key, v_sent || v_change), 'attempt_changed');
+  end loop;
+  perform pg_temp.expect_refusal('another person''s capture under an older key',
+    format('select pg_temp.capture(%L, %L, %L, %L)', '41932400-0000-0000-0000-000000000001', v_org, v_key, v_sent),
+    'attempt_changed');
+  if (pg_temp.capture(v_actor, v_org, v_key, v_sent)).id is distinct from v_id then
+    raise exception 'an unchanged older capture did not answer with its request';
+  end if;
+  perform pg_temp.forget_claim();
+  if (pg_temp.capture(v_actor, v_org, v_key, v_sent || '{"details": "Nachtrag"}')).id is distinct from v_id then
+    raise exception 'an older capture did not answer when a value its history does not hold changed';
+  end if;
+  if pg_temp.written_rows() is distinct from v_before then
+    raise exception 'a repeat of an older capture wrote: % then %', v_before, pg_temp.written_rows();
   end if;
 end;
 $$;

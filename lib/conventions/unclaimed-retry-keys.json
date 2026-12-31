@@ -25,7 +25,6 @@
   "public.convert_offer_to_work(uuid, uuid, uuid, integer, uuid, text, text)",
   "public.correct_installed_equipment_terminal_action(uuid, uuid, bigint, uuid, timestamp with time zone, text, uuid, uuid)",
   "public.correct_time_account_opening_date(uuid, uuid, date, text, uuid, uuid, text)",
-  "public.create_client_request(uuid, uuid, text, text, text, uuid, uuid, uuid, text, text, text, text, request_category, request_urgency, request_source, uuid, timestamp with time zone, timestamp with time zone, uuid, uuid)",
   "public.create_extra_offer(uuid, uuid, uuid, integer, uuid)",
   "public.create_installed_equipment(uuid, uuid, jsonb, uuid, uuid)",
   "public.create_invoice(uuid, uuid, uuid, uuid, text, uuid)",

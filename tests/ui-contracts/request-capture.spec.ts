@@ -62,6 +62,60 @@ test('a retry after a lost answer reuses the attempt key; the next opening gets 
   expect(keys[2]).not.toBe(firstKey);
 });
 
+// The first press landed, its answer was lost, and the person changed the form (werk-flow/werkflow-planning#1520).
+test('a changed retry is refused with its input kept, and the unchanged one still answers', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'request-capture');
+  const save = page.getByRole('button', { name: 'Anfrage erfassen' });
+  const summary = page.getByLabel('Anliegen');
+  await save.click();
+  await summary.fill('Heizung fällt aus');
+  await save.click();
+  const [firstKey] = await heldSaveKeys(page, 1);
+  await answerHeldWrite(page, 'lost');
+
+  await summary.fill('Heizung und Warmwasser fallen aus');
+  await save.click();
+  await heldSaveKeys(page, 2);
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(
+    page.getByRole('dialog').getByText('Ein früherer Versuch hat andere Werte gespeichert.'),
+  ).toBeVisible();
+  await expect(summary).toHaveValue('Heizung und Warmwasser fallen aus');
+
+  // The same key goes out again: a new one would capture a second request.
+  await summary.fill('Heizung fällt aus');
+  await save.click();
+  expect(await heldSaveKeys(page, 3)).toEqual([firstKey, firstKey, firstKey]);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('heading', { name: 'Neue Anfrage erfassen' })).toBeHidden();
+});
+
+test('a number suggested after the first press never changes the retry', async ({ page }) => {
+  await openContractFixture(page, 'request-capture');
+  const save = page.getByRole('button', { name: 'Anfrage erfassen' });
+  const number = page.getByLabel('Anfragenummer');
+  const suggest = (requestNumber: string) =>
+    page.evaluate((suggested) => window.uiContractSuggestNumber?.(suggested), requestNumber);
+  await save.click();
+  await page.getByLabel('Anliegen').fill('Heizung fällt aus');
+  await save.click();
+  await heldSaveKeys(page, 1);
+  await answerHeldWrite(page, 'lost');
+  await suggest('AN-2026-7');
+  await save.click();
+  await heldSaveKeys(page, 2);
+  const sent = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+  expect(sent[1]).toEqual(sent[0]);
+  await answerHeldWrite(page, null);
+
+  // Before the first press the suggestion still fills the empty field.
+  await save.click();
+  await suggest('AN-2026-8');
+  await expect(number).toHaveValue('AN-2026-8');
+});
+
 // A refresh that fails keeps the last request on screen, so an open dialog and
 // what was typed there outlive it (werk-flow/werkflow-planning#1006).
 test('a failed refresh keeps the request, its open dialog and the typed text', async ({ page }) => {

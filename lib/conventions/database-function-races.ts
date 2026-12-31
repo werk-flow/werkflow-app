@@ -98,12 +98,13 @@ export function unlockedJobProjectCopies(functions: readonly DatabaseFunction[])
 }
 
 const RETRY_KEY = /^p_(?:[a-z_0-9]*attempt_key|idempotency_key|operation_id)$/;
+// A SECURITY DEFINER function claims through the step no role executes (supabase/tests/security_boundaries.sql).
 const CLAIM =
-  /\bapp_private\.claim_write_attempt\s*\(\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*'([^']*)'/g;
+  /\bapp_private\.claim_write_attempt(?:_step)?\s*\(\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*([a-z_0-9]+)\s*,\s*'([^']*)'/g;
 
 // A guard named to raise when the actor may not act. A predicate answers whether; `perform` would
 // discard its answer, so it guards only as `if not <predicate>(…) then raise`.
-const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|assert_[a-z_0-9]+|require_[a-z_0-9]+)`;
+const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|lock_(?:request|inventory)_manager|assert_[a-z_0-9]+|require_[a-z_0-9]+)`;
 const PREDICATE = String.raw`(?:[a-z_0-9]*_)?(?:is|has|can)_[a-z_0-9]+`;
 const CALLEE = String.raw`(?:app_private|public)\.`;
 
