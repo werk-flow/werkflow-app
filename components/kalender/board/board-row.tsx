@@ -159,7 +159,7 @@ function boardRowHeader(props: BoardRowProps, row: CalendarBoardRow | null): Rea
           <span className="truncate">{row.displayName}</span>
         )
       }
-      detail={!compact && (row.role ? getRoleLabel(row.role) : 'Ohne App-Zugang')}
+      detail={(!compact || !actions.isManager) && (row.role ? getRoleLabel(row.role) : 'Ohne App-Zugang')}
       hours={plannedWeek(props, row)}
     />
   );
