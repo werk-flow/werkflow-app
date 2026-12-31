@@ -104,6 +104,8 @@ function UndatedCards({
   );
 }
 
+const LINE_GAP = <span aria-hidden className="ml-1.5 hidden @3xl:block" />;
+
 function UndatedPreview({
   layout,
   queue: { shown, failed, retry: readAgain },
@@ -157,10 +159,17 @@ function UndatedPreview({
         </StaleRegion>
       ) : (
         <SectionError
-          className={layout === 'row' ? cn('items-center py-0 *:gap-1.5', WIDE_QUEUE_ROW) : undefined}
+          className={layout === 'row' ? cn('items-center py-0', WIDE_QUEUE_ROW) : undefined}
           title="Aufträge ohne Termin konnten nicht geladen werden"
           onRetry={retry}
-        />
+        >
+          {/* On one line, the sentence keeps its distance from the title and the retry. */}
+          <span className="flex">
+            {layout === 'row' && LINE_GAP}
+            Alles andere kannst du weiter nutzen.
+            {layout === 'row' && LINE_GAP}
+          </span>
+        </SectionError>
       )}
     </UndatedFrame>
   );

@@ -58,7 +58,7 @@ export function VisitLegend() {
         VISITS.problem,
       ].map(({ label, frame }) => (
         <span key={label} className="inline-flex items-center gap-1.5">
-          <span aria-hidden className={cn('h-3 w-4.5 rounded-xs border', frame)} />
+          <span aria-hidden className={cn('size-4.5 h-3 rounded-xs border', frame)} />
           {label}
         </span>
       ))}

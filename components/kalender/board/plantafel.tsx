@@ -24,7 +24,7 @@ import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
-import { CalendarQueueContext } from '@/components/shared/calendar-page';
+import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { loadingPhoneWeek, type PhoneSelection } from './phone-week-parts';
 import { EmbeddedCalendarContext } from '../embedded-calendar-context';
 import { PhoneBoard, phoneWeekPreview } from './phone-board';
@@ -320,17 +320,19 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       {embedded && reset}
     </>
   );
-  // An empty phone week has no date strip. Its queue stays in the toolbar from the first HTML.
   const preview =
     firstFrame &&
-    !empty &&
-    (embedded
-      ? loadingPhoneWeek(columns, 6, props.phoneSelection.date)
-      : phoneWeekPreview({ ...props, model, headerLabels, nowMs: view.rowView.nowMs }));
+    (empty ? (
+      <CalendarPhoneQueueSlot empty />
+    ) : embedded ? (
+      loadingPhoneWeek(columns, 6, props.phoneSelection.date)
+    ) : (
+      phoneWeekPreview({ ...props, model, headerLabels, nowMs: view.rowView.nowMs })
+    ));
   const content = (
     <>
       {preview}
-      <div className={firstFrame ? cn('hidden sm:block', empty && 'no-rows') : 'contents'}>{grid}</div>
+      <div className={firstFrame ? 'hidden sm:block' : 'contents'}>{grid}</div>
       {!embedded && reset}
       {empty && <NoBoardRows onReset={props.onResetFilters} />}
     </>

@@ -146,11 +146,12 @@ export function useCalendarQueue(
 export const CalendarQueueContext = createContext<ReturnType<typeof useCalendarQueue> | null>(null);
 
 /** Outside the sticky dates and their hidden loading placeholders. */
-export function CalendarPhoneQueueSlot() {
+export function CalendarPhoneQueueSlot({ empty = false }: { empty?: boolean }) {
   const { firstFrame, phone, phoneSlot } = useContext(CalendarQueueContext) ?? {};
   if (firstFrame)
     return (
-      <div className="px-4 pb-4">
+      // An empty week has no dates: its queue then stands in the toolbar, whose inset is smaller.
+      <div className={empty ? 'px-4 pb-2 sm:hidden' : 'px-4 pb-4'}>
         <CalendarUndatedSkeleton />
       </div>
     );
@@ -185,10 +186,7 @@ function CalendarQueuePosition({ children }: { children: ReactNode }) {
     <div
       ref={inline}
       hidden={!!target}
-      className={cn(
-        'order-last md:order-first',
-        firstFrame && 'hidden sm:block @[1536px]:hidden max-sm:in-has-[+_*_.no-rows]:block',
-      )}
+      className={cn('order-last md:order-first', firstFrame && 'hidden sm:block @[1536px]:hidden')}
     >
       {host ? createPortal(children, host) : children}
     </div>

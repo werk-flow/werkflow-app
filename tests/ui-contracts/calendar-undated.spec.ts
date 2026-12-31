@@ -978,19 +978,24 @@ for (const width of [320, 375]) {
 }
 
 for (const width of [320, 375, 1280]) {
-  test(`a saved conflict filter with no matching week rows keeps the toolbar queue through hydration at ${width} px`, async ({
+  test(`a saved conflict filter with no matching week rows keeps the queue and the reset in place through hydration at ${width} px`, async ({
     page,
   }) => {
     await openWeek(page, width, 'calendar&filtered');
-    const before = await positions(page);
     const reset = page.getByRole('button', { name: 'Filter zurücksetzen', exact: true });
     await expect(reset).toBeVisible();
+    // On the phone the pane holds the queue's placeholder until hydration, so compare what the user sees.
+    const seen = async () => {
+      const { x, y, height } = await positions(page);
+      return { queue: { x, y, height }, reset: await controlPosition(reset) };
+    };
+    const before = await seen();
     await page.evaluate(() => window.hydrateWeek());
     const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
     const job = page.getByRole('button', { name: /^Einplanen: .*prüfen 1/ });
     await expect(job).toBeEnabled();
     await expect(plan.getByText('Keine Zeilen für diese Auswahl')).toBeVisible();
-    expect(await positions(page)).toEqual(before);
+    expect(await seen()).toEqual(before);
     await job.focus();
     await expect(job).toBeFocused();
     await reset.press('Enter');
@@ -1001,7 +1006,7 @@ for (const width of [320, 375, 1280]) {
     await page.keyboard.press('Escape');
     await expect(filter).toBeFocused();
     await expect(reset).toBeVisible();
-    expect(await positions(page)).toEqual(before);
+    expect(await seen()).toEqual(before);
     expect(
       await page.evaluate(() => [
         window.calendarContract.reads.length,

@@ -64,7 +64,7 @@ export function UndatedFrame({
 }
 
 // Both the card grid and the failure message fit on one line in a wide queue.
-export const WIDE_QUEUE_ROW = '@3xl:[&>div]:flex';
+export const WIDE_QUEUE_ROW = '@3xl:*:flex';
 
 export function previewGrid(layout: UndatedLayout) {
   return cn('mt-2 grid gap-1.5 md:gap-2', layout === 'row' && 'md:grid-cols-2');
