@@ -2944,6 +2944,8 @@
             "another approver was answered with the decision of a colleague",
             "a different decision was answered with the first one",
             "a different revision was answered with the first one",
+            "the decision on another request was answered",
+            "a missing decision was accepted",
             "a suspended approver was answered with their decision",
             "the approver did not get the first answer again",
             "a repeated decision was recorded again",

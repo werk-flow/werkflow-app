@@ -623,6 +623,14 @@ begin
     end loop;
 
     v_request := v_requests[4];
+    -- The id of the clarification above: only the request differs from that call.
+    v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, v_operation, 1, 'clarify');
+    if v_answer is distinct from 'time_correction_idempotency_conflict'
+    then raise exception '%: the decision on another request was answered: %', v_kind, v_answer; end if;
+    v_answer := pg_temp.decision_answer(v_batch, v_request, v_buero, gen_random_uuid(), 1, null);
+    if v_answer is distinct from 'time_correction_invalid_input'
+    then raise exception '%: a missing decision was accepted: %', v_kind, v_answer; end if;
+
     v_withdrawal := gen_random_uuid();
     perform public.withdraw_time_correction(v_request, v_employee, v_withdrawal);
     foreach v_decision in array array['approve', 'reject', 'clarify'] loop

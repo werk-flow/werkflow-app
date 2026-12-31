@@ -14,6 +14,9 @@
 -- decide_time_correction_batch calls this function for each request and needs no
 -- change of its own.
 --
+-- A missing decision is refused as invalid. It passed the old check and counted as a
+-- question to the requester.
+--
 -- Expand-only: signature, grants, settings, answers and refusal codes stay. Every
 -- other line is the newest body, from 20260901090000_add_p1_22_time_corrections.sql.
 
@@ -39,7 +42,7 @@ declare
   v_previous_application_id uuid;
 begin
   if p_actor_id is null or p_operation_id is null
-    or p_decision not in ('approve', 'reject', 'clarify')
+    or p_decision is null or p_decision not in ('approve', 'reject', 'clarify')
   then raise exception 'time_correction_invalid_input'; end if;
 
   select * into v_request from public.time_correction_requests
