@@ -2,6 +2,27 @@
 
 The drift guard (`lib/testing/drift/`, `tests/audit/support/drift/`) holds every company screen to the Grundlagen sheet and the page part picked for it (werk-flow/werkflow-planning#848, "No drift"). It measures each screen at 375 and 1280 px, and at 1920 px where its layout names that width, light and dark, in main or, for a layer, in the topmost open dialog. `audit:visual`, which every change that can move a screen selects, holds each converted screen to every rule. `audit:visual:acceptance:company` measures all screens and keeps their findings.
 
+## Compare one screen with its design
+
+While you build or fix a screen, run one command with its id from the screen table:
+
+```sh
+bun run compare:screen admin-kunden
+```
+
+It captures only that screen's own company views, on Boat when it can: every role and dialog, each at the widths of the layout, or 1920, 1280 and 375 px without one, light and dark. It measures the design pages in `werkflow-planning` the same way and prints one table of differences. `--designs <folder>` reads other design pages. `--run <run key>` compares the run of an earlier `compare:screen` for this screen again, without a capture. It passes nothing when the tree changed since, or when that run's capture command failed, was stopped or recorded no end.
+
+- **Difference**: a drift finding, another page part, a part size the design never uses, or a missing part when the design page draws this very screen and no layout names its parts. Equal differences share one row. Fix it.
+- **Missing**: a view without a passed picture in the run's acceptance index, an absent design page or state, a view without one part on both sides, a failed test or capture command, a capture of another tree. A missing view never passes.
+- **Judge by eye**: a part or size only one side draws. The data or the approved layout can explain it.
+- **Not measured**: the report names it. Use the contact sheet, which shows design and screen side by side.
+
+The command exits 0 only when it compared every view and found no difference and nothing missing. It uses no model and replaces no gate: its run (`bun run test:audit:focused --compare <screen>`) takes exactly that screen's company captures and no other option, records their drift for the table and is no attempt of the repeat rule. Every other run fails on drift, whatever it selects, and so does the reference spec in every run. The table, the contact sheet and the pictures of the design stay in the git-ignored `.agent-logs/screen-comparison/`, which no CI artifact takes. The design is private, so never put them in a PR.
+
+A capture of another state than the page with its data (loading, empty, failed) names the design's state as `designState` in `tests/audit/support/company/screens.ts`. Without it, the command compares it with the finished page.
+
+## Rules
+
 - **The screen table** (`lib/testing/drift/screen-table.ts`) gives each screen its page part and the mockup of the signed-off design it is held to: its own, or its pattern's. The lead approves every change to it. `lib/testing/spec-support/drift-screens.test.ts` fails on a screen without a row.
 - **Grundlagen** (`lib/testing/drift/grundlagen.ts`, Tier 2): a registry part in a size the registry gives it, text on the type scale, only theme tokens painted (text at full strength), only icons Grundlagen shows, a status colour only in a pill, marker, calendar entry, message or button, no disc of its own, one filled action. The allowed sizes and icons come from the registry, the Button's from its variant table in every size and shape, and the Grundlagen page (`tests/audit/support/drift/registry-render.tsx`), the steps and colours from the page's own tokens. `tests/ui-contracts/drift-measures.spec.ts` plants one fault per rule and proves each fails.
 - **One file per converted page**: the PR that converts a page adds `lib/testing/drift/converted/<first screen>.json` with the page's `screens`, `files` and `layout`, and edits no shared list, so PRs that convert different screens merge without a conflict. `lib/testing/drift/converted.ts` reads the folder. The pages converted before it keep their entries in `converted-files.json` and the layout modules beside it.

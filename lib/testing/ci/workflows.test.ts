@@ -1,11 +1,12 @@
 // What starts each GitHub workflow and which jobs it has. A trigger or a job removed by accident
 // fails here, before a check silently stops running.
-// check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh
+// check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh .github/actions/*/action.yml
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+import { COMPARISON_FOLDER } from '../runner/screen-comparison-run';
 import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -308,4 +309,68 @@ test("the queue's health check reads the runs of the CI workflow", () => {
   expect(readFileSync(join(repositoryRoot, '.github/scripts/ci-queue.sh'), 'utf8')).toContain(
     'actions/workflows/ci.yml/runs',
   );
+});
+
+/** Every value of `path` that a step of this workflow or action gives to upload-artifact. */
+function uploadedPaths(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  const step = uploadStep.safeParse(value);
+  return step.success ? [step.data.with.path] : Object.values(value).flatMap(uploadedPaths);
+}
+const uploadStep = z.object({
+  uses: z.string().startsWith('actions/upload-artifact@'),
+  with: z.object({ path: z.string() }),
+});
+
+/** Whether upload-artifact takes the file: a pattern takes a folder with all in it, and the last match decides. */
+function uploads(paths: string, file: string): boolean {
+  const parts = file.split('/');
+  const candidates = ['.', ...parts.map((_part, index) => parts.slice(0, index + 1).join('/'))];
+  return paths.split('\n').reduce((taken, line) => {
+    const [, excludes, written = ''] = /^(!?)(.*)$/.exec(line.trim()) ?? [];
+    const pattern = written
+      .replace(/^\$\{\{\s*github\.workspace\s*\}\}/, '.')
+      .replace(/^\.\/+(?=.)/, '')
+      .replace(/\/+$/, '');
+    const glob = new Bun.Glob(pattern);
+    return pattern && candidates.some((candidate) => glob.match(candidate)) ? !excludes : taken;
+  }, false);
+}
+
+const PRIVATE_FILES = [
+  'comparison.md',
+  'contact-sheet.html',
+  'contact-sheet.png',
+  'design-kunden-1280-light.png',
+].map((file) => `${COMPARISON_FOLDER}/admin-kunden-1/${file}`);
+
+test.each([
+  ['.agent-logs/**', true],
+  ['.agent-logs/*', true],
+  ['./.agent-logs/screen-*/', true],
+  ['${{ github.workspace }}/', true],
+  ['**/*.{md,html,png}', true],
+  ['.agent-logs/\n!.agent-logs/screen-comparison/', false],
+  ['.agent-logs/**\n!.agent-logs/screen-comparison/**', false],
+  ['!.agent-logs/screen-comparison/\n.agent-logs/', true],
+  ['.agent-logs/playwright-runs/**', false],
+  ['${{ runner.temp }}/build.tar', false],
+])('an upload of %j takes the private designs: %p', (paths, taken) => {
+  expect(PRIVATE_FILES.map((file) => uploads(paths, file))).toEqual(PRIVATE_FILES.map(() => taken));
+});
+
+test('no artifact takes the private designs of a screen comparison', () => {
+  const files = [
+    ...readdirSync(join(repositoryRoot, WORKFLOWS_FOLDER)).map((name) => `${WORKFLOWS_FOLDER}/${name}`),
+    ...readdirSync(join(repositoryRoot, '.github/actions')).map(
+      (name) => `.github/actions/${name}/action.yml`,
+    ),
+  ];
+  const paths = files.flatMap((file) =>
+    uploadedPaths(Bun.YAML.parse(readFileSync(join(repositoryRoot, file), 'utf8'))),
+  );
+  expect(
+    paths.filter((path) => uploads(path, '.agent-logs/playwright-runs/a-run/manifest.json')),
+  ).toHaveLength(1);
+  expect(paths.filter((path) => PRIVATE_FILES.some((file) => uploads(path, file)))).toEqual([]);
 });
