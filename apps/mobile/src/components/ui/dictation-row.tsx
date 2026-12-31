@@ -103,7 +103,12 @@ export function DictationRow({
   const waits = !usable || (row?.at === 'words' && row.busy === true);
   return (
     <View style={styles.row}>
-      <View style={styles.said}>
+      {/* It looks like the lower half of the field, so a touch there starts typing. */}
+      <View
+        onStartShouldSetResponder={() => usable}
+        onResponderRelease={() => input.current?.focus()}
+        style={styles.said}
+      >
         {message && (
           <View style={styles.message}>
             <Text>{message}</Text>

@@ -64,6 +64,8 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
   };
   /** The microphones on the screen by what a screen reader calls them. */
   let microphones: ViewProps[] = [];
+  /** What stands beside the last microphone. */
+  let beside: ViewProps = {};
   const announce = mock<(message: string) => void>();
   const openSettings = mock(async () => undefined);
   const inputs = mock<(props: { maxLength?: number; defaultValue?: string }) => void>();
@@ -88,6 +90,7 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     },
     View: (props: ViewProps) => {
       if (props.onResponderGrant) microphones.push(props);
+      else if (props.onResponderRelease) beside = props;
       return props.children ?? null;
     },
   }));
@@ -183,6 +186,15 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     expect(new Set(inputs.mock.calls.map(([props]) => props.defaultValue))).toEqual(new Set(['Alt']));
     expect(input.focus).not.toHaveBeenCalled();
     expect(input.blur).not.toHaveBeenCalled();
+  });
+
+  test('a touch beside the microphone starts typing, except while the form saves', async () => {
+    await show({});
+    expect(beside.onStartShouldSetResponder?.()).toBe(true);
+    act(() => beside.onResponderRelease?.(touch(1_000)));
+    expect(input.focus).toHaveBeenCalledTimes(1);
+    await show({ editable: false });
+    expect(beside.onStartShouldSetResponder?.()).toBe(false);
   });
 
   test('a hold ends when it is let go, by the phone’s own time of the touch', async () => {

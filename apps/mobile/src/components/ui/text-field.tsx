@@ -179,7 +179,8 @@ const styles = StyleSheet.create({
   linesBox: { flexDirection: 'column', alignItems: 'stretch' },
   input: { alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
   line: { flex: 1 },
-  lines: { minHeight: 96, textAlignVertical: 'top' },
+  // With the microphone's row an empty field is 96 points high. The text grows line by line.
+  lines: { minHeight: 48, textAlignVertical: 'top' },
   focusedInput: { margin: -1 },
   focusedLines: { marginHorizontal: -1, marginTop: -1 },
   focusedFoot: { marginHorizontal: -1, marginBottom: -1 },
