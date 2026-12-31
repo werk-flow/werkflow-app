@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.speech.ModelDownloadListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.annotation.RequiresApi
@@ -23,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The rules are in Dictation.java and GermanModelCallback.java. This only connects them to the phone. */
+/** The rules are in the Java files beside it. This only connects them to the phone. */
 class DictationModule : Module() {
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -125,15 +124,7 @@ private suspend fun installGerman(context: Context) {
       return
     }
     val failure = CompletableDeferred<Int?>()
-    recognizer.triggerModelDownload(germanSpeech(), context.mainExecutor, object : ModelDownloadListener {
-      override fun onProgress(completedPercent: Int) {}
-      override fun onSuccess() { failure.complete(null) }
-      override fun onScheduled() { failure.complete(null) }
-      override fun onError(error: Int) {
-        // The service downloads, it only does not report on it.
-        failure.complete(error.takeIf { it != SpeechRecognizer.ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS })
-      }
-    })
+    GermanDownload.start(recognizer, germanSpeech(), context.mainExecutor) { failure.complete(it) }
     // The listener stays silent when the person declines. Do not hold the service for ever.
     withTimeoutOrNull(600_000) { failure.await() }?.let { throw InstallFailed(it.toString()) }
   } finally {

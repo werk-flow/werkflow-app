@@ -16,9 +16,11 @@ public final class SpeechRecognizer {
   public static final int ERROR_LANGUAGE_NOT_SUPPORTED = 12;
   public static final int ERROR_LANGUAGE_UNAVAILABLE = 13;
   public static final int ERROR_CANNOT_CHECK_SUPPORT = 14;
+  public static final int ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS = 15;
 
   public final List<String> calls = new ArrayList<>();
   public RecognitionListener listener;
+  public ModelDownloadListener download;
   private final List<Runnable> queue = new ArrayList<>();
   private boolean connected;
   private RecognitionSupportCallback question;
@@ -40,6 +42,12 @@ public final class SpeechRecognizer {
   public void checkRecognitionSupport(Intent intent, Executor executor, RecognitionSupportCallback callback) {
     question = callback;
     ask("check");
+  }
+
+  public void triggerModelDownload(Intent intent) { ask("download"); }
+  public void triggerModelDownload(Intent intent, Executor executor, ModelDownloadListener listener) {
+    download = listener;
+    ask("download heard");
   }
 
   public void setRecognitionListener(RecognitionListener listener) { this.listener = listener; }
