@@ -3,11 +3,7 @@ import { SKELETON_EVIDENCE_DIRECTORY } from '../../../lib/testing/skeleton-geome
 import { resolve } from 'node:path';
 import { writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { browserRunPaths } from '../../../lib/testing/runs/run-paths';
-import { seedCompletedMaintenanceVisit } from '../../golden/support/db/maintenance-visits';
-import { seedCustomer } from '../../golden/support/db/customers';
-import { seedInstalledEquipment, seedMaintenancePlan } from '../../golden/support/db/service';
 import { createAdminClient } from '../../golden/support/db/shared';
-import { seedPublishedWorkTemplate } from '../../golden/support/db/work';
 import { currentRunKey } from '../../golden/support/run-state';
 import { expect, type TestInfo } from '@playwright/test';
 import baseline from '../../../lib/testing/skeleton-geometry/baseline.json';
@@ -18,8 +14,9 @@ import {
 } from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
 import { prepareLayoutDetails } from './layout-fixtures';
-import { surfaceFixture, type SurfaceContext } from './surface-fixtures';
+import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
+import { giveMaintenanceItsOrdinaryWork } from './maintenance-fixtures';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { accountingWrite, invoiceCases } from '../../../lib/settings/accounting';
 import { expectReady, writeCapture } from './acceptance-captures';
@@ -109,53 +106,6 @@ async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<vo
     .throwOnError();
 }
 
-/**
- * The loading page leaves room for six due visits and three completed ones without a bill. The company has
- * no maintenance otherwise, so its lists would end in the short empty state and pull up the section below.
- * Each completed visit's yearly plan brings its next due visit; three more plans bring the other three.
- */
-async function giveMaintenanceItsOrdinaryWork({ world, businessDate }: SurfaceContext): Promise<void> {
-  await surfaceFixture(world, 'service.ordinary-maintenance', async () => {
-    const actor = { orgId: world.orgId, actorId: world.users.admin.id };
-    for (const [index, customerName] of ['Familie Nowak', 'Familie Fischer', 'Familie Brandt'].entries())
-      await seedCompletedMaintenanceVisit({
-        ...actor,
-        customerName,
-        jobNumber: `AUF-2026-091${index}`,
-        businessDate,
-      });
-    const site = 'Heizraum';
-    const customer = await seedCustomer({
-      ...actor,
-      name: 'Familie Seidel',
-      sites: [{ name: site, street: 'Hofweg 2', postalCode: '10117', city: 'Berlin', isPrimary: true }],
-    });
-    const siteId = customer.siteIds.get(site);
-    if (!siteId) throw new Error('The maintenance customer has no work site.');
-    const location = { clientId: customer.clientId, siteId };
-    const template = await seedPublishedWorkTemplate({
-      ...actor,
-      name: 'Heizungswartung',
-      targetType: 'job',
-      items: [{ content: 'Anlage fachgerecht warten' }],
-    });
-    for (const name of ['Gastherme', 'Wärmepumpe', 'Lüftung']) {
-      const equipment = await seedInstalledEquipment({ ...actor, ...location, name });
-      await seedMaintenancePlan({
-        ...actor,
-        ...location,
-        templateVersionId: template.versionId,
-        equipmentIds: [equipment.id],
-        effectiveFromDate: businessDate,
-        firstDueDate: businessDate,
-        intervalMonths: 24,
-        businessDate,
-      });
-    }
-    return customer.clientId;
-  });
-}
-
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
   context: SurfaceContext,
@@ -167,8 +117,8 @@ export async function captureSkeletonGeometry(
   if (skeletonGeometryExcluded(capture.route)) return;
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
-  if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
   if (capture.route === '/service/wartung') await giveMaintenanceItsOrdinaryWork(context);
+  if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
