@@ -62,9 +62,10 @@ export function useWeeklyFigures(
   });
   // A new Berlin day moves what is overdue, and Monday starts the next week.
   useBusinessDayRefresh(refresh, 'afterFirstMinute');
-  // The first read counts what was due by then.
+  // The first read counts what was due by then. A browser up to a minute ahead of the server (deadlineTick) opens
+  // after a due time that the server had not reached yet.
   const [openedAt] = useState(() => Date.now());
-  const upcoming = organizationId === null ? [] : dueTimes(tasks).filter((due) => due > openedAt);
+  const upcoming = organizationId === null ? [] : dueTimes(tasks).filter((due) => due > openedAt - 60_000);
   useDeadlineRefresh(upcoming, refresh);
   if (organizationId === null || data?.weeks === null) return null;
   return { data: data?.weeks, isLoading, isStale, replace };

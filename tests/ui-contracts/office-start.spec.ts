@@ -336,13 +336,40 @@ test("a follow-up that falls due while Start is open reads Admin's figures again
   await expect(figures.getByText('6', { exact: true })).toHaveCount(0);
 });
 
-test("a callback that fell due between the figures' read and the one of Aufgaben reads Admin's figures again", async ({
+for (const [when, dueAt] of [
+  ["between the figures' read and the one of Aufgaben", '2026-09-08T10:00:30Z'],
+  ['for the server only after a browser running ahead had opened Start', '2026-09-08T09:59:40Z'],
+] as const) {
+  test(`a callback that fell due ${when} reads Admin's figures again`, async ({ page }) => {
+    const figures = await openFigures(page);
+    await page.evaluate((due) => window.weeklyFiguresContract.listOverdueCallback?.(due), dueAt);
+    await page.clock.runFor('01:00');
+    await expect(figures.getByText('7', { exact: true })).toBeVisible();
+  });
+}
+
+test("every task can be scrolled fully into view under Admin's figures on a low phone, also when they are stale", async ({
   page,
 }) => {
   const figures = await openFigures(page);
-  await page.evaluate(() => window.weeklyFiguresContract.listOverdueCallback?.('2026-09-08T10:00:30Z'));
-  await page.clock.runFor('01:00');
-  await expect(figures.getByText('7', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.weeklyFiguresContract.failure = 'load_failed';
+    window.calendarContract.emit('client_requests');
+  });
+  await expect(figures.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  await page.getByRole('tab', { name: 'Aufgaben' }).click();
+  const tasks = page.getByRole('main').getByRole('complementary', { name: 'Was ansteht' });
+  // The shell's bars take about 120 px of a 667 px and a 568 px high phone.
+  for (const size of [
+    { width: 375, height: 547 },
+    { width: 320, height: 448 },
+  ]) {
+    await page.setViewportSize(size);
+    for (const row of await tasks.getByRole('link', { name: /^(Auftrag|Wartung) / }).all()) {
+      await row.scrollIntoViewIfNeeded();
+      await expect(row, `at ${size.width} px`).toBeInViewport({ ratio: 1 });
+    }
+  }
 });
 
 test("a refused read takes Admin's figures away, even while the page still knows the old role", async ({
@@ -387,7 +414,7 @@ test("Admin's figures and their way to the Wochenzahlen leave with the role and 
   ]);
 });
 
-test("the week stands on its own line above Admin's figures until the page is wide, with no dot at a line's end", async ({
+test("the week stands on its own line above Admin's figures until the page is wide, with no dot at a line's end and the way to the report never cut off", async ({
   page,
 }) => {
   await openStart(page, '2026-12-31T10:00:00Z', undefined, 'week', 'ready');
@@ -396,7 +423,7 @@ test("the week stands on its own line above Admin's figures until the page is wi
   const promise = figures.getByText('Die ganze Firma · nie für einzelne Personen', { exact: true });
   const week = figures.getByText('KW 53, 28.12.–31.12. bis jetzt', { exact: true });
   const dot = figures.getByText('·', { exact: true });
-  for (const width of [340, 360, 375, 390, 400, 412, 430, 768, 1024, 1280, 1920]) {
+  for (const width of [320, 360, 375, 390, 400, 412, 430, 768, 1024, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const [first, second, link] = await Promise.all(
       [promise, week, figures.getByRole('link', { name: 'Wochenzahlen' })].map((part) => part.boundingBox()),
@@ -414,10 +441,13 @@ test("the week stands on its own line above Admin's figures until the page is wi
       await expect(dot).toBeVisible();
       expect(second.y, `one line at ${width} px`).toBeCloseTo(first.y, 0);
     }
-    expect(link.y + link.height / 2, `the link beside the week at ${width} px`).toBeCloseTo(
-      second.y + second.height / 2,
+    // The narrowest phone has no room for both on one line.
+    const below = width === 320 ? 20 : 0;
+    expect(link.y + link.height / 2, `the link's line at ${width} px`).toBeCloseTo(
+      second.y + second.height / 2 + below,
       0,
     );
+    expect(link.x + link.width, `the whole link on the page at ${width} px`).toBeLessThanOrEqual(width);
     if (width < 768) expect(link.height, `a finger's target at ${width} px`).toBeGreaterThanOrEqual(44);
   }
 });

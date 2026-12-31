@@ -244,7 +244,12 @@ export function OfficeStartContractFixture() {
                   <OfficeStartLayout
                     figures={figures && <Figures />}
                     calendar={<EmbeddedCalendarContext value>{calendar}</EmbeddedCalendarContext>}
-                    tasks="Offene Aufgaben"
+                    tasks={
+                      <>
+                        Offene Aufgaben
+                        {figures && <OfficeStartView attention={read('current', { tasks: TASKS })} />}
+                      </>
+                    }
                   />
                 </ListPanesPage>
               )}

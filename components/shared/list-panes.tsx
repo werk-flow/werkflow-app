@@ -89,7 +89,8 @@ export function ListPanes({
             aria-label={sideLabel}
             data-pattern-region="detail"
             className={cn('relative min-h-0 min-w-0', shown === 'result' && 'hidden xl:block')}
-            style={PANE_ROW}
+            // Under figures a phone leaves no usable height, so the list takes its own and the page scrolls.
+            style={{ ...PANE_ROW, flexShrink: figures ? 0 : 1 }}
           >
             <div aria-hidden="true" className="absolute inset-y-0 left-0 hidden border-l xl:block" />
             <div
