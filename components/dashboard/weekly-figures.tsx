@@ -1,10 +1,8 @@
-import { ChartColumn } from 'lucide-react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { ListFigures } from '@/components/shared/list-figures';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
-import { KindIcon } from '@/components/ui/kind-icon';
 import { SectionError } from '@/components/ui/section-error';
 import {
   hasNoNumbers,
@@ -45,7 +43,7 @@ function figureStrip(week: WeeklyNumbers) {
   );
 }
 
-function weeklyContent(read: OfficeStartRead<WeeklyNumbers[]>) {
+function weeklyContent(read: OfficeStartRead<WeeklyNumbers[]>, icon: ReactNode) {
   if (read.isLoading) return undefined;
   if (!read.data) {
     return (
@@ -58,7 +56,7 @@ function weeklyContent(read: OfficeStartRead<WeeklyNumbers[]>) {
   if (current && !hasNoNumbers(read.data)) return figureStrip(current);
   return (
     <>
-      <KindIcon action={ChartColumn} />
+      {icon}
       <EmptyState
         title="Noch keine Wochenzahlen"
         reason="Es gibt noch keine Zahlen zu Anfragen, Aufträgen, Übergaben oder Zeiten."
@@ -68,11 +66,20 @@ function weeklyContent(read: OfficeStartRead<WeeklyNumbers[]>) {
   );
 }
 
-/** Only for Admin. */
-export function WeeklyFigures({ read }: { read: OfficeStartRead<WeeklyNumbers[]> }): ReactElement {
+/**
+ * Only for Admin. The server renders the empty state's `icon`: it is the sidebar's too, and a second import in the
+ * browser's code makes the bundler cut the app shell into one more script (docs/technical/performance.md).
+ */
+export function WeeklyFigures({
+  read,
+  icon,
+}: {
+  read: OfficeStartRead<WeeklyNumbers[]>;
+  icon: ReactNode;
+}): ReactElement {
   const week = read.data?.at(-1);
   const label = week && weekLabel(week);
-  const content = weeklyContent(read);
+  const content = weeklyContent(read, icon);
   return (
     <WeeklyFiguresFrame period={label && `${label.title}, ${label.range} bis jetzt`}>
       {read.data ? (

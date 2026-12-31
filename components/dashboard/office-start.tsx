@@ -118,7 +118,15 @@ export function OfficeStartCalendar({
  * the calendar with them. `fallback` is the
  * page's skeleton while the layout's code loads.
  */
-export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallback: ReactNode }) {
+export function OfficeStart({
+  calendar,
+  figuresIcon,
+  fallback,
+}: {
+  calendar: ReactNode;
+  figuresIcon: ReactNode;
+  fallback: ReactNode;
+}) {
   const { activeOrg } = useOrganization();
   const isAdmin = activeOrg ? canAdminister(activeOrg.role) : false;
   const attention = useLiveAttentionOverview();
@@ -126,7 +134,7 @@ export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallb
   return (
     <AfterHydration fallback={fallback}>
       <OfficeStartLayout
-        figures={week && <WeeklyFigures read={week} />}
+        figures={week && <WeeklyFigures read={week} icon={figuresIcon} />}
         calendar={calendar}
         tasks={
           <>

@@ -2,7 +2,8 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
 
-import { FiguresCaption, ListFigures } from '@/components/shared/list-figures';
+import { FiguresCaption } from '@/components/shared/figures-caption';
+import { ListFigures } from '@/components/shared/list-figures';
 import { Button } from '@/components/ui/button';
 
 // The report's words, held equal to it by a test: every role's loading view carries this file, never the report.

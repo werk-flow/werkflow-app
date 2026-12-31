@@ -43,7 +43,7 @@ const replace = () => Promise.resolve();
 
 function render(weeks: WeeklyNumbers[]) {
   return renderToStaticMarkup(
-    <WeeklyFigures read={{ data: weeks, isLoading: false, isStale: false, replace }} />,
+    <WeeklyFigures read={{ data: weeks, isLoading: false, isStale: false, replace }} icon={null} />,
   );
 }
 
@@ -114,7 +114,7 @@ test('while the figures load, their place names the report, link and all four la
   const html = renderToStaticMarkup(<WeeklyFiguresFrame />);
   expect(
     renderToStaticMarkup(
-      <WeeklyFigures read={{ data: undefined, isLoading: true, isStale: false, replace }} />,
+      <WeeklyFigures read={{ data: undefined, isLoading: true, isStale: false, replace }} icon={null} />,
     ),
     'the first read keeps the place the page skeleton held',
   ).toBe(html);
@@ -134,7 +134,7 @@ test('while the figures load, their place names the report, link and all four la
 
 test('a failed first read leaves the report link and a local retry, never empty figures', () => {
   const html = renderToStaticMarkup(
-    <WeeklyFigures read={{ data: undefined, isLoading: false, isStale: false, replace }} />,
+    <WeeklyFigures read={{ data: undefined, isLoading: false, isStale: false, replace }} icon={null} />,
   );
   expectReportLink(html);
   expect(html).toContain('role="alert"');

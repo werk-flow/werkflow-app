@@ -1,3 +1,4 @@
+import { ChartColumn } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { OfficeStartLayout } from '@/components/dashboard/office-start-layout';
 import { useWeeklyFigures } from '@/components/dashboard/use-weekly-figures';
@@ -7,6 +8,7 @@ import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar
 import { ListPanesPage } from '@/components/shared/list-panes';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { OfficeStartView, type OfficeStartRead } from '@/components/dashboard/office-start-sections';
@@ -192,7 +194,7 @@ function Figures() {
       ]);
   }, []);
   const week = useWeeklyFigures(membership, tasks);
-  return week && <WeeklyFigures read={week} />;
+  return week && <WeeklyFigures read={week} icon={<KindIcon action={ChartColumn} />} />;
 }
 
 /** The page column beside the 256 px sidebar at 768 px, where the placeholder is measured. */

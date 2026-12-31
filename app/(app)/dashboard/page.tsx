@@ -1,10 +1,12 @@
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { ChartColumn } from 'lucide-react';
 
 import { resolveActiveOrgId } from '@/lib/org/cookies';
 import { getCachedUser, getCachedMemberCount, getCachedMemberships } from '@/lib/data/cached';
 import { UrlFlashBanner } from '@/components/ui/banner';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { DashboardCards } from '@/components/dashboard/dashboard-cards';
 import { OfficeStart, OfficeStartCalendar } from '@/components/dashboard/office-start';
 import { WeeklyFiguresFrame } from '@/components/dashboard/weekly-figures-frame';
@@ -113,6 +115,7 @@ export default async function DashboardPage() {
       <ListPanesPage title={<RoleName href="/dashboard" />}>
         <FlashBanners />
         <OfficeStart
+          figuresIcon={canAdminister(role) && <KindIcon action={ChartColumn} />}
           fallback={<OfficeStartPanesSkeleton figures={canAdminister(role) && <WeeklyFiguresFrame />} />}
           calendar={
             <Suspense fallback={<KalenderPageSkeleton embedded />}>
