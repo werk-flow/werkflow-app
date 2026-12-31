@@ -53,10 +53,11 @@ final class Dictation {
     recognizer.setRecognitionListener(attempt);
     // Android queues what comes before its service is connected. From Android 14 on, destroy() waits in that
     // queue too, so a start in it would open the microphone of an ended attempt. Any answer to this question,
-    // a refusal as well, shows that the service is connected.
+    // a refusal as well, shows that the service is connected. The start then goes to the end of the main queue:
+    // Android would post it behind a pause or a cancel that already waits there, and still open the microphone.
     recognizer.checkRecognitionSupport(speech, main, new RecognitionSupportCallback() {
-      @Override public void onSupportResult(RecognitionSupport support) { attempt.listen(); }
-      @Override public void onError(int error) { attempt.listen(); }
+      @Override public void onSupportResult(RecognitionSupport support) { main.execute(attempt::listen); }
+      @Override public void onError(int error) { main.execute(attempt::listen); }
     });
   }
 
