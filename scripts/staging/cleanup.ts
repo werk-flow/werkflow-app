@@ -1,4 +1,5 @@
 import { isRunId } from '../../lib/testing/staging/runs';
+import { isUuid } from '../../lib/validation/uuid';
 import { cleanUp, loadKit } from './kit';
 
 // `bun run staging:cleanup` removes staging runs older than a day.
@@ -8,7 +9,7 @@ import { cleanUp, loadKit } from './kit';
 
 const [runFlag, runId, actorFlag, actorId, ...rest] = process.argv.slice(2);
 const runNamed = runFlag === '--run' && runId !== undefined && isRunId(runId);
-const actorNamed = actorFlag === '--actor' && actorId !== undefined && actorId !== '';
+const actorNamed = actorFlag === '--actor' && actorId !== undefined && isUuid(actorId);
 if ((runFlag !== undefined && !runNamed) || (actorFlag !== undefined && !actorNamed) || rest.length > 0) {
   console.error('[staging] Usage: bun run staging:cleanup [-- --run <run id> [--actor <actor id>]]');
   process.exit(2);
