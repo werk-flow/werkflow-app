@@ -1,18 +1,20 @@
 import { expect, test } from './support/fixtures';
 import { getAppliedWorkTemplateState, getWorkTemplateStateByName } from './support/db/work';
 import { inputByValue, SHARED_COPY, testData, visibleText } from './support/steps/shared';
+import { createJob } from './support/steps/work-creation';
 import {
-  createAndPublishWorkTemplate,
-  createJob,
-  instructionEvidenceExpectation,
   jobInstructionItem,
   jobInstructionLabel,
   jobInstructionToggle,
   setInstructionCompletionOnJobPage,
+} from './support/steps/work-instructions';
+import {
+  createAndPublishWorkTemplate,
+  instructionEvidenceExpectation,
   workTemplateEditorAction,
   workTemplateOpenButton,
   workTemplateSearch,
-} from './support/steps/work';
+} from './support/steps/work-templates';
 
 // supabase/tests/p1_13_work_templates.sql owns immutability, snapshot side
 // effects, retired references and the read boundaries; this journey proves
