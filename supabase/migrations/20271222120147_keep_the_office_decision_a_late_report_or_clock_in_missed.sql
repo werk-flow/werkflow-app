@@ -77,6 +77,7 @@ begin
   v_state := coalesce(v_job.execution_state, app_private.resolve_legacy_job_execution_state(v_job.status));
   -- Server state wins: the job closed or opened again after the worker reported, whatever it is now.
   -- A handover of a closed job is neither.
+  -- state-read: serialized — every writer of a job's events locks the job row first, and this function holds it
   if exists (
     select 1 from public.work_execution_events event
     where event.organization_id = p_organization_id and event.job_id = v_job.id
@@ -353,6 +354,7 @@ begin
       and session.organization_id <> p_organization_id
   ) then raise exception 'time_transition_working_other_org'; end if;
 
+  -- state-read: constraint-decides — a clock starts only as a session, and time_sessions_open_user_unique refuses a second open one
   if exists (
     select 1
     from (
