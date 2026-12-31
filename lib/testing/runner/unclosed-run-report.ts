@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readlinkSync } from 'node:fs';
-import { basename, relative, resolve } from 'node:path';
+import { readdirSync, readlinkSync } from 'node:fs';
+import { basename } from 'node:path';
 
 // A Playwright process once passed every test and never closed, and its Boat machine left nothing to
 // diagnose. The runner prints this report into its own log while such a run still hangs. It only tells:
@@ -11,7 +11,12 @@ export type StartedCommand = { readonly pid: number; readonly outputs: readonly 
 type RunCounts = Record<'total' | 'passed' | 'failed' | 'skipped', number>;
 type ProcessLine = { pid: number; parent: number; group: number; text: string };
 
-const REPOSITORY_ROOT = resolve(__dirname, '../../..');
+// Every word a line may show: what a browser run starts, on macOS too, where `Google Chrome for Testing` ends
+// at its first space.
+const LABELS = `bun node sh bash docker ps playwright next next-server ffmpeg-linux ffmpeg-mac
+  run-playwright.ts workerProcessEntry.js replay-phone.ts caller-identity-live.ts registry-render.tsx
+  chrome chrome-headless-shell headless_shell chrome_crashpad_handler Chromium Google
+  --type=renderer --type=gpu-process --type=utility --type=zygote`.split(/\s+/);
 
 /**
  * For the runner's progress tick, once a minute. Due once, at the second tick that sees every test with a
@@ -46,20 +51,13 @@ export function startedCommand(pid: number): StartedCommand {
 }
 
 /**
- * The executable and, from its first argument only, a script of this repository or Chromium's process type.
- * The log can become a public CI artifact, and `ps` does not show where an argument ends, so every other
- * position could hold a secret, a customer's name or inline code.
+ * The executable and its first argument, each only as one of our own labels. The log can become a public CI
+ * artifact, and any word of a command line, the first one too, can hold a secret or a customer's name.
  */
 export function programName(commandLine: string): string {
-  const [executable = '', first = ''] = commandLine.trim().split(/\s+/);
-  const program = basename(executable);
-  const name = /^[\w.+:@[\]-]+$/.test(program) ? program : '(unnamed)';
-  const path = resolve(REPOSITORY_ROOT, first);
-  const isScript = /(?:\.(?:[cm]?[jt]s|sh)|\/playwright|\/next)$/.test(path) && existsSync(path);
-  const isType = /^--type=(?:renderer|gpu-process|utility|zygote)$/.test(first);
-  return isType || (isScript && !relative(REPOSITORY_ROOT, path).startsWith('..'))
-    ? `${name} ${basename(first)}`
-    : name;
+  const [executable = '', first = ''] = commandLine.split(/\s+/).map((word) => basename(word));
+  const program = LABELS.includes(executable) ? executable : '(other program)';
+  return LABELS.includes(first) ? `${program} ${first}` : program;
 }
 
 function readProcesses(): ProcessLine[] {
