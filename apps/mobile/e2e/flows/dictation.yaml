@@ -1,56 +1,156 @@
-# The microphone in a multi-line field: at rest, while the phone asks for permission, after a refusal and
-# without a German model. What was typed is still there each time. No words are spoken: a CI device
-# has no German model, and one without on-device recognition says so in place of the question.
+# The microphone in a multi-line field, tapped while the keyboard is open. First the phone's own speech engine
+# answers: a CI device has no German model or no recognition on the device, and the field says so. Then the flow
+# scripts the engine (scripted-engine.ts), because no CI device understands German. After each answer the
+# field's whole text is compared. The question and its answers are the phone's own.
 # LOOK names the pictures after the look the device is set to.
 appId: ${APP_ID}
 name: Dictation in a field
 tags:
   - E16-F11
+env:
+  PREVIEW: Im Bad oben ist das Ventil undicht, die Dichtung muss neu, und der Heizkörper im Flur wird seit gestern nicht warm.
+  REFUSED: Im Bad oben ist das Ventil undicht, die Dichtung muss neu, und der Heizkörper im Flur wird seit gestern nicht warm. Die Pumpe im Keller ist laut, am Verteiler fehlt ein Stellantrieb, und der Kunde möchte vor dem nächsten Termin einen Anruf.
 ---
+- evalScript: ${output.pic = (LOOK || 'light') + '-dictation'}
+- evalScript: ${output.script = 'http://localhost:4698/stand-in/dictation?'}
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+# The sign-in ends every script.
 - runFlow:
     file: ../steps/sign-in.yaml
     env:
-      PERSON: funkloch
+      PERSON: zeiten
 - runFlow: ../steps/signed-in.yaml
-# Maestro grants everything at the first start.
-- stopApp
-- launchApp:
-    permissions:
-      microphone: unset
-- extendedWaitUntil:
-    visible:
-      id: screen-heute
-    timeout: 60000
 - runFlow:
-    file: ../steps/dictation-answer.yaml
+    file: ../steps/dictation-field.yaml
     env:
-      BEFORE: dictation-rest
-- takeScreenshot: "pic-${LOOK || 'light'}-dictation-question"
+      MICROPHONE: allow
+      EMPTY: ${output.pic}-empty
+- takeScreenshot: "pic-${output.pic}-filled"
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- extendedWaitUntil:
+    visible: Deutsch fehlt.*|Diktieren ist auf diesem Gerät nicht verfügbar\..*|Sprich jetzt\.
+    timeout: 60000
+- takeScreenshot: "pic-${output.pic}-own-engine"
+- assertVisible: Keller 12\sDichtung fehlt noch
+# The phone asks, and a refusal costs nothing typed. Android asks a second time, an iPhone never does.
+- evalScript: ${http.get(output.script + 'until=starting')}
+- runFlow:
+    file: ../steps/dictation-field.yaml
+    env:
+      MICROPHONE: unset
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: Diktat startet …
+- takeScreenshot: "pic-${output.pic}-starting"
+- evalScript: ${http.get(output.script + 'until=listening')}
+- extendedWaitUntil:
+    visible: Don.t [aA]llow
+    timeout: 60000
+- takeScreenshot: "pic-${output.pic}-question"
+- tapOn: Don.t [aA]llow
 - runFlow:
     when:
-      visible: Don.t [aA]llow
+      platform: Android
     commands:
+      - assertVisible: WerkFlow darf das Mikrofon nicht nutzen\.
+      - takeScreenshot: "pic-${output.pic}-refused"
+      - tapOn: Erneut versuchen
       - tapOn: Don.t [aA]llow
-      - extendedWaitUntil:
-          visible: WerkFlow darf das Mikrofon nicht nutzen\..*
-          timeout: 60000
-      - takeScreenshot: "pic-${LOOK || 'light'}-dictation-refused"
-- assertVisible: .*Dichtung fehlt noch.*
-- stopApp
-- launchApp:
-    permissions:
-      microphone: allow
-- extendedWaitUntil:
-    visible:
-      id: screen-heute
-    timeout: 60000
+- assertVisible: WerkFlow darf das Mikrofon nicht nutzen\. Erlaube es in den Einstellungen\.
+- takeScreenshot: "pic-${output.pic}-blocked"
+- assertVisible: Einstellungen öffnen
+- assertVisible: Keller 12\sDichtung fehlt noch
+# German is missing, loads and is there.
+- evalScript: ${http.get(output.script + 'model=missing')}
 - runFlow:
-    file: ../steps/dictation-answer.yaml
+    file: ../steps/dictation-field.yaml
     env:
-      BEFORE: dictation-allowed
-- assertNotVisible: Don.t [aA]llow
-- takeScreenshot: "pic-${LOOK || 'light'}-dictation-model"
+      MICROPHONE: allow
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: Deutsch fehlt auf diesem Gerät\. .*
+- takeScreenshot: "pic-${output.pic}-missing"
+- tapOn: Deutsch herunterladen
+- assertVisible: Deutsch wird heruntergeladen\. .*
+- takeScreenshot: "pic-${output.pic}-downloading"
+- evalScript: ${http.get(output.script + 'until=listening')}
+- assertVisible: Du kannst jetzt auf Deutsch diktieren\.
+- takeScreenshot: "pic-${output.pic}-downloaded"
+- assertVisible: Keller 12\sDichtung fehlt noch
+# One tap starts and the next ends. The preview never enters the field, and silence leaves it alone.
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: Sprich jetzt\.
+- takeScreenshot: "pic-${output.pic}-listening"
+- evalScript: ${http.get(output.script + 'until=listening&words=' + encodeURIComponent(PREVIEW))}
+- assertVisible: ${PREVIEW}
+- takeScreenshot: "pic-${output.pic}-preview"
+- tapOn: Diktat für „Was ist noch offen\?“ beenden
+- assertVisible: Mikrofon aus\. Die letzten Wörter folgen …
+- takeScreenshot: "pic-${output.pic}-finishing"
+- evalScript: ${http.get(output.script + 'until=final')}
+- assertVisible: Nichts verstanden\.
+- takeScreenshot: "pic-${output.pic}-nothing-heard"
+- assertVisible: Keller 12\sDichtung fehlt noch
+# The words come in at the cursor, in the middle of the text.
+- evalScript: ${http.get(output.script + 'words=' + encodeURIComponent('Ventil Nummer 4'))}
+- tapOn: Erneut versuchen
+- assertVisible: Ventil Nummer 4
+- tapOn: Diktat für „Was ist noch offen\?“ beenden
+- assertVisible: Keller 12 Ventil Nummer 4\sDichtung fehlt noch
+# A letter typed before the last words keeps them out. The person drops them ...
+- evalScript: ${http.get(output.script + 'until=listening&words=' + encodeURIComponent(REFUSED))}
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: ${REFUSED}
+- tapOn: Diktat für „Was ist noch offen\?“ beenden
+- assertVisible: Mikrofon aus\. Die letzten Wörter folgen …
+- inputText: "5"
+- assertVisible: Keller 12 Ventil Nummer 45\sDichtung fehlt noch
+- evalScript: ${http.get(output.script + 'words=' + encodeURIComponent(REFUSED))}
+- assertVisible: Im Feld hat sich etwas geändert\. .*
+- assertVisible: ${REFUSED}
+- assertVisible: Diktat einfügen
+- takeScreenshot: "pic-${output.pic}-refused-words"
+- tapOn: Diktat verwerfen
+- assertNotVisible: ${REFUSED}
+- assertVisible: Keller 12 Ventil Nummer 45\sDichtung fehlt noch
+# ... or puts them where the cursor is now.
+- evalScript: ${http.get(output.script + 'until=listening&words=' + encodeURIComponent('Pumpe 2 tropft'))}
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: Pumpe 2 tropft
+- tapOn: Diktat für „Was ist noch offen\?“ beenden
+- assertVisible: Mikrofon aus\. Die letzten Wörter folgen …
+- inputText: "6"
+- evalScript: ${http.get(output.script + 'words=' + encodeURIComponent('Pumpe 2 tropft'))}
+- assertVisible: Im Feld hat sich etwas geändert\. .*
+- assertVisible: Keller 12 Ventil Nummer 456\sDichtung fehlt noch
+- tapOn: Diktat einfügen
+- assertVisible: Keller 12 Ventil Nummer 456 Pumpe 2 tropft\sDichtung fehlt noch
+- assertNotVisible: Im Feld hat sich etwas geändert\. .*
 - assertVisible:
     id: screen-abschluss
-- assertVisible: .*Dichtung fehlt noch.*
+# While a form sends, its microphone waits and the text stands.
+- tapOn: Zurück
+- tapOn: Mehr
+- tapOn: Zeiteinträge
+- tapOn: Ende korrigieren, Arbeit 07:24–11:45
+- assertVisible:
+    id: screen-zeitkorrektur
+- tapOn: Neue Zeit, Pflichtfeld
+- waitForAnimationToEnd
+- eraseText: 5
+- inputText: "1130"
+- tapOn: Grund, Pflichtfeld.*
+- waitForAnimationToEnd
+- inputText: Pause 1130
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&held=true')}
+# The keyboard covers the button, which an iPhone's tree still calls visible.
+- swipe:
+    start: 50%,45%
+    end: 50%,15%
+- tapOn: Zur Prüfung einreichen
+- assertVisible:
+    text: Für „Grund“ diktieren
+    enabled: false
+- assertVisible: Pause 1130
+- takeScreenshot: "pic-${output.pic}-saving"
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- assertVisible:
+    id: screen-zeiteintraege

@@ -10,7 +10,24 @@ const { withUniwindConfig } = require('uniwind/metro');
 mkdirSync(join(__dirname, '.expo/types'), { recursive: true });
 
 // uniwind compiles the class names under src/ with the colours and corners of @werkflow/design-tokens.
-module.exports = withUniwindConfig(getDefaultConfig(__dirname), {
+const config = withUniwindConfig(getDefaultConfig(__dirname), {
   cssEntryFile: './src/global.css',
   dtsFile: './.expo/types/uniwind.d.ts',
 });
+
+// The device flows script the phone's speech engine. No other variant's bundle can hold that script.
+const ENGINE = join(__dirname, 'src/dictation/phone-engine.ts');
+const SCRIPTED_ENGINE = join(__dirname, 'e2e/scripted-engine.ts');
+const resolveRequest = config.resolver?.resolveRequest;
+module.exports = {
+  ...config,
+  resolver: {
+    ...config.resolver,
+    /** @type {import('metro-resolver').CustomResolver} */
+    resolveRequest(context, name, platform) {
+      const found = (resolveRequest ?? context.resolveRequest)(context, name, platform);
+      const isEngine = found.type === 'sourceFile' && found.filePath === ENGINE;
+      return isEngine && process.env.APP_VARIANT === 'test' ? { ...found, filePath: SCRIPTED_ENGINE } : found;
+    },
+  },
+};

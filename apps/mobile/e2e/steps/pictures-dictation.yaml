@@ -1,0 +1,56 @@
+# The longest things the microphone's row says, for a large text and a narrow phone: LOOK names the pictures.
+# flows/dictation.yaml takes every other state. The keyboard is closed, because a large text needs the page.
+appId: ${APP_ID}
+name: Pictures dictation
+env:
+  PREVIEW: Im Bad oben ist das Ventil undicht, die Dichtung muss neu, und der Heizkörper im Flur wird seit gestern nicht warm.
+  REFUSED: Im Bad oben ist das Ventil undicht, die Dichtung muss neu, und der Heizkörper im Flur wird seit gestern nicht warm. Die Pumpe im Keller ist laut, am Verteiler fehlt ein Stellantrieb, und der Kunde möchte vor dem nächsten Termin einen Anruf.
+---
+- evalScript: ${output.script = 'http://localhost:4698/stand-in/dictation?'}
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: signed-in.yaml
+- evalScript: ${http.get(output.script + 'fault=dictationOff')}
+- runFlow:
+    file: dictation-field.yaml
+    env:
+      MICROPHONE: allow
+      EMPTY: ${LOOK}-dictation-empty
+- takeScreenshot: "pic-${LOOK}-dictation-keyboard"
+- runFlow:
+    file: picture-dictation-row.yaml
+    env:
+      TEXT: Für „Was ist noch offen\?“ diktieren
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: Siri oder die Diktierfunktion ist aus\. .*
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-dictation-longest-message"
+- evalScript: ${http.get(output.script + 'until=listening&words=' + encodeURIComponent(PREVIEW))}
+- tapOn: Für „Was ist noch offen\?“ diktieren
+- assertVisible: ${PREVIEW}
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-dictation-preview"
+- evalScript: ${http.get(output.script + 'until=listening&words=' + encodeURIComponent(REFUSED))}
+- tapOn: Diktat für „Was ist noch offen\?“ beenden
+- assertVisible: Mikrofon aus\. .*
+- tapOn: Was ist noch offen\?, Pflichtfeld
+- waitForAnimationToEnd
+- inputText: "5"
+- evalScript: ${http.get(output.script + 'words=' + encodeURIComponent(REFUSED))}
+- assertVisible: Im Feld hat sich etwas geändert\. .*
+- takeScreenshot: "pic-${LOOK}-dictation-refused-keyboard"
+- runFlow:
+    file: picture-dictation-row.yaml
+    env:
+      TEXT: Diktat verwerfen
+- takeScreenshot: "pic-${LOOK}-dictation-refused-words"
+- swipe:
+    start: 50%,70%
+    end: 50%,40%
+    duration: 1000
+- waitForAnimationToEnd
+- takeScreenshot: "pic-${LOOK}-dictation-refused-words-end"
+- assertVisible: Diktat verwerfen
