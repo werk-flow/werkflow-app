@@ -6,7 +6,6 @@ import { useState, type SetStateAction } from 'react';
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
 import { InvoiceTotals } from '@/components/rechnungen/invoice-totals';
 import { FormBody } from '@/components/shared/form-body';
-import { AREA_COLUMN } from '@/components/shared/page-shell';
 import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -396,7 +395,7 @@ function OfferContentForm(props: {
   );
   const calculation = figures?.calculation ?? null;
   return (
-    <div role="form" aria-labelledby="offer-content-title" style={AREA_COLUMN} inert={!hydrated}>
+    <div role="form" aria-labelledby="offer-content-title" inert={!hydrated}>
       <FormBody
         state={{
           kind: 'ready',

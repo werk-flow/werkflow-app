@@ -1,7 +1,6 @@
 import { formatMarginPercent } from '@/components/angebote/editor/offer-calculation-panel';
 import { OFFERS_CRUMB } from '@/components/angebote/offers-crumb';
 import { FormPair } from '@/components/shared/form-pair';
-import { AREA_COLUMN } from '@/components/shared/page-shell';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -321,7 +320,7 @@ export function OfferPositionsSkeleton({
   const figures = liveContentFigures(contentFormOf(sections));
   const calculation = figures?.calculation;
   return (
-    <div role="status" aria-label="Positionen werden geladen" style={AREA_COLUMN}>
+    <div role="status" aria-label="Positionen werden geladen">
       <div>
         <Skeleton className="mb-3.5 h-5 w-40" />
         {sections.length === 0 ? (

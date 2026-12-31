@@ -118,15 +118,17 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   const [newest] = revisions;
   // The second wave depends on the snapshot. Its reads never hold back the identity, facts or history.
   const sent = readAwaitedRevision(orgId, offer, newest?.revision);
-  const shared = { revisions, decisions, extra, sent };
   let content: ReactNode;
   if (offer.status === 'entwurf') {
     // „Mit KI erstellen“ drafts into a draft's content, in an organization WerkFlow released it to.
     const kiStart = isAiReleasedFor(orgId);
     content = (
       <OfferDraft
-        {...shared}
         offer={offer}
+        revisions={revisions}
+        decisions={decisions}
+        extra={extra}
+        sent={sent}
         // Only a draft's header changes; its picker offers the office's members as responsible.
         owners={getManagerAssigneeOptions(createSupabaseAdminClient(), orgId)}
         aiDraft={readOfferAiDraft(orgId, offer)}
@@ -149,8 +151,11 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
   } else {
     content = (
       <OfferRecord
-        {...shared}
         offer={offer}
+        revisions={revisions}
+        decisions={decisions}
+        extra={extra}
+        sent={sent}
         work={offer.status === 'angenommen' ? work : null}
         phone={phone}
       />

@@ -1,5 +1,6 @@
 import { FileCheck2 } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import { StatusPill } from '@/components/ui/badge';
@@ -17,11 +18,14 @@ import { formatGermanDate } from '@/lib/utils';
 export function OfferRevisions({
   offerId,
   revisions,
+  steps,
 }: {
   offerId: string;
   revisions: readonly OfferRevision[];
+  /** What a draft of the next revision still offers on the newest sent one. */
+  steps?: ReactNode;
 }) {
-  return (
+  const list = (
     <ul className="divide-y">
       {revisions.map((revision, index) => {
         const replacedBy = index > 0 ? revisions[index - 1]?.revision : undefined;
@@ -67,5 +71,12 @@ export function OfferRevisions({
         );
       })}
     </ul>
+  );
+  if (!steps) return list;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">{steps}</div>
+      {list}
+    </div>
   );
 }

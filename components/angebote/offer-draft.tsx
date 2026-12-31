@@ -9,7 +9,6 @@ import type { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import type { OfferDecisions, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
 import type { OfferExtra } from '@/lib/orders/types';
-import type { AcceptanceRevision } from './offer-acceptance-dialog';
 import { OfferAiDraftLabel } from './offer-ai-draft-label';
 import { hasOfferDecision, OfferDecision } from './offer-decision';
 import { OfferDraftFrame } from './offer-draft-frame';
@@ -17,13 +16,12 @@ import { OfferExtraFailure, OfferExtraNote } from './offer-extra-note';
 import { EditOfferHeaderButton } from './offer-header-dialog';
 import { OfferHeaderFacts } from './offer-header-facts';
 import { OfferKiButton } from './offer-ki';
-import { SentRevisionFailure } from './offer-record';
+import { SentRevisionFailure, type SentRead } from './offer-next-step';
 import { OfferRevisions } from './offer-revisions';
 import { OfferDraftAcceptance, OfferPreviewButton, OfferToolsMenu } from './offer-step-controls';
 import { OfferPositionsSkeleton } from './offers-skeleton';
 
 type Owners = ReturnType<typeof getManagerAssigneeOptions>;
-type SentRead = Promise<AcceptanceRevision | null | 'failed'>;
 type AiDraftRead = Promise<OfferAiDraftNote | null | 'failed'>;
 
 /** An offer in „Entwurf“: its header to read, what an earlier revision still waits for, and the form of its positions. */
@@ -49,21 +47,26 @@ export function OfferDraft({
 }) {
   const [newest] = revisions;
   return (
-    <OfferDraftFrame offer={offer} sentRevision={newest?.revision ?? 0}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Suspense
-          fallback={
-            <ButtonSkeleton variant="outline">
-              <Pencil />
-              Bearbeiten
-            </ButtonSkeleton>
-          }
-        >
-          <HeaderEdit offer={offer} owners={owners} />
-        </Suspense>
-        <OfferPreviewButton />
-        <OfferKiButton />
-      </div>
+    <OfferDraftFrame
+      offer={offer}
+      sentRevision={newest?.revision ?? 0}
+      tools={
+        <>
+          <Suspense
+            fallback={
+              <ButtonSkeleton variant="outline">
+                <Pencil />
+                Bearbeiten
+              </ButtonSkeleton>
+            }
+          >
+            <HeaderEdit offer={offer} owners={owners} />
+          </Suspense>
+          <OfferPreviewButton />
+          <OfferKiButton />
+        </>
+      }
+    >
       <Suspense fallback={null}>
         <OwnersFailure owners={owners} />
       </Suspense>
@@ -117,22 +120,25 @@ function SentRevisions({
       state={{
         kind: 'ready',
         content: (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Suspense
-                fallback={
-                  <ButtonSkeleton variant="outline">
-                    <CheckCircle2 />
-                    Annahme erfassen
-                  </ButtonSkeleton>
-                }
-              >
-                <DraftAcceptance sent={sent} />
-              </Suspense>
-              <OfferToolsMenu reasons={['abgelehnt', 'zurueckgezogen']} />
-            </div>
-            <OfferRevisions offerId={offerId} revisions={revisions} />
-          </div>
+          <OfferRevisions
+            offerId={offerId}
+            revisions={revisions}
+            steps={
+              <>
+                <Suspense
+                  fallback={
+                    <ButtonSkeleton variant="outline">
+                      <CheckCircle2 />
+                      Annahme erfassen
+                    </ButtonSkeleton>
+                  }
+                >
+                  <DraftAcceptance sent={sent} />
+                </Suspense>
+                <OfferToolsMenu reasons={['abgelehnt', 'zurueckgezogen']} />
+              </>
+            }
+          />
         ),
       }}
     />
@@ -149,7 +155,7 @@ async function DraftAcceptance({ sent }: { sent: SentRead }) {
 async function Positions({ offer, aiDraft }: { offer: OfferWithCosts; aiDraft: AiDraftRead }) {
   const note = await aiDraft;
   return (
-    <div className="space-y-4">
+    <>
       {note === 'failed' ? (
         <RegionLoadError title="Ob das Angebot ein KI-Entwurf ist, ist gerade unklar">
           Prüf Titel, Positionen und Preise, bevor du sendest, und versuche es in einem Moment erneut.
@@ -158,6 +164,6 @@ async function Positions({ offer, aiDraft }: { offer: OfferWithCosts; aiDraft: A
         note && <OfferAiDraftLabel note={note} />
       )}
       <OfferContentEditor key={offer.id} offer={offer} />
-    </div>
+    </>
   );
 }
