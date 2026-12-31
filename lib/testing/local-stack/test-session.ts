@@ -103,6 +103,8 @@ export async function runSessionCommand(
     /** A launcher waits for its slot record before exec. Only bun test shares the foreground group. */
     processGroup?: 'inherit-if-contained' | 'contain-subcommands' | 'record-group' | 'record-process';
     stdio?: 'inherit' | 'ignore';
+    /** Called with the command's pid as soon as it runs. */
+    onStarted?: (pid: number) => void;
     onStdout?: (chunk: Buffer) => void;
     onStderr?: (chunk: Buffer) => void;
   },
@@ -134,6 +136,7 @@ export async function runSessionCommand(
   );
   const forget =
     ownsGroup || foreground ? recordInHeavySlot(child, foreground ? 'process' : 'group') : undefined;
+  if (child.pid !== undefined) options.onStarted?.(child.pid);
   if (options.onStdout) child.stdout?.on('data', options.onStdout);
   else child.stdout?.resume();
   if (options.onStderr) child.stderr?.on('data', options.onStderr);
