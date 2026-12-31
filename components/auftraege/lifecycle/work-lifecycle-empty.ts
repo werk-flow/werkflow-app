@@ -13,3 +13,6 @@ export const NO_DEPENDENCIES = {
   reason: 'Diese Arbeit wartet auf keine andere.',
   nextStep: (label: string) => `Muss vorher etwas fertig sein, trag es über „${label}“ ein.`,
 };
+
+/** The next step always keeps the lines these words need, so its schedule never moves the page. */
+export const SCHEDULE_PLACEHOLDER = 'Termin und eingeteiltes Team';

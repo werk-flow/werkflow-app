@@ -138,22 +138,22 @@ async function officeHeader(page: Page, width: number) {
   }, width);
 }
 
-test('the project job keeps the next step below the full title beside the tablet sidebar', async ({
-  page,
-  context,
-}) => {
-  const ready = await context.newPage();
-  // The placeholder holds the wrapped date, time and team of one visit, not the short „Mehrere Termine“.
-  await ready.addInitScript(() => {
-    window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount: 1 };
+for (const visits of [1, 2])
+  test(`the project job with ${visits} planned visits keeps the next step below the full title beside the tablet sidebar`, async ({
+    page,
+    context,
+  }) => {
+    const ready = await context.newPage();
+    await ready.addInitScript((scheduledVisitCount) => {
+      window.uiContractVisit = { plannedDate: '2027-01-15', scheduledVisitCount };
+    }, visits);
+    await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
+    const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
+    expect(frameBreaches(loading, loaded)).toEqual([]);
+    const { title, tools, next } = loaded.parts;
+    expect(title.width).toBe(next.width);
+    expect(title.y).toBeGreaterThan(tools.y + tools.height);
   });
-  await Promise.all([openRecord(page, 'project-loading'), openRecord(ready, 'project')]);
-  const [loading, loaded] = await Promise.all([officeHeader(page, 768), officeHeader(ready, 768)]);
-  expect(frameBreaches(loading, loaded)).toEqual([]);
-  const { title, tools, next } = loaded.parts;
-  expect(title.width).toBe(next.width);
-  expect(title.y).toBeGreaterThan(tools.y + tools.height);
-});
 
 test('the tablet scrollbar leaves the next action and visit in place', async ({ page, context }) => {
   const ready = await context.newPage();

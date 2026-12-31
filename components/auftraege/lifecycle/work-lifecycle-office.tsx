@@ -26,6 +26,7 @@ import {
 } from '@/lib/work-lifecycle/types';
 import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
 import { failingCompletionGates } from './work-lifecycle-completion-gates';
+import { SCHEDULE_PLACEHOLDER } from './work-lifecycle-empty';
 import { completionChecks, NO_HISTORY } from './work-lifecycle-gates-history';
 import { checkDetails, READINESS_CHECK_LABELS, workStatusBadges } from './work-lifecycle-status';
 
@@ -168,7 +169,16 @@ function officeWorkStep(
   const panel = (
     <div role="region" aria-label="Arbeitsstand" className="space-y-3 wrap-anywhere">
       <RecordNextStep
-        step={{ title: 'Nächster Schritt: ' + label, detail: jobSteps?.details, ...(action && { action }) }}
+        step={{
+          title: 'Nächster Schritt: ' + label,
+          detail: jobSteps && (
+            <div className="grid *:col-start-1 *:row-start-1">
+              <span className="invisible">{SCHEDULE_PLACEHOLDER}</span>
+              <span>{jobSteps.details}</span>
+            </div>
+          ),
+          ...(action && { action }),
+        }}
       />
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
