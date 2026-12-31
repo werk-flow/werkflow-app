@@ -1,5 +1,8 @@
+import { getHolidayContextDays, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import { formatDayRange, formatLocalCalendarDay, toLocalDateString } from '@/lib/utils';
+import type { CalendarBoardContext } from './board';
 import { WEEKDAY_SHORT } from './board-layout';
+import { dayRowLabel } from './day-row-status';
 import { formatRefusalDate } from './messages';
 import { calendarAnchorDate, type CalendarNavigationView } from './navigation';
 
@@ -33,6 +36,14 @@ const MONTH_NAMES = [
 
 const DAY_NAMES = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
+/** The holiday or closure the day's header names. */
+export function dayHeaderLabel(holidays: OrganizationHolidayCalendar, dateIso: string): string | null {
+  const year = Number(dateIso.slice(0, 4));
+  const holiday = getHolidayContextDays(holidays, year, year).find((day) => day.date === dateIso);
+  const closure = holidays.closureDays.find((day) => day.closureDate === dateIso);
+  return holiday?.name ?? (closure ? (closure.label ?? 'Betriebsruhe') : null);
+}
+
 /** The phone header shows only the date. Give the employee one line of context even on an ordinary day. */
 export function employeeDayLabel(
   dateIso: string,
@@ -41,6 +52,19 @@ export function employeeDayLabel(
 ): string | undefined {
   if (header && status && header !== status) return `${header} · ${status}`;
   return header || status || DAY_NAMES[calendarAnchorDate(dateIso).getDay()];
+}
+
+/** The employee's line as far as the loaded window and the holidays tell it, for the view that loads. */
+export function knownDayLabel(
+  { board, holidays }: { board: CalendarBoardContext; holidays: OrganizationHolidayCalendar },
+  userId: string,
+  dateIso: string,
+): string | undefined {
+  const own = board.rows.find((row) => row.userId === userId);
+  const day =
+    own && board.days.find((d) => d.employeeRecordId === own.employeeRecordId && d.date === dateIso);
+  const header = dayHeaderLabel(holidays, dateIso);
+  return day || header ? employeeDayLabel(dateIso, header, dayRowLabel(day)) : undefined;
 }
 
 function getISOWeekNumber(date: Date): number {
