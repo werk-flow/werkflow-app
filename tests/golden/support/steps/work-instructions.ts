@@ -181,13 +181,14 @@ export function jobInstructionToggle(item: Locator, markAs: 'done' | 'open'): Lo
 
 /** A step's mark in the project page's „Deine Projektleitung“, which only shows it. */
 export function ledJobStepMark(page: Page, step: string, shownAs: 'done' | 'open'): Locator {
-  return page
-    .getByRole('main')
-    .getByTestId('led-jobs-section')
-    .getByRole('list', { name: INSTRUCTION_EDITOR_COPY.ledJobSteps })
-    .getByRole('listitem')
-    .filter({ hasText: step })
-    .getByLabel(INSTRUCTION_EDITOR_COPY.ledJobStepMark[shownAs], { exact: true });
+  return confirmed(
+    page
+      .getByRole('main')
+      .getByTestId('led-jobs-section')
+      .getByRole('list', { name: INSTRUCTION_EDITOR_COPY.ledJobSteps })
+      .getByRole('listitem')
+      .filter({ hasText: step }),
+  ).getByLabel(INSTRUCTION_EDITOR_COPY.ledJobStepMark[shownAs], { exact: true });
 }
 
 export async function setInstructionCompletionOnJobPage(

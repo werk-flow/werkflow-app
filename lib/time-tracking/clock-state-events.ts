@@ -1,10 +1,13 @@
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+
 /**
  * Which Realtime events the clock-state provider must re-read for. The
  * state depends on the caller's own time rows and on exactly one job: the
- * job of the running session (`activeJobInfo`). Every other `jobs` change
- * (planning writes touch `jobs` on every occurrence save) would re-read the
- * clock state on every open page and, because one client's Server Actions
- * run one after another, delay the content reads behind it.
+ * running session's, or on a break the one it interrupted. Every other
+ * `jobs` change (planning writes touch `jobs` on every occurrence save)
+ * would re-read the clock state on every open page and, because one
+ * client's Server Actions run one after another, delay the content reads
+ * behind it.
  */
 export type ClockStateEvent = {
   table: string;
@@ -31,9 +34,11 @@ export function isCorrectionEventFor(event: ClockStateEvent, userIds: readonly s
   return userIds.some((userId) => userId === subject || userId === requester);
 }
 
+type ClockJobs = Pick<LiveClockState, 'activeJobId' | 'isOnBreak' | 'resumeActivity'>;
+
 export function isClockStateEventRelevant(
   event: ClockStateEvent,
-  activeJobId: string | null,
+  clock: ClockJobs | null,
   viewerId: string | null,
 ): boolean {
   if (event.table === 'time_correction_requests')
@@ -43,5 +48,9 @@ export function isClockStateEventRelevant(
   const rowId = row?.id;
   // A payload without an id is unknown territory: read rather than guess.
   if (rowId === undefined) return true;
-  return activeJobId !== null && rowId === activeJobId;
+  const jobId = clock?.activeJobId ?? clock?.resumeActivity?.jobId ?? null;
+  if (jobId !== null) return rowId === jobId;
+  // The break may have interrupted a job its person may not clock on now (`readClockJobs`), and the
+  // state does not name it: any job may be the one that is open again.
+  return clock?.isOnBreak === true && clock.resumeActivity?.allocationKind === 'unallocated';
 }

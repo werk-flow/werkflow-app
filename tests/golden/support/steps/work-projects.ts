@@ -1,6 +1,6 @@
 // The project page: its jobs, dialogs and schedule.
 import { expect, type Locator, type Page } from '@playwright/test';
-import { SHARED_COPY, visibleText } from './shared';
+import { confirmed, SHARED_COPY, visibleText } from './shared';
 import { fillJobNumber, jobFormField, workCreateSubmit } from './work-creation';
 
 const PROJECT_COPY = {
@@ -65,7 +65,7 @@ export function projectEditDialog(page: Page): Locator {
 
 /** The row of one of the project's jobs, which opens the job. */
 export function projectJobRow(page: Page, jobNumber: string): Locator {
-  return page.getByRole('main').getByRole('link').filter({ hasText: jobNumber });
+  return confirmed(page.getByRole('main').getByRole('link').filter({ hasText: jobNumber }));
 }
 
 /** The delete confirmation of a project, opened from the detail header or the list's row menu. */
