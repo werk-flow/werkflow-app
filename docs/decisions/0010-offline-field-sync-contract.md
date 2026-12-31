@@ -751,3 +751,10 @@ The decision follows the [draft's access and retention rules](#amendment-2026-11
 ## Amendment 2026-12-29: the job page brings the report dialog's code
 
 It replaces the way the **Dialog code** rule loads the code; what the field worker gets stays the same. The report dialog's code is now part of a field worker's job page, which their job list prefetches. The first open without signal therefore finds it, and opening a job downloads no code. The page takes the code up once it is idle. An office page still downloads it on the first open, and the next open loads again after a failure and shows one that persists.
+
+## Amendment 2026-12-31: a booking, a correction and a photo refuse text the database cannot hold
+
+Decided for werk-flow/werkflow-planning#1551. It extends the "Text" rule of [the report draft's amendment](#amendment-2026-12-22-a-report-draft-the-server-cannot-store-as-sent-is-refused) to the note of a `material.booking`, the `reason` of a `time.correction_request` and the `fileName` of a `document.register`. Each answers `rejected` with `invalid`, and the operations behind it go on. No outcome code is new.
+
+- **Kept operations.** The phone reads a stored booking or photo by its own looser format, never by the payload's contract. One that an earlier app version kept with such a text stays readable, is sent and comes back refused. Its person books anew or takes the photo again.
+- **File names.** The person does not type a photo's name, so the phone never asks about it: a name the database cannot hold becomes the name of a photo without one.
