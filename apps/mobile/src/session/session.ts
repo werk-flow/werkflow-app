@@ -15,8 +15,11 @@ export type Binding = {
   readonly signIn: number;
 };
 
-/** `expired`: Supabase Auth ended the session. `forbidden`: the person has no access any more. */
-export type EndReason = 'expired' | 'forbidden';
+/**
+ * `expired`: Supabase Auth ended the session. `forbidden`: the person lost the organization of the session.
+ * `no_membership`: the server named none at all, so the work of every organization is lost.
+ */
+export type EndReason = 'expired' | 'forbidden' | 'no_membership';
 
 /**
  * What the last check with the server said. `entering` and `restored` wait for the first answer: after

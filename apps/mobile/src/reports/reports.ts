@@ -129,8 +129,13 @@ export function createReports({
   session.subscribe(() => {
     const owner = ownerNow();
     const now = session.state();
-    if (previous && now.status === 'signedOut' && now.reason === 'forbidden')
-      void store.revoke(previous).catch(() => set({ failed: true }));
+    if (previous && now.status === 'signedOut') {
+      const lost =
+        now.reason === 'no_membership'
+          ? { userId: previous.userId, organizationId: null }
+          : now.reason === 'forbidden' && ownerOf(previous);
+      if (lost) void store.revoke(lost).catch(() => set({ failed: true }));
+    }
     previous = session.binding();
     const key = keyOf(owner);
     if (key === state.person) return;

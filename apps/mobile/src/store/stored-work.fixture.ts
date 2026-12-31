@@ -260,6 +260,8 @@ async function writeMaterial(device: DeviceStore) {
   await book(anna, { newLine: false });
   await answer({ outcome: 'conflict', code: 'office_changed', means: 'refused' });
   await book(ben);
+  // Ben lost every organization.
+  await device.revokeReports({ userId: ben.userId, organizationId: null });
   await createRecentStore(device).save(anna, { articles: ARTICLES, savedAt: Date.parse(takenAt) });
 }
 

@@ -241,6 +241,13 @@ export function createMaterial({
     return true;
   }
 
+  /** Deletes the bookings a lost membership stopped, once their time is over. What waited behind them goes out. */
+  async function forgetLost(now: Date): Promise<boolean> {
+    const changed = await store.forgetLost(now);
+    if (changed) settled();
+    return changed;
+  }
+
   /** Searches the catalog. It needs signal: the phone never holds the catalog. */
   async function search(query: string): Promise<SearchResult> {
     const binding = session.binding();
@@ -290,6 +297,7 @@ export function createMaterial({
     begin,
     save,
     remove,
+    forgetLost,
     search,
     /** Only fresh stock can supersede what the picker already showed. */
     async article({ itemId, name }: BookedArticle): Promise<Article | 'failed' | null> {

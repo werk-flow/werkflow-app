@@ -1,8 +1,9 @@
 import { MATERIAL_BOOKING_KIND } from '@werkflow/contracts/operations';
 import type { MaterialBookingPayload } from '@werkflow/contracts/material';
 import { z } from '@werkflow/contracts/zod';
+import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
 import { addOperation, type OperationAnswer } from '@/operations/operation-store';
-import { refuseBooking } from '@/store/refusals';
+import { NO_ACCESS, refuseBooking } from '@/store/refusals';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -28,7 +29,8 @@ const bookingSchema = z.object({
  * - `held`: it stands on a take the server has not accepted, so it is not in the box yet.
  * - `waiting`: it lies in the box.
  * - `recorded`: the server has it, and the job's pack was not read since.
- * - `refused`: it needs its person. `reason` is the server's code.
+ * - `refused`: it needs its person. `reason` is the server's code. With `lost_at` its person lost the
+ *   organization: it is never sent, and goes from the phone after its time.
  */
 type BookingState = 'held' | 'waiting' | 'recorded' | 'refused';
 
@@ -83,6 +85,15 @@ function payloadOf(booking: NewBooking): MaterialBookingPayload {
     : { action, lineId, itemId, locationId: location.id, quantity, note };
 }
 
+const lostSchema = z.array(
+  z.object({
+    operation_id: z.string(),
+    user_id: z.string(),
+    organization_id: z.string(),
+    lost_at: z.string(),
+  }),
+);
+
 const recordOf = (booking: NewBooking): string => JSON.stringify(bookingSchema.parse(booking));
 
 export const readBookings = async (
@@ -116,6 +127,20 @@ export function createBookingStore(device: DeviceStore) {
     }
   }
 
+  /**
+   * Deletes a refused booking. With a take that would have made its line, everything that stands on it
+   * goes too: the line will never exist. On a line of the job the rest goes out, and the server decides.
+   */
+  async function discard(database: Database, owner: Owner, operationId: string): Promise<void> {
+    const rows = await readBookings(database, owner);
+    const booking = rows.find((row) => row.operationId === operationId && row.state === 'refused');
+    if (!booking) return;
+    for (const row of rows)
+      if (row === booking || (booking.newLine && standsOn(row, booking)))
+        await drop(database, row.operationId);
+    await release(database, owner);
+  }
+
   /** Gives a refused booking its new content at its old place. What stands on it follows it to its line. */
   async function replace(database: Database, old: PlacedBooking, rows: PlacedBooking[], booking: NewBooking) {
     if (old.jobId !== booking.jobId || old.itemId !== booking.itemId || old.action !== booking.action)
@@ -145,7 +170,10 @@ export function createBookingStore(device: DeviceStore) {
         inTransaction(database, async () => {
           const rows = await readBookings(database, owner);
           if (rows.some(({ operationId }) => operationId === booking.operationId)) return;
-          const old = rows.find(({ operationId, state }) => operationId === replaces && state === 'refused');
+          const old = rows.find(
+            ({ operationId, state, reason }) =>
+              operationId === replaces && state === 'refused' && reason !== NO_ACCESS,
+          );
           if (replaces !== null && !old) throw new Error('The refused booking has changed.');
           if (old) await replace(database, old, rows, booking);
           else
@@ -157,22 +185,29 @@ export function createBookingStore(device: DeviceStore) {
           await release(database, owner);
         }),
       ),
-    /**
-     * Deletes a refused booking. With a take that would have made its line, everything that stands on it
-     * goes too: the line will never exist. On a line of the job the rest goes out, and the server decides.
-     */
     remove: (owner: Owner, operationId: string): Promise<void> =>
       device.useAfterRefusals((database) =>
-        inTransaction(database, async () => {
-          const rows = await readBookings(database, owner);
-          const booking = rows.find((row) => row.operationId === operationId && row.state === 'refused');
-          if (!booking) return;
-          for (const row of rows)
-            if (row === booking || (booking.newLine && standsOn(row, booking)))
-              await drop(database, row.operationId);
-          await release(database, owner);
-        }),
+        inTransaction(database, () => discard(database, owner, operationId)),
       ),
+    /** Deletes what a lost membership stopped once its time is over, whoever uses the phone. */
+    forgetLost: (now: Date): Promise<boolean> =>
+      device.useAfterRefusals(async (database) => {
+        const rows = lostSchema.parse(
+          await database.all(
+            `SELECT operation_id, user_id, organization_id, lost_at FROM material_bookings
+             WHERE state = 'refused' AND lost_at IS NOT NULL`,
+            [],
+          ),
+        );
+        const expired = rows.filter(({ lost_at: at }) =>
+          noAccessTimeOver({ refusal: { kind: 'no_access', at } }, now),
+        );
+        await inTransaction(database, async () => {
+          for (const { operation_id: id, user_id: userId, organization_id: organizationId } of expired)
+            await discard(database, { userId, organizationId }, id);
+        });
+        return expired.length > 0;
+      }),
     /** What the server's answer changes, inside the transaction that settles its operation. */
     answered: async (
       database: Database,

@@ -15,6 +15,7 @@ import {
 } from '@werkflow/contracts/work-artifact-draft';
 import type { z } from '@werkflow/contracts/zod';
 import { watchRetention } from '../session/retention';
+import { createBookingStore } from '../material/booking-store';
 import { createOutcomeStore } from '../visit-outcome/outcome-store';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import { createOperationStore, type AnswerRule } from '../operations/operation-store';
@@ -292,7 +293,7 @@ export function app(
     createId: () => crypto.randomUUID(),
     onArrived: (jobId) => void arrivals.push(jobId),
   });
-  watchRetention(session, reports, createOutcomeStore(device));
+  watchRetention(session, reports, createOutcomeStore(device), createBookingStore(device));
   /** A picture for a report nobody writes any more, so nothing holds it back. */
   const picture = (...picked: Parameters<typeof cached>) => {
     const taken = photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));

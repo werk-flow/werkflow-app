@@ -457,7 +457,7 @@ describe('a shared phone', () => {
     phone.server.members.delete(ANNA);
     await client.checkAccess();
     await quiet();
-    expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+    expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'no_membership' });
     expect(phone.server.asked).toEqual([]);
     expect(await store.read(anna)).toMatchObject([{ documentId: id, state: 'saved' }]);
     expect(phone.disk.kept.has(id)).toBe(true);
