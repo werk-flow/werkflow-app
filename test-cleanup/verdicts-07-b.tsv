@@ -1,0 +1,224 @@
+lib/testing/spec-support/visual-reference-text.test.ts#1	keep	no	A clock-text pattern stops matching one date form, so visual references change with the run day and block UI merges.	-
+lib/testing/spec-support/visual-reference-text.test.ts#2	delete	no	DATE_SEGMENTS is sliced from MONDAY in the module; a wrong stand-in would still be constant.	derivation from MONDAY in tests/audit/support/visual-references.ts
+lib/testing/spec-support/visual-reference-text.test.ts#3	delete	no	BOARD_DATES is computed from the fixed MONDAY; it cannot move with the run day, and an odd stand-in hurts nobody.	nothing, accepted
+lib/testing/spec-support/visual-reference-text.test.ts#4	keep	no	Desktop week header across months, years or two weeks escapes the pattern; every calendar reference then fails the following week.	-
+lib/testing/spec-support/visual-reference-text.test.ts#5	keep	no	The app's compact week format changes and escapes the stand-in, so phone calendar references fail on later weeks.	-
+lib/testing/spec-support/visual-reference-text.test.ts#6	delete	no	Only shows that text without the week patterns is wrong; protects no behaviour.	visual-reference-text.test.ts#4 and #5
+lib/testing/spec-support/visual-reference-text.test.ts#7	delete	no	Repeats idempotence for labels the week loops already normalize.	visual-reference-text.test.ts#5 and #8 (their loops include the stand-in week itself)
+lib/testing/spec-support/visual-reference-text.test.ts#8	keep	no	Week labels of the Wochenzahlen escape the patterns, so their references fail in some later week and block merges.	-
+lib/testing/spec-support/visual-reference-text.test.ts#9	keep	no	The Zeiterfassung week text escapes the patterns and its references fail the next week.	-
+lib/testing/spec-support/visual-reference-text.test.ts#10	keep	no	The week target depends on the run day's weekday; without the stand-in references fail on other weekdays.	-
+lib/testing/spec-support/visual-reference-text.test.ts#11	keep	no	A lone year escapes the pattern, so all such references fail together at New Year.	-
+lib/testing/spec-support/visual-reference-text.test.ts#12	keep	no	Record numbers carry the creation year; losing the pattern fails every such reference at New Year.	-
+lib/testing/spec-support/work-artifact-locators.test.ts#1	rows	no	Keep the plain page selector, the visible-filtered absence and the getByRole('main') absence; the other five rows repeat those branches.	the kept rows and the real-tree scan #7
+lib/testing/spec-support/work-artifact-locators.test.ts#2	delete	no	Made-up accepted samples; a false positive fails the author's own spec loudly.	work-artifact-locators.test.ts#7 over the real specs
+lib/testing/spec-support/work-artifact-locators.test.ts#3	rows	no	Keep the Page parameter, the adminPage fixture alias and the conditional dialog/page rows; the other eight repeat alias resolution.	the kept rows and the real-tree scan #7
+lib/testing/spec-support/work-artifact-locators.test.ts#4	delete	no	Made-up accepted samples; the real specs use semantic owners everywhere, so a false positive fails the scan.	work-artifact-locators.test.ts#7
+lib/testing/spec-support/work-artifact-locators.test.ts#5	rows	no	Keep the refused visible filter, first() and page.locator(':visible') rows; drop the accepted block and the other four refused rows.	the kept rows; accepted forms by the real-tree scan #7
+lib/testing/spec-support/work-artifact-locators.test.ts#6	keep	no	Enforces over the real helpers that each shared section owner starts at main.	-
+lib/testing/spec-support/work-artifact-locators.test.ts#7	keep	no	The repository rule over the real browser specs.	-
+lib/testing/local-stack/browser-world-finalization.test.ts#1	keep	no	Teardown deletes a test world before the parent accepts the evidence, or after a failed run, so the proof is lost.	-
+lib/testing/local-stack/local-stack-startup.test.ts#1	delete	no	A broken health wait fails loudly when a browser job starts its test server; missing cancellation only annoys.	loud failure in scripts/test-server.ts and its backend preflight, in every browser job
+lib/testing/local-stack/migration-compatibility.test.ts#1	delete	yes	Repeats one foreign key without NOT VALID under a release marker.	migration-compatibility.test.ts#2 (second and first assertion)
+lib/testing/local-stack/migration-compatibility.test.ts#2	keep	yes	One validated constraint hides behind a NOT VALID one in the same ALTER and locks a production table.	-
+lib/testing/local-stack/migration-compatibility.test.ts#3	keep	yes	A changed function signature passes unmarked and breaks the release still running.	-
+lib/testing/local-stack/migration-compatibility.test.ts#4	keep	yes	OUT parameters read as inputs, so an incompatible billing function change passes or a correct one is refused.	-
+lib/testing/local-stack/migration-compatibility.test.ts#5	keep	yes	A drop without a valid release marker, or in a last statement without semicolon, reaches production.	-
+lib/testing/local-stack/migration-drift.test.ts#1	keep	no	Comments or layout count as drift, so the sync calls the shared stack ahead and demands a reset that destroys all worlds.	-
+lib/testing/local-stack/migration-drift.test.ts#2	keep	no	A changed function body reads as equal, so local SQL runs and generated types trust a stale schema.	-
+lib/testing/local-stack/migration-drift.test.ts#3	delete	no	Exotic SQL (CHECKPOINT alias, continued E-strings), unlikely in a migration; CI applies the real file to a fresh database.	migration-drift.test.ts#2 for literals; else nothing, accepted
+lib/testing/local-stack/migration-drift.test.ts#4	keep	no	Wrong drift classes let the sync apply onto a foreign stack or block every worktree.	-
+lib/testing/local-stack/migration-drift.test.ts#5	delete	no	Checks how many names a log line shows.	nothing, accepted
+lib/testing/local-stack/migration-drift.test.ts#6	delete	no	The same group prefixes are checked through the refusal that uses them.	stack-sync.test.ts#8 and boat-plan.test.ts "a cheap plan that reads the drifted shared stack goes to Boat"
+lib/testing/local-stack/migration-drift.test.ts#7	delete	no	Only an informational line before a local run; its environment guard is trivial.	stack-sync.test.ts#8 has the same guard for the refusal; else nothing, accepted
+lib/testing/local-stack/migration-history.test.ts#1	keep	yes	A loosened or broken file name pattern drops migrations from the parity and order checks silently.	-
+lib/testing/local-stack/migration-history.test.ts#2	keep	yes	A migration missing on staging or production goes unreported before release or tests.	-
+lib/testing/local-stack/migration-history.test.ts#3	keep	yes	Order-dependent comparison would report false drift and hold the release.	-
+lib/testing/local-stack/migration-history.test.ts#4	keep	yes	Migration commands run while the CLI is linked to another project, PROD included.	-
+lib/testing/local-stack/migration-order.test.ts#1	keep	yes	The gate demands renames for unrelated migrations and blocks normal merges.	-
+lib/testing/local-stack/migration-order.test.ts#2	keep	yes	Two migrations on one table land in opposite order, so staging and fresh databases differ.	-
+lib/testing/local-stack/migration-order.test.ts#3	keep	yes	An edited, renamed or deleted applied migration passes; production never runs the change.	-
+lib/testing/local-stack/migration-order.test.ts#4	keep	yes	A stale branch overwrites a newer main migration with other text; it takes a separate diff path.	-
+lib/testing/local-stack/migration-order.test.ts#5	keep	yes	A DO block conflicting with a newer migration passes because the reader cannot name its target.	-
+lib/testing/local-stack/migration-order.test.ts#6	keep	yes	Two migrations share one version and the ledger keeps only one.	-
+lib/testing/local-stack/migration-order.test.ts#7	keep	yes	Two open pull requests take the same version, or a pull request conflicts with its own file.	-
+lib/testing/local-stack/migration-order.test.ts#8	keep	yes	A branch whose migration is already merged is refused, which blocks squash-merge follow-ups.	-
+lib/testing/local-stack/migration-order.test.ts#9	keep	yes	The merge queue checks only against main and lands two conflicting queued migrations.	-
+lib/testing/local-stack/migration-order.test.ts#10	keep	yes	A new file with an old timestamp escapes the compatibility rules.	-
+lib/testing/local-stack/migration-order.test.ts#11	keep	yes	The gate stops handing main's function catalog to the check, so signature changes pass.	-
+lib/testing/local-stack/migration-targets.test.ts#1	keep	yes	An index, column or comment change no longer names its table and an order conflict passes.	-
+lib/testing/local-stack/migration-targets.test.ts#2	keep	yes	A data migration no longer names what it writes or reads, so its conflict passes.	-
+lib/testing/local-stack/migration-targets.test.ts#3	keep	yes	Function changes are missed, or body writes count and force needless renames.	-
+lib/testing/local-stack/migration-targets.test.ts#4	keep	yes	Conflicting policy changes on one table pass, so access rules differ between databases.	-
+lib/testing/local-stack/migration-targets.test.ts#5	keep	yes	Enum, role, publication or cron changes are missed as conflict targets.	-
+lib/testing/local-stack/migration-targets.test.ts#6	rows	yes	Keep the empty and the plain 'set search_path' prefix; the reader ignores search paths, so the other six repeat one branch.	the two kept rows
+lib/testing/local-stack/migration-targets.test.ts#7	keep	yes	A view and function sharing a name, or a call in a data copy, no longer conflict.	-
+lib/testing/local-stack/migration-targets.test.ts#8	keep	yes	A rename or schema move is tracked only under the old name, so the later conflict passes.	-
+lib/testing/local-stack/migration-targets.test.ts#9	keep	yes	A name with an umlaut is cut and its conflict is missed.	-
+lib/testing/local-stack/migration-targets.test.ts#10	keep	yes	An unreadable statement is dropped silently instead of conflicting with everything.	-
+lib/testing/local-stack/migration-targets.test.ts#11	keep	yes	A semicolon in a comment or string splits a statement and hides its target.	-
+lib/testing/local-stack/migration-targets.test.ts#12	keep	yes	The decision that two migrations conflict or commute breaks, including schema-wide grants.	-
+lib/testing/local-stack/migration-targets.test.ts#13	keep	yes	A view or table copy made before a column change differs from one made after it.	-
+lib/testing/local-stack/migration-targets.test.ts#14	keep	yes	LIKE, INHERITS and partition sources are missed, so table shapes depend on order.	-
+lib/testing/local-stack/migration-targets.test.ts#15	keep	yes	A CASCADE removing unnamed dependents passes as an ordinary drop.	-
+lib/testing/local-stack/migration-targets.test.ts#16	keep	yes	A policy or trigger is lost when its table is recreated in the other order.	-
+lib/testing/local-stack/owned-world-lifecycle.test.ts#1	delete	no	The same unreadable world is run through the real teardown.	browser-world-finalization.test.ts#1 (result 'unreadable')
+lib/testing/local-stack/owned-world-lifecycle.test.ts#2	delete	no	The same failed cleanup is run through the real teardown.	browser-world-finalization.test.ts#1 (result 'cleanup-failed')
+lib/testing/local-stack/owned-world-lifecycle.test.ts#3	delete	no	Double fault: cleanup and archive both fail; the run is red either way.	nothing, accepted
+lib/testing/local-stack/owned-world-lifecycle.test.ts#4	delete	no	Double fault after the world is already gone; the run is red either way.	nothing, accepted
+lib/testing/local-stack/owned-world-lifecycle.test.ts#5	delete	no	The success path runs through the real teardown.	browser-world-finalization.test.ts#1 (result 'passed')
+lib/testing/local-stack/owned-world-lifecycle.test.ts#6	delete	no	Checks two literal fields the real teardown test also reads.	browser-world-finalization.test.ts#1 (cleanedAt set, retainedAt null)
+lib/testing/local-stack/owned-world-lifecycle.test.ts#7	delete	no	Checks a history field no code reads afterwards.	nothing, accepted
+lib/testing/local-stack/realtime-health.test.ts#1	delete	no	A needless restart costs seconds and shows in the log.	nothing, accepted
+lib/testing/local-stack/realtime-health.test.ts#2	delete	no	Without the restart the timing groups fail red on the slow service; nothing passes wrongly.	loud failure of the timing-sensitive browser group
+lib/testing/local-stack/realtime-health.test.ts#3	delete	no	A sick service fails the browser group that follows; only the hint is lost.	loud failure of the following group
+lib/testing/local-stack/realtime-health.test.ts#4	delete	no	A slow service makes timings worse, never falsely green.	loud failure of the following group
+lib/testing/local-stack/realtime-probe.test.ts#1	delete	no	A leaked probe user in the disposable local stack, or a longer measured probe, stops nobody.	nothing, accepted
+lib/testing/local-stack/shared-stack-migration.test.ts#1	rows	no	Keep 'supabase migration up', the bash -lc form, 'db push --local' and 'migration repair --local'; the rest repeat launcher spellings.	the kept rows; the ledger trigger refuses the write (supabase/tests/shared_stack_ledger_guard.sql)
+lib/testing/local-stack/shared-stack-migration.test.ts#2	keep	no	A raw reset deletes every worktree's test worlds, and no trigger below the hook stops it.	-
+lib/testing/local-stack/shared-stack-migration.test.ts#3	rows	no	Keep the redirect into docker exec, the piped cat, psql -f, the \i heredoc and one docker exec sh -c row; the others repeat them.	the kept rows; stack-sync.test.ts#8 refuses plans after a recorded change
+lib/testing/local-stack/shared-stack-migration.test.ts#4	rows	no	Keep stack:sync, stack:reset, types:generate, 'db push' for staging, git grep, plain cat and the docker select; the others repeat them.	the kept rows; a false refusal is loud
+lib/testing/local-stack/shared-stack-migration.test.ts#5	delete	no	A refused exotic call would be loud; a passed one is already the stated threat model.	the ledger trigger (supabase/tests/shared_stack_ledger_guard.sql)
+lib/testing/local-stack/shared-stack-migration.test.ts#6	keep	no	The hook file exits 0 for every call, so all its rules silently stop applying.	-
+lib/testing/local-stack/stack-sync.test.ts#1	keep	no	The sync no longer applies merged migrations and every local plan on the machine drifts.	-
+lib/testing/local-stack/stack-sync.test.ts#2	keep	no	A stack with a branch's migration passes as main and corrupts every worktree's results.	-
+lib/testing/local-stack/stack-sync.test.ts#3	keep	no	Without --include-all a merged older migration blocks the sync on every machine.	-
+lib/testing/local-stack/stack-sync.test.ts#4	delete	no	The unknown-version refusal is already asserted; the rest is recovery wording.	stack-sync.test.ts#2 (renumbered case)
+lib/testing/local-stack/stack-sync.test.ts#5	keep	no	An unreadable ledger reads as current, so check:changed passes on an unproven stack.	-
+lib/testing/local-stack/stack-sync.test.ts#6	rows	no	Keep the refusal naming the pasted object, pending migrations not hiding it, and the unreadable record; drop the null-identity and 'and 2 more' wording.	the kept assertions
+lib/testing/local-stack/stack-sync.test.ts#7	keep	no	Realtime's own publication counts as foreign change and demands a reset on every machine.	-
+lib/testing/local-stack/stack-sync.test.ts#8	keep	no	Local SQL and browser proofs run on a schema somebody pasted into the shared stack.	-
+lib/testing/local-stack/stack-sync.test.ts#9	delete	no	Copies fragments of the trigger SQL whose behaviour a SQL test proves.	stack-sync.test.ts#11 with supabase/tests/shared_stack_ledger_guard.sql
+lib/testing/local-stack/stack-sync.test.ts#10	delete	no	Copies SQL and script fragments; the SQL test proves the record's behaviour.	stack-sync.test.ts#11 with supabase/tests/shared_stack_ledger_guard.sql
+lib/testing/local-stack/stack-sync.test.ts#11	keep	no	The SQL test keeps proving an old trigger while the sync installs a changed one.	-
+lib/testing/local-stack/stack-sync.test.ts#12	delete	no	Checks only the words of two printed messages.	nothing, accepted
+lib/testing/local-stack/stack-sync.test.ts#13	delete	no	Copies command strings; a stack left behind main is named before each local plan.	loud: the drift line of localDriftNotice and boat-plan
+lib/testing/local-stack/supabase-cli-cache.test.ts#1	keep	yes	Rule over the real workflows: the release would run a cached binary with PROD credentials.	-
+lib/testing/local-stack/supabase-cli-cache.test.ts#2	keep	no	Rule over the real action: a GitHub download outage stops CI and staging again.	-
+lib/testing/local-stack/test-session.test.ts#1	delete	no	After Ctrl+C the next command would start and be killed at once; harmless.	test-session.test.ts#2 for the kill; else nothing, accepted
+lib/testing/local-stack/test-session.test.ts#2	keep	no	Cancelling leaves servers and browsers running that hold ports, the stack and memory.	-
+lib/testing/local-stack/test-session.test.ts#3	keep	no	A test process killed by the kernel reads as success, or the session hangs on its children.	-
+lib/testing/local-stack/test-session.test.ts#4	delete	no	Checks the absence of one log line.	nothing, accepted
+lib/testing/local-stack/test-session.test.ts#5	delete	no	A leaked signal listener in a short-lived script has no effect.	nothing, accepted
+lib/testing/local-stack/test-session.test.ts#6	keep	no	Closing the terminal leaves the run holding the shared stack lock for every worktree.	-
+lib/testing/local-stack/test-session.test.ts#7	delete	no	Our own start callbacks do not throw; an exotic double fault.	nothing, accepted
+lib/testing/local-stack/test-session.test.ts#8	delete	no	A leaked abort listener after a failed spawn has no effect.	nothing, accepted
+lib/testing/local-stack/test-session.test.ts#9	keep	no	Resolving on exit instead of close cuts reports and plans that callers parse.	-
+lib/testing/local-stack/wait-for-edge-runtime.test.ts#1	keep	no	The one restart of a crashed edge runtime breaks and red browser jobs block the merge queue.	-
+lib/testing/local-stack/wait-for-edge-runtime.test.ts#2	delete	no	The job is red either way; only its diagnostics and speed differ.	nothing, accepted
+lib/testing/local-stack/wait-for-free-ports.test.ts#1	delete	no	The preparation test runs the same real script with a held port that becomes free.	lib/testing/ci/prepare.test.ts "the stack waits for a port a closed connection still holds, then starts once"
+lib/testing/local-stack/wait-for-free-ports.test.ts#2	delete	no	Checks a warning text; a wrong exit fails the CI job loudly.	loud failure of the CI preparation step
+lib/testing/local-stack/wait-for-free-ports.test.ts#3	delete	no	Checks how the log names a holder; the stack start decides itself.	nothing, accepted
+lib/testing/local-stack/wait-for-free-ports.test.ts#4	delete	no	Checks silence and a warning text; every CI stack start takes the free-port path.	loud failure of the CI preparation step
+lib/testing/local-stack/world-mail-cleanup.test.ts#1	keep	no	World cleanup deletes another run's mail in the shared stack, or stops halfway and leaves its rows and users.	-
+lib/testing/staging/boundary.test.ts#1	delete	yes	Staging pages and assets pass the same verdict in the route tests.	route.test.ts#2 (page) and #3 (asset)
+lib/testing/staging/boundary.test.ts#2	keep	yes	A journey opens production or a look-alike host as its page.	-
+lib/testing/staging/boundary.test.ts#3	keep	yes	A journey opens a live Stripe Checkout and could pay with real money.	-
+lib/testing/staging/boundary.test.ts#4	keep	yes	A loosened pattern admits PROD's bucket, unsigned or foreign files as a page.	-
+lib/testing/staging/boundary.test.ts#5	delete	no	A wrongly refused Stripe or Supabase host fails the next Checkout journey loudly; it opens nothing.	loud failure of the staging journey; Supabase asset in route.test.ts#3
+lib/testing/staging/boundary.test.ts#6	keep	yes	Assets or frames from PROD, another project or a look-alike host load.	-
+lib/testing/staging/boundary.test.ts#7	delete	yes	The same header on a staging request is asserted where it is sent.	route.test.ts#3 (first hop carries the bypass)
+lib/testing/staging/boundary.test.ts#8	keep	yes	The bypass secret goes to Stripe, Supabase, production or a look-alike.	-
+lib/testing/staging/boundary.test.ts#9	keep	yes	A refused URL prints with its sign-in code or token.	-
+lib/testing/staging/boundary.test.ts#10	delete	no	The refused page is aborted anyway, so the journey cannot go on.	requestVerdict cases #2 and #3; loud failure of the journey
+lib/testing/staging/boundary.test.ts#11	delete	no	An unclosed empty popup hurts nobody.	nothing, accepted
+lib/testing/staging/boundary.test.ts#12	delete	no	The verdict refuses it already; this only names how it is printed.	boundary.test.ts#6
+lib/testing/staging/boundary.test.ts#13	delete	no	Closing stray popups is comfort; the refused page never loaded.	nothing, accepted
+lib/testing/staging/boundary.test.ts#14	delete	no	Timing detail of closing an empty popup.	nothing, accepted
+lib/testing/staging/boundary.test.ts#15	delete	no	A closed journey page fails the journey at its next step.	loud failure of the staging journey
+lib/testing/staging/boundary.test.ts#16	keep	yes	Photo pages reach live Checkout, another project or write the database directly.	-
+lib/testing/staging/boundary.test.ts#17	keep	yes	A signed photo request for another organization, bucket, method or case is admitted.	-
+lib/testing/staging/checkout.test.ts#1	keep	yes	Typed names, addresses, card numbers or keys from the Checkout form reach the printed line.	-
+lib/testing/staging/checkout.test.ts#2	delete	no	Checks the wording of one failure line.	runs.test.ts#23 for the named step without error text
+lib/testing/staging/checkout.test.ts#3	delete	no	Best-effort diagnostics; the journey is red either way.	nothing, accepted
+lib/testing/staging/original.test.ts#1	keep	yes	The journey accepts an invoice original without reading its number, type or rule results.	-
+lib/testing/staging/original.test.ts#2	keep	yes	A bare PDF with XML passes as a ZUGFeRD PDF/A-3 original.	-
+lib/testing/staging/original.test.ts#3	keep	yes	The associated-file mark is reported present though the PDF names another attachment; #2 never sees this mark missing.	-
+lib/testing/staging/original.test.ts#4	delete	no	Our renderer writes no XML comments; a wrong number mismatches the invoice row loudly.	loud failure of the invoice journey; original.test.ts#1 for the number
+lib/testing/staging/original.test.ts#5	keep	yes	An original whose amounts break the EN 16931 rules passes the staging proof.	-
+lib/testing/staging/original.test.ts#6	keep	yes	A PDF without an embedded invoice passes the staging proof.	-
+lib/testing/staging/photo-link.test.ts#1	keep	no	Cached tokens or repeated calls drop out and the real AI cost per case is understated.	-
+lib/testing/staging/photo-link.test.ts#2	delete	no	Invalid ledger rows would only distort one printed staging figure; the schema refuses most.	zod schema in photo-link.ts; else nothing, accepted
+lib/testing/staging/photo-link.test.ts#3	keep	no	The journey's chart check accepts a stuck or doubled case, so the proof is false.	-
+lib/testing/staging/photo-link.test.ts#4	keep	yes	Somebody adds customer names, phone numbers or answers to the readable photo columns.	-
+lib/testing/staging/photo-link.test.ts#5	keep	yes	The ledger read loses its organization or case scope and reads other customers' rows.	-
+lib/testing/staging/photo-run.test.ts#1	keep	yes	A hand-made organization object opens the browser and readers on a partner's organization.	-
+lib/testing/staging/photo-run.test.ts#2	keep	yes	A reused run id takes over or deletes another run's actor on staging.	-
+lib/testing/staging/photo-run.test.ts#3	keep	yes	A run changes or re-keys an account another process created.	-
+lib/testing/staging/photo-run.test.ts#4	keep	yes	An account without our mark is deleted by an id from an untrusted reply.	-
+lib/testing/staging/photo-run.test.ts#5	keep	yes	A lost reply widens cleanup beyond this run or hides what it left on staging.	-
+lib/testing/staging/readers.test.ts#1	keep	yes	A staging read loses its organization filter.	-
+lib/testing/staging/readers.test.ts#2	keep	yes	Recipient, buyer or address columns, or SQL inside an id, pass the reader.	-
+lib/testing/staging/readers.test.ts#3	keep	yes	An invite code of another organization or an Admin role is read.	-
+lib/testing/staging/readers.test.ts#4	keep	yes	A live Stripe object passes, or customer names and mail reach the journey's output.	-
+lib/testing/staging/route.test.ts#1	keep	yes	A redirect from staging carries the browser to production unchecked.	-
+lib/testing/staging/route.test.ts#2	keep	yes	A page redirect is handed to Chromium, which follows it without asking the boundary.	-
+lib/testing/staging/route.test.ts#3	keep	yes	The bypass header follows an asset's redirect to another origin.	-
+lib/testing/staging/route.test.ts#4	delete	no	Copies browser redirect rules; a wrong method fails the journey's next request loudly.	loud failure of the staging journey
+lib/testing/staging/route.test.ts#5	delete	no	Rare double redirect; a wrong method fails loudly.	loud failure of the staging journey
+lib/testing/staging/route.test.ts#6	delete	no	Playwright body encoding detail; the request fails loudly.	loud failure of the staging journey
+lib/testing/staging/route.test.ts#7	delete	no	Redirected PUT detail; a wrong method fails loudly.	loud failure of the staging journey
+lib/testing/staging/route.test.ts#8	delete	no	A redirect loop never happens on a working staging, and the journey times out anyway.	nothing, accepted
+lib/testing/staging/route.test.ts#9	delete	no	Helper details; resolving a relative target is asserted through the route.	route.test.ts#2
+lib/testing/staging/route.test.ts#10	keep	yes	An empty organization id switches photo mode off and allows direct database writes.	-
+lib/testing/staging/route.test.ts#11	keep	yes	An authorization header is replayed to the redirect's target.	-
+lib/testing/staging/route.test.ts#12	keep	yes	A photo redirect replays credentials or prints the signed link.	-
+lib/testing/staging/route.test.ts#13	delete	no	A broken sign-in redirect fails the photo journey at its first step.	loud failure of the photo journey
+lib/testing/staging/route.test.ts#14	delete	no	The redirect is aborted in every row; only whether the journey also fails differs.	route.test.ts#12 for the abort and the hidden link
+lib/testing/staging/route.test.ts#15	keep	yes	A redirected request with a cookie or apikey is replayed outside photo mode; no other case has these headers.	-
+lib/testing/staging/runs.test.ts#1	delete	no	newRunId validates its own result and throws.	the RUN_ID check inside newRunId
+lib/testing/staging/runs.test.ts#2	delete	no	The simulated Admin address is asserted literally on the real creation request.	photo-run.test.ts#3 (createdEmail) and readers.test.ts#3 (Admin role refused)
+lib/testing/staging/runs.test.ts#3	delete	no	Repeats the address template; cleanup finding the member is asserted elsewhere.	runs.test.ts#10
+lib/testing/staging/runs.test.ts#4	keep	yes	A look-alike address of a real staging user counts as a run actor and is deleted.	-
+lib/testing/staging/runs.test.ts#5	keep	yes	The cleanup query returns users without their own run marker.	-
+lib/testing/staging/runs.test.ts#6	keep	yes	A photo run's cleanup reads another run's or an unmarked account.	-
+lib/testing/staging/runs.test.ts#7	keep	yes	The sweep selects the beta partner's organization or a run still in use.	-
+lib/testing/staging/runs.test.ts#8	keep	yes	A run's own cleanup deletes another run's actor and organization.	-
+lib/testing/staging/runs.test.ts#9	keep	yes	An account with a missing or foreign marker is deleted because its address looks right.	-
+lib/testing/staging/runs.test.ts#10	keep	yes	Members stay behind, or an unmarked member account is deleted.	-
+lib/testing/staging/runs.test.ts#11	delete	no	created_at comes from Postgres, and an invalid date never compares as older anyway.	nothing, accepted
+lib/testing/staging/runs.test.ts#12	delete	no	If the refusal is not recognized, the cleanup fails loudly.	loud failure of the staging cleanup
+lib/testing/staging/runs.test.ts#13	delete	no	A wrongly retired run only leaves test rows on staging and is printed.	nothing, accepted
+lib/testing/staging/runs.test.ts#14	delete	no	An empty refusal list; trivial guard.	nothing, accepted
+lib/testing/staging/runs.test.ts#15	keep	yes	The sweep tries again to delete a run that holds recorded working time.	-
+lib/testing/staging/runs.test.ts#16	delete	no	A three-line mapping; its null and known value run through the selection.	runs.test.ts#15 and #7
+lib/testing/staging/runs.test.ts#17	delete	no	Nobody writes another marker, and the app itself refuses to delete recorded time.	nothing, accepted
+lib/testing/staging/runs.test.ts#18	delete	no	Wrong order makes the member's account deletion fail loudly.	loud failure of the staging cleanup
+lib/testing/staging/runs.test.ts#19	delete	no	A too long origins line would fail the journey's last print loudly.	nothing, accepted
+lib/testing/staging/runs.test.ts#20	keep	yes	A password, key or address prints in a failure line.	-
+lib/testing/staging/runs.test.ts#21	keep	yes	A sign-in code or token in a URL query prints in a failure line.	-
+lib/testing/staging/runs.test.ts#22	keep	yes	A browser's or provider's raw error text with headers or payer data prints.	-
+lib/testing/staging/runs.test.ts#23	keep	yes	A named step prints the original error with its Checkout session URL.	-
+lib/testing/staging/runs.test.ts#24	delete	yes	The same refusal of a known secret value is asserted for tokens and passwords.	runs.test.ts#26
+lib/testing/staging/runs.test.ts#25	keep	yes	An address or key passes into a printed fact.	-
+lib/testing/staging/runs.test.ts#26	keep	yes	A customer's photo link token prints in a fact, field name or failure.	-
+lib/testing/runs/archive-state.test.ts#1	keep	no	Restoring a diagnostic copies old result files, which then pass as fresh evidence.	-
+lib/testing/runs/archive-state.test.ts#2	keep	no	A retained world without its archive loses protection and its data is swept.	-
+lib/testing/runs/archive-state.test.ts#3	keep	no	A stricter world schema drops protection from older retained worlds.	-
+lib/testing/runs/archive-state.test.ts#4	delete	no	The same mirror function removes a retired file in the workload case.	archive-state.test.ts#1 (planning workload removed from the target)
+lib/testing/runs/archive-state.test.ts#5	keep	no	A diagnostic restores a stale or foreign world and works on its data.	-
+lib/testing/runs/incident-mechanisms.test.ts#1	delete	no	Checks the wording rule of a classification note; a weak note would stop no work.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#2	delete	no	A false refusal shows at once when someone classifies a run.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#3	delete	no	Token parsing detail of the same note check.	nothing, accepted
+lib/testing/runs/incident-mechanisms.test.ts#4	delete	no	An unreadable config refuses real notes loudly at classification.	nothing, accepted
+lib/testing/runs/incident-record.test.ts#1	delete	no	Decides only whether a diagnosis note needs a tier.	nothing, accepted
+lib/testing/runs/incident-record.test.ts#2	delete	no	Checks the wording of a diagnosis note.	nothing, accepted
+lib/testing/runs/recovery-rehearsal.test.ts#1	keep	yes	The rehearsal drops the shared database or a real document bucket.	-
+lib/testing/runs/recovery-rehearsal.test.ts#2	keep	yes	The rehearsal writes to and deletes from cloud storage or another service.	-
+lib/testing/runs/recovery-rehearsal.test.ts#3	rows	yes	Keep valid hosts and 172.15, 172.32, 172.217, 192.0.2.1, 192.169, 127.0.0.2; drop the five malformed addresses, one isIP branch Docker never reports.	the kept rows; node's isIP
+lib/testing/runs/recovery-rehearsal.test.ts#4	rows	yes	Keep the restore and verify stages; the other three run the same loop.	the two kept stages
+lib/testing/runs/recovery-rehearsal.test.ts#5	keep	yes	A rehearsal that left its copies behind is accepted as passed.	-
+lib/testing/runs/recovery-rehearsal.test.ts#6	delete	yes	A journal failing at the first stage is part of the always-failing journal.	recovery-rehearsal.test.ts#7
+lib/testing/runs/recovery-rehearsal.test.ts#7	keep	yes	A full disk skips cleanup or lets the rehearsal pass without a journal.	-
+lib/testing/runs/recovery-rehearsal.test.ts#8	keep	yes	One failed removal stops the rest and leaves copied databases and buckets behind.	-
+lib/testing/runs/recovery-rehearsal.test.ts#9	keep	yes	The rehearsal drops databases through a remote Docker daemon.	-
+lib/testing/runs/recovery-rehearsal.test.ts#10	delete	no	Checks reported milliseconds per stage.	nothing, accepted
+lib/testing/runs/recovery-rehearsal.test.ts#11	keep	yes	A restore that lost a personnel document is accepted.	-
+lib/testing/runs/recovery-rehearsal.test.ts#12	keep	yes	A truncated file counts as restored.	-
+lib/testing/runs/recovery-rehearsal.test.ts#13	keep	yes	An orphan prints a file name with a person's name, or an unexpected one passes.	-
+lib/testing/runs/recovery-rehearsal.test.ts#14	keep	yes	The seed loses versions, copies or protected files, so the rehearsal stops proving them silently.	-
+lib/testing/runs/recovery-rehearsal.test.ts#15	delete	no	Repeats a small zod schema; malformed output fails the rehearsal loudly.	documentPathRows schema in recovery-rehearsal.ts
+lib/testing/runs/recovery-rehearsal.test.ts#16	keep	yes	Changed row access after a restore goes unnoticed.	-
+lib/testing/runs/recovery-rehearsal.test.ts#17	keep	yes	A schema difference after the restore is filtered away with the random keys.	-
+lib/testing/runs/recovery-rehearsal.test.ts#18	delete	yes	The naming runs through the same reconciliation; a restore that threw on the lost object would fail the rehearsal loudly.	recovery-rehearsal.test.ts#11
+lib/testing/runs/recovery-rehearsal.test.ts#19	delete	no	A wrong personnel seed fails the first rehearsal stage in the database function.	loud failure of the rehearsal's seed stage
