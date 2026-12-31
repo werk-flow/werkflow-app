@@ -22,6 +22,11 @@ import { accountingWrite, invoiceCases } from '../../../lib/settings/accounting'
 import { expectReady, writeCapture } from './acceptance-captures';
 import { switchScheme } from '../../../lib/testing/scheme';
 
+const OFFICE_JOB_PAGES: readonly string[] = [
+  '/auftraege/[jobNumber]',
+  '/auftraege/projekt/[projectNumber]/[jobNumber]',
+];
+
 /**
  * The billing review writes its job's number beside the step, where the world's long number wraps like no
  * number of the app. The page opens by id, so its address survives. A route that carries the number does not
@@ -106,11 +111,6 @@ async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<vo
     .throwOnError();
 }
 
-const OFFICE_JOB_PAGES: readonly string[] = [
-  '/auftraege/[jobNumber]',
-  '/auftraege/projekt/[projectNumber]/[jobNumber]',
-];
-
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
   context: SurfaceContext,
@@ -120,11 +120,11 @@ export async function captureSkeletonGeometry(
 ): Promise<void> {
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
+  if (OFFICE_JOB_PAGES.includes(capture.route) && capture.role !== 'employee')
+    await giveJobsTheirUsualRows(context.world);
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
-  if (OFFICE_JOB_PAGES.includes(capture.route) && capture.role !== 'employee')
-    await giveJobsTheirUsualRows(context.world);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
