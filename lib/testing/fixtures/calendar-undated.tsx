@@ -128,7 +128,7 @@ assert.deepEqual(await readCalendarQueues(both), { success: true, jobs: [], unda
 const { CalendarUndated } = await import('@/components/kalender/calendar-undated');
 const render = (shown: UndatedJobs | null, failed = !shown) =>
   renderToStaticMarkup(
-    <CalendarUndated phone={false} queue={{ shown, failed, retry: async () => {} }} onPlanned={() => {}}>
+    <CalendarUndated queue={{ shown, failed, retry: async () => {} }} onPlanned={() => {}}>
       Einsätze
     </CalendarUndated>,
   );

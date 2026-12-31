@@ -254,6 +254,7 @@ test('one planning change reads both queues once without a page reload', async (
 
 for (const [width, places, closed, normal] of [
   [375, [1, 2], [3, 2], [2, 3]],
+  [700, [1, 2], [3, 2], [2, 3]],
   [1280, [1, 2, 3, 4], [5, 2, 3, 4], [2, 3, 4, 5]],
   [1920, [1, 2, 3, 4, 5, 6], [7, 2, 3, 4, 5, 6], [2, 3, 4, 5, 6, 7]],
 ] as const) {
