@@ -176,6 +176,19 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/testing/ci-cost/summary.ts', test: 'lib/testing/ci-cost/summary.test.ts' }],
   },
   {
+    path: 'scripts/compare-screen.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/drift/screen-comparison.ts',
+        test: 'lib/testing/spec-support/drift-comparison.test.ts',
+      },
+      {
+        module: 'lib/testing/drift/compare-run.ts',
+        test: 'lib/testing/spec-support/drift-comparison.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/date-lookahead-plan.ts',
     coveredBy: [{ module: 'lib/testing/date-lookahead.ts', test: 'lib/testing/date-lookahead.test.ts' }],
   },
@@ -494,6 +507,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: '.github/scripts/credential-expiry.tsv',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],
+  },
+  {
+    path: 'lib/testing/drift/removed-views.json',
+    tests: ['lib/testing/publication/shrink-only-lists.test.ts'],
   },
   {
     path: 'lib/testing/runner/gateway-client-preload.mjs',

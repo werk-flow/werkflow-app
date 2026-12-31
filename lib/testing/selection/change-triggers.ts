@@ -29,9 +29,9 @@ export type ChangeTrigger = 'critical' | 'product' | 'scope' | 'own-test' | 'rel
 
 /**
  * The critical journeys a change plan runs whenever product code, a migration
- * or shared test support changed, with the role each one stands for. The
- * owner approved this set on 2026-10-29 (werk-flow/werkflow-planning#34). A
- * change to it needs the owner.
+ * or shared test support changed, with the role each one stands for
+ * (werk-flow/werkflow-planning#34). A journey may join freely; it leaves only
+ * together with its golden group (lib/testing/publication/shrink-only-lists.ts).
  */
 export const CRITICAL_JOURNEYS: Readonly<
   Record<string, { readonly role: 'all' | 'employee' | 'buero' | 'admin'; readonly journey: string }>

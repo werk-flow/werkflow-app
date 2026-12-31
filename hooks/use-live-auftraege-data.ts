@@ -28,7 +28,7 @@ export function useLiveAuftraegeData({
   // triggers a debounced route refresh, and the render below adopts the fresh
   // props. The setters remain for the caller's own-action optimistic echoes
   // (D4: a user's own action reflects instantly).
-  useRealtimeRouterRefresh({
+  const refreshList = useRealtimeRouterRefresh({
     tables: showParkingReasons
       ? ['jobs', 'projects', 'job_assignments', 'work_blockers']
       : ['jobs', 'projects', 'job_assignments'],
@@ -79,5 +79,7 @@ export function useLiveAuftraegeData({
     projects,
     jobAssignmentMap,
     setJobAssignmentMap,
+    /** For an own save whose response does not bring the list again. */
+    refreshList,
   };
 }
