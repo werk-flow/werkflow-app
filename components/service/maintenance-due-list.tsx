@@ -33,11 +33,11 @@ const CREATE_VISIT = (
   </ButtonSkeleton>
 );
 
-/** The date above the status pill. */
+/** The date above the status pill, with the deeper bottom padding of the loaded cells. */
 const DATE_AND_STATUS = (
   <>
     <Skeleton className="h-4 w-24 max-w-full" />
-    <Skeleton className="mt-1.5 h-5.5 w-16" />
+    <Skeleton className="mt-1.5 mb-1.5 h-5.5 w-16" />
   </>
 );
 

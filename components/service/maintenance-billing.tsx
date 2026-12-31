@@ -48,12 +48,15 @@ export function MaintenanceOfficeBoundary({ children }: { children: ReactNode })
   return <Fragment key={activeOrg.orgId}>{children}</Fragment>;
 }
 
-/** The outcome's pill above the report's state, which takes two lines in its narrow column. */
+/**
+ * The outcome's pill above the report's state, which takes two lines in its narrow column, with the deeper
+ * bottom padding of the loaded cells.
+ */
 const OUTCOME_AND_REPORT = (
   <>
     <Skeleton className="h-5.5 w-20" />
     <Skeleton className="mt-1 h-3 w-24 max-w-full" />
-    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
+    <Skeleton className="mt-1 mb-1.5 h-3 w-24 max-w-full" />
   </>
 );
 
