@@ -11,7 +11,7 @@ import { HeldUntilHydrated } from '../job-detail/held-until-hydrated';
 import { JobChargingBasisSection, JobOrdersSection } from '../job-detail/job-order-sections';
 import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { OFFICE_WORK } from '../lifecycle/work-lifecycle-office';
-import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
+import type { OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import { OfficeProjectJobs } from './office-project-jobs';
@@ -100,7 +100,6 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                 }
                 details={<ProjectFields {...props} />}
               >
-                <ProjectOrigin originRequest={content.originRequest} projectId={liveProject.id} />
                 {handoverFailed && !handover && (
                   <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />
                 )}
@@ -109,7 +108,7 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
                     {handover.summary(work.promotedAction === 'handover' ? 'promoted' : 'secondary')}
                   </StaleRegion>
                 )}
-                <WorkRequestEntriesSection kind="project" id={liveProject.id} />
+                <WorkRequestEntriesSection bare kind="project" id={liveProject.id} />
                 {content.scopeSection}
                 <ProjectEvidence state={state} currentUserId={content.currentUserId} office />
                 <ProjectTime state={state} office />
@@ -120,24 +119,6 @@ export function OfficeProjectContent(content: OfficeProjectContentProps) {
       />
       <ProjectDialogs {...props} />
     </HeldUntilHydrated>
-  );
-}
-
-/** The request the project came from. After a failed refresh the last one stays, marked as outdated. */
-function ProjectOrigin({
-  originRequest,
-  projectId,
-}: Pick<OfficeProjectContentProps, 'originRequest'> & { projectId: string }) {
-  const { shown, stale } = useGroupRead<Exclude<OriginRequestLink, 'failed' | null> | 'none'>(
-    originRequest === 'failed' ? null : (originRequest ?? 'none'),
-    projectId,
-  );
-  if (!shown || (stale.stale && shown === 'none')) return <OriginRequestLine originRequest="failed" />;
-  if (shown === 'none') return null;
-  return (
-    <StaleRegion {...stale}>
-      <OriginRequestLine originRequest={shown} />
-    </StaleRegion>
   );
 }
 

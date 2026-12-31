@@ -15,6 +15,7 @@ import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/projec
 import { JobRelations } from '../job-detail/job-record-facts';
 import { JOB_BACK, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from '../job-detail/job-record-labels';
 import type { ProjectSteps } from '../lifecycle/work-lifecycle-office';
+import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
 import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
 import { lazyProjectDialogs } from './lazy-project-dialogs';
 import type { OfficeProjectProps } from './office-project-content';
@@ -106,6 +107,22 @@ function useProjectLocation({ content, state, dialogState }: OfficeProjectProps)
   return { relations, quick, address, place: (!stale.stale && site?.name) || address };
 }
 
+/** The request the project came from. After a failed refresh the last one stays, marked as outdated. */
+function useProjectOrigin({ content: { originRequest }, state }: OfficeProjectProps) {
+  const { shown, stale } = useGroupRead<Exclude<OriginRequestLink, 'failed' | null> | 'none'>(
+    originRequest === 'failed' ? null : (originRequest ?? 'none'),
+    state.liveProject.id,
+  );
+  if (!shown || (stale.stale && shown === 'none'))
+    return <OriginRequestLine originRequest="failed" className="" />;
+  if (shown === 'none') return null;
+  return (
+    <StaleRegion {...stale}>
+      <OriginRequestLine originRequest={shown} className="" />
+    </StaleRegion>
+  );
+}
+
 /** The project's „Projektleitung“, and who is billed for it. */
 function projectParties({ state: { reads, liveProject, liveClient } }: OfficeProjectProps) {
   const { id } = liveProject;
@@ -134,6 +151,7 @@ export function ProjectRecord(props: ProjectRecordProps) {
   const { tools, dialog } = useProjectTools(props);
   const { relations, quick, address, place } = useProjectLocation(props);
   const { lead, billing } = projectParties(props);
+  const origin = useProjectOrigin(props);
   const executionState = resolveProjectHandoverExecutionState(
     liveProject.executionStateOverride,
     liveProject.statusOverride,
@@ -169,6 +187,7 @@ export function ProjectRecord(props: ProjectRecordProps) {
           facts: [
             { id: 'client', region: relations },
             { id: 'details', title: 'Projekt', state: { kind: 'ready', content: props.details } },
+            ...(origin ? [{ id: 'origin', region: origin }] : []),
             { id: 'lead', title: 'Projektleitung', state: { kind: 'ready', content: lead } },
             { id: 'parties', state: { kind: 'ready', content: billing } },
           ],

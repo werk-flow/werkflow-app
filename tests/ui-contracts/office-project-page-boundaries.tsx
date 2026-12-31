@@ -77,9 +77,9 @@ const projectFailure = (
   />
 );
 
-function projectJobs(project: Project, long: boolean): Job[] {
+function projectJobs(project: Project, long: boolean, done: boolean): Job[] {
   const job = { ...exampleJob, projectId: project.id, title: long ? LONG : exampleJob.title };
-  return [
+  const jobs: Job[] = [
     {
       ...job,
       id: 'job-1',
@@ -99,6 +99,9 @@ function projectJobs(project: Project, long: boolean): Job[] {
     },
     { ...job, id: 'job-3', jobNumber: 'AUF-2026-203' },
   ];
+  return done
+    ? jobs.map((one) => ({ ...one, executionState: 'execution_complete', status: 'fertig' }))
+    : jobs;
 }
 
 /** The accepted offer, and the basis that was agreed before it. */
@@ -142,7 +145,7 @@ function serverAnswer() {
     name: long ? LONG : other ? 'Lüftung Süd' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
-    executionStateOverride: cancelled ? 'cancelled' : null,
+    executionStateOverride: cancelled ? 'cancelled' : handedOver ? 'execution_complete' : null,
     executionOverrideReason: null,
     executionVersion: 1,
     siteId: 'site',
@@ -220,7 +223,7 @@ function serverAnswer() {
       ...lifecycle.snapshot,
       targetType: 'project',
       targetId: project.id,
-      isLegacy: !cancelled,
+      isLegacy: !cancelled && !handedOver,
       executionState: cancelled
         ? 'cancelled'
         : handedOver
@@ -235,7 +238,7 @@ function serverAnswer() {
   const page = {
     project,
     client,
-    jobs: empty ? [] : projectJobs(project, long),
+    jobs: empty ? [] : projectJobs(project, long, handedOver),
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,

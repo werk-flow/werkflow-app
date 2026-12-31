@@ -241,7 +241,11 @@ test('a failed Übergabe shows its failure and retry where the last read had non
 test('the request a project came from stays as outdated after a failed refresh', async ({ page }) => {
   await openProject(page);
   const kept = staleRegions(page, 'Anfrage AN-2026-042');
-  await expect(main(page).getByRole('link', { name: 'Anfrage AN-2026-042' })).toBeVisible();
+  const facts = main(page).locator('[data-pattern-region="facts"]');
+  await expect(facts.getByRole('link', { name: 'Anfrage AN-2026-042' })).toBeVisible();
+  await expect(main(page).getByRole('region', { name: 'Hinzugefügte Anfragen' })).toContainText(
+    'Zusätzlicher Heizkörper im Büro',
+  );
   await refreshWith(page, { failed: ['originRequest'] });
   await expect(kept).toHaveCount(1);
   await expect(main(page).getByRole('alert')).toHaveCount(0);
