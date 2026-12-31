@@ -43,6 +43,18 @@ const reviewCorrectionsBatchSchema = z.object({
   comment: z.string().max(4000).nullable(),
 });
 
+/**
+ * The caller in the organization of a request they named by its id. A request of
+ * an organization they are no member of answers like one that does not exist, so
+ * nobody learns which ids exist.
+ */
+async function resolveRequestReviewer(organizationId: string) {
+  const caller = await resolveActionContextFor(organizationId);
+  if (!caller.success && caller.error === 'not_a_member')
+    return { success: false as const, error: 'request_not_found' as const };
+  return caller;
+}
+
 function revalidateCorrectionSurfaces(): void {
   revalidatePath('/zeiterfassung');
   revalidatePath('/aufgaben');
@@ -84,7 +96,7 @@ export async function reviewTimeCorrection(
   );
   if (requestError) return { success: false, error: 'load_failed' };
   if (!request) return { success: false, error: 'request_not_found' };
-  const caller = await resolveActionContextFor(request.organization_id);
+  const caller = await resolveRequestReviewer(request.organization_id);
   if (!caller.success) return caller;
   const { data: membership, error: membershipError } = await loggedRead(
     'reviewTimeCorrection: organization_members read failed',
@@ -331,11 +343,11 @@ export async function reviewTimeCorrectionsBatch(rawInput: {
     return { success: false, error: 'fetch_failed' };
   }
   if (roots.length !== requestIds.length) return { success: false, error: 'request_not_found' };
-  const organizationIds = new Set(roots.map((request) => request.organization_id));
-  if (organizationIds.size !== 1) return { success: false, error: 'invalid_input' };
-  const organizationId = roots[0]?.organization_id;
-  if (!organizationId) return { success: false, error: 'invalid_input' };
-  const caller = await resolveActionContextFor(organizationId);
+  const [organizationId, ...otherOrganizationIds] = new Set(roots.map((request) => request.organization_id));
+  // One organization per batch. A second one answers like an unknown id: nobody learns which ids exist.
+  if (!organizationId || otherOrganizationIds.length > 0)
+    return { success: false, error: 'request_not_found' };
+  const caller = await resolveRequestReviewer(organizationId);
   if (!caller.success) return caller;
   const targets = await authorizeBatchTargets(organizationId, user.id, roots);
   if (!targets.success) return targets;

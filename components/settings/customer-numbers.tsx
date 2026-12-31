@@ -131,7 +131,9 @@ type Row = AccountingCustomer & { submitted?: string };
 type Request = Parameters<typeof saveCustomerNumber>[0];
 type Refused = (message: string, field?: string) => void;
 
-function saveFailure(result: Extract<Awaited<ReturnType<typeof saveCustomerNumber>>, ActionFailure>) {
+export function numberSaveFailure(
+  result: Extract<Awaited<ReturnType<typeof saveCustomerNumber>>, ActionFailure>,
+) {
   const owner = 'owner' in result ? result.owner : null;
   const message = describeFailure(
     result.error,
@@ -164,7 +166,7 @@ function useNumberSave(list: Pick<OptimisticList<Row>, 'update' | 'revert' | 'se
     try {
       const result = await saveCustomerNumber(input);
       if (!result.success) {
-        const { message, field } = saveFailure(result);
+        const { message, field } = numberSaveFailure(result);
         list.revert(id, message, (text) => refused(text, field));
         return;
       }
