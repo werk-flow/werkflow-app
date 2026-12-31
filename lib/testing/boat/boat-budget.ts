@@ -134,7 +134,7 @@ export function budgetVerdict(lease: unknown, now: Date, use: BoatUse): BudgetVe
 }
 
 /** The `boat-starts` lease's JSON, fetched into a fresh bare repository that is removed after. */
-export function fetchBudgetLease(remote = LEASE_REMOTE): unknown {
+function fetchBudgetLease(remote = LEASE_REMOTE): unknown {
   mkdirSync(join(homedir(), '.cache'), { recursive: true });
   const folder = mkdtempSync(join(homedir(), '.cache', 'werkflow-boat-budget-'));
   const git = (args: readonly string[]) =>

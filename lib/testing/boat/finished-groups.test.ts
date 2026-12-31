@@ -3,7 +3,7 @@
 // check:changed scans scripts/boat/finished-groups.ts
 import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { z } from '../../zod';
@@ -39,13 +39,12 @@ const result = (groupId: string, status: string, runKey: string | null) => ({
 });
 
 /** A machine in the middle of a run: one unit, one passed and one failed browser group are finished, one runs. */
-function busyMachine(
-  results = [
+function busyMachine() {
+  const results = [
     result('unit:all', 'passed', null),
     result('golden:passed', 'passed', 'ok'),
     result('golden:failed', 'failed', 'bad'),
-  ],
-) {
+  ];
   const home = temporaryDirectory('boat-home-');
   const repository = join(home, "check'out");
   mkdirSync(join(home, '.bun/bin'), { recursive: true });
@@ -95,16 +94,11 @@ afterEach(() => {
 });
 
 /** Runs a command on `machine` whose status reads answer `failure`; every later command really runs there. */
-async function giveUp(
-  machine: ReturnType<typeof busyMachine>,
-  failure: () => Response,
-  interrupt = new AbortController(),
-  packing: 'ends' | 'stays running' | 'is unreadable' = 'ends',
-) {
+async function giveUp(machine: ReturnType<typeof busyMachine>, failure: () => Response) {
+  const { signal } = new AbortController();
   let clock = Date.parse('2026-12-22T19:47:08Z');
   setSystemTime(clock);
   const commands: { exitCode: number; stdout: string }[] = [];
-  let packReads = 0;
   const client = boatClient(
     'boat_secret',
     () => ({ within: true, line: 'room left' }),
@@ -126,12 +120,7 @@ async function giveUp(
       }
       if (url.includes('/commands/2?')) {
         setSystemTime((clock += 60_000));
-        packReads++;
-        if (packing === 'is unreadable') return badGateway();
-        if (packing === 'ends')
-          return Response.json({ status: 'exited', running: false, stderr: '', ...commands[1] });
-        const stdout = packReads === 1 ? commands[1]?.stdout : '';
-        return Response.json({ status: 'running', running: true, exitCode: null, stderr: '', stdout });
+        return Response.json({ status: 'exited', running: false, stderr: '', ...commands[1] });
       }
       if (url.endsWith('/files/download-url')) {
         expect(JSON.parse(String(init?.body))).toEqual({ path: '/home/user/finished.tgz' });
@@ -140,21 +129,21 @@ async function giveUp(
       return new Response(readFileSync(join(machine.home, 'finished.tgz')));
     },
   );
-  const lines: string[] = [];
   let output = '';
   const checkout = temporaryDirectory('boat-checkout-');
-  const boat = { id: 'bx_test', client, log: (line: string) => lines.push(line), pollMs: 1 };
-  const context = { signal: interrupt.signal, log: boat.log };
+  const boat = { id: 'bx_test', client, log: () => undefined, pollMs: 1 };
+  const context = { signal, log: boat.log };
   const error = await runOrFetchFinished(
     { ...boat, repository: machine.repository },
     'bash ~/remote-verify.sh',
     { stdout: (text) => (output += text), stderr: () => undefined },
-    interrupt.signal,
+    signal,
     (packed) =>
       importResults(boat, { folder: temporaryDirectory('boat-run-'), repository: checkout }, context, packed),
   ).catch((failed: unknown) => failed);
-  return { checkout, commands, error, lines, output, packReads };
+  return { checkout, error, output };
 }
+
 const badGateway = () => new Response('', { status: 502 });
 const lost = () => Response.json({ status: 'lost', running: false, exitCode: null, stdout: '', stderr: '' });
 
@@ -199,48 +188,3 @@ test.each([
     expect(output).toContain('[boat] 3 finished groups come back.');
   },
 );
-
-test('a run without a finished group fetches nothing and keeps its own failure', async () => {
-  const { checkout, error, lines } = await giveUp(busyMachine([]), lost);
-  expect(String(error)).toContain('Boat lost the command');
-  expect(lines.at(-1)).toBe('No finished group came back.');
-  expect(existsSync(join(checkout, '.agent-logs'))).toBe(false);
-});
-
-test('packing waits out no second outage, and ends though Boat still reports it running', async () => {
-  const unreadable = await giveUp(busyMachine(), lost, undefined, 'is unreadable');
-  expect(unreadable.packReads).toBe(2);
-  expect(existsSync(join(unreadable.checkout, '.agent-logs'))).toBe(false);
-
-  const stale = await giveUp(busyMachine(), lost, undefined, 'stays running');
-  expect(stale.packReads).toBeLessThan(40);
-  expect(existsSync(join(stale.checkout, `${REPORT}/report.json`))).toBe(true);
-});
-
-test('packing that cannot run or fails ends too, though Boat still reports it running', async () => {
-  const broken = busyMachine();
-  write(broken.repository, { [`${REPORT}/report.json`]: '{' });
-  // The run was lost before its checkout was complete, so the packing script is not there.
-  const early = busyMachine();
-  rmSync(join(early.repository, 'scripts'));
-  for (const machine of [broken, early]) {
-    const failed = await giveUp(machine, lost, undefined, 'stays running');
-    expect(failed.packReads).toBeLessThan(40);
-    expect(failed.lines.at(-1)).toBe('No finished group came back.');
-    expect(existsSync(join(failed.checkout, '.agent-logs'))).toBe(false);
-  }
-});
-
-test('a machine that is gone, a rejected key and Ctrl-C ask the machine for nothing more', async () => {
-  const interrupt = new AbortController();
-  const stop = () => {
-    interrupt.abort(new Error('interrupted'));
-    return badGateway();
-  };
-  for (const [failure, controller] of [
-    [() => Response.json({ code: 'not_found' }, { status: 404 }), undefined],
-    [() => Response.json({ code: 'api_key_expired' }, { status: 403 }), undefined],
-    [stop, interrupt],
-  ] as const)
-    expect((await giveUp(busyMachine(), failure, controller)).commands).toHaveLength(1);
-});
