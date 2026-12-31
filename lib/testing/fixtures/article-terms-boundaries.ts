@@ -6,7 +6,13 @@
 // article's save leaves its suppliers and prices to their own tabs.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  ORGANIZATION_B,
+  installActionWorld,
+  signInAs,
+} from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownItemId = '94000000-0000-4000-8000-000000000001';
@@ -14,13 +20,39 @@ const foreignItemId = '94000000-0000-4000-8000-000000000002';
 const foreignSupplierId = '94000000-0000-4000-8000-000000000003';
 const foreignReferenceId = '94000000-0000-4000-8000-000000000004';
 const ownSupplierId = '94000000-0000-4000-8000-000000000005';
+const ownReferenceId = '94000000-0000-4000-8000-000000000006';
 
-const world = installActionWorld({ inventory_items: [{ id: ownItemId, organization_id: ORGANIZATION_A }] });
-mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}, revalidateTag: () => {} }));
+const missingItemId = '94000000-0000-4000-8000-000000000007';
 
-const { addArticlePrice, removeArticleSupplier, saveArticleSupplier, upsertInventoryItem } = await import(
-  '@/lib/inventory/catalog-actions'
-);
+const supplierRow = (id: string, organizationId: string, itemId: string) => ({
+  id,
+  organization_id: organizationId,
+  item_id: itemId,
+  supplier_id: ownSupplierId,
+  supplier_article_number: 'NR-4711',
+  purchase_unit: null,
+  pack_quantity: 1,
+  base_quantity: 1,
+  is_preferred: true,
+  created_at: '2026-12-01T08:00:00.000Z',
+});
+const world = installActionWorld({
+  inventory_items: [{ id: ownItemId, organization_id: ORGANIZATION_A }],
+  inventory_item_suppliers: [
+    supplierRow(ownReferenceId, ORGANIZATION_A, ownItemId),
+    supplierRow(foreignReferenceId, ORGANIZATION_B, foreignItemId),
+  ],
+  inventory_item_prices: [],
+});
+const revalidatedPaths: string[] = [];
+mock.module('next/cache', () => ({
+  updateTag: () => {},
+  revalidatePath: (path: string) => revalidatedPaths.push(path),
+  revalidateTag: () => {},
+}));
+
+const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupplier, upsertInventoryItem } =
+  await import('@/lib/inventory/catalog-actions');
 
 const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]> = {}) => ({
   itemId: ownItemId,
@@ -34,6 +66,11 @@ const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]
   baseQuantity: 50,
   isPreferred: true,
   ...fields,
+});
+const removalInput = (referenceId: string) => ({
+  referenceId,
+  expectedSupplierId: ownSupplierId,
+  expectedSupplierArticleNumber: 'NR-4711',
 });
 const priceInput = (fields: Partial<Parameters<typeof addArticlePrice>[0]> = {}) => ({
   itemId: ownItemId,
@@ -51,8 +88,9 @@ await assertRefused(
   world,
   [
     ['saveArticleSupplier', () => saveArticleSupplier(supplierInput())],
-    ['removeArticleSupplier', () => removeArticleSupplier({ referenceId: foreignReferenceId })],
+    ['removeArticleSupplier', () => removeArticleSupplier(removalInput(foreignReferenceId))],
     ['addArticlePrice', () => addArticlePrice(priceInput())],
+    ['getArticleTerms', () => getArticleTerms(ownItemId)],
   ],
   { success: false, error: 'not_authorized' },
   'none',
@@ -84,6 +122,23 @@ await assertRefused(
   'none',
 );
 
+// The open article's terms by id: another organization's article answers as one that does not exist.
+world.rpc = () => ({ data: [], error: null });
+const termsOf = async (itemId: string) => {
+  const result = await getArticleTerms(itemId);
+  assert.ok(result.success && result.terms.status === 'loaded');
+  return result.terms.byItem;
+};
+assert.deepEqual(
+  (await termsOf(ownItemId))[ownItemId]?.suppliers.map(({ id }) => id),
+  [ownReferenceId],
+);
+assert.deepEqual(await termsOf(foreignItemId), {});
+assert.deepEqual(await getArticleTerms(foreignItemId), await getArticleTerms(missingItemId));
+assert.ok(world.rpcCalls.length > 0);
+for (const call of world.rpcCalls) assert.equal(call.args.p_organization_id, ORGANIZATION_A);
+world.rpcCalls.length = 0;
+
 // Another organization's article, supplier or reference is refused by the
 // function, because the action passes the caller's organization and actor.
 refuseForeignIds(
@@ -113,12 +168,48 @@ await assertRefused(
 await assertRefused(
   world,
   [
-    ['removeArticleSupplier', () => removeArticleSupplier({ referenceId: foreignReferenceId })],
+    ['removeArticleSupplier', () => removeArticleSupplier(removalInput(foreignReferenceId))],
     ['saveArticleSupplier', () => saveArticleSupplier(supplierInput({ referenceId: foreignReferenceId }))],
   ],
   { success: false, error: 'supplier_reference_not_found' },
   'one-call',
 );
+
+// The removal names the supplier and number the dialog showed. The database refuses a reference that
+// changed meanwhile, and the answer brings the current references with it.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'supplier_reference_changed' } });
+revalidatedPaths.length = 0;
+await assertRefused(
+  world,
+  [['removeArticleSupplier', () => removeArticleSupplier(removalInput(ownReferenceId))]],
+  { success: false, error: 'supplier_reference_changed' },
+  'one-call',
+);
+assert.deepEqual(revalidatedPaths, ['/inventar']);
+world.rpc = () => ({ data: null, error: null });
+world.rpcCalls.length = 0;
+assert.deepEqual(await removeArticleSupplier(removalInput(ownReferenceId)), { success: true });
+const removal = world.rpcCalls.find((call) => call.name === 'remove_shown_inventory_item_supplier');
+assert.deepEqual(removal?.args, {
+  p_organization_id: ORGANIZATION_A,
+  p_actor_id: CALLER_ID,
+  p_reference_id: ownReferenceId,
+  p_expected_supplier_id: ownSupplierId,
+  p_expected_supplier_article_number: 'NR-4711',
+});
+// A stored number may carry outer spaces beyond its 200 characters. It reaches the database as shown.
+const spacedNumber = ` ${'4'.repeat(200)}`;
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await removeArticleSupplier({
+    ...removalInput(ownReferenceId),
+    expectedSupplierArticleNumber: spacedNumber,
+  }),
+  { success: true },
+);
+const spacedRemoval = world.rpcCalls.find((call) => call.name === 'remove_shown_inventory_item_supplier');
+assert.equal(spacedRemoval?.args.p_expected_supplier_article_number, spacedNumber);
+world.rpc = () => ({ data: 'saved-id', error: null });
 
 // An accepted save passes the caller's organization and actor and the values as the database keeps them.
 world.rpcCalls.length = 0;

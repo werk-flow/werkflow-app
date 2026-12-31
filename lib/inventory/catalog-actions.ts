@@ -6,6 +6,7 @@ import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
+import { uuidSchema } from '@/lib/validation/uuid';
 import {
   addArticlePriceSchema,
   removeArticleSupplierSchema,
@@ -15,7 +16,12 @@ import {
   type RemoveArticleSupplierInput,
   type SaveArticleSupplierInput,
 } from './action-schemas';
-import { loadActiveInventoryLocations, loadInventoryMovementPage } from './catalog-reads';
+import type { ArticleTermsPage } from './article-price-terms';
+import {
+  loadActiveInventoryLocations,
+  loadArticleTermsPage,
+  loadInventoryMovementPage,
+} from './catalog-reads';
 import { inventoryPageQuerySchema } from './list-page';
 import { readInventoryOverview } from './overview-read';
 import type { UpsertInventoryItemInput } from './action-inputs';
@@ -34,8 +40,8 @@ import {
 // history, the storage locations of the work-template editor, an item's save,
 // and its supplier references and dated prices. Each one is for managers only.
 
-// The refusals of save_inventory_item_supplier, remove_inventory_item_supplier
-// and add_inventory_item_price (migration 20261203150000).
+// The refusals of save_inventory_item_supplier, remove_shown_inventory_item_supplier
+// (migration 20271222120139) and add_inventory_item_price (migration 20261203150000).
 const articleTermsRefusal = writeRefusalFor(
   new Set([
     'not_authorized',
@@ -43,6 +49,7 @@ const articleTermsRefusal = writeRefusalFor(
     'item_not_found',
     'supplier_not_found',
     'supplier_required',
+    'supplier_reference_changed',
     'supplier_reference_not_found',
     'supplier_reference_taken',
     'unit_changed',
@@ -61,6 +68,17 @@ export async function getInventoryOverview(
   const overview = await readInventoryOverview(admin, auth.context.orgId, parsedQuery.data);
   if (overview === 'inventory_failed') return { success: false, error: 'inventory_failed' };
   return { success: true, overview };
+}
+
+/** One article's supplier references and prices, for its open dialog once the listed page no longer holds it. */
+export async function getArticleTerms(itemId: string): Promise<ActionResult<{ terms: ArticleTermsPage }>> {
+  const auth = await authenticateAndAuthorize();
+  if (!auth.success) return { success: false, error: auth.error };
+  if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
+  const parsedId = uuidSchema.safeParse(itemId);
+  if (!parsedId.success) return { success: false, error: 'invalid_input' };
+  const terms = await loadArticleTermsPage(createSupabaseAdminClient(), auth.context.orgId, [parsedId.data]);
+  return terms.status === 'loaded' ? { success: true, terms } : { success: false, error: 'load_failed' };
 }
 
 /**
@@ -239,7 +257,10 @@ export async function saveArticleSupplier(
   return { success: true, referenceId: data };
 }
 
-/** Removes one supplier reference; the oldest remaining one becomes preferred when needed. */
+/**
+ * Removes one supplier reference while it still names the supplier and article
+ * number the dialog showed; the oldest remaining one becomes preferred when needed.
+ */
 export async function removeArticleSupplier(rawInput: RemoveArticleSupplierInput): Promise<ActionResult> {
   const parsedInput = removeArticleSupplierSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
@@ -248,16 +269,23 @@ export async function removeArticleSupplier(rawInput: RemoveArticleSupplierInput
   if (!auth.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
 
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.rpc('remove_inventory_item_supplier', {
-    p_organization_id: auth.context.orgId,
-    p_actor_id: auth.context.userId,
-    p_reference_id: parsedInput.data.referenceId,
-  });
+  const { error } = await admin.rpc(
+    'remove_shown_inventory_item_supplier',
+    rpcArgs('remove_shown_inventory_item_supplier', {
+      p_organization_id: auth.context.orgId,
+      p_actor_id: auth.context.userId,
+      p_reference_id: parsedInput.data.referenceId,
+      p_expected_supplier_id: parsedInput.data.expectedSupplierId,
+      p_expected_supplier_article_number: parsedInput.data.expectedSupplierArticleNumber,
+    }),
+  );
   if (error) {
+    // The shown reference was changed or is gone, so the answer brings the current ones with it.
+    if (/^supplier_reference_(?:changed|not_found)$/.test(error.message)) invalidateInventory();
     return articleTermsRefusal(
       error,
       'save_failed',
-      'removeArticleSupplier: remove_inventory_item_supplier failed',
+      'removeArticleSupplier: remove_shown_inventory_item_supplier failed',
     );
   }
   invalidateInventory();
