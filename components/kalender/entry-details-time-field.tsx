@@ -52,7 +52,7 @@ export function EntryDetailsTimeField({
   };
 
   return (
-    <Field label={label} className="grid-cols-[minmax(0,1fr)_auto] items-center">
+    <Field density="form" label={label} className="grid-cols-[minmax(0,1fr)_auto] items-center">
       <StatusPill domain="timeEntry" state={status.state} size="sm">
         {status.label}
       </StatusPill>

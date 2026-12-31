@@ -455,6 +455,7 @@ export async function removeInstructionEvidenceFulfillment(rawInput: {
 }
 
 /** Deletes the caller's reserved signature upload that no artifact uses, with its audit event. */
+// reviewed-set: one-row — it discards the caller's one named signature upload, and the database refuses a signature that an artifact already uses.
 export async function discardUnlinkedWorkArtifactSignature(
   documentId: string,
 ): Promise<{ success: true } | ActionFailure> {
