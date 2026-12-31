@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense, use, useEffect, useState } from 'react';
 import { BannerProvider } from '@/components/ui/banner';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
-import { instructionSteps } from './instruction-service-boundaries';
+import { instructionSteps, stepsWith, type StepChanges } from './instruction-service-boundaries';
 import { MaterialPlanHost } from './material-plan-fixture';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,6 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { ownWrites } from '@/lib/realtime/own-writes';
-import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
@@ -30,7 +29,7 @@ declare global {
       finishSave: (result: unknown) => void;
     };
     /** Renders the job page again with the steps as the server has them now. */
-    uiContractRenderSteps?: (changes: Record<string, Partial<JobInstructionItemWithDetails>>) => void;
+    uiContractRenderSteps?: (changes: StepChanges) => void;
   }
 }
 function Result({ value }: { value: Promise<string> | null }): React.JSX.Element {
@@ -104,8 +103,7 @@ function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
   const [steps, setSteps] = useState(instructionSteps);
   useJobDetailRefreshGate(OFFICE_JOB, true);
   useEffect(() => {
-    window.uiContractRenderSteps = (changes) =>
-      setSteps(instructionSteps.map((step) => ({ ...step, ...changes[step.id] })));
+    window.uiContractRenderSteps = (changes) => setSteps(stepsWith(changes));
   }, []);
   return (
     <BannerProvider>
