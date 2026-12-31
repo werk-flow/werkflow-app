@@ -71,6 +71,10 @@ test('several threads in one call each cost an agent', () => {
   expect(
     childStartRefusal(create(undefined, { environmentId: MAC }, { environmentId: HERE }), full, HERE),
   ).toContain('no room to start 2 threads');
+  // A batch the guard cannot read is a local start, never a pass.
+  expect(
+    childStartRefusal(payload('mcp__t3-code__create_threads', { threads: 'many' }), full, HERE),
+  ).toContain('no room to start a thread');
 });
 
 const scratch = temporaryDirectory('werkflow-child-start-');
@@ -88,7 +92,7 @@ test('the hook refuses a local start without room or without a reading, and pass
   };
   const t3Home = join(scratch, 'hook-t3-home');
   mkdirSync(join(t3Home, 'userdata'), { recursive: true });
-  writeFileSync(join(t3Home, 'userdata', 'environment-id'), HERE);
+  writeFileSync(join(t3Home, 'userdata', 'environment-id'), `${HERE}\n`);
   const run = (input: string, loadWatch: string, home = t3Home) =>
     spawnSync(
       process.execPath,

@@ -111,7 +111,7 @@ export function recoveredEnvironmentRuns(runs: readonly RecoveryRun[]): string[]
  * a test with no readable trace, or whose body started, may have; one that failed in its hooks
  * did not. A run that failed outside every test (setup, evidence) has no single test to replay.
  */
-function failedTestsWroteWorld(stages: readonly (TraceStages | null)[]): boolean {
+export function failedTestsWroteWorld(stages: readonly (TraceStages | null)[]): boolean {
   if (!stages.length) return true;
   return stages.some((stage) => stage === null || stage.bodyStarted || stage.completed.length > 0);
 }

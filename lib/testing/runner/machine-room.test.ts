@@ -51,10 +51,14 @@ test('each machine admits a start exactly when its cost fits above the floor', (
   expect(admitted('thread', at(floor + 6.49))).toBe(false);
   expect(admitted('device', at(floor + 3.51))).toBe(true);
   expect(admitted('device', at(floor + 3.49))).toBe(false);
+  // What a running heavy command has not used yet is no room for a boot, and one past its cost adds none.
+  expect(admitted('device', at(floor + 12.49), [0])).toBe(false);
+  expect(admitted('heavy', at(floor + 8.99), [10])).toBe(false);
 });
 
 test('a thread on the Mac needs its room free now: what a running check holds counts for nothing', () => {
-  const mac = watched(2, 1.8, null, { load: 2.8, cores: 11, normalLoad: 16.5, onMac: true });
+  // One thread needs 2.8 GiB: the floor, half a GiB for its check and its own half.
+  const mac = watched(2.79, 1.8, null, { load: 2.8, cores: 11, normalLoad: 16.5, onMac: true });
   expect(admitted('thread', mac, [4])).toBe(false);
 });
 
@@ -64,6 +68,7 @@ test('without a heavy command a lint of a few files waits where the next heavy c
   expect(smallLintFits(watched(7.1, 0.96), [])).toBe(false);
   // The VM keeps a whole build and the floor beside the lint.
   expect(smallLintFits(watched(11.2, 3.2), [])).toBe(true);
+  expect(smallLintFits(watched(11, 3.2), [])).toBe(false);
 });
 
 test('the overload of 2026-11-17 replayed: above the normal line a further heavy command waits, however much memory is free', () => {
@@ -104,6 +109,19 @@ function watchAnswering(stdout: string): RoomReading {
   expect(calls).toEqual([['python3', '-I', script, '--room']]);
   return reading;
 }
+
+test("the room is the watch's answer with its normal load line, and only macOS uses the numbers of the Mac", () => {
+  const answer = { available: 3 * GIB, floor: 1.8 * GIB, blocked: null, alerted: false };
+  // The PC's `LOAD_PER_CORE` of 2.5 is the watch's block, not the line a thread needs.
+  expect(watchAnswering(JSON.stringify({ ...answer, watching: true }))).toEqual({
+    room: { ...answer, load: 17, cores: 14, normalLoad: 21, onMac: false },
+  });
+});
+
+test('a watch without its normal load line admits no thread', () => {
+  const noLine = watched(20, 1.8, null, { load: 2, cores: 14, normalLoad: null });
+  expect(admission('thread', noLine, [])).toMatchObject({ admitted: false, unwatched: true });
+});
 
 test('a stopped timer still blocks every start and small lint for "macOS reports memory pressure: warn plus another refusal"', () => {
   const blocked = 'macOS reports memory pressure: warn plus another refusal';

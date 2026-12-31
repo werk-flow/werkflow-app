@@ -22,16 +22,26 @@ const refusal = (command: string) => heavyCommandRefusal(command, repositoryRoot
 test('a whole-repository type check is refused through every launcher, prefix and chain', () => {
   const passed = [
     'tsc --noEmit',
+    'tsc --noEmit -p tsconfig.json',
+    `tsc --project=${repositoryRoot}`,
+    'tsgo --noEmit',
     // In build mode `-v` means verbose, and every operand is a project.
     'tsc -b -v --force',
     'tsc -b apps/mobile .',
     'tsc -b --generateTrace /tmp/trace --force',
     'bunx tsc --noEmit',
+    'bun x tsc --noEmit',
+    'bun run tsc --noEmit',
+    'pnpm exec tsc --noEmit',
+    'env NODE_OPTIONS=--max-old-space-size=8192 npx tsc -p .',
+    'nice -n 10 tsc --noEmit',
     'node node_modules/typescript7/bin/tsc --noEmit --incremental false',
     'timeout 600 bunx tsc --noEmit',
     'git status && tsc --noEmit',
     // TypeScript finds the root tsconfig.json from a subfolder.
     'cd lib/testing && tsc --noEmit',
+    // A subshell's cd does not reach the commands after it.
+    '(cd /home && pwd); tsc --noEmit',
     'bash -lc "tsc --noEmit"',
   ].filter((command) => !refusal(command)?.includes('bun run typecheck'));
   expect(passed).toEqual([]);
@@ -41,10 +51,14 @@ test('a direct type-aware lint is refused in a checkout, whether it names the re
   const passed = [
     'eslint .',
     'bunx eslint .',
+    'node node_modules/eslint/bin/eslint.js .',
     'cd components && eslint .',
     // The targeted lints agents ran most often (werk-flow/werkflow-planning#94). They cannot wait for room.
     'eslint lib/testing/runner/heavy-slot.ts',
     'git diff --name-only -z | xargs -0 bunx eslint',
+    'git diff --name-only | xargs --max-args 20 bunx eslint',
+    'git diff --name-only -z | xargs -0n 20 bunx eslint',
+    "git diff --name-only | xargs -n 20 -I {} sh -c 'bunx eslint {}'",
   ].filter((command) => !refusal(command)?.includes('bun run test:verify --group static:lint'));
   expect(passed).toEqual([]);
   // A folder counts all its files, so `bun run lint lib/testing` takes the slot of a broad lint.
@@ -90,12 +104,15 @@ test('bun run typecheck, lint, build and a broad test:unit take a heavy slot', (
 });
 
 // One type-aware eslint process over the whole repository reached 3.8 GiB live of its 4 GiB heap.
-test('a whole-repository lint runs in parts, any other lint once', () => {
+test('a whole-repository lint runs in parts under a lower heap ceiling; any other lint runs once', () => {
   const whole = lintRuns(['--fix']);
+  expect(whole.heapMb).toBe(3072);
   expect(whole.runs.length).toBe(WHOLE_LINT_PARTS.length);
   expect(whole.runs[0]).toEqual(['--fix', 'lib', '--ignore-pattern', 'lib/[d-z]*']);
   expect(lintRuns([]).runs.length).toBe(WHOLE_LINT_PARTS.length);
-  for (const args of [['components'], ['--stdin']]) expect(lintRuns(args).runs).toEqual([args]);
+  // A formatter, an output file, a warning limit, own ignores or stdin keep eslint's one-run meaning.
+  for (const args of [['components'], ['-f', 'json'], ['--max-warnings', '5'], ['--no-ignore'], ['--stdin']])
+    expect([args, lintRuns(args)]).toEqual([args, { runs: [args], heapMb: 4096 }]);
 });
 
 test('every path falls into exactly one part of a whole-repository lint', async () => {

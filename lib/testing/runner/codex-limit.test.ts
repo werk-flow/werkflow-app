@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
+import { startsCodexHere } from './child-start';
+import { codexLimitRefusal } from './codex-limit';
 
 // Codex 0.179.0's reply on 2026-12-25, while three reviews hung in `starting`.
 const used = {
@@ -14,6 +16,29 @@ const used = {
     secondary: { usedPercent: 79, windowDurationMins: 10_080, resetsAt: 1_798_704_625 },
   },
 };
+
+// The five-hour window has room again long before the week does; a thread started then hangs for days.
+test('an account at its limit refuses with the reset of the window that is used up', () => {
+  const { primary, secondary } = used.rateLimits;
+  const week = {
+    ...used,
+    rateLimits: {
+      primary: { ...primary, usedPercent: 10 },
+      secondary: { ...secondary, usedPercent: 100 },
+    },
+  };
+  expect(codexLimitRefusal(week)).toContain('at its usage limit until 2026-12-31');
+});
+
+test("every way to start a thread on this machine's Codex account asks for its limit", () => {
+  const here = 'environment:pc';
+  const starts = (tool: string, tool_input: unknown) =>
+    startsCodexHere({ tool_name: `mcp__t3-code__${tool}`, tool_input }, here);
+  const codex = { providerInstanceId: 'codex' };
+  expect(starts('delegate_task', { target: { ...codex, environmentId: here } })).toBe(true);
+  expect(starts('create_threads', { threads: [{}, { target: codex }] })).toBe(true);
+  expect(starts('t3_thread_launch', { modelSelection: { instanceId: 'codex' } })).toBe(true);
+});
 
 const directory = temporaryDirectory('werkflow-codex-limit-');
 function program(name: string, source: string): string {

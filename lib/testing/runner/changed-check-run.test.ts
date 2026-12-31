@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { staticGates } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
+import { changedCheckSteps } from './changed-check-run';
 import { hasFlock } from './heavy-slot';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 
@@ -31,6 +33,28 @@ async function launchChangedCheck(
   ]);
   return { code, output: stdout + stderr };
 }
+
+test('dispatch uses every Fast gate script with only the changed paths for format and lint', () => {
+  const formatted = ['package.json', 'components/view.tsx'];
+  const linted = ['components/view.tsx'];
+  const unitTests = ['./lib/view.test.ts'];
+  const steps = changedCheckSteps({ formatted, linted, auditsDependencies: true, unitTests }, 'bun');
+  const gates = staticGates();
+  expect(steps.filter(({ name }) => name.startsWith('static:')).map(({ name }) => name)).toEqual(
+    gates.map(({ id }) => id),
+  );
+  for (const { id, script } of gates) {
+    const command = ['bun', 'run', script];
+    if (id === 'static:format') command.push('./package.json', './components/view.tsx');
+    if (id === 'static:lint') command.push('--no-warn-ignored', './components/view.tsx');
+    expect(steps.find(({ name }) => name === id)?.command).toEqual(command);
+  }
+  expect(steps.find(({ name }) => name === 'unit')?.command).toEqual([
+    'bun',
+    'scripts/run-unit-tests.ts',
+    ...unitTests,
+  ]);
+});
 
 test('a failed unused-code gate fails check:changed', async () => {
   const repositoryRoot = temporaryDirectory('changed-check-unused-');

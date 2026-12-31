@@ -170,6 +170,15 @@ test('a watch without its load line leaves the VM two heavy slots, as no watch d
   expect(heavySlotCount(VM_MEMORY, { room: { ...pcRoom(8).room, normalLoad: null } })).toBe(2);
 });
 
+test('a blocked machine offers no slot, also not to its only heavy command', () => {
+  const blocked = { room: { ...pcRoom(10).room, blocked: 'the load is above its normal line' } };
+  expect(offeredHeavySlots(blocked, [], 1).slots).toEqual([]);
+});
+
+test('an unwatched machine that runs its whole count offers no slot, also not a free one', () => {
+  expect(offeredHeavySlots(UNWATCHED, wholeCommands(GIB, GIB), 2).slots).toEqual([]);
+});
+
 test('the gate admits no more heavy commands than their measured peak fits: two on the VM, one on the PC', () => {
   for (const machine of [
     // The VM idle on 2026-12-09: 28.6 of 31.3 GiB available. Its floor is 10 % of RAM, 20 % with full swap.
@@ -200,8 +209,33 @@ test('the gate admits no more heavy commands than their measured peak fits: two 
   }
 });
 
-// The slots are util-linux flock locks; a machine without flock runs no heavy command.
+// Without flock nothing would limit the command, so it does not start (it used to warn and run).
+test('a heavy command on a machine without flock is refused', async () => {
+  const directory = slotDirectory();
+  const refused = slotScript(
+    directory,
+    `process.env.PATH = ${JSON.stringify(directory)};
+    const outcome = await acquireHeavySlot('no flock').then(() => 'started', (error) => error.message);
+    console.log(outcome, 'end');`,
+  );
+  expect(await printed(refused, 'end')).toContain('Refused: flock is missing');
+});
+
+// The slots are util-linux flock locks; a machine without flock runs no heavy command, as the test above proves.
 if (hasFlock()) {
+  // An overload can stop the watch and ps together: then nothing counts the running commands.
+  test('without an answer from ps an unwatched machine starts nothing, although its slots are free', async () => {
+    const directory = slotDirectory();
+    const bin = slotDirectory();
+    writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    const uncounted = slotScript(
+      directory,
+      `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH;
+      await acquireHeavySlot('uncounted'); console.log('uncounted started');`,
+    );
+    expect(await printed(uncounted, 'uncounted ')).toContain('uncounted waits: ps gave no answer');
+  });
+
   test('a held slot is refused to another owner and the other slots stay free', async () => {
     const directory = slotDirectory();
     await held(directory, 0, owner().pid);
