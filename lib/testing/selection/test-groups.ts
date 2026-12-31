@@ -276,6 +276,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['invoice-issue', sql.INVOICE_ISSUE_SQL_FILES, ['commercial', 'documents']],
   ['invoice-payments', sql.INVOICE_PAYMENT_SQL_FILES, ['commercial']],
   ['accounting-exports', sql.ACCOUNTING_EXPORT_SQL_FILES, ['commercial', 'customers', 'inventory']],
+  ['foreign-key-checks', ['foreign_key_checks.sql'], ['commercial', 'customers']],
   ['supplier-invoices', sql.SUPPLIER_INVOICE_SQL_FILES, ['commercial', 'documents', 'inventory']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
