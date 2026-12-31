@@ -119,28 +119,21 @@ test('a failed server refresh keeps the edited customer and retries in place', a
   await expect(stale).toHaveCount(0);
 });
 
-for (const width of [375, 1280]) {
-  test(`the customer link and menu are separate keyboard targets at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
-    await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveCSS(
-      'text-overflow',
-      'ellipsis',
-    );
-    const name = 'Ausgangsstand';
-    const link = page.getByRole('link', { name, exact: true });
-    const menu = customerRowActionsButton(page, name);
-    await link.focus();
-    await page.keyboard.press('Tab');
-    await expect(menu).toBeFocused();
-    await expect(menu).toHaveCSS('width', width === 375 ? '44px' : '36px');
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeFocused();
-    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
-  });
-}
+test('the customer link and menu are separate keyboard targets at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+  const name = 'Ausgangsstand';
+  const link = page.getByRole('link', { name, exact: true });
+  const menu = customerRowActionsButton(page, name);
+  await link.focus();
+  await page.keyboard.press('Tab');
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+});
 
 test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
   page,

@@ -1,18 +1,13 @@
-import { jobInstructionItem, jobInstructionLabel } from '../golden/support/steps/work-instructions';
 import { inScope } from '../../lib/testing/drift/patterns';
 import { expect, test, type Page } from '@playwright/test';
 import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
-import { measureInteractions } from '../../lib/testing/interaction-audit/measure';
-import { switchScheme } from '../../lib/testing/scheme';
-import { expectNoSidewaysOverflow } from '../audit/support/layout-measure';
-import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
-async function openField(page: Page, example: 'ready' | 'refused' = 'ready') {
-  await page.addInitScript((example) => {
-    window.uiContractDriftLayout = { page: 'field', fault: 'live-field', example };
-  }, example);
+async function openField(page: Page) {
+  await page.addInitScript(() => {
+    window.uiContractDriftLayout = { page: 'field', fault: 'live-field' };
+  });
   await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
 }
 

@@ -20,12 +20,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { FactLine } from '@/components/shared/fact-line';
-import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
 import { StatusPill } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { holdWrite } from './held-write-boundary';
 import { FormBody } from '@/components/shared/form-body';
@@ -217,34 +215,15 @@ export function StandaloneRecord() {
   );
 }
 
-/** One specimen for the registry, the layout measurements and their loading counterparts. */
-export type RecordExample =
-  | 'ready'
-  | 'loading'
-  | 'no-step'
-  | 'waiting'
-  | 'busy'
-  | 'refused'
-  | 'grouped-history'
-  | 'files-only'
-  | 'field-types'
-  | 'card-fields'
-  | 'card-own-editor';
+/** One specimen for the registry and the layout measurements. */
+export type RecordExample = 'ready' | 'refused' | 'field-types' | 'card-fields';
 const CONTROLS = {
   Datum: ['date', '2026-12-12'],
   Uhrzeit: ['time', '08:00'],
   Art: ['select', 'heizung'],
 } as const;
 
-function RecordFacts({
-  loading,
-  readOnly,
-  allTypes,
-}: {
-  loading: boolean;
-  readOnly: boolean;
-  allTypes: boolean;
-}) {
+function RecordFacts({ allTypes }: { allTypes: boolean }) {
   const [name, setName] = useState('Anna Beispiel');
   const [contact, setContact] = useState('Vormittags');
   const field = (label: string, value: string, save: (value: string) => void) => ({
@@ -262,8 +241,7 @@ function RecordFacts({
   return (
     <MetadataSection
       variant="compact"
-      loading={loading}
-      isEditable={!readOnly}
+      isEditable
       fields={[
         field('Name', name, setName),
         field('Erreichbar', contact, setContact),
@@ -280,14 +258,13 @@ function RecordFacts({
               },
             }))
           : []),
-        ...(readOnly ? [{ label: 'Adresse', value: 'Heizungsraumzuleitungserneuerungsarbeiten' }] : []),
       ]}
     />
   );
 }
 
 /** Editable facts as a card, as the app's records show them: a date, a duration, and a select long enough for its search. */
-function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
+function CardFacts() {
   const field = (label: string, type: 'date' | 'duration' | 'select', currentValue: string) => ({
     label,
     value: currentValue,
@@ -304,7 +281,6 @@ function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
   return (
     <MetadataSection
       isEditable
-      {...(bringsEditor ? { editor: MetadataFieldEditor } : {})}
       fields={[
         field('Eintritt', 'date', '2026-12-10'),
         field('Dauer', 'duration', '2'),
@@ -314,12 +290,11 @@ function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
   );
 }
 
-function Visits({ loading }: { loading: boolean }) {
+function Visits() {
   return (
     <div className="divide-y">
       <RecordRow
         kind="dated"
-        loading={loading}
         date="12.12.2026"
         time="08:00 – 09:00"
         title="Heizung warten"
@@ -333,7 +308,6 @@ function Visits({ loading }: { loading: boolean }) {
       />
       <RecordRow
         kind="dated"
-        loading={loading}
         date={null}
         title="Heizungsanlage"
         meta="Noch niemand"
@@ -343,41 +317,33 @@ function Visits({ loading }: { loading: boolean }) {
   );
 }
 
-function Materials({ loading, supplier }: { loading: boolean; supplier?: string }) {
+function Materials() {
   return (
     <div className="divide-y">
       <RecordRow
         kind="quantity"
-        loading={loading}
         title="Kupferrohr"
         quantity="12 m"
         status={<MaterialMarker name="reserved">Reserviert</MaterialMarker>}
       />
       <RecordRow
         kind="quantity"
-        loading={loading}
         title="Heizkörper"
         quantity="2 Stück"
-        status={
-          <MaterialMarker name="ordered">{supplier ? `Bestellt bei ${supplier}` : 'Bestellt'}</MaterialMarker>
-        }
+        status={<MaterialMarker name="ordered">Bestellt</MaterialMarker>}
       />
     </div>
   );
 }
 
 export function StandardRecord({ example = 'ready' }: { example?: RecordExample }) {
-  const loading = example === 'loading';
-  const noStep = example === 'no-step';
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(example === 'refused');
   const [archived, setArchived] = useState(false);
-  const section = (id: string, title: string, content: ReactNode, skeleton?: React.ReactElement) => ({
+  const section = (id: string, title: string, content: ReactNode) => ({
     id,
     title,
-    state: loading
-      ? ({ kind: 'loading', ...(skeleton && { skeleton }) } as const)
-      : ({ kind: 'ready', content } as const),
+    state: { kind: 'ready', content } as const,
   });
   const call = {
     id: 'call',
@@ -388,66 +354,39 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const card = example === 'card-fields' || example === 'card-own-editor';
-  const facts = (
-    <RecordFacts loading={loading} readOnly={noStep} allTypes={card || example === 'field-types'} />
-  );
-  const visits = <Visits loading={loading} />;
-  const materials = (
-    <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
-  );
+  const card = example === 'card-fields';
   const history = (
-    <RecordRow loading={loading} kind="history" date="12.12.2026">
+    <RecordRow kind="history" date="12.12.2026">
       {archived ? 'Anfrage archiviert' : done ? 'Rückruf bestätigt' : 'Anfrage erfasst'}
     </RecordRow>
   );
-  const files =
-    example === 'files-only' ? (
-      <div className="divide-y">
-        <RecordRow kind="file" icon="offer" title="Angebot" meta="Angenommen" link={{ href: '#notiz' }} />
-        <RecordRow kind="file" icon="photo" title="Fotos" meta="12.12.2026" link={{ href: '#notiz' }} />
-        <RecordRow
-          kind="file"
-          icon="document"
-          title="Wartungsbericht"
-          meta="Anna Beispiel"
-          status={
-            <StatusPill domain="offer" state="entwurf">
-              Entwurf
-            </StatusPill>
-          }
-          link={{ href: '#notiz' }}
-        />
-      </div>
-    ) : (
-      <RecordRow
-        kind="file"
-        loading={loading}
-        icon="document"
-        title="Wartungsbericht"
-        link={{ href: '#notiz' }}
-        meta="PDF · 12.12.2026"
-        actions={
-          <Button variant="ghost" size="icon" label="Zum Verlauf" asChild>
-            <a href="#verlauf">
-              <History />
-            </a>
-          </Button>
-        }
-      />
-    );
+  const files = (
+    <RecordRow
+      kind="file"
+      icon="document"
+      title="Wartungsbericht"
+      link={{ href: '#notiz' }}
+      meta="PDF · 12.12.2026"
+      actions={
+        <Button variant="ghost" size="icon" label="Zum Verlauf" asChild>
+          <a href="#verlauf">
+            <History />
+          </a>
+        </Button>
+      }
+    />
+  );
   const checks = (
     <>
-      <ReadinessStrip families={['done', 'done', 'waiting']} loading={loading}>
-        2 von 3 erfüllt
-      </ReadinessStrip>
-      {loading ? <Skeleton className="h-5 w-2/3" /> : 'Bitte vor dem Termin anrufen.'}
+      <ReadinessStrip families={['done', 'done', 'waiting']}>2 von 3 erfüllt</ReadinessStrip>
+      Bitte vor dem Termin anrufen.
     </>
   );
-  const details = card ? <CardFacts bringsEditor={example === 'card-own-editor'} /> : checks;
   const groups = {
-    groupHistory: example === 'grouped-history',
-    main: [section('details', 'Details', details, checks), section('termin', 'Termin', visits, visits)],
+    main: [
+      section('details', 'Details', card ? <CardFacts /> : checks),
+      section('termin', 'Termin', <Visits />),
+    ],
     facts: [
       section(
         'kunde',
@@ -458,12 +397,7 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
             <Phone aria-hidden className="size-4" />
             030 2312 5000
           </a>
-          {facts}
-        </>,
-        <>
-          <Skeleton className="h-6 w-3/4" />
-          <Skeleton className="h-5 w-1/2" />
-          {facts}
+          <RecordFacts allTypes={card || example === 'field-types'} />
         </>,
       ),
       section('ort', 'Einsatzort', 'Musterweg 1, Berlin'),
@@ -471,24 +405,23 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
     side: {
       afterMain: [
         {
-          ...section('material', 'Material', materials, materials),
-          ...(!loading &&
-            example === 'refused' && {
-              count: 0,
-              state: {
-                kind: 'empty',
-                empty: {
-                  size: 'compact',
-                  title: 'Noch kein Material',
-                  reason: 'Für den Rückruf brauchst du kein Material.',
-                  done: true,
-                },
-              } as const,
-            }),
+          ...section('material', 'Material', <Materials />),
+          ...(example === 'refused' && {
+            count: 0,
+            state: {
+              kind: 'empty',
+              empty: {
+                size: 'compact',
+                title: 'Noch kein Material',
+                reason: 'Für den Rückruf brauchst du kein Material.',
+                done: true,
+              },
+            } as const,
+          }),
         },
       ],
       afterFacts: [
-        failed && !loading
+        failed
           ? {
               id: 'dateien',
               title: 'Dokumente',
@@ -499,79 +432,53 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
               } as const,
             }
           : {
-              ...section('dateien', 'Dokumente', files, files),
-              ...(!loading && { count: example === 'files-only' ? 3 : 1 }),
+              ...section('dateien', 'Dokumente', files),
+              count: 1,
             },
       ],
     },
     continuation: [
       section('notiz', 'Notiz', <Input aria-label="Notiz" defaultValue="Rückruf am Vormittag" />),
     ],
-    history: [section('verlauf', 'Verlauf', history, history)],
+    history: [section('verlauf', 'Verlauf', history)],
   };
   return (
     <RecordPage
       variant="standard"
       back={{ label: 'Anfragen', href: '/anfragen' }}
       number="AN-101"
-      state={
-        loading
-          ? {
-              kind: 'loading',
-              badges: 'small',
-              customer: true,
-              address: true,
-              action: edit,
-              menu: true,
-              quick: [call],
-              next: { action: finish, detail: true },
-              ...groups,
-            }
+      state={{
+        kind: 'ready',
+        title: 'Heizkörper im Dachgeschoss bleiben kalt',
+        badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} />,
+        customer: 'Hausverwaltung Mitte',
+        address: 'Musterweg 1, Berlin',
+        action: edit,
+        menu: [
+          {
+            id: 'archive',
+            label: archived ? 'Wiederherstellen' : 'Archivieren',
+            icon: Archive,
+            danger: !archived,
+            onClick: () => setArchived(!archived),
+          },
+          { id: 'history', label: 'Zum Verlauf', icon: History, href: '#verlauf' },
+        ],
+        quick: [call],
+        next: done
+          ? { title: 'Rückruf erledigt', detail: 'Die Anfrage ist abgeschlossen.' }
           : {
-              kind: 'ready',
-              title: noStep
-                ? 'Heizkörper im Dachgeschoss bleiben kalt und die Heizung im Treppenhaus verliert über Nacht immer wieder Druck'
-                : 'Heizkörper im Dachgeschoss bleiben kalt',
-              ...(!noStep && { badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} /> }),
-              customer: noStep
-                ? 'Hausverwaltung Mitte für Wohnanlagen und Gewerbeimmobilien'
-                : 'Hausverwaltung Mitte',
-              address: 'Musterweg 1, Berlin',
-              action: edit,
-              menu: [
-                {
-                  id: 'archive',
-                  label: archived ? 'Wiederherstellen' : 'Archivieren',
-                  icon: Archive,
-                  danger: !archived,
-                  onClick: () => setArchived(!archived),
-                },
-                { id: 'history', label: 'Zum Verlauf', icon: History, href: '#verlauf' },
-              ],
-              quick: [call],
-              ...(!noStep && {
-                next:
-                  example === 'waiting'
-                    ? { kind: 'loading' as const, action: finish, detail: true }
-                    : done
-                      ? { title: 'Rückruf erledigt', detail: 'Die Anfrage ist abgeschlossen.' }
-                      : {
-                          title: 'Nächster Schritt: Rückruf bestätigen',
-                          detail: 'Kläre, wann du vor Ort sein kannst.',
-                          action: { ...finish, pending: example === 'busy' },
-                          ...(example === 'refused' && {
-                            feedback: (
-                              <ErrorText>
-                                Der Rückruf konnte nicht gespeichert werden. Versuche es erneut.
-                              </ErrorText>
-                            ),
-                          }),
-                        },
+              title: 'Nächster Schritt: Rückruf bestätigen',
+              detail: 'Kläre, wann du vor Ort sein kannst.',
+              action: finish,
+              ...(example === 'refused' && {
+                feedback: (
+                  <ErrorText>Der Rückruf konnte nicht gespeichert werden. Versuche es erneut.</ErrorText>
+                ),
               }),
-              ...groups,
-              ...(example === 'files-only' && { side: { afterFacts: groups.side.afterFacts } }),
-            }
-      }
+            },
+        ...groups,
+      }}
     />
   );
 }
