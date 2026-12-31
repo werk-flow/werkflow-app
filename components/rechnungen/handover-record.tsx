@@ -81,12 +81,21 @@ function SavedHandover(props: {
   const files = useHandoverDownload(batch);
   const answer = useHandoverAnswer(organizationId, batch, title, read);
   const stale = { ...read, stale: read.stale || answer.unseen };
-  const correction = useHandoverCorrection(batch, title, stale.stale);
   const feedback = (
     <>
       <ErrorText>{answer.error}</ErrorText>
       <ErrorText>{files.error}</ErrorText>
     </>
+  );
+  // The review offers no download, so a handover without files is no news there. A failed one is.
+  const correction = useHandoverCorrection(
+    batch,
+    title,
+    stale.stale,
+    <>
+      <ErrorText>{answer.error}</ErrorText>
+      <ErrorText>{batch.canDownload ? files.error : null}</ErrorText>
+    </>,
   );
   const step = correction.step ?? handoverStep(batch, answer, files, feedback);
   const menu = [];

@@ -141,7 +141,8 @@ export function useHandoverAnswer(
   const { showBanner } = useBanner();
   const [dialog, setDialog] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ state: Answer; message: string } | null>(null);
-  const error = failure?.message ?? null;
+  // Once the answer is recorded, by this save or a colleague's, its failure no longer matters.
+  const error = failure && !recorded(failure.state) ? failure.message : null;
   function close() {
     setDialog(null);
     setFailure(null);
@@ -182,8 +183,7 @@ export function useHandoverAnswer(
   return {
     unseen,
     canReject,
-    // Once the answer is recorded, by this save or a colleague's, its failure no longer matters.
-    error: dialog || recorded(failure?.state) ? null : error,
+    error: dialog ? null : error,
     reject,
     handover: action('handed_over', 'Als übergeben eintragen', Send),
     accept: action('accepted', 'Angenommen', Check),

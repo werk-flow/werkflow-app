@@ -1,5 +1,6 @@
 import { BookCheck, Pencil } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import type { ReactNode } from 'react';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { SectionError } from '@/components/ui/section-error';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -65,10 +66,15 @@ function correctionStep(batch: HandoverRead, review: boolean, retry: () => Promi
   };
 }
 
-export function useHandoverCorrection(batch: HandoverRead, title: string, stale: boolean) {
+export function useHandoverCorrection(
+  batch: HandoverRead,
+  title: string,
+  stale: boolean,
+  feedback: ReactNode,
+) {
   const review = useSearchParams().get('korrektur') === '1';
   const read = useGroupRead(batch.correction, batch.id);
-  const failed = batch.state === 'rejected' && (stale || !batch.correction);
+  const failed = stale || (batch.state === 'rejected' && !batch.correction);
   const close = useMonthClose(
     batch.period_from.slice(0, 7),
     review && batch.state === 'rejected' ? read.shown : null,
@@ -87,7 +93,7 @@ export function useHandoverCorrection(batch: HandoverRead, title: string, stale:
   const summary = correctionSummary(changes) + ' Übergabe ' + batch.number + ' gilt danach als ersetzt.';
   const blocked = preview.closeBlocker;
   const retained = { ...read.stale, stale: failed };
-  const step =
+  const step: RecordStep =
     blocked === 'accounting_export_blocked'
       ? {
           ...monthStep(preview, partner),
@@ -103,7 +109,19 @@ export function useHandoverCorrection(batch: HandoverRead, title: string, stale:
               detail: summary + ' ' + reason,
               secondary: [accounts],
             };
-  const state = monthState(title, { ...close, step }, retained, partner);
+  const explained: RecordStep =
+    step.kind === 'loading'
+      ? step
+      : {
+          ...step,
+          feedback: (
+            <>
+              {step.feedback}
+              {feedback}
+            </>
+          ),
+        };
+  const state = monthState(title, { ...close, step: explained }, retained, partner);
   if (state.kind !== 'ready') throw new Error('accounting_review_missing');
   const sections = [...(state.main ?? [])];
   if (changes.is_changed)

@@ -276,7 +276,7 @@ for (const width of [375, 1280, 1920])
         await expectHeldWrite(page, 'close', 'close');
         await answerHeldWrite(page, 'update_failed');
         const outdated = main.getByText(/eventuell nicht mehr aktuell/);
-        for (const state of ['failed', 'rejected'] as const) {
+        for (const state of ['failed', 'rejected', 'replaced', 'failed'] as const) {
           await view(page, state);
           await expect(outdated).toHaveCount(state === 'failed' ? 1 : 0);
           await expect(button('Erneut versuchen')).toHaveCount(state === 'failed' ? 1 : 0);
@@ -434,9 +434,7 @@ test('a stale or already rejected handover keeps the reason but blocks submissio
     await expect(field).toHaveValue('Konto falsch');
   }
 });
-test('a failed acceptance stays explained after a colleague rejects, until it is recorded', async ({
-  page,
-}) => {
+test('a failed acceptance stays explained after a colleague rejects and replaces', async ({ page }) => {
   await open(page, 375, 'buero');
   await view(page, 'handed_over');
   const main = page.getByRole('main');
@@ -453,9 +451,64 @@ test('a failed acceptance stays explained after a colleague rejects, until it is
     .filter({ hasText: 'Jemand hat diese Übergabe inzwischen geändert' });
   await expect(failure).toHaveCount(1);
   await expect(failure).toBeVisible();
+  await view(page, 'replaced');
+  await expect(main.getByRole('link', { name: 'Konten öffnen' })).toHaveCount(0);
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toBeVisible();
+});
+test('a lost acceptance is explained until it turns out to be recorded', async ({ page }) => {
+  await open(page, 375, 'buero');
+  await view(page, 'handed_over');
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'Angenommen', exact: true }).click();
+  await expectHeldWrite(page, 'accepted');
+  await answerHeldWrite(page, 'update_failed');
+  const failure = main.getByRole('alert').filter({ hasText: 'Antwort ist ausgeblieben' });
+  await expect(failure).toHaveCount(1);
   await view(page, 'accepted');
   await expect(main.locator('[data-slot="badge"]').filter({ hasText: 'Angenommen' })).toBeVisible();
   await expect(failure).toHaveCount(0);
+});
+test('a lost rejection that was recorded says so once and keeps the reason', async ({ page }) => {
+  await open(page, 375, 'buero');
+  await view(page, 'handed_over');
+  await page.getByRole('main').getByRole('button', { name: 'Abgelehnt' }).click();
+  const dialog = page.getByRole('dialog', { name: rejection });
+  const submit = dialog.getByRole('button', { name: rejection });
+  await dialog.getByRole('textbox').fill('Konto falsch');
+  await submit.click();
+  await expectHeldWrite(page, 'rejected');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(dialog.getByRole('alert')).toContainText('Antwort ist ausgeblieben');
+  await view(page, 'rejected');
+  await expect(dialog.getByText('Jemand hat diese Übergabe inzwischen geändert')).toHaveCount(1);
+  await expect(dialog.getByText('Antwort ist ausgeblieben')).toHaveCount(0);
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByRole('textbox')).toHaveValue('Konto falsch');
+});
+test('a download that fails while a correction arrives stays explained in the review', async ({ page }) => {
+  await open(page, 375, 'buero');
+  const held = Promise.withResolvers<void>();
+  await page.route('**/api/buchhaltung?stapel=' + batch.id, async (route) => {
+    await held.promise;
+    return route.fulfill({ status: 500, json: { error: 'accounting_export_totals_differ' } });
+  });
+  const main = page.getByRole('main');
+  await page.evaluate(
+    (to) => window.listNavigationContract.commit(to, true),
+    path + batch.id + '&korrektur=1',
+  );
+  await view(page, 'rejected');
+  await expect(main.getByText(/Es hat sich noch nichts geändert/)).toBeVisible();
+  await main.getByRole('button', { name: menu }).click();
+  await page.getByRole('menuitem', { name: download }).click();
+  await page.evaluate(() => {
+    window.comparison = 'changed';
+  });
+  await view(page, 'rejected');
+  await expect(main.getByRole('button', { name: 'Abschließen', exact: true })).toBeEnabled();
+  held.resolve();
+  await expect(main.getByRole('alert').filter({ hasText: 'Kontrollsummen' })).toHaveCount(1);
 });
 test('a concurrent acceptance cannot confirm a pending rejection', async ({ page }) => {
   await page.clock.install();
