@@ -13,7 +13,7 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import type { ActionResult } from '@/lib/action-result';
 import type { SiteAccessReview } from '@/lib/site-access-proposals/types';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type SiteAccessContractState = {
   /** The open proposal as the customer page read it. */

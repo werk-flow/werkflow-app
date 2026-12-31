@@ -2,7 +2,7 @@ import { type ReactNode, Suspense, use, useEffect, useState } from 'react';
 import { BannerProvider } from '@/components/ui/banner';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { instructionSteps } from './instruction-service-boundaries';
-import { MaterialPlanHost } from './feedback-boundaries';
+import { MaterialPlanHost } from './material-plan-fixture';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +18,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { ownWrites } from '@/lib/realtime/own-writes';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

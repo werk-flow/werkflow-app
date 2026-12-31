@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { IdsShopDialog } from '@/components/inventar/ids-shop-dialog';
 import { Button } from '@/components/ui/button';
-import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-boundaries';
+import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-target';
 
 // The shop dialog as an Auftrag's material section opens it (its target fixed)
 // and as „Bestellungen“ does (the target chosen), over ./ids-shop-boundaries.tsx.
