@@ -23,11 +23,13 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
   let refuses: string | null = null;
   let wake: (state: string) => void = () => {};
   let focused = true;
+  let loaded: Promise<void> | undefined;
+  const phoneIs = { OS: 'ios', Version: '26.0' };
   let change: (text: string) => void = () => {};
   const speech = {
     addListener: (_name: string, listener: typeof hear) => (hear = listener),
     state: async () => ({ model: 'installed' }),
-    install: async () => void calls.push('install'),
+    install: async () => (calls.push('install'), loaded),
     permission: async () => permission,
     askPermission: async () => (calls.push('ask'), permission),
     start: async (id: number) => void (attempt = id),
@@ -94,7 +96,7 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     findNodeHandle: (found: unknown) => (found === input ? 7 : null),
     Keyboard: {},
     Linking: { openSettings },
-    Platform: { OS: 'ios' },
+    Platform: phoneIs,
     Pressable: words,
     ScrollView: words,
     StyleSheet: { create: Object },
@@ -153,6 +155,7 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     permission = { granted: true, canAskAgain: true };
     refuses = null;
     focused = true;
+    loaded = undefined;
     buttons.clear();
     for (const spy of [announce, onChange, openSettings, inputs, input.focus, input.blur]) spy.mockClear();
   });
@@ -376,6 +379,33 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     await step(() => wake('active'));
     expect(host.text()).not.toContain('Einstellungen');
     expect(calls).toEqual([]);
+  });
+
+  test('a download that ends behind another screen is announced only when its screen is back', async () => {
+    await show({});
+    await quickly();
+    await say({ type: 'error', reason: 'modelMissing', code: '' });
+    const load = Promise.withResolvers<void>();
+    loaded = load.promise;
+    await step(() => tap('Deutsch herunterladen'));
+    focused = false;
+    await show({});
+    announce.mockClear();
+    await step(load.resolve);
+    expect(host.text()).toContain('Du kannst jetzt auf Deutsch diktieren.');
+    expect(announce).not.toHaveBeenCalled();
+    focused = true;
+    await show({});
+    expect(announce.mock.calls).toEqual([['Du kannst jetzt auf Deutsch diktieren.']]);
+  });
+
+  test('an iPhone before iOS 26 names both permissions, as either can be missing', async () => {
+    permission = { granted: false, canAskAgain: false };
+    phoneIs.Version = '18.5';
+    await show({});
+    await quickly();
+    phoneIs.Version = '26.0';
+    expect(host.text()).toContain('„Mikrofon“ und „Spracherkennung“ erlauben.');
   });
 
   test('each problem says what helps, and its button does that', async () => {

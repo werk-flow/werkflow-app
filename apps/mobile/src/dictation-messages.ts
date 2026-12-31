@@ -22,12 +22,16 @@ export const DICTATION_MESSAGES: Record<Exclude<DictationRow['at'], 'words'>, st
   dictationOff:
     'Siri oder die Diktierfunktion ist aus. Prüfe unter „Einstellungen“ › „Allgemein“ › „Tastatur“ die Option „Diktierfunktion aktivieren“.',
   blocked: 'WerkFlow darf das Mikrofon nicht nutzen. Erlaube es in den Einstellungen.',
-  refused: 'WerkFlow darf das Mikrofon nicht nutzen.',
+  refused: 'Damit du diktieren kannst, braucht WerkFlow noch deine Erlaubnis.',
   nothingHeard: 'Nichts verstanden.',
   interrupted: 'Das Diktat wurde unterbrochen.',
   notAvailable: 'Diktieren ist auf diesem Gerät nicht verfügbar. Du kannst weiter tippen.',
   failed: 'Das Diktat konnte nicht übernommen werden. Dein Text ist noch da.',
 };
+
+/** Before iOS 26 an iPhone asks for two permissions, and either can be the missing one. */
+export const BLOCKED_BEFORE_IOS_26 =
+  'Zum Diktieren musst du in den Einstellungen für WerkFlow „Mikrofon“ und „Spracherkennung“ erlauben.';
 
 /** Why the field did not take the words, and what to do before „Diktat einfügen“. */
 export function refusedWords(why: Refusal): string {

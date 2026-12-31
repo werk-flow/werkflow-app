@@ -51,11 +51,12 @@ env:
     when:
       platform: Android
     commands:
-      - assertVisible: WerkFlow darf das Mikrofon nicht nutzen\.
+      - assertVisible: Damit du diktieren kannst, braucht WerkFlow noch deine Erlaubnis\.
       - takeScreenshot: "pic-${output.pic}-refused"
       - tapOn: Erneut versuchen
       - tapOn: Don.t [aA]llow
-- assertVisible: WerkFlow darf das Mikrofon nicht nutzen\. Erlaube es in den Einstellungen\.
+# The second sentence is an iPhone's before iOS 26, which asks for two permissions.
+- assertVisible: WerkFlow darf das Mikrofon nicht nutzen\. Erlaube es in den Einstellungen\.|Zum Diktieren musst du in den Einstellungen für WerkFlow .*
 - takeScreenshot: "pic-${output.pic}-blocked"
 - assertVisible: Einstellungen öffnen
 - assertVisible: Keller 12\sDichtung fehlt noch

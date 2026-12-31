@@ -6,6 +6,8 @@ import { dictationSession, type DictationField } from './session';
 
 type Permission = Awaited<ReturnType<DictationEngine['permission']>>;
 const HOLD_MS = 300;
+/** From here on a finger that is still down is no scroll. */
+const STAYS_MS = 400;
 
 type Heard =
   | { type: 'listening' | 'processing' }
@@ -215,7 +217,7 @@ test('a scroll keeps the words out, also when they are final before it takes the
     on.session.press(field);
     await settled();
     on.say(attempt, { type: 'final', text: 'Ventil' });
-    if (attempt === 2) jest.advanceTimersByTime(HOLD_MS);
+    if (attempt === 2) jest.advanceTimersByTime(STAYS_MS);
     else on.session.release(field, 120);
     await settled();
     expect(on.calls.at(-1)).toBe('insert "Ventil"');
@@ -252,12 +254,80 @@ test('a scroll that begins on another microphone leaves the running dictation al
   on.session.press(second);
   await settled();
   on.session.taken(second, 120);
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.session.row(second)).toBeUndefined();
   on.say(1, { type: 'final', text: 'Ventil' });
   await settled();
   expect(on.calls).toEqual(['state', 'note', 'start 1', 'insert "Ventil"']);
+});
+
+test('a scroll that a busy app hears of late asks for nothing and takes nothing over', async () => {
+  const on = phone();
+  const [first, second] = [fieldOf(), fieldOf()];
+  await listening(on, first);
+  on.session.press(second);
+  jest.advanceTimersByTime(HOLD_MS + 50);
+  await settled();
+  on.session.taken(second, HOLD_MS - 1);
+  await settled();
+  expect(on.session.row(first)).toMatchObject({ at: 'listening' });
+  expect(on.calls.at(-1)).toBe('start 1');
+
+  const asked = phone();
+  asked.answers.permission = async () => 'askable';
+  asked.session.press(first);
+  await settled();
+  jest.advanceTimersByTime(HOLD_MS + 50);
+  await settled();
+  asked.session.taken(first, HOLD_MS - 1);
+  await settled();
+  expect(asked.calls).toEqual(['state']);
+});
+
+test('after a scroll the field says again what it said before, and a download still ends in its row', async () => {
+  const on = phone();
+  const [field, other] = [fieldOf(), fieldOf()];
+  const loaded = Promise.withResolvers<{ failed: boolean; state: ModelState }>();
+  on.answers.install = () => loaded.promise;
+  on.answers.state = async () => ({ model: 'missing' });
+  on.session.tap(other);
+  await settled();
+  on.session.press(other);
+  on.session.taken(other, 120);
+  expect(on.session.row(other)).toEqual({ at: 'modelMissing' });
+
+  // The same while another field listens.
+  on.answers.state = async () => ({ model: 'installed' });
+  await listening(on, field);
+  on.session.press(other);
+  on.session.taken(other, 120);
+  expect(on.session.row(other)).toEqual({ at: 'modelMissing' });
+  on.session.cancel(field);
+
+  on.session.download(field);
+  on.session.press(field);
+  on.session.taken(field, 120);
+  expect(on.session.row(field)).toEqual({ at: 'downloading' });
+  on.session.press(field);
+  // It ends while the finger is down.
+  loaded.resolve({ failed: true, state: { model: 'missing' } });
+  await settled();
+  on.session.taken(field, 120);
+  await settled();
+  expect(on.session.row(field)).toEqual({ at: 'downloadFailed' });
+});
+
+test('a field stops saying that German is loading once another field finds it installed', async () => {
+  const on = phone();
+  const [field, other] = [fieldOf(), fieldOf()];
+  on.answers.install = async () => ({ failed: false, state: { model: 'downloading' } });
+  on.session.download(field);
+  await settled();
+  expect(on.session.row(field)).toEqual({ at: 'downloading' });
+  await listening(on, other);
+  expect(on.session.row(other)).toMatchObject({ at: 'listening' });
+  expect(on.session.row(field)).toBeUndefined();
 });
 
 test('a finger that stays on another microphone takes over once it is no scroll', async () => {
@@ -266,7 +336,7 @@ test('a finger that stays on another microphone takes over once it is no scroll'
   await listening(on, first);
   on.session.press(second);
   expect(on.session.row(second)).toEqual({ at: 'starting' });
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.session.row(first)).toBeUndefined();
   expect(on.calls.slice(3)).toEqual(['cancel 1', 'note', 'start 2']);
@@ -280,7 +350,7 @@ test('a field that closes under the finger does not take over', async () => {
   await listening(on, first);
   on.session.press(second);
   on.session.leave(second);
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.calls.at(-1)).toBe('start 1');
   expect(on.session.row(first)).toMatchObject({ at: 'listening' });
@@ -308,7 +378,7 @@ test('a dictation that has not started when the app goes into the background nev
   // The engine itself says how a running attempt ends.
   expect(on.session.row(field)).toEqual({ at: 'listening', heard: '' });
   on.comeBack();
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.calls.at(-1)).toBe('start 1');
 });
@@ -319,7 +389,7 @@ test('a finger that stays down hears what is wrong once it is no scroll any more
   on.answers.permission = async () => 'blocked';
   on.session.press(field);
   await settled();
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.session.row(field)).toEqual({ at: 'blocked' });
 });
@@ -421,14 +491,14 @@ test('only a touch that is meant asks for the microphone, and a yes starts as if
   expect(on.calls).not.toContain('ask');
   on.session.taken(field, 80);
   await settled();
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.calls).not.toContain('ask');
 
   // Held: the question comes while the finger is still down, and takes the touch away.
   on.session.press(field);
   await settled();
-  jest.advanceTimersByTime(HOLD_MS);
+  jest.advanceTimersByTime(STAYS_MS);
   await settled();
   expect(on.calls).toContain('ask');
   expect(on.session.row(field)).toEqual({ at: 'asking' });

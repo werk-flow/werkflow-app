@@ -12,6 +12,8 @@ import {
 
 /** A touch let go sooner is a tap, and the dictation goes on. A longer one was held to speak. */
 const HOLD_MS = 300;
+/** A busy app hears late that a scroll took the touch. So a finger that stays is a hold only after this wait. */
+const LATE_MS = 100;
 
 /**
  * A multi-line field, as a reference to its input on the screen: null while its form hides it. Its identity
@@ -48,6 +50,9 @@ export const isBusy = (row: DictationRow | undefined): boolean =>
 
 type Run = {
   field: DictationField;
+  /** What the field said before the touch, and the download it may have spoken of. A scroll brings it back. */
+  before: DictationRow | undefined;
+  loading: ReturnType<DictationEngine['install']> | undefined;
   /** The finger that started the attempt is still down. */
   down: boolean;
   /** The finger is down again on a running attempt. */
@@ -124,6 +129,12 @@ export function dictationSession(parts: {
     end(run);
   }
 
+  function scrolled(mine: Run): void {
+    cancel(mine.field);
+    if (mine.before?.at === 'downloading' && mine.loading) follow(mine.field, mine.loading);
+    else show(mine.field, mine.before);
+  }
+
   app.onChange((state) => {
     if (state === 'background') return interrupt();
     if (state !== 'active') return;
@@ -172,6 +183,9 @@ export function dictationSession(parts: {
       return;
     }
     usable = state;
+    // Android can load German after it said that it only begins.
+    if (state.model === 'installed' && !running)
+      for (const [field, row] of rows) if (row.at === 'downloading') show(field);
     if (mine.over) return end(mine, { at: 'nothingHeard' });
     // Without a place the words stay in the row.
     mine.place = parts.notePlace(mine.field.current?.input.current ?? null).catch(() => null);
@@ -248,11 +262,21 @@ export function dictationSession(parts: {
     if (row?.at === 'words' || isBusy(row)) return;
     if (next) cancel(next.field);
     const meant = Promise.withResolvers<void>();
-    const hold = setTimeout(() => {
+    const stays = () => {
       if (mine === next) begin(mine);
       meant.resolve();
-    }, HOLD_MS);
-    const mine: Run = { field, down: true, again: false, meant, hold, over: false, heard: '' };
+    };
+    const mine: Run = {
+      field,
+      before: row,
+      loading: running,
+      down: true,
+      again: false,
+      meant,
+      hold: setTimeout(() => (mine.hold = setTimeout(stays, LATE_MS)), HOLD_MS),
+      over: false,
+      heard: '',
+    };
     show(field, { at: 'starting' });
     if (run) next = mine;
     else begin(mine);
@@ -266,7 +290,7 @@ export function dictationSession(parts: {
   /** The finger is off the button of `field` after `ms`, let go or `taken` by a scroll. */
   function lift(field: DictationField, ms: number, taken: boolean): void {
     if (next?.field === field) {
-      if (taken && ms < HOLD_MS) return cancel(field);
+      if (taken && ms < HOLD_MS) return scrolled(next);
       begin(next);
     }
     if (run?.field !== field) return;
@@ -280,7 +304,7 @@ export function dictationSession(parts: {
       else end(run, { at: 'nothingHeard' });
     } else if (down) {
       if (ms >= HOLD_MS) finish(run);
-      else if (taken) return cancel(field);
+      else if (taken) return scrolled(run);
       run.meant.resolve();
     }
   }
@@ -288,12 +312,15 @@ export function dictationSession(parts: {
 
   /** Loads German. A second field that asks meanwhile waits for the same download. */
   function download(field: DictationField): void {
-    const row: DictationRow = { at: 'downloading' };
-    show(field, row);
     running ??= engine.install().finally(() => {
       running = undefined;
     });
-    void running.then((result) => {
+    follow(field, running);
+  }
+  function follow(field: DictationField, loading: ReturnType<DictationEngine['install']>): void {
+    const row: DictationRow = { at: 'downloading' };
+    show(field, row);
+    void loading.then((result) => {
       const at = afterDownload(result);
       if (at !== 'downloading' && rows.get(field) === row) show(field, { at });
     });
