@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
+import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import {
   CALLER_ID,
@@ -172,6 +173,7 @@ mock.module('@/lib/data/cached', () => ({
     if (settingsFail) throw new Error('organization_settings_read_failed');
     return getDefaultTimeTrackingSettings(organizationId);
   },
+  getOwnEmployeeRecordId: async (userId: string) => `record-${userId}`,
 }));
 const { GET, HEAD } = await import('@/app/api/field-sync/v1/jobs/[jobId]/route');
 function read(id = jobId, etag?: string) {
@@ -342,19 +344,7 @@ assert.ok(!materials.items.some((item) => item.id === 'line-0500'));
 world.tables.job_material_lines = originalLines;
 world.tables.inventory_movements = originalMovements;
 world.tables.job_material_use_events = originalUses;
-world.tables.time_sessions = [
-  { id: 'session', organization_id: ORGANIZATION_A, user_id: CALLER_ID, status: 'open', started_at: now },
-];
-world.tables.time_segments = [
-  {
-    session_id: 'session',
-    id: 'open',
-    organization_id: ORGANIZATION_A,
-    job_id: jobId,
-    ended_at: null,
-    session: { started_at: now, user_id: CALLER_ID, status: 'open' },
-  },
-];
+world.tables.time_sessions = [shiftOf(CALLER_ID, [{ jobId, from: now }])];
 const extended = await read();
 assert.equal(extended.status, 200, await extended.clone().text());
 const overnight = fieldWorkPackSchema.parse(await extended.json());
@@ -451,6 +441,72 @@ assert.deepEqual(
   { ofJob: midnight, ofNextJob: midnight },
   'a clock-out from the break ends the extension',
 );
+const correctedShift: Part[] = [
+  { ...work, from: before.from },
+  { jobId: nextJobId, from: pause.from },
+];
+assert.deepEqual(
+  await endsAfter(correctedShift),
+  { ofJob: midnight, ofNextJob: shiftEnd },
+  'only the running job keeps its pack past midnight',
+);
+overnightTables.time_correction_request_sources = [
+  {
+    organization_id: ORGANIZATION_A,
+    request_id: 'request',
+    revision: 1,
+    ordinal: 0,
+    source_kind: 'canonical_segment',
+    source_version: pause.from,
+    time_segment_id: `shift-${CALLER_ID}-1`,
+  },
+];
+world.rpc = (call) =>
+  call.name === 'read_time_correction_applications'
+    ? {
+        data: [
+          {
+            id: 'application',
+            organization_id: ORGANIZATION_A,
+            request_id: 'request',
+            revision: 1,
+            applied_at: pauseEnd,
+            applied_by: otherUser,
+            source_fingerprint: 'fixture',
+            before_snapshot: null,
+            applied_snapshot: {
+              schemaVersion: 1,
+              facts: [
+                {
+                  factId: 'start',
+                  employeeRecordId: `record-${CALLER_ID}`,
+                  userId: CALLER_ID,
+                  entryType: 'break_start',
+                  timestamp: pause.from,
+                  jobId: null,
+                  activityKind: 'break',
+                  activity: createActivitySelection('break'),
+                  isManual: false,
+                },
+              ],
+            },
+          },
+        ],
+        error: null,
+      }
+    : allowedRpc(call);
+assert.deepEqual(
+  await endsAfter(correctedShift),
+  { ofJob: shiftEnd, ofNextJob: midnight },
+  'running work that a correction made a break extends the job before it',
+);
+world.rpc = allowedRpc;
+const shift = shiftOf(CALLER_ID, correctedShift);
+let shiftReads = 0;
+Object.defineProperty(world.tables, 'time_sessions', {
+  get: () => [shiftReads++ === 0 ? shift : { ...shift, id: 'next-shift' }],
+});
+assert.equal((await read()).status, 503, 'a new shift never gets the end of the one it replaced');
 world.tables = overnightTables;
 world.tables.document_links = [
   { id: 'link', organization_id: ORGANIZATION_A, job_id: jobId, document_id: 'document' },

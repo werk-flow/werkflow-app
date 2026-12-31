@@ -72,26 +72,9 @@ export async function readFieldWorkPackSources(
 }
 
 /**
- * The job the open session counts on, also through a break: the activity to go on with is the one the
- * clock names, so the phone and its packs follow one rule.
+ * Midnight, or for the job the caller's own open session counts on its start plus 24 hours. The clock names
+ * that job, also through a break, so the phone and its packs follow one rule. Null when it cannot be told.
  */
-async function readSessionJob(
-  context: ActionContext,
-  sessionId: string,
-): Promise<ActionResult<{ jobId: string | null }>> {
-  const { data: segment, error } = await createSupabaseAdminClient()
-    .from('time_segments')
-    .select('kind, job_id')
-    .eq('organization_id', context.orgId)
-    .eq('session_id', sessionId)
-    .is('ended_at', null)
-    .maybeSingle();
-  if (error) return { success: false, error: 'fetch_failed' };
-  if (segment?.kind !== 'break') return { success: true, jobId: segment?.job_id ?? null };
-  const clock = await readCurrentClockState(context);
-  return clock.success ? { success: true, jobId: clock.state.resumeActivity?.jobId ?? null } : clock;
-}
-
 async function readWorkPackValidUntil(
   context: ActionContext,
   jobId: string,
@@ -107,11 +90,13 @@ async function readWorkPackValidUntil(
     .maybeSingle();
   if (sessionRead.error) return null;
   const session = sessionRead.data;
-  const sessionJob = session && (await readSessionJob(context, session.id));
-  if (sessionJob?.success === false) return null;
+  const clock = session && (await readCurrentClockState(context));
+  // Another session by now: neither its job nor this start holds for the other.
+  if (clock && (!clock.success || clock.state.sessionId !== session.id)) return null;
+  const sessionJobId = clock && (clock.state.activeJobId ?? clock.state.resumeActivity?.jobId);
   const midnight = getLocalDayEnd(now).getTime() + 1;
   const sessionEnd =
-    session && sessionJob?.jobId === jobId ? Date.parse(session.started_at) + 86_400_000 : midnight;
+    session && sessionJobId === jobId ? Date.parse(session.started_at) + 86_400_000 : midnight;
   return new Date(Math.max(midnight, sessionEnd)).toISOString();
 }
 
@@ -287,7 +272,7 @@ export async function readFieldWorkPack(
   if (!evidence.success) return fieldWorkPackReadFailure(evidence.error);
   if (!time.success) return fieldWorkPackReadFailure(time.error);
   const [validUntil, bookings] = await Promise.all([
-    readWorkPackValidUntil(context, jobId, now),
+    readWorkPackValidUntil(fieldContext, jobRead.job.id, now),
     readOwnWorkPackMaterial(context, jobId),
   ]);
   if (!validUntil || bookings.takes.error || bookings.uses.error)
