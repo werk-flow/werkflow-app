@@ -42,26 +42,14 @@ import {
   visibleText,
 } from '../../golden/support/steps/shared';
 import {
-  confirmLifecycleReason,
-  createAndPublishWorkTemplate,
   createJob,
   createProject,
-  createSiteButton,
-  createSiteDialog,
   expandProjectButton,
-  expectWorkTransitionSaved,
   fillJobNumber,
   jobFormField,
-  lifecycleAction,
-  lifecycleState,
-  projectDeleteAction,
-  projectJobAssignmentDialog,
-  projectJobPicker,
   projectSitePicker,
-  projectScheduleIndicators,
   typeWorkCreatePlannedDate,
   WORK_CREATE_COPY,
-  WORK_DETAIL_TEXT,
   workCreateButton,
   workCreateDialog,
   workCreateHeading,
@@ -70,9 +58,23 @@ import {
   workCreateSubmit,
   workCreateTab,
   workTemplateSelect,
+} from '../../golden/support/steps/work-creation';
+import { createSiteButton, createSiteDialog, WORK_DETAIL_TEXT } from '../../golden/support/steps/work-detail';
+import {
+  confirmLifecycleReason,
+  expectWorkTransitionSaved,
+  lifecycleAction,
+  lifecycleState,
   workTransitionReasonField,
   workTransitionSave,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-lifecycle';
+import {
+  projectDeleteAction,
+  projectJobAssignmentDialog,
+  projectJobPicker,
+  projectScheduleIndicators,
+} from '../../golden/support/steps/work-projects';
+import { createAndPublishWorkTemplate } from '../../golden/support/steps/work-templates';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { z } from '../../../lib/zod';
 import { CLIENT_TYPE_LABELS, JOB_PRIORITY_LABELS, PROJECT_STATUS_LABELS } from '../../../lib/jobs/types';

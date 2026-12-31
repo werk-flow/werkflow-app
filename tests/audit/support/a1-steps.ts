@@ -8,7 +8,7 @@ import {
   lifecycleState,
   transitionWork,
   workLifecycleCard,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-lifecycle';
 import { getOrganizationByJoinCode, type PersistedJoinCode } from '../../golden/support/db/shared';
 
 /** The search field of the material dialog's location picker, named by its placeholder. */

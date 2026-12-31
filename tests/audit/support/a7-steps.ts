@@ -9,7 +9,7 @@ import {
   openIssueDialogForPanelRow,
 } from '../../golden/support/steps/dispatch';
 import { confirmed, SHARED_COPY } from '../../golden/support/steps/shared';
-import { openJobEditDialog } from '../../golden/support/steps/work';
+import { openJobEditDialog } from '../../golden/support/steps/work-detail';
 
 // A travel warning can appear on both affected occurrence rows. This assertion
 // needs one visible copy, not a positional business identity.

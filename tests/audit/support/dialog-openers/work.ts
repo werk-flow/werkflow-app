@@ -31,6 +31,7 @@ import {
   qualificationWarningDialog,
   testData,
 } from '../../../golden/support/steps/shared';
+import { workCreateButton, workCreateDialog } from '../../../golden/support/steps/work-creation';
 import {
   clearPlannedDateInJobEditDialog,
   createSiteButton,
@@ -40,15 +41,34 @@ import {
   jobDetailTrigger,
   jobEditDialog,
   jobEditSave,
-  jobInstructionDetailsDialog,
   jobPageHeading,
   jobRelationDialog,
   jobRelationEmptyCard,
-  lastJobInstructionDetailsButton,
-  lifecycleAction,
-  lifecycleCardAction,
   openJobEditDialog,
   plannedDateRemovalConfirmation,
+} from '../../../golden/support/steps/work-detail';
+import {
+  jobInstructionDetailsDialog,
+  lastJobInstructionDetailsButton,
+} from '../../../golden/support/steps/work-instructions';
+import {
+  lifecycleAction,
+  lifecycleCardAction,
+  workDependencyApprovalAction,
+  workDependencyRow,
+  workDependencyRowAction,
+  workLifecycleDialogNamed,
+  workTransitionDialog,
+} from '../../../golden/support/steps/work-lifecycle';
+import {
+  visibleJobSearch,
+  workListFilterSheet,
+  workListFilterToggle,
+  workListRowActionsButton,
+  workListRowDeleteItem,
+  workListSection,
+} from '../../../golden/support/steps/work-list';
+import {
   projectAddJobButton,
   projectAssignJobsButton,
   projectCreateJobDialog,
@@ -56,20 +76,7 @@ import {
   projectDeleteAction,
   projectEditDialog,
   projectJobAssignmentDialog,
-  visibleJobSearch,
-  workCreateButton,
-  workCreateDialog,
-  workDependencyApprovalAction,
-  workDependencyRow,
-  workDependencyRowAction,
-  workLifecycleDialogNamed,
-  workListFilterSheet,
-  workListFilterToggle,
-  workListRowActionsButton,
-  workListRowDeleteItem,
-  workListSection,
-  workTransitionDialog,
-} from '../../../golden/support/steps/work';
+} from '../../../golden/support/steps/work-projects';
 import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { auditCheckpoint } from '../checkpoints';

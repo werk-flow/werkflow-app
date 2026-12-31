@@ -23,12 +23,11 @@ import {
   takeMaterialOnJobPage,
 } from '../../golden/support/steps/inventory';
 import { SHARED_COPY, testData, visibleText } from '../../golden/support/steps/shared';
+import { expectNoFieldWorkPack } from '../../golden/support/steps/work';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import { removeJobAssignment } from '../../golden/support/steps/work-detail';
 import {
   changeTimeOnWorkPack,
-  createAndPublishWorkTemplate,
-  createJob,
-  createProject,
-  expectNoFieldWorkPack,
   CUSTOMER_PACKAGE_TERM,
   FIELD_PACK_SECTION_ORDER,
   fieldPackAbsentTerms,
@@ -38,19 +37,20 @@ import {
   fieldPackTab,
   fieldPackNavigationLink,
   fieldPrimaryNextAction,
-  instructionPrerequisite,
-  jobInstructionItem,
-  jobInstructionLabel,
-  lifecycleSavedBanner,
   openFieldWorkPack,
   parkJobOnJobPage,
   proposeSiteAccessFromFieldPack,
-  removeJobAssignment,
   reportOwnBlockerOnJobPage,
   resolveOwnBlockerOnJobPage,
+} from '../../golden/support/steps/work-field-pack';
+import {
+  instructionPrerequisite,
+  jobInstructionItem,
+  jobInstructionLabel,
   setInstructionCompletionOnJobPage,
-  transitionWork,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-instructions';
+import { lifecycleSavedBanner, transitionWork } from '../../golden/support/steps/work-lifecycle';
+import { createAndPublishWorkTemplate } from '../../golden/support/steps/work-templates';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import {
   closeWorkArtifactDialog,

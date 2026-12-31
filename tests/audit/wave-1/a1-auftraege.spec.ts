@@ -20,34 +20,39 @@ import {
   visibleText,
   confirmPlanningWarning,
 } from '../../golden/support/steps/shared';
+import { createJob, createProject, expandProjectButton } from '../../golden/support/steps/work-creation';
 import {
-  addJobInstruction,
-  chooseWorkListRecord,
   clearPlannedDateOnJobPage,
-  createJob,
-  createProject,
-  expandProjectButton,
-  instructionCreatedBy,
-  instructionStatusChangedBy,
   jobDetailField,
   jobDetailAction,
   openJobEditDialog,
+  setPlannedDateOnJobPage,
+  workEditField,
+} from '../../golden/support/steps/work-detail';
+import {
+  addJobInstruction,
+  instructionCreatedBy,
+  instructionStatusChangedBy,
   jobInstructionEditorFields,
   jobInstructionEditorRow,
   jobInstructionItem,
   jobInstructionMoveUp,
   jobInstructionToggle,
+  setInstructionCompletionOnJobPage,
+} from '../../golden/support/steps/work-instructions';
+import {
   lifecycleBadge,
   lifecyclePlanningNextStep,
   lifecycleReadiness,
-  openWorkListFilter,
   parkWork,
   readinessDetailFor,
   readinessMissingPlan,
   readinessStateBadges,
+} from '../../golden/support/steps/work-lifecycle';
+import {
+  chooseWorkListRecord,
+  openWorkListFilter,
   saveWorkColumnSettings,
-  setInstructionCompletionOnJobPage,
-  setPlannedDateOnJobPage,
   showOnlyProjects,
   undatedWorkChoice,
   visibleJobSearch,
@@ -59,8 +64,7 @@ import {
   workListResetFilters,
   workListSection,
   WORK_LIST_SORT_COLUMNS,
-  workEditField,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-list';
 import { jobListHref } from '../../../lib/jobs/list-page';
 import { berlinDateAtOffset, ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { setJobStatus } from '../support/a1-steps';
