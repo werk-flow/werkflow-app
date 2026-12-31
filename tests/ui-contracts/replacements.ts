@@ -462,6 +462,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('time-account-overview-lists.tsx') ||
         args.importer.endsWith('time-list-frame.tsx') ||
         args.importer.endsWith('time-period-findings.tsx') ||
+        args.importer.endsWith('/shared/intent-link.tsx') ||
         args.importer.endsWith('list-figures.tsx') ||
         args.importer.endsWith('list-rows.tsx') ||
         args.importer.endsWith('list-page-frame.tsx') ||
@@ -486,7 +487,6 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
-        args.importer.endsWith('/shared/intent-link.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
         args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
@@ -595,6 +595,9 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
       },
     );
+    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
+      path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
+    }));
     // The office job page's own download, loaded in the browser.
     builder.onResolve({ filter: /^next\/dynamic$/ }, (args) => {
       if (/\/(?:job-detail-content-loader|work-billing-parties-bare-loader)\.tsx$/.test(args.importer))
@@ -617,9 +620,6 @@ export const contractReplacements: BunPlugin = {
     );
     builder.onResolve({ filter: /^@\/lib\/inventory\/reservation-actions$/ }, () => ({
       path: join(import.meta.dir, 'material-boundaries.ts'),
-    }));
-    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
-      path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
     }));
     // The steps' list reads whose saved ticks it may show.
     builder.onResolve(
