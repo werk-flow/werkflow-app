@@ -219,7 +219,11 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
           onClose={() => overlays.setSelectedSession(null)}
         />
       )}
-      <ShortcutsHelp open={overlays.helpOpen} onOpenChange={overlays.setHelpOpen} />
+      <ShortcutsHelp
+        canEditPlanning={isAdminOrManager}
+        open={overlays.helpOpen}
+        onOpenChange={overlays.setHelpOpen}
+      />
     </>
   );
 }

@@ -112,3 +112,28 @@ test('a long running job leaves both clock actions legible across the sidebar br
     }
   }
 });
+
+for (const [width, height] of [
+  [844, 390],
+  [667, 375],
+  [1024, 768],
+] as const)
+  test(`the running clock's dialog stays on a screen of ${width} x ${height}`, async ({ page }) => {
+    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+    await page.setViewportSize({ width, height });
+    await mountClock(page, RUNNING_CLOCK_STATE);
+    await page.addStyleTag({ path: css });
+    await page.addStyleTag({ content: '*, ::before, ::after { animation: none !important; }' });
+    await runningClockLauncher(page).click();
+    const dialog = page.getByRole('dialog');
+    const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+    for (const action of await dialog.getByRole('button').all()) {
+      await action.scrollIntoViewIfNeeded();
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+  });
