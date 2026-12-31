@@ -16,7 +16,10 @@ insert into auth.users (
  '{"first_name":"Employee","last_name":"Schritte"}', now(), now()),
 ('15380000-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'step-details-foreign@example.test', '', now(), '{}',
- '{"first_name":"Foreign","last_name":"Schritte"}', now(), now());
+ '{"first_name":"Foreign","last_name":"Schritte"}', now(), now()),
+('15380000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'step-details-suspended@example.test', '', now(), '{}',
+ '{"first_name":"Suspended","last_name":"Schritte"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('15380000-0000-4000-8000-000000000010', 'Step details SQL',
@@ -24,7 +27,12 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 ('15380000-0000-4000-8000-000000000011', 'Step details SQL foreign',
  '15380000-0000-4000-8000-000000000003', 'STEPDETF');
 insert into public.organization_members (organization_id, user_id, role) values
-('15380000-0000-4000-8000-000000000010', '15380000-0000-4000-8000-000000000002', 'employee');
+('15380000-0000-4000-8000-000000000010', '15380000-0000-4000-8000-000000000002', 'employee'),
+('15380000-0000-4000-8000-000000000010', '15380000-0000-4000-8000-000000000004', 'buero');
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now() from public.employee_records record
+where record.organization_id = '15380000-0000-4000-8000-000000000010'
+  and record.user_id = '15380000-0000-4000-8000-000000000004';
 
 insert into public.jobs (id, organization_id, job_number, title, created_by) values
 ('15380000-0000-4000-8000-000000000020', '15380000-0000-4000-8000-000000000010',
@@ -134,15 +142,19 @@ begin
 end;
 $$;
 
+grant execute on all functions in schema pg_temp to service_role;
 set local role service_role;
 
 -- The actor and the organization come before any answer about the values.
 select pg_temp.expect_refusal('a field worker''s save over other values',
   $$select pg_temp.save('{"notes": "Neu"}', '{}', '15380000-0000-4000-8000-000000000002')$$,
-  'work_template_not_authorized');
+  'not_authorized');
+select pg_temp.expect_refusal('a save by a suspended Büro member',
+  $$select pg_temp.save('{"notes": "Neu"}', p_actor => '15380000-0000-4000-8000-000000000004')$$,
+  'not_authorized');
 select pg_temp.expect_refusal('a save by the other organization''s admin',
   $$select pg_temp.save('{"notes": "Neu"}', '{}', '15380000-0000-4000-8000-000000000003')$$,
-  'work_template_not_authorized');
+  'not_authorized');
 select pg_temp.expect_refusal('a save of the other organization''s step',
   $$select pg_temp.save('{"notes": "Neu"}', '{}', p_item => '15380000-0000-4000-8000-000000000039')$$,
   'item_not_found');
@@ -193,8 +205,10 @@ declare
   v_step constant uuid := '15380000-0000-4000-8000-000000000030';
   v_saved jsonb;
 begin
-  update public.job_instruction_items set is_completed = true, completion_version = completion_version + 1,
-    sort_order = 9, updated_at = now() + interval '1 minute' where id = v_step;
+  perform public.set_instruction_item_completion('15380000-0000-4000-8000-000000000010',
+    '15380000-0000-4000-8000-000000000001', step, 0, true)
+  from unnest(array['15380000-0000-4000-8000-000000000031', '15380000-0000-4000-8000-000000000032', v_step]) step;
+  update public.job_instruction_items set sort_order = 9 where id = v_step;
   update public.job_instruction_items set content = 'Leitung spülen'
   where id = '15380000-0000-4000-8000-000000000031';
 

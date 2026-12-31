@@ -4,23 +4,30 @@
 -- took that change back.
 --
 -- The new function takes the values the dialog opened with, p_shown, and refuses with
--- instruction_item_details_stale when the step holds others, under the item's row lock that
--- the write keeps until it commits. Only deleting a predecessor changes a compared value
--- without that lock, and the write itself refuses a predecessor that is gone.
--- It compares what a person sees: evidence by id, text, category and order, never by its
--- sort_order number, and the predecessors as a set. A tick, a move, a renamed predecessor and
--- a fulfilled requirement change none of these values.
+-- instruction_item_details_stale when the step holds others. It compares what a person sees:
+-- evidence by id, text, category and order, never by its sort_order number, and the
+-- predecessors as a set. A tick, a move, a renamed predecessor and a fulfilled requirement
+-- change none of these values.
+--
+-- Locks, until the write commits: the actor's current access (app_private.lock_office_actor),
+-- then the step's job or project, then the step, as app_private.lock_instruction_list orders
+-- them for a reorder, a new step and a delete. The job's or project's lock holds off those
+-- list changes, so no predecessor goes between the comparison and the write; the step's lock
+-- holds off update_instruction_item_details, which takes it first. The job or project is
+-- locked `for update` at once, because that function, which does the write, takes it so.
+-- A field worker's tick (set_instruction_item_completion) still locks the step before its job.
 --
 -- A step that already holds the new values is the same save again, after its answer was lost:
 -- it succeeds and writes nothing. The database gives a new requirement its own id, so one that
 -- p_shown does not name is recognized by its text, category and place.
 --
--- The actor and the organization are checked before any answer about the step's values.
+-- The actor's access and the organization are checked before any answer about the step's values.
 --
 -- Expand-only: the previous build calls update_instruction_item_details, which stays as it is.
 -- Once a release has replaced that build, a later migration moves its body in here and drops it.
 --
--- Refusals: those of update_instruction_item_details, and instruction_item_details_stale.
+-- Refusals: not_authorized, instruction_item_details_stale and those of
+-- update_instruction_item_details.
 
 -- p_shown: {"item_kind", "requirement_state", "group_label", "notes",
 --   "evidence": [{"id", "description", "document_category"}] in the shown order,
@@ -43,15 +50,31 @@ security invoker
 set search_path = ''
 as $$
 declare
+  v_job_id uuid;
+  v_project_id uuid;
   v_item public.job_instruction_items;
   v_shown_evidence_ids uuid[];
   v_shown jsonb;
   v_current jsonb;
 begin
-  perform app_private.assert_work_template_manager(p_organization_id, p_actor_id);
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
 
+  select item.job_id, item.project_id into v_job_id, v_project_id
+  from public.job_instruction_items item
+  where item.id = p_instruction_item_id and item.organization_id = p_organization_id;
+  if not found then raise exception 'item_not_found'; end if;
+  if v_job_id is not null then
+    perform 1 from public.jobs job
+    where job.id = v_job_id and job.organization_id = p_organization_id
+    for update;
+  else
+    perform 1 from public.projects project
+    where project.id = v_project_id and project.organization_id = p_organization_id
+    for update;
+  end if;
   select * into v_item from public.job_instruction_items item
   where item.id = p_instruction_item_id and item.organization_id = p_organization_id
+    and item.job_id is not distinct from v_job_id and item.project_id is not distinct from v_project_id
   for update;
   if not found then raise exception 'item_not_found'; end if;
 

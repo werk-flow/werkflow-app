@@ -46,26 +46,26 @@ const updateItemContentSchema = z.object({ itemId: uuidSchema, content: instruct
 const itemTargetSchema = z.object({ itemId: uuidSchema });
 const toggleItemSchema = z.object({ itemId: uuidSchema, isCompleted: z.boolean().optional() });
 const reorderJobItemsSchema = z.object({ jobId: uuidSchema, itemIds: instructionItemIdsSchema });
+const itemEvidenceSchema = z.array(
+  z.object({
+    id: uuidSchema,
+    description: z.string().max(2000),
+    documentCategory: z.string().max(100),
+    sortOrder: z.number().int().min(0).max(MAX_INSTRUCTION_ITEMS),
+  }),
+);
 const itemDetailValuesSchema = z.object({
   itemKind: z.enum(['task', 'checklist']),
   requirementState: z.enum(['required', 'optional']),
   groupLabel: z.string().max(120).nullish(),
   notes: z.string().max(2000).nullish(),
-  evidence: z
-    .array(
-      z.object({
-        id: uuidSchema,
-        description: z.string().max(2000),
-        documentCategory: z.string().max(100),
-        sortOrder: z.number().int().min(0).max(MAX_INSTRUCTION_ITEMS),
-      }),
-    )
-    .max(100),
+  evidence: itemEvidenceSchema.max(100),
   predecessorItemIds: instructionItemIdsSchema,
 });
 const itemDetailsSchema = itemDetailValuesSchema.extend({
   itemId: uuidSchema,
-  shown: itemDetailValuesSchema,
+  // A template can put this many on one step (workTemplateDraftSchema); such a step can still be reduced.
+  shown: itemDetailValuesSchema.extend({ evidence: itemEvidenceSchema.max(500) }),
 });
 
 type AuthorizedJobContext =
@@ -584,6 +584,7 @@ export async function updateInstructionItemDetails(
       'instruction_dependency_target_invalid',
       'instruction_item_details_invalid',
       'instruction_item_details_stale',
+      'not_authorized',
     ].find((code) => error.message.includes(code));
     return { success: false as const, error: known ?? 'update_failed' };
   }

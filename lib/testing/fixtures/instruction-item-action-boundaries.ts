@@ -237,6 +237,24 @@ assert.deepEqual(world.rpcCalls.at(-1), {
     p_predecessor_item_ids: [itemIds[0]],
   },
 });
+// The function refuses an actor whose access ended after the action's own check.
+world.rpc = () => ({ data: null, error: { message: 'not_authorized' } });
+assert.deepEqual(await saveDetails(), { success: false, error: 'not_authorized' });
+// A template can put 500 pieces of evidence on one step, and the dialog can still take some away.
+const crowded = Array.from({ length: 500 }, (_, sortOrder) => ({
+  id: `90000000-0000-4000-8000-${String(sortOrder).padStart(12, '0')}`,
+  description: 'Foto',
+  documentCategory: 'photo',
+  sortOrder,
+}));
+const callsBeforeReduction = world.rpcCalls.length;
+await actions.updateInstructionItemDetails({
+  ...shown,
+  itemId: createdId,
+  shown: { ...shown, evidence: crowded },
+  evidence: crowded.slice(0, 100),
+});
+assert.equal(world.rpcCalls.length, callsBeforeReduction + 1, 'a crowded step can be reduced');
 const callsBeforeOldTab = world.rpcCalls.length;
 const oldTabInput = { ...shown, itemId: createdId };
 assert.deepEqual(await Reflect.apply(actions.updateInstructionItemDetails, null, [oldTabInput]), {
