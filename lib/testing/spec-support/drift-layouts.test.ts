@@ -86,6 +86,10 @@ test('a page file’s layout is held to the same types as a layout in code', () 
   expect(() => readLayout(form({}))).not.toThrow();
   for (const fault of [{ rows: ['results'] }, { row: [] }])
     expect(() => readLayout(form(fault)), JSON.stringify(fault)).toThrow();
+  const nested = {
+    fields: { pattern: 'form', rows: ['fields', 'actions'], detailBeside: ['fields', 'actions'] },
+  };
+  expect(() => readLayout(form({ nested }))).toThrow();
   expect(() => readLayout({ pattern: 'form', 375: page })).toThrow();
 });
 

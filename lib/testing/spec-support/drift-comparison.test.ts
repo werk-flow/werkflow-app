@@ -6,10 +6,12 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
-import { comparedWidths, designOf, recordedViews, runProblems } from '../drift/compare-run';
+import { captureRun, comparedWidths, designOf, recordedViews, runProblems } from '../drift/compare-run';
 import { contactSheet } from '../drift/contact-sheet';
-import { designAddress, pageProblem } from '../drift/design-pages';
+import { designAddress, measureDesign, pageProblem } from '../drift/design-pages';
 import type { PartSize } from '../drift/grundlagen';
+import { screenComparisonCommand } from '../runner/screen-comparison-run';
+import { temporaryDirectory } from '../temporary-directory';
 import {
   compareScreen,
   comparisonReport,
@@ -218,6 +220,50 @@ test('a run of another tree, a failed command or a run that ended early counts f
   expect(runProblems({ ...run, status: 'failed', failures: [{}] }, now)).toEqual([]);
 });
 
+test('a passed run whose command failed is refused at once and when it is read again', () => {
+  type Run = Parameters<typeof runProblems>[0] & { lane: string; suite: string; command: string };
+  const passed = (runKey: string, screen: string): Run => ({
+    ...{ runKey, lane: 'iteration', suite: 'audit', command: screenComparisonCommand(screen) },
+    ...{ status: 'passed', failures: [], sourceFingerprint: 'a' },
+  });
+  // Stands in for the repository: its capture command leaves these runs and ends as the script says.
+  const repositoryRoot = temporaryDirectory('capture-command-');
+  for (const [script, refusal] of [
+    ['test "$1 $2" = "--compare admin-kunden"', []],
+    ['exit 3', ['the capture command exited with 3']],
+  ] as const) {
+    writeFileSync(
+      join(repositoryRoot, 'package.json'),
+      JSON.stringify({ scripts: { 'test:audit:focused': `sh -c '${script}' capture` } }),
+    );
+    const archive = [passed('older', 'admin-kunden')];
+    const captured = captureRun('admin-kunden', {
+      repositoryRoot,
+      runs: () => {
+        const known = [...archive];
+        if (known.length === 1) archive.push(passed('new', 'admin-kunden'), passed('other', 'admin-kunde'));
+        return known;
+      },
+      record: (runKey, captureEnd) => {
+        const run = { ...passed(runKey, 'admin-kunden'), captureEnd };
+        archive.splice(
+          archive.findIndex((entry) => entry.runKey === runKey),
+          1,
+          run,
+        );
+        return run;
+      },
+    });
+    const again = archive.find(({ runKey }) => runKey === 'new');
+    expect(again).toEqual(captured);
+    expect(runProblems(captured, { sourceFingerprint: 'a' })).toEqual([...refusal]);
+  }
+  const record = (): Run => passed('new', 'admin-kunden');
+  expect(() => captureRun('admin-kunden', { repositoryRoot, runs: () => [], record })).toThrow(
+    'The capture left no run',
+  );
+});
+
 test('a view counts as captured only with its measurements and the very picture its passed test took', () => {
   const folder = mkdtempSync(join(tmpdir(), 'recorded-views-'));
   try {
@@ -266,6 +312,30 @@ test('a view counts as captured only with its measurements and the very picture 
       ['admin-kunden', { ...target, pattern: 'dialog' }],
     ] as const)
       expect(recordedViews(folder, of, other)).toEqual([]);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('a design page is opened at its own width only, and an absent one is named', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'design-pages-'));
+  const browser = { newContext: () => Promise.reject(new Error('the browser was opened')) };
+  const measure = (width: number): Promise<DesignView> =>
+    measureDesign(browser, {
+      pages: folder,
+      mockup: 'auftraege',
+      view: { width, scheme: 'dark' },
+      state: undefined,
+      image: join(folder, 'design.png'),
+    });
+  try {
+    writeFileSync(join(folder, 'auftraege-1280.html'), '');
+    await expect(measure(1280)).rejects.toThrow('the browser was opened');
+    expect(await measure(375)).toEqual({
+      width: 375,
+      scheme: 'dark',
+      problem: 'the design page auftraege-375.html is absent',
+    });
   } finally {
     rmSync(folder, { recursive: true });
   }

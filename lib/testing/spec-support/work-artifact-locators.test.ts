@@ -370,9 +370,16 @@ test('artifact locator guard rejects positive raw selectors and filtered privacy
 test('page test-id ownership follows Page parameters, fixture aliases and local page aliases', () => {
   for (const source of [
     `function inspect(browser: Page) { browser.getByTestId('new-section').click(); }`,
+    `import type { Page as BrowserSurface } from '@playwright/test'; function inspect(browser: BrowserSurface) { browser.getByTestId(/row-/).click(); }`,
     `test('flow', async ({ adminPage: browser }) => { const alias = browser; alias['getByTestId'](rowId).click(); });`,
+    `const browser = await context.newPage(); const alias = browser; alias.getByTestId(\`row-\${identity}\`).click();`,
+    `function inspect(browser: Page) { const scope = enclosingDialog ?? browser; scope.getByTestId('documents').click(); }`,
     `function inspect(browser: Page) { const scope = condition ? dialog : browser; scope.getByTestId('documents').click(); }`,
+    `function inspect(browser: Page) { browser.locator('body').getByTestId('row').click(); }`,
     `function inspect(browser: Page) { browser.locator(':visible').getByTestId('row').click(); }`,
+    `function inspect(browser: Page) { const scope: Locator = browser.locator('body'); scope.getByTestId('row').click(); }`,
+    `function inspect(scope: Page | Locator) { scope.getByTestId('row').click(); }`,
+    `function inspect(scope: (Page | Locator)) { scope.getByTestId('row').click(); }`,
   ])
     expect(unownedPageTestIds(source)).toEqual([1]);
 });
@@ -380,9 +387,12 @@ test('page test-id ownership follows Page parameters, fixture aliases and local 
 test('whole-DOM absence refuses visibility or positional narrowing', () => {
   for (const source of [
     `await expect(page.getByTestId('private-row').filter({ visible: true })).toHaveCount(0);`,
+    `await expect(page.getByTestId('private-row').locator(':visible')).toHaveCount(0);`,
     `await expect(page.getByTestId('private-row').first()).toHaveCount(0);`,
     `await expect(page.locator(':visible').getByTestId('private-row')).toHaveCount(0);`,
     `const narrowed = page.locator(':visible'); await expect(narrowed.getByTestId('private-row')).toHaveCount(0);`,
+    `const narrowed: Locator = page.locator(':visible'); await expect(narrowed.getByTestId('private-row')).toHaveCount(0);`,
+    `await expect(page.getByTestId('private-row').getByRole('button').nth(0)).toHaveCount(0);`,
   ])
     expect(unownedPageTestIds(source)).toEqual([1]);
 });
