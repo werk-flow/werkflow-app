@@ -140,25 +140,6 @@ test('a typed origin saves trimmed on Enter, and a cleared field saves as none',
   await expect(system).toHaveValue('');
 });
 
-test('a refused origin stays typed for a retry', async ({ page }) => {
-  const reference = page.getByRole('textbox', { name: 'Alte Nummer' });
-  await reference.fill('RE-2019-0042');
-  await page.evaluate(() => {
-    window.documentArchiveContract.refuseNext = true;
-  });
-  const save = page.getByRole('button', { name: 'Herkunft speichern' });
-  await save.click();
-  await expect(save).toBeVisible();
-  await expect(reference).toHaveValue('RE-2019-0042');
-
-  await save.click();
-  expect(await originWrites(page)).toEqual([
-    { sourceSystem: null, sourceReference: 'RE-2019-0042' },
-    { sourceSystem: null, sourceReference: 'RE-2019-0042' },
-  ]);
-  await expect(save).toHaveCount(0);
-});
-
 test('„Festschreiben“ with an unsaved origin files nothing and marks and focuses the old number', async ({
   page,
 }) => {

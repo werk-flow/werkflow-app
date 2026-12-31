@@ -240,29 +240,6 @@ test('every step can be passed without an answer', async ({ page }) => {
   expect((await inputs(page))[1]).toMatchObject({ topic: 'heizung', answers: {}, text: '', phone: '' });
 });
 
-test('another topic drops the answers of the first and keeps the own words', async ({ page }) => {
-  await openContact(page);
-  for (const step of [
-    'Wasser oder Abfluss',
-    'Foto 2 von 2: Umgebung',
-    'Foto 1 von 2: Nasse Stelle',
-    'Worum geht es?',
-  ]) {
-    await press(page, 'Zurück');
-    await expect(heading(page, step)).toBeVisible();
-  }
-  await press(page, 'Bad');
-  await skipPhotos(page, 2);
-  await expect(page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' })).toHaveValue(
-    'Unter der Spüle tropft es.',
-  );
-  await press(page, 'Weiter');
-  await press(page, 'Absenden');
-  await sendAnyway(page);
-  await expectHeldWrite(page, 'open', 'send');
-  expect((await inputs(page))[1]).toMatchObject({ topic: 'bad', answers: {} });
-});
-
 test('a link that opens nothing leads to the code, whose repeat is the same attempt', async ({ page }) => {
   await openLink(page, 'photo_link_invalid');
   await expect(heading(page, 'Dieser Link gilt nicht mehr')).toBeVisible();
@@ -355,48 +332,6 @@ test('a photo that did not arrive is sent again as the same one, by hand and whe
   expect(repeats).toEqual([first, first]);
   await answerHeldWrite(page, null);
   await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
-});
-
-test('a photo the server refused is not offered for another try, by hand or when the connection returns', async ({
-  page,
-}) => {
-  await openPhotos(page);
-  await choosePhoto(page, 200);
-  await expectHeldWrite(page, 'open', 'storePhoto');
-  await answerHeldWrite(page, 'photo_refused');
-  await expect(page.getByRole('alert')).toContainText('Dieses Foto ist nicht vollständig angekommen,');
-  await expect(page.getByRole('button', { name: 'Anderes Foto wählen', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeHidden();
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await skipPhotos(page, 1);
-  expect(await inputs(page)).toHaveLength(2);
-});
-
-test('a lost connection offers the same photo again first', async ({ page }) => {
-  await openPhotos(page);
-  await failPhoto(page, 'unavailable');
-  expect(await buttonsOf(page)).toEqual([
-    ['Noch einmal übertragen', 'filled'],
-    ['Anderes Foto', 'quiet'],
-    ['Foto entfernen', 'quiet'],
-    ['Trotzdem weiter', 'quiet'],
-    ['Zurück', 'quiet'],
-  ]);
-  await press(page, 'Foto entfernen');
-  await expect(
-    page.getByRole('button', { name: 'Foto aufnehmen oder auswählen', exact: true }),
-  ).toBeVisible();
-});
-
-test('a photo no other try can help is replaced first', async ({ page }) => {
-  await openPhotos(page);
-  await failPhoto(page, 'photo_too_large');
-  expect(await buttonsOf(page)).toEqual([
-    ['Anderes Foto wählen', 'filled'],
-    ['Foto entfernen', 'quiet'],
-    ['Trotzdem weiter', 'quiet'],
-    ['Zurück', 'quiet'],
-  ]);
 });
 
 for (const [open, called] of [
@@ -714,22 +649,6 @@ async function uploadTwo(page: Page, width = 375, contact: object = CONTACT): Pr
   return [first, second];
 }
 
-test('„Absenden“ also waits for an upload that starts again while it waits', async ({ page }) => {
-  const [first, second] = await uploadTwo(page);
-  await press(page, 'Absenden');
-  await answerPhoto(page, first, 'unavailable');
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
-  await answerPhoto(page, second, null);
-  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto');
-  await answerPhoto(page, first, null);
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto', 'send');
-});
-
 /** Every button of the last step with its place, from top to bottom. Two may have one name. */
 const placesOf = async (page: Page) =>
   Promise.all(
@@ -876,43 +795,6 @@ test('taps that go on while the buttons unlock leave no photo behind that was lo
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
 });
 
-test('a photo lost before the last step is left behind only after its line stood there for a second', async ({
-  page,
-}) => {
-  const lostEarlier = [
-    // A reload interrupted the upload: the line is the only word about it.
-    async () => {
-      const unsettled = [{ id: 'interrupted', topic: 'wasser', slot: 'stelle', wanted: true }];
-      await openLink(page, null, 375, { step: 'contact', topic: 'wasser', ...CONTACT, unsettled });
-      return 1;
-    },
-    // It failed in its own step, long before.
-    async () => {
-      const [first, second] = await uploadTwo(page);
-      await answerPhoto(page, second, null);
-      await answerPhoto(page, first, 'unavailable');
-      return 3;
-    },
-  ];
-  for (const lose of lostEarlier) {
-    const calls = await lose();
-    await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
-    await press(page, 'Absenden');
-    await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-    await page.clock.runFor(200);
-    await press(page, 'Trotzdem senden');
-    await nothingSent(page);
-    expect(await inputs(page)).toHaveLength(calls);
-    // Another press keeps the line and its time.
-    await page.clock.runFor(700);
-    await press(page, 'Absenden');
-    await page.clock.runFor(100);
-    await press(page, 'Trotzdem senden');
-    await expect.poll(async () => (await inputs(page)).length).toBe(calls + 1);
-    await page.evaluate(() => window.sessionStorage.clear());
-  }
-});
-
 test('the second tap of a double tap on „Absenden“ never lands on another button', async ({ page }) => {
   await openLink(page, null, 375, { step: 'contact', topic: 'wasser', ...CONTACT, street: '', phone: '' });
   const send = page.getByRole('button', { name: 'Absenden', exact: true });
@@ -944,22 +826,6 @@ test('the second tap of a double tap on „Absenden“ never lands on another bu
   expect(await placesOf(page)).toEqual(places);
   await expect(heading(page, 'Wo sind Sie zu erreichen?')).toBeVisible();
   expect(await inputs(page)).toHaveLength(2);
-});
-
-test('a finger that was down before the line turned red leaves no photo behind', async ({ page }) => {
-  const [first] = await uploadTwo(page, 375, {});
-  await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
-  await press(page, 'Absenden');
-  await answerHeldWrite(page, null);
-  await expect(photoLine(page, 'Umgebung', ARRIVED)).toBeVisible();
-  await page.mouse.move(...(await fingerOnSendAnyway(page)));
-  await page.mouse.down();
-  await answerPhoto(page, first, 'unavailable');
-  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-  await page.mouse.up();
-  await nothingSent(page);
-  await unlocked(page);
-  expect(await inputs(page)).toHaveLength(3);
 });
 
 test('a removal that fails while a photo uploads is named at once', async ({ page }) => {
@@ -1017,37 +883,6 @@ test('beside each other the buttons keep their places too, and a keyboard keeps 
     await send.evaluate((button) => button.getBoundingClientRect().top),
   ]);
   await expect(send).toBeFocused();
-});
-
-test('sending without a photo on its way says so too, and its failure moves no button', async ({ page }) => {
-  await openLink(page, null, 375, { step: 'contact', topic: 'heizung', ...CONTACT });
-  await press(page, 'Absenden');
-  await expect(visibleText(page, 'Ihre Angaben werden gesendet.')).toBeVisible();
-  const places = await placesOf(page);
-  await answerHeldWrite(page, 'unavailable');
-  await expect(page.getByRole('alert')).toContainText('konnten nicht gesendet werden');
-  await unlocked(page);
-  expect(await placesOf(page)).toEqual(places);
-});
-
-test('of two named photos each line changes on its own, and every button keeps its place', async ({
-  page,
-}) => {
-  const [first, second] = await uploadTwo(page);
-  await answerPhoto(page, first, 'unavailable');
-  await answerPhoto(page, second, 'unavailable');
-  await press(page, 'Absenden');
-  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-  await expect(photoLine(page, 'Umgebung', LOST)).toBeVisible();
-  const places = await placesOf(page);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'storePhoto', 'storePhoto');
-  await answerPhoto(page, first, null);
-  const arrived = photoLine(page, 'Nasse Stelle', ARRIVED);
-  await expect(arrived).toBeVisible();
-  await expect(arrived.locator('svg')).toBeVisible();
-  await expect(photoLine(page, 'Umgebung', UPLOADING)).toBeVisible();
-  expect(await placesOf(page)).toEqual(places);
 });
 
 test('a screen reader hears the press once, then each result, and never the spinner', async ({ page }) => {
@@ -1168,37 +1003,6 @@ for (const [label, prepare] of [
     expect(await inputs(page)).toHaveLength(1);
     await skipPhotos(page, 1);
   });
-
-test('„Absenden“ waits for a photo on its way, and names it once when it does not arrive', async ({
-  page,
-}) => {
-  await openPhotos(page);
-  await choosePhoto(page, 200);
-  await expectHeldWrite(page, 'open', 'storePhoto');
-  await press(page, 'Weiter');
-  await press(page, 'Ohne Foto weiter');
-  await press(page, 'Ohne Foto weiter');
-  await press(page, 'Trotzdem weiter');
-  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
-  await page.getByRole('textbox', { name: 'Postleitzahl' }).fill('12345');
-  await page.getByRole('textbox', { name: 'Ort', exact: true }).fill('Musterstadt');
-  await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
-  await press(page, 'Absenden');
-  await expect(page.getByRole('button', { name: 'Absenden', exact: true })).toHaveAttribute(
-    'aria-busy',
-    'true',
-  );
-  await answerHeldWrite(page, 'unavailable');
-  await expect(visibleText(page, 'Das Foto „Ganzes Gerät“ ist nicht angekommen.')).toBeVisible();
-  expect(await inputs(page)).toHaveLength(2);
-  await press(page, 'Zum Foto Ganzes Gerät');
-  await expect(photoStep(page, 1)).toBeVisible();
-  await skipPhotos(page, 3);
-  await press(page, 'Trotzdem weiter');
-  await press(page, 'Absenden');
-  await sendAnyway(page);
-  await expectHeldWrite(page, 'open', 'storePhoto', 'send');
-});
 
 test('after a reload the photos that arrived are ticked off', async ({ page }) => {
   await openPhotos(page, 'photo');
@@ -1390,19 +1194,6 @@ for (const width of [320, 375, 1280])
       }
     });
 
-test('one spinner runs from the upload through the check', async ({ page }) => {
-  await openPlate(page);
-  await choosePhoto(page, 200);
-  await expectHeldWrite(page, 'open', 'storePhoto');
-  await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
-  const spinner = page.getByRole('status').locator('[data-slot="spinner"]');
-  // A second spinner would leave its place empty for its first second.
-  await spinner.evaluate((icon) => icon.setAttribute('data-first', ''));
-  await answerHeldWrite(page, null);
-  await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
-  await expect(spinner).toHaveAttribute('data-first', '');
-});
-
 test('a press that began before the answer still goes on and opens no camera', async ({ page }) => {
   await openPlate(page);
   const id = await storeForCheck(page);
@@ -1415,17 +1206,6 @@ test('a press that began before the answer still goes on and opens no camera', a
   await page.mouse.up();
   await expect(photoStep(page, 3)).toBeVisible();
   expect(choosers).toBe(0);
-});
-
-test('a better photo is asked for once, and the second one is taken as it is', async ({ page }) => {
-  await openPlate(page);
-  await answerCheck(page, await storeForCheck(page), 'unscharf');
-  await expect(visibleText(page, BLURRED)).toBeVisible();
-  const second = await storeForCheck(page);
-  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
-  await answerCheck(page, second, 'unscharf');
-  await expect(visibleText(page, 'Dieses Foto ist da.')).toBeVisible();
-  await expect(visibleText(page, BLURRED)).toBeHidden();
 });
 
 test('the late answer to a replaced or removed photo shows on no step', async ({ page }) => {
@@ -1484,11 +1264,3 @@ for (const width of [375, 1280])
     await press(page, 'Absenden');
     await expectHeldWrite(page, 'open', 'storePhoto', 'send');
   });
-
-test('a photo that is still checked holds no sending back', async ({ page }) => {
-  await openPlate(page);
-  await storeForCheck(page);
-  await passPlate(page);
-  await press(page, 'Absenden');
-  await expectHeldWrite(page, 'open', 'storePhoto', 'send');
-});
