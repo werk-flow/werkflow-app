@@ -1,0 +1,191 @@
+tests/ui-contracts/customer-photos.spec.ts#1	152	33	1	a failed sending keeps every field, and the repeat sends the same entry
+tests/ui-contracts/customer-photos.spec.ts#2	186	17	1	a sending after a lost answer says that a later change did not arrive
+tests/ui-contracts/customer-photos.spec.ts#3	204	24	1	a number or postal code that cannot be right is named in the words of this page
+tests/ui-contracts/customer-photos.spec.ts#4	229	13	1	every step can be passed without an answer
+tests/ui-contracts/customer-photos.spec.ts#5	243	22	1	another topic drops the answers of the first and keeps the own words
+tests/ui-contracts/customer-photos.spec.ts#6	266	32	1	a link that opens nothing leads to the code, whose repeat is the same attempt
+tests/ui-contracts/customer-photos.spec.ts#7	299	8	1	a page that could not load offers another try, and a limit names itself
+tests/ui-contracts/customer-photos.spec.ts#8	308	31	1	a photo is shrunk on the phone and uploads while the customer goes on, and can be taken back
+tests/ui-contracts/customer-photos.spec.ts#9	340	19	1	a photo that did not arrive is sent again as the same one, by hand and when the connection returns
+tests/ui-contracts/customer-photos.spec.ts#10	360	14	1	a photo the server refused is not offered for another try, by hand or when the connection returns
+tests/ui-contracts/customer-photos.spec.ts#11	375	15	1	a lost connection offers the same photo again first
+tests/ui-contracts/customer-photos.spec.ts#12	391	10	1	a photo no other try can help is replaced first
+tests/ui-contracts/customer-photos.spec.ts#13	406	15	1	`a limit of photos leads on, ${called ? 'or to the phone' : 'and names no call without a number'}`
+tests/ui-contracts/customer-photos.spec.ts#14	436	28	1	`no button moves between a failure, another try and its failure at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#15	465	14	1	`no button moves from the start of an upload to its arrival at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#16	487	26	1	`„Foto entfernen“ never stands where a button was when ${end} at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#17	533	21	1	„Trotzdem senden“ waits for a photo on its way and leaves only a photo behind that was named
+tests/ui-contracts/customer-photos.spec.ts#18	555	24	1	nothing is sent while the server still holds a photo the customer took back
+tests/ui-contracts/customer-photos.spec.ts#19	580	17	1	the returning connection repeats the removal of a photo, never its upload
+tests/ui-contracts/customer-photos.spec.ts#20	598	36	1	a photo that was taken back is still removed after the one in its place failed
+tests/ui-contracts/customer-photos.spec.ts#21	635	20	1	a picture chosen during another try is stored after the one before it, never before
+tests/ui-contracts/customer-photos.spec.ts#22	656	20	1	a photo whose upload a reload interrupted is asked for again and named before sending
+tests/ui-contracts/customer-photos.spec.ts#23	677	17	1	a photo taken back stays away after a reload and is removed before anything is sent
+tests/ui-contracts/customer-photos.spec.ts#24	717	15	1	„Absenden“ also waits for an upload that starts again while it waits
+tests/ui-contracts/customer-photos.spec.ts#25	758	39	1	`„Absenden“ says what it waits for, and no button moves when the photos ${outcome} at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#26	798	21	1	`a photo lost before or after „Trotzdem senden“ moves no button at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#27	820	25	1	`a photo that is still removed is named, and no button moves at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#28	854	24	1	taps that go on while the buttons unlock leave no photo behind that was lost just now
+tests/ui-contracts/customer-photos.spec.ts#29	879	36	1	a photo lost before the last step is left behind only after its line stood there for a second
+tests/ui-contracts/customer-photos.spec.ts#30	916	32	1	the second tap of a double tap on „Absenden“ never lands on another button
+tests/ui-contracts/customer-photos.spec.ts#31	949	15	1	a finger that was down before the line turned red leaves no photo behind
+tests/ui-contracts/customer-photos.spec.ts#32	965	27	1	a removal that fails while a photo uploads is named at once
+tests/ui-contracts/customer-photos.spec.ts#33	993	28	1	beside each other the buttons keep their places too, and a keyboard keeps its button
+tests/ui-contracts/customer-photos.spec.ts#34	1022	10	1	sending without a photo on its way says so too, and its failure moves no button
+tests/ui-contracts/customer-photos.spec.ts#35	1033	19	1	of two named photos each line changes on its own, and every button keeps its place
+tests/ui-contracts/customer-photos.spec.ts#36	1053	35	1	a screen reader hears the press once, then each result, and never the spinner
+tests/ui-contracts/customer-photos.spec.ts#37	1089	24	1	the focus goes to the next main button when the pressed one is gone, and the page stays put
+tests/ui-contracts/customer-photos.spec.ts#38	1115	25	1	every picture the customer takes has an id of its own, also for the same motif and after a removal
+tests/ui-contracts/customer-photos.spec.ts#39	1162	9	1	`${label} is never uploaded, and the page asks for another one`
+tests/ui-contracts/customer-photos.spec.ts#40	1172	30	1	„Absenden“ waits for a photo on its way, and names it once when it does not arrive
+tests/ui-contracts/customer-photos.spec.ts#41	1203	6	1	after a reload the photos that arrived are ticked off
+tests/ui-contracts/customer-photos.spec.ts#42	1212	9	1	`a tab that still holds an entry at „${step}“ says so when everything had been sent elsewhere`
+tests/ui-contracts/customer-photos.spec.ts#43	1223	11	1	`nothing moves at ${width} px once the link has opened`
+tests/ui-contracts/customer-photos.spec.ts#44	1235	21	1	`the choices of a question stand ${width === 375 ? 'one per row' : 'in one row'} at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#45	1257	30	1	`the buttons that end a step stand equally far apart at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#46	1362	30	1	`the answer of a check ${kind} changes one sentence and no button at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#47	1393	12	1	one spinner runs from the upload through the check
+tests/ui-contracts/customer-photos.spec.ts#48	1406	13	1	a press that began before the answer still goes on and opens no camera
+tests/ui-contracts/customer-photos.spec.ts#49	1420	10	1	a better photo is asked for once, and the second one is taken as it is
+tests/ui-contracts/customer-photos.spec.ts#50	1431	15	1	the late answer to a replaced or removed photo shows on no step
+tests/ui-contracts/customer-photos.spec.ts#51	1456	31	1	`the last step names a photo to take again only when it opens at ${width} px`
+tests/ui-contracts/customer-photos.spec.ts#52	1488	7	1	a photo that is still checked holds no sending back
+tests/ui-contracts/customer-record.spec.ts#1	13	47	1	`history stays last when the work list grows at ${width} px`
+tests/ui-contracts/customer-record.spec.ts#2	62	14	1	a failed customer read keeps the open follow-up and its draft through recovery
+tests/ui-contracts/customer-record.spec.ts#3	77	13	1	a failed refresh of an empty request list offers a retry until the next successful read
+tests/ui-contracts/customer-record.spec.ts#4	91	10	1	a visit change still refreshes a job retained after a failed work read
+tests/ui-contracts/customer-record.spec.ts#5	102	8	1	without an open follow-up work comes first in the main column
+tests/ui-contracts/customer-site-contact.spec.ts#1	9	36	1	`${fixture} clears saved deactivated site and contact with no active alternatives`
+tests/ui-contracts/customer-site-contact.spec.ts#2	48	42	1	`a contact against the Vorgaben goes on only with a saved reason at ${width}px`
+tests/ui-contracts/customer-site-contact.spec.ts#3	92	47	1	a repeated exception keeps its key until the contact opens, another one takes a new key
+tests/ui-contracts/customer-site-contact.spec.ts#4	140	13	1	the customer's own number goes through the same check
+tests/ui-contracts/customer-site-contact.spec.ts#5	154	21	1	a middle press on the customer's number is checked too, and the browser's own menu stays
+tests/ui-contracts/customer-site-contact.spec.ts#6	176	22	1	a contact whose Vorgaben could not be checked is not opened
+tests/ui-contracts/customer-site-contact.spec.ts#7	199	43	1	a lost answer keeps the Kontaktvorgaben and the Kontaktpräferenz open for a repeat
+tests/ui-contracts/customer-site-contact.spec.ts#8	243	21	1	a saved Kontaktpräferenz leaves the lost answer of the Kontaktvorgaben a repeat
+tests/ui-contracts/customer-site-contact.spec.ts#9	265	18	1	a failed save is a repeat on the next press, because the database may hold it
+tests/ui-contracts/customer-site-contact.spec.ts#10	306	38	1	refused Kontaktvorgaben keep their values, an archived Ansprechpartner included
+tests/ui-contracts/customer-site-contact.spec.ts#11	363	32	1	loading saved relations hides ids and a failed read offers retry before clearing
+tests/ui-contracts/customer.spec.ts#1	64	19	1	the toolbar refresh replaces a stalled customer read and its button settles
+tests/ui-contracts/customer.spec.ts#2	84	13	1	the archive tab includes an undispatched search and returns to page one
+tests/ui-contracts/customer.spec.ts#3	98	20	1	a tab pressed with the keyboard keeps the focus when its view commits
+tests/ui-contracts/customer.spec.ts#4	119	14	1	a failed first read keeps search, archive and retry without offering an empty list
+tests/ui-contracts/customer.spec.ts#5	134	21	1	a failed server refresh keeps the edited customer and retries in place
+tests/ui-contracts/customer.spec.ts#6	156	15	1	a later server snapshot keeps stale rows inert until the live read commits
+tests/ui-contracts/customer.spec.ts#7	172	7	1	long phone numbers stay inside their customer column
+tests/ui-contracts/customer.spec.ts#8	181	20	1	`the customer link and menu are separate keyboard targets at ${width} px`
+tests/ui-contracts/customer.spec.ts#9	203	128	1	customer live refresh preserves page scope, retained rows and failure recovery without route refresh
+tests/ui-contracts/document-archive.spec.ts#1	30	20	1	a typed document date stays a draft until it is saved
+tests/ui-contracts/document-archive.spec.ts#2	51	20	1	a refused document date stays typed for a retry
+tests/ui-contracts/document-archive.spec.ts#3	72	24	1	a year of three digits is refused at „Speichern“, marked and focused, and never written
+tests/ui-contracts/document-archive.spec.ts#4	97	24	1	„Festschreiben“ with an unsaved document date files nothing and marks and focuses the date
+tests/ui-contracts/document-archive.spec.ts#5	126	16	1	a typed origin saves trimmed on Enter, and a cleared field saves as none
+tests/ui-contracts/document-archive.spec.ts#6	143	18	1	a refused origin stays typed for a retry
+tests/ui-contracts/document-archive.spec.ts#7	162	19	1	„Festschreiben“ with an unsaved origin files nothing and marks and focuses the old number
+tests/ui-contracts/document-links.spec.ts#1	38	27	1	a filed offer original offers no new link target and keeps its customer link removable
+tests/ui-contracts/document-links.spec.ts#2	69	31	1	an ordinary document keeps every target and retries a failed target read
+tests/ui-contracts/document-record-actions.spec.ts#1	4	18	1	a document search is separate from linking the selected files
+tests/ui-contracts/document-record-actions.spec.ts#2	23	17	1	the record rename form keeps its actions together and submits once on Enter
+tests/ui-contracts/document-row-actions.spec.ts#1	8	19	1	`a document row accepts another ${kind} after Back when the answer arrived while hidden`
+tests/ui-contracts/document-search.spec.ts#1	58	10	1	a filter commit that keeps the query does not overwrite the text typed meanwhile
+tests/ui-contracts/document-search.spec.ts#2	69	12	1	a search submitted while a filter change loads keeps that filter change
+tests/ui-contracts/document-search.spec.ts#3	82	20	1	a view opens in place from its address, and says where the filters apply
+tests/ui-contracts/document-search.spec.ts#4	103	13	1	beside the trash and the search every view keeps its whole name on a tablet
+tests/ui-contracts/document-search.spec.ts#5	117	10	1	the views keep their place where nothing can be created
+tests/ui-contracts/document-search.spec.ts#6	128	12	1	on the phone one sheet holds both filters, and a chip takes one away
+tests/ui-contracts/document-search.spec.ts#7	141	5	1	a changed query in the URL replaces the field text
+tests/ui-contracts/document-search.spec.ts#8	147	38	1	a search cleared between a URL commit and its passive effects stays requested
+tests/ui-contracts/document-search.spec.ts#9	186	7	1	a linked document that could not be read opens once a retry reads it
+tests/ui-contracts/document-search.spec.ts#10	194	14	1	a failed refresh keeps an open document, and never reopens a closed one
+tests/ui-contracts/document-viewer.spec.ts#1	14	20	1	`at 844 px a tap near the download edge reaches Herunterladen for ${name}`
+tests/ui-contracts/document-viewer.spec.ts#2	37	32	1	Tab and Shift+Tab stay in the PDF document dialog and skip the embedded viewer
+tests/ui-contracts/document-viewer.spec.ts#3	70	30	1	the longest allowed name leaves the preview its half of a small phone
+tests/ui-contracts/document-viewer.spec.ts#4	103	22	1	`PDF preview is accessible at ${width}px in ${theme} theme`
+tests/ui-contracts/draft-expiry.spec.ts#1	101	10	1	person B's sign-in page deletes A's lost-access draft past seven days and leaves A's live draft
+tests/ui-contracts/draft-expiry.spec.ts#2	112	13	1	an office person's job page, without opening a report, deletes A's lost-access draft past seven days
+tests/ui-contracts/draft-unsent.spec.ts#1	130	19	1	a sign-out names each unsent draft by its title, kind and last change, never its text, and „Abbrechen“ keeps it
+tests/ui-contracts/draft-unsent.spec.ts#2	150	17	1	„Jetzt senden“ sends the draft once there is signal, and the session may end without a second question
+tests/ui-contracts/draft-unsent.spec.ts#3	168	39	1	a lost-access draft is named as such and never sent; an unreadable one is named as not readable; „Verwerfen“ deletes both
+tests/ui-contracts/draft-unsent.spec.ts#4	208	22	1	„Verwerfen“ deletes only the drafts the question showed: one written since stays and is asked about
+tests/ui-contracts/draft-unsent.spec.ts#5	231	23	1	a sign-out whose phone cannot read its jobs of today still lists the drafts and says the job names could not be loaded
+tests/ui-contracts/draft-unsent.spec.ts#6	255	10	1	a sign-out is not asked about a colleague’s draft, which stays on the phone
+tests/ui-contracts/draft-unsent.spec.ts#7	273	14	1	a save hanging in another tab when the question opens stalls its send, and „Abbrechen“ still keeps the session
+tests/ui-contracts/draft-unsent.spec.ts#8	299	30	1	a discard waiting for a save that started hanging in another tab ends after its bound, deletes nothing, shows a draft written meanwhile, and „Abbrechen“ keeps the session
+tests/ui-contracts/draft-unsent.spec.ts#9	330	24	1	a discard that deletes the times but finds a draft save still running says what is left and lists only that
+tests/ui-contracts/draft-unsent.spec.ts#10	375	14	1	`with signal, a draft the send cannot take is named by its reason: ${says.split('.')[0]}`
+tests/ui-contracts/draft-unsent.spec.ts#11	390	13	1	after a send that leaves a draft waiting for the network and an incomplete one, the question names both kinds of reason
+tests/ui-contracts/drift-fonts.spec.ts#1	80	12	1	a page drawn in the app’s own font files passes, and its evidence names them
+tests/ui-contracts/drift-fonts.spec.ts#2	132	8	1	`the font check refuses ${fault}`
+tests/ui-contracts/drift-layouts.spec.ts#1	164	6	1	`the ${shown.page} page${'selected' in shown ? ' with rows selected' : ''} keeps its layout at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#2	173	15	1	`the field record keeps its ${example} layout at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#3	189	17	1	a field action must leave the last row reachable above the clock
+tests/ui-contracts/drift-layouts.spec.ts#4	207	10	1	the field layout detects a missing quick link and an undocked action on a phone
+tests/ui-contracts/drift-layouts.spec.ts#5	218	15	1	the field action stays inside its dock above the clock
+tests/ui-contracts/drift-layouts.spec.ts#6	234	23	1	a fixed primary escapes a clipped dock beside a second button, but its display-none twin does not count
+tests/ui-contracts/drift-layouts.spec.ts#7	262	13	1	`the field layout detects an empty ${region} work column even if the grid stretches it`
+tests/ui-contracts/drift-layouts.spec.ts#8	276	9	1	the desktop field action is present once and belongs to the header
+tests/ui-contracts/drift-layouts.spec.ts#9	287	9	1	`the field layout refuses reversed columns at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#10	350	10	1	`record groups fold independently at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#11	360	13	1	`the record loader keeps the first section in place at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#12	376	17	1	`the wide record divider spans the column (${example})`
+tests/ui-contracts/drift-layouts.spec.ts#13	395	10	1	misplaced next, displaced files and a hidden retry fail independently
+tests/ui-contracts/drift-layouts.spec.ts#14	406	16	1	folding keeps the editor mounted and the failed group retries on its own
+tests/ui-contracts/drift-layouts.spec.ts#15	424	116	1	`record facts and rows keep their tracks while loading at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#16	542	34	1	a compact field keeps a refused draft and switches by keyboard only after discard
+tests/ui-contracts/drift-layouts.spec.ts#17	577	21	1	a compact switch focuses every kind of control, and Escape returns to the pencil
+tests/ui-contracts/drift-layouts.spec.ts#18	599	39	1	a field control downloads on intent, and the press opens its row before it arrives
+tests/ui-contracts/drift-layouts.spec.ts#19	639	11	1	a field control that arrives late leaves the focus where the user went
+tests/ui-contracts/drift-layouts.spec.ts#20	651	13	1	a field control that arrives after a double-click still takes the focus
+tests/ui-contracts/drift-layouts.spec.ts#21	666	13	1	`every field control arrives at the height its place held at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#22	681	19	1	`in a card, a late duration and a late searchable select fill the place held for them at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#23	706	15	1	`in a card, a late „${field}“ takes the focus only while the user has not moved it`
+tests/ui-contracts/drift-layouts.spec.ts#24	727	11	1	`of two sections that wait, „${last}“ takes the focus when it opened after „${first}“`
+tests/ui-contracts/drift-layouts.spec.ts#25	739	8	1	in a card, a failed download focuses its retry
+tests/ui-contracts/drift-layouts.spec.ts#26	748	19	1	a page that brings the field editor shows its controls at once and downloads nothing
+tests/ui-contracts/drift-layouts.spec.ts#27	768	7	1	a long supplier wraps beside its quantity on a phone
+tests/ui-contracts/drift-layouts.spec.ts#28	776	13	1	read-only facts wrap a long value inside the narrow column without edit controls
+tests/ui-contracts/drift-layouts.spec.ts#29	794	46	1	`record ${example} at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#30	1006	9	1	`the layout check refuses ${fault} at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#31	1038	3	1	a preview keeps its place beside the tabs and the results at 1920 px
+tests/ui-contracts/drift-layouts.spec.ts#32	1069	5	1	`the layout check refuses ${fault}`
+tests/ui-contracts/drift-layouts.spec.ts#33	1102	90	1	`at ${width} px the page of groups keeps its layout, one filled button and its places in every state`
+tests/ui-contracts/drift-layouts.spec.ts#34	1194	37	1	Enter saves only its own form once, and what is typed meanwhile stays
+tests/ui-contracts/drift-layouts.spec.ts#35	1232	22	1	a group that failed to refresh blocks only itself and keeps its draft for the retry
+tests/ui-contracts/drift-layouts.spec.ts#36	1255	15	1	a refresh that fails later keeps what stands in the fields of its group
+tests/ui-contracts/drift-layouts.spec.ts#37	1271	27	1	one failed refresh behind two groups shows one notice, holds both with their drafts and leaves the rest
+tests/ui-contracts/drift-layouts.spec.ts#38	1299	32	1	an empty submit shows the whole first invalid field, its error included, above the docked save
+tests/ui-contracts/drift-layouts.spec.ts#39	1332	10	1	the help and the characters left under a form field stand on 18 px lines
+tests/ui-contracts/drift-layouts.spec.ts#40	1343	6	1	a part shown only while rows are selected does not show without a selection
+tests/ui-contracts/drift-layouts.spec.ts#41	1350	4	1	a part shown only while rows are selected shows with a selection
+tests/ui-contracts/drift-layouts.spec.ts#42	1355	7	1	in a layer, Grundlagen is measured in the topmost dialog
+tests/ui-contracts/drift-layouts.spec.ts#43	1363	10	1	another role opening a registered layer keeps its layout, a page opener does not borrow one
+tests/ui-contracts/drift-layouts.spec.ts#44	1375	27	1	`dialog actions meet the nested content edge exactly at ${width} px`
+tests/ui-contracts/drift-layouts.spec.ts#45	1450	62	1	`at ${width} px the strip, rows, preview and notes keep their loading footprint`
+tests/ui-contracts/drift-layouts.spec.ts#46	1513	33	1	`at ${width} px the list handles ${mode} results`
+tests/ui-contracts/drift-layouts.spec.ts#47	1551	55	1	focus and hover select one result without changing its destination, filtering removes a stale preview
+tests/ui-contracts/drift-layouts.spec.ts#48	1608	30	1	`a list that changes keeps the previewed row at ${width}`
+tests/ui-contracts/drift-layouts.spec.ts#49	1639	15	1	narrowing the list omits the third tab and arrow keys wrap between visible labels
+tests/ui-contracts/drift-layouts.spec.ts#50	1656	12	1	at 375 px every control of a list, its filter button included, has a size of the registry
+tests/ui-contracts/drift-layouts.spec.ts#51	1698	47	1	`at ${width} px the filter stands in the search row and Tab follows what is seen`
+tests/ui-contracts/drift-layouts.spec.ts#52	1748	8	1	`at ${width} px the search row keeps its place while the list loads`
+tests/ui-contracts/drift-layouts.spec.ts#53	1757	22	1	at 375 px the button counts the filter the list opens with, and only a chosen one has a chip
+tests/ui-contracts/drift-layouts.spec.ts#54	1784	14	1	`at ${width} px a list without a filter button keeps its filters in a row of their own`
+tests/ui-contracts/drift-layouts.spec.ts#55	1799	9	1	a list with tabs keeps its filters in the row below its search
+tests/ui-contracts/drift-layouts.spec.ts#56	1813	77	1	`at ${width} px the results scroll inside their available column`
+tests/ui-contracts/drift-layouts.spec.ts#57	1894	41	1	`comparison keeps the original in place in ${mode} mode at ${width} px`
+tests/ui-contracts/drift-measures.spec.ts#1	33	6	1	`a page of registry parts follows Grundlagen at ${width} px, ${scheme}`
+tests/ui-contracts/drift-measures.spec.ts#2	42	14	1	`only the open dialog counts over a page with two filled actions (dialog count ${count})`
+tests/ui-contracts/drift-measures.spec.ts#3	93	5	1	`the fault ${fault} breaks the ${FAULTS[fault]} rule, and only it`
+tests/ui-contracts/drift-measures.spec.ts#4	100	7	1	a hand-built page has no page part as its root, a converted one has its own
+tests/ui-contracts/drift-measures.spec.ts#5	108	15	1	only a route retained by React is excluded from the page patterns
+tests/ui-contracts/drift-measures.spec.ts#6	125	23	1	a colour read at once after a scheme switch is between the schemes, after switchScheme it is the token
+tests/ui-contracts/drift-measures.spec.ts#7	151	22	1	`the field record counts the ${filled ? 'filled' : 'outlined'} clock action below the fold in ${scheme} mode`
+tests/ui-contracts/drift-measures.spec.ts#8	174	13	1	the record reserves its one fill for the next step
+tests/ui-contracts/edit-job.spec.ts#1	9	23	1	the job edit dialog opens on the title and leaves the Auftragsnummer unselected
+tests/ui-contracts/edit-job.spec.ts#2	33	9	1	the actions menu closed without a choice returns focus to its trigger
+tests/ui-contracts/field-record.spec.ts#1	19	14	1	the long job number fits beside the sidebar at 1280 px
+tests/ui-contracts/field-record.spec.ts#2	34	14	1	the field action dock answers touch-down at 375 px in dark mode
+tests/ui-contracts/field-record.spec.ts#3	50	41	1	`the field work at ${width} px keeps one action and preserves a draft across tabs and a direct link`
+tests/ui-contracts/field-record.spec.ts#4	93	19	1	a same-job search link reveals equipment when Next changes the fragment without hashchange
+tests/ui-contracts/field-record.spec.ts#5	113	13	1	the field checklist keeps attribution in order outside its checkboxes
+tests/ui-contracts/field-record.spec.ts#6	127	10	1	a link to equipment that failed to load focuses the error and exposes its retry

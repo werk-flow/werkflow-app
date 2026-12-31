@@ -1,0 +1,124 @@
+tests/ui-contracts/open-items.spec.ts#1	43	60	1	a customer row names who owes what since when, and opens the invoice
+tests/ui-contracts/open-items.spec.ts#2	104	72	1	a supplier row names the next deadline and the expected credit, and opens its invoice
+tests/ui-contracts/open-items.spec.ts#3	177	25	1	a Skonto day is never called the due day, also where the invoice states no due day
+tests/ui-contracts/open-items.spec.ts#4	203	53	1	a figure, a filter and the search show at once, combine in the address and come back with the history
+tests/ui-contracts/open-items.spec.ts#5	257	9	1	the pager keeps the filters, and a new filter starts on the first page
+tests/ui-contracts/open-items.spec.ts#6	267	9	1	Weiter keeps the side, deadline and search together
+tests/ui-contracts/open-items.spec.ts#7	277	13	1	another session's payment leaves the list without a reload
+tests/ui-contracts/open-items.spec.ts#8	291	34	1	an empty list says why it is empty and offers only what helps
+tests/ui-contracts/open-items.spec.ts#9	326	33	1	a failed refresh keeps each region until its own retry succeeds
+tests/ui-contracts/open-items.spec.ts#10	360	17	1	a stale list keeps the controls and never supplies rows to a different query
+tests/ui-contracts/open-items.spec.ts#11	378	9	1	a failed refresh marks an empty result as stale too
+tests/ui-contracts/open-items.spec.ts#12	388	28	1	a new organization gets first-read errors and retries without the previous data
+tests/ui-contracts/open-items.spec.ts#13	417	25	1	on a phone the whole row opens the invoice, and the filters open in a sheet
+tests/ui-contracts/open-items.spec.ts#14	445	17	1	`at ${width} px the loading page holds every place (${side || 'customers'})`
+tests/ui-contracts/open-items.spec.ts#15	463	12	1	phone rows offer no payment or refund button
+tests/ui-contracts/open-items.spec.ts#16	476	30	1	payment and refund controls keep phone touch targets when the open dialog narrows
+tests/ui-contracts/open-items.spec.ts#17	509	48	1	`payment at ${width}: the agreed rest, one write on double click and the same retry after refusal`
+tests/ui-contracts/open-items.spec.ts#18	558	29	1	`supplier credit at ${width}: only a credit with no matching invoice offers a refund`
+tests/ui-contracts/open-items.spec.ts#19	588	17	1	supplier Skonto uses the day alone and a larger payment records no reduction
+tests/ui-contracts/open-items.spec.ts#20	606	26	1	after a bounced payment only the reducible rest may be discounted
+tests/ui-contracts/open-items.spec.ts#21	633	17	1	a lost answer asks for a retry in the same dialog with the same attempt key
+tests/ui-contracts/open-items.spec.ts#22	651	20	1	a Skonto left after reversal is never suggested twice from the row
+tests/ui-contracts/request-capture.spec.ts#1	31	33	1	a retry after a lost answer reuses the attempt key; the next opening gets a new one
+tests/ui-contracts/request-capture.spec.ts#2	67	30	1	a failed refresh keeps the request, its open dialog and the typed text
+tests/ui-contracts/request-capture.spec.ts#3	98	26	1	an outdated request locks who pays and the documents until its retry; an open dialog stays
+tests/ui-contracts/request-capture.spec.ts#4	125	21	1	the matches of a former caller never stand under the new one, and the failed search retries
+tests/ui-contracts/request-capture.spec.ts#5	147	21	1	a new customer despite matches is armed for one caller, not for the next
+tests/ui-contracts/request-capture.spec.ts#6	169	16	1	a caller who comes back after another one is not armed again
+tests/ui-contracts/request-capture.spec.ts#7	186	18	1	the message about a match leaves the page with the caller it speaks of
+tests/ui-contracts/request-capture.spec.ts#8	206	24	1	`a ${press} press for a caller who changed meanwhile creates nothing and shows the new caller`
+tests/ui-contracts/request-capture.spec.ts#9	231	15	1	a region that fails to refresh keeps its last answer and says so
+tests/ui-contracts/request-capture.spec.ts#10	247	23	1	a new customer after a lost answer keeps the attempt key, also across refreshes
+tests/ui-contracts/request-capture.spec.ts#11	271	9	1	a status change whose answer is lost returns to the old status and says so
+tests/ui-contracts/request-capture.spec.ts#12	282	41	1	`at ${width} px the request offers its next step, the caller and the way there`
+tests/ui-contracts/request-capture.spec.ts#13	326	65	1	`at ${width} px the request form keeps a failed save and its retry in view`
+tests/ui-contracts/request-capture.spec.ts#14	393	33	1	Beschreibung links to the case even without text and names photos only when present
+tests/ui-contracts/request-capture.spec.ts#15	428	10	1	`the link to the case leaves after a change in ${table} that ends the access`
+tests/ui-contracts/request-edit.spec.ts#1	16	19	1	saving only the summary omits hidden caller fields and both untouched Berlin times
+tests/ui-contracts/request-edit.spec.ts#2	36	22	1	reverting an edit closes without a write or success, removing the callback clears it explicitly
+tests/ui-contracts/request-edit.spec.ts#3	60	38	1	`at ${width} px a conflict keeps the draft until reopening with the latest caller`
+tests/ui-contracts/sidebar.spec.ts#1	13	31	1	sidebar warms only an intended destination and never reenables automatic prefetch
+tests/ui-contracts/sidebar.spec.ts#2	64	19	1	the fit measure catches a sidebar that scrolls its links and one that runs off the window
+tests/ui-contracts/sidebar.spec.ts#3	84	9	1	the sidebar labels a profile without a name as Benutzerkonto
+tests/ui-contracts/sidebar.spec.ts#4	97	13	1	the report button clears the organization switcher at 844 px
+tests/ui-contracts/sidebar.spec.ts#5	116	35	1	`the ${role} sidebar fits at 1280 × 800`
+tests/ui-contracts/sidebar.spec.ts#6	160	31	1	`the ${role} switches, and reaches „${action}“, inside the organization switcher by keyboard`
+tests/ui-contracts/sidebar.spec.ts#7	201	32	1	`the ${role} reaches three links from the phone's tab bar and every link from „Mehr“`
+tests/ui-contracts/sidebar.spec.ts#8	304	50	1	`the ${role} settings column keeps Mitarbeiter in reach and shows only permitted entries`
+tests/ui-contracts/sidebar.spec.ts#9	355	34	1	`the ${role} settings strip reveals a deep link and lines its picker up with the page tools`
+tests/ui-contracts/sidebar.spec.ts#10	390	49	1	`the ${role} settings sheet returns focus or follows a link, and Back reveals the last one`
+tests/ui-contracts/sidebar.spec.ts#11	441	30	1	Back in the settings moves only the link strip and keeps the page where it was read
+tests/ui-contracts/sidebar.spec.ts#12	485	46	1	`„${name}“ draws its own title and keeps the navigation in place at ${width} px`
+tests/ui-contracts/sidebar.spec.ts#13	533	19	1	the settings sheet focuses the destination title across pages with and without their own frame
+tests/ui-contracts/sidebar.spec.ts#14	553	35	1	a settings page that arrives keeps the open sheet, its focus and the place of the link strip
+tests/ui-contracts/sidebar.spec.ts#15	589	33	1	unsaved settings survive a visit to another area, and each settings page keeps its own frame
+tests/ui-contracts/sidebar.spec.ts#16	623	34	1	unsaved entries and the scroll position survive a change between a page with its own frame and a shared one
+tests/ui-contracts/sidebar.spec.ts#17	669	28	1	a settings page keeps its scroll position on every return, and another page starts at its top
+tests/ui-contracts/sidebar.spec.ts#18	699	28	1	`a settings page that finishes loading ${hidden ? 'in the background' : 'in view'} stays where the person scrolled its loading screen`
+tests/ui-contracts/sidebar.spec.ts#19	729	26	1	the settings navigation keeps the focus on the same control when the page or its frame arrives
+tests/ui-contracts/sidebar.spec.ts#20	756	30	1	the focus never goes to a settings page that is out of view
+tests/ui-contracts/sidebar.spec.ts#21	787	15	1	a settings page with its own frame never shows the shared one on a direct visit
+tests/ui-contracts/sidebar.spec.ts#22	804	17	1	`a failed membership read keeps the title and the navigation of ${role} on the phone`
+tests/ui-contracts/sidebar.spec.ts#23	823	19	1	a link picked in the settings sheet moves the focus once and never on a later visit
+tests/ui-contracts/sidebar.spec.ts#24	843	11	1	a settings page that finishes loading leaves the focus where the person moved it
+tests/ui-contracts/sidebar.spec.ts#25	855	37	1	a refused organization save answers at its field or above its button and keeps the draft
+tests/ui-contracts/sidebar.spec.ts#26	893	20	1	after a rename, deletion waits for a fresh organization name while WerkFlow KI stays available
+tests/ui-contracts/sidebar.spec.ts#27	914	20	1	an unsaved organization name survives a visit to another settings page and to another area
+tests/ui-contracts/sidebar.spec.ts#28	935	20	1	an unsaved name in the profile survives a visit to another settings page and to another area
+tests/ui-contracts/sidebar.spec.ts#29	956	12	1	the office keeps its company details draft on return from another settings page
+tests/ui-contracts/sidebar.spec.ts#30	969	15	1	Büro reads the organization and is offered neither a save, the switch nor the deletion
+tests/ui-contracts/sidebar.spec.ts#31	985	6	1	the settings redirect already has a single profile title and scroll region
+tests/ui-contracts/sidebar.spec.ts#32	992	11	1	the settings loading screen of an organization switch shows its navigation without taking input
+tests/ui-contracts/sidebar.spec.ts#33	1004	28	1	the organization stays current on its knowledge page and Büro can edit notes and closure days
+tests/ui-contracts/sidebar.spec.ts#34	1033	16	1	a page scrolls in its body alone, though a control far down holds an unseen input
+tests/ui-contracts/sidebar.spec.ts#35	1051	10	1	`an area form has one title, one navigation and one scroll region at ${width} px`
+tests/ui-contracts/sidebar.spec.ts#36	1065	13	1	`„${way}“ in the account menu closes the phone's menu`
+tests/ui-contracts/sidebar.spec.ts#37	1114	3	1	`the static shell holds the ${role} shell's regions at ${width} px`
+tests/ui-contracts/sidebar.spec.ts#38	1120	4	1	a static rail placeholder 16 px taller than its control breaks the frame
+tests/ui-contracts/sidebar.spec.ts#39	1125	19	1	a placeholder has 5 px corners, in the static shell too, and keeps a rounder shape of its own
+tests/ui-contracts/sidebar.spec.ts#40	1145	13	1	the phone's search and report icons are 22 px
+tests/ui-contracts/sidebar.spec.ts#41	1167	27	1	`the loading jobs page keeps its title on one line on ${ROLE_LABELS[role]}'s phone at ${width} px`
+tests/ui-contracts/sidebar.spec.ts#42	1202	18	1	`a switch from ${ROLE_LABELS[role]} to ${ROLE_LABELS[other]} sizes controls for the new role at once`
+tests/ui-contracts/sidebar.spec.ts#43	1223	34	1	`the current navigation count at ${width} px has pill corners and its rail colours`
+tests/ui-contracts/sidebar.spec.ts#44	1259	16	1	a dismissed template keeps its draft across a visit to another settings page
+tests/ui-contracts/tick-without-page.spec.ts#1	49	22	1	two ticks in a row read no page and no list, each step keeps its tick
+tests/ui-contracts/tick-without-page.spec.ts#2	72	18	1	a colleague’s change to another step shows while a tick is still being saved
+tests/ui-contracts/tick-without-page.spec.ts#3	91	14	1	a colleague’s change just before a tick shows while the tick is being saved
+tests/ui-contracts/tick-without-page.spec.ts#4	106	13	1	the echo of a saved tick reads no list for the next tick
+tests/ui-contracts/tick-without-page.spec.ts#5	120	20	1	a list read before the page rendered newer steps never brings the older ones back
+tests/ui-contracts/tick-without-page.spec.ts#6	141	15	1	a failed list read keeps the rows, and the page refresh of the same event is already asked for
+tests/ui-contracts/tick-without-page.spec.ts#7	157	13	1	a colleague’s change to the step being ticked refreshes the page once the tick is saved
+tests/ui-contracts/tick-without-page.spec.ts#8	171	31	1	a refused tick is taken back, and the list is read until it knows the user’s latest change
+tests/ui-contracts/tick-without-page.spec.ts#9	226	9	1	`a page ${how} refreshes nothing when no tick was saved`
+tests/ui-contracts/tick-without-page.spec.ts#10	236	19	1	`a page ${how} refreshes once after a tick made since`
+tests/ui-contracts/tick-without-page.spec.ts#11	256	27	1	`a page ${how} still owes the refresh when it was left before the refresh was done`
+tests/ui-contracts/tick-without-page.spec.ts#12	284	10	1	`the ticked page ${how} shows its tick and refreshes nothing`
+tests/ui-contracts/tick-without-page.spec.ts#13	295	18	1	`the ticked page ${how} shows a tick that only the read after a lost answer knew`
+tests/ui-contracts/tick-without-page.spec.ts#14	319	24	1	`a saved tick never shows to ${whom} on the same tab, and is gone afterwards`
+tests/ui-contracts/tick-without-page.spec.ts#15	345	13	1	a tick still being saved refreshes the page it left for once it is saved
+tests/ui-contracts/tick-without-page.spec.ts#16	359	12	1	a refused tick refreshes no page
+tests/ui-contracts/tick-without-page.spec.ts#17	372	13	1	the lead’s page skips only the touch of an own tick, never another person’s
+tests/ui-contracts/tick-without-page.spec.ts#18	399	24	1	the Arbeitsstand card counts an own tick, also on a page kept in memory
+tests/ui-contracts/tick-without-page.spec.ts#19	424	27	1	the Arbeitsstand card on a page mounted again shows its old count until it has read the tick
+tests/ui-contracts/tick-without-page.spec.ts#20	452	14	1	a page opened or loaded after a tick already has it, so its card reads nothing
+tests/ui-contracts/tick-without-page.spec.ts#21	467	16	1	a live view that follows no step reads nothing when a page is mounted again after a tick
+tests/ui-contracts/time-approvals.spec.ts#1	11	14	1	a time-entry card leaves at once and confirms only after the server accepted it
+tests/ui-contracts/time-approvals.spec.ts#2	26	24	1	the details opened from a time-entry card name one working time, also with a break added there
+tests/ui-contracts/time-approvals.spec.ts#3	51	14	1	a refused time-entry review comes back and says that nothing changed
+tests/ui-contracts/time-approvals.spec.ts#4	66	23	1	a review refused because the responsibility ended says so and never confirms
+tests/ui-contracts/time-approvals.spec.ts#5	90	19	1	after a responsibility refusal the view refreshes by itself and drops the session
+tests/ui-contracts/time-approvals.spec.ts#6	110	13	1	a refused change request comes back with the reason and never confirms
+tests/ui-contracts/time-approvals.spec.ts#7	124	14	1	a refused correction comes back with the reason and never confirms
+tests/ui-contracts/time-approvals.spec.ts#8	139	32	1	a refused „Alle genehmigen“ keeps its confirmation open with the reason, even when the read leaves one session
+tests/ui-contracts/time-approvals.spec.ts#9	172	53	1	a retried „Alle genehmigen“ sends the entries the person confirmed, never a session the read added since
+tests/ui-contracts/time-approvals.spec.ts#10	273	22	1	the form of a card shows the break of its block and moves it along to another day
+tests/ui-contracts/time-approvals.spec.ts#11	296	38	1	a pending clock-out alone stays on the day it closes when typed at midnight and moved one day
+tests/ui-contracts/time-approvals.spec.ts#12	336	22	1	`two jobs open separately while the submitted entries are ${decision} together`
+tests/ui-contracts/time-approvals.spec.ts#13	360	12	1	a failed detail read can be retried on its card
+tests/ui-contracts/time-approvals.spec.ts#14	394	17	1	open approval details follow a changed clock-out and a break outside the submission
+tests/ui-contracts/time-approvals.spec.ts#15	435	9	1	open approval edits keep the typed time and the versions from opening across a refresh
+tests/ui-contracts/time-approvals.spec.ts#16	445	16	1	an edit survives a split into two jobs and sends the opening versions
+tests/ui-contracts/time-approvals.spec.ts#17	462	14	1	losing the clock-out during an edit never confirms an unsent end
+tests/ui-contracts/time-approvals.spec.ts#18	477	18	1	an empty queue keeps only the edit until cancellation
+tests/ui-contracts/time-approvals.spec.ts#19	496	21	1	another session stays actionable after a removed submission finishes saving

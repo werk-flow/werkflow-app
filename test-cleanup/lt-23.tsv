@@ -1,0 +1,187 @@
+tests/ui-contracts/task-section-anchor.spec.ts#1	5	19	1	„Alle in Aufgaben“ lands on its section although the tasks arrive after the page
+tests/ui-contracts/task-sections.spec.ts#1	21	25	1	the handover backlog shows its three oldest rows and opens the rest on „Alle anzeigen“
+tests/ui-contracts/task-sections.spec.ts#2	47	19	1	a handover keeps the job number separate on an id link and never shows an empty title
+tests/ui-contracts/task-sections.spec.ts#3	67	8	1	an account deletion names who asked and when, and opens their personnel record
+tests/ui-contracts/team-qualifications.spec.ts#1	44	21	1	a refused team leaves the list and shows the reason at the form
+tests/ui-contracts/team-qualifications.spec.ts#2	66	20	1	renaming a team starts in its name and returns to its button
+tests/ui-contracts/team-qualifications.spec.ts#3	87	12	1	a refused blank name leaves the focus to the team that is renamed next
+tests/ui-contracts/team-qualifications.spec.ts#4	100	16	1	a key in the opened entry changes its own date, not the one drafted before
+tests/ui-contracts/team-qualifications.spec.ts#5	117	12	1	an entry opened from its date field shows and changes its own date
+tests/ui-contracts/team-qualifications.spec.ts#6	130	10	1	a date field that has the focus while its form is saved starts from the emptied form
+tests/ui-contracts/team-qualifications.spec.ts#7	141	12	1	a new member leaves the next one a date field that starts from today
+tests/ui-contracts/team-qualifications.spec.ts#8	154	15	1	the error of the warning days stays until the number is valid
+tests/ui-contracts/team-qualifications.spec.ts#9	170	14	1	editing an entry moves the focus into the form and back to the entry
+tests/ui-contracts/team-qualifications.spec.ts#10	185	14	1	a renewed entry takes the focus once the refreshed list confirms it
+tests/ui-contracts/team-qualifications.spec.ts#11	200	23	1	while an entry saves, the other form of the tab waits without a spinner and sends nothing
+tests/ui-contracts/team-qualifications.spec.ts#12	224	13	1	an entry of an archived term keeps its name in the form
+tests/ui-contracts/team-qualifications.spec.ts#13	239	29	1	`long own names stay inside the page at ${width} px, with the state on the first line`
+tests/ui-contracts/team-qualifications.spec.ts#14	269	13	1	`an account without a personnel file says who links it at ${width} px`
+tests/ui-contracts/team-qualifications.spec.ts#15	285	27	1	the columns keep one width while loading, with a valid entry and with a future one
+tests/ui-contracts/team-qualifications.spec.ts#16	313	20	1	a confirmed qualification shows at once and stays after the accepted write
+tests/ui-contracts/textbausteine.spec.ts#1	31	22	1	`a Textbaustein appears once when its page read lands before the save answer at ${width}px`
+tests/ui-contracts/textbausteine.spec.ts#2	54	19	1	`a new Textbaustein shows a pending row before the answer and confirms on the next read at ${width}px`
+tests/ui-contracts/textbausteine.spec.ts#3	74	17	1	`a refused new Textbaustein takes its pending row back and keeps the typed text at ${width}px`
+tests/ui-contracts/textbausteine.spec.ts#4	93	24	1	a press on the actions cell's padding opens the row, while its menu stays at the cell's end
+tests/ui-contracts/textbausteine.spec.ts#5	118	22	1	the use narrows the list through the address, and a new Textbaustein starts with it
+tests/ui-contracts/textbausteine.spec.ts#6	141	17	1	from 1536 px the preview shows the whole text with its line breaks and gives the focus back
+tests/ui-contracts/textbausteine.spec.ts#7	159	9	1	„Textbaustein anlegen“ is hidden while the list failed to load
+tests/ui-contracts/textbausteine.spec.ts#8	169	23	1	the phone shows every filter option whole, centred in its row and apart from the button
+tests/ui-contracts/textbausteine.spec.ts#9	193	17	1	the new text preview waits for the saved version before editing again
+tests/ui-contracts/textbausteine.spec.ts#10	211	9	1	a saved text block beyond page one leaves the list on the first read
+tests/ui-contracts/textbausteine.spec.ts#11	221	11	1	a pending text block stays out of the archive even before the answer
+tests/ui-contracts/time-account-adjustment.spec.ts#1	39	34	1	`„${decision.button}“ sends the request, its version and the reason`
+tests/ui-contracts/time-account-adjustment.spec.ts#2	75	18	1	an open request names its kind, and its proposer can only withdraw it
+tests/ui-contracts/time-account-adjustment.spec.ts#3	103	15	1	blank hours and a blank reason mark both fields and focus the hours
+tests/ui-contracts/time-account-adjustment.spec.ts#4	119	16	1	plain minutes mark and focus the hours field and send nothing
+tests/ui-contracts/time-account-adjustment.spec.ts#5	136	8	1	zero hours mark the field and send nothing
+tests/ui-contracts/time-account-adjustment.spec.ts#6	145	24	1	valid hours are sent as typed with the clicked kind
+tests/ui-contracts/time-account-adjustment.spec.ts#7	170	9	1	Enter in a field chooses no kind and sends nothing
+tests/ui-contracts/time-account-adjustment.spec.ts#8	180	21	1	closing the dialog ends the draft and its account version
+tests/ui-contracts/time-account-adjustment.spec.ts#9	202	30	1	a draft keeps the account version it was typed against across a live refresh
+tests/ui-contracts/time-account-adjustment.spec.ts#10	233	18	1	an emptied date marks the picker, focuses it and sends nothing; a picked date clears the mark
+tests/ui-contracts/time-account-adjustment.spec.ts#11	252	7	1	each field error describes its control
+tests/ui-contracts/time-account-adjustment.spec.ts#12	260	22	1	a draft that only changed its date keeps the account version it was picked against
+tests/ui-contracts/time-account-adjustment.spec.ts#13	283	21	1	the next correction of a person starts from the proposed date, not from the last one
+tests/ui-contracts/time-account-adjustment.spec.ts#14	305	28	1	a refusal keeps the draft version and date even when the hours were emptied while it ran
+tests/ui-contracts/time-account-adjustment.spec.ts#15	334	10	1	Enter in the date chooses no kind and sends nothing
+tests/ui-contracts/time-account-adjustment.spec.ts#16	353	22	1	Enter in the date assigns no individual rule, even when only one is offered
+tests/ui-contracts/time-account-adjustment.spec.ts#17	376	20	1	a refused rule keeps the reason and allows a retry in the same dialog
+tests/ui-contracts/time-account-adjustment.spec.ts#18	397	11	1	an individual rule does not start before 1900
+tests/ui-contracts/time-account-bulk-opening.spec.ts#1	24	23	1	a balance that is no ±HH:MM marks and focuses its field and sends nothing
+tests/ui-contracts/time-account-bulk-opening.spec.ts#2	59	18	1	„Alle eröffnen“ is busy in its first frame and sends every person in one write
+tests/ui-contracts/time-account-bulk-opening.spec.ts#3	78	39	1	one person's refusal shows in their row, and stays once the row or the form is gone
+tests/ui-contracts/time-account-bulk-opening.spec.ts#4	118	10	1	a refused opening stays at the form with the typed balances
+tests/ui-contracts/time-account-bulk-opening.spec.ts#5	129	16	1	Enter in a balance opens only that person, and Enter in the reason opens nobody
+tests/ui-contracts/time-account-bulk-opening.spec.ts#6	146	10	1	a marked reason clears as soon as it is typed again
+tests/ui-contracts/time-account-bulk-opening.spec.ts#7	157	10	1	an opening date more than ten years back marks and focuses the date and sends nothing
+tests/ui-contracts/time-account-bulk-opening.spec.ts#8	168	15	1	an untouched opening date follows a moved suggestion, a picked date stays
+tests/ui-contracts/time-account-opening.spec.ts#1	46	25	1	a refused date stays in the dialog, and the next correction starts from the proposed one
+tests/ui-contracts/time-account-opening.spec.ts#2	72	22	1	a missing date or reason marks and focuses its field and sends nothing
+tests/ui-contracts/time-account-opening.spec.ts#3	95	14	1	an accepted correction shows the new date and the history line
+tests/ui-contracts/time-account-opening.spec.ts#4	110	19	1	a closed month locks the date, and a dialog that is already open keeps its entries
+tests/ui-contracts/time-account-opening.spec.ts#5	130	6	1	Büro sees neither the opening date nor its correction
+tests/ui-contracts/time-account-opening.spec.ts#6	137	11	1	Enter in the opening date sends the correction as typed
+tests/ui-contracts/time-account-opening.spec.ts#7	149	26	1	an opening date before 1900 stays in the dialog with its reason, and nothing is sent
+tests/ui-contracts/time-approval-echo.spec.ts#1	40	9	1	the own review’s echo after its answer starts no second read
+tests/ui-contracts/time-approval-echo.spec.ts#2	50	9	1	the own review’s echo starts no second read whichever entry arrives first
+tests/ui-contracts/time-approval-echo.spec.ts#3	60	11	1	the own review’s echo before its answer is read as before
+tests/ui-contracts/time-approval-echo.spec.ts#4	72	17	1	a colleague’s approval of another entry in the same millisecond is still read
+tests/ui-contracts/time-approval-echo.spec.ts#5	90	15	1	a later change to a reviewed entry is still read
+tests/ui-contracts/time-approval-heading.spec.ts#1	16	85	1	`the padded heading at ${width} px keeps its height and keyboard actions with ${submissions} pending`
+tests/ui-contracts/time-calendar-entry.spec.ts#1	98	6	1	`shows Berlin time in ${season} and writes only the changed time`
+tests/ui-contracts/time-calendar-entry.spec.ts#2	106	11	1	typing midnight closes the block day and changing it back stays on that day
+tests/ui-contracts/time-calendar-entry.spec.ts#3	118	13	1	a typed midnight break end and clock-out move to the end of the picked day
+tests/ui-contracts/time-calendar-entry.spec.ts#4	132	4	1	shows the Berlin day of a block that starts after noon
+tests/ui-contracts/time-calendar-entry.spec.ts#5	173	6	1	`a block moved ${name} keeps its Berlin times`
+tests/ui-contracts/time-calendar-entry.spec.ts#6	182	7	1	`02:20 in the ${hour} repeated hour changed to 02:30 keeps its hour`
+tests/ui-contracts/time-calendar-entry.spec.ts#7	190	10	1	`02:20 in the ${hour} repeated hour typed again or moved away and back is not written`
+tests/ui-contracts/time-calendar-entry.spec.ts#8	202	12	1	a day stepped over the skipped hour gives the time back
+tests/ui-contracts/time-calendar-entry.spec.ts#9	215	10	1	a time typed between two date steps is the one the next step moves
+tests/ui-contracts/time-calendar-entry.spec.ts#10	226	18	1	an hour typed over the skipped one is the hour typed, and the skipped hour shows as stored
+tests/ui-contracts/time-calendar-entry.spec.ts#11	245	12	1	a year typed halfway changes nothing until it is complete
+tests/ui-contracts/time-calendar-entry.spec.ts#12	260	12	1	a year typed halfway leaves 29 February alone
+tests/ui-contracts/time-calendar-entry.spec.ts#13	273	18	1	a block another person moves while its edit form is open keeps the day and times it opened with
+tests/ui-contracts/time-calendar-entry.spec.ts#14	292	24	1	a calendar edit keeps the original end and versions when a refresh splits the block
+tests/ui-contracts/time-calendar-entry.spec.ts#15	317	42	1	a save refused because another person changed the block keeps the typed times, and the reopened block saves
+tests/ui-contracts/time-calendar-entry.spec.ts#16	360	9	1	a failed save keeps the dialog open with the typed times
+tests/ui-contracts/time-calendar-entry.spec.ts#17	423	7	1	`a block ${name} has one working time in the month view and in its details`
+tests/ui-contracts/time-calendar-entry.spec.ts#18	462	15	1	`an open dialog that is only read follows another person's change of the ${name}`
+tests/ui-contracts/time-calendar-entry.spec.ts#19	479	10	1	a typed end and its working time stay when another person's change arrives
+tests/ui-contracts/time-calendar-entry.spec.ts#20	490	12	1	the working time follows the times while somebody edits them
+tests/ui-contracts/time-calendar-entry.spec.ts#21	503	8	1	an end typed below the threshold takes the automatic break out of the working time
+tests/ui-contracts/time-calendar-entry.spec.ts#22	512	11	1	a block that ends with its break keeps its working time when the break ends later or the day changes
+tests/ui-contracts/time-calendar-entry.spec.ts#23	524	11	1	automatic breaks do not give a closed job the live notice
+tests/ui-contracts/time-calendar-entry.spec.ts#24	540	12	1	`a ${name} counts until now in the month view and in its details`
+tests/ui-contracts/time-correction-history.spec.ts#1	21	6	1	`phone preview needs no disclosure for a page of ${count}`
+tests/ui-contracts/time-correction-history.spec.ts#2	29	27	1	the phone disclosure keeps focus and Tab reaches the fourth answer in server order
+tests/ui-contracts/time-correction-history.spec.ts#3	58	25	1	`showing all keeps the server page boundary for ${total} corrections`
+tests/ui-contracts/time-correction-history.spec.ts#4	85	27	1	an expanded page keeps draft answers through a failed refresh and keyboard retry
+tests/ui-contracts/time-correction-history.spec.ts#5	113	12	1	tablet and desktop show the entire page once, including drafts made on a phone
+tests/ui-contracts/time-correction-history.spec.ts#6	126	20	1	empty corrections keep the muted reason and next step in the compact stack
+tests/ui-contracts/time-corrections.spec.ts#1	14	33	1	`${action} asks for text before sending the reviewed revision and keeps it after a refusal`
+tests/ui-contracts/time-corrections.spec.ts#2	49	46	1	phone selection refuses both revisions together and restores both ticks on failure
+tests/ui-contracts/time-corrections.spec.ts#3	96	25	1	a failed refresh after another decision keeps the open question until retry
+tests/ui-contracts/time-corrections.spec.ts#4	122	16	1	a replacement revision needs a new selection after a refused batch
+tests/ui-contracts/time-corrections.spec.ts#5	139	30	1	the first read retries and a failed refresh locks the returned row until retry
+tests/ui-contracts/time-corrections.spec.ts#6	170	26	1	the requester answers the question in history and keeps the answer when resubmission fails
+tests/ui-contracts/time-entry-history.spec.ts#1	16	39	1	the office phone keeps the longest status at the right of the first line
+tests/ui-contracts/time-entry-history.spec.ts#2	56	21	1	the two correction buttons keep their targets beside each other with 15 px pencils
+tests/ui-contracts/time-entry-history.spec.ts#3	79	41	1	`${role} splits the drive between breaks without moving either break`
+tests/ui-contracts/time-entry-history.spec.ts#4	123	35	1	`${role} reassigns only at shift edges and splits from the activity start`
+tests/ui-contracts/time-entry-history.spec.ts#5	160	49	1	Büro sees whose time the Admin changed and the deletion of a former member’s entry
+tests/ui-contracts/time-entry-history.spec.ts#6	210	26	1	Genehmigt keeps the pending correction visible and counts only approved entries
+tests/ui-contracts/time-entry-history.spec.ts#7	237	7	1	a final break keeps reassignment at clock-out without a split
+tests/ui-contracts/time-entry-history.spec.ts#8	254	14	1	'a refresh blocks a correction whose source is ' + change
+tests/ui-contracts/time-entry-history.spec.ts#9	271	20	1	`an earlier clock-in ${timing} save keeps the correction on the same row`
+tests/ui-contracts/time-entry-history.spec.ts#10	293	18	1	a refresh that already names the sent correction leaves its form until the answer
+tests/ui-contracts/time-entry-history.spec.ts#11	335	20	1	`the filters of ${role} give both dates their room between ${from} and ${to} px`
+tests/ui-contracts/time-entry-history.spec.ts#12	358	61	1	desktop history filters keep inline dates editable in the narrow office pane
+tests/ui-contracts/time-entry-history.spec.ts#13	443	49	1	`the correction form at ${width} px shows its labels while it loads and keeps them in place`
+tests/ui-contracts/time-entry-history.spec.ts#14	494	11	1	a correction takes back an error with the next change of its field
+tests/ui-contracts/time-entry-history.spec.ts#15	506	22	1	added time on a closed day takes its error back with the next change of an activity
+tests/ui-contracts/time-history-arrival.spec.ts#1	59	48	1	`${role} history stays in place around ${corrections.total} corrections`
+tests/ui-contracts/time-history-arrival.spec.ts#2	111	76	1	`${role} history at ${width} px shows ${total} corrections in full above entries that appear in place`
+tests/ui-contracts/time-history-arrival.spec.ts#3	189	33	1	`${role} history at ${width} px shows its entries when the corrections above them fail to load`
+tests/ui-contracts/time-history-arrival.spec.ts#4	242	72	1	`${role} history keeps correction targets aligned as the row content changes`
+tests/ui-contracts/time-history-date-picker.spec.ts#1	10	45	1	`the first ${role} history calendar keeps all six weeks reachable at ${width} px`
+tests/ui-contracts/time-history-date-picker.spec.ts#2	57	37	1	Alt+Down opens on the selected day and returns to the segmented field without submitting
+tests/ui-contracts/time-history-date-picker.spec.ts#3	96	14	1	`Escape after a ${way} opening leaves the segments editable`
+tests/ui-contracts/time-history-date-picker.spec.ts#4	112	18	1	a retried calendar download keeps the keyboard in the calendar
+tests/ui-contracts/time-history-pages.spec.ts#1	6	42	1	`${role} pages the complete history without splitting an activity or losing its day`
+tests/ui-contracts/time-history-pages.spec.ts#2	54	50	1	the employee day stays above its activities and the first row keeps its loading position
+tests/ui-contracts/time-history-pages.spec.ts#3	109	28	1	`the ${role} phone filter keeps its icon and touch target as history downloads at ${width} px`
+tests/ui-contracts/time-history-pages.spec.ts#4	139	20	1	the phone shows the active status after the sheet closes and clears it from the chip
+tests/ui-contracts/time-history-pages.spec.ts#5	161	33	1	`the history holds its heading, toolbar and first result at ${width} px`
+tests/ui-contracts/time-history-pages.spec.ts#6	222	11	1	`the sticky day covers the top of the scrolling history at ${width} px`
+tests/ui-contracts/time-history-pages.spec.ts#7	235	7	1	the office headings stay on top while the history scrolls
+tests/ui-contracts/time-history-pages.spec.ts#8	243	23	1	the full employee name wraps within 200 px even in a wide history table
+tests/ui-contracts/time-history-range.spec.ts#1	5	49	1	reversing the dates cancels both office reads and leaves only the editable filters and reset
+tests/ui-contracts/time-history-range.spec.ts#2	55	30	1	same-day history reads the entire Berlin date and retries a real read failure
+tests/ui-contracts/time-manual-entry.spec.ts#1	48	7	1	`a day read that ${name} saves nothing, says so and keeps the typed times`
+tests/ui-contracts/time-manual-entry.spec.ts#2	57	18	1	a future start refused in start-only mode shows the reason in the form and keeps the start
+tests/ui-contracts/time-manual-entry.spec.ts#3	76	29	1	a second press reads the Berlin day again and saves the Berlin times
+tests/ui-contracts/time-manual-entry.spec.ts#4	106	11	1	the save button keeps its distance from the last field on a phone
+tests/ui-contracts/time-manual-entry.spec.ts#5	118	9	1	Enter in a time field saves the form once, also while the key is held
+tests/ui-contracts/time-manual-entry.spec.ts#6	136	16	1	`the form opens on Berlin's today at ${time}, and only a day before it asks for a reason`
+tests/ui-contracts/time-overview.spec.ts#1	5	25	1	`the balance and four months keep both headings in place at ${width}`
+tests/ui-contracts/time-period-record.spec.ts#1	6	15	1	preparing the open month again shows only the new server calculation
+tests/ui-contracts/time-period-record.spec.ts#2	21	45	1	a blocked close sends nothing and a phone keeps both finding actions in one row
+tests/ui-contracts/time-period-record.spec.ts#3	67	51	1	`closed period actions follow the role of ${role}`
+tests/ui-contracts/time-period-record.spec.ts#4	121	55	1	`the month keeps its header, next step and groups in place at ${width}`
+tests/ui-contracts/time-period-record.spec.ts#5	178	20	1	the close remains pending until the server answers and names a running clock on refusal
+tests/ui-contracts/time-period-record.spec.ts#6	199	18	1	the newest ready payroll file and its version keep their own failures
+tests/ui-contracts/time-period-record.spec.ts#7	218	12	1	a re-closed month offers generation and retains the previous ready ZIP only in history
+tests/ui-contracts/time-period-record.spec.ts#8	232	15	1	`an open month separates office preparation and delegated closing for ${role}`
+tests/ui-contracts/time-periods.spec.ts#1	11	53	1	`periods open by month and keep the preparation button in place at ${width}`
+tests/ui-contracts/time-periods.spec.ts#2	65	32	1	a refused preparation keeps its month, then opens the saved month on success
+tests/ui-contracts/time-periods.spec.ts#3	98	10	1	an approver outside the office can open a listed month without being offered preparation
+tests/ui-contracts/time-queues.spec.ts#1	6	46	1	`an empty submission list waits for leave and corrections (leave ${leave})`
+tests/ui-contracts/time-queues.spec.ts#2	54	21	1	a submission and a paired deletion show the year and explain what approval confirms
+tests/ui-contracts/time-queues.spec.ts#3	77	61	1	`the submission header and explanation reserve the loaded height at ${width} px`
+tests/ui-contracts/time-rules.spec.ts#1	6	7	1	an office without employees sees no claim that all accounts are open
+tests/ui-contracts/time-rules.spec.ts#2	14	16	1	the pressed time tab keeps focus and its neighbours until the rights read answers
+tests/ui-contracts/time-rules.spec.ts#3	31	7	1	Büro sees the account and can request a correction without admin settings
+tests/ui-contracts/time-rules.spec.ts#4	41	18	1	`time settings keep their headings within 8 px while loading at ${width}`
+tests/ui-contracts/time-rules.spec.ts#5	62	25	1	`one code per wage type at ${width}, with focused errors and a retained draft on stale refusal`
+tests/ui-contracts/time-rules.spec.ts#6	89	22	1	a new rule requires a name and a deliberate choice, a refusal preserves the name
+tests/ui-contracts/time-settings.spec.ts#1	41	45	1	the break rule marks what cannot be, sends every value of the rule and keeps a refused draft
+tests/ui-contracts/time-settings.spec.ts#2	87	29	1	the second step is checked only while it is on, and its switch works in manual mode
+tests/ui-contracts/time-settings.spec.ts#3	117	18	1	a refresh keeps the break draft until saved values change and a late refusal stays visible
+tests/ui-contracts/time-settings.spec.ts#4	136	17	1	a saved break duration stays visible until the next read
+tests/ui-contracts/time-settings.spec.ts#5	154	16	1	a successful break save cannot overwrite a rule restored before the next read
+tests/ui-contracts/time-settings.spec.ts#6	171	14	1	saving the original break rule clears the previous refusal without another write
+tests/ui-contracts/time-settings.spec.ts#7	186	33	1	the allowance sends cents, unit, date and the history it read, and keeps a refused draft
+tests/ui-contracts/time-settings.spec.ts#8	224	16	1	`${name}: a late refusal names the submitted date and leaves the new date alone`
+tests/ui-contracts/time-settings.spec.ts#9	251	15	1	a newer allowance history keeps a pending save and its refusal visible
+tests/ui-contracts/time-settings.spec.ts#10	267	23	1	a switched-off allowance sends no amount, and a newer history starts a new draft
+tests/ui-contracts/time-settings.spec.ts#11	291	25	1	a newer standby history keeps the choice, and the save names that history
+tests/ui-contracts/time-settings.spec.ts#12	317	24	1	the holiday calendar sends the region or none, and a refusal keeps the choice
+tests/ui-contracts/time-settings.spec.ts#13	342	19	1	a saved holiday region stays visible until the next read restores the original region
+tests/ui-contracts/time-settings.spec.ts#14	362	27	1	an untouched region follows another admin, and a chosen one stays
+tests/ui-contracts/time-settings.spec.ts#15	391	35	1	`${role} adds a closure day and removes only one that is not past`
+tests/ui-contracts/time-settings.spec.ts#16	427	26	1	Büro reads every rule, is offered no save but the closure days, and keeps the way to the time rules
+tests/ui-contracts/time-settings.spec.ts#17	454	23	1	a failed standby read holds its own group with the draft, and the other forms still save
+tests/ui-contracts/time-standby-rule.spec.ts#1	31	21	1	the Admin’s save is pending at once, sends the switch and confirms it
+tests/ui-contracts/time-standby-rule.spec.ts#2	53	18	1	a start in a closed month is refused with the reason, and the choice and date stay
+tests/ui-contracts/time-standby-rule.spec.ts#3	72	10	1	a full history is refused with its own reason, not as a failed save
+tests/ui-contracts/time-standby-rule.spec.ts#4	83	13	1	Büro reads the rule and every switch, and has nothing to save

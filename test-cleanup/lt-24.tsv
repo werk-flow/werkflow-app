@@ -1,0 +1,167 @@
+tests/ui-contracts/today-refresh.spec.ts#1	71	24	1	a refresh code that fails to load warns the worker and offers a reload, without throwing
+tests/ui-contracts/today-refresh.spec.ts#2	99	21	1	after an organization switch the refresh claims the new organization and never saves under the old one
+tests/ui-contracts/today-refresh.spec.ts#3	124	26	1	a profile that arrives after a sign-out wiped the device never claims it or stores a day
+tests/ui-contracts/today-refresh.spec.ts#4	154	23	1	a membership fallback that lands during a sign-out never claims the device or stores a day
+tests/ui-contracts/today-refresh.spec.ts#5	181	30	1	a sign-out in another tab during a switch keeps the switched page from claiming or storing a day
+tests/ui-contracts/today-refresh.spec.ts#6	216	34	1	a foreign wipe between a switch and its first render leaves no claim and no readable day
+tests/ui-contracts/today-refresh.spec.ts#7	253	17	1	a foreign wipe signal while a refresh is in flight leaves no readable day
+tests/ui-contracts/today-refresh.spec.ts#8	273	19	1	another tab clearing all storage while a refresh is in flight leaves no readable day
+tests/ui-contracts/today-refresh.spec.ts#9	295	12	1	the page a sign-out lands on leaves no claim and no readable day
+tests/ui-contracts/today-refresh.spec.ts#10	312	32	1	a day a switch saved under a foreign sign-out signal is gone once that sign-out lands
+tests/ui-contracts/today-refresh.spec.ts#11	348	20	1	a password reset that moves from its form to the login page wipes the phone again
+tests/ui-contracts/vacation-request.spec.ts#1	5	26	1	a refused vacation request shows its reason above the buttons on a phone, without scrolling
+tests/ui-contracts/wait-line.spec.ts#1	14	8	1	an action that answers within about four seconds shows no wait line
+tests/ui-contracts/wait-line.spec.ts#2	23	20	1	past five seconds the line says what runs, and a second slow action shows its line after the first
+tests/ui-contracts/wait-line.spec.ts#3	51	22	1	a queued wait line shows away from the notice that replaced the first line, until its action ends
+tests/ui-contracts/wait-line.spec.ts#4	74	20	1	a press that left the page stays pending until then, and is free again after Back
+tests/ui-contracts/wait-line.spec.ts#5	95	15	1	a run without its answer stays pending after Back, also beside one that left
+tests/ui-contracts/wait-line.spec.ts#6	111	13	1	an answer or a settle read that arrives while the page is hidden ends its run
+tests/ui-contracts/whole-height.spec.ts#1	48	14	1	`a whole-height capture of a page with a ${name} scroll body`
+tests/ui-contracts/wholesaler-import.spec.ts#1	55	29	1	an unmapped unit text rejects its articles until the office picks a unit, and the confirm sends that choice
+tests/ui-contracts/wholesaler-import.spec.ts#2	85	18	1	the phone preview keeps the delivery warning and lets the office choose other files without confirming
+tests/ui-contracts/wholesaler-import.spec.ts#3	104	24	1	the unit choice is locked while the confirm runs, so the preview never shows a choice it did not send
+tests/ui-contracts/wholesaler-import.spec.ts#4	133	27	1	the preview lists each own price change with its old and new price, and the unit choice decides which apply
+tests/ui-contracts/wholesaler-import.spec.ts#5	161	27	1	a changed rebate prices the own articles again, and the confirm sends that rebate
+tests/ui-contracts/wholesaler-import.spec.ts#6	189	4	1	a double tap cannot accept repriced supplier files
+tests/ui-contracts/wholesaler-import.spec.ts#7	194	16	1	prices changed since the price preview are shown again before anything is confirmed
+tests/ui-contracts/wholesaler-import.spec.ts#8	215	13	1	`a second Enter after „${name}“ accepts no price that changed meanwhile`
+tests/ui-contracts/wholesaler-import.spec.ts#9	230	8	1	a cleared rebate drops the purchase price from the list price
+tests/ui-contracts/wholesaler-import.spec.ts#10	239	13	1	an Enter refused by a rebate is forgotten, so pricing the corrected rebate keeps its field
+tests/ui-contracts/wholesaler-import.spec.ts#11	253	14	1	a rebate that is no percentage marks its field and focuses it, and nothing is confirmed
+tests/ui-contracts/wholesaler-import.spec.ts#12	268	17	1	a price preview that fails drops the batch and shows no preview
+tests/ui-contracts/wholesaler-import.spec.ts#13	286	7	1	a submit without supplier or file marks both and focuses the supplier
+tests/ui-contracts/wholesaler-import.spec.ts#14	294	19	1	a delivery taken over before waits for „Trotzdem übernehmen“
+tests/ui-contracts/wholesaler-import.spec.ts#15	314	26	1	the browser reads the files and sends only their parsed lines, each part small enough for one call
+tests/ui-contracts/wholesaler-import.spec.ts#16	341	6	1	a delivery the browser cannot read says why and sends nothing
+tests/ui-contracts/wholesaler-import.spec.ts#17	348	17	1	a part the server refuses drops the batch and shows no preview
+tests/ui-contracts/wholesaler-import.spec.ts#18	366	6	1	closing the preview drops it on the server
+tests/ui-contracts/wholesaler-import.spec.ts#19	435	9	1	`capture ${name} at ${width} px, ${colorScheme}`
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#1	15	35	1	at 844 px a long report title clears the close button
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#2	86	23	1	the field worker sees no reviewer reason; a save without name and decision marks both
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#3	110	30	1	one save records the decision with the drawn signature and shows both in place
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#4	141	33	1	a refusal with an image signature needs the reason, and the image control speaks German
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#5	184	16	1	a cleared „Bezug zum Kunden“ is marked and focused, and nothing is sent
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#6	201	21	1	a chosen signature image survives a tap on the pad and a resize, and is saved
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#7	223	49	1	after a lost answer the entries stay locked through a refused retry, and the replay shows the recorded decision
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#8	273	46	1	a decision recorded meanwhile is shown instead, and closing discards the unused signature
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#9	320	19	1	a failed signature read offers its retry
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#10	340	19	1	an image that fails to load after its URL read offers a retry with a fresh URL
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#11	360	13	1	a coworker reads that a signature exists without its image or signer
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#12	374	21	1	a signature saved alone by an earlier release still leaves the decision to record, without a second signature
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#13	396	14	1	the signer and reason fields stop at the lengths the server accepts
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#14	411	20	1	an error that does not say whether the save stood locks the entries like a lost answer
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#15	432	24	1	a save right after the last stroke carries the drawing
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#16	457	20	1	closing after a lost answer keeps quiet about a signature the recorded save uses
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#17	478	10	1	a decision and a signature saved apart by two people name each signer
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#18	489	4	1	an Admin keeps the reason field for voiding
+tests/ui-contracts/work-artifact-drafts.spec.ts#1	314	31	1	a report with two photos written without signal stays on the device, survives a reload and opens again with its text and photos
+tests/ui-contracts/work-artifact-drafts.spec.ts#2	346	31	1	with the signal back the photos upload one by one, the row counts them, and one operation with both photos takes the draft off the device
+tests/ui-contracts/work-artifact-drafts.spec.ts#3	378	27	1	a draft the server refuses shows „Nicht übertragen“ with „Erneut senden“, and the resend repeats the same operation
+tests/ui-contracts/work-artifact-drafts.spec.ts#4	406	30	1	a draft for a job the person lost access to shows „Kein Zugriff mehr“, is never sent again, and is deleted only after the person confirms
+tests/ui-contracts/work-artifact-drafts.spec.ts#5	437	15	1	a refused photo upload on a job the person lost marks the draft without sending it
+tests/ui-contracts/work-artifact-drafts.spec.ts#6	453	19	1	a full device shows that the photo was not stored, and the photo is not listed
+tests/ui-contracts/work-artifact-drafts.spec.ts#7	473	14	1	a save that reaches the server keeps its one request and leaves no draft on the device
+tests/ui-contracts/work-artifact-drafts.spec.ts#8	488	14	1	the draft the open dialog edits is not listed behind it, so its save moves nothing on the page
+tests/ui-contracts/work-artifact-drafts.spec.ts#9	503	12	1	a draft closed unsaved joins the list only once its dialog closes
+tests/ui-contracts/work-artifact-drafts.spec.ts#10	516	14	1	a draft closed with a year before 1900 stays incomplete on the device and is not sent by itself
+tests/ui-contracts/work-artifact-drafts.spec.ts#11	531	10	1	a photo is taken with the camera input: an image file input that asks for the rear camera
+tests/ui-contracts/work-artifact-drafts.spec.ts#12	542	25	1	a save right after a photo waits until the device stored the photo, and then keeps the photo with the draft
+tests/ui-contracts/work-artifact-drafts.spec.ts#13	568	28	1	a save that cannot read the draft on the device saves nothing and keeps the draft with its photo
+tests/ui-contracts/work-artifact-drafts.spec.ts#14	597	18	1	a save whose answer is lost after it committed sends the same draft revision, so the server replays instead of colliding
+tests/ui-contracts/work-artifact-drafts.spec.ts#15	616	38	1	a draft whose online save may have landed cannot be changed until its send is answered, so the send carries what was saved
+tests/ui-contracts/work-artifact-drafts.spec.ts#16	655	20	1	a save in a tab whose draft another tab's save already sealed sends nothing and keeps this form's text
+tests/ui-contracts/work-artifact-drafts.spec.ts#17	676	19	1	another tab's photo that reaches the draft before the save decides goes with the draft's own send, never a text-only save
+tests/ui-contracts/work-artifact-drafts.spec.ts#18	696	19	1	a draft with photos that another tab changes and seals after this save decided is not sent from here, and the form keeps its text
+tests/ui-contracts/work-artifact-drafts.spec.ts#19	716	30	1	text typed while an online save holds the draft sealed reaches the device when the server refuses that save
+tests/ui-contracts/work-artifact-drafts.spec.ts#20	747	22	1	an online save of a sealed draft holds the drafts' send turn until its answer is handled, so a session end's discard in any tab waits for it
+tests/ui-contracts/work-artifact-drafts.spec.ts#21	770	30	1	a save seals its draft only once it holds the drafts' send turn, so a discard in another tab never falls between the seal and the online save
+tests/ui-contracts/work-artifact-drafts.spec.ts#22	801	52	1	a save that does not get the drafts' send turn within its bound saves nothing, says a transfer is running, keeps the form, and never runs later
+tests/ui-contracts/work-artifact-drafts.spec.ts#23	854	53	1	a refused online save never writes over the newer text another tab stored after its own refusal unsealed the draft
+tests/ui-contracts/work-artifact-drafts.spec.ts#24	908	21	1	a review request that fails after the device sent the draft says the draft is saved but not submitted
+tests/ui-contracts/work-artifact-drafts.spec.ts#25	930	21	1	text typed but never saved is on the device: a restart without signal opens the draft with it
+tests/ui-contracts/work-artifact-drafts.spec.ts#26	952	21	1	two photos taken before the first is stored never take a draft past its photo limit
+tests/ui-contracts/work-artifact-drafts.spec.ts#27	974	30	1	a closed dialog keeps its draft out of every send until its last change is on the device, so no send carries older text
+tests/ui-contracts/work-artifact-report.spec.ts#1	22	23	1	a submit with an empty Beginn marks Beginn and Ende and focuses Beginn
+tests/ui-contracts/work-artifact-report.spec.ts#2	46	30	1	a draft refuses each date before 1900 at its field and sends nothing
+tests/ui-contracts/work-artifact-report.spec.ts#3	77	18	1	a refused draft focuses the first invalid field on the screen, a year before 1900 included
+tests/ui-contracts/work-artifact-report.spec.ts#4	96	21	1	Beginn and Ende come from today's recorded time and show on the submitted report
+tests/ui-contracts/work-artifact-report.spec.ts#5	118	19	1	an empty Aufmaß position left behind by a kind switch never blocks the Arbeitsbericht
+tests/ui-contracts/work-artifact-report.spec.ts#6	141	45	1	the list reads again without moving „Neu“ or the sections below
+tests/ui-contracts/work-artifact-report.spec.ts#7	189	21	1	the count of a filled list stays visible while the list reads again
+tests/ui-contracts/work-artifact-review.spec.ts#1	22	9	1	an office member who may not review the Arbeitsnachweis is offered no review step
+tests/ui-contracts/work-artifact-review.spec.ts#2	32	4	1	the reviewer is offered to approve, send back and reject
+tests/ui-contracts/work-handover.spec.ts#1	18	10	1	a first-opened handover shows the checks, the Übergabevermerk and the release before any draft exists
+tests/ui-contracts/work-handover.spec.ts#2	29	37	1	the first preview saves the selection as the draft, then previews that draft
+tests/ui-contracts/work-handover.spec.ts#3	67	11	1	a handover with nothing to hand over names the next step and links to the job
+tests/ui-contracts/work-handover.spec.ts#4	79	28	1	the open checks follow the page data and keep a typed Übergabevermerk
+tests/ui-contracts/work-handover.spec.ts#5	135	40	1	a refused release keeps the exception, its reason and the note as typed
+tests/ui-contracts/work-handover.spec.ts#6	180	25	1	`a refused ${kind} keeps its reason, beside the history of all releases`
+tests/ui-contracts/work-handover.spec.ts#7	207	32	1	a long filename wraps on the phone and its whole label toggles the source
+tests/ui-contracts/work-handover.spec.ts#8	240	47	1	keyboard selection enables preview and a running clock or changed selection blocks release
+tests/ui-contracts/work-handover.spec.ts#9	288	31	1	a refused keyboard download closes the popup and leaves withdrawal usable
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#1	54	9	1	the omission notice survives navigation across five seconds after the press
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#2	64	19	1	the omission notice on draft A leaves no text or action on draft B without omissions
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#3	84	8	1	an organization switch removes the omission notice even on the same draft path
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#4	93	16	1	ordinary feedback replaces a hidden notice without showing its exit copy and survives navigation
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#5	110	20	1	the opened draft names omitted bookings and links back to the affected project
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#6	131	49	1	a failed draft keeps the step, and the next press retries the draft under the same keys
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#7	181	13	1	a refused step names its reason and asks for no draft
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#8	196	23	1	`an ambiguous draft outcome (${failure}) keeps both keys when the same press asks again`
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#9	221	21	1	after its draft opened, a press after Back is a new press with new keys
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#10	243	22	1	a step keeps its key after a lost answer and takes a new one once its draft opened
+tests/ui-contracts/work-templates-switch.spec.ts#1	27	28	1	`the template switch holds the route frame and offers no actions in ${colorScheme}`
+tests/ui-contracts/work-templates.spec.ts#1	23	31	1	`the template list holds its regions and a single create action at ${width} px`
+tests/ui-contracts/work-templates.spec.ts#2	56	26	1	template counts overlap for a published draft and follow the target, description search and reset
+tests/ui-contracts/work-templates.spec.ts#3	83	23	1	phone Ziel applies a choice beside search in one press and restores focus on selection and clear
+tests/ui-contracts/work-templates.spec.ts#4	107	23	1	at 320 px each status fits beside its name and the target stays below
+tests/ui-contracts/work-templates.spec.ts#5	131	20	1	desktop Öffnen appears on row hover and keyboard focus and opens exactly once
+tests/ui-contracts/work-templates.spec.ts#6	154	13	1	Öffnen is available without hover and keeps restore separate
+tests/ui-contracts/work-templates.spec.ts#7	170	44	1	`template actions stay separate and a failed refresh keeps the rows until retry at ${width} px`
+tests/ui-contracts/work-templates.spec.ts#8	216	18	1	an initial failure offers retry without a false empty state, a later failure keeps an open dialog
+tests/ui-contracts/work-templates.spec.ts#9	235	26	1	route recovery keeps outdated rows inert until the live reader confirms the archive
+tests/ui-contracts/worker-job-list.spec.ts#1	13	23	1	`assigned figures lead to the interrupted list and own calendar at ${width} px`
+tests/ui-contracts/worker-job-list.spec.ts#2	38	23	1	the preview keeps a direct link, returns focus on close and drops reassigned work in the next read
+tests/ui-contracts/worker-job-list.spec.ts#3	62	21	1	a failed refresh holds assigned work inert and a failed organization change clears it
+tests/ui-contracts/worker-job-list.spec.ts#4	85	24	1	`a project keeps its dates and team in the list and aligns with jobs at ${width} px`
+tests/ui-contracts/worker-job-list.spec.ts#5	111	10	1	project dates and names share the regular 14 px table type
+tests/ui-contracts/worker-job-list.spec.ts#6	124	14	1	`a failed ${section} search keeps the new query usable and drops the previous results`
+tests/ui-contracts/worker-job-list.spec.ts#7	140	14	1	keyboard focus reopens the preview after close without following the title link
+tests/ui-contracts/worker-job-list.spec.ts#8	175	16	1	`a failed refresh disables portaled office actions with a confirmation ${confirmation ? 'open' : 'closed'}`
+tests/ui-contracts/worker-job-list.spec.ts#9	194	20	1	`a failed refresh blocks saving the draft for ${title} but keeps it cancellable`
+tests/ui-contracts/worker-job-list.spec.ts#10	217	39	1	`stale creation preserves the ${kind} draft and blocks submission`
+tests/ui-contracts/worker-job-list.spec.ts#11	269	36	1	`stale ${source} ${warning} warning keeps its reason through retry`
+tests/ui-contracts/worker-job-list.spec.ts#12	307	11	1	stale site creation keeps the draft for the selected customer
+tests/ui-contracts/worker-job-list.spec.ts#13	318	16	1	stale date removal stays cancellable
+tests/ui-contracts/worker-job-list.spec.ts#14	335	9	1	`stale filters close their portal at ${width} px`
+tests/ui-contracts/worker-start.spec.ts#1	154	28	1	a day with two Einsätze shows each one’s time, customer, place and next step, opening its work pack
+tests/ui-contracts/worker-start.spec.ts#2	183	7	1	an empty day says that nothing is planned today
+tests/ui-contracts/worker-start.spec.ts#3	191	9	1	without signal the stored day stays listed under „Offline · Stand“
+tests/ui-contracts/worker-start.spec.ts#4	201	19	1	without a stored day the page waits for the first refresh, then says the day is not on the phone
+tests/ui-contracts/worker-start.spec.ts#5	221	16	1	a day the device holds for another organization of the person is not shown in this tab
+tests/ui-contracts/worker-start.spec.ts#6	238	9	1	a day that ended while the page stays open offers a reload instead of a skeleton
+tests/ui-contracts/worker-start.spec.ts#7	248	8	1	without signal and without a stored day the page says the day is not on the phone
+tests/ui-contracts/worker-start.spec.ts#8	257	12	1	a device that cannot be read shows its failure with a retry, never an empty day
+tests/ui-contracts/worker-start.spec.ts#9	270	13	1	a failed re-read keeps the day it read before beside its failure and retry
+tests/ui-contracts/worker-start.spec.ts#10	292	18	1	the server’s calendar link keeps the keyboard focus while the day loads
+tests/ui-contracts/worker-start.spec.ts#11	312	44	1	`the server clock link preserves keyboard focus when the clock arrives ${arrival}`
+tests/ui-contracts/worker-start.spec.ts#12	358	22	1	a running clock shows what runs since when and today’s working time up to the clock’s state
+tests/ui-contracts/worker-start.spec.ts#13	381	34	1	a stopped clock shows today’s working time, and an unreachable clock no false hours
+tests/ui-contracts/worker-start.spec.ts#14	416	8	1	a clock state of the day before shows no hours as today’s
+tests/ui-contracts/worker-start.spec.ts#15	425	19	1	an action echoed after midnight shows no hours until the server confirms today
+tests/ui-contracts/worker-start.spec.ts#16	445	13	1	a clock the server never confirmed shows no hours, only its state
+tests/ui-contracts/worker-start.spec.ts#17	459	13	1	a day whose end passes leaves the page even when the read after it fails
+tests/ui-contracts/worker-start.spec.ts#18	473	12	1	the own open Aufgaben show their count and lead to the Aufgaben
+tests/ui-contracts/worker-start.spec.ts#19	486	37	1	even at zero tasks the on-call heading directly follows the full task link
+tests/ui-contracts/worker-start.spec.ts#20	524	53	1	„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with who is on call and the own next shift
+tests/ui-contracts/worker-start.spec.ts#21	578	21	1	„Bereitschaft jetzt“ whose first read fails shows its failure with a retry, never a lasting skeleton
+tests/ui-contracts/worker-start.spec.ts#22	616	39	1	a confirmed clock waits for the matching day before showing the site and visit action
+tests/ui-contracts/worker-start.spec.ts#23	656	36	1	only the confirmed scheduled job gets the current summary, site shortcuts and running row
+tests/ui-contracts/worker-start.spec.ts#24	693	26	1	one work pack shows all visit windows and loses its planned label at the first start
+tests/ui-contracts/worker-start.spec.ts#25	720	21	1	the greeting follows Berlin time and the profile, and the calendar is reachable before a day arrives
+tests/ui-contracts/worker-start.spec.ts#26	742	44	1	the greeting and Berlin date keep their spacing when a long first name wraps
+tests/ui-contracts/worker-start.spec.ts#27	787	29	1	a first name that wraps holds its lines before the browser knows the hour
+tests/ui-contracts/worker-start.spec.ts#28	817	74	1	one project link stays above the phone clock, moves into the desktop panel and leaves on expiry
+tests/ui-contracts/worker-start.spec.ts#29	901	35	1	the employee day gives the current visit more room until personal actions have their own column
+tests/ui-contracts/worker-start.spec.ts#30	937	26	1	the first visit replaces its loading row without moving the day or its calendar link
+tests/ui-contracts/worker-start.spec.ts#31	964	32	1	a loading row is as high as a usual job, so a day of three keeps what stands under it
+tests/ui-contracts/worker-start.spec.ts#32	998	50	1	`a late current visit keeps the focused Kalender in place at ${width}px`

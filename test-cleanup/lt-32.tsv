@@ -1,0 +1,185 @@
+tests/ui-contracts/incoming-values.spec.ts#1	43	69	1	'a scan waits for refreshed values after ' + scenario
+tests/ui-contracts/incoming-values.spec.ts#2	113	24	1	an unchanged missing imported number allows an order correction, but changed whitespace is invalid
+tests/ui-contracts/incoming-values.spec.ts#3	138	6	1	a new scan requires a number on blur
+tests/ui-contracts/incoming-values.spec.ts#4	145	15	1	leaving a cleared invoice number reports the problem before submit and correcting it clears it
+tests/ui-contracts/incoming-values.spec.ts#5	161	34	1	a changed retry keeps the draft for comparison and opens an already displayed revision without another write
+tests/ui-contracts/incoming-values.spec.ts#6	196	42	1	an intermediate revision cannot end or restart the reopen wait and a missed refresh can be retried
+tests/ui-contracts/incoming-values.spec.ts#7	239	35	1	a retry keeps edits, version and key across resizes and shows the new version
+tests/ui-contracts/incoming-values.spec.ts#8	281	54	1	'supplier refresh after ' + result + ' stays read-only after ' + exit
+tests/ui-contracts/incoming-values.spec.ts#9	336	24	1	assignment names every duplicate and needs a reason before sending all ids
+tests/ui-contracts/incoming-values.spec.ts#10	361	14	1	a discarded scan can be rejected without a values write
+tests/ui-contracts/invoice-editor.spec.ts#1	25	27	1	a catalog line that answers after the invoice was issued adds no line to the issued invoice
+tests/ui-contracts/invoice-editor.spec.ts#2	55	18	1	a draft takes no text before its script has loaded, and saves what is typed after
+tests/ui-contracts/invoice-editor.spec.ts#3	75	52	1	`at ${width} px the invoice starts with the preset customer and keeps the job when the kind changes`
+tests/ui-contracts/invoice-editor.spec.ts#4	132	15	1	a settings read in a new Berlin year replaces the text read in the old one
+tests/ui-contracts/invoice-editor.spec.ts#5	150	13	1	a kind series chosen but not saved stays when another series is added
+tests/ui-contracts/invoice-editor.spec.ts#6	343	31	1	`an issued invoice keeps every figure and sentence, and has no field: ${example}`
+tests/ui-contracts/invoice-editor.spec.ts#7	377	18	1	an issued invoice offers only the steps its caller may take
+tests/ui-contracts/invoice-editor.spec.ts#8	397	12	1	an invoice asks for its first send before payment
+tests/ui-contracts/invoice-editor.spec.ts#9	412	7	1	`the first send of ${name} claims no e-mail`
+tests/ui-contracts/invoice-editor.spec.ts#10	421	8	1	`the send history of ${name} leaves the first send behind`
+tests/ui-contracts/invoice-editor.spec.ts#11	431	20	1	after the first send the keyboard stands on the button that sends again
+tests/ui-contracts/invoice-editor.spec.ts#12	458	33	1	`an email pressed again is the same send, with „Versand“ unread ${refresh} the unclear answer`
+tests/ui-contracts/invoice-editor.spec.ts#13	493	20	1	a manual record keeps its note and its key while „Versand“ cannot be read
+tests/ui-contracts/invoice-editor.spec.ts#14	514	16	1	the open correction closes as soon as its mode disappears and stays closed
+tests/ui-contracts/invoice-editor.spec.ts#15	531	14	1	the customer and work links show the registry outline on keyboard focus
+tests/ui-contracts/invoice-editor.spec.ts#16	546	7	1	an invoice another session cancelled closes the open send dialog
+tests/ui-contracts/invoice-editor.spec.ts#17	554	9	1	an invoice without its original asks for it, and a refusal stays beside the button
+tests/ui-contracts/invoice-editor.spec.ts#18	565	14	1	`at ${width} px the number series take the same room while they load`
+tests/ui-contracts/invoice-editor.spec.ts#19	583	14	1	a cancelled invoice lists its earlier sends and offers no send, retry or manual record
+tests/ui-contracts/invoice-editor.spec.ts#20	598	7	1	an issued invoice offers sending, a manual record and the retry of a failed send
+tests/ui-contracts/invoice-editor.spec.ts#21	608	11	1	an issued invoice keeps a send unclear when an unanswered attempt was followed by a failed retry
+tests/ui-contracts/invoice-editor.spec.ts#22	622	18	1	a failed retry of a send that may have gone out stays unclear and gives way to the refreshed row
+tests/ui-contracts/invoice-editor.spec.ts#23	643	11	1	a retry refused past its window asks about an unclear send before a new email
+tests/ui-contracts/invoice-editor.spec.ts#24	657	9	1	a retry from a page older than an unanswered attempt keeps the send unclear
+tests/ui-contracts/invoice-editor.spec.ts#25	669	8	1	an issued invoice's send row renders without a clock on the server and turns unanswered after hydration
+tests/ui-contracts/invoice-editor.spec.ts#26	680	21	1	a post preference opens the manual record and still allows email
+tests/ui-contracts/invoice-editor.spec.ts#27	702	11	1	a failed delivery proposal can be retried from its region
+tests/ui-contracts/invoice-editor.spec.ts#28	714	9	1	the explicit manual record opens without reading mail defaults
+tests/ui-contracts/invoice-editor.spec.ts#29	729	15	1	on a phone the amount keeps the ordinary release rows at their loading height
+tests/ui-contracts/invoice-editor.spec.ts#30	746	70	1	`at ${width} px one press keeps the batch it showed and names the invoice it could not release`
+tests/ui-contracts/invoice-editor.spec.ts#31	817	32	1	`at ${width} px the release list offers its button only for ordinary invoices and names the oldest 20`
+tests/ui-contracts/invoice-editor.spec.ts#32	852	24	1	at 375 px a long invoice number wraps before the amount and ordinary details stay whole
+tests/ui-contracts/invoice-editor.spec.ts#33	878	15	1	`at ${width} px long invoice numbers wrap in their column and move no other column`
+tests/ui-contracts/invoice-editor.spec.ts#34	896	39	1	`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`
+tests/ui-contracts/invoice-editor.spec.ts#35	937	12	1	opening a filtered invoice list by keyboard starts the arrow keys at the linked status
+tests/ui-contracts/invoice-editor.spec.ts#36	950	23	1	invoice links and history restore the status and search, and an empty result resets both
+tests/ui-contracts/invoice-editor.spec.ts#37	986	13	1	`only a successful delivery promotes payment: ${example}`
+tests/ui-contracts/invoice-editor.spec.ts#38	1000	5	1	a paid invoice that was never sent asks for its send, not for a payment
+tests/ui-contracts/invoice-editor.spec.ts#39	1006	29	1	a failed refresh keeps payment history and balance stale with one retry and no payment action
+tests/ui-contracts/invoice-editor.spec.ts#40	1037	31	1	'issued payment keeps its opening balance across another session’s receipt at ' + width
+tests/ui-contracts/invoice-editor.spec.ts#41	1069	9	1	a credit on a negative invoice offers a refund without claiming overpayment
+tests/ui-contracts/invoice-editor.spec.ts#42	1079	18	1	'a payment row and the balance hold their loading height at ' + width
+tests/ui-contracts/invoice-editor.spec.ts#43	1100	50	1	'reversal needs a reason and retries only its own entry at ' + width
+tests/ui-contracts/invoice-editor.spec.ts#44	1151	24	1	`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`
+tests/ui-contracts/invoice-editor.spec.ts#45	1177	16	1	after reversal only unused Skonto is proposed, and a larger deduction stays explicit
+tests/ui-contracts/invoice-editor.spec.ts#46	1194	16	1	after provider rejection the office can correct the first send or mark it manually
+tests/ui-contracts/invoice-editor.spec.ts#47	1211	9	1	after an unanswered send expires the office can send anew with a warning
+tests/ui-contracts/invoice-editor.spec.ts#48	1221	6	1	a failed phone read offers retry without blocking the invoice
+tests/ui-contracts/invoice-editor.spec.ts#49	1228	12	1	an unanswered email beyond the newest fifty warns before a new send and in the dialog
+tests/ui-contracts/lifecycle-office-step.spec.ts#1	30	16	1	an unstaffed all-day visit today opens planning because a team edit leaves it untouched
+tests/ui-contracts/lifecycle-office-step.spec.ts#2	47	12	1	office start opens the existing transition exactly once and leaves the other steps available
+tests/ui-contracts/lifecycle-office-step.spec.ts#3	60	37	1	office readiness counts only assessed successes, keeps distinct warnings and leaves history visible
+tests/ui-contracts/lifecycle-office-step.spec.ts#4	98	17	1	an assessment failure offers recovery before recommending a start
+tests/ui-contracts/lifecycle-office-step.spec.ts#5	116	19	1	a failed site read offers retry while the permitted start remains available
+tests/ui-contracts/lifecycle-office-step.spec.ts#6	136	23	1	a live completion gate sends the office to the failing check and keeps its exception dialog
+tests/ui-contracts/lifecycle-office-step.spec.ts#7	160	7	1	the cancellation step opens history and never reopens the job
+tests/ui-contracts/maintenance-billing.spec.ts#1	34	25	1	a billing decision removes the visit in its first frame and a refusal restores it with its values
+tests/ui-contracts/maintenance-billing.spec.ts#2	60	23	1	reversing an office decision keeps an invoice-settled visit in place while pending, after refusal and after confirmation
+tests/ui-contracts/maintenance-billing.spec.ts#3	92	35	1	a billing decision runs once at a time, keeps the focus in its form and repeats a lost answer under its key
+tests/ui-contracts/maintenance-billing.spec.ts#4	128	24	1	a decision that was saved without its answer keeps its key when the refreshed list no longer has the visit
+tests/ui-contracts/maintenance-billing.spec.ts#5	153	14	1	a refresh that fails while the office types leaves the decision as it is typed
+tests/ui-contracts/maintenance-billing.spec.ts#6	168	15	1	a decision without its reason saves nothing and leads to the field until it is filled
+tests/ui-contracts/maintenance-billing.spec.ts#7	184	24	1	the billing table keeps its headers where they are when the rows arrive, and a row starts on one line
+tests/ui-contracts/maintenance-billing.spec.ts#8	209	37	1	open visits whose first read answers after the switch to „Erledigt“ never appear there
+tests/ui-contracts/maintenance-billing.spec.ts#9	251	29	1	`on the ${screen} a visit without customer and number names what it has, and a long number stays in its row`
+tests/ui-contracts/maintenance-billing.spec.ts#10	281	16	1	a route 403 for an organization change discards billing details while a transient read failure retains the stale page
+tests/ui-contracts/maintenance-billing.spec.ts#11	298	11	1	losing the office role unmounts the billing reader and its open decision dialog
+tests/ui-contracts/maintenance-billing.spec.ts#12	310	22	1	a definitive organization_changed write refusal closes the dialog and discards retained rows
+tests/ui-contracts/maintenance-billing.spec.ts#13	354	18	1	completing a due item waits for its evidence, for Enter as for a click, and a failed read leads to its retry
+tests/ui-contracts/maintenance-billing.spec.ts#14	373	9	1	a due item without evidence says so once and sends nothing
+tests/ui-contracts/maintenance-billing.spec.ts#15	383	20	1	an unfinished visit marks what is missing from top to bottom
+tests/ui-contracts/maintenance-billing.spec.ts#16	404	35	1	a refused evidence choice returns the focus to it, and a failure of the item stands above the buttons
+tests/ui-contracts/maintenance-billing.spec.ts#17	440	25	1	a late refusal says that nothing was saved and leaves the focus where the user is, and the action waits for the answer
+tests/ui-contracts/maintenance-billing.spec.ts#18	466	21	1	a late refusal of a field that has left the form still says that nothing was saved
+tests/ui-contracts/maintenance-billing.spec.ts#19	488	26	1	Enter plans a due item exactly once, and a lost answer keeps the choice for the next try
+tests/ui-contracts/maintenance-billing.spec.ts#20	518	20	1	a new maintenance contract and a new plan keep the day and the year as typed
+tests/ui-contracts/maintenance-billing.spec.ts#21	540	28	1	a contract follow-up names a failed owner read once, takes its retry and saves with the default owner
+tests/ui-contracts/maintenance-billing.spec.ts#22	569	23	1	an untyped action rejection keeps the failed save visible until the next denied refresh clears the rows
+tests/ui-contracts/maintenance-billing.spec.ts#23	593	14	1	a failed initial workspace keeps tab navigation and the healthy billing reader available
+tests/ui-contracts/material-plan.spec.ts#1	7	23	1	a refused material plan removes its line and reopens the dialog with the reason
+tests/ui-contracts/material-use.spec.ts#1	34	15	1	a refused use restores the line and reopens the dialog with the reason
+tests/ui-contracts/material-use.spec.ts#2	64	25	1	a retried use sends the operation id of its dialog opening, a new opening a new one
+tests/ui-contracts/material-use.spec.ts#3	90	7	1	an accepted use keeps the new facts once the line is read again
+tests/ui-contracts/material-use.spec.ts#4	101	16	1	a take after a use on an article off the loaded page still offers its Lager
+tests/ui-contracts/offer-position-layout.spec.ts#1	19	36	1	at 1024px a wrapped cost label keeps the cost and markup inputs level
+tests/ui-contracts/offer-position-layout.spec.ts#2	57	66	1	`at ${width}px an offer position keeps prices before costs in reading and keyboard order`
+tests/ui-contracts/offer-work-link.spec.ts#1	43	15	1	a renumbered job reads the offer page again, another job or project does not
+tests/ui-contracts/offer-work-link.spec.ts#2	59	20	1	a renumbered project reads the offer page again, a job of the same id does not
+tests/ui-contracts/offers.spec.ts#1	13	21	1	a create without title or customer marks both fields, focuses the first and sends nothing
+tests/ui-contracts/offers.spec.ts#2	48	38	1	the offer list filters by status and customer, and a chip clears one of them
+tests/ui-contracts/offers.spec.ts#3	87	45	1	a wide list previews one offer, reads only that offer and keeps the direct link
+tests/ui-contracts/offers.spec.ts#4	147	35	1	an open preview keeps its offer and reads its facts again after a change elsewhere
+tests/ui-contracts/offers.spec.ts#5	183	15	1	a closed preview and a narrow list neither read nor listen
+tests/ui-contracts/offers.spec.ts#6	199	20	1	a closed offer preview stays closed when the window narrows and widens
+tests/ui-contracts/offers.spec.ts#7	220	13	1	a failed offer list read keeps the chosen offer for the next good one
+tests/ui-contracts/offers.spec.ts#8	234	29	1	the customer filter names its customer as the list does and never shows an id
+tests/ui-contracts/offers.spec.ts#9	264	20	1	a failed first preview read keeps the row facts and repeats alone
+tests/ui-contracts/offers.spec.ts#10	285	12	1	a failed offer list keeps its tools and hides the create button until it loads
+tests/ui-contracts/offers.spec.ts#11	298	17	1	„Angebot anlegen“ is busy while the offers load and opens nothing over a failed list
+tests/ui-contracts/offers.spec.ts#12	317	18	1	`the server draws the offer table as wide as the live one at ${width} px`
+tests/ui-contracts/offers.spec.ts#13	336	16	1	a phone lists each offer as one link with its customer, recipient, number and date
+tests/ui-contracts/offers.spec.ts#14	353	31	1	the area links keep keyboard focus and scroll between the list and a catalog
+tests/ui-contracts/offers.spec.ts#15	389	29	1	a header save without title sends nothing, and a refused save keeps the input
+tests/ui-contracts/offers.spec.ts#16	420	52	1	`at ${width} px the offer header pairs related fields and keeps the remaining tier after a lost save`
+tests/ui-contracts/offers.spec.ts#17	473	36	1	`at ${width} px the offer keeps the customer and the submit action on a failed save`
+tests/ui-contracts/offers.spec.ts#18	515	24	1	a retried header save the page already shows confirms at once
+tests/ui-contracts/offers.spec.ts#19	544	26	1	an untouched recorded default recipient saves as none, and „Der Kunde selbst“ names the customer
+tests/ui-contracts/offers.spec.ts#20	576	39	1	a content save marks a Titel without a name, then sends the whole content against its version
+tests/ui-contracts/offers.spec.ts#21	619	30	1	a content save confirms with the rendered content, before or after its answer
+tests/ui-contracts/offers.spec.ts#22	654	23	1	a retried content save whose version the page has passed confirms at once
+tests/ui-contracts/offers.spec.ts#23	680	13	1	a refused save of untouched content names the newer content it now shows
+tests/ui-contracts/offers.spec.ts#24	697	47	1	a Position from an article with an unknown unit asks for a unit before it saves
+tests/ui-contracts/offers.spec.ts#25	749	67	1	a Leistung brings its cost, a markup sets the price, and the calculation shows the margin
+tests/ui-contracts/offers.spec.ts#26	821	47	1	`a Position whose article arrives during a save stays after the save (${order})`
+tests/ui-contracts/offers.spec.ts#27	873	39	1	an article lands under its Titel when another session reorders them during the read
+tests/ui-contracts/offers.spec.ts#28	915	32	1	an article read that ends after „Neu laden“ adds no Position
+tests/ui-contracts/offers.spec.ts#29	951	54	1	an Alternativposition names its Position and difference, stays out of the sums and needs a Normalposition
+tests/ui-contracts/offers.spec.ts#30	1009	48	1	a Nachlass of a Titel lowers its sum and the margin, and a save stops at an unreadable percentage
+tests/ui-contracts/offers.spec.ts#31	1061	27	1	an article pick that finds no price leaves the editor unchanged
+tests/ui-contracts/offers.spec.ts#32	1146	25	1	a blocked phone preview scrolls by keyboard and offers only the saved PDF after a retry
+tests/ui-contracts/offers.spec.ts#33	1175	28	1	a preview closed during its digest or after it showed leaves no blob URL behind
+tests/ui-contracts/offers.spec.ts#34	1207	24	1	starting revision 2 of a sent offer confirms first and keeps the dialog on a refusal
+tests/ui-contracts/offers.spec.ts#35	1233	35	1	`at ${width} px the acceptance of a previous revision keeps the draft warning and the proof reachable`
+tests/ui-contracts/offers.spec.ts#36	1275	54	1	an Annahme keeps the version it opened on and locks its fields; a retry keeps its key, corrected values take a new one
+tests/ui-contracts/offers.spec.ts#37	1333	29	1	an Annahme of a revision with Skonto tiers needs the ticked tier and sends it
+tests/ui-contracts/offers.spec.ts#38	1365	22	1	an Annahme of a revision with Skonto tiers can record that no tier was ticked
+tests/ui-contracts/offers.spec.ts#39	1407	10	1	a switch of organization refuses the signed copy before recording the Annahme
+tests/ui-contracts/offers.spec.ts#40	1422	49	1	an Annahme with a signed copy sends its upload, keeps it for a lost answer and stores it again after a refusal
+tests/ui-contracts/offers.spec.ts#41	1474	51	1	an Annahme reuses one upload and attempt through an unknown outcome and a copy failure until confirmation
+tests/ui-contracts/offers.spec.ts#42	1535	37	1	`${title} keeps its reason through a lost answer and a refusal`
+tests/ui-contracts/offers.spec.ts#43	1575	26	1	`an offer for an existing ${work} asks for a title only for new work and retains it on refusal`
+tests/ui-contracts/offers.spec.ts#44	1603	35	1	a conversion keeps its dialog until the page shows the work, then names the material it did not plan
+tests/ui-contracts/offers.spec.ts#45	1715	13	1	a refused preview keeps its channel and shows the reason above the actions
+tests/ui-contracts/offers.spec.ts#46	1761	23	1	`${name}: the page that hides its trigger confirms it`
+tests/ui-contracts/offers.spec.ts#47	1785	8	1	`${name}: a page that never arrives shows no success`
+tests/ui-contracts/offers.spec.ts#48	1831	70	1	`a pending ${pick.kind} stays under its ${origin} across an own save (${order})`
+tests/ui-contracts/offers.spec.ts#49	1904	25	1	`a newer load after an own save cannot reuse a pending ${pick.kind}'s Titel`
+tests/ui-contracts/offers.spec.ts#50	1930	24	1	`a discarded Titel names its pending ${pick.kind} as not inserted`
+tests/ui-contracts/offers.spec.ts#51	1973	47	1	`a failed pending ${pick.kind} is named after its ${replacement} saves`
+tests/ui-contracts/offers.spec.ts#52	2023	24	1	a successful pending pick clears the earlier save error
+tests/ui-contracts/offers.spec.ts#53	2049	36	1	`a failed ${pick.kind} read can still retry under its current Titel`
+tests/ui-contracts/offers.spec.ts#54	2088	20	1	`starting another picker in Titel ${title} preserves the earlier failed-pick notice`
+tests/ui-contracts/offers.spec.ts#55	2110	23	1	a discarded result preserves the failed save error when it inserts nothing
+tests/ui-contracts/offers.spec.ts#56	2141	18	1	a content save still works without a profile or browser storage
+tests/ui-contracts/offers.spec.ts#57	2160	13	1	a late profile preserves typed offer content
+tests/ui-contracts/offers.spec.ts#58	2174	22	1	a late profile keeps an unanswered in-memory save key
+tests/ui-contracts/offers.spec.ts#59	2197	47	1	another office user cannot consume an unanswered content save in the same tab
+tests/ui-contracts/offers.spec.ts#60	2245	40	1	a reloaded content form cannot claim an in-flight save before its original commits
+tests/ui-contracts/offers.spec.ts#61	2312	20	1	a replayed content save keeps a pending pick under its original Titel
+tests/ui-contracts/offers.spec.ts#62	2334	39	1	`a replay retires its key while a pending pick ${failedRead ? 'fails' : 'arrives'} after another Save`
+tests/ui-contracts/offers.spec.ts#63	2383	46	1	`a content save with a lost answer keeps one version across a page reload${refusal ? ` after ${refusal}` : ''}`
+tests/ui-contracts/offers.spec.ts#64	2431	23	1	a known content refusal clears its metadata, and editing after a reload starts a new attempt
+tests/ui-contracts/offers.spec.ts#65	2455	16	1	an unavailable attempt store prevents a content write and leaves retry enabled
+tests/ui-contracts/office-start.spec.ts#1	37	40	1	the office start shows each Aufgaben section with its count, its first three items and the way into Aufgaben, never personnel approvals
+tests/ui-contracts/office-start.spec.ts#2	78	5	1	the due maintenance follows the jobs past their last visit, as in Aufgaben
+tests/ui-contracts/office-start.spec.ts#3	84	7	1	with nothing open the office start says so, but only while its read is current
+tests/ui-contracts/office-start.spec.ts#4	92	12	1	with only personnel tasks open the office start leads to Aufgaben instead of saying that all is done
+tests/ui-contracts/office-start.spec.ts#5	105	11	1	a failed Aufgaben read shows its retry; a loading one its placeholder
+tests/ui-contracts/office-start.spec.ts#6	117	10	1	a stale read keeps its last tasks, due maintenance included, marked stale with one retry
+tests/ui-contracts/office-start.spec.ts#7	188	16	1	`a failed refresh leaves the calendar heading, Heute and planning action uncovered at ${width} px`
+tests/ui-contracts/office-start.spec.ts#8	211	30	1	`returning to a failed ${view} with j then t or the arrows keeps edits locked until recovery`
+tests/ui-contracts/office-start.spec.ts#9	243	10	1	embedded calendar keeps Aufgaben clickable through a failed refresh and recovers in place
+tests/ui-contracts/office-start.spec.ts#10	254	25	1	a rejected parking refresh has one inline retry and leaves the calendar usable
+tests/ui-contracts/office-start.spec.ts#11	292	13	1	on a Sunday the focus on Monday lands beside the names, not behind them
+tests/ui-contracts/office-start.spec.ts#12	306	13	1	from a Sunday the next week opens on its Monday, not where today had scrolled the grid
+tests/ui-contracts/office-start.spec.ts#13	320	16	1	hiding the weekend on a Sunday leaves a manual scroll of the week alone
+tests/ui-contracts/office-start.spec.ts#14	337	28	1	embedded calendar reveals today repeatedly and waits for an uncovered week
+tests/ui-contracts/office-start.spec.ts#15	366	26	1	Heute reveals a hidden Saturday after Berlin midnight without saving a new weekend preference
+tests/ui-contracts/office-start.spec.ts#16	393	25	1	the open Parkplatz retains stale cards without offering their actions until recovery
+tests/ui-contracts/office-start.spec.ts#17	419	13	1	repeated Heute keeps the desktop day timeline at its working-hour offset
+tests/ui-contracts/office-start.spec.ts#18	433	10	1	the placeholder the office sees first fits its column at 768 px, the calendar skeleton included
+tests/ui-contracts/office-start.spec.ts#19	466	26	1	dispatch hides visits on first failure and keeps the last visits inert on a failed refresh
+tests/ui-contracts/office-start.spec.ts#20	501	59	1	`dispatch visits and unknown readiness keep their icon slot and height at ${width}px`
+tests/ui-contracts/office-start.spec.ts#21	562	19	1	a failed first week still lets the phone open a day and retry the failed range
+tests/ui-contracts/office-start.spec.ts#22	582	29	1	the phone strip selects an existing date, keeps today separate and does not read the week again

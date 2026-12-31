@@ -1,0 +1,197 @@
+tests/ui-contracts/inventory-list.spec.ts#1	49	15	1	`the office article list keeps its frame and transfer action at ${width} px`
+tests/ui-contracts/inventory-list.spec.ts#2	65	12	1	`Geplant shows only the planned IDs and keeps thousandths at ${width} px`
+tests/ui-contracts/inventory-list.spec.ts#3	77	15	1	`Lager keeps its count, reservations and transfer when loading at ${width} px`
+tests/ui-contracts/inventory-list.spec.ts#4	93	23	1	`${answer} keeps the first order in place while its code loads at ${width} px`
+tests/ui-contracts/inventory-list.spec.ts#5	117	10	1	`Bestellungen keeps its order link and tools at ${width} px`
+tests/ui-contracts/inventory-list.spec.ts#6	127	16	1	`Bewegungen keeps the history filters and rows in place at ${width} px`
+tests/ui-contracts/inventory-list.spec.ts#7	145	7	1	planning guidance covers both jobs and projects when nothing awaits withdrawal
+tests/ui-contracts/inventory-list.spec.ts#8	153	14	1	a failed history refresh keeps the last movements inert until a successful retry
+tests/ui-contracts/inventory-list.spec.ts#9	168	22	1	numbered places separate their names from stock and align transfers and status on a phone
+tests/ui-contracts/inventory-list.spec.ts#10	191	38	1	the article shows all three decimals from the form through confirmation on both layouts
+tests/ui-contracts/inventory-list.spec.ts#11	230	22	1	the preview follows the selected article and gives focus back to its row
+tests/ui-contracts/inventory-list.spec.ts#12	253	25	1	article preview and row keep confirmed stock through a refusal, a booking and a later read
+tests/ui-contracts/inventory-list.spec.ts#13	279	12	1	the basket retry stays labelled after the last waiting basket disappears
+tests/ui-contracts/inventory-list.spec.ts#14	292	25	1	both first-read failures offer their retry immediately without retained rows
+tests/ui-contracts/inventory-list.spec.ts#15	318	25	1	simultaneous refresh failures name each retry outside the inert orders and baskets
+tests/ui-contracts/inventory-list.spec.ts#16	344	20	1	a failed order or basket refresh keeps just that region inert
+tests/ui-contracts/inventory-movements.spec.ts#1	28	16	1	an organization without movements says so and offers no reset; a search without matches offers it
+tests/ui-contracts/inventory-movements.spec.ts#2	45	25	1	both movement dates have a full row on a phone and show the whole date
+tests/ui-contracts/inventory-movements.spec.ts#3	71	9	1	past the last page the movements and the orders show only their pager, never an empty list
+tests/ui-contracts/inventory-movements.spec.ts#4	81	39	1	movement history keeps ten ordered cells and distinguishes stock from use on a phone
+tests/ui-contracts/inventory-movements.spec.ts#5	121	35	1	the phone keeps the basket in reach and shows the order number on one line after reset
+tests/ui-contracts/inventory-movements.spec.ts#6	157	34	1	a stock row gives the article its full first line on a phone and one line on the desktop
+tests/ui-contracts/inventory-movements.spec.ts#7	192	21	1	only a place with several pages shows its pager, and „Zurück“ leaves a vanished page for the last one
+tests/ui-contracts/inventory-movements.spec.ts#8	214	51	1	a failed refresh keeps the open transfer with its entries and the last places
+tests/ui-contracts/inventory-movements.spec.ts#9	267	16	1	`the field worker's „Lager“ keeps its loading geometry at ${width} px`
+tests/ui-contracts/inventory-movements.spec.ts#10	287	8	1	`captures of the empty history at ${width} px, ${colorScheme}`
+tests/ui-contracts/inventory-omd-prices.spec.ts#1	47	28	1	the article dialog stays open while its OMD fetch runs, and the accepted price confirms with a Banner
+tests/ui-contracts/inventory-omd-prices.spec.ts#2	76	17	1	a late quote leaves Enter with the manual price being typed
+tests/ui-contracts/inventory-omd-prices.spec.ts#3	94	28	1	a failed wholesaler confirmation keeps the preview and Enter saves only the manual price
+tests/ui-contracts/inventory-omd-prices.spec.ts#4	123	12	1	a second Enter in the article dialog accepts no wholesaler price that changed meanwhile
+tests/ui-contracts/inventory-omd-prices.spec.ts#5	136	15	1	closing the article dialog drops the OMD draft it shows
+tests/ui-contracts/inventory-omd-prices.spec.ts#6	169	5	1	a double tap cannot accept a repriced article
+tests/ui-contracts/inventory-omd-prices.spec.ts#7	176	4	1	`${gesture} cannot accept a repriced batch`
+tests/ui-contracts/inventory-omd-prices.spec.ts#8	182	5	1	a second Enter in the bulk refresh accepts no price that changed meanwhile
+tests/ui-contracts/inventory-omd-prices.spec.ts#9	188	23	1	the bulk refresh keeps a failed confirm open with its preview, and closes with a Banner on success
+tests/ui-contracts/inventory-omd-prices.spec.ts#10	212	47	1	the bulk refresh shows how far it is and stays open meanwhile, and „Verwerfen“ drops its preview on a phone
+tests/ui-contracts/inventory-order-columns.spec.ts#1	27	29	1	`Bestellungen reserves the status pill and keeps its columns in place at ${width} px`
+tests/ui-contracts/inventory-record-loading.spec.ts#1	20	35	1	`${record} keeps its next step and record frame in place at ${width} px`
+tests/ui-contracts/inventory-record-loading.spec.ts#2	61	8	1	`${record} never claims that the shop did not order`
+tests/ui-contracts/inventory-stock-count.spec.ts#1	4	32	1	a count reveals invalid drafts and focuses its first rendered field, regardless of edit order
+tests/ui-contracts/inventory-stock-count.spec.ts#2	37	37	1	a refused quantity stays typed through a new stock level, and the one submit stands below the page on a phone
+tests/ui-contracts/inventory-stock-count.spec.ts#3	81	33	1	`a double ${pointerType} press on review cannot also book the count (click detail ${clicks})`
+tests/ui-contracts/inventory-stock-count.spec.ts#4	116	16	1	a changed item that now matches stays visible without counting as a difference
+tests/ui-contracts/inventory-unit.spec.ts#1	31	9	1	only an article with a unit outside the list shows „Einheit prüfen“, on its card and its row
+tests/ui-contracts/inventory-unit.spec.ts#2	41	27	1	a failed refresh keeps the open article dialog with its entries and the last list
+tests/ui-contracts/inventory-unit.spec.ts#3	69	20	1	the retry of a failed refresh stays busy until its read answers
+tests/ui-contracts/inventory-unit.spec.ts#4	90	10	1	the header names no filtered count before the filtered read answers
+tests/ui-contracts/inventory-unit.spec.ts#5	102	12	1	`the previous count disappears while switching from Material to ${next}`
+tests/ui-contracts/inventory-unit.spec.ts#6	116	12	1	a narrow table keeps type and reserved amount without their columns
+tests/ui-contracts/inventory-unit.spec.ts#7	129	16	1	a Lager keeps a short amount on one line and offers a count only while it is active
+tests/ui-contracts/inventory-unit.spec.ts#8	146	49	1	the chosen stock direction changes the effect and Enter saves only the corrected quantity
+tests/ui-contracts/inventory-unit.spec.ts#9	199	20	1	a tap at the edge of a step at its limit opens no keyboard
+tests/ui-contracts/inventory-unit.spec.ts#10	221	17	1	the form marks a unit outside the list, focuses it and saves only after a listed unit is chosen
+tests/ui-contracts/inventory-unit.spec.ts#11	242	13	1	`captures of the marked catalog row and form at ${width} px, ${colorScheme}`
+tests/ui-contracts/invoice-settings.spec.ts#1	43	39	1	a taken name is refused at its field, keeps the draft, and the next save sends the shown version
+tests/ui-contracts/invoice-settings.spec.ts#2	83	18	1	a series that issued an invoice locks its format and is never removed; its name and state stay open
+tests/ui-contracts/invoice-settings.spec.ts#3	102	14	1	a series being saved cannot be removed until the save settles
+tests/ui-contracts/invoice-settings.spec.ts#4	117	44	1	only an unused series without an invoice can be removed, from its editor, and a refusal stays visible after collapse
+tests/ui-contracts/invoice-settings.spec.ts#5	162	47	1	a new series starts with the year and the number 1, and invalid input is marked and sends nothing
+tests/ui-contracts/invoice-settings.spec.ts#6	210	27	1	a kind chooses among the active series, and a refused save keeps the choice
+tests/ui-contracts/invoice-settings.spec.ts#7	238	24	1	a refresh replaces saved assignments before reconciling an inactive draft series
+tests/ui-contracts/invoice-settings.spec.ts#8	264	20	1	`a refused kind save stays visible after the ${refresh} change`
+tests/ui-contracts/invoice-settings.spec.ts#9	285	21	1	a removed series drops out of the draft and the save while other choices stay
+tests/ui-contracts/invoice-settings.spec.ts#10	307	22	1	Büro reads every value without a control that changes one
+tests/ui-contracts/invoice-settings.spec.ts#11	335	29	1	the terms name the field at fault, and a refused save keeps the draft
+tests/ui-contracts/invoice-settings.spec.ts#12	366	19	1	a newer version with the same terms keeps the draft and is the one the save names; other terms replace it
+tests/ui-contracts/invoice-settings.spec.ts#13	386	32	1	the release switch waits for the server, keeps its value on a refusal and names what turning it off does
+tests/ui-contracts/invoice-settings.spec.ts#14	419	16	1	a failed refresh closes the series picker but keeps the draft choice
+tests/ui-contracts/invoice-settings.spec.ts#15	436	23	1	a failed refresh shows one notice, holds every form with its draft and gives them back
+tests/ui-contracts/invoice-settings.spec.ts#16	460	9	1	a read that failed from the start offers its retry and no form
+tests/ui-contracts/job-list-filters.spec.ts#1	40	32	1	`job filter fields keep their space and take focus after a slow download at ${width} px`
+tests/ui-contracts/job-list-filters.spec.ts#2	73	20	1	`job filter fields offer one retry after a failed download at ${width} px`
+tests/ui-contracts/job-list-filters.spec.ts#3	95	15	1	a retry started by hovering another filter keeps focus in the open popover
+tests/ui-contracts/job-list-filters.spec.ts#4	111	20	1	typing shows at once, asks once after 250 ms and keeps a trailing space
+tests/ui-contracts/job-list-filters.spec.ts#5	132	13	1	the date filter opens its calendar on demand and applies the chosen day
+tests/ui-contracts/job-list-filters.spec.ts#6	146	53	1	„Ohne Termin“ and the date bounds replace each other, and each section keeps its own filters
+tests/ui-contracts/job-list-filters.spec.ts#7	200	29	1	the tab and the open archive that a link set stay while a search is pending
+tests/ui-contracts/job-list-filters.spec.ts#8	230	30	1	a phone keeps every filter in one sheet with its count
+tests/ui-contracts/job-list-filters.spec.ts#9	267	24	1	`focus moves on when a chip leaves at ${width} px`
+tests/ui-contracts/job-list-filters.spec.ts#10	296	19	1	`the status tabs and their placeholders stand in one order at ${width} px`
+tests/ui-contracts/job-list-filters.spec.ts#11	323	30	1	at the narrowest desktop width the strip scrolls and the jump stays in view
+tests/ui-contracts/job-list-filters.spec.ts#12	354	30	1	at 768 px the status strip gets a full row above search while loading and after every selection
+tests/ui-contracts/job-list-filters.spec.ts#13	385	30	1	other list toolbars keep their tabs and search fields usable at 768 px
+tests/ui-contracts/join-requests.spec.ts#1	25	22	1	an approval spins at its row until the server accepts, then the row leaves with a confirmation
+tests/ui-contracts/join-requests.spec.ts#2	48	13	1	a refused decline keeps the row with the reason and never confirms
+tests/ui-contracts/journey-clicks.spec.ts#1	20	41	1	presses, drags, browser backs and fields the user must click into count; typing and app focus do not
+tests/ui-contracts/journey-clicks.spec.ts#2	62	38	1	a press or a key attributes only the focus its own events move, however late page timers run
+tests/ui-contracts/journey-clicks.spec.ts#3	104	42	1	a tap or label click the page cancels attributes no later focus; a stopped label click still does
+tests/ui-contracts/journey-clicks.spec.ts#4	149	18	1	`closing a dialog that offers ${actions.length ? 'an action' : 'nothing else'} ${actions.length ? 'is no' : 'is a'} dead end`
+tests/ui-contracts/journey-clicks.spec.ts#5	169	11	1	a page whose only control leads back is a dead end where the journey ends
+tests/ui-contracts/journey-clicks.spec.ts#6	181	24	1	a browser back that reaches the loading skeleton of the next page is no dead end
+tests/ui-contracts/journey-clicks.spec.ts#7	207	20	1	`a browser back across a full document load counts, and its page ${forward ? 'with an action is no' : 'without one is a'} dead end`
+tests/ui-contracts/journey-clicks.spec.ts#8	229	12	1	a field the browser autofocused on a new document needs no click
+tests/ui-contracts/ki-approval.spec.ts#1	62	12	1	the waiting card stands in the thread beside the composer, its values plain text with their lines
+tests/ui-contracts/ki-approval.spec.ts#2	80	14	1	the desktop shows the disclaimer under the composer; the phone after the last reply, clear of the clock
+tests/ui-contracts/ki-approval.spec.ts#3	95	9	1	a typed message is the one filled action: the card confirms from an outline button meanwhile
+tests/ui-contracts/ki-approval.spec.ts#4	105	22	1	a change of the card that expired keeps its state beside the change that still waits
+tests/ui-contracts/ki-approval.spec.ts#5	128	8	1	a phone number the tool marked shows its warning on the card
+tests/ui-contracts/ki-approval.spec.ts#6	137	7	1	„Ändern“ hands back to the composer with its draft
+tests/ui-contracts/ki-approval.spec.ts#7	145	18	1	a new message takes the buttons off the card in its first frame, and the card reads „Abgelehnt“
+tests/ui-contracts/ki-approval.spec.ts#8	209	35	1	`the ${kind} proposal keeps its longest labels intact and leaves room for values at 375 px`
+tests/ui-contracts/ki-approval.spec.ts#9	246	43	1	a corrected receipt quantity stays when the card scrolls out of view and back, and goes with the decision
+tests/ui-contracts/ki-approval.spec.ts#10	290	15	1	a decision shows in its first frame, locks „Ändern“, and lands as the decided card
+tests/ui-contracts/ki-approval.spec.ts#11	306	9	1	a decision that breaks off keeps the card with its reason and both buttons
+tests/ui-contracts/ki-approval.spec.ts#12	316	21	1	a decision on its way keeps its card when the card expires, and its failure stays in view
+tests/ui-contracts/ki-approval.spec.ts#13	338	33	1	a decision that fails after a newer card arrived keeps its failure in view above the composer
+tests/ui-contracts/ki-approval.spec.ts#14	372	14	1	a refusal that carries the card shows the card as it reads now and the reason
+tests/ui-contracts/ki-approval.spec.ts#15	387	19	1	a decision on its way stays with its own chat: another chat shows no card, and back it is still busy
+tests/ui-contracts/ki-approval.spec.ts#16	437	27	1	a decided card clears its chat’s „Wartet auf dich“ in the list, also once another chat is open
+tests/ui-contracts/ki-approval.spec.ts#17	465	25	1	a decided card’s chat shows no „Wartet auf dich“ while its next message runs
+tests/ui-contracts/ki-approval.spec.ts#18	491	12	1	a card the list did not know shows its chat’s „Wartet auf dich“ once read, also once another chat is open
+tests/ui-contracts/ki-approval.spec.ts#19	504	7	1	a waiting change older than the read rows keeps its chat’s „Wartet auf dich“
+tests/ui-contracts/ki-approval.spec.ts#20	513	31	1	`two chats decide at once, and the one in „${first}“ settling first leaves the other busy`
+tests/ui-contracts/ki-chat.spec.ts#1	52	57	1	the message shows at once, unconfirmed until saved, and only the block being written renders
+tests/ui-contracts/ki-chat.spec.ts#2	110	49	1	a saved turn shows its times, and its whole answer offers „Kopieren“ and „Neu antworten“, which asks again
+tests/ui-contracts/ki-chat.spec.ts#3	240	24	1	job rows count Berlin dates up to the saved answer across the clock change and expand only stored matches without reading again
+tests/ui-contracts/ki-chat.spec.ts#4	265	11	1	the whole phone row opens the job and offers no planning action even to the office
+tests/ui-contracts/ki-chat.spec.ts#5	277	20	1	a job that gained a date after the answer explains that another visit is possible
+tests/ui-contracts/ki-chat.spec.ts#6	298	19	1	a job closed since the answer explains why planning cannot continue and never substitutes another job
+tests/ui-contracts/ki-chat.spec.ts#7	336	6	1	after a job is planned from its row, keyboard focus stays in the row on the job
+tests/ui-contracts/ki-chat.spec.ts#8	343	33	1	an expanded job list and a planned job stay as they are when the answer leaves the view and returns
+tests/ui-contracts/ki-chat.spec.ts#9	377	31	1	planning from a chat preselects the clicked job and confirms only the job actually saved
+tests/ui-contracts/ki-chat.spec.ts#10	409	17	1	an entry whose warnings changed meanwhile is not planned by a second Enter
+tests/ui-contracts/ki-chat.spec.ts#11	474	25	1	while a decision on the answer’s Vorschlag is on its way, „Neu antworten“ is gone
+tests/ui-contracts/ki-chat.spec.ts#12	500	32	1	a reply in an older chat the list has not read keeps the chat’s title and its start from its first message
+tests/ui-contracts/ki-chat.spec.ts#13	533	34	1	a message refused before its thread exists goes back into the composer with the reason
+tests/ui-contracts/ki-chat.spec.ts#14	568	18	1	a message refused as a command conflict goes again as a new command in its thread
+tests/ui-contracts/ki-chat.spec.ts#15	587	7	1	an empty message marks the composer and focuses it
+tests/ui-contracts/ki-chat.spec.ts#16	595	20	1	the composer stays and keeps each thread its draft through a switch and a reload
+tests/ui-contracts/ki-chat.spec.ts#17	616	18	1	a thread that cannot load shows its retry, and the retry opens it
+tests/ui-contracts/ki-chat.spec.ts#18	635	25	1	a refusal keeps what was typed meanwhile, and its reason stays with its own draft
+tests/ui-contracts/ki-chat.spec.ts#19	661	25	1	a thread the person can no longer open leaves the screen with what it showed
+tests/ui-contracts/ki-chat.spec.ts#20	690	36	1	`a denied read that answers ${order} the retried turn starts leaves the live thread alone`
+tests/ui-contracts/ki-chat.spec.ts#21	730	23	1	a message whose page went before it was saved comes back into its draft as the same command, after two reloads too
+tests/ui-contracts/ki-chat.spec.ts#22	754	17	1	what is typed while a new chat waits to be saved stays in the composer once it is saved
+tests/ui-contracts/ki-chat.spec.ts#23	781	38	1	a read of the latest messages that answers after a newer one changes nothing
+tests/ui-contracts/ki-chat.spec.ts#24	838	53	1	a turn of another tab streams into the thread on screen, and only the shown thread is joined
+tests/ui-contracts/ki-chat.spec.ts#25	892	31	1	text after a gap waits until the partial save covers it, then the page reads from the cursor and streams on
+tests/ui-contracts/ki-chat.spec.ts#26	924	58	1	a join or an end that comes while a read is on its way reads once more, so the answer does not stay open
+tests/ui-contracts/ki-chat.spec.ts#27	983	22	1	a sending tab whose own stream breaks keeps the answer open and follows the server's rest on the channel
+tests/ui-contracts/ki-chat.spec.ts#28	1006	26	1	an answer the channel brought to its end stays finished when the sending tab’s own stream breaks after it
+tests/ui-contracts/ki-chat.spec.ts#29	1051	8	1	a composer click without a preceding pointerdown sends the draft
+tests/ui-contracts/ki-chat.spec.ts#30	1060	24	1	a double click on Senden sends once and leaves the new answer running
+tests/ui-contracts/ki-chat.spec.ts#31	1091	27	1	`releasing Stopp with ${input}${key ? ' after ' + key : ''} keeps the draft unsent`
+tests/ui-contracts/ki-chat.spec.ts#32	1120	15	1	holding Enter in the composer across completion never submits the next draft
+tests/ui-contracts/ki-chat.spec.ts#33	1136	20	1	the composer ignores held Enter and keeps focus through sending, stopping and the return to Senden
+tests/ui-contracts/ki-chat.spec.ts#34	1157	58	1	the stop asks the server to end the answer, holds it still at once and shows what the server kept
+tests/ui-contracts/ki-chat.spec.ts#35	1216	11	1	a stop pressed before the message is saved goes once the turn has its answer
+tests/ui-contracts/ki-chat.spec.ts#36	1228	13	1	an answer that completed before the stop landed shows whole, with no stop
+tests/ui-contracts/ki-chat.spec.ts#37	1242	30	1	an earlier turn's failed stop never shows on the next turn's draft
+tests/ui-contracts/ki-chat.spec.ts#38	1300	34	1	an answer the page found running shows one busy line and the composer stops it by its command and says when refused
+tests/ui-contracts/ki-chat.spec.ts#39	1335	38	1	a found answer's failed stop that comes after the next message was sent never shows at its draft
+tests/ui-contracts/ki-chat.spec.ts#40	1374	24	1	a found answer whose stop is refused after a message elsewhere runs on when the person comes back
+tests/ui-contracts/ki-chat.spec.ts#41	1399	54	1	a stop the server did not take lets the answer run on and says so
+tests/ui-contracts/ki-chat.spec.ts#42	1454	49	1	an answer stopped on another tab ends where the server saved it
+tests/ui-contracts/ki-files.spec.ts#1	49	77	1	a chosen file shows at once, a refused one says why, and the message takes its files
+tests/ui-contracts/ki-files.spec.ts#2	127	53	1	a file in the thread is a card: its name stays text, a made file is a KI-Entwurf, and it opens through a signed address
+tests/ui-contracts/ki-files.spec.ts#3	181	23	1	the files of a message whose page went before it was saved come back, and an upload after sign-out stays out
+tests/ui-contracts/ki-files.spec.ts#4	205	30	1	a refused message keeps its command and its files with its draft through a reload, so an unchanged resend is the same command
+tests/ui-contracts/ki-files.spec.ts#5	271	98	1	a changed resend after a refusal carries the file it still shows, and each file shows once
+tests/ui-contracts/ki-files.spec.ts#6	370	14	1	a changed resend from a new chat goes to the thread its refused message was saved in
+tests/ui-contracts/ki-files.spec.ts#7	385	53	1	after a reload, a changed resend from the new chat shows the refused message it joins
+tests/ui-contracts/ki-files.spec.ts#8	439	43	1	a removed file keeps its place until the server removed it, and an upload on its way can be cancelled
+tests/ui-contracts/ki-files.spec.ts#9	483	38	1	a removed file keeps its place through a navigation away and back, so a failed removal never makes six
+tests/ui-contracts/ki-files.spec.ts#10	526	56	1	`a moved removal refused after a changed resend cannot exceed the draft's ${cap.name} cap`
+tests/ui-contracts/ki-files.spec.ts#11	584	22	1	a removal still pending when a sign-out clears the drafts keeps no place in the next draft
+tests/ui-contracts/ki-files.spec.ts#12	607	33	1	a removal refused before a new chat is saved brings its file and its reason into the saved thread
+tests/ui-contracts/ki-files.spec.ts#13	641	73	1	a new chat takes its files along once saved, and a refusal after sign-out writes nothing back
+tests/ui-contracts/ki-files.spec.ts#14	715	66	1	only the final failed question is sent again, alone, and the draft keeps its text and files
+tests/ui-contracts/ki-memory.spec.ts#1	27	18	1	a save shows at once, and text typed while it is held stays after the saved note arrives
+tests/ui-contracts/ki-memory.spec.ts#2	46	26	1	a note saved elsewhere replaces an untouched draft and keeps an edited one with its notice
+tests/ui-contracts/ki-memory.spec.ts#3	73	21	1	a save answered before its note arrives stays busy, then keeps the saved text
+tests/ui-contracts/ki-memory.spec.ts#4	95	16	1	a draft typed back to the old text while the save is held stays after the saved note arrives
+tests/ui-contracts/ki-memory.spec.ts#5	112	17	1	a refused save keeps the typed text, also when it matches the saved note, and a note saved elsewhere leaves it
+tests/ui-contracts/ki-memory.spec.ts#6	130	22	1	a refresh whose read fails keeps the draft and marks the note as possibly outdated
+tests/ui-contracts/ki-memory.spec.ts#7	153	9	1	the personal form has one way back and Save as its only form action
+tests/ui-contracts/ki-memory.spec.ts#8	163	18	1	restoring a version never submits or discards a draft
+tests/ui-contracts/ki-memory.spec.ts#9	182	10	1	an empty memory explains how to start and leaves the note editable
+tests/ui-contracts/ki-memory.spec.ts#10	193	17	1	a failed first read keeps Back and Retry without presenting a blank editable note
+tests/ui-contracts/ki-navigation.spec.ts#1	43	21	1	„Chats durchsuchen“ searches only the chats, and a found chat opens in place
+tests/ui-contracts/ki-navigation.spec.ts#2	67	29	1	a found chat beyond the read history opens with its title, and a new-tab press leaves it to the browser
+tests/ui-contracts/ki-navigation.spec.ts#3	139	21	1	a thread link opens on pointer-down, its click opens nothing more, and a key opens it too
+tests/ui-contracts/ki-navigation.spec.ts#4	172	65	1	the list reads the threads in view ahead, one at a time and a hovered one first, and an opened one shows what was read at once
+tests/ui-contracts/ki-navigation.spec.ts#5	238	20	1	a hovered thread keeps its place at the front when the minute turns
+tests/ui-contracts/ki-navigation.spec.ts#6	259	47	1	a long thread renders only what is in view, and older history pages in above as the person scrolls up, with nothing busy in the chat
+tests/ui-contracts/ki-navigation.spec.ts#7	308	24	1	`a resize before the scroll event preserves a jump to the top from ${from}`
+tests/ui-contracts/ki-navigation.spec.ts#8	340	60	1	`the chat respects the chosen position when entries reflow: ${change}`
+tests/ui-contracts/ki-navigation.spec.ts#9	402	41	1	`the chat handles a browser clamp after ${change}, then the answer grows`
+tests/ui-contracts/ki-navigation.spec.ts#10	449	47	1	`the chat follows fractional movement correctly: ${movement}`
+tests/ui-contracts/ki-navigation.spec.ts#11	517	47	1	`a turn's read on the newest page stays in place when the older page brings its answer${earlier ? ' and an earlier read' : ''}`
+tests/ui-contracts/ki-navigation.spec.ts#12	565	29	1	while an answer streams, the messages before it keep their render
+tests/ui-contracts/ki-navigation.spec.ts#13	640	11	1	older history that lands before the latest read leaves the thread unconfirmed until that read answers
+tests/ui-contracts/ki-navigation.spec.ts#14	652	13	1	older history that lands after the latest read failed keeps its retry
+tests/ui-contracts/ki-navigation.spec.ts#15	666	20	1	a thread whose own read is on its way when another opens is not read ahead again
+tests/ui-contracts/ki-navigation.spec.ts#16	687	26	1	a live catch-up that lands after the latest read failed keeps its retry
+tests/ui-contracts/ki-navigation.spec.ts#17	717	17	1	`the phone shows recent history above the composer with the ${role} clock and navigation (${height} px)`
+tests/ui-contracts/ki-navigation.spec.ts#18	736	10	1	the start check catches the lead sentence painted as a suggestion

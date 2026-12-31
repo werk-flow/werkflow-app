@@ -1,0 +1,191 @@
+tests/ui-contracts/record-compare-facts.spec.ts#1	17	36	1	`comparison ${example} at ${width} px`
+tests/ui-contracts/record-compare-facts.spec.ts#2	78	34	1	`the ${example} column scrolls independently at ${width} px`
+tests/ui-contracts/record-compare-facts.spec.ts#3	116	24	1	`comparison cancel discards the draft at ${width} px`
+tests/ui-contracts/record-compare-facts.spec.ts#4	140	9	1	`comparison fields follow the usual form heading gap at ${width} px`
+tests/ui-contracts/record-compare-facts.spec.ts#5	149	31	1	`tab through the form, return and correct the first error at ${width} px`
+tests/ui-contracts/record-compare-facts.spec.ts#6	182	12	1	resizing keeps the form and the original mounted
+tests/ui-contracts/record-compare-facts.spec.ts#7	194	20	1	a short original alone lets the comparison form grow back after a resize
+tests/ui-contracts/record-compare-facts.spec.ts#8	214	7	1	retry replaces the failed check beside the same original
+tests/ui-contracts/record-compare-facts.spec.ts#9	222	10	1	on phones Tab follows the values to the original
+tests/ui-contracts/record-compare-facts.spec.ts#10	232	6	1	on phones the original leads straight to the first field
+tests/ui-contracts/record-compare-facts.spec.ts#11	240	29	1	`comparison skeleton reserves the work and values columns at ${width} px`
+tests/ui-contracts/record-compare-facts.spec.ts#12	273	8	1	`ordinary record before comparison ${example} at ${width} px`
+tests/ui-contracts/refused-phone-work.spec.ts#1	114	28	1	an entry names person, work, reason and origin, and opens with its ways on
+tests/ui-contracts/refused-phone-work.spec.ts#2	143	18	1	a settled entry leaves before the server answers, without a message, and focus goes on to the next one
+tests/ui-contracts/refused-phone-work.spec.ts#3	162	21	1	an entry whose settlement failed comes back to its place with the reason, until the next try
+tests/ui-contracts/refused-phone-work.spec.ts#4	184	12	1	a long list shows its three oldest entries; the next one moves up with the focus
+tests/ui-contracts/refused-phone-work.spec.ts#5	197	7	1	the last entry of the opened list hands its focus to the one before it
+tests/ui-contracts/refused-phone-work.spec.ts#6	205	15	1	an entry settled from the opened list comes back in sight, also after the list was closed
+tests/ui-contracts/refused-phone-work.spec.ts#7	221	25	1	a returned entry of the closed list hands its focus to a row in sight when its next try gets through
+tests/ui-contracts/refused-phone-work.spec.ts#8	247	11	1	an open entry stays open when an older one returns above it
+tests/ui-contracts/refused-phone-work.spec.ts#9	259	11	1	a job number stays on one line on the phone
+tests/ui-contracts/refused-phone-work.spec.ts#10	271	7	1	the last settled entry leaves the finished list
+tests/ui-contracts/refused-phone-work.spec.ts#11	279	10	1	a failed read says so instead of an empty list, and its retry shows the entries
+tests/ui-contracts/refused-phone-work.spec.ts#12	302	21	1	`captures of refused phone work at ${width} px, ${colorScheme}`
+tests/ui-contracts/refused-phone-work.spec.ts#13	324	16	1	`captures of Aufgaben without entries at ${width} px, ${colorScheme}`
+tests/ui-contracts/refused-phone-work.spec.ts#14	341	9	1	`captures of a failed read of Aufgaben at ${width} px, ${colorScheme}`
+tests/ui-contracts/request-attach.spec.ts#1	12	50	1	a selection the search hides stays visible and is the work that is attached
+tests/ui-contracts/request-attach.spec.ts#2	69	24	1	attaching after a lost answer sends the same key; the next opening a new one
+tests/ui-contracts/request-attach.spec.ts#3	96	23	1	the chosen work is locked while the save runs and free again after a lost answer
+tests/ui-contracts/request-attach.spec.ts#4	128	26	1	a conversion retried after a lost answer and two refreshes sends the same input
+tests/ui-contracts/request-attach.spec.ts#5	156	45	1	the conversion names its customer on every target, while the list loads and after it failed
+tests/ui-contracts/request-attach.spec.ts#6	202	13	1	a conversion without customer and number leads to the customer, the first field shown
+tests/ui-contracts/request-attach.spec.ts#7	216	19	1	the message of a failed conversion goes when the office picks another target
+tests/ui-contracts/request-attach.spec.ts#8	236	14	1	a Servicefall retried after a lost answer and a refresh is the same case
+tests/ui-contracts/request-attach.spec.ts#9	251	15	1	closing a request keeps reason and note after a lost answer
+tests/ui-contracts/request-attach.spec.ts#10	268	23	1	`at ${width} px the request's dialogs keep their actions docked in view`
+tests/ui-contracts/request-list.spec.ts#1	8	30	1	a status tab echoes at once and the list follows the committed URL
+tests/ui-contracts/request-list.spec.ts#2	39	35	1	wide rows preview the current request while the title links straight to it
+tests/ui-contracts/request-list.spec.ts#3	75	14	1	a newer request joins the list without replacing the previewed one
+tests/ui-contracts/request-list.spec.ts#4	90	20	1	a previewed request that leaves the list hands over to the one that takes its place
+tests/ui-contracts/request-list.spec.ts#5	111	22	1	a request preview shows after a narrow window what it showed before
+tests/ui-contracts/request-list.spec.ts#6	134	16	1	a failed request list read keeps the chosen request for the next good one
+tests/ui-contracts/request-list.spec.ts#7	159	12	1	`a closed preview stays closed over ${read} refresh`
+tests/ui-contracts/request-list.spec.ts#8	204	21	1	`a ${target} click during hydration ${width === 1440 ? 'opens' : 'previews'} the ${list} at ${width} px`
+tests/ui-contracts/request-list.spec.ts#9	226	6	1	the preview button stays in the tab order before hydration at 1440 px
+tests/ui-contracts/request-list.spec.ts#10	238	27	1	`a press on the ${target} survives hydration before release at 1440 px`
+tests/ui-contracts/request-list.spec.ts#11	267	13	1	`the server draws the first column as wide as the live list at ${width} px`
+tests/ui-contracts/request-list.spec.ts#12	281	13	1	phone links keep the caller, category, received time and callback warning together
+tests/ui-contracts/request-list.spec.ts#13	299	26	1	an overdue callback shows „Rückruf überfällig“ in the list and the detail
+tests/ui-contracts/return-focus-month.spec.ts#1	25	11	1	the only block of a month day hands the focus to the next tab stop, past the pointer-only day number
+tests/ui-contracts/return-focus-month.spec.ts#2	37	11	1	a block deleted from the popover of „+1 mehr" hands the focus on when the button goes with it
+tests/ui-contracts/return-focus-month.spec.ts#3	49	16	1	a visit cancelled from its card popover hands the focus to the next tab stop
+tests/ui-contracts/return-focus.spec.ts#1	31	9	1	`a time block deleted by the refresh after its dialog closed hands the focus to ${place}`
+tests/ui-contracts/return-focus.spec.ts#2	42	6	1	a time block that is gone before its dialog closes hands the focus to the next block
+tests/ui-contracts/return-focus.spec.ts#3	49	6	1	a time block moved to another day takes the focus along
+tests/ui-contracts/return-focus.spec.ts#4	56	11	1	a deletion that arrives after the user moved on leaves the focus where they put it
+tests/ui-contracts/return-focus.spec.ts#5	72	13	1	`a tap on an empty spot ${change} keeps the focus from jumping`
+tests/ui-contracts/return-focus.spec.ts#6	87	30	1	a tap in the millisecond in which the watch for a refresh starts keeps the focus from jumping
+tests/ui-contracts/return-focus.spec.ts#7	118	19	1	a dialog opened after a tap ended the return to a deleted block does not take that return up
+tests/ui-contracts/return-focus.spec.ts#8	138	11	1	a list that turned from table to stacked rows behind a dialog returns the focus to the stacked row
+tests/ui-contracts/return-focus.spec.ts#9	154	10	1	`an entry deleted in ${place} hands the focus to the next entry, not to the button that shows it`
+tests/ui-contracts/return-focus.spec.ts#10	166	9	1	a text field that was locked while the dialog was open does not take the focus
+tests/ui-contracts/return-focus.spec.ts#11	176	10	1	a dialog opened from a picker's popup returns the focus to the picker
+tests/ui-contracts/return-focus.spec.ts#12	197	10	1	the focus that follows a deletion does not undo a wheel scroll
+tests/ui-contracts/return-focus.spec.ts#13	208	12	1	the focus that follows a deletion scrolls to its control for a keyboard user
+tests/ui-contracts/return-focus.spec.ts#14	221	21	1	the focus that follows a deletion does not undo a finger that moved the page
+tests/ui-contracts/route-refresh.spec.ts#1	8	46	1	`events during a pending route render queue one follow-up${pauseBeforeSettle ? ' after re-enabling' : ''}`
+tests/ui-contracts/route-refresh.spec.ts#2	58	29	1	a colleague’s change waits while the user types and refreshes once the field loses focus
+tests/ui-contracts/route-refresh.spec.ts#3	88	61	1	the echo of a save that arrives before its response refreshes nothing
+tests/ui-contracts/route-refresh.spec.ts#4	150	42	1	a colleague’s change late in a long own save refreshes once the save’s hold ends, within the live target
+tests/ui-contracts/route-refresh.spec.ts#5	193	41	1	a no-event deadline waits for the dialog to close and catches up exactly once
+tests/ui-contracts/route-refresh.spec.ts#6	235	41	1	the office’s job page refreshes for its own customer, site or contact, never for another job’s
+tests/ui-contracts/route-refresh.spec.ts#7	292	50	1	`a slow ${save} is followed by no read of the job page`
+tests/ui-contracts/route-refresh.spec.ts#8	344	24	1	a hung tick leaves another job free and releases its own step at the event bound
+tests/ui-contracts/route-refresh.spec.ts#9	392	23	1	starting a job reads the page once even when the answer settles before the route commits
+tests/ui-contracts/route-refresh.spec.ts#10	416	15	1	a hung status save leaves another job free and releases this job within the live target
+tests/ui-contracts/route-refresh.spec.ts#11	432	13	1	a version conflict releases the other session’s job change immediately
+tests/ui-contracts/route-refresh.spec.ts#12	446	8	1	a refused status save still refreshes the job for a concurrent edit
+tests/ui-contracts/route-refresh.spec.ts#13	456	22	1	`a late status answer cannot cancel the refresh for ${other}`
+tests/ui-contracts/service-evidence-link.spec.ts#1	27	23	1	a refused evidence link removes the version and shows the reason in the dialog
+tests/ui-contracts/service-evidence-link.spec.ts#2	75	20	1	the Anlage offers a direct call and directions on the phone and in the desktop facts
+tests/ui-contracts/service-evidence-link.spec.ts#3	96	31	1	a live Anlage read finishing during an edit cannot advance the submitted version
+tests/ui-contracts/service-evidence-link.spec.ts#4	128	17	1	a failed Anlage findings read stays visible during automatic retry until a read succeeds
+tests/ui-contracts/service-evidence-link.spec.ts#5	146	53	1	a stale Anlage locks links to the old organization until a successful retry
+tests/ui-contracts/service-evidence-link.spec.ts#6	200	11	1	an archived Anlage disables editing and offers only restoration in its menu
+tests/ui-contracts/service-evidence-link.spec.ts#7	212	42	1	an Anlage is archived only with a reason, and a refusal keeps the reason until the next opening
+tests/ui-contracts/service-evidence-link.spec.ts#8	255	32	1	an Anlage refuses a year before 1900 in its closed section, opens it and sends nothing
+tests/ui-contracts/service-evidence-link.spec.ts#9	288	28	1	a refused job stands at its field until another is chosen, and a stale Anlage warns through the choice
+tests/ui-contracts/service-evidence-link.spec.ts#10	317	33	1	a refused Arbeitsnachweis stands at its own field, and the Auftrag itself is refused at the Auftrag
+tests/ui-contracts/service-evidence-link.spec.ts#11	351	21	1	a document source is linked in its exact version with its meaning
+tests/ui-contracts/service-evidence-link.spec.ts#12	373	23	1	a stale case still warns when the revision changes during the write
+tests/ui-contracts/service-evidence-link.spec.ts#13	397	32	1	the evidence picker keeps focus through validation and a refusal, then Escape returns to the opener
+tests/ui-contracts/service-evidence-link.spec.ts#14	463	33	1	the on-call week searches only its members and areas, keeps its count and hands over even hidden shifts
+tests/ui-contracts/service-evidence-link.spec.ts#15	497	20	1	only an open on-call shift offers direct editing, with end and history in the menu
+tests/ui-contracts/service-evidence-link.spec.ts#16	518	17	1	an empty on-call week explains the gap once and keeps off-week handover available
+tests/ui-contracts/service-evidence-link.spec.ts#17	536	35	1	wide on-call history marks only the current row and returns focus to either opener
+tests/ui-contracts/service-evidence-link.spec.ts#18	572	13	1	planning closes the wide on-call history for good
+tests/ui-contracts/service-evidence-link.spec.ts#19	586	15	1	wide on-call history returns focus to Verlauf if the shift ends with its pane open
+tests/ui-contracts/service-evidence-link.spec.ts#20	616	14	1	a failed on-call refresh blocks an open confirmation until retry succeeds
+tests/ui-contracts/service-evidence-link.spec.ts#21	635	12	1	`a failed on-call refresh blocks ${opener} and preserves the draft through retry`
+tests/ui-contracts/service-evidence-link.spec.ts#22	649	13	1	an on-call handover asks for a new choice when the selected shift ends
+tests/ui-contracts/service-evidence-link.spec.ts#23	664	50	1	`an on-call handover keeps the selected version when ${refresh} returns an extended shift`
+tests/ui-contracts/service-evidence-link.spec.ts#24	716	28	1	a failed on-call week keeps its links and search beside the retry and offers no shift command
+tests/ui-contracts/service-evidence-link.spec.ts#25	745	48	1	after a failed refresh the rows are inert and a new plan saves only once the retry succeeds
+tests/ui-contracts/service-evidence-link.spec.ts#26	794	16	1	a press on „Bereitschaft planen“ while the week loads opens the form with the week
+tests/ui-contracts/service-evidence-link.spec.ts#27	811	19	1	another week closes the form, and a failed first read forgets the waiting press
+tests/ui-contracts/service-evidence-link.spec.ts#28	848	27	1	the on-call week keeps its frame while it loads, with and without a running shift
+tests/ui-contracts/service-evidence-link.spec.ts#29	876	37	1	week switch, handover and search stand clear of each other at every width
+tests/ui-contracts/service-evidence-link.spec.ts#30	914	29	1	an on-call number moves to the next line whole, and an entry wider than the phone wraps
+tests/ui-contracts/service-evidence-link.spec.ts#31	944	52	1	a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft
+tests/ui-contracts/service-evidence-link.spec.ts#32	997	23	1	a phone number in the Bereitschaft week answers a press at once and shows the keyboard its focus
+tests/ui-contracts/service-evidence-link.spec.ts#33	1021	43	1	a running Bereitschaft keeps its start, and its handover starts from the chosen shift
+tests/ui-contracts/service-evidence-link.spec.ts#34	1114	21	1	`${shift.title}: a second Enter after „${name}“ plans no second shift, the pressed button does`
+tests/ui-contracts/service-evidence-link.spec.ts#35	1137	25	1	a held Enter answers no overlap question, not even in the moment its button comes back
+tests/ui-contracts/service-evidence-link.spec.ts#36	1163	20	1	a Bereitschaft refused for another reason keeps the field, and an overlap keeps a field reached meanwhile
+tests/ui-contracts/service-evidence-link.spec.ts#37	1184	16	1	an accepted evidence link closes the dialog and keeps the version after the live read
+tests/ui-contracts/service-lists.spec.ts#1	32	10	1	the Wartung link keeps keyboard focus when leaving Anlagen
+tests/ui-contracts/service-lists.spec.ts#2	43	16	1	browser Back closes the equipment dialog without opening a service case
+tests/ui-contracts/service-lists.spec.ts#3	62	64	1	a wide service case list previews rows and a narrower one opens them
+tests/ui-contracts/service-lists.spec.ts#4	127	21	1	a failed equipment refresh keeps the last row and its preview inert until retry
+tests/ui-contracts/service-lists.spec.ts#5	150	46	1	a new service case leads the list, and a failed refresh keeps the rows with a retry
+tests/ui-contracts/service-lists.spec.ts#6	198	18	1	the phone filters service cases in a sheet and removes the filter from its chip
+tests/ui-contracts/service-lists.spec.ts#7	218	46	1	the equipment list filters, recovers from a failed first read and places a new Anlage last
+tests/ui-contracts/service-lists.spec.ts#8	265	15	1	a failed first read leaves service creation with the dialog instead of a missing listener
+tests/ui-contracts/service-lists.spec.ts#9	281	9	1	removing the sole archive chip returns keyboard focus to the toggle
+tests/ui-contracts/service-lists.spec.ts#10	295	15	1	list + ' returns from an expired page without clearing search or filters'
+tests/ui-contracts/service-lists.spec.ts#11	345	19	1	list + ' keeps the same content regions while the route loads'
+tests/ui-contracts/service-lists.spec.ts#12	365	14	1	list + ' signals a queued create until the read ' + (failed ? 'fails' : 'succeeds')
+tests/ui-contracts/service-lists.spec.ts#13	380	68	1	list + ' holds the toolbar, results, first row and preview in place while loading'
+tests/ui-contracts/service-lists.spec.ts#14	449	15	1	list + ' reserves the count line before the header hydrates'
+tests/ui-contracts/service-lists.spec.ts#15	465	32	1	list + ' keeps the first switch header and failed read aligned without a count'
+tests/ui-contracts/service-lists.spec.ts#16	498	50	1	list + ' keeps every field in one keyboard and touch target beside the tablet sidebar'
+tests/ui-contracts/service-report-delivery.spec.ts#1	31	39	1	an email whose answer was lost is sent again under its key, also after „Zurück“; a changed or confirmed one gets a new key
+tests/ui-contracts/service-report-delivery.spec.ts#2	71	42	1	a send runs once at a time, its focus stays in the form and a wrong address leads to its field
+tests/ui-contracts/service-report-delivery.spec.ts#3	114	13	1	on a phone only the X closes the dialog; from the tablet on the footer does it too
+tests/ui-contracts/service-report-delivery.spec.ts#4	128	21	1	on a phone a retried read of the sends leaves the focus on a button the phone shows
+tests/ui-contracts/service-report-delivery.spec.ts#5	150	43	1	a manual record keeps its note and key across „Zurück“ until it is confirmed, and the note waits for the answer
+tests/ui-contracts/service-report-delivery.spec.ts#6	198	42	1	`on ${screen.name} the email step opens at its note, and a refusal keeps room for its field and buttons`
+tests/ui-contracts/service-report-delivery.spec.ts#7	242	22	1	the field’s problem is read with the note about an earlier email, and a step without that note shows its field
+tests/ui-contracts/site-access.spec.ts#1	30	50	1	a replaced proposal drops the choice and the reason made for the previous revision
+tests/ui-contracts/site-access.spec.ts#2	81	13	1	a decision whose answer is lost keeps the review open with the choice
+tests/ui-contracts/site-access.spec.ts#3	95	18	1	rejecting asks for a reason, and no action is left while the answer is out
+tests/ui-contracts/site-access.spec.ts#4	114	22	1	a review that could not be read offers a retry and shows the proposal after it
+tests/ui-contracts/site-access.spec.ts#5	150	11	1	a proposal whose answer is lost keeps the form open with the input
+tests/ui-contracts/site-access.spec.ts#6	162	18	1	a saved proposal settles on the render its action brought along
+tests/ui-contracts/skeleton-geometry.spec.ts#1	12	35	1	loading geometry catches moved columns and a replaced tab header
+tests/ui-contracts/skeleton-geometry.spec.ts#2	49	38	1	loading geometry catches a rail link that comes late and a rail region that moves
+tests/ui-contracts/skeleton-geometry.spec.ts#3	88	15	1	loading geometry ignores the number of loaded list rows
+tests/ui-contracts/skeleton-geometry.spec.ts#4	104	22	1	the facts track takes its height from the rows beside it, but keeps its place and width
+tests/ui-contracts/skeleton-geometry.spec.ts#5	127	43	1	held route requests complete before their interceptor is removed
+tests/ui-contracts/skeleton-geometry.spec.ts#6	195	51	1	every read that starts while a capture installs or releases its interception reaches the server
+tests/ui-contracts/skeleton-geometry.spec.ts#7	247	23	1	a lone leaf region measures width and height
+tests/ui-contracts/skeleton-geometry.spec.ts#8	271	20	1	detail columns key their skeletons by column, so one finishes while the other keeps its region
+tests/ui-contracts/skeleton-geometry.spec.ts#9	292	39	1	a tab retains its visible header throughout the transition
+tests/ui-contracts/skeleton-geometry.spec.ts#10	332	15	1	separate theme recordings do not compare one theme skeleton with the other
+tests/ui-contracts/skeleton-geometry.spec.ts#11	348	22	1	a default-tab recording starts from another settled tab
+tests/ui-contracts/skeleton-geometry.spec.ts#12	371	27	1	the first skeleton painted after resume must match the settled region
+tests/ui-contracts/skeleton-geometry.spec.ts#13	412	44	1	ordered reads paint an earlier sibling before releasing a later read introduced by navigation
+tests/ui-contracts/streamed-content.spec.ts#1	58	7	1	without the wait, a step after the load meets the streamed copy and fails strict mode
+tests/ui-contracts/streamed-content.spec.ts#2	66	8	1	the customer search lookup finds only the shown input while the streamed copy remains
+tests/ui-contracts/streamed-content.spec.ts#3	75	19	1	goto returns only after React revealed what it streamed, while both copies exist
+tests/ui-contracts/streamed-content.spec.ts#4	95	21	1	goto waits through the client render to the reveal when the streamed copy came first
+tests/ui-contracts/streamed-content.spec.ts#5	117	14	1	a navigation under the wait moves it to the new document instead of failing it
+tests/ui-contracts/streamed-content.spec.ts#6	132	7	1	a streamed container that never reveals fails goto, naming the container and its text
+tests/ui-contracts/streamed-content.spec.ts#7	140	6	1	a streamed container that never reveals fails reload the same way
+tests/ui-contracts/streamed-content.spec.ts#8	147	13	1	a client-side redirect during the wait has happened when goto returns
+tests/ui-contracts/supplier-catalog.spec.ts#1	16	26	1	a running adopt and its failure stay visible after the search drops below three characters
+tests/ui-contracts/support-filing.spec.ts#1	76	31	1	after a completed filing the page comes back as a fresh form that files a new report
+tests/ui-contracts/support-filing.spec.ts#2	108	19	1	a filing that completes while the page is out of view leaves a fresh form for the return
+tests/ui-contracts/support-filing.spec.ts#3	128	21	1	a filing whose completion and hide land in one render still leaves a fresh form
+tests/ui-contracts/support-filing.spec.ts#4	150	15	1	a member chosen under one organization is not filed under the next one the address names
+tests/ui-contracts/support-triage.spec.ts#1	53	24	1	a save shows its pending state in the first frame, sends only the changed field and confirms after the answer
+tests/ui-contracts/support-triage.spec.ts#2	78	17	1	a save stays busy until the saved report is on screen
+tests/ui-contracts/support-triage.spec.ts#3	96	11	1	a refused save keeps what was typed and names the reason
+tests/ui-contracts/support-triage.spec.ts#4	108	11	1	a save whose request fails keeps what was typed and says so
+tests/ui-contracts/support-triage.spec.ts#5	120	8	1	an unsaved answer survives „Original öffnen“ and the refresh it starts
+tests/ui-contracts/support-triage.spec.ts#6	129	12	1	an original that arrives while support types the answer leaves the focus in the answer
+tests/ui-contracts/support-triage.spec.ts#7	142	37	1	nothing of the original is on the page before the press, which brings its text, facts and files
+tests/ui-contracts/support-triage.spec.ts#8	180	11	1	the page keeps its frame while it loads and shows no word of a report
+tests/ui-contracts/support-triage.spec.ts#9	192	9	1	an opening whose request fails says so and shows nothing of the original
+tests/ui-contracts/support-triage.spec.ts#10	202	29	1	a field set back to its loaded value takes a colleague's later change, and a save of another field leaves it
+tests/ui-contracts/support-triage.spec.ts#11	232	30	1	the page shows the scrubbed context, and a report whose original went before its scrub says that no text is left
+tests/ui-contracts/support-triage.spec.ts#12	263	35	1	a save refused because someone else changed the answer keeps the input, shows what is saved and saves over it on the next press
+tests/ui-contracts/support-triage.spec.ts#13	320	22	1	a tab and a bucket show at once, start on the first page and leave their defaults out of the address
+tests/ui-contracts/support-triage.spec.ts#14	343	25	1	a failed read keeps the filters, the refresh and the filing link beside its retry
+tests/ui-contracts/support-triage.spec.ts#15	369	18	1	a page past the end says so without a failure, and its button leads to the first page of the same filters
+tests/ui-contracts/support-triage.spec.ts#16	390	38	1	`at ${width} px the refresh ends the row of its tools, and the loading page holds every place`
+tests/ui-contracts/support-triage.spec.ts#17	430	15	1	on a phone a long organization name gives way to the number, and the link is named by both
+tests/ui-contracts/support-triage.spec.ts#18	447	21	1	a refresh whose read fails after a refused save keeps the input for the page that comes back
+tests/ui-contracts/table-columns.spec.ts#1	8	10	1	a number column shows zero as zero and a missing value as a dash named „keine Angabe“
+tests/ui-contracts/table-columns.spec.ts#2	19	6	1	only the sorted column shows an arrow

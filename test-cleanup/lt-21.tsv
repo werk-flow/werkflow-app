@@ -1,0 +1,190 @@
+tests/ui-contracts/offline-retry.spec.ts#1	95	21	1	a tap without signal is busy at once, then says in place that there is no signal and stays usable
+tests/ui-contracts/offline-retry.spec.ts#2	117	14	1	a tap with signal reloads the address the person opened, and stays busy until the app replaces the page
+tests/ui-contracts/offline-retry.spec.ts#3	132	15	1	the signal coming back runs the same attempt as a tap, busy until the app replaces the page
+tests/ui-contracts/offline-retry.spec.ts#4	148	15	1	a signal whose first check fails while the connection settles opens the app on a later check
+tests/ui-contracts/offline-retry.spec.ts#5	164	11	1	a signal that came back before the page could listen starts the way back at once
+tests/ui-contracts/offline-retry.spec.ts#6	176	11	1	a start right after a reload that came back here waits for the signal or a tap
+tests/ui-contracts/offline-today.spec.ts#1	52	7	1	a customer who is their own contact is named once under „Kontakt“
+tests/ui-contracts/offline-today.spec.ts#2	60	7	1	a contact other than the customer keeps the customer line under „Kontakt“
+tests/ui-contracts/offline-today.spec.ts#3	68	13	1	a shown day vanishes at another tab’s wipe signal, before the next read answers
+tests/ui-contracts/offline-today.spec.ts#4	82	15	1	a shown day vanishes when another tab’s wipe removes the claim but cannot write its signal
+tests/ui-contracts/offline-today.spec.ts#5	98	10	1	a read that began before another tab’s wipe and answers after it shows nothing of the old day
+tests/ui-contracts/options.spec.ts#1	23	32	1	global choices load another page and preserve selection through another search
+tests/ui-contracts/options.spec.ts#2	56	33	1	at 375 px the open customer list grows each row to show its full name and description
+tests/ui-contracts/options.spec.ts#3	90	16	1	obsolete search and old organization responses cannot replace current choices
+tests/ui-contracts/options.spec.ts#4	107	18	1	opening the picker reads the first page at once and a failed page offers a retry
+tests/ui-contracts/organization-checkout.spec.ts#1	96	31	1	onboarding start: two ways on with one filled, and the account goes only after a confirmation
+tests/ui-contracts/organization-checkout.spec.ts#2	128	43	1	onboarding create: a name too short stops at its field, a refusal keeps the name, and success leaves
+tests/ui-contracts/organization-checkout.spec.ts#3	172	45	1	onboarding join: the code is checked, asked once and kept after a refusal, and a request can be taken back
+tests/ui-contracts/organization-checkout.spec.ts#4	220	8	1	onboarding join: a declined request names the company and offers the code again
+tests/ui-contracts/organization-checkout.spec.ts#5	229	7	1	onboarding join: an approval found while waiting opens the company
+tests/ui-contracts/organization-checkout.spec.ts#6	237	17	1	the switcher asks for a company with the same code field and shows the waiting request in its dialog
+tests/ui-contracts/organization-checkout.spec.ts#7	270	17	1	`onboarding ${view}: from the guard's wait to the page, the logo and every block stay where they are`
+tests/ui-contracts/organization-checkout.spec.ts#8	290	25	1	onboarding prestart: without tasks, the logo, the head, the note and the upload stay where they are from the wait to the page
+tests/ui-contracts/organization-checkout.spec.ts#9	331	45	1	`${screen.fixture}: one filled button starts its own Checkout once, and a failure below it leaves the screen usable`
+tests/ui-contracts/organization-checkout.spec.ts#10	381	16	1	`${screen.fixture}: the loading page holds every block where the screen draws it`
+tests/ui-contracts/organization-export.spec.ts#1	46	39	1	a refused part says so on its row alone, while the next part builds
+tests/ui-contracts/organization-export.spec.ts#2	86	38	1	a part with a missing original says why and is not built again, while a failed part is
+tests/ui-contracts/organization-export.spec.ts#3	125	12	1	a refused start keeps the reason at the button
+tests/ui-contracts/organization-export.spec.ts#4	138	35	1	each part shows its state and offers only the step that state allows
+tests/ui-contracts/organization-export.spec.ts#5	174	30	1	a ready part reports its own refused download after a build elsewhere
+tests/ui-contracts/organization-export.spec.ts#6	205	8	1	without an export the page says why and points to the start above
+tests/ui-contracts/organization-export.spec.ts#7	214	30	1	a stale read keeps the history visible and blocks both downloads and new exports until retry
+tests/ui-contracts/organization-export.spec.ts#8	245	20	1	a failed refresh keeps the running export and holds the page until a read works again
+tests/ui-contracts/organization-export.spec.ts#9	266	10	1	a failed read offers its retry and no start, and never another organization's exports
+tests/ui-contracts/organization-export.spec.ts#10	277	31	1	failed parts without a row say so beside the start
+tests/ui-contracts/organization-knowledge.spec.ts#1	37	17	1	`the organization knowledge loading frame holds both editors and the proposal rows at ${width} px`
+tests/ui-contracts/organization-knowledge.spec.ts#2	56	17	1	a failed membership read keeps the knowledge heading, scope and way back without editors
+tests/ui-contracts/organization-knowledge.spec.ts#3	74	28	1	a refused approval stays at its proposal, leaving the other decision and the draft intact
+tests/ui-contracts/organization-knowledge.spec.ts#4	103	19	1	a refusal stays visible if a refresh removed its pending proposal
+tests/ui-contracts/organization-knowledge.spec.ts#5	123	36	1	a save validates the byte cap and keeps later edits through a failed refresh
+tests/ui-contracts/organization-knowledge.spec.ts#6	160	17	1	restoring a version keeps both drafts until the saved text is requested
+tests/ui-contracts/organization.spec.ts#1	29	15	1	organization readers keep the confirmed cookie scope until a held switch commits
+tests/ui-contracts/organization.spec.ts#2	47	16	1	a switch's loading screen names the start page for the target organization's role
+tests/ui-contracts/organization.spec.ts#3	64	13	1	a rejected organization switch retains the current scope and can recover
+tests/ui-contracts/organization.spec.ts#4	85	12	1	a late clock echo from the historical shell offence cannot overwrite the next organization
+tests/ui-contracts/organization.spec.ts#5	98	5	1	server props for the same organization preserve the current draft
+tests/ui-contracts/organization.spec.ts#6	118	22	1	a switch starts the page's state fresh with the new server props and drops the old page's late feedback
+tests/ui-contracts/organization.spec.ts#7	141	15	1	a failure the old page's write reports after a switch still shows, without a retry in the new organization
+tests/ui-contracts/organization.spec.ts#8	157	17	1	a failure the old page showed before a switch keeps its text but loses its retry in the new organization
+tests/ui-contracts/organization.spec.ts#9	175	21	1	an old page's save that answers in the replacing commit, before its passive effects, forwards neither its confirmation nor a retry
+tests/ui-contracts/organization.spec.ts#10	197	14	1	the old page's progress banner leaves with the page a switch replaced
+tests/ui-contracts/own-vacation.spec.ts#1	15	17	1	a refused withdrawal keeps the request and says why, an accepted one shows its new state
+tests/ui-contracts/own-vacation.spec.ts#2	33	17	1	only a person with a personnel record reads that a request is possible
+tests/ui-contracts/own-vacation.spec.ts#3	52	35	1	`at ${width} px the request keeps its height while the days are counted, and lands in the list`
+tests/ui-contracts/owner-start.spec.ts#1	24	40	1	the owner start shows only the exceptions, each with its count, first items, who resolves it and where
+tests/ui-contracts/owner-start.spec.ts#2	65	20	1	approvals show only how many wait for Admin, never a name or a date
+tests/ui-contracts/owner-start.spec.ts#3	86	8	1	with no exception the owner start says so, but only while its read is current
+tests/ui-contracts/owner-start.spec.ts#4	95	10	1	a failed or loading read shows its own state with a retry
+tests/ui-contracts/personnel-lifecycle.spec.ts#1	19	37	1	a personnel step on a view that failed to refresh is saved after the retry in its dialog
+tests/ui-contracts/personnel-lifecycle.spec.ts#2	57	29	1	the retry in a personnel dialog is busy while it reads, and a second failure offers it again
+tests/ui-contracts/personnel-lifecycle.spec.ts#3	87	67	1	a refused handover keeps its chosen people through the retry in its dialog
+tests/ui-contracts/personnel-lifecycle.spec.ts#4	220	23	1	`a long personnel requirement and file name stay whole, with their actions below, ${place}`
+tests/ui-contracts/personnel-lifecycle.spec.ts#5	252	4	1	`the personnel process offers ${role} only the actions of that role`
+tests/ui-contracts/personnel-lifecycle.spec.ts#6	257	11	1	a personnel upload offers an Admin every access class
+tests/ui-contracts/personnel-lifecycle.spec.ts#7	269	16	1	a personnel upload shows Büro its one access class as a value and saves it
+tests/ui-contracts/personnel-lifecycle.spec.ts#8	303	22	1	a viewer who becomes Büro no longer sees an Admin file, and an Admin upload draft is dropped
+tests/ui-contracts/personnel-lifecycle.spec.ts#9	326	19	1	an upload that is refused because its viewer became Büro keeps its dialog and says so
+tests/ui-contracts/personnel-lifecycle.spec.ts#10	350	10	1	`${title} blocks its save once the viewer became Büro`
+tests/ui-contracts/personnel-settings.spec.ts#1	111	12	1	`opening Mitarbeiter as Admin keeps ${root} within its render limit`
+tests/ui-contracts/personnel-settings.spec.ts#2	125	60	1	a changed responsibility is previewed first, and only the confirmation saves it
+tests/ui-contracts/personnel-settings.spec.ts#3	186	19	1	a change in office membership invalidates the role preview even with the same rule
+tests/ui-contracts/personnel-settings.spec.ts#4	206	22	1	a refused holder stays explained through a failed refresh and the remaining choices survive
+tests/ui-contracts/personnel-settings.spec.ts#5	229	25	1	a substitution error follows the submitted person and the current pair
+tests/ui-contracts/personnel-settings.spec.ts#6	255	20	1	a refreshed read invalidates a proposed holder’s delegation even when the saved holders look unchanged
+tests/ui-contracts/personnel-settings.spec.ts#7	276	37	1	a suspended holder who can no longer delegate invalidates an unchanged rule preview
+tests/ui-contracts/personnel-settings.spec.ts#8	314	37	1	a server refusal expires once the page confirms then restores eligibility
+tests/ui-contracts/personnel-settings.spec.ts#9	352	49	1	a rule saved elsewhere reaches an open dialog, and never a confirmation of the old effect
+tests/ui-contracts/personnel-settings.spec.ts#10	402	62	1	a rule saved elsewhere leaves the entered substitution, and the person it no longer allows is marked
+tests/ui-contracts/personnel-settings.spec.ts#11	465	15	1	a refused save after the responsibility dialog unmounts still reaches the owner once
+tests/ui-contracts/personnel-settings.spec.ts#12	481	15	1	a rule changed while the preview was loading cannot be confirmed from its late answer
+tests/ui-contracts/personnel-settings.spec.ts#13	497	20	1	a change during preview discards both the old effect and a late refusal
+tests/ui-contracts/personnel-settings.spec.ts#14	518	17	1	an empty holder selection focuses the group and names the error until a person is chosen
+tests/ui-contracts/personnel-settings.spec.ts#15	536	34	1	a phone shows the effect below a long list and a double click on preview cannot confirm it
+tests/ui-contracts/personnel-settings.spec.ts#16	571	15	1	a dismissed change is forgotten, and focus returns to its button
+tests/ui-contracts/personnel-settings.spec.ts#17	587	66	1	a substitute is entered for a holder, and an absent one only after the warning
+tests/ui-contracts/personnel-settings.spec.ts#18	654	24	1	a server warning about an absent substitute requires a separate click
+tests/ui-contracts/personnel-settings.spec.ts#19	679	62	1	a template needs its name and first point, and the next one starts with its kind
+tests/ui-contracts/personnel-settings.spec.ts#20	742	38	1	a planned substitution is removed, a running one ends today, a past one stays as history
+tests/ui-contracts/personnel-settings.spec.ts#21	781	29	1	Büro reads every rule and is offered no change
+tests/ui-contracts/personnel-settings.spec.ts#22	811	31	1	an employee sees only what concerns them
+tests/ui-contracts/personnel-settings.spec.ts#23	843	19	1	failed templates leave the responsibilities usable, and every table of the page refreshes it
+tests/ui-contracts/personnel-settings.spec.ts#24	863	25	1	a failed refresh keeps the templates that were read, marked as old, until the next read
+tests/ui-contracts/personnel-settings.spec.ts#25	896	23	1	a stale read blocks an open confirmation and needs another preview after recovery
+tests/ui-contracts/personnel-settings.spec.ts#26	920	21	1	a stale read blocks a substitution in its dialog without losing the choice or note
+tests/ui-contracts/personnel-settings.spec.ts#27	942	17	1	two substitutions with the same name and dates still have two lines after one name changes
+tests/ui-contracts/personnel-settings.spec.ts#28	960	22	1	failed responsibilities leave the templates usable, and a failed refresh keeps an open change
+tests/ui-contracts/personnel-settings.spec.ts#29	984	14	1	`the page has one filled button at ${width} px, and a phone lists the people before a rule's steps`
+tests/ui-contracts/photo-viewer.spec.ts#1	26	15	1	a double tap zooms in, and another shows the whole photo again
+tests/ui-contracts/photo-viewer.spec.ts#2	42	16	1	two fingers moving apart zoom in
+tests/ui-contracts/photo-viewer.spec.ts#3	59	26	1	a pinch keeps the detail between the fingers in place
+tests/ui-contracts/photo-viewer.spec.ts#4	86	15	1	a swipe down closes the viewer; a short drag does not
+tests/ui-contracts/photo-viewer.spec.ts#5	102	21	1	a zoomed panorama dragged far down stays in view
+tests/ui-contracts/photo-viewer.spec.ts#6	124	21	1	a swipe that turns into a pinch does not close the viewer
+tests/ui-contracts/photo-viewer.spec.ts#7	146	10	1	a photo smaller than the screen is fitted to it
+tests/ui-contracts/photo-viewer.spec.ts#8	157	7	1	a double click zooms with a mouse
+tests/ui-contracts/planning-options.spec.ts#1	22	74	1	failed continuation retries the same page and selected records survive another search
+tests/ui-contracts/planning-options.spec.ts#2	97	61	1	superseded search is aborted and scope changes restart pagination without old choices
+tests/ui-contracts/planning-options.spec.ts#3	159	60	1	default recipients resolve once and a later search cannot restore a removed choice
+tests/ui-contracts/presentation.spec.ts#1	32	15	1	`highlighted menu items answer on touch-down in ${scheme}`
+tests/ui-contracts/presentation.spec.ts#2	48	21	1	`registry actions answer on touch-down in ${scheme}`
+tests/ui-contracts/presentation.spec.ts#3	70	13	1	`a banner's action and close answer on touch-down in ${scheme}`
+tests/ui-contracts/presentation.spec.ts#4	85	39	1	a field worker's card title keeps a 44 px link and still ends after one line
+tests/ui-contracts/presentation.spec.ts#5	125	21	1	a new job, project or customer keeps its phone row height from draft to confirmed, and a draft opens nothing
+tests/ui-contracts/presentation.spec.ts#6	147	18	1	employee controls retain 44 px targets outside the main region, including portals
+tests/ui-contracts/presentation.spec.ts#7	170	26	1	only field workers using touch get larger registry targets
+tests/ui-contracts/presentation.spec.ts#8	199	16	1	a portalled selection keeps its search text at 16 px and its actions at 44 px
+tests/ui-contracts/presentation.spec.ts#9	216	21	1	a page header and its body share the page inset at every width
+tests/ui-contracts/presentation.spec.ts#10	238	12	1	a wrapped row of five actions follows the whole desktop title block
+tests/ui-contracts/presentation.spec.ts#11	251	12	1	phone page actions wrap before they split the eyebrow
+tests/ui-contracts/presentation.spec.ts#12	264	11	1	phone page headings keep their word intact and actions wrap below
+tests/ui-contracts/presentation.spec.ts#13	277	14	1	`location reconciliation suppresses the confirmed placeholder, props first: ${propsFirst}`
+tests/ui-contracts/presentation.spec.ts#14	293	15	1	replacements animate with only one live actionable banner; stale dismissal cannot remove the new one
+tests/ui-contracts/presentation.spec.ts#15	310	36	1	`a banner action stacks below its full-width message on a phone and stays beside it from sm up at width ${width}`
+tests/ui-contracts/presentation.spec.ts#16	348	9	1	a banner message with a long unbroken name wraps inside the banner on a phone
+tests/ui-contracts/presentation.spec.ts#17	359	15	1	`dialog actions stay separated at viewport width ${width}`
+tests/ui-contracts/presentation.spec.ts#18	376	17	1	tabbed dialogs keep their frame and footer while long content scrolls
+tests/ui-contracts/presentation.spec.ts#19	395	18	1	`a long confirmation without a scroll body keeps its footer actions in reach at width ${width}`
+tests/ui-contracts/presentation.spec.ts#20	415	20	1	a failed keyboard confirmation keeps focus on its action and shows the error in reach
+tests/ui-contracts/presentation.spec.ts#21	436	34	1	the shared confirm-and-action dialog stays open while its request runs and on failure, and closes on success
+tests/ui-contracts/presentation.spec.ts#22	471	15	1	a scrolling page body becomes a tab stop while its only reachable control is disabled
+tests/ui-contracts/presentation.spec.ts#23	487	12	1	a page body is a tab stop only while it draws the frame, though the element stays
+tests/ui-contracts/presentation.spec.ts#24	500	10	1	a two-minute activity has a readable label and opens from its center
+tests/ui-contracts/presentation.spec.ts#25	512	8	1	`dialog bounds count an aria-hidden input only when it paints: ${opacity}`
+tests/ui-contracts/presentation.spec.ts#26	523	15	1	`desktop registry actions answer on mouse-down in ${scheme}`
+tests/ui-contracts/presentation.spec.ts#27	540	17	1	month selection actions answer on touch-down and retain employee targets
+tests/ui-contracts/presentation.spec.ts#28	560	15	1	`composite fields and hover-revealed actions answer on pointer-down at ${width} px in ${scheme}`
+tests/ui-contracts/presentation.spec.ts#29	579	17	1	`metadata editing is discoverable without hover on a phone and reveals on desktop at ${width}`
+tests/ui-contracts/presentation.spec.ts#30	599	48	1	`list controls stay in task order with one visible create action at ${width} px`
+tests/ui-contracts/presentation.spec.ts#31	650	54	1	`record actions and sections stay in task order at ${width} px`
+tests/ui-contracts/problem-report-redraw.spec.ts#1	161	19	1	text rule: a text that is not a UI string becomes a fake of the same shape
+tests/ui-contracts/problem-report-redraw.spec.ts#2	181	7	1	catalog rule: a lone city and a lone example surname are faked
+tests/ui-contracts/problem-report-redraw.spec.ts#3	189	7	1	whole-node match: a UI string inside a longer record text is still faked
+tests/ui-contracts/problem-report-redraw.spec.ts#4	197	17	1	form value rule: every form value is faked, whatever its text
+tests/ui-contracts/problem-report-redraw.spec.ts#5	215	10	1	attribute rule: text attributes follow the text rule and links are dropped
+tests/ui-contracts/problem-report-redraw.spec.ts#6	226	15	1	media rule: images, canvas, video and SVG text become neutral blocks
+tests/ui-contracts/problem-report-redraw.spec.ts#7	242	28	1	style rule: CSS outside the build loses generated text and images, build CSS stays
+tests/ui-contracts/problem-report-redraw.spec.ts#8	271	26	1	style rule: a disabled sheet and a sheet for other media stay out of the image
+tests/ui-contracts/problem-report-redraw.spec.ts#9	298	34	1	scroll rule: a scrolled container and the scrolled page shift their children in the clone
+tests/ui-contracts/problem-report-redraw.spec.ts#10	333	5	1	frame rule: iframes are dropped
+tests/ui-contracts/problem-report-redraw.spec.ts#11	339	9	1	no seeded personal string remains in the clone, and the live page never changes
+tests/ui-contracts/problem-report-redraw.spec.ts#12	349	28	1	the redraw draws a PNG of the viewport and loads nothing
+tests/ui-contracts/problem-report-redraw.spec.ts#13	400	16	1	`theme rule: a page in ${colorScheme} mode is redrawn in ${colorScheme} mode, and loads nothing`
+tests/ui-contracts/problem-report-redraw.spec.ts#14	441	33	1	theme rule: the image shows the page’s theme even where the image itself would answer light
+tests/ui-contracts/problem-report-redraw.spec.ts#15	476	47	1	`a reporter's box is burned opaque into the redrawn image, and stands out from the page, in ${colorScheme} mode`
+tests/ui-contracts/problem-report.spec.ts#1	47	7	1	the close button is a full touch target at 844 px
+tests/ui-contracts/problem-report.spec.ts#2	167	10	1	an empty description marks the field, focuses it and sends nothing
+tests/ui-contracts/problem-report.spec.ts#3	178	20	1	a text-only report sends no screenshot
+tests/ui-contracts/problem-report.spec.ts#4	199	16	1	a redaction box is burned into the uploaded image
+tests/ui-contracts/problem-report.spec.ts#5	220	38	1	`a box drawn on the large view covers exactly that area of the full-size upload, on ${viewport.name}`
+tests/ui-contracts/problem-report.spec.ts#6	261	53	1	`the cover lets nothing of the page through, only its own two colours, in ${colorScheme} mode`
+tests/ui-contracts/problem-report.spec.ts#7	316	23	1	a cover colour that is not opaque gives way to black, so the page still never shows through
+tests/ui-contracts/problem-report.spec.ts#8	340	17	1	the large view opens from the keyboard, and Escape closes only it and returns to its button
+tests/ui-contracts/problem-report.spec.ts#9	358	35	1	on a phone, boxes drawn by touch on the large view reach the upload, and „Rückgängig“ takes back only the last
+tests/ui-contracts/problem-report.spec.ts#10	394	20	1	the report row in the phone menu closes the menu first, so the screenshot shows the page
+tests/ui-contracts/problem-report.spec.ts#11	415	26	1	the context keeps a control label only when the app names it, and routes only as templates
+tests/ui-contracts/problem-report.spec.ts#12	442	32	1	the send shows its pending state in the first frame, and neither cancel, the list link nor the attachments change until the answer
+tests/ui-contracts/problem-report.spec.ts#13	475	18	1	the columns of „Meine Meldungen“ stay in place when the reports replace the skeleton
+tests/ui-contracts/problem-report.spec.ts#14	494	12	1	F2 opens the report dialog from the keyboard, and Escape returns to where the person was
+tests/ui-contracts/problem-report.spec.ts#15	520	35	1	a failed attachment keeps the saved report and its sent screenshot, and the retry sends only the attachment
+tests/ui-contracts/problem-report.spec.ts#16	556	38	1	a registration whose answer got lost counts once on the retry, under the same file
+tests/ui-contracts/problem-report.spec.ts#17	595	30	1	a save whose outcome is unknown keeps the description frozen through a failed retry, and the report saves once
+tests/ui-contracts/problem-report.spec.ts#18	626	27	1	a screenshot over its size limit says to send without it, and the report then saves without one
+tests/ui-contracts/problem-report.spec.ts#19	654	27	1	a screenshot whose first registration commits while its retry uploads anew counts as sent
+tests/ui-contracts/problem-report.spec.ts#20	683	46	1	`the phone drawer backdrop answers on ${pointer} down without clicking through`
+tests/ui-contracts/profile-settings.spec.ts#1	52	27	1	a refused name save answers above its button and keeps the draft, and a saved one is trimmed
+tests/ui-contracts/profile-settings.spec.ts#2	80	25	1	a profile that could not be read offers its retry and no empty name to save
+tests/ui-contracts/profile-settings.spec.ts#3	106	27	1	a failed refresh after a new picture holds both groups, keeps the name draft and offers the retry
+tests/ui-contracts/profile-settings.spec.ts#4	134	20	1	one image dropped on the picture opens the crop, and anything else is refused or passes
+tests/ui-contracts/profile-settings.spec.ts#5	155	26	1	a refused picture save answers in the crop dialog and drops the upload; a refused removal beside its button
+tests/ui-contracts/profile-settings.spec.ts#6	182	14	1	the drop target is for the mouse on a wide screen; the keyboard has the button
+tests/ui-contracts/profile-settings.spec.ts#7	198	6	1	`a refresh that answers ${read} keeps the profile`
+tests/ui-contracts/profile-settings.spec.ts#8	205	6	1	a refresh whose session was refused empties the profile
+tests/ui-contracts/profile-settings.spec.ts#9	230	9	1	both retries of a failed profile share one browser read
+tests/ui-contracts/profile-settings.spec.ts#10	240	16	1	a new shell failure lets the other group retry before the obsolete read settles
+tests/ui-contracts/profile-settings.spec.ts#11	257	28	1	a failed shell refresh keeps the draft inert even after an older browser read succeeds
+tests/ui-contracts/profile-settings.spec.ts#12	286	24	1	a failed refresh holds an open crop until the profile is current again
+tests/ui-contracts/profile-settings.spec.ts#13	311	43	1	a refused picture with a failed cleanup can be deleted after closing the crop
+tests/ui-contracts/profile-settings.spec.ts#14	355	15	1	returning to an open crop keeps the picture usable
+tests/ui-contracts/profile-settings.spec.ts#15	372	36	1	`an account switch discards the previous crop and draft (${source})`
+tests/ui-contracts/receiver-navigation.spec.ts#1	5	38	1	freshness guard permits same-URL history bookkeeping but rejects a real reload and changed query

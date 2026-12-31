@@ -1,0 +1,189 @@
+tests/ui-contracts/accounting-month.spec.ts#1	59	70	1	`@ACCEPT accounting month ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#2	129	11	1	`@ACCEPT accounting month reversal with an earlier number never edits today's customer account ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#3	151	41	1	`@ACCEPT accounting month repairs numbers ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#4	192	37	1	`@ACCEPT accounting month repairs name ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#5	229	45	1	`@ACCEPT accounting month repairs address ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-month.spec.ts#6	274	60	1	`@ACCEPT accounting month close ${role} ${width} ${scheme}`
+tests/ui-contracts/accounting-months.spec.ts#1	34	16	1	at 375 the tabs stay in place with one outstanding month or none
+tests/ui-contracts/accounting-months.spec.ts#2	56	51	1	`at ${width} the office sees each handover, its predecessor and what is missing without opening a row`
+tests/ui-contracts/accounting-months.spec.ts#3	108	32	1	`at ${width} a late document and a rejected or unsent handover stay distinct after a signal`
+tests/ui-contracts/accounting-months.spec.ts#4	141	16	1	`at ${width} only missing accounts offer setup and an ended month has a date`
+tests/ui-contracts/accounting-months.spec.ts#5	158	20	1	`at ${width} a failed refresh keeps the months and summary until retry succeeds`
+tests/ui-contracts/accounting-months.spec.ts#6	179	28	1	`at ${width} the note below half a year of months keeps its place after loading`
+tests/ui-contracts/accounting-months.spec.ts#7	208	28	1	`at ${width} loading keeps the area and a failed read retries the list`
+tests/ui-contracts/accounting-months.spec.ts#8	238	7	1	the list switches to a table at 768 pixels
+tests/ui-contracts/article-terms.spec.ts#1	25	7	1	the suppliers tab marks the preferred supplier and reads each pack as a sentence
+tests/ui-contracts/article-terms.spec.ts#2	33	39	1	a pack of 0 is refused at its field, and a valid pack saves as the sentence said
+tests/ui-contracts/article-terms.spec.ts#3	74	30	1	`the editor keeps both drafts and pairs fields only on desktop at ${width} px`
+tests/ui-contracts/article-terms.spec.ts#4	106	33	1	the prices tab shows today’s prices with day and source, and a new price keeps its price quantity
+tests/ui-contracts/article-terms.spec.ts#5	143	21	1	an edit made while a price saves keeps the form as the user sees it
+tests/ui-contracts/article-terms.spec.ts#6	165	8	1	an article without suppliers or prices says so in each tab
+tests/ui-contracts/article-terms.spec.ts#7	174	14	1	a failed read of the terms offers „Erneut versuchen“ in each tab, and the master data stay usable
+tests/ui-contracts/article-terms.spec.ts#8	212	11	1	`captures of the tabs of „${label}“ at ${width} px, ${colorScheme}`
+tests/ui-contracts/article-terms.spec.ts#9	249	17	1	a refused removal keeps its message and shows the current number after the article left the page
+tests/ui-contracts/article-terms.spec.ts#10	267	11	1	an own removal that drops the article from the page leaves no removed supplier behind
+tests/ui-contracts/article-terms.spec.ts#11	279	19	1	a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable
+tests/ui-contracts/article-terms.spec.ts#12	299	14	1	the supplier from before a failed read stays hidden while the next read runs
+tests/ui-contracts/article-terms.spec.ts#13	314	17	1	an open supplier form follows the last list that was read when a refresh fails
+tests/ui-contracts/calendar-filter.spec.ts#1	32	60	1	`${role} ${view === 'calendar' ? 'Start' : view} at ${width} keeps the filter and tabs in place with and without a saved filter`
+tests/ui-contracts/calendar-layout.spec.ts#1	7	77	1	`the ${width} px week keeps its dates above the failed plan and retries in place`
+tests/ui-contracts/calendar-layout.spec.ts#2	86	27	1	the Start retry stays reachable beside a current queue on a short phone
+tests/ui-contracts/calendar-undated.spec.ts#1	59	47	1	`${pane} at ${width} px keeps the undated queue and plan in place`
+tests/ui-contracts/calendar-undated.spec.ts#2	134	44	1	the wide rail keeps its panel controls and list link in place through refusal and recovery
+tests/ui-contracts/calendar-undated.spec.ts#3	179	39	1	the queue retries independently and holds stale jobs inert until recovery
+tests/ui-contracts/calendar-undated.spec.ts#4	219	38	1	one planning change reads both queues once without a page reload
+tests/ui-contracts/calendar-undated.spec.ts#5	264	44	1	`a planned job leaves its place to the next one and moves nothing else at ${width} px`
+tests/ui-contracts/calendar-undated.spec.ts#6	310	14	1	a first read that never arrives offers a retry instead of an empty queue
+tests/ui-contracts/calendar-undated.spec.ts#7	325	19	1	a request that never arrives locks the old queue until its retry
+tests/ui-contracts/calendar-undated.spec.ts#8	345	34	1	a job planned elsewhere says so while the refresh of its old queue hangs
+tests/ui-contracts/calendar-undated.spec.ts#9	380	22	1	a focused job keeps its focus as the queue moves between the row and the rail
+tests/ui-contracts/calendar-undated.spec.ts#10	403	14	1	the interaction audit sees the queue’s jobs, not the container React renders them into, as controls
+tests/ui-contracts/calendar-undated.spec.ts#11	418	33	1	a failed read during a drag moves nothing until the drag ends
+tests/ui-contracts/calendar-undated.spec.ts#12	452	29	1	the queue and the Parkplatz each update while the other read fails
+tests/ui-contracts/calendar-undated.spec.ts#13	488	10	1	`${pane} at ${width} px reserves the queue and calendar before hydration`
+tests/ui-contracts/calendar-undated.spec.ts#14	500	38	1	the phone queue stays usable below the dates while a new week is inert
+tests/ui-contracts/calendar-undated.spec.ts#15	567	33	1	`${pane} at ${width} keeps the phone queue focused and dates and visits together below the failed refresh`
+tests/ui-contracts/calendar-undated.spec.ts#16	602	16	1	a refused refresh leaves the wide rail in place with retry above the board
+tests/ui-contracts/calendar-undated.spec.ts#17	633	35	1	`a short ${pane} keeps the second job, toolbar and retry reachable`
+tests/ui-contracts/calendar-undated.spec.ts#18	670	25	1	a recovery while returning to the second job keeps its top clear of the date strip
+tests/ui-contracts/calendar-undated.spec.ts#19	696	25	1	a joint week and parking refusal leaves the first short Start job and one retry clickable
+tests/ui-contracts/calendar-undated.spec.ts#20	722	13	1	a failed refresh leaves a scrolled-away queue job offscreen
+tests/ui-contracts/calendar-undated.spec.ts#21	736	27	1	the phone dates leave the focused queue retry clickable in a short Start pane
+tests/ui-contracts/calendar-undated.spec.ts#22	764	24	1	a catch-up after the first week failed keeps the retry and the current queue
+tests/ui-contracts/calendar-undated.spec.ts#23	790	19	1	`${pane} returns settings retry focus to the week unless the user moved on`
+tests/ui-contracts/calendar-undated.spec.ts#24	811	34	1	the 768 px legend stays readable while the week reveals Wednesday
+tests/ui-contracts/calendar-undated.spec.ts#25	846	35	1	a stale office week keeps retry focus until it recovers or the user switches panes
+tests/ui-contracts/calendar-undated.spec.ts#26	882	12	1	the first wide week reserves the search field before hydration
+tests/ui-contracts/calendar-undated.spec.ts#27	902	15	1	`a populated ${pane} week shows one queue in the same slot through hydration at ${width} px`
+tests/ui-contracts/calendar-undated.spec.ts#28	938	23	1	`the prefetched ${width} px week reserves visible days through hydration (${week})`
+tests/ui-contracts/calendar-undated.spec.ts#29	964	17	1	`the first ${width} px frame of an own week holds the days without a name or the desktop grid`
+tests/ui-contracts/calendar-undated.spec.ts#30	983	15	1	`the first ${width} px frame of an own day holds the visit's place instead of the hours (${day})`
+tests/ui-contracts/calendar-undated.spec.ts#31	1002	14	1	`an own Monday with ${visits} visits keeps its place and the next day at ${width} px`
+tests/ui-contracts/calendar-undated.spec.ts#32	1025	12	1	`a long period keeps the ${who} week in place through hydration at ${width} px`
+tests/ui-contracts/calendar-undated.spec.ts#33	1041	11	1	`an own week without a row says why and leaves the kept office filters alone at ${width} px`
+tests/ui-contracts/calendar-undated.spec.ts#34	1056	18	1	`the first ${width} px frame of a busy ${who} week holds every visit in its final lane`
+tests/ui-contracts/calendar-undated.spec.ts#35	1078	15	1	`office filters kept from an earlier role hide nothing of an own week at ${width} px`
+tests/ui-contracts/calendar-undated.spec.ts#36	1116	11	1	`a capped week reserves the remaining groups and visits at ${width} px (${week})`
+tests/ui-contracts/calendar-undated.spec.ts#37	1131	36	1	`a saved conflict filter with no matching week rows keeps the queue and the reset in place through hydration at ${width} px`
+tests/ui-contracts/calendar.spec.ts#1	33	12	1	one organization binding ignores changes to tables outside the view
+tests/ui-contracts/calendar.spec.ts#2	46	17	1	ordinary events share one feature debounce across tables
+tests/ui-contracts/calendar.spec.ts#3	66	15	1	a colleague’s change waits while the user types and is read once the field loses focus
+tests/ui-contracts/calendar.spec.ts#4	82	19	1	a colleague’s change read before the user typed lands only once the field loses focus
+tests/ui-contracts/calendar.spec.ts#5	102	29	1	a colleague’s parked job read before the user typed lands only once the field loses focus
+tests/ui-contracts/calendar.spec.ts#6	132	25	1	a colleague’s Parkplatz note read before the user typed lands only once the field loses focus
+tests/ui-contracts/calendar.spec.ts#7	158	7	1	a focused field nobody typed in holds no live change
+tests/ui-contracts/calendar.spec.ts#8	166	13	1	a search typed into a list’s search field holds no live change while it keeps the focus
+tests/ui-contracts/calendar.spec.ts#9	180	18	1	reconnect recovers a write made after an earlier read inside the disconnected gap
+tests/ui-contracts/calendar.spec.ts#10	199	15	1	reconnect does not treat a failed read as coverage of missed updates
+tests/ui-contracts/calendar.spec.ts#11	215	10	1	a reconnect supersedes a held read that started before the channel recovered
+tests/ui-contracts/calendar.spec.ts#12	242	36	1	a short absence triggers no catch-up, a long one exactly one, and a reconnect still catches up at once
+tests/ui-contracts/calendar.spec.ts#13	279	40	1	database readiness recovers changes after channel join for route and calendar readers
+tests/ui-contracts/calendar.spec.ts#14	320	15	1	removed organization channel cannot deliver queued row, deletion or readiness callbacks
+tests/ui-contracts/calendar.spec.ts#15	336	18	1	held mutation queues range navigation and manual refresh until settlement
+tests/ui-contracts/calendar.spec.ts#16	355	29	1	a day mutation refreshes the retained week and returning to it needs no read
+tests/ui-contracts/calendar.spec.ts#17	385	10	1	partial initial week coverage cannot widen the authoritative day read
+tests/ui-contracts/calendar.spec.ts#18	396	16	1	scope switch cancels old mutation timer and rejects the old response
+tests/ui-contracts/calendar.spec.ts#19	413	21	1	rapid range changes reject a held obsolete response instead of replacing the latest window
+tests/ui-contracts/calendar.spec.ts#20	435	19	1	returning to a covered window before another window lands cancels that read and reads nothing again
+tests/ui-contracts/calendar.spec.ts#21	455	26	1	a Realtime catch-up cancelled by returning to a covered window still reads that window once
+tests/ui-contracts/calendar.spec.ts#22	482	14	1	old-organization held read cannot replace the new organization's completed read
+tests/ui-contracts/calendar.spec.ts#23	497	13	1	an obsolete abort stays quiet while a current read failure remains visible
+tests/ui-contracts/calendar.spec.ts#24	511	15	1	starting a mutation cancels its obsolete read without losing the optimistic or confirmed result
+tests/ui-contracts/calendar.spec.ts#25	527	22	1	an operation releases only its own lease, including transport failure and duplicate completion
+tests/ui-contracts/calendar.spec.ts#26	550	25	1	calendar visibility filters support keyboard and label activation without double toggles
+tests/ui-contracts/calendar.spec.ts#27	576	17	1	closure invalidation uses the range owner, keeps failed coverage stale and commits a recovered removal
+tests/ui-contracts/calendar.spec.ts#28	596	33	1	a visit move’s own echo arriving during its settlement read starts no second read
+tests/ui-contracts/calendar.spec.ts#29	630	17	1	a visit move’s echo arriving before the save answered is read as before
+tests/ui-contracts/calendar.spec.ts#30	648	16	1	a colleague’s earlier transaction arriving after the echo is still read
+tests/ui-contracts/calendar.spec.ts#31	665	16	1	a colleague’s move of another visit in the same millisecond is still read
+tests/ui-contracts/clock-unsent.spec.ts#1	28	9	1	a page whose device holds nothing unsent never runs the outbox code at its start
+tests/ui-contracts/clock-unsent.spec.ts#2	38	40	1	a clock action without network is kept on the phone, shows the running clock as waiting, and is sent once at its captured time
+tests/ui-contracts/clock-unsent.spec.ts#3	79	25	1	actions kept one after the other are sent in that order, each naming the session the one before it left
+tests/ui-contracts/clock-unsent.spec.ts#4	105	14	1	a refused event whose clock read then fails shows the server’s confirmed clock, never the phone’s kept one
+tests/ui-contracts/clock-unsent.spec.ts#5	120	39	1	a refused event shows „Nicht übertragen“ with its reason, is sent again unchanged on request, and leaves only after a confirmed deletion
+tests/ui-contracts/clock-unsent.spec.ts#6	160	20	1	while refused events wait for the person, a clock action without network is refused instead of kept behind them
+tests/ui-contracts/clock-unsent.spec.ts#7	181	46	1	the clock a page keeps for its first unsent action names no job, customer or project
+tests/ui-contracts/clock-unsent.spec.ts#8	228	28	1	a late event shows „Korrektur nötig“, opens the correction with its captured day and start, and leaves only after the request was filed
+tests/ui-contracts/clock-unsent.spec.ts#9	257	28	1	a late chain without an end on a session the server still holds open offers no correction: the person keeps the times, deletes them, ends the session, then corrects
+tests/ui-contracts/clock-unsent.spec.ts#10	298	19	1	a late chain with a Pause before its end keeps the order that shows every captured time: one edit of the end would count the break as work
+tests/ui-contracts/clock-unsent.spec.ts#11	318	85	1	a late chain of a session the server still holds open is settled by one guided correction: end the session, replace its end with the captured one, and only then let the events go
+tests/ui-contracts/clock-unsent.spec.ts#12	404	31	1	while the guided correction ends the session, the sheet stays open, so its answer and the next step are not lost
+tests/ui-contracts/clock-unsent.spec.ts#13	436	26	1	a guided correction filed as another kind than an edit leaves the recorded end, so the events stay and the flow says so
+tests/ui-contracts/clock-unsent.spec.ts#14	463	84	1	the guided correction replays an end only after a lost answer: a request at a new version, or after the server answered, is a new operation
+tests/ui-contracts/clock-unsent.spec.ts#15	548	64	1	a correction covers the first day only: the next day’s events stay on the phone, shown, and go on from the server’s clock
+tests/ui-contracts/clock-unsent.spec.ts#16	613	17	1	a request filed for a colleague never removes the person’s own unsent events
+tests/ui-contracts/clock-unsent.spec.ts#17	631	33	1	a conflict shows what changed and the server’s clock, never the phone’s, and the event is not sent again
+tests/ui-contracts/clock-unsent.spec.ts#18	665	28	1	an online clock call that fails late is kept at the time of the tap, under its operation id, and never cleared on a guess
+tests/ui-contracts/clock-unsent.spec.ts#19	694	19	1	while the first look at a device that may hold unsent work is open, no clock action starts; the clock shows with its controls once the outbox answers
+tests/ui-contracts/clock-unsent.spec.ts#20	714	60	1	a running job during an open first look offers no action, queues nothing, and once the outbox answers its actions go on from the running session
+tests/ui-contracts/clock-unsent.spec.ts#21	775	27	1	a first look whose device store never answers ends in the clock’s failure with „Erneut versuchen“, never in a clock without controls
+tests/ui-contracts/clock-unsent.spec.ts#22	803	22	1	a device whose storage fails says so, and its clock actions still reach the server while it has signal
+tests/ui-contracts/clock-unsent.spec.ts#23	826	29	1	a sign-out with unsent events names them and offers to send, to discard or to stay; it ends only once nothing is unsent
+tests/ui-contracts/clock-unsent.spec.ts#24	856	25	1	„Verwerfen“ asks once more, then deletes the unsent events for good and lets the session end
+tests/ui-contracts/clock-unsent.spec.ts#25	882	25	1	a discard the device refuses gives the focus back to its confirmation, not to the dialog behind it
+tests/ui-contracts/clock-unsent.spec.ts#26	908	47	1	„Verwerfen“ deletes only what the person was shown: an action kept since the question stays and is asked about
+tests/ui-contracts/clock-unsent.spec.ts#27	956	39	1	a sign-out is not asked about another person’s events, which stay on the phone unsent
+tests/ui-contracts/clock-unsent.spec.ts#28	996	20	1	a sign-out that cannot read the device’s unsent work says so and keeps the session
+tests/ui-contracts/document-office-job-files.spec.ts#1	4	24	1	office photo groups count only images, keep each file action and leave the plan in view
+tests/ui-contracts/document-office-job-files.spec.ts#2	29	14	1	a project keeps its job files in order without a second disclosure
+tests/ui-contracts/document-upload.spec.ts#1	90	16	1	a change of organization between library files refuses the second ticket and stops the batch
+tests/ui-contracts/document-upload.spec.ts#2	107	7	1	a dropped folder after a switch stops before creating it or sending a file
+tests/ui-contracts/document-upload.spec.ts#3	115	14	1	a switch after a library PUT stops registration and the remaining files
+tests/ui-contracts/document-upload.spec.ts#4	130	20	1	a lost library registration answer cannot redirect a retry to another organization
+tests/ui-contracts/document-upload.spec.ts#5	151	27	1	a file storage refused stays listed with its reason, and the retry sends only that file
+tests/ui-contracts/document-upload.spec.ts#6	179	19	1	a retry after a lost save answer registers the stored file once without sending it again
+tests/ui-contracts/document-upload.spec.ts#7	199	34	1	closing a running upload warns that unfinished files are lost, and leaving the page asks first
+tests/ui-contracts/document-upload.spec.ts#8	242	20	1	a checkbox adds one row, and the head shows a part, then all, then none
+tests/ui-contracts/document-upload.spec.ts#9	263	15	1	a rectangle drawn from below selects the rows it crosses
+tests/ui-contracts/document-upload.spec.ts#10	279	20	1	a dragged file names its count at the pointer and lands in the folder under it
+tests/ui-contracts/document-upload.spec.ts#11	305	16	1	`a file dragged onto „${target}“ above the table lights it up and lands there`
+tests/ui-contracts/document-upload.spec.ts#12	324	16	1	`at ${width} px a file shows its link once, and a long name keeps the row menu in the page`
+tests/ui-contracts/document-upload.spec.ts#13	346	21	1	a row opens in place from touch and keyboard, and its checkbox only selects
+tests/ui-contracts/document-upload.spec.ts#14	379	32	1	records keep their order, and an open project shows its own files, then its jobs with theirs
+tests/ui-contracts/document-upload.spec.ts#15	413	18	1	`at ${width} px a file opens by click and keyboard, and a long name keeps its menu in the page`
+tests/ui-contracts/document-upload.spec.ts#16	433	18	1	on the phone a record opens in place from its row, and its file opens
+tests/ui-contracts/document-upload.spec.ts#17	453	27	1	a cancel request ends with its run, so a retry runs without the loss warning
+tests/ui-contracts/document-upload.spec.ts#18	481	40	1	„Foto“ opens the camera, a cancelled choice changes nothing, and other files keep their own button
+tests/ui-contracts/document-upload.spec.ts#19	522	13	1	a photo tile leaves out the phone's file ending and nothing else of the name
+tests/ui-contracts/document-upload.spec.ts#20	536	21	1	closing the viewer of a photo another person deleted focuses the next photo, then the heading
+tests/ui-contracts/document-upload.spec.ts#21	558	24	1	a failed record refresh keeps the document selection and blocks linking until retry
+tests/ui-contracts/document-upload.spec.ts#22	583	20	1	a failed record refresh keeps the new name and saves it only after the retry
+tests/ui-contracts/document-upload.spec.ts#23	604	33	1	a failed record refresh keeps the chosen links and saves them only after the retry
+tests/ui-contracts/document-upload.spec.ts#24	638	20	1	a failed record refresh keeps the delete question open and deletes only after the retry
+tests/ui-contracts/document-upload.spec.ts#25	659	11	1	a record counts a fresh upload while the server list is still empty
+tests/ui-contracts/document-upload.spec.ts#26	671	16	1	a fresh upload that another person unlinks leaves the record with the next read
+tests/ui-contracts/document-upload.spec.ts#27	688	29	1	a file that another person unlinks during its batch stays away when the batch ends
+tests/ui-contracts/document-upload.spec.ts#28	718	15	1	deleting a file focuses the next row, then the heading of the empty list
+tests/ui-contracts/document-upload.spec.ts#29	734	20	1	deleting a file of a project's job stays in that job when the project links the next file too
+tests/ui-contracts/document-upload.spec.ts#30	755	9	1	Tab goes on from the place of a focused photo that another person deleted
+tests/ui-contracts/document-upload.spec.ts#31	798	13	1	a version retry after a lost save answer reports its own saved version as saved
+tests/ui-contracts/document-upload.spec.ts#32	812	14	1	a version retry after another person saved the same file name never reports it saved
+tests/ui-contracts/document-upload.spec.ts#33	827	26	1	a first version upload after another person saved a version is a conflict
+tests/ui-contracts/document-upload.spec.ts#34	854	24	1	a version upload whose document was filed meanwhile names the filing and offers no retry
+tests/ui-contracts/entry-details.spec.ts#1	11	19	1	a deletion closes the dialog with its banner once the server has confirmed it
+tests/ui-contracts/entry-details.spec.ts#2	31	17	1	a refused deletion names the reason in the confirmation and says that nothing changed
+tests/ui-contracts/entry-details.spec.ts#3	64	36	1	`the edit form on ${device} keeps the digits of every date and time on one line`
+tests/ui-contracts/entry-details.spec.ts#4	112	25	1	`a break ${state} says „${end}“ and counts in its card as in the working time`
+tests/ui-contracts/entry-details.spec.ts#5	170	35	1	the person and the job are links that show their whole name and close the dialog
+tests/ui-contracts/entry-details.spec.ts#6	206	5	1	an employee reads their own name without a link to the office page
+tests/ui-contracts/entry-details.spec.ts#7	212	16	1	while a decision waits for its answer, nothing leaves the dialog or starts another change
+tests/ui-contracts/entry-details.spec.ts#8	229	16	1	the focus goes on to the next control when the pressed button leaves the dialog
+tests/ui-contracts/entry-details.spec.ts#9	246	15	1	a refused save keeps the typed times, and the next change takes the reason back
+tests/ui-contracts/entry-details.spec.ts#10	262	20	1	two breaks add up under „Pausenzeit gesamt“, one break needs no total
+tests/ui-contracts/entry-details.spec.ts#11	283	27	1	one line stands between two breaks, also while they are edited
+tests/ui-contracts/entry-details.spec.ts#12	312	22	1	`a submitted block at ${width} px offers its decisions beside „Bearbeiten“ without clipping`
+tests/ui-contracts/entry-details.spec.ts#13	335	9	1	a block of a closed month says why it stands and offers no change
+tests/ui-contracts/incoming-invoices.spec.ts#1	13	24	1	'deadlines include today and overdue wins over missing Skonto at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#2	37	15	1	'deadline warnings only appear on unchecked and disputed invoices at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#3	52	28	1	'a failed refresh keeps only the same query until retry at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#4	80	23	1	'no invoices, all checked, disputed, failed and no match at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#5	103	73	1	'two unfinished duplicates stay first, retry skips both and the reason reuses the PUT at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#6	176	13	1	'a change of organization between files refuses the next upload at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#7	189	22	1	'closing asks before losing an open decision at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#8	211	23	1	'a new decision invalidates a running cancellation at ' + width
+tests/ui-contracts/incoming-record.spec.ts#1	32	36	1	'an invoice keeps the facts through a failed refresh at ' + width
+tests/ui-contracts/incoming-record.spec.ts#2	69	25	1	a failed preview gets a new signature without losing the checks
+tests/ui-contracts/incoming-record.spec.ts#3	94	11	1	a first failure retries the page
+tests/ui-contracts/incoming-record.spec.ts#4	107	29	1	'the incoming loading frame holds an approvable structured PDF at ' + width
+tests/ui-contracts/incoming-record.spec.ts#5	138	18	1	'a supplier proposal and distinct tax categories at the same rate at ' + width
+tests/ui-contracts/incoming-record.spec.ts#6	157	9	1	a failed image transfer after signing can be retried

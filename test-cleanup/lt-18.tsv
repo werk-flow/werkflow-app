@@ -1,0 +1,186 @@
+tests/ui-contracts/focus.spec.ts#1	10	11	1	Tab reaches the first enabled radio when the selection is missing or disabled
+tests/ui-contracts/focus.spec.ts#2	96	46	1	@ACCEPT e17-focus pointer surfaces and fields
+tests/ui-contracts/focus.spec.ts#3	142	31	1	@ACCEPT e17-focus invalid and verification-code fields
+tests/ui-contracts/focus.spec.ts#4	173	32	1	@ACCEPT e17-focus segmented field submit and calendar pointer
+tests/ui-contracts/focus.spec.ts#5	205	18	1	@ACCEPT e17-focus banner keyboard contrast
+tests/ui-contracts/focus.spec.ts#6	223	20	1	@ACCEPT e17-focus menu keyboard indicator
+tests/ui-contracts/focus.spec.ts#7	244	48	1	`every refused field stays red at its edge and shows the focus inside it: ${layout}`
+tests/ui-contracts/focus.spec.ts#8	293	13	1	@ACCEPT e17-focus keyboard contrast
+tests/ui-contracts/focus.spec.ts#9	321	13	1	`${name} refused by keyboard gives the focus and its ring back to „${action}“`
+tests/ui-contracts/focus.spec.ts#10	335	11	1	`${name} refused by mouse shows no ring`
+tests/ui-contracts/focus.spec.ts#11	348	9	1	a save sent with Enter and refused gives the focus back to its field
+tests/ui-contracts/focus.spec.ts#12	359	8	1	`${opener}: a handler that focuses the refused field keeps it`
+tests/ui-contracts/focus.spec.ts#13	369	12	1	a refused save leaves the focus where the person moved it meanwhile
+tests/ui-contracts/focus.spec.ts#14	386	16	1	`a second Enter after „${name}“ does not confirm the warning that came back`
+tests/ui-contracts/font-arrival.spec.ts#1	107	80	1	a font that misses the first paint moves nothing, and the next load shows it
+tests/ui-contracts/forgiving-field.spec.ts#1	11	9	1	a typed field normalizes its value when it is left, and the caller receives it
+tests/ui-contracts/forgiving-field.spec.ts#2	21	14	1	a problem shows when the field is left, never while typing, and leaves once the value is right
+tests/ui-contracts/forgiving-field.spec.ts#3	55	12	1	`the ${press} reaches the button below it at ${width} px`
+tests/ui-contracts/forgiving-field.spec.ts#4	70	17	1	a finger that scrolls from the button leaves the field alone
+tests/ui-contracts/forgiving-field.spec.ts#5	93	20	1	`the problem waits for a release ${place}, and the next one does not wait`
+tests/ui-contracts/forgiving-field.spec.ts#6	115	21	1	neither the click before nor a key ends a press
+tests/ui-contracts/forgiving-field.spec.ts#7	137	14	1	a value corrected before the press ends stays right
+tests/ui-contracts/forgiving-field.spec.ts#8	163	13	1	Enter in a date submits its form, and not during a save
+tests/ui-contracts/forgiving-field.spec.ts#9	177	16	1	a year of two digits is completed by Enter, and only the next Enter submits it
+tests/ui-contracts/forgiving-field.spec.ts#10	204	6	1	`a year of two digits is completed when the person moves on with ${way}`
+tests/ui-contracts/forgiving-field.spec.ts#11	212	15	1	a day picked in the calendar replaces a year still being typed
+tests/ui-contracts/forgiving-field.spec.ts#12	228	8	1	Enter in a date picks none of several submit buttons
+tests/ui-contracts/forgiving-field.spec.ts#13	237	18	1	a form refuses a year before 1900, says so and saves the corrected one
+tests/ui-contracts/forgiving-field.spec.ts#14	260	22	1	`${variant} details refuse a year before 1900 at the date and save a year of two digits`
+tests/ui-contracts/forgiving-field.spec.ts#15	284	14	1	a date with a time shows the year it stores
+tests/ui-contracts/forgiving-field.spec.ts#16	299	5	1	a date its owner reads differently keeps the digits typed
+tests/ui-contracts/forgiving-field.spec.ts#17	305	7	1	the calendar opens on the month of the date the field holds, not on the current one
+tests/ui-contracts/forgiving-field.spec.ts#18	313	11	1	Enter in the calendar picks its day and submits nothing
+tests/ui-contracts/forgiving-field.spec.ts#19	325	8	1	a draft replaced while the date has the focus is the one the next key changes
+tests/ui-contracts/forgiving-field.spec.ts#20	334	12	1	a year being typed outlives a replaced draft and changes nothing else in it
+tests/ui-contracts/forgiving-field.spec.ts#21	357	10	1	a filter value that arrives late leaves the newer digits alone
+tests/ui-contracts/forgiving-field.spec.ts#22	368	9	1	a day corrected before its late values arrive stays corrected
+tests/ui-contracts/forgiving-field.spec.ts#23	378	12	1	a late value from before the field was left does not replace digits typed after it
+tests/ui-contracts/forgiving-field.spec.ts#24	391	10	1	late values that arrive after the field was left are what the next key changes
+tests/ui-contracts/forgiving-field.spec.ts#25	402	14	1	a late value from before a calendar pick leaves the picked day alone
+tests/ui-contracts/forgiving-field.spec.ts#26	417	13	1	a limited field counts the characters left once a fifth or less remain
+tests/ui-contracts/forgiving-field.spec.ts#27	443	5	1	on a phone the search and the filter button share one height and one line
+tests/ui-contracts/forgiving-field.spec.ts#28	449	10	1	a section that opens is a finger high on a phone and keeps its text below the field above
+tests/ui-contracts/forgiving-field.spec.ts#29	464	13	1	`closed sections below each other at ${width} px keep apart and never make their dialog scroll`
+tests/ui-contracts/forgiving-field.spec.ts#30	479	16	1	a focused field stays blue under the mouse
+tests/ui-contracts/forgiving-field.spec.ts#31	496	10	1	a label that wraps starts each line at the left
+tests/ui-contracts/forgiving-field.spec.ts#32	507	16	1	a changed effort shows the way back to the automatic value
+tests/ui-contracts/foundation.spec.ts#1	64	49	1	route links and in-page tabs share the underline and keep their semantics
+tests/ui-contracts/foundation.spec.ts#2	114	11	1	the loading list action keeps the ready button width and padding
+tests/ui-contracts/foundation.spec.ts#3	126	13	1	filter placeholders fit on the same line as the ready controls
+tests/ui-contracts/foundation.spec.ts#4	140	125	1	a table of fields pairs its short fields on the phone and shows an error in the row of its field
+tests/ui-contracts/foundation.spec.ts#5	267	12	1	a phone row reserves its action and the full height of its team and progress while loading
+tests/ui-contracts/foundation.spec.ts#6	282	43	1	`renders in the ${scheme} theme`
+tests/ui-contracts/foundation.spec.ts#7	329	48	1	the Grundlagen page follows the stylesheet and paints a state as the pointer would
+tests/ui-contracts/foundation.spec.ts#8	381	44	1	each stand-in is as wide and as high as its font
+tests/ui-contracts/foundation.spec.ts#9	426	7	1	the chat specimen keeps one filled action beside its two proposals
+tests/ui-contracts/foundation.spec.ts#10	435	42	1	`a loading section at ${width} px holds the place of its heading and content`
+tests/ui-contracts/foundation.spec.ts#11	479	72	1	`chat at ${width} px keeps the composer below the timeline and history in reach`
+tests/ui-contracts/foundation.spec.ts#12	554	88	1	`the form at ${width} px keeps edits through a failed submit and sends them on retry`
+tests/ui-contracts/foundation.spec.ts#13	645	51	1	`the sign-in form at ${width} px keeps reveal and recovery between the password and submit`
+tests/ui-contracts/foundation.spec.ts#14	697	56	1	`the form at ${width} px shows a notice without actions and keeps Back usable on a failed refresh`
+tests/ui-contracts/foundation.spec.ts#15	756	126	1	`at ${width} px the selection stays in results and its dialog keeps one action row`
+tests/ui-contracts/foundation.spec.ts#16	886	38	1	the longest selection action stacks only when it needs to and keeps the last row clear
+tests/ui-contracts/foundation.spec.ts#17	926	10	1	`hover underlines the ${variant} label without changing the fill`
+tests/ui-contracts/foundation.spec.ts#18	938	24	1	a primary press drops the label immediately and still clicks 1 px inside the top edge
+tests/ui-contracts/foundation.spec.ts#19	964	20	1	`the bulk bar ${reduced ? 'only fades with reduced motion' : 'rises while fading in'}`
+tests/ui-contracts/foundation.spec.ts#20	987	34	1	`at ${width} px a destructive form keeps its warning visible and locks the alternative during submit`
+tests/ui-contracts/foundation.spec.ts#21	1024	20	1	`at ${width} px the picker icon and taller phone controls apply only at form density`
+tests/ui-contracts/foundation.spec.ts#22	1045	91	1	`at ${width} px the tabbed dialog submits only its available form and keeps focus inside while saving`
+tests/ui-contracts/foundation.spec.ts#23	1138	35	1	radio circles and their labels answer touch-down in the first frame unless locked
+tests/ui-contracts/foundation.spec.ts#24	1174	19	1	a stacked radio group puts each option below the one before it
+tests/ui-contracts/foundation.spec.ts#25	1194	20	1	a pending secondary action guards the entire read dialog and only that action spins
+tests/ui-contracts/foundation.spec.ts#26	1219	110	1	`at ${width} px the dialog keeps its fields and footer inside the viewport in ${scheme} mode`
+tests/ui-contracts/global-search.spec.ts#1	13	18	1	a failed kind retries alone while the other kinds stay
+tests/ui-contracts/global-search.spec.ts#2	32	8	1	a failed search shows its failure with a retry, never an empty result
+tests/ui-contracts/global-search.spec.ts#3	41	6	1	a search without a hit says so
+tests/ui-contracts/global-search.spec.ts#4	48	8	1	a retried kind without a hit leaves „Keine Treffer“ when nothing else matched
+tests/ui-contracts/global-search.spec.ts#5	57	27	1	two failed kinds recover one after the other and each retry reads only its own
+tests/ui-contracts/global-search.spec.ts#6	85	12	1	a kind without a list names how many hits it shows instead of „Alle anzeigen“
+tests/ui-contracts/hidden-copy.spec.ts#1	55	7	1	a lookup by id on the whole page meets the streamed hidden copy and fails strict mode
+tests/ui-contracts/hidden-copy.spec.ts#2	63	8	1	the holiday-region step selects and saves on the shown card beside its hidden copy
+tests/ui-contracts/hydration-settle.spec.ts#1	59	9	1	a hydrated instruction list settles after a server refresh during a pending route transition
+tests/ui-contracts/hydration-settle.spec.ts#2	69	33	1	a tick shows at once, keeps the keyboard, takes no second press and comes back when it is refused
+tests/ui-contracts/hydration-settle.spec.ts#3	103	14	1	a tick pressed while the page starts still counts
+tests/ui-contracts/hydration-settle.spec.ts#4	118	22	1	a tick pressed before the script runs leaves the box as open as its row
+tests/ui-contracts/hydration-settle.spec.ts#5	141	14	1	a list that arrives while a tick is saved does not take the tick back
+tests/ui-contracts/hydration-settle.spec.ts#6	156	20	1	the list read after a refusal does not take back a tick made since
+tests/ui-contracts/hydration-settle.spec.ts#7	177	26	1	a refused move takes back the order, not a tick still being saved
+tests/ui-contracts/hydration-settle.spec.ts#8	204	21	1	what the office types after a refused edit stays when the list is read again
+tests/ui-contracts/hydration-settle.spec.ts#9	226	9	1	a hydrated Aufträge list settles after an own-action echo during a pending route transition
+tests/ui-contracts/hydration-settle.spec.ts#10	236	14	1	the server page stays while its code is under way and something above it changes
+tests/ui-contracts/incoming-decision.spec.ts#1	18	27	1	a double press approves once and its second click cannot follow the replacement action
+tests/ui-contracts/incoming-decision.spec.ts#2	46	14	1	a transport failure retries the displayed version with its original attempt
+tests/ui-contracts/incoming-decision.spec.ts#3	61	38	1	a dispute keeps its reason through a conflict and requires another look at the new version
+tests/ui-contracts/incoming-decision.spec.ts#4	107	15	1	a dispute confirmed after leaving does not replace the reason on return
+tests/ui-contracts/incoming-decision.spec.ts#5	123	32	1	a disputed revisit offers approval, rejection and reopening without a second dispute
+tests/ui-contracts/incoming-decision.spec.ts#6	156	16	1	a missing supplier offers assignment, dispute and rejection, then no card for an empty queue
+tests/ui-contracts/incoming-decision.spec.ts#7	173	36	1	the Skonto day appears immediately, rolls back with a refusal and answers only its finding on save
+tests/ui-contracts/incoming-decision.spec.ts#8	210	24	1	a repeated Skonto save closes at once when the lost first answer is already on screen
+tests/ui-contracts/incoming-decision.spec.ts#9	235	23	1	an open Skonto editor never overwrites a newer deadline on refresh
+tests/ui-contracts/incoming-decision.spec.ts#10	259	16	1	a Skonto refusal stays visible after the competing date removes its finding
+tests/ui-contracts/interaction-audit.spec.ts#1	9	9	1	`a wrapped inline link is pressed on its text, while an overlay still blocks it: ${covered}`
+tests/ui-contracts/interaction-audit.spec.ts#2	20	10	1	a control that leaves interaction after its capture, like an exiting banner, is not pressed
+tests/ui-contracts/interaction-audit.spec.ts#3	36	9	1	a control that turns inert between arming and the press, like an auto-dismissed banner, is no press breach
+tests/ui-contracts/interaction-audit.spec.ts#4	46	9	1	a control removed between arming and the press is judged itself, not the sibling that takes its path
+tests/ui-contracts/interaction-audit.spec.ts#5	66	10	1	`a control removed ${moment}, like a banner that dismisses itself, is no press breach`
+tests/ui-contracts/interaction-audit.spec.ts#6	93	9	1	`a control that ${change} is not skipped`
+tests/ui-contracts/interaction-audit.spec.ts#7	104	4	1	a capture whose root is missing still fails
+tests/ui-contracts/interaction-audit.spec.ts#8	109	9	1	a control whose own press makes it inert still needs press feedback
+tests/ui-contracts/interaction-audit.spec.ts#9	119	11	1	a control covered between arming and the press still fails, and its breach names the cover
+tests/ui-contracts/interaction-audit.spec.ts#10	131	12	1	a control hidden only from assistive technology after its capture is still pressed
+tests/ui-contracts/interaction-audit.spec.ts#11	144	9	1	a control under a fixed overlay still fails, and its breach names the overlay
+tests/ui-contracts/interaction-audit.spec.ts#12	154	11	1	text entry and labels use native focus feedback, while their phone targets are still measured
+tests/ui-contracts/interaction-audit.spec.ts#13	166	7	1	static rows and event propagation wrappers are not actions
+tests/ui-contracts/interaction-audit.spec.ts#14	174	7	1	press feedback is measured on touch-down before release
+tests/ui-contracts/interaction-audit.spec.ts#15	182	7	1	release-only feedback fails the first-frame invariant
+tests/ui-contracts/interaction-audit.spec.ts#16	190	9	1	phone controls are measured at 44 px and text inputs at 16 px
+tests/ui-contracts/interaction-audit.spec.ts#17	200	25	1	a 44 px control keeps its size while it slides, and a 43.98 px control is still too small
+tests/ui-contracts/interaction-audit.spec.ts#18	226	7	1	a hidden hover action has no direct touch path
+tests/ui-contracts/interaction-audit.spec.ts#19	234	8	1	a hover action with a visible equivalent on the same row has a touch path
+tests/ui-contracts/interaction-audit.spec.ts#20	243	8	1	another row does not excuse a hover-only action
+tests/ui-contracts/interaction-audit.spec.ts#21	252	8	1	a tab selected on mouse-down is restored before measuring the next control
+tests/ui-contracts/interaction-audit.spec.ts#22	261	7	1	changing only an invisible child cannot pass as visible feedback
+tests/ui-contracts/interaction-audit.spec.ts#23	269	8	1	measuring controls below the fold restores the captured scroll position
+tests/ui-contracts/interaction-audit.spec.ts#24	278	11	1	a probe layer that still shrinks the page while it closes cannot clamp the captured scroll
+tests/ui-contracts/interaction-audit.spec.ts#25	290	8	1	a menu opened by the probe closes while the captured page keeps loading
+tests/ui-contracts/interaction-audit.spec.ts#26	299	13	1	a menu that returns focus to its trigger on close leaves no focus for the next capture
+tests/ui-contracts/interaction-audit.spec.ts#27	313	7	1	generated control paths stay within the body root
+tests/ui-contracts/interaction-audit.spec.ts#28	321	16	1	pointer intent bookkeeping does not make a wrapper an action
+tests/ui-contracts/interaction-audit.spec.ts#29	338	15	1	dialog control identities ignore unrelated portal siblings
+tests/ui-contracts/interaction-audit.spec.ts#30	354	7	1	an SVG action is measured against the employee target size
+tests/ui-contracts/interaction-audit.spec.ts#31	362	7	1	a hover action hidden with display none needs a touch path
+tests/ui-contracts/interaction-audit.spec.ts#32	370	9	1	desktop hover-revealed controls also need feedback when pressed
+tests/ui-contracts/interaction-audit.spec.ts#33	380	9	1	a nonmodal capture probes its layer without pressing the background
+tests/ui-contracts/interaction-audit.spec.ts#34	390	7	1	a portalled overflow menu supplies the same object touch action
+tests/ui-contracts/interaction-audit.spec.ts#35	398	9	1	a nonvisual dialog attribute cannot count as press feedback
+tests/ui-contracts/interaction-audit.spec.ts#36	408	9	1	a desktop probe neither drags nor commits its press
+tests/ui-contracts/interaction-audit.spec.ts#37	418	7	1	a focusable reading region is not a clickable action
+tests/ui-contracts/interaction-audit.spec.ts#38	426	7	1	a plain click surface still needs press feedback
+tests/ui-contracts/interaction-audit.spec.ts#39	434	7	1	an ARIA option still needs press feedback
+tests/ui-contracts/interaction-audit.spec.ts#40	442	7	1	offscreen feedback cannot pass as a visible first-frame change
+tests/ui-contracts/interaction-audit.spec.ts#41	454	8	1	`a menu opened on touch release supplies only its ${menu.action} action`
+tests/ui-contracts/interaction-audit.spec.ts#42	463	8	1	an asynchronously selected tab finishes restoring its original selection
+tests/ui-contracts/interaction-audit.spec.ts#43	473	8	1	`preparing desktop hover preserves the ${mode} press invariant`
+tests/ui-contracts/interaction-audit.spec.ts#44	483	23	1	visual desktops retain a mouse hover capability across phone probes
+tests/ui-contracts/interaction-audit.spec.ts#45	508	6	1	`captured controls are pressed before a ${handler} navigation replaces them`
+tests/ui-contracts/interaction-audit.spec.ts#46	516	12	1	a press that opens another view in place returns to the captured view
+tests/ui-contracts/interaction-audit.spec.ts#47	529	16	1	a press that opens another view returns even when the history is full
+tests/ui-contracts/interaction-audit.spec.ts#48	546	12	1	a tab press that replaces the query keeps the captured view
+tests/ui-contracts/interaction-audit.spec.ts#49	559	7	1	a banner that leaves the page before its probe is no press breach
+tests/ui-contracts/interaction-audit.spec.ts#50	567	7	1	a banner that turns inert while it dismisses itself is no press breach
+tests/ui-contracts/interaction-audit.spec.ts#51	575	8	1	a tab whose selection waits for a server read is restored once the read lands
+tests/ui-contracts/interaction-audit.spec.ts#52	584	9	1	an open phone drawer owns the available controls and its dismiss surface is pressed last
+tests/ui-contracts/interaction-audit.spec.ts#53	596	19	1	the app shell is pressed once per role, width, scheme and state, the page on every capture
+tests/ui-contracts/interaction-audit.spec.ts#54	616	29	1	a route presses a page control once per role, width, scheme, position, name, state and classes
+tests/ui-contracts/interaction-audit.spec.ts#55	646	11	1	a phone capture that needs touch paths presses its route controls every time
+tests/ui-contracts/interaction-audit.spec.ts#56	658	8	1	a shell breach names the app shell, not the capture that pressed it first
+tests/ui-contracts/interaction-audit.spec.ts#57	667	6	1	an exposed control edge remains a real press target when its center is covered
+tests/ui-contracts/interaction-audit.spec.ts#58	674	8	1	a row cannot borrow its nested action feedback at its center
+tests/ui-contracts/interaction-audit.spec.ts#59	683	7	1	a hover-revealed nested action leaves the row pressable on its exposed edge
+tests/ui-contracts/interaction.spec.ts#1	36	21	1	settled waits for a pending dialog to answer and names the busy element when it never does
+tests/ui-contracts/interaction.spec.ts#2	58	13	1	dismissDialog waits for the request instead of pressing Escape into a pending dialog
+tests/ui-contracts/interaction.spec.ts#3	72	20	1	pressKey refuses a shortcut while focus sits in a text field and presses it elsewhere
+tests/ui-contracts/interaction.spec.ts#4	93	20	1	an activation key waits until its control is enabled, as a client-only action is after hydration
+tests/ui-contracts/inventory-goods-receipt.spec.ts#1	4	41	1	a refused goods receipt keeps what was entered, and only a new opening starts from the open quantities
+tests/ui-contracts/inventory-goods-receipt.spec.ts#2	46	45	1	a goods receipt marks its invalid fields and focuses the first rendered one, regardless of edit order
+tests/ui-contracts/inventory-goods-receipt.spec.ts#3	92	18	1	a refused receipt gives the focus back to the button that sent it
+tests/ui-contracts/inventory-goods-receipt.spec.ts#4	111	22	1	Escape right after the submit does not close the dialog whose request runs
+tests/ui-contracts/inventory-ids-basket.spec.ts#1	5	66	1	a basket line whose article does not fit its unit blocks the takeover, proposals go out with their article, and a database refusal marks its line
+tests/ui-contracts/inventory-ids-basket.spec.ts#2	72	11	1	a double tap cannot accept repriced catalog items from the basket
+tests/ui-contracts/inventory-ids-basket.spec.ts#3	84	71	1	a basket line nothing matches is looked up at the wholesaler: a refusal is retried, the takeover never waits, and after the confirm the line proposes the catalog article while the office’s other decision stays
+tests/ui-contracts/inventory-ids-basket.spec.ts#4	156	23	1	the takeover is sent while the wholesaler lookup still waits for its answer
+tests/ui-contracts/inventory-ids-basket.spec.ts#5	180	22	1	an open lookup preview outlasts a page read whose login read fails
+tests/ui-contracts/inventory-ids-shop.spec.ts#1	53	9	1	without a stored login an Admin gets the way to Einstellungen and no shop button
+tests/ui-contracts/inventory-ids-shop.spec.ts#2	63	11	1	without a stored login Büro learns who sets it up, with no link
+tests/ui-contracts/inventory-ids-shop.spec.ts#3	75	15	1	the choices show a skeleton while they load and a retry when they fail
+tests/ui-contracts/inventory-ids-shop.spec.ts#4	91	19	1	an Auftrag's shop posts the only connected wholesaler and the Auftrag in a new window, then closes
+tests/ui-contracts/inventory-ids-shop.spec.ts#5	111	26	1	from Bestellungen an incomplete form marks and focuses its first field, and a Lager target posts
+tests/ui-contracts/inventory-import.spec.ts#1	69	9	1	the result lists the rejected row even after more than a hundred accepted rows
+tests/ui-contracts/inventory-import.spec.ts#2	79	17	1	a second Enter neither books an unread preview nor closes an unread result
+tests/ui-contracts/inventory-import.spec.ts#3	97	11	1	a mode changed while the preview loads leaves the preview and its mode together
+tests/ui-contracts/inventory-import.spec.ts#4	109	13	1	a preview taller than the phone starts at its counts after mapping the last column
+tests/ui-contracts/inventory-import.spec.ts#5	124	52	1	`CSV keeps cancel and the way back in the footer at ${width} px`
+tests/ui-contracts/inventory-import.spec.ts#6	178	18	1	going back to the mapping after a failed booking checks the file for a repeat again
+tests/ui-contracts/inventory-import.spec.ts#7	225	17	1	a matched row names each price it changes with the old and the new price, and the totals count them
+tests/ui-contracts/inventory-import.spec.ts#8	245	9	1	`capture vorschau-preise at ${width} px, ${colorScheme}`

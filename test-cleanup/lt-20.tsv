@@ -1,0 +1,190 @@
+tests/ui-contracts/ki-panel.spec.ts#1	37	14	1	the panel stops its answer from the composer and keeps the next draft
+tests/ui-contracts/ki-panel.spec.ts#2	52	16	1	a change proposed in the panel waits on its card beside the composer
+tests/ui-contracts/ki-panel.spec.ts#3	70	64	1	`at ${width} px the job sheet keeps the task with its context and the draft at the bottom`
+tests/ui-contracts/ki-rows.spec.ts#1	124	56	1	a running read waits on its answer's line, then shows as its row, collapsed, and reads its result only once opened
+tests/ui-contracts/ki-rows.spec.ts#2	181	52	1	two reads of a turn share one open card of checks with each one's line, and its sources open their records
+tests/ui-contracts/ki-rows.spec.ts#3	235	10	1	a second read folds the first into the card of checks, and keyboard focus moves to its new opener
+tests/ui-contracts/ki-rows.spec.ts#4	246	11	1	a second read folds the first into the card of checks and leaves focus outside the row where it is
+tests/ui-contracts/ki-rows.spec.ts#5	258	17	1	a second read that runs leaves the first as its done row, and both fold into the card of checks once it is done
+tests/ui-contracts/ki-rows.spec.ts#6	276	38	1	a long result at 375 px ends in an ellipsis beside its check and opens by its full name
+tests/ui-contracts/ki-rows.spec.ts#7	315	21	1	a saved read with the old verb and number names its button by the result
+tests/ui-contracts/ki-rows.spec.ts#8	337	22	1	one search shows just the match count and query on a muted 12 px line
+tests/ui-contracts/ki-rows.spec.ts#9	360	42	1	each check at 375 px has a disc beside its title and its result or state below
+tests/ui-contracts/ki-rows.spec.ts#10	403	16	1	a source with a long record number stays on a 375 px screen and keeps its whole name
+tests/ui-contracts/ki-rows.spec.ts#11	420	67	1	a refused tool call shows why, and a row whose turn ended unfinished shows it broke off
+tests/ui-contracts/ki-rows.spec.ts#12	488	31	1	a question waits for one tap, which sends the answer as the next message and marks it
+tests/ui-contracts/ki-rows.spec.ts#13	520	28	1	a turn that ends with a question keeps its sources and „Kopieren“ after the question, in the question's item
+tests/ui-contracts/ki-rows.spec.ts#14	549	37	1	a plan at 375 px marks only completed steps and wraps the text beside the marker
+tests/ui-contracts/ki-rows.spec.ts#15	587	61	1	a to-do list ticks off in place, and a saved thread opens with its rows
+tests/ui-contracts/ki-rows.spec.ts#16	649	35	1	a refused tap leaves the typed draft alone, shows why, and a second tap sends the same command
+tests/ui-contracts/ki-rows.spec.ts#17	685	31	1	a running answer names its running tool, else its open plan step, and stays in place as text arrives
+tests/ui-contracts/ki-rows.spec.ts#18	717	58	1	a failed answer says what its turn made and offers no second send once it made something
+tests/ui-contracts/ki-start.spec.ts#1	51	10	1	the start greets the person by name and the Berlin hour, and the greeting follows the clock
+tests/ui-contracts/ki-start.spec.ts#2	62	10	1	the phone start lists the four newest chats, and „Alle 8“ shows every one and goes to them
+tests/ui-contracts/ki-start.spec.ts#3	73	13	1	the phone header's history button shows every chat; the desktop keeps its column instead
+tests/ui-contracts/ki-start.spec.ts#4	87	6	1	four chats or fewer need no „Alle N“
+tests/ui-contracts/ki-start.spec.ts#5	94	18	1	a new chat counts toward „Alle N“ and leads the four newest
+tests/ui-contracts/ki-start.spec.ts#6	113	27	1	an open chat's phone header ends with „Neuer Chat“, which opens the start, and its title stops before it
+tests/ui-contracts/ki-start.spec.ts#7	160	8	1	a reply to an older chat its address opened keeps its title and leaves „Alle N“ as it was
+tests/ui-contracts/ki-start.spec.ts#8	169	9	1	the desktop header of an older chat its address opened names it and its start after a reply
+tests/ui-contracts/ki-start.spec.ts#9	179	17	1	the desktop start's composer names what the chat prepares, an open chat asks for an answer, and the phone's start for a question
+tests/ui-contracts/ki-start.spec.ts#10	218	16	1	the desktop start offers questions from the office's own work in two columns
+tests/ui-contracts/ki-start.spec.ts#11	236	43	1	`the phone start separates „Letzte Chats“ from three questions with ${threads.length} chats`
+tests/ui-contracts/ki-start.spec.ts#12	280	15	1	a tapped question sends the Anfrage by its number, never its customer, and leaves the draft
+tests/ui-contracts/ki-start.spec.ts#13	296	5	1	without a question from its own work the start shows no section for them
+tests/ui-contracts/ki-start.spec.ts#14	302	13	1	a failed read keeps the questions that loaded and says one is missing, with a retry
+tests/ui-contracts/ki-start.spec.ts#15	316	7	1	when every read failed the start still says so
+tests/ui-contracts/ki-start.spec.ts#16	324	35	1	while the page loads, the start draws all that needs no read and holds places only for the chats and questions
+tests/ui-contracts/lazy-dialog.spec.ts#1	29	23	1	a lazy dialog downloads on intent only, and an early open shows pending until it lands
+tests/ui-contracts/lazy-dialog.spec.ts#2	57	22	1	`closing a form that replaced a loading window ${way} focuses the button that opened it`
+tests/ui-contracts/lazy-dialog.spec.ts#3	81	22	1	an edit chosen while its form downloads shows a busy row, and only the latest choice opens
+tests/ui-contracts/lazy-dialog.spec.ts#4	104	19	1	an edit chosen on a row of another dialog closes the earlier waiting open
+tests/ui-contracts/lazy-dialog.spec.ts#5	124	19	1	opening a loaded dialog closes an edit still waiting for its download
+tests/ui-contracts/lazy-dialog.spec.ts#6	144	12	1	a page that renders again keeps a dialog waiting that opened from a loaded one
+tests/ui-contracts/lazy-dialog.spec.ts#7	157	15	1	a failed download closes the open with an error, and the next open retries
+tests/ui-contracts/lazy-dialog.spec.ts#8	219	19	1	`a ${warning} warning that cannot download leaves the typed value unsaved in its field, and the next save asks`
+tests/ui-contracts/lazy-dialog.spec.ts#9	239	16	1	`a ${warning} warning that cannot download keeps the chosen crew, and the next save asks`
+tests/ui-contracts/lazy-dialog.spec.ts#10	257	28	1	a confirmed crew save runs until the next warning has downloaded, and taking that back saves nothing
+tests/ui-contracts/lazy-dialog.spec.ts#11	313	22	1	`the ${form} form's open warning says that its save failed and keeps the reason for the next try`
+tests/ui-contracts/lazy-dialog.spec.ts#12	336	25	1	a job number taken meanwhile closes the warning and gets the focus, and the next save asks again
+tests/ui-contracts/lazy-dialog.spec.ts#13	363	24	1	`the time area's „${name}“ loads on the retry once the signal is back, without a reload`
+tests/ui-contracts/lazy-dialog.spec.ts#14	409	12	1	the pointer on the button starts the one download, and the form opens from it
+tests/ui-contracts/lazy-dialog.spec.ts#15	422	14	1	a form opened from the phone head and closed on a wider screen gives the focus to its button there
+tests/ui-contracts/lazy-dialog.spec.ts#16	437	11	1	a first press without any sign before it shows the loading window, then the form
+tests/ui-contracts/lazy-dialog.spec.ts#17	449	23	1	a form opened before its download stays until the save ends, then the clock is read and the focus returns
+tests/ui-contracts/lazy-dialog.spec.ts#18	473	17	1	a failed download says so and gives the focus back, and a second press opens the form
+tests/ui-contracts/leistungen.spec.ts#1	41	6	1	a phone row shows the description its desktop row shows
+tests/ui-contracts/leistungen.spec.ts#2	48	16	1	a phone row opens its prices anywhere but on its menu
+tests/ui-contracts/leistungen.spec.ts#3	65	26	1	a refused price keeps the dialog with the typed price and the reason; a saved price closes it
+tests/ui-contracts/leistungen.spec.ts#4	92	37	1	an existing Leistung shows its unit without a choice and saves without one, a unit outside the list too
+tests/ui-contracts/leistungen.spec.ts#5	130	16	1	a new Leistung without number, name and price marks them, focuses the first and saves nothing
+tests/ui-contracts/leistungen.spec.ts#6	147	15	1	„Leistung anlegen“ is hidden while the list failed to load and opens its dialog once the list loads
+tests/ui-contracts/leistungen.spec.ts#7	163	27	1	the filter shows the archive, a chip leads back, and an archived Leistung takes no new price
+tests/ui-contracts/leistungen.spec.ts#8	191	30	1	a wide list previews a row with its recorded prices, and the name still opens them
+tests/ui-contracts/leistungen.spec.ts#9	231	15	1	`package archive projects immediately and rolls back a refusal at ${width}px`
+tests/ui-contracts/leistungen.spec.ts#10	246	26	1	`a refused package edit restores the row and keeps the entered name at ${width}px`
+tests/ui-contracts/leistungen.spec.ts#11	273	24	1	`package edit projects before the answer and confirms on the next read at ${width}px`
+tests/ui-contracts/leistungen.spec.ts#12	299	13	1	an edited package leaving the current page clears its unconfirmed layer
+tests/ui-contracts/leistungen.spec.ts#13	314	12	1	`a failed refresh closes the open service menu at ${width}px`
+tests/ui-contracts/leistungen.spec.ts#14	328	15	1	archived price history offers retry inside the dialog after a failed refresh
+tests/ui-contracts/leistungen.spec.ts#15	344	26	1	a failed refresh keeps the price draft but waits for fresh data before saving
+tests/ui-contracts/leistungen.spec.ts#16	371	6	1	the first service can be created from the empty list
+tests/ui-contracts/leistungen.spec.ts#17	383	37	1	`the ${title} header, search and results keep their positions after loading`
+tests/ui-contracts/leistungen.spec.ts#18	422	30	1	from 1536 px the preview lists every line of a package, names what an insert leaves out and opens the dialog
+tests/ui-contracts/leistungen.spec.ts#19	453	26	1	a package saves its lines in the order shown and a free description with its line breaks
+tests/ui-contracts/leistungen.spec.ts#20	480	11	1	„Leistungspaket anlegen“ is hidden while the list failed to load
+tests/ui-contracts/leistungen.spec.ts#21	496	12	1	`${title} drops archive undo when the list goes stale`
+tests/ui-contracts/leistungen.spec.ts#22	509	27	1	`${title} keeps the edit draft and requires a retry after a stale read`
+tests/ui-contracts/leistungen.spec.ts#23	538	9	1	Leistungen drops archive undo when the list goes stale
+tests/ui-contracts/leistungen.spec.ts#24	548	19	1	the package preview waits for the saved version before editing again
+tests/ui-contracts/leistungen.spec.ts#25	568	10	1	an archive that answers after the refresh failed confirms without undo
+tests/ui-contracts/leistungen.spec.ts#26	579	17	1	the package is editable when the saved page arrives before the answer
+tests/ui-contracts/leistungen.spec.ts#27	602	18	1	`${title} keeps the create draft when a new search fails`
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#1	119	36	1	a waiting completion names every failing gate with the step that clears it
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#2	160	8	1	`a colleague's running time holds completion while the viewer ${viewer}`
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#3	170	33	1	own running time as the only open point ends and completes in one click
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#4	204	15	1	own running time ended without signal waits on the phone and completes nothing
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#5	220	23	1	ending own time with another gate open drops the clock gate without a live event
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#6	251	28	1	a refused clock end shows inline and the worker retries at the same button
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#7	280	20	1	a refused completion after the clock ended shows inline
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#8	301	21	1	the dock reports a refused clock end on Details and Auftrag, then clears it on retry
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#9	323	18	1	retrying a failed dispatch refreshes the route before the job offers completion as primary
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#10	342	26	1	a failed live read of a newly dispatched job keeps the retry even after an empty list
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#11	369	37	1	a withdrawal reaching the route before the cards never offers both primary actions
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#12	407	21	1	a visit the office changes during a Rückfrage keeps the text and takes the sending away
+tests/ui-contracts/lifecycle-completion-gates.spec.ts#13	429	20	1	two waiting visits are each confirmed on their own card, a single one in the dock
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#1	31	24	1	the choices load with the open dialog, which keeps what was picked while they arrive
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#2	56	21	1	a live change under the open dialog waits for it, leaves the pick alone and reads no choices
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#3	78	16	1	a failed read of the choices says so and loads them on retry
+tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#4	95	22	1	each kind reads its own choices, and a searched pick keeps its name when the list opens again
+tests/ui-contracts/lifecycle-transition.spec.ts#1	27	35	1	a refused status change closes the dialog, restores the previous state and reports the rule
+tests/ui-contracts/lifecycle-transition.spec.ts#2	101	28	1	a read that answers under an open dialog leaves the dialog alone, names a change, and shows on close
+tests/ui-contracts/lifecycle-transition.spec.ts#3	130	28	1	a read somebody waits for shows its state under the open dialog
+tests/ui-contracts/lifecycle-transition.spec.ts#4	159	15	1	route metadata of a cancelled legacy job shows the work state, not the legacy status
+tests/ui-contracts/list-navigation.spec.ts#1	25	18	1	completed pagination does not become pending again after another control changes the URL
+tests/ui-contracts/list-navigation.spec.ts#2	44	19	1	rapid searches retain the latest request across an intermediate URL commit
+tests/ui-contracts/list-navigation.spec.ts#3	64	30	1	a filter change while a cleared search is pending keeps the search cleared across an earlier search commit
+tests/ui-contracts/list-navigation.spec.ts#4	95	22	1	a filtered-to-empty list's reset clears its search and filters in the first frame and in the URL
+tests/ui-contracts/list-navigation.spec.ts#5	118	36	1	an inventory figure opens exactly the articles it counts, and a tab keeps the filters
+tests/ui-contracts/list-navigation.spec.ts#6	155	13	1	a tab whose read was given up does not come back with the next filter
+tests/ui-contracts/list-navigation.spec.ts#7	169	12	1	a settled search keeps the space before the next word
+tests/ui-contracts/list-navigation.spec.ts#8	182	11	1	a timed-out order reset restores the status and supplier of the visible list
+tests/ui-contracts/list-navigation.spec.ts#9	194	16	1	a queued return to the current URL stays pending until dispatched and then settles
+tests/ui-contracts/list-navigation.spec.ts#10	211	11	1	clearing a search before its first dispatch cancels it without making a router request
+tests/ui-contracts/list-navigation.spec.ts#11	223	19	1	returning to an in-flight search settles when it commits without dispatching it twice
+tests/ui-contracts/list-navigation.spec.ts#12	243	11	1	dispatching a search does not render the unchanged list again before its URL commits
+tests/ui-contracts/list-navigation.spec.ts#13	255	33	1	a keystroke between a URL commit and its passive effects still navigates
+tests/ui-contracts/list-navigation.spec.ts#14	289	11	1	history navigation cancels a queued search and new pagination uses that URL
+tests/ui-contracts/list-navigation.spec.ts#15	301	16	1	another control replaces an unfinished request and cancels its queued follow-up
+tests/ui-contracts/list-navigation.spec.ts#16	318	24	1	pager retains a distinct count announcement and truthful loading feedback while a page is pending
+tests/ui-contracts/live-read-cause.spec.ts#1	100	3	1	each catch-up and change starts the same reads at the same moments
+tests/ui-contracts/live-read-cause.spec.ts#2	104	5	1	only the reads a join alone asked for carry the join catch-up tag
+tests/ui-contracts/live-read-cause.spec.ts#3	110	12	1	a count read whose connection broke is sent once more by itself
+tests/ui-contracts/locator-observation.spec.ts#1	23	19	1	locator timing preserves hidden, zero-size and ambiguous selector failures
+tests/ui-contracts/locator-observation.spec.ts#2	43	48	1	locator timing ends in the browser while producer confirmation remains pending
+tests/ui-contracts/locator-observation.spec.ts#3	93	19	1	`locator timing rejects ${failure} without turning a visible result green`
+tests/ui-contracts/locator-observation.spec.ts#4	114	22	1	locator timing resolves a result over the target but inside the tolerance limit and records it as over target
+tests/ui-contracts/locator-observation.spec.ts#5	137	25	1	locator timing preserves a slow correct observation for final qualification and lets the task continue
+tests/ui-contracts/maintenance-contract.spec.ts#1	106	26	1	`the record keeps its places when it, its plans and its files arrive at ${width} px`
+tests/ui-contracts/maintenance-contract.spec.ts#2	136	26	1	`a contract for every site moves only by the parts it lacks at ${width} px`
+tests/ui-contracts/maintenance-contract.spec.ts#3	166	31	1	`@ACCEPT maintenance contract ${role} ${width} ${scheme}`
+tests/ui-contracts/maintenance-contract.spec.ts#4	198	30	1	the record names its contract, its site and each plan, and leads on from them
+tests/ui-contracts/maintenance-contract.spec.ts#5	229	8	1	a contract for every site offers neither a call nor directions
+tests/ui-contracts/maintenance-contract.spec.ts#6	238	18	1	a failed refresh keeps the contract without its links, and the retry brings them back
+tests/ui-contracts/maintenance-contract.spec.ts#7	257	18	1	a renamed file shows its new name with the save, before any live event
+tests/ui-contracts/maintenance-contract.spec.ts#8	276	18	1	a contact that cannot be read hides neither the contract nor its plans and files
+tests/ui-contracts/maintenance-contract.spec.ts#9	295	19	1	the files load, fail and refresh without the record
+tests/ui-contracts/maintenance-contract.spec.ts#10	315	16	1	another contract under the same number never keeps the files and plans of the first
+tests/ui-contracts/maintenance-lists.spec.ts#1	12	20	1	`every Wartung row keeps its text and buttons inside the page at ${width} px`
+tests/ui-contracts/maintenance-lists.spec.ts#2	33	11	1	the due table keeps its headers in place when the rows arrive
+tests/ui-contracts/maintenance-lists.spec.ts#3	46	21	1	`a due row says its state, its overdue mark and its one next step at ${width} px`
+tests/ui-contracts/maintenance-lists.spec.ts#4	69	23	1	`a contract leads to its page and one being saved leads nowhere at ${width} px`
+tests/ui-contracts/maintenance-lists.spec.ts#5	93	13	1	a plan offers the steps of its state, and one being saved offers none
+tests/ui-contracts/maintenance-settings.spec.ts#1	8	20	1	a maintenance window validates on submit, shows pending immediately and keeps input after refusal
+tests/ui-contracts/maintenance-settings.spec.ts#2	29	17	1	a live setting refresh adopts a clean field and preserves an unsaved draft, including after refusal
+tests/ui-contracts/maintenance-settings.spec.ts#3	47	16	1	an unrelated refresh keeps unsaved columns and a changed saved selection resets them
+tests/ui-contracts/maintenance-settings.spec.ts#4	64	16	1	an edit after a successful save survives the delayed refreshed maintenance value
+tests/ui-contracts/maintenance-settings.spec.ts#5	81	21	1	an empty column choice is refused at its group, takes the focus and sends nothing
+tests/ui-contracts/maintenance-settings.spec.ts#6	103	14	1	a failed read withholds only its own form, and a failed refresh keeps the draft
+tests/ui-contracts/maintenance-settings.spec.ts#7	118	19	1	the retry of a failed refresh runs until the refresh ends, also when it fails again or gets lost
+tests/ui-contracts/maintenance-settings.spec.ts#8	138	28	1	a refused save leaves no error behind once the next save starts, whatever that one finds
+tests/ui-contracts/markers.spec.ts#1	174	4	1	the page keeps the German text of the bundle
+tests/ui-contracts/markers.spec.ts#2	179	32	1	a marker has one size and no line grows with it
+tests/ui-contracts/markers.spec.ts#3	212	34	1	a sign stands in the middle of the first line of words that wrap, in both sizes
+tests/ui-contracts/markers.spec.ts#4	248	4	1	`nothing cuts a marker or a kind icon in the ${scheme} theme`
+tests/ui-contracts/markers.spec.ts#5	253	7	1	`a pill does not cut its glyph in the ${scheme} theme`
+tests/ui-contracts/markers.spec.ts#6	262	8	1	the check sees a cut edge
+tests/ui-contracts/markers.spec.ts#7	271	15	1	the check sees a glyph that only WebKit cuts
+tests/ui-contracts/markers.spec.ts#8	293	17	1	in WebKit, a reply of one long word stays inside its row of „Meine Meldungen“ on a phone
+tests/ui-contracts/member-role.spec.ts#1	40	4	1	'the directory defaults to members for ' + (query || 'no tab')
+tests/ui-contracts/member-role.spec.ts#2	45	16	1	the tab URL survives history and the join anchor stays outside search
+tests/ui-contracts/member-role.spec.ts#3	61	9	1	one press on a tab adds one step to go back
+tests/ui-contracts/member-role.spec.ts#4	70	7	1	a pressed tab keeps the focus when the invitation action leaves the header
+tests/ui-contracts/member-role.spec.ts#5	77	9	1	keyboard focus follows the tab when the invitation action leaves the header
+tests/ui-contracts/member-role.spec.ts#6	86	19	1	a failed qualification refresh leaves the open member confirmation in place
+tests/ui-contracts/member-role.spec.ts#7	105	33	1	the preview follows visible rows, closes and forgets a previous organization
+tests/ui-contracts/member-role.spec.ts#8	138	39	1	an escalation from the list menu waits for the confirmation and a cancel changes nothing
+tests/ui-contracts/member-role.spec.ts#9	178	13	1	a downgrade from the list menu applies at once
+tests/ui-contracts/member-role.spec.ts#10	192	7	1	a long reason for a day without target wraps inside the row on a phone
+tests/ui-contracts/member-role.spec.ts#11	200	16	1	an escalation from the detail header menu waits for the confirmation
+tests/ui-contracts/member-role.spec.ts#12	217	16	1	an escalation from the profile role field waits for the confirmation
+tests/ui-contracts/member-role.spec.ts#13	234	23	1	the record invitation fills the phone panel and stands beside the desktop title
+tests/ui-contracts/next-queue.spec.ts#1	6	22	1	`Next starts the queued refresh before the action result on ${navigate ? 'Back' : 'a streamed route'}`
+tests/ui-contracts/offer-delivery.spec.ts#1	10	36	1	the newest revision is sent by email and retried; a replaced revision lists its sends and offers no send
+tests/ui-contracts/offer-delivery.spec.ts#2	47	22	1	„Erneut senden“ retries the failed email of the newest revision, pending until its answer
+tests/ui-contracts/offer-delivery.spec.ts#3	71	13	1	a failed send in the dialog keeps its text readable beside its state and retry
+tests/ui-contracts/offer-delivery.spec.ts#4	85	18	1	a stale page’s newest revision turns read-only when its read names a later revision
+tests/ui-contracts/office-job-list.spec.ts#1	54	12	1	`the ${role} list holds its regions while it loads at ${width} px`
+tests/ui-contracts/office-job-list.spec.ts#2	68	32	1	`office navigation, create and the global undated list at ${width} px`
+tests/ui-contracts/office-job-list.spec.ts#3	102	28	1	the wide office preview groups address and lead directly below the metadata
+tests/ui-contracts/office-job-list.spec.ts#4	164	38	1	`the counts follow an own create in the first frame and ${accepted ? 'count it once' : 'go back when it fails'}`
+tests/ui-contracts/office-job-list.spec.ts#5	204	20	1	a read that brings an own create to another page before its save answers counts it once
+tests/ui-contracts/office-job-list.spec.ts#6	225	27	1	an own job under a project that is not on the page leaves the counts to the server
+tests/ui-contracts/office-job-list.spec.ts#7	253	21	1	a deleted project keeps the server counts until the next read brings its jobs
+tests/ui-contracts/office-job-list.spec.ts#8	276	18	1	`an office read failure keeps desktop headings and one retry at ${width} px`
+tests/ui-contracts/office-job-list.spec.ts#9	296	23	1	a failed office preview retries locally and never leaves old facts on another row
+tests/ui-contracts/office-job-list.spec.ts#10	320	18	1	the open preview follows lead changes and keeps stale facts until retry
+tests/ui-contracts/office-job-list.spec.ts#11	339	30	1	a job waiting for the saved version cannot reopen the preview on a different row
+tests/ui-contracts/offline-clock.spec.ts#1	14	55	1	a capture refused after another tab’s sign-out says so, also once no clock is left to show
+tests/ui-contracts/offline-clock.spec.ts#2	86	26	1	`the page a sign-out lands on says ${says === null ? 'nothing when no unsent work stays' : `so when ${marks.join(' and ')} stays`} on the phone, naming no perso
+tests/ui-contracts/offline-clock.spec.ts#3	113	29	1	the page a sign-out lands on names a draft another tab stored after the page loaded

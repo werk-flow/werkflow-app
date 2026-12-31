@@ -1,0 +1,190 @@
+tests/ui-contracts/billing-review.spec.ts#1	35	15	1	the time warning precedes the empty state and disappears when all time is approved
+tests/ui-contracts/billing-review.spec.ts#2	51	7	1	a project order superseding an empty job review shows where du record new steps
+tests/ui-contracts/billing-review.spec.ts#3	59	14	1	a pristine billing form adopts the refreshed basis version and price before the first edit
+tests/ui-contracts/billing-review.spec.ts#4	74	18	1	an edited billing form keeps its reviewed version and the existing refusal after a refresh
+tests/ui-contracts/billing-review.spec.ts#5	93	18	1	a used fitting a refresh adds saves as the exclusion its row shows
+tests/ui-contracts/billing-review.spec.ts#6	112	32	1	a released Nachtrag’s line saves at its own price, which the office cannot change
+tests/ui-contracts/billing-review.spec.ts#7	145	16	1	a running save holds the corrections, and a failed one keeps the entries
+tests/ui-contracts/billing-review.spec.ts#8	162	56	1	the open step keeps what the office typed while a correction opens, closes and saves
+tests/ui-contracts/billing-review.spec.ts#9	221	30	1	`a refresh that fails keeps the page and the typed step, which saves once a read succeeds: ${failure}`
+tests/ui-contracts/billing-review.spec.ts#10	280	16	1	`a partial save of ${metres} m whose answer was lost is one step after the retry`
+tests/ui-contracts/billing-review.spec.ts#11	323	14	1	entries changed after a lost answer never save beside the step it saved
+tests/ui-contracts/billing-review.spec.ts#12	338	11	1	a changed press that saved itself and lost its answer is not billed again
+tests/ui-contracts/billing-review.spec.ts#13	350	10	1	entries changed back after a lost answer are not billed again
+tests/ui-contracts/billing-review.spec.ts#14	361	10	1	failed reads before any save never call the step unclear
+tests/ui-contracts/billing-review.spec.ts#15	372	11	1	a refused retry keeps the key of a first press that may still arrive
+tests/ui-contracts/billing-review.spec.ts#16	384	9	1	a credit a refresh prefilled after a lost answer is not reported as saved
+tests/ui-contracts/billing-review.spec.ts#17	394	13	1	a retry without a change is the saved step, although used-up rows left the form
+tests/ui-contracts/billing-review.spec.ts#18	408	31	1	nothing saves while a saved step is not in the list yet
+tests/ui-contracts/billing-review.spec.ts#19	440	25	1	a saved correction that is not in the list yet holds the open step, which keeps its entries
+tests/ui-contracts/billing-review.spec.ts#20	466	23	1	a correction open while a refresh fails keeps its entry and saves once a read succeeds
+tests/ui-contracts/billing-review.spec.ts#21	490	10	1	an invoice menu open while a refresh fails creates no invoice
+tests/ui-contracts/billing-review.spec.ts#22	501	25	1	a correction whose answer was lost is one step, also from a dialog opened again
+tests/ui-contracts/billing-review.spec.ts#23	533	33	1	a step names its invoices, and the page the newest step without one
+tests/ui-contracts/billing-review.spec.ts#24	567	25	1	beside an issued Schlussrechnung the button drafts the plain Rechnung without a menu
+tests/ui-contracts/billing-review.spec.ts#25	593	15	1	an Abschlagsrechnung from a page older than the issued Schlussrechnung is refused in words
+tests/ui-contracts/billing-review.spec.ts#26	609	12	1	once the Schlussrechnung is cancelled, the step offers every kind again
+tests/ui-contracts/billing-review.spec.ts#27	622	7	1	the only kind left on a Schlussrechnung’s draft is drafted without a menu
+tests/ui-contracts/billing-review.spec.ts#28	630	13	1	an invoice submitted for its release reads „Zur Freigabe“ on its step
+tests/ui-contracts/billing-review.spec.ts#29	644	24	1	the Schlussrechnung stands once beside the steps, waits for a save and names its refusal there
+tests/ui-contracts/billing-review.spec.ts#30	686	21	1	`a lost answer leaves no failure beside the invoice that arrived: ${kind}`
+tests/ui-contracts/billing-review.spec.ts#31	708	28	1	a lost answer leaves no failure beside its Schlussrechnung while another step keeps the button
+tests/ui-contracts/billing-review.spec.ts#32	737	38	1	a lost answer leaves no failure beside its Rechnung while an Abschlagsrechnung keeps the button
+tests/ui-contracts/billing-review.spec.ts#33	776	32	1	an invoice seen and deleted while its press runs leaves neither the failure nor the key
+tests/ui-contracts/billing-review.spec.ts#34	809	21	1	after its draft was deleted, Back offers the Schlussrechnung again as a new press
+tests/ui-contracts/billing-review.spec.ts#35	831	13	1	a step whose positions are all handed back offers no invoice and no correction to save
+tests/ui-contracts/billing-review.spec.ts#36	845	10	1	the facts link the customer and the work
+tests/ui-contracts/billing-review.spec.ts#37	856	27	1	a step another person saved keeps the draft; the own accepted step starts afresh
+tests/ui-contracts/billing-review.spec.ts#38	884	29	1	approved time a Zeitkorrektur lowered saves its credit at the billed price; a time change asks for a new press
+tests/ui-contracts/break-rule-week.spec.ts#1	30	32	1	the employee record opens with live status and keeps the week in place
+tests/ui-contracts/break-rule-week.spec.ts#2	70	16	1	`${region}: a break rule switched on midweek leaves Monday's numbers as they were`
+tests/ui-contracts/break-rule-week.spec.ts#3	88	12	1	Mitarbeiter: the list deducts the automatic break from a running shift, as the detail does
+tests/ui-contracts/break-rule-week.spec.ts#4	101	23	1	Mitarbeiter: a correction approved in another session reaches the open list and detail
+tests/ui-contracts/break-rule-week.spec.ts#5	125	17	1	Zeiterfassung: a rule saved in another session rebuilds the open week, also without earlier versions
+tests/ui-contracts/break-rule-week.spec.ts#6	164	19	1	Zeiterfassung: a rule saved in another session reaches the open week through its own read
+tests/ui-contracts/break-rule-week.spec.ts#7	184	12	1	Zeiterfassung: a failed read of the saved rule marks the open week stale
+tests/ui-contracts/break-rule-week.spec.ts#8	197	36	1	Zeiterfassung: a retry replaces the running week read, and a failed replacement keeps the targets that showed
+tests/ui-contracts/browser-observation.spec.ts#1	24	39	1	browser observation rejects hidden streamed content and detects the same visible calendar marker as Locator
+tests/ui-contracts/browser-observation.spec.ts#2	64	39	1	a confirmed assignment needs its exact visible job number, alone or beside other fields
+tests/ui-contracts/browser-observation.spec.ts#3	104	18	1	event observation preserves title matching, occurrence ordinal and zero-size visibility
+tests/ui-contracts/browser-observation.spec.ts#4	123	24	1	a new standalone visit cannot be substituted by a recurrence or another date after event reordering
+tests/ui-contracts/browser-observation.spec.ts#5	148	21	1	a held result stays unobserved until the real DOM predicate becomes ready
+tests/ui-contracts/browser-observation.spec.ts#6	170	25	1	a failed producer cannot qualify even when its result appeared
+tests/ui-contracts/browser-observation.spec.ts#7	196	22	1	a receiving-page reload invalidates freshness instead of manufacturing visibility
+tests/ui-contracts/browser-observation.spec.ts#8	219	29	1	legitimate document navigation shares an absolute browser clock without adding post-observation work
+tests/ui-contracts/browser-observation.spec.ts#9	249	14	1	missing content remains a failed observation under the diagnostic timeout
+tests/ui-contracts/browser-observation.spec.ts#10	264	33	1	a correct result after the hard deadline remains red with browser timestamps
+tests/ui-contracts/busy-elements.spec.ts#1	32	16	1	busyElements names each busy element by its signals, name and nearest region, and counts repeats once
+tests/ui-contracts/busy-elements.spec.ts#2	49	8	1	busyElements of a scope reads the scope itself and its contents only
+tests/ui-contracts/busy-elements.spec.ts#3	58	7	1	busyElements of a scope that is a loading calendar reports the calendar
+tests/ui-contracts/busy-elements.spec.ts#4	66	6	1	busyElements is empty on a settled page
+tests/ui-contracts/busy-elements.spec.ts#5	85	13	1	busyBesides accepts only the busy region it names, and never a page-wide marker
+tests/ui-contracts/calendar-board-exit.spec.ts#1	23	10	1	in the week after an exit, the leaver’s solo visit waits in „Ohne Zuweisung“ and the shared one stays with the other worker
+tests/ui-contracts/calendar-board-exit.spec.ts#2	34	9	1	a card taken from „Ohne Zuweisung“ onto a person replaces the leaver
+tests/ui-contracts/calendar-board-exit.spec.ts#3	44	12	1	in the exit week a visit on a hatched day stays in the leaver’s row, warned, and the day reads overbooked
+tests/ui-contracts/calendar-board-exit.spec.ts#4	57	9	1	a search that hides the leaver’s all-day visit leaves its hatched day overbooked
+tests/ui-contracts/calendar-board.spec.ts#1	29	11	1	cancelling parking restores every visit of that job immediately
+tests/ui-contracts/calendar-board.spec.ts#2	46	18	1	a reassign drop moves the card optimistically, writes the planning entry, and a refusal restores it with the sentence
+tests/ui-contracts/calendar-board.spec.ts#3	65	17	1	a confirmed drop offers Undo, which writes the inverse and reports its own failure
+tests/ui-contracts/calendar-board.spec.ts#4	85	22	1	a drop and its Undo name the visit they were made against
+tests/ui-contracts/calendar-board.spec.ts#5	128	46	1	a form refused because the visit changed keeps its input, and closing it brings the current visit without a live event
+tests/ui-contracts/calendar-board.spec.ts#6	175	20	1	the form cancels the visit it showed, and a refusal closes with a fresh calendar
+tests/ui-contracts/calendar-board.spec.ts#7	197	12	1	`a visit whose warnings changed meanwhile is not saved by a second Enter from ${from}`
+tests/ui-contracts/calendar-board.spec.ts#8	211	8	1	a transport rejection restores the card and names the connection
+tests/ui-contracts/calendar-board.spec.ts#9	220	9	1	a started occurrence is history: not a drag source, no handles, no write
+tests/ui-contracts/calendar-board.spec.ts#10	230	20	1	pointer moves during a drag commit nothing in React and Escape cancels without a write
+tests/ui-contracts/calendar-board.spec.ts#11	253	22	1	a colleague’s change waits while a card is dragged and is read once the drag ends
+tests/ui-contracts/calendar-board.spec.ts#12	276	10	1	Enter on a focused card opens it and arrow keys move between cells
+tests/ui-contracts/calendar-board.spec.ts#13	287	18	1	a stationary touch long-press shows the current card label and Escape cancels
+tests/ui-contracts/calendar-board.spec.ts#14	306	18	1	capacity and recorded time stay below occupied lanes in both densities
+tests/ui-contracts/calendar-board.spec.ts#15	325	14	1	a narrow day wraps enlarged hours below the cards without covering either figure
+tests/ui-contracts/calendar-board.spec.ts#16	340	28	1	the loading week has the head, the columns and the row heights of the board
+tests/ui-contracts/calendar-board.spec.ts#17	369	14	1	a sticky name cannot receive a drop on the day hidden behind it
+tests/ui-contracts/calendar-board.spec.ts#18	384	14	1	a week reveals today even when the previous view left a scroll offset
+tests/ui-contracts/calendar-board.spec.ts#19	399	21	1	a narrow week opens on today and leaves a manual scroll alone
+tests/ui-contracts/calendar-board.spec.ts#20	421	5	1	a name says the planned hours of the week
+tests/ui-contracts/calendar-board.spec.ts#21	427	23	1	today is one frame around its column, from the head through the rows, and takes no pointer
+tests/ui-contracts/calendar-board.spec.ts#22	451	17	1	the head and the names stay in view while four weeks scroll
+tests/ui-contracts/calendar-board.spec.ts#23	469	20	1	an absence bar paints above the day cells: its label is the hit-test target at its center
+tests/ui-contracts/calendar-board.spec.ts#24	490	13	1	the phone list shows each absence under every day it covers
+tests/ui-contracts/calendar-board.spec.ts#25	504	8	1	leaving a saving calendar disposes only its own progress feedback
+tests/ui-contracts/calendar-board.spec.ts#26	513	8	1	disposing calendar progress cannot dismiss a newer page message
+tests/ui-contracts/calendar-board.spec.ts#27	523	39	1	`the ${width} px week reserves the strip, person header and visit while loading`
+tests/ui-contracts/calendar-board.spec.ts#28	564	10	1	recorded work prevents a free day even with actual hours hidden across four weeks
+tests/ui-contracts/calendar-board.spec.ts#29	575	13	1	the phone groups visits by person with the week total and only calls an unfiltered workday free
+tests/ui-contracts/calendar-change-observation.spec.ts#1	7	43	1	`calendar ${state} observation requires the exact DOM result and a ready receiver`
+tests/ui-contracts/calendar-change-observation.spec.ts#2	52	26	1	calendar removal does not treat a merely hidden record as deleted
+tests/ui-contracts/calendar-day-filter.spec.ts#1	14	28	1	hiding the only phone visit offers a reset and leaves an empty colleague free
+tests/ui-contracts/calendar-day-filter.spec.ts#2	43	42	1	a timed visit hidden on the next day never makes its assignee look free
+tests/ui-contracts/calendar-day-loading.spec.ts#1	20	27	1	`employee day keeps its loading geometry on ${date} in ${scheme}`
+tests/ui-contracts/calendar-day-loading.spec.ts#2	55	16	1	`office phone names the holiday once and keeps personal context on ${date}`
+tests/ui-contracts/calendar-day-loading.spec.ts#3	74	29	1	`the loading day opens at the same hour with the same person rail and lane at ${width}`
+tests/ui-contracts/calendar-day-loading.spec.ts#4	105	12	1	the absence starts under the name beside the initials
+tests/ui-contracts/calendar-day-visit-loading.spec.ts#1	21	64	1	`the personal phone day reserves the first visit at ${width} in ${scheme}`
+tests/ui-contracts/calendar-day.spec.ts#1	29	21	1	a resize waits for persistence and a rejected write restores the duration and releases ownership
+tests/ui-contracts/calendar-day.spec.ts#2	51	29	1	desktop rows grow with the available height and keep readable cards
+tests/ui-contracts/calendar-day.spec.ts#3	81	11	1	a visit without a time stays readable beside the sticky name column
+tests/ui-contracts/calendar-day.spec.ts#4	93	17	1	an earlier failure stays visible without hiding the later entry Undo
+tests/ui-contracts/calendar-day.spec.ts#5	111	17	1	a confirmed resize offers Undo whose returned failure is visible and releases ownership
+tests/ui-contracts/calendar-day.spec.ts#6	129	26	1	a card dropped past midnight is refused at the pointer and never written
+tests/ui-contracts/calendar-day.spec.ts#7	156	9	1	resizing an expanded short visit follows its actual endpoint
+tests/ui-contracts/calendar-day.spec.ts#8	166	36	1	resizing recorded time opens a reason-required correction without changing the saved block
+tests/ui-contracts/calendar-day.spec.ts#9	203	32	1	the phone day list exposes short activities and visits without a cropped timeline
+tests/ui-contracts/calendar-day.spec.ts#10	236	29	1	every day card names a person who left, on the timeline, in the all-day tray and on a phone
+tests/ui-contracts/calendar-day.spec.ts#11	266	71	1	the whole now dot stays centred below the pinned hour axis through zoom and scroll
+tests/ui-contracts/calendar-day.spec.ts#12	338	12	1	a short visit keeps its true extent and a keyboard path at 768
+tests/ui-contracts/calendar-day.spec.ts#13	351	13	1	moving the pointer during a drag commits no day rows
+tests/ui-contracts/calendar-day.spec.ts#14	366	44	1	`a ${width} px day visit shows its time, customer and address inside the shortest lane`
+tests/ui-contracts/calendar-dialogs.spec.ts#1	15	27	1	the three entry tabs fit the phone and arrow keys switch the only submitting form
+tests/ui-contracts/calendar-dialogs.spec.ts#2	43	26	1	a refused series keeps the active draft, the shown conflict and its justification
+tests/ui-contracts/calendar-dialogs.spec.ts#3	70	32	1	series extension wraps below its explanation, skip leads back to the same visit and warning
+tests/ui-contracts/calendar-dialogs.spec.ts#4	103	14	1	a planning exception shows who and when, and only explicit confirmation accepts a reason
+tests/ui-contracts/calendar-dialogs.spec.ts#5	124	23	1	open + ' keeps the row dialog and draft until the answer'
+tests/ui-contracts/calendar-month-keyboard.spec.ts#1	38	35	1	Tab reaches today as the one day stop and arrow keys move inside the grid
+tests/ui-contracts/calendar-month-keyboard.spec.ts#2	75	19	1	`at 320 with a ${standard}px default font the last Sunday stays fully visible when moving right from Saturday`
+tests/ui-contracts/calendar-month-keyboard.spec.ts#3	96	16	1	Enter and Space open the focused day, Enter on a chip opens the chip
+tests/ui-contracts/calendar-month.spec.ts#1	30	18	1	month weeks fill a tall desktop without collapsing their content
+tests/ui-contracts/calendar-month.spec.ts#2	49	17	1	a date drop moves the visit optimistically and a refusal restores it
+tests/ui-contracts/calendar-month.spec.ts#3	67	14	1	a day with more visits than fit shows „+n mehr" and lists them all in a popover
+tests/ui-contracts/calendar-month.spec.ts#4	82	23	1	a failed first write cancels dependent queued moves and allows a fresh gesture
+tests/ui-contracts/calendar-month.spec.ts#5	106	17	1	a failed second move restores the last confirmed position
+tests/ui-contracts/calendar-month.spec.ts#6	124	5	1	the same date is not a change: releasing on the source cell writes nothing
+tests/ui-contracts/calendar-month.spec.ts#7	130	15	1	failed Undo cancels a dependent gesture and preserves the confirmed position
+tests/ui-contracts/calendar-month.spec.ts#8	146	21	1	dragging across dates paints a valid target without rendering the day cells again
+tests/ui-contracts/calendar-month.spec.ts#9	168	18	1	at 768 the locked visit leaves room for its title and overflow still shows job numbers
+tests/ui-contracts/calendar-month.spec.ts#10	187	17	1	a started span takes the first free lane after a crowded day and stays locked in both places
+tests/ui-contracts/calendar-month.spec.ts#11	211	14	1	at 1280 the sidebar and parking panel leave the visit title legible
+tests/ui-contracts/calendar-month.spec.ts#12	226	10	1	at 1280 the parking panel cannot squeeze the name out of a work block
+tests/ui-contracts/calendar-month.spec.ts#13	237	9	1	the time range fits at 1280 and gives way to the name at 768
+tests/ui-contracts/calendar-month.spec.ts#14	247	12	1	the planning shortcut appears on hover and on keyboard focus
+tests/ui-contracts/calendar-month.spec.ts#15	263	12	1	the phone day list keeps a 44 px recorded hour at a 14 px default font
+tests/ui-contracts/calendar-month.spec.ts#16	276	15	1	an employee can tap the bottom edge of a month appointment at 844 px
+tests/ui-contracts/calendar-month.spec.ts#17	292	18	1	an employee’s untimed appointment fits its tray after rotation to 844 px
+tests/ui-contracts/calendar-month.spec.ts#18	312	53	1	`at 320 with a ${standard}px default font every date stays in its loading column`
+tests/ui-contracts/calendar-month.spec.ts#19	368	22	1	`at ${width} releasing a long press inside the parking panel cannot schedule a job underneath`
+tests/ui-contracts/calendar-month.spec.ts#20	393	31	1	`at ${width} the month fits seven day targets with marks and no hidden cards`
+tests/ui-contracts/calendar-month.spec.ts#21	426	9	1	the label of a closure day takes no press of its own and shows its full text on hover
+tests/ui-contracts/calendar-month.spec.ts#22	436	8	1	at 768 the office can plan without hover and employees see no planning control
+tests/ui-contracts/calendar-month.spec.ts#23	445	18	1	at 375 the day list moves the same visit to a new date and confirms the save
+tests/ui-contracts/calendar-month.spec.ts#24	484	19	1	`at ${width} loading and ready share the weekday line and week heights with and without a date`
+tests/ui-contracts/calendar-month.spec.ts#25	505	16	1	a closure with a spanning absence keeps three lanes, and overflow lists the whole day
+tests/ui-contracts/calendar-park-dialog.spec.ts#1	42	17	1	closing the loading window cancels the park once, and the dialog arriving later opens nothing
+tests/ui-contracts/calendar-park-dialog.spec.ts#2	60	18	1	a failed download says so and cancels the park once, and the next park loads the dialog
+tests/ui-contracts/calendar-park-dialog.spec.ts#3	79	22	1	a saved park keeps its dialog until the contexts are read again, so that read closes no later one
+tests/ui-contracts/calendar-park-dialog.spec.ts#4	102	7	1	the pointer on „Parken“ starts the download, an opened card alone does not
+tests/ui-contracts/calendar-park-dialog.spec.ts#5	110	11	1	dragging over the loading Parkplatz starts the download before drop
+tests/ui-contracts/calendar-park-dialog.spec.ts#6	122	47	1	a refused drag restores the visit and retries the same draft once with undo
+tests/ui-contracts/calendar-personal-week.spec.ts#1	65	17	1	the compact personal week keeps the only row at its loading position with role, hours and keyboard navigation
+tests/ui-contracts/calendar-personal-week.spec.ts#2	84	9	1	`${role} can still fold and reopen a team of one in the compact week`
+tests/ui-contracts/calendar-phone-dates.spec.ts#1	5	52	1	an overflowing phone week skips disabled dates and reveals the selected day after retry
+tests/ui-contracts/calendar-visit.spec.ts#1	5	61	1	a time collision marks both visits, never their adjacent neighbour, and keeps the full facts one press away
+tests/ui-contracts/calendar-week-strip.spec.ts#1	7	115	1	`the ${width} px personal week keeps the date legible and keyboard focus inside the scrolling strip`
+tests/ui-contracts/calendar-week-visit-type.spec.ts#1	26	77	1	`${compact ? 'compact' : 'full'} week visits at ${width} scale the title and time together without covering the place or series mark`
+tests/ui-contracts/calendar-weekdays.spec.ts#1	25	55	1	`${role} ${view === 'calendar' ? 'Start' : 'Kalender'} at ${width} places weekdays only once the saved week is known`
+tests/ui-contracts/charging-basis.spec.ts#1	30	13	1	a save without kind, ordering person and channel marks the fields, focuses the first and sends nothing
+tests/ui-contracts/charging-basis.spec.ts#2	46	58	1	a save holds the dialog, keeps its values after a refusal and closes once the page shows the version
+tests/ui-contracts/charging-basis.spec.ts#3	107	31	1	a change starts from the recorded tiers, marks a share that does not read and sends the changed tiers
+tests/ui-contracts/charging-basis.spec.ts#4	139	11	1	a change of a recorded version asks for its reason
+tests/ui-contracts/client-relations.spec.ts#1	31	24	1	a refused contact archive returns the contact with the reason
+tests/ui-contracts/client-relations.spec.ts#2	56	45	1	the work of a customer filters by its state, and no filter asks for the customer again
+tests/ui-contracts/client-relations.spec.ts#3	102	41	1	the customer's work keeps its heading, tabs, tools and first row in place
+tests/ui-contracts/client-relations.spec.ts#4	144	25	1	a failed customer work refresh keeps the list, the filter and an open creation dialog
+tests/ui-contracts/client-relations.spec.ts#5	170	15	1	the heading over a person's work is as high while it loads as with its count
+tests/ui-contracts/client-relations.spec.ts#6	186	15	1	an accepted site archive stays archived after the route refresh
+tests/ui-contracts/client-relations.spec.ts#7	206	17	1	`an open ${entity} that leaves the list saves itself and never a second one`
+tests/ui-contracts/client-relations.spec.ts#8	254	30	1	`a refused ${entity} archive ${order} a failed refresh shows its reason`
+tests/ui-contracts/client-relations.spec.ts#9	286	27	1	`an open ${entity} editor keeps the typed text through a failed refresh and the next read`
+tests/ui-contracts/client-relations.spec.ts#10	315	24	1	a contact email that is not one address marks the field, focuses it and sends nothing
+tests/ui-contracts/client-relations.spec.ts#11	341	27	1	`contact and site fields pair on desktop and stack on phones at ${width}px`
+tests/ui-contracts/client-relations.spec.ts#12	384	15	1	`closing the ${entity} dialog restores focus to its opener`
+tests/ui-contracts/client-relations.spec.ts#13	402	28	1	`changing a missing contact site to ${choice} clears its refusal`
+tests/ui-contracts/client-relations.spec.ts#14	432	18	1	a taken site number stays marked until the number changes
+tests/ui-contracts/client-relations.spec.ts#15	451	13	1	the role list closes with an outlined action and has no form to submit
+tests/ui-contracts/client-relations.spec.ts#16	465	19	1	the role editor focuses its first field and returns to the chosen role on cancel
+tests/ui-contracts/client-relations.spec.ts#17	485	26	1	a refused holder still gets focus when the required change date is cleared
+tests/ui-contracts/client-relations.spec.ts#18	512	26	1	the role dialog stays open while a role ends and shows the refusal in place
+tests/ui-contracts/client-relations.spec.ts#19	539	19	1	after a scheduled owner handover each action changes the role it sits on
+tests/ui-contracts/client-relations.spec.ts#20	559	4	1	a work site shows a role that only begins later with its first day
+tests/ui-contracts/client-relations.spec.ts#21	564	18	1	a confirmed role end returns focus to the next action and announces the save
+tests/ui-contracts/client-relations.spec.ts#22	583	22	1	a saved role whose refresh does not arrive keeps the warning and the open edit
+tests/ui-contracts/client-relations.spec.ts#23	606	43	1	roles that could not be read show the failure with a retry and offer no entry

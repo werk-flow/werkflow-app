@@ -1,0 +1,173 @@
+tests/ui-contracts/absences.spec.ts#1	11	31	1	the saved sickness lists the affected visits with their dispatch state and Plantafel links
+tests/ui-contracts/absences.spec.ts#2	43	16	1	a failed read of the affected visits says the report is saved and retries
+tests/ui-contracts/absences.spec.ts#3	148	45	1	`${action} by ${office ? 'the office' : 'the person'} names each closed month that misses it, and saves once`
+tests/ui-contracts/absences.spec.ts#4	232	36	1	`a report saved by ${reader} tells an unread vacation apart from none and from an overlap`
+tests/ui-contracts/absences.spec.ts#5	269	13	1	`a report saved by ${reader} names both checks when neither could be read`
+tests/ui-contracts/absences.spec.ts#6	284	14	1	an own report over approved vacation in a closed month shows both notes
+tests/ui-contracts/absences.spec.ts#7	299	30	1	after a failed refresh an empty sickness section says so and offers the retry before a new report
+tests/ui-contracts/absences.spec.ts#8	330	23	1	a refused period keeps its explanation through unrelated edits until the dates change
+tests/ui-contracts/absences.spec.ts#9	354	15	1	an unrelated checkbox keeps keyboard focus after a start date refusal
+tests/ui-contracts/absences.spec.ts#10	370	40	1	a missing last day receives focus and errors clear only when the effective dates change
+tests/ui-contracts/absences.spec.ts#11	412	31	1	`at ${width} px the date pair fits and a restored start clears its error`
+tests/ui-contracts/absences.spec.ts#12	445	21	1	on a field worker’s phone the box of the own report is a full target in a row of the same height
+tests/ui-contracts/absences.spec.ts#13	467	33	1	the person picker marks who is away on the day, and names a day outside the window
+tests/ui-contracts/absences.spec.ts#14	501	34	1	„Einplanen am …“ marks who is away on the chosen day, and names a day outside the window
+tests/ui-contracts/acceptance-in-flight.spec.ts#1	22	42	1	`a request counts until a new document replaces its page, which left for ${leaving}`
+tests/ui-contracts/account-deletion.spec.ts#1	33	23	1	a member asks and withdraws, and each answers at once and locks until the server confirms
+tests/ui-contracts/account-deletion.spec.ts#2	57	10	1	a refused request turns back and says why
+tests/ui-contracts/account-deletion.spec.ts#3	68	13	1	an Admin gets the way to the organization only while it can be deleted, and never a request
+tests/ui-contracts/account-deletion.spec.ts#4	82	5	1	a failed read offers the retry instead of a request
+tests/ui-contracts/account-security.spec.ts#1	20	32	1	the idle account has two outlined starters and only the active password step leads
+tests/ui-contracts/account-security.spec.ts#2	53	16	1	a member can distinguish the three deletion facts by the same gap as the form fields
+tests/ui-contracts/account-security.spec.ts#3	70	26	1	both steps stay open and a failed mail read keeps the code and leaves the password available
+tests/ui-contracts/account-security.spec.ts#4	97	17	1	a different recipient after a failed read starts without the previous code or error
+tests/ui-contracts/account-security.spec.ts#5	115	8	1	a replacement code for the same inbox clears the previous input
+tests/ui-contracts/account-security.spec.ts#6	124	23	1	a refusal that already reports a different recipient leaves the new code field clean
+tests/ui-contracts/account-security.spec.ts#7	148	18	1	a late refusal cannot reopen a verification cancelled elsewhere
+tests/ui-contracts/account-security.spec.ts#8	167	9	1	a failed initial mail read offers a retry without a restart or blocking the password
+tests/ui-contracts/account-security.spec.ts#9	177	46	1	a fresh read keeps the typed address until the saved pending address changes
+tests/ui-contracts/account-security.spec.ts#10	230	57	1	`a new change starts blank and keeps its draft after ${end}`
+tests/ui-contracts/accounting-settings.spec.ts#1	47	29	1	only used or mapped cases stand open and short fields share a 44 px line on a phone
+tests/ui-contracts/accounting-settings.spec.ts#2	76	14	1	a first save offers no examples or selected values and validates right beside each field
+tests/ui-contracts/accounting-settings.spec.ts#3	90	6	1	an unavailable mapping leaves only retry, without an editable blank form
+tests/ui-contracts/accounting-settings.spec.ts#4	97	28	1	a lost answer reuses the key, a later edit survives the save and a stale save explains the conflict
+tests/ui-contracts/accounting-settings.spec.ts#5	131	36	1	a failed refresh keeps the expanded form and newer edits but blocks saving until retry
+tests/ui-contracts/accounting-settings.spec.ts#6	168	13	1	reverting an edit adopts both the fresh version and its account before saving
+tests/ui-contracts/accounting-settings.spec.ts#7	183	21	1	`an account stays in its disclosure after a ${refusal ?? 'successful'} save and refresh`
+tests/ui-contracts/accounting-settings.spec.ts#8	205	9	1	focus follows visible rows before invalid rows in the disclosure
+tests/ui-contracts/accounting-settings.spec.ts#9	216	8	1	`the first field stays in place after loading at ${width} px`
+tests/ui-contracts/accounting-settings.spec.ts#10	226	10	1	`the customer numbers keep their height after loading at ${width} px`
+tests/ui-contracts/accounting-settings.spec.ts#11	239	31	1	`@ACCEPT Buchhaltung ${role} ${width}`
+tests/ui-contracts/accounting-settings.spec.ts#12	271	22	1	@ACCEPT Buchhaltung month picker at 375 px
+tests/ui-contracts/accounting-settings.spec.ts#13	296	28	1	`@ACCEPT Buchhaltung ${state} ${width}`
+tests/ui-contracts/accounting-settings.spec.ts#14	328	95	1	`@ACCEPT customer numbers ${role} ${width}: retry, edit and retain a refused number`
+tests/ui-contracts/accounting-settings.spec.ts#15	442	11	1	a failed mapping keeps search readable and prevents editing without the saved range
+tests/ui-contracts/accounting-settings.spec.ts#16	454	15	1	a failed count leaves the search focused while typing the first term
+tests/ui-contracts/accounting-settings.spec.ts#17	470	33	1	a failed post-save refresh keeps the rows and prevents a second edit until retry
+tests/ui-contracts/accounting-settings.spec.ts#18	504	16	1	a background read leaves a row ready for the keyboard
+tests/ui-contracts/accounting-settings.spec.ts#19	521	11	1	a second office save refreshes the count and account through the customer signal
+tests/ui-contracts/accounting-settings.spec.ts#20	533	14	1	namesakes keep their identifying detail from the row to the dialog
+tests/ui-contracts/accounting-settings.spec.ts#21	548	15	1	the exact customer number finds namesakes past the result limit
+tests/ui-contracts/accounting-settings.spec.ts#22	564	10	1	identical unnumbered customers need a distinguishing customer number before assignment
+tests/ui-contracts/accounting-settings.spec.ts#23	585	29	1	a failed mapping refresh preserves the number dialog and blocks saving until recovery
+tests/ui-contracts/accounting-settings.spec.ts#24	615	29	1	DATEV rejects full inputs instead of saving a valid prefix
+tests/ui-contracts/accounting-settings.spec.ts#25	645	17	1	DATEV counts characters and keeps an overlong company name when switching to a surname
+tests/ui-contracts/accounting-settings.spec.ts#26	663	24	1	DATEV blur only marks the field just left and submit still focuses the first error
+tests/ui-contracts/accounting-settings.spec.ts#27	689	7	1	`a month opens the folded account and focuses the visible input at ${width}`
+tests/ui-contracts/accounting-settings.spec.ts#28	697	16	1	`a new month link reopens the folded account without losing edits at ${width}`
+tests/ui-contracts/ai-settings.spec.ts#1	17	31	1	the switch flips at once and stays locked until the refreshed props confirm it
+tests/ui-contracts/ai-settings.spec.ts#2	49	22	1	a save settles at once when another admin set the switch back before the render landed
+tests/ui-contracts/ai-settings.spec.ts#3	72	25	1	the render of another admin's earlier save does not settle a save
+tests/ui-contracts/ai-settings.spec.ts#4	98	16	1	a refused switch turns back and says why
+tests/ui-contracts/approvals.spec.ts#1	11	14	1	a refused approval brings the card back with the reason and never confirms
+tests/ui-contracts/approvals.spec.ts#2	26	18	1	the success banner appears only after the server accepted the approval
+tests/ui-contracts/approvals.spec.ts#3	64	29	1	`closed months ${JSON.stringify(closedMonths)} after an approval and its cancellation ${note ? 'stay named until closed' : 'say nothing'}`
+tests/ui-contracts/approvals.spec.ts#4	95	12	1	an approver who became Büro since the page opened still reads the closed month
+tests/ui-contracts/approvals.spec.ts#5	108	11	1	an approver without office work reads nothing about closed months or visits
+tests/ui-contracts/approvals.spec.ts#6	120	14	1	the preview names what remains and only the office can open the first day in the calendar
+tests/ui-contracts/approvals.spec.ts#7	135	20	1	rejecting needs a reason and a refusal preserves it for correction
+tests/ui-contracts/approvals.spec.ts#8	156	18	1	a failed first read keeps its heading, and retry restores the decisions
+tests/ui-contracts/approvals.spec.ts#9	175	21	1	after a failed refresh the returned request stays visible but inert until retry
+tests/ui-contracts/approvals.spec.ts#10	197	37	1	corrections load and approved leave holds its place while the lazy sections download
+tests/ui-contracts/approvals.spec.ts#11	235	18	1	both reason dialogs keep Abbrechen in view on a phone
+tests/ui-contracts/audit-measures.spec.ts#1	37	19	1	the dialog measure fails on a wide, a too tall and a clipped dialog, and passes a fitting one
+tests/ui-contracts/audit-measures.spec.ts#2	57	15	1	the dialog measure fails a confirmation whose footer scrolls away and passes one with a scroll body
+tests/ui-contracts/audit-measures.spec.ts#3	73	20	1	the page measure fails on an unnamed sideways scroller and passes a named region
+tests/ui-contracts/audit-measures.spec.ts#4	94	22	1	the page measure fails on a marker that its line cuts or that has another size
+tests/ui-contracts/audit-measures.spec.ts#5	117	6	1	the axe pass fails on an unnamed button and passes a named one
+tests/ui-contracts/audit-measures.spec.ts#6	124	11	1	the axe pass waits for a title that is replaced while the page loads, and fails on a page without one
+tests/ui-contracts/audit-measures.spec.ts#7	136	16	1	the keyboard path fails when focus stays outside the dialog or Tab leaves it
+tests/ui-contracts/audit-measures.spec.ts#8	170	27	1	the keyboard path accepts a declared start control, and only that one
+tests/ui-contracts/audit-measures.spec.ts#9	198	33	1	the lab network read keeps the rows of a read that replaced an aborted one
+tests/ui-contracts/audit-measures.spec.ts#10	275	10	1	`the lab network read counts the script names of a page answer ${stop ? 'the app stopped reading' : 'read to its end'} on their own`
+tests/ui-contracts/audit-measures.spec.ts#11	286	4	1	the lab network read judges the full size of a page answer whose body is lost
+tests/ui-contracts/audit-measures.spec.ts#12	565	16	1	a step that saves ends only after the reads of its own live change, however late that arrives
+tests/ui-contracts/audit-measures.spec.ts#13	582	17	1	a step whose own live change never arrives fails and says what the channel said
+tests/ui-contracts/audit-measures.spec.ts#14	601	8	1	`a live refresh at the ${refreshAt} of a lab step stays outside the step`
+tests/ui-contracts/audit-measures.spec.ts#15	612	10	1	`a live refresh at the ${refreshAt} of a lab step counts with its request and its gateway read`
+tests/ui-contracts/audit-measures.spec.ts#16	624	16	1	the page measure rejects nested Cards regardless of component boundaries and allows siblings
+tests/ui-contracts/audit-measures.spec.ts#17	641	14	1	the dialog measure rejects nested Cards and allows sibling Cards
+tests/ui-contracts/audit-measures.spec.ts#18	656	120	1	primary actions count each view and each dialog separately and exempt only the clock dock
+tests/ui-contracts/aufgaben.spec.ts#1	74	19	1	the own personnel actions keep their section and their one read while the overview loads
+tests/ui-contracts/aufgaben.spec.ts#2	151	12	1	`Aufgaben at 375 in ${scheme} keeps the office header height with no approvals`
+tests/ui-contracts/aufgaben.spec.ts#3	192	38	1	`one dispatch at ${width} keeps its place and needs no area filter`
+tests/ui-contracts/aufgaben.spec.ts#4	247	22	1	the field area switch follows the available tasks when a refresh removes the selected area
+tests/ui-contracts/aufgaben.spec.ts#5	270	33	1	a returned report shows the full correction and keeps its direct link on a narrow phone
+tests/ui-contracts/aufgaben.spec.ts#6	304	18	1	a worker sees the empty count only after a failed first read succeeds on retry
+tests/ui-contracts/aufgaben.spec.ts#7	324	43	1	`Aufgaben at ${width} separates the visit number and clips only the row detail`
+tests/ui-contracts/aufgaben.spec.ts#8	368	41	1	`Aufgaben at ${width} aligns the notice actions and reserves the unread marker`
+tests/ui-contracts/aufgaben.spec.ts#9	411	25	1	equally named reports identify their work in the row and preview
+tests/ui-contracts/aufgaben.spec.ts#10	437	21	1	Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area
+tests/ui-contracts/aufgaben.spec.ts#11	459	24	1	`Aufgaben at ${width} previews the first task, hover and focus, and forgets a removed task`
+tests/ui-contracts/aufgaben.spec.ts#12	485	7	1	Aufgaben opens a notification URL with one read and one unread notice
+tests/ui-contracts/aufgaben.spec.ts#13	493	28	1	bulk reading stays in the content width at 375, including during the write
+tests/ui-contracts/aufgaben.spec.ts#14	521	16	1	a failed live refresh keeps Aufgaben inert until retry
+tests/ui-contracts/aufgaben.spec.ts#15	538	13	1	a company switch clears the open task preview before the new overview arrives
+tests/ui-contracts/aufgaben.spec.ts#16	551	18	1	a failed first read of the own personnel actions shows in its place and retries only itself
+tests/ui-contracts/aufgaben.spec.ts#17	570	25	1	a long own requirement shows its whole name above its controls on the phone, without a filled button
+tests/ui-contracts/aufgaben.spec.ts#18	596	19	1	the evidence upload drops a field error once the person corrects that field
+tests/ui-contracts/aufgaben.spec.ts#19	616	29	1	a failed row action shows its error in its own row until that row acts again
+tests/ui-contracts/aufgaben.spec.ts#20	646	19	1	the newest refusal still shows when the refresh takes its row away
+tests/ui-contracts/aufgaben.spec.ts#21	666	8	1	starting an upload drops the refusal of a row that is gone
+tests/ui-contracts/aufgaben.spec.ts#22	675	31	1	an empty section stays only to show a refusal or an open upload
+tests/ui-contracts/aufgaben.spec.ts#23	707	13	1	a long file name wraps in the evidence upload on the phone
+tests/ui-contracts/aufgaben.spec.ts#24	721	30	1	a field worker's phone reaches each label of the evidence upload as a 44 px target
+tests/ui-contracts/auth-url-session.spec.ts#1	114	8	1	tokens in a link to an ordinary page neither sign in nor sign out the stored account
+tests/ui-contracts/auth-url-session.spec.ts#2	123	7	1	the reset page signs nobody in from tokens in its link
+tests/ui-contracts/auth-url-session.spec.ts#3	131	9	1	the reset page lets the confirmed account set its password without using link tokens
+tests/ui-contracts/auth-url-session.spec.ts#4	200	17	1	a sign-in code that is incomplete or refused marks its field until it is corrected
+tests/ui-contracts/auth-url-session.spec.ts#5	218	28	1	a refused sign-in code says nothing about the one typed meanwhile
+tests/ui-contracts/auth-url-session.spec.ts#6	264	9	1	`${cause} during sign-in does not blame the code`
+tests/ui-contracts/auth-url-session.spec.ts#7	297	42	1	`${fixture}: all six digits fit below the steps on a phone`
+tests/ui-contracts/auth-url-session.spec.ts#8	340	19	1	`${fixture}: a wrong code marks its field, any other refusal stays with the step`
+tests/ui-contracts/auth-url-session.spec.ts#9	360	21	1	`${fixture}: a refused code says nothing about the one typed meanwhile`
+tests/ui-contracts/auth-url-session.spec.ts#10	382	22	1	`${fixture}: too many wrong codes end the change and say so where it starts again`
+tests/ui-contracts/auth-url-session.spec.ts#11	406	19	1	a refreshed page that finds no open change drops the old sentence and leaves the focus alone
+tests/ui-contracts/automation-case-pdf.spec.ts#1	68	14	1	closing the request keeps the prepared PDF and a corrected phone refreshes both links
+tests/ui-contracts/automation-case-pdf.spec.ts#2	83	9	1	a late photo check without a reading refreshes both PDF links
+tests/ui-contracts/automation-case-pdf.spec.ts#3	93	15	1	a renewed photo URL keeps the prepared PDF and a new reading refreshes both links
+tests/ui-contracts/automation-case-pdf.spec.ts#4	110	6	1	`an unsent case has no PDF action at ${width}px`
+tests/ui-contracts/automation-case-pdf.spec.ts#5	116	50	1	`the office can retry a failed PDF and open or save the same bytes at ${width}px`
+tests/ui-contracts/automation-case.spec.ts#1	45	18	1	an unsent case shows its stage and offers the one link that fits
+tests/ui-contracts/automation-case.spec.ts#2	65	34	1	`a sent case shows the customer's words as text and its photos at ${width}px`
+tests/ui-contracts/automation-case.spec.ts#3	101	29	1	`photo values stay plain text inside their own tile at ${width}px`
+tests/ui-contracts/automation-case.spec.ts#4	131	7	1	a photo that failed says so in its place, and the next try shows it
+tests/ui-contracts/automation-case.spec.ts#5	139	20	1	a photo that fails full screen closes the viewer, and its tile holds the focus and the next try
+tests/ui-contracts/automation-case.spec.ts#6	160	9	1	a photo the office replaced leaves the page with the next refresh, whatever address it showed
+tests/ui-contracts/automation-case.spec.ts#7	170	9	1	the phone offers a route only with an address, even without a callable number
+tests/ui-contracts/automation-case.spec.ts#8	180	13	1	a case that became work names it, says why it stays, and links no number nobody can be reached at
+tests/ui-contracts/automation-case.spec.ts#9	194	23	1	a case that was sent while the office confirms stays, and the page then shows what came
+tests/ui-contracts/automation-case.spec.ts#10	218	21	1	a failed refresh keeps the case and holds its actions; a failed first read can be tried again
+tests/ui-contracts/automation-case.spec.ts#11	240	30	1	the office asks for what is missing, and the customer’s link follows in the same press
+tests/ui-contracts/automation-case.spec.ts#12	271	28	1	a request somebody else asked meanwhile is replaced only once the page shows it
+tests/ui-contracts/automation-case.spec.ts#13	300	20	1	an Anfrage somebody else ended leaves the typed text in the dialog and offers no link any more
+tests/ui-contracts/automation-case.spec.ts#14	321	21	1	a refused withdrawal says why, also when the answer that refused it is on the page first
+tests/ui-contracts/automation-case.spec.ts#15	344	22	1	`an open request stands first as text, and only „Umwandeln“ is filled at ${width}px`
+tests/ui-contracts/automation-case.spec.ts#16	370	29	1	a request that is taken back leaves at once, keeps the focus on the page, and comes back with the reason
+tests/ui-contracts/automation-case.spec.ts#17	400	6	1	a withdrawal warns about unsent photos even when none is waiting
+tests/ui-contracts/automation-case.spec.ts#18	407	10	1	a confirmation never takes back a request that came while it was open
+tests/ui-contracts/automation-case.spec.ts#19	418	7	1	a photo that came later never stands beside „kein Foto“
+tests/ui-contracts/automation-case.spec.ts#20	426	18	1	a further answer stands above the first sending, with what the office had asked for
+tests/ui-contracts/automations.spec.ts#1	23	7	1	`a press on a stage marks it at once and asks for its customers at ${width}px`
+tests/ui-contracts/automations.spec.ts#2	33	11	1	`a customer's row says in full how many photos arrived at ${width}px`
+tests/ui-contracts/automations.spec.ts#3	45	5	1	stage counts keep a space before the singular and plural for screen readers
+tests/ui-contracts/automations.spec.ts#4	51	22	1	dragging moves the chart and chooses no stage, the arrow keys move it too
+tests/ui-contracts/automations.spec.ts#5	74	11	1	Tab to a stage that was moved out of sight brings the chart back
+tests/ui-contracts/automations.spec.ts#6	86	15	1	a failed refresh keeps the customers and an open dialog, and can be tried again
+tests/ui-contracts/automations.spec.ts#7	102	6	1	a page whose last customer is gone says so and leads back
+tests/ui-contracts/automations.spec.ts#8	109	15	1	a new link and a reminder both put the focus on WhatsApp
+tests/ui-contracts/automations.spec.ts#9	125	60	1	„Neuer Link“ keeps a refused name and number, then offers the finished message
+tests/ui-contracts/automations.spec.ts#10	186	18	1	„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again
+tests/ui-contracts/automations.spec.ts#11	205	17	1	an expired link offers „Neuer Link“ once on the row and opens the customer’s link dialog
+tests/ui-contracts/automations.spec.ts#12	223	16	1	„Löschen“ waits for the answer and keeps a refusal in its confirmation
+tests/ui-contracts/billing-parties.spec.ts#1	5	41	1	a stale service case keeps the billing retry available but locks editing until the case recovers
+tests/ui-contracts/billing-parties.spec.ts#2	51	22	1	a save from an outdated version says why and starts the choice from the current one
+tests/ui-contracts/billing-parties.spec.ts#3	74	25	1	a newer read landing while the dialog is open never replaces the choice without the notice
+tests/ui-contracts/billing-parties.spec.ts#4	100	21	1	a failed reread after a refused save keeps the choice and offers the read again
+tests/ui-contracts/billing-parties.spec.ts#5	122	24	1	the pickers wait while a retried reread runs, so nothing chosen then is overwritten
+tests/ui-contracts/billing-parties.spec.ts#6	147	19	1	the current-data notice waits until the reread after a refusal has landed
+tests/ui-contracts/billing-parties.spec.ts#7	167	15	1	after a failed reread, Speichern sends nothing and points to the reread
+tests/ui-contracts/billing-parties.spec.ts#8	183	18	1	a running retry keeps the dialog open on Escape, so the kept choice stays
+tests/ui-contracts/billing-parties.spec.ts#9	202	18	1	a newer version that arrives before a failed reread never replaces the kept choice
+tests/ui-contracts/billing-parties.spec.ts#10	222	16	1	`at ${width} px the dialog says what saving copies and keeps its button in view`
+tests/ui-contracts/billing-parties.spec.ts#11	243	27	1	the Einsatzort’s Rechnungsempfänger is one click away, keeps the focus in the form, and the save sends it
