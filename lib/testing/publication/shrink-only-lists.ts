@@ -213,7 +213,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     'lib/conventions/database-business-dates.test.ts',
     'LEGACY_BUSINESS_DATES',
   ),
-  variable('unscoped functions', 'lib/conventions/tenant-scope.test.ts', 'UNSCOPED_FUNCTIONS'),
   variable('known duplicate helpers', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_DUPLICATE_HELPERS'),
   variable('known renamed copies', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_RENAMED_COPIES'),
   variable('known erased copies', 'lib/conventions/duplicate-helpers.test.ts', 'KNOWN_ERASED_COPIES'),

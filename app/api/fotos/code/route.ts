@@ -9,6 +9,7 @@ const codeSchema = z.object({ code: z.string().max(40), attemptKey: uuidSchema }
 export async function POST(request: Request): Promise<Response> {
   return handleCustomerRequest(request, 'photo_code_per_ip', codeSchema, async (admin, input) => {
     const { codeHash, token, tokenHash } = redeemableCode(input.code, input.attemptKey);
+    // tenant-scope: cross-organization-by-design — the code's token row names the organization and the case; the caller has no account
     const { error } = await admin.rpc('redeem_photo_case_code', {
       p_code_hash: codeHash,
       p_link_hash: tokenHash,

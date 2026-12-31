@@ -60,6 +60,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // unpaged-read: one-row — the function redeems the one invitation of this unique code and answers with a single row.
+    // tenant-scope: cross-organization-by-design — the invite code names the organization, and only the verified user joins it
     const { data: redeemResult, error: redeemError } = await createSupabaseAdminClient().rpc(
       'redeem_organization_invite_for_user',
       {
