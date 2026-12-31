@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
 import { getEventListeners } from 'node:events';
-import { runSessionCommand, withTestSession } from './test-session';
+import { groupGone, runSessionCommand, withTestSession } from './test-session';
 
 function command(source: string): string[] {
   return [process.execPath, '-e', source];
@@ -115,6 +115,26 @@ test('a closed terminal (SIGHUP) cancels the session and stops its owned command
   await started.promise;
   process.emit('SIGHUP', 'SIGHUP');
   await expect(pending).rejects.toThrow('The test session was cancelled.');
+});
+
+test('a start callback that throws leaves the command stoppable through its signal', async () => {
+  const controller = new AbortController();
+  let pid = 0;
+  const run = runSessionCommand(command('setInterval(() => {}, 1000);'), {
+    signal: controller.signal,
+    stdio: 'ignore',
+    onStarted: (started) => {
+      pid = started;
+      throw new Error('Callback failed');
+    },
+  });
+  await expect(run).rejects.toThrow('Callback failed');
+  try {
+    controller.abort();
+    expect(await groupGone(pid)).toBe(true);
+  } finally {
+    if (alive(pid)) process.kill(-pid, 'SIGKILL');
+  }
 });
 
 test('a command spawn error removes its abort listener', async () => {

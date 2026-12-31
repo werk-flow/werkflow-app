@@ -136,7 +136,6 @@ export async function runSessionCommand(
   );
   const forget =
     ownsGroup || foreground ? recordInHeavySlot(child, foreground ? 'process' : 'group') : undefined;
-  if (child.pid !== undefined) options.onStarted?.(child.pid);
   if (options.onStdout) child.stdout?.on('data', options.onStdout);
   else child.stdout?.resume();
   if (options.onStderr) child.stderr?.on('data', options.onStderr);
@@ -156,6 +155,8 @@ export async function runSessionCommand(
   };
   options.signal.addEventListener('abort', onAbort, { once: true });
   if (options.signal.aborted) onAbort();
+  // After the abort listener and before the cleanup: if it throws, the signal and the slot record still stop the child.
+  if (child.pid !== undefined) options.onStarted?.(child.pid);
   try {
     const code = await new Promise<number>((resolveExit, reject) => {
       child.once('error', reject);

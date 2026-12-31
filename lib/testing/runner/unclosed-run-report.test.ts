@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { runSessionCommand } from '../local-stack/test-session';
 import {
   createUnclosedRunWatch,
@@ -26,17 +28,52 @@ test('the report is due once, at the second minute tick after every test has its
   ]);
 });
 
-test('a line names the program and its script or type, and leaves every other argument out', () => {
-  expect(programName('/usr/bin/node /srv/app/node_modules/playwright/lib/process.js --token geheim')).toBe(
-    'node process.js',
+const repositoryRoot = resolve(import.meta.dir, '../../..');
+
+test('a line names the program with a script of this repository or its Chromium type', () => {
+  expect(programName('/usr/bin/bun scripts/run-playwright.ts iteration audit --grep Kunde')).toBe(
+    'bun run-playwright.ts',
   );
-  expect(programName('bun x playwright test --grep Kunde')).toBe('bun playwright');
-  expect(programName('/opt/chrome --user=geheim --type=renderer --lang=de')).toBe('chrome --type=renderer');
-  expect(programName('sh -c PASSWORD=geheim ./geheim.sh')).toBe('sh');
-  expect(programName('bash -lc geheim.sh')).toBe('bash');
-  expect(programName('node --eval geheim.js')).toBe('node');
-  expect(programName('curl https://geheim@host/a?key=geheim.js')).toBe('curl');
-  expect(programName('TOKEN=geheim')).toBe('(unnamed)');
+  expect(programName(`node ${repositoryRoot}/scripts/lint.ts --token geheim`)).toBe('node lint.ts');
+  expect(programName(`node ${repositoryRoot}/node_modules/.bin/playwright test --grep Kunde`)).toBe(
+    'node playwright',
+  );
+  expect(programName('/opt/chrome --type=renderer --user=geheim')).toBe('chrome --type=renderer');
+  expect(programName('next-server (v16.5.3)')).toBe('next-server');
+});
+
+test.each([
+  ['node --eval=setInterval(()=>{},1000) // /customers/Kunde.ts', 'node'],
+  ['node --eval geheim.js', 'node'],
+  [`node -e run() // ${repositoryRoot}/scripts/lint.ts`, 'node'],
+  ['bun -e //scripts/lint.ts', 'bun'],
+  ['sh -c PASSWORD=geheim ./geheim.sh', 'sh'],
+  ['bash -lc geheim.sh', 'bash'],
+  ['node --require /customers/Kunde.ts scripts/lint.ts', 'node'],
+  ['node --require=/customers/Kunde.ts', 'node'],
+  ['node /customers/Kunde.ts', 'node'],
+  [`node ${repositoryRoot}/../Kunde.ts`, 'node'],
+  [`node ${repositoryRoot}-kunde/scripts/lint.ts`, 'node'],
+  ['node Kunde.ts', 'node'],
+  ['bun x playwright test --grep Kunde', 'bun'],
+  ['chrome --type=kunde', 'chrome'],
+  ['chrome --user=geheim --type=renderer', 'chrome'],
+  ['curl https://geheim@host/a?key=geheim.js', 'curl'],
+  ['TOKEN=geheim scripts/lint.ts', '(unnamed) lint.ts'],
+  ['', '(unnamed)'],
+])('nothing else of a command line is printed: %s', (commandLine, shown) => {
+  expect(programName(commandLine)).toBe(shown);
+});
+
+test('a script that exists outside the repository is not printed', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'werkflow-unclosed-run-'));
+  try {
+    const script = join(folder, 'Kunde.ts');
+    writeFileSync(script, '');
+    expect(programName(`node ${script}`)).toBe('node');
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });
 
 test('it names a process that outlived its launcher and holds the output open', async () => {
@@ -85,4 +122,47 @@ test('without /proc it still lists the processes and says what it cannot know', 
     '  orphan',
     '  Without /proc, what holds the output open is unknown.',
   ]);
+});
+
+test('one closed output does not hide the other', async () => {
+  const controller = new AbortController();
+  const ready = Promise.withResolvers<number>();
+  let pid = 0;
+  // The shell stops itself, and only its subshell writes: whatever opens a file next would take the closed output's number.
+  const settled = runSessionCommand(['sh', '-c', 'exec 1>&-; (echo ready >&2); kill -STOP $$'], {
+    signal: controller.signal,
+    onStarted: (started) => {
+      pid = started;
+    },
+    onStderr: () => ready.resolve(pid),
+  }).catch((error: unknown) => error);
+  try {
+    // Without /proc, on macOS, neither output can be read.
+    expect(startedCommand(await ready.promise).outputs).toHaveLength(existsSync('/proc/self/fd') ? 1 : 0);
+  } finally {
+    controller.abort(new Error('The planted command ends.'));
+    await settled;
+  }
+});
+
+test('it looks at each process once, and at none without an output to look for', () => {
+  const processes = [
+    { pid: process.pid, parent: 1, group: 1, text: 'runner' },
+    { pid: 20, parent: process.pid, group: 20, text: 'launcher' },
+    { pid: 30, parent: 1, group: 30, text: 'orphan' },
+  ];
+  const looks: number[] = [];
+  // The orphan closes the output right after the first look.
+  const filesOf = (pid: number): string[] => {
+    looks.push(pid);
+    return pid === 30 && looks.filter((look) => look === 30).length === 1 ? ['socket:[1]'] : [];
+  };
+  expect(
+    unclosedRunReport({ pid: 20, outputs: ['socket:[1]'] }, processes, filesOf)
+      .split('\n')
+      .slice(1),
+  ).toEqual(['  runner', '    launcher', '  orphan, HOLDS THE OUTPUT OPEN']);
+  expect(looks).toEqual([20, 30]);
+  unclosedRunReport({ pid: 20, outputs: [] }, processes, filesOf);
+  expect(looks).toEqual([20, 30]);
 });
