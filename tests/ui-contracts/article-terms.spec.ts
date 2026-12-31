@@ -275,14 +275,16 @@ test('an own removal that drops the article from the page leaves no removed supp
   await expect(article.getByRole('button', { name: 'Lieferant hinzufügen' })).toBeEnabled();
 });
 
-test('a failed read of an article that left the page offers a retry and keeps the other tabs usable', async ({
+test('a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable', async ({
   page,
 }) => {
   const { answer, article, confirmation, settle } = await confirmRemoval(page);
-  await settle('save_failed');
-  await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
   await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
   await answer('supplier-dropped');
+  await settle('supplier_reference_changed');
+  await expect(page.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
+  await expect(confirmation.getByText(/inzwischen geändert/)).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(article.getByText('Die Lieferanten des Artikels konnten nicht geladen werden')).toBeVisible();
   await article.getByRole('tab', { name: 'Stammdaten' }).click();
   await expect(article.getByRole('textbox', { name: /^Name/ })).toBeEditable();

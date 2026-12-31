@@ -54,13 +54,12 @@ export function ArticleSuppliersPanel({
   const supplierName = (id: string) =>
     suppliers.find((supplier) => supplier.id === id)?.name ?? 'Unbekannter Lieferant';
 
-  if (references === null) {
-    return <RegionLoadError title="Die Lieferanten des Artikels konnten nicht geladen werden" />;
-  }
-
+  // An open dialog stays when a refresh fails to read the list: it may hold a draft or a refusal.
   return (
     <section className="space-y-3" aria-label="Lieferanten">
-      {references.length === 0 ? (
+      {references === null ? (
+        <RegionLoadError title="Die Lieferanten des Artikels konnten nicht geladen werden" />
+      ) : references.length === 0 ? (
         <EmptyState
           size="compact"
           title="Noch kein Lieferant hinterlegt."
@@ -76,16 +75,18 @@ export function ArticleSuppliersPanel({
           onRemove={setRemoving}
         />
       )}
-      <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
-        Lieferant hinzufügen
-      </Button>
+      {references ? (
+        <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
+          Lieferant hinzufügen
+        </Button>
+      ) : null}
 
       {edited ? (
         <ArticleSupplierDialog
           itemId={itemId}
           baseUnit={baseUnit}
           reference={edited.reference}
-          isFirst={references.length === 0}
+          isFirst={references?.length === 0}
           orphanArticleNumber={orphanArticleNumber}
           suppliers={suppliers}
           onClose={() => setEdited(null)}
