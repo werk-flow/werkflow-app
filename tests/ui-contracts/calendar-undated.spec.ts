@@ -4,6 +4,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom } from '../golden/support/steps/shared';
 import { nextFrames } from '../audit/support/layout-measure';
+import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
+import { interactionRoot } from '../../lib/testing/interaction-audit/measure';
 import { appFonts } from './app-fonts';
 
 let script: string;
@@ -395,6 +397,21 @@ test('a focused job keeps its focus as the queue moves between the row and the r
   await page.setViewportSize({ width: 1920, height: 844 });
   await expect(jobs).toHaveCount(6);
   await expect(next).toBeFocused();
+});
+
+test('the interaction audit sees the queue’s jobs, not the container React renders them into, as controls', async ({
+  page,
+}) => {
+  await openWeek(page, 1280, 'start');
+  await page.evaluate(() => window.renderQueue(2));
+  await expect(page.getByRole('button', { name: /^Einplanen:/ })).toHaveCount(2);
+  const root = interactionRoot(page);
+  const controls = await interactionTargets(root);
+  expect(controls.filter(({ name }) => name.startsWith('Einplanen:'))).toHaveLength(2);
+  const host = page.locator('[data-portal-host]');
+  await expect(host).toHaveCount(1);
+  const pressed = await Promise.all(controls.map(({ path }) => root.locator(path).and(host).count()));
+  expect(pressed.filter(Boolean)).toEqual([]);
 });
 
 test('a failed read during a drag moves nothing until the drag ends', async ({ page }) => {
