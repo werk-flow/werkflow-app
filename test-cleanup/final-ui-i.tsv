@@ -1,0 +1,167 @@
+tests/ui-contracts/today-refresh.spec.ts#1	keep	no	A deployment that removed the refresh chunk would leave the worker without an offline day and without any warning or reload.	- || -
+tests/ui-contracts/today-refresh.spec.ts#2	keep	yes	After an organization switch the refresh could store the day under the old organization, readable there.	- || -
+tests/ui-contracts/today-refresh.spec.ts#3	keep	yes	A profile answer that lands after a sign-out could claim the wiped phone again and store the person's day.	- || -
+tests/ui-contracts/today-refresh.spec.ts#4	keep	yes	The membership fallback is its own path; landing during a sign-out it could store a day for a signed-out person.	- || -
+tests/ui-contracts/today-refresh.spec.ts#5	keep	yes	A sign-out in another tab during a switch could leave the person's day readable on the phone.	- || -
+tests/ui-contracts/today-refresh.spec.ts#6	keep	yes	A foreign wipe between the switch and its first render could be missed, so claim and day survive the sign-out.	- || -
+tests/ui-contracts/today-refresh.spec.ts#7	keep	yes	A refresh in flight during a foreign wipe could write the day back after the sign-out.	- || -
+tests/ui-contracts/today-refresh.spec.ts#8	keep	yes	A cleared storage sends a different event than the wipe key; missed, the day in flight is stored after sign-out.	- || -
+tests/ui-contracts/today-refresh.spec.ts#9	keep	yes	The page a sign-out lands on could keep the device claim or a readable day for the next person.	- || -
+tests/ui-contracts/today-refresh.spec.ts#10	keep	yes	A day saved under a foreign sign-out signal could survive that sign-out and stay readable.	- || -
+tests/ui-contracts/today-refresh.spec.ts#11	keep	yes	The password reset reaches the login page without a reload; the second wipe could be skipped and leave the day.	- || -
+tests/ui-contracts/vacation-request.spec.ts#1	keep	no	The refusal could sit below the fold on a phone, so the worker presses Antrag einreichen and sees no answer.	- || -
+tests/ui-contracts/wait-line.spec.ts#1	delete	no	The five second threshold is a pure rule with its own unit test.	lib/ui/wait-ladder.test.ts "an action that answers within five seconds never shows the wait line" || lib/ui/wait-ladder.test.ts "an action that answers within five seconds never shows the wait line"; tests/ui-contracts/wait-line.spec.ts#2
+tests/ui-contracts/wait-line.spec.ts#2	keep	no	A slow save would give no sign that it still runs, or a second slow action would never show its line.	- || -
+tests/ui-contracts/wait-line.spec.ts#3	delete	no	Needs two actions over five seconds and a page-bound notice at once. At worst a finished line stays until the person closes it; nothing is lost.	tests/ui-contracts/wait-line.spec.ts#2 (the next line follows the first and ends with its action); a line whose action ends while it waits: nothing, accepted
+tests/ui-contracts/wait-line.spec.ts#4	keep	no	After Back the button could stay stuck pending, or come free before the page left and allow a second press.	- || -
+tests/ui-contracts/wait-line.spec.ts#5	keep	no	After Back a run still without its answer could come free, so the same action is sent twice.	- || -
+tests/ui-contracts/wait-line.spec.ts#6	keep	no	An answer that arrives while the page is hidden could be lost and leave the button stuck pending.	- || -
+tests/ui-contracts/whole-height.spec.ts#1	rows	no	A capture that hides content or shows a blank band is a false proof for the acceptance. The two combined rows run growth, cap and give-back.	Keep the CASES entries 'growing and capped' and 'capped while growing'. Delete the entries 'capped' and 'growing'. All assertions stay.
+tests/ui-contracts/wholesaler-import.spec.ts#1	keep	yes	Articles with an unknown unit could be taken over silently, or with another unit than the office picked, giving wrong prices.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#2	delete	no	Phone layout of the preview and its way back; an open batch left behind is dropped by the next import.	nothing, accepted || the next open_supplier_catalog_batch call abandons an earlier open delivery; layout: nothing, accepted
+tests/ui-contracts/wholesaler-import.spec.ts#3	keep	yes	An editable unit during the confirm would show another choice than the one that was sent and saved.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#4	keep	yes	The office could accept own price changes it never saw, or see changes the unit choice excludes.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#5	keep	yes	The confirm could send the old rebate and save wrong purchase prices for the own articles.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#6	keep	yes	A double tap on the preview button would accept repriced supplier files unread; this dialog wires the guard itself.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#7	keep	yes	Prices that changed since the preview could be saved without the office seeing them.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#8	keep	yes	A second Enter could accept prices that changed meanwhile; both rows start from a different button.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#9	keep	yes	A cleared rebate could keep computing a purchase price from the list price and save it.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#10	delete	no	Focus edge after an Enter refused by a rebate; no price is lost or accepted by it.	nothing, accepted || nothing, accepted
+tests/ui-contracts/wholesaler-import.spec.ts#11	keep	yes	An invalid rebate could reach the confirm and price the articles wrongly.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#12	keep	yes	Purchase and sales prices: after a failed price reading no preview may open that could be confirmed. #17 fails earlier and never reaches this check.	-
+tests/ui-contracts/wholesaler-import.spec.ts#13	delete	no	Standard marks of two required fields; without them the server refuses and nothing is written.	nothing, accepted || tests/ui-contracts/wholesaler-import.spec.ts#11 for the same helper; the server schema refuses the call
+tests/ui-contracts/wholesaler-import.spec.ts#14	keep	yes	A delivery already taken over could be imported a second time without the explicit confirmation.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#15	keep	yes	Cutting the files into parts could lose or repeat lines, so articles are missing or too large calls fail.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#16	delete	no	Without a delivery the types leave nothing to send. The refusal has a unit test, and #17 shows the error text and no preview through the same step.	lib/inventory/wholesaler-import-lines.test.ts "a delivery the reader refuses or that holds nothing is no delivery to stage"; tests/ui-contracts/wholesaler-import.spec.ts#17; the exact sentence: nothing, accepted
+tests/ui-contracts/wholesaler-import.spec.ts#17	keep	yes	A partly staged delivery could be shown as a complete preview and confirmed with missing articles.	- || -
+tests/ui-contracts/wholesaler-import.spec.ts#18	delete	no	Only tidies an unconfirmed batch on close; the person's next import drops it as well.	nothing, accepted || open_supplier_catalog_batch abandons the earlier open delivery; the drop on failure: #12 and #17
+tests/ui-contracts/wholesaler-import.spec.ts#19	delete	no	Twenty-four pictures that nothing compares; the case fails only when the page does not open.	nothing, accepted || tests/ui-contracts/wholesaler-import.spec.ts#1, #4, #16
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#1	delete	no	Pixel layout of a long title beside the close button.	nothing, accepted || nothing, accepted
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#2	keep	yes	The worker could see the reviewer's reason field, or save a customer decision without name or decision.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#3	keep	yes	Decision and drawn signature could be saved apart or not at all, although the customer signed.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#4	keep	yes	A customer refusal could be recorded without its reason, or lose the signature image.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#5	delete	no	One more required field of the same validation; the server schema refuses an empty relationship.	packages/contracts/src/customer-decision.ts (relationship min 1); work-artifact-customer-decision.spec.ts#2 || tests/ui-contracts/work-artifact-customer-decision.spec.ts#2; packages/contracts/src/customer-decision.ts relationship min(1)
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#6	keep	yes	A tap on the pad or a resize could silently drop the chosen signature image before the save.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#7	keep	yes	After a lost answer changed entries could be sent, so the shown decision differs from the recorded one.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#8	keep	yes	A decision recorded meanwhile could be overwritten, or an unused customer signature could stay stored.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#9	keep	no	Without the branch for a failed read the signature stays a loading box for good. #10 reads the address successfully, and no convention scan notices the missing branch.	-
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#10	keep	no	The image’s own error handler and the comparison with the failed address run only here; #9 never gets an address. Without them the signature stays a broken image.	-
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#11	keep	yes	A coworker without permission could see the customer's signature image or the signer's name.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#12	keep	yes	A signature saved alone by an earlier release could block the decision or be asked for and stored twice.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#13	delete	no	Length attributes of two fields; the server schema refuses longer values.	packages/contracts/src/customer-decision.ts length limits || packages/contracts/src/customer-decision.ts max(200) and max(2000)
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#14	keep	yes	An unclear error could unlock the entries, so a second, different decision is sent after a saved one.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#15	keep	yes	A save right after the last stroke could send the signature without the drawing.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#16	keep	yes	Closing after a lost answer could report a signature as discarded that the recorded decision uses.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#17	keep	yes	The record could name the wrong person as signer when decision and signature came from two people.	- || -
+tests/ui-contracts/work-artifact-customer-decision.spec.ts#18	keep	yes	Who may void a report: the Admin gets the reason field. #2 proves the other half, that the field worker does not.	-
+tests/ui-contracts/work-artifact-drafts.spec.ts#1	keep	yes	A report and photos written without signal could be lost on a reload.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#2	keep	yes	Photos could upload twice or be missing from the send, or the sent draft could stay and go again.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#3	keep	yes	A refused draft could disappear silently, or its resend could create a second report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#4	keep	yes	A draft for a job the person lost could be sent anyway, or deleted without their confirmation.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#5	keep	yes	A refused photo upload on a lost job could still send the draft, or leave the person without the reason.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#6	keep	yes	A photo a full phone could not store would be listed as saved and then be missing from the report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#7	keep	yes	An online save could send twice or leave a draft on the phone that is sent again.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#8	delete	no	Same open-dialog flag as the case that a closed draft joins the list only after its dialog closes.	work-artifact-drafts.spec.ts#9 "a draft closed unsaved joins the list only once its dialog closes" || nothing, accepted
+tests/ui-contracts/work-artifact-drafts.spec.ts#9	delete	no	Only whether the list moves behind an open modal dialog, where nobody can press it. That a closed draft appears in the list is asserted elsewhere.	tests/ui-contracts/work-artifact-drafts.spec.ts#10 (the closed draft is listed) and #27 (an open draft is not sent); the shift: nothing, accepted
+tests/ui-contracts/work-artifact-drafts.spec.ts#10	keep	yes	A draft with an impossible year could be sent by itself and record a wrong date.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#11	delete	no	Two static attributes of the file input.	nothing, accepted || nothing, accepted
+tests/ui-contracts/work-artifact-drafts.spec.ts#12	keep	yes	A save right after a photo could go out before the phone stored the photo, so it is missing from the report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#13	keep	yes	A save that cannot read the stored draft could send the text alone and drop its photos.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#14	keep	yes	After a lost answer the resend could use a new revision and collide or create a second report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#15	keep	yes	A draft that may already be saved could be edited, so its send differs from the saved report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#16	keep	yes	A second tab could send a draft that is already sealed, or lose the text of its own form.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#17	keep	yes	A photo added in another tab could be dropped by a save that sends only the text.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#18	keep	yes	A draft another tab changed and sealed could be sent from here in an older state, or the form's text lost.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#19	keep	yes	Text typed while a save runs could be lost when the server refuses that save.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#20	keep	yes	A sign-out in another tab could discard a draft while its save is still unanswered, losing the report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#21	keep	yes	A discard between sealing and saving could delete the draft while the save still runs.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#22	keep	yes	A save that gave up waiting could still run later, although the person was told that nothing was saved.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#23	keep	yes	A refused save could overwrite newer text another tab stored meanwhile.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#24	keep	yes	The page could say submitted although only the draft was saved, so nobody reviews the report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#25	keep	yes	Text typed but not saved could be lost on a restart without signal.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#26	keep	yes	Two quick photos could pass the limit, so the server refuses the whole report.	- || -
+tests/ui-contracts/work-artifact-drafts.spec.ts#27	keep	yes	A send could start before the last change reached the phone and carry older text.	- || -
+tests/ui-contracts/work-artifact-report.spec.ts#1	keep	no	A refused submit could leave the worker without a sign which time is missing.	- || -
+tests/ui-contracts/work-artifact-report.spec.ts#2	keep	yes	A date before 1900 could be saved, or the typed day be stored as another Berlin day.	- || -
+tests/ui-contracts/work-artifact-report.spec.ts#3	delete	no	Focus on the first invalid field follows the same rule as the refused submit and the refused dates.	work-artifact-report.spec.ts#1 and #2 || tests/ui-contracts/work-artifact-report.spec.ts#2; components/auftraege/artifacts/work-artifact-field-errors.ts workArtifactDraftErrors
+tests/ui-contracts/work-artifact-report.spec.ts#4	keep	yes	Beginn and Ende could differ from the recorded time, putting wrong working hours on the submitted report.	- || -
+tests/ui-contracts/work-artifact-report.spec.ts#5	keep	no	A hidden empty position from the other kind could block saving with no visible reason.	- || -
+tests/ui-contracts/work-artifact-report.spec.ts#6	delete	no	Measures pixel positions of a list during its reload.	nothing, accepted || nothing, accepted
+tests/ui-contracts/work-artifact-report.spec.ts#7	delete	no	A number and a button position during a short read. The reports themselves stay listed.	nothing, accepted
+tests/ui-contracts/work-artifact-review.spec.ts#1	keep	yes	An office member without the permission could be offered to approve or reject a report.	- || -
+tests/ui-contracts/work-artifact-review.spec.ts#2	keep	yes	The reviewer could lose approve, send back or reject, so no report can be released.	- || -
+tests/ui-contracts/work-handover.spec.ts#1	delete	no	Static content of the first render; later cases read the same checks, note and release button before a draft.	work-handover.spec.ts#4 and #8 || tests/ui-contracts/work-handover.spec.ts#2, #4, #8
+tests/ui-contracts/work-handover.spec.ts#2	keep	yes	The preview could show another selection than the saved draft, so the office releases content it never saw.	- || -
+tests/ui-contracts/work-handover.spec.ts#3	delete	no	A hint and a link in an empty state. The page keeps its way back to the jobs, and no handover can be released without content.	nothing, accepted
+tests/ui-contracts/work-handover.spec.ts#4	keep	yes	A new blocker could stay hidden after a refresh, or the refresh could delete the typed note.	- || -
+tests/ui-contracts/work-handover.spec.ts#5	keep	yes	A refused release could lose the exception, its reason or the note.	- || -
+tests/ui-contracts/work-handover.spec.ts#6	keep	yes	A refused withdrawal or correction could lose its reason or the release history; both rows are different actions.	- || -
+tests/ui-contracts/work-handover.spec.ts#7	delete	no	Text wrapping and the label click of a registry checkbox.	nothing, accepted || nothing, accepted
+tests/ui-contracts/work-handover.spec.ts#8	keep	yes	A handover could be released while a clock runs or after the selection changed without a new preview.	- || -
+tests/ui-contracts/work-handover.spec.ts#9	keep	no	The only case that downloads a released handover: which document is asked for, and that a refusal closes the empty window and frees the withdrawal again.	-
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#1	keep	yes	The notice that bookings were left out could vanish before the office reads it, so they are never invoiced.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#2	keep	yes	The notice of one invoice draft could appear on another, naming omissions that draft does not have.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#3	keep	yes	Another organization's invoice notice could stay visible after the switch.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#4	delete	no	Order and exit copy of two notices in the shared banner.	nothing, accepted || tests/ui-contracts/work-invoice-from-remaining.spec.ts#2 and #5; the order of notices: nothing, accepted
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#5	keep	yes	The draft could hide which bookings are missing from the invoice, so they are never charged.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#6	keep	yes	A retry after a failed draft could create the billing step or the invoice twice.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#7	keep	yes	A refused step could still create an invoice draft, or refuse without a reason.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#8	keep	yes	After an unclear answer a new key could create a second invoice; both rows are different failure kinds.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#9	keep	yes	A press after Back could reuse old keys and return the old invoice instead of billing the new remainder.	- || -
+tests/ui-contracts/work-invoice-from-remaining.spec.ts#10	keep	yes	A step key kept or renewed at the wrong time would bill the work twice or not at all.	- || -
+tests/ui-contracts/work-templates-switch.spec.ts#1	delete	no	Compares the frame geometry during an organization switch; a jump there costs nobody data or a step.	nothing, accepted || nothing, accepted
+tests/ui-contracts/work-templates.spec.ts#1	delete	no	Regions and the one create action are read by the page audits.	tests/audit/layout/skeletons-templates.spec.ts; tests/audit/wave-2/p1-13.spec.ts "empty state, role denial, validation, creation, filters, and safe realtime catch-up" || tests/audit/layout/skeletons-templates.spec.ts (admin--arbeitsvorlagen); tests/audit/visual/references.spec.ts (arbeitsvorlagen)
+tests/ui-contracts/work-templates.spec.ts#2	rows	no	A published template with a new draft must stay under Veröffentlicht; filtering by its status would drop it. Search, target filter and no match run in the audit.	Keep the opening, the three tab assertions 'Aktive Vorlagen 2', 'Veröffentlicht 2', 'Archiv 1', then `tab('Entwürfe 1').click()` and the visible 'Ausbau'. Delete everything from the click on 'Ziel: Alle' to `search.fill('  RÄUME ')`, everything after 'Ausbau', and the const `search`. New title: 'a published template with a draft counts as draft and as published'.
+tests/ui-contracts/work-templates.spec.ts#3	delete	no	Registry menu with its focus return, tested on another list.	job-list-filters.spec.ts "focus moves on when a chip leaves at ${width} px" || tests/audit/wave-2/p1-13.spec.ts, same case, for the filter; the focus: nothing, accepted
+tests/ui-contracts/work-templates.spec.ts#4	delete	no	Pixel positions of a status at 320 px.	nothing, accepted || nothing, accepted
+tests/ui-contracts/work-templates.spec.ts#5	delete	no	Hover visibility of a button; opening itself is proven by the cases without hover.	work-templates.spec.ts#6 and #7 || tests/ui-contracts/work-templates.spec.ts#7
+tests/ui-contracts/work-templates.spec.ts#6	delete	no	Only the opacity of a second way to open the row on touch. The name opens it too, and the row actions are proven separate.	tests/ui-contracts/work-templates.spec.ts#7 (name opens, archive does not); tests/audit/wave-2/p1-13.spec.ts "archive and reactivation hide a template from new work while its history keeps the application"; the opacity: nothing, accepted
+tests/ui-contracts/work-templates.spec.ts#7	keep	no	A failed refresh could empty the list, or a row action also open the template; phone and desktop rows differ.	- || -
+tests/ui-contracts/work-templates.spec.ts#8	keep	no	A failed first load could claim that no templates exist, or a later failure close a dialog with typed text.	- || -
+tests/ui-contracts/work-templates.spec.ts#9	keep	no	The only case that releases the list after a failed page recovers. If that release is lost, every row stays locked until a reload; #7 has another lock.	-
+tests/ui-contracts/worker-job-list.spec.ts#1	keep	yes	A field worker could be offered to create, edit or delete jobs.	- || -
+tests/ui-contracts/worker-job-list.spec.ts#2	keep	yes	The preview could show the internal note, or keep a job that was reassigned to someone else.	- || -
+tests/ui-contracts/worker-job-list.spec.ts#3	keep	yes	After a failed organization change the other organization's jobs could stay on the screen.	- || -
+tests/ui-contracts/worker-job-list.spec.ts#4	delete	no	Alignment and button sizes of a project row.	nothing, accepted || tests/audit/visual/references.spec.ts (handwerker-auftraege) for the list's look
+tests/ui-contracts/worker-job-list.spec.ts#5	delete	no	Font size and weight of two cells.	nothing, accepted || nothing, accepted
+tests/ui-contracts/worker-job-list.spec.ts#6	keep	no	Three places draw the search field after a failure, each under its own condition: Parkplatz by its search, Archiv by being open. No row covers another.	-
+tests/ui-contracts/worker-job-list.spec.ts#7	keep	no	After closing the preview a keyboard user could never open it again, or lose the focus.	- || -
+tests/ui-contracts/worker-job-list.spec.ts#8	keep	no	An open menu or delete confirmation lies outside the locked list and could still delete an outdated entry.	- || -
+tests/ui-contracts/worker-job-list.spec.ts#9	keep	no	A failed refresh could save over newer data or lose the typed text; job and project use different dialogs.	- || -
+tests/ui-contracts/worker-job-list.spec.ts#10	keep	yes	A project made from an outdated list moves existing jobs into it, and updateJob checks no version. Only this blocked button prevents overwriting a newer assignment.	-
+tests/ui-contracts/worker-job-list.spec.ts#11	keep	yes	A job saved from an outdated list overwrites newer changes; updateJob checks no version. Create and edit wrap the planning warning separately, the qualification dialog reads the signal itself.	-
+tests/ui-contracts/worker-job-list.spec.ts#12	delete	no	A site is a new record and overwrites nothing. The server checks role and customer again, and the database refuses a second main site.	supabase index client_sites_one_primary_per_client; lib/clients/actions.ts requireManagerAndClient; tests/ui-contracts/worker-job-list.spec.ts#9 for the edit form behind it; this dialog’s own lock: nothing, accepted
+tests/ui-contracts/worker-job-list.spec.ts#13	keep	yes	Removing a planned date from an outdated list can wipe a newer date: updateJob checks no version. The dialog reads the signal itself; #8 and #9 open other controls.	-
+tests/ui-contracts/worker-job-list.spec.ts#14	delete	no	Closing a filter when a refresh fails; an open filter changes no data.	nothing, accepted || nothing, accepted
+tests/ui-contracts/worker-start.spec.ts#1	keep	no	The worker could miss today's second job, its time or place, or open the wrong work pack.	- || -
+tests/ui-contracts/worker-start.spec.ts#2	delete	no	Copied text of the empty day; another case reads it for a stored empty day.	worker-start.spec.ts#11 "the server clock link preserves keyboard focus when the clock arrives ${arrival}" || tests/ui-contracts/worker-start.spec.ts#11 row after hydration
+tests/ui-contracts/worker-start.spec.ts#3	keep	no	Without signal the worker could lose the stored day, or not see that it is old.	- || -
+tests/ui-contracts/worker-start.spec.ts#4	keep	no	The page could load forever, or claim an empty day although none was stored.	- || -
+tests/ui-contracts/worker-start.spec.ts#5	keep	yes	The day of another organization of the same person could be shown in this tab.	- || -
+tests/ui-contracts/worker-start.spec.ts#6	keep	no	A page left open overnight could show a skeleton forever, or yesterday's jobs.	- || -
+tests/ui-contracts/worker-start.spec.ts#7	delete	no	Same message as when the first refresh brings no day.	worker-start.spec.ts#4 "without a stored day the page waits for the first refresh, then says the day is not on the phone" || tests/ui-contracts/worker-start.spec.ts#4
+tests/ui-contracts/worker-start.spec.ts#8	keep	no	An unreadable phone store could look like a free day, so the worker does not go to the customer.	- || -
+tests/ui-contracts/worker-start.spec.ts#9	keep	no	One failed re-read could remove the day that was already on the screen.	- || -
+tests/ui-contracts/worker-start.spec.ts#10	keep	no	The link must stand outside the part that loads. Only here it holds the focus before the day arrives; #11 and #32 focus it afterwards.	-
+tests/ui-contracts/worker-start.spec.ts#11	rows	no	A clock before hydration can break the server’s markup; one after it replaces the waiting text. That the clock leaves the focus on Kalender is shown by #32.	Keep 'before hydration' and 'after hydration'. Delete 'after Tab to Kalender' from the list, its inner `if` with the Tab press, and the const `calendar`; replace `target` by `link` in the last two assertions.
+tests/ui-contracts/worker-start.spec.ts#12	keep	yes	The start page could show wrong working hours or a wrong start while the clock runs.	- || -
+tests/ui-contracts/worker-start.spec.ts#13	keep	yes	An unreachable clock could show false hours or none although the worker worked today.	- || -
+tests/ui-contracts/worker-start.spec.ts#14	keep	yes	Yesterday's hours could be shown as today's.	- || -
+tests/ui-contracts/worker-start.spec.ts#15	keep	yes	An action echoed after midnight could show the old day's hours as today's.	- || -
+tests/ui-contracts/worker-start.spec.ts#16	keep	yes	A clock state the server never confirmed could show hours that are not recorded.	- || -
+tests/ui-contracts/worker-start.spec.ts#17	keep	no	When the read after midnight fails, yesterday's jobs could stay listed as today's.	- || -
+tests/ui-contracts/worker-start.spec.ts#18	delete	no	One fixed link and one number passed through. The same count stands at Aufgaben in the navigation.	lib/attention/count-reads.test.ts for the count; tests/audit/visual/references.spec.ts (handwerker-dashboard) for the row; the link target: nothing, accepted
+tests/ui-contracts/worker-start.spec.ts#19	delete	no	Pixel distances and heading order without tasks.	nothing, accepted || tests/audit/visual/references.spec.ts (handwerker-dashboard)
+tests/ui-contracts/worker-start.spec.ts#20	keep	yes	Proves what a role may do: the field worker reads who is on call and is offered no planning. Also the only case with the number to dial.	-
+tests/ui-contracts/worker-start.spec.ts#21	keep	no	A failed first read could leave the on-call part loading forever, so nobody sees who is on call.	- || -
+tests/ui-contracts/worker-start.spec.ts#22	delete	no	Intermediate state; which visit counts as running is a tested pure rule and shown in the next case.	worker-start.spec.ts#23; lib/ui/worker-start-rows.test.ts "only confirmed work in the scoped day selects a visit, regardless of its position" || tests/ui-contracts/worker-start.spec.ts#23; lib/ui/worker-start-rows.test.ts "only confirmed work in the scoped day selects a visit, regardless of its position"
+tests/ui-contracts/worker-start.spec.ts#23	keep	no	The page could mark the wrong job as running and lead the worker to the wrong site.	- || -
+tests/ui-contracts/worker-start.spec.ts#24	keep	no	A second visit window of the same job could be missing, or started work still be labelled as planned.	- || -
+tests/ui-contracts/worker-start.spec.ts#25	delete	no	Greeting by hour and name is unit tested, and the references show greeting, name and date. A date line left from yesterday records nothing and stops no work.	packages/copy/src/greeting.test.ts "greeting"; tests/audit/visual/references.spec.ts (handwerker-dashboard); the change at midnight: nothing, accepted
+tests/ui-contracts/worker-start.spec.ts#26	delete	no	Pixel spacing when a long first name wraps.	nothing, accepted || tests/audit/visual/references.spec.ts (handwerker-dashboard)
+tests/ui-contracts/worker-start.spec.ts#27	delete	no	Line height of a wrapped first name before hydration.	nothing, accepted || nothing, accepted
+tests/ui-contracts/worker-start.spec.ts#28	delete	no	Mostly placement of the project link per width; the running job and the day's end have their own cases.	worker-start.spec.ts#23 and #17; placement: nothing, accepted || tests/ui-contracts/worker-start.spec.ts#1 (project link), #17 (expiry), #23 (button)
+tests/ui-contracts/worker-start.spec.ts#29	delete	no	Column ratios on the desktop.	nothing, accepted || tests/audit/visual/references.spec.ts (handwerker-dashboard)
+tests/ui-contracts/worker-start.spec.ts#30	delete	no	The same loading row as #31, which measures below three rows and fails on a wrong row height.	tests/ui-contracts/worker-start.spec.ts#31; the row’s own top edge: nothing, accepted
+tests/ui-contracts/worker-start.spec.ts#31	rows	no	The skeleton audit’s baseline excuses this page, so only this case notices a loading day that shifts the links below. One phone and one desktop layout suffice.	In `tops`, replace the list `[...PHONE_WIDTHS, 768, 1280, 1920]` by `[375, 1280]`. All assertions stay. Drop 320, 340, 360, 390, 400, 405, 412, 430, 768 and 1920.
+tests/ui-contracts/worker-start.spec.ts#32	rows	no	The page scrolls by its own code so that a late visit does not push the focused link away. Nothing else runs that code; 320 repeats it.	Keep the run at 375: remove the `for (const width of [320, 375])` loop and set the viewport to 375 × 550. All assertions stay. #11 relies on this run.
