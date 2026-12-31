@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { EntryFact } from '@/components/zeiterfassung/entry-facts';
 import { cn } from '@/lib/utils';
 import { formatDuration } from '@/lib/time-tracking/helpers';
@@ -33,6 +34,7 @@ function LinkedName({
       }}
       className={cn(
         'press-link field-worker-link rounded-sm font-medium text-primary-text hover:underline focus-control',
+        PRESS_FEEDBACK_CLASS,
         FIELD_WORKER_TARGET_CLASS,
       )}
     >
