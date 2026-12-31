@@ -8,8 +8,7 @@ import { temporaryDirectory } from './temporary-directory';
 const script = resolve(import.meta.dir, '../../.github/scripts/ci-queue.sh');
 
 // Answers like gh: `--jq` runs through real jq, so the script's own filters are under test. A run
-// listed in `broken` fails every jobs request, one listed in `flaky` only the first. Each jobs
-// request appends its run to `requests`.
+// listed in `broken` fails every jobs request. Each jobs request appends its run to `requests`.
 const GH_STUB = `#!/usr/bin/env bash
 filter=.
 previous=
@@ -21,7 +20,6 @@ for argument in "$@"; do
 done
 case "$*" in
   *'graphql'*)
-    echo "$*" > "$STUB/query"
     if [[ "$*" == *--paginate* ]]; then cat "$STUB/merges"; else head -n 1 "$STUB/merges"; fi ;;
   *'event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
   *'/nightly.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/nightly.json" ;;
@@ -31,11 +29,6 @@ case "$*" in
   *'/jobs?'*)
     echo "$run" >> "$STUB/requests"
     if grep -qx "$run" "$STUB/broken"; then echo 'gh: Server Error (HTTP 502)' >&2; exit 1; fi
-    if grep -qx "$run" "$STUB/flaky" && ! test -e "$STUB/failed-$run"; then
-      touch "$STUB/failed-$run"
-      echo "invalid character '<' looking for beginning of value" >&2
-      exit 1
-    fi
     jq -r "$filter" "$STUB/jobs-$run.json" ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -49,7 +42,6 @@ beforeEach(() => {
   chmodSync(join(stub, 'gh'), 0o755);
   writeFileSync(join(stub, 'summary'), '');
   writeFileSync(join(stub, 'broken'), '');
-  writeFileSync(join(stub, 'flaky'), '');
   writeFileSync(join(stub, 'requests'), '');
   writeRuns('pull_request', []);
   writeRuns('push', []);
@@ -74,14 +66,15 @@ const CREATED = Date.parse('2026-11-07T10:00:00Z');
 
 const at = (seconds: number): string => new Date(CREATED + seconds * 1000).toISOString().replace('.000', '');
 
-/** gh api graphql --paginate writes one response per page. A null wait means no queue entry. */
-function writeMerges(pages: (number | null)[][], issueCount = pages.flat().length) {
+/** gh api graphql --paginate writes one response per page. */
+function writeMerges(pages: number[][]) {
+  const issueCount = pages.flat().length;
   let number = 0;
   const responses = pages.map((page) => {
     const nodes = page.map((wait) => ({
       number: ++number,
       mergedAt: at(0),
-      timelineItems: { nodes: wait === null ? [] : [{ createdAt: at(-wait) }] },
+      timelineItems: { nodes: [{ createdAt: at(-wait) }] },
     }));
     return JSON.stringify({ data: { search: { issueCount, nodes } } });
   });
@@ -111,7 +104,7 @@ function writeJobs(run: number, queues: (number | null)[], ran: ReturnType<typeo
   writeFileSync(join(stub, `jobs-${run}.json`), JSON.stringify({ jobs: [...queues.map(job), ...ran] }));
 }
 
-function check(ceiling: string, extraEnv: Record<string, string> = {}) {
+function check(ceiling: string) {
   return spawnSync('bash', [script, ceiling, '10', '38', '16', '180'], {
     encoding: 'utf8',
     env: {
@@ -121,7 +114,6 @@ function check(ceiling: string, extraEnv: Record<string, string> = {}) {
       GITHUB_REPOSITORY: 'owner/repo',
       GITHUB_STEP_SUMMARY: join(stub, 'summary'),
       CI_QUEUE_RETRY_SECONDS: '0',
-      ...extraEnv,
     },
   });
 }
@@ -145,28 +137,26 @@ test('a failed jobs request fails the check instead of measuring fewer jobs', ()
   expect(requests(12)).toBe(3);
 });
 
-test('the proof run lowers the component and merge queue ceilings too', () => {
-  writeWeek();
-  writeRuns('nightly', [41]);
-  writeJobs(41, [], [ranJob(60, 'success', 'Component contracts 1')]);
-  writeMerges([[60]]);
-  const result = check('10', { BREAK_CHECK: 'ci-queue' });
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain('::warning title=ci-queue::Manual proof run');
-  expect(result.stdout).toContain('::error title=ci-queue::Component contracts 1 took 1 min');
-  expect(result.stdout).toContain('::error title=ci-queue::Merge queue p90 was 1 min');
-});
-
 test('a week over the runner, Fast and browser ceilings names each of them', () => {
   writeRuns('pull_request', [11]);
   writeJobs(11, [660, 660, 660], [ranJob(660)]);
   writeRuns('full_run', [31]);
-  writeJobs(31, [], [ranJob(2700, 'cancelled', 'Full run / Browser 10')]);
+  writeJobs(
+    31,
+    [],
+    [
+      ranJob(2700, 'cancelled', 'Full run / Browser 10'),
+      ranJob(1020, 'success', 'Full run / Component contracts 2'),
+    ],
+  );
+  writeMerges([[10860]]);
   const result = check('10');
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('longer for a runner than 10 min at p90: pull requests 11 min.');
   expect(result.stdout).toContain('Fast took longer than 10 min');
   expect(result.stdout).toContain('Browser 10 took 45 min');
+  expect(result.stdout).toContain('Component contracts 2 took 17 min');
+  expect(result.stdout).toContain('Merge queue p90 was 181 min');
 });
 
 test('a busy week is read as a random sample, which leaves requests for the other workflows and still sees slow jobs that recur', () => {

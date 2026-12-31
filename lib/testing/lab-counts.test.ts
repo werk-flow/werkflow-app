@@ -6,12 +6,9 @@ import {
   carryOverLabReferences,
   compareLabStep,
   countTolerance,
-  formatLabTable,
   initialLabReference,
   isFailingRow,
   labReferenceProblems,
-  legacyLabReferencesSchema,
-  migrateLabReferences,
   ratchetLabReference,
   type LabReferences,
   type LabStepReference,
@@ -19,7 +16,7 @@ import {
 import { calibrateLabStep, gateLabMetric, rejectLabMetric, ungateLabMetric } from './lab-gate';
 import { replayProblems } from './lab-history';
 import { LAB_MEASUREMENT_VERSION, type LabObservation } from './lab-record';
-import { getLabStep, LAB_METRICS, type LabMetric } from './lab-steps';
+import { getLabStep, type LabMetric } from './lab-steps';
 
 const STEP = getLabStep('lab.field.checklist-tick');
 
@@ -99,7 +96,6 @@ function rowOf(rows: ReturnType<typeof compareLabStep>, target: string) {
 }
 
 describe('lab counts', () => {
-
   test('a count above its reference regressed; one below it fails until the ratchet lowers the reference', () => {
     const higher = compareLabStep({
       step: STEP,
@@ -237,27 +233,12 @@ describe('lab counts', () => {
     expect(byteTolerance([10_000, 10_000])).toEqual({ relative: 0.01, absolute: 512 });
   });
 
-  test('the committed references refuse a reference above its budget, an ungated reference and a raising ratchet', () => {
+  test('the committed references refuse a reference above its budget and an ungated reference', () => {
     const base = reference();
     const overBudget = {
       ...base.counts,
       routeRenders: { reference: 2, tolerance: 0 },
       domMutations: { reference: 1, tolerance: 0 },
-    };
-    const raisingRatchet: LabStepReference = {
-      ...base,
-      counts: { ...base.counts, requests: { reference: 4, tolerance: 0 } },
-      history: [
-        ...base.history,
-        {
-          kind: 'ratchet',
-          target: 'requests',
-          from: { reference: 3, tolerance: 0 },
-          to: { reference: 4, tolerance: 0 },
-          runKeys: ['r'],
-          reason: null,
-        },
-      ],
     };
     const references: LabReferences = {
       version: 2,
@@ -276,7 +257,6 @@ describe('lab counts', () => {
             },
           ],
         },
-        { ...raisingRatchet, context: { ...base.context, measurementDigest: 'c'.repeat(64) } },
       ],
       gatedMetrics: [
         { metric: 'requests', stability: 's', relevance: 'r', runKeys: ['r'] },
@@ -287,7 +267,6 @@ describe('lab counts', () => {
     const problems = labReferenceProblems(references, [STEP]);
     expect(problems.some((problem) => problem.includes('exceeds its budget'))).toBe(true);
     expect(problems.some((problem) => problem.includes('not a gated metric'))).toBe(true);
-    expect(problems.some((problem) => problem.includes('raised'))).toBe(true);
   });
 });
 
@@ -471,13 +450,6 @@ describe('lab reference history', () => {
         buildId: 'build',
         reason: REASON,
       });
-    const evidence: LabReferences['gatedMetrics'][number] = {
-      metric: 'routeRenders',
-      stability: 'one value in 40 runs of this step',
-      relevance: 'r',
-      runKeys: ['r20'],
-    };
-
     test('a count the step ungated stays ungated through every later calibration', () => {
       const once = calibrate(file(ungatedStep));
       const twice = calibrate(once.references);

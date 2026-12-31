@@ -5,7 +5,6 @@ import { expect, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 
 const DAY_START = '2026-10-26T23:00:00.000Z';
-const DAY_END = '2026-10-27T22:59:59.999Z';
 
 function sessions(): InMemoryTables {
   return {

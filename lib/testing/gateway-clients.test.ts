@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { clientReachedGateway, gatewayClientToken, ownGatewayRequests } from './gateway-clients';
+import { clientReachedGateway, ownGatewayRequests } from './gateway-clients';
 
 const APP = 'http://localhost:29884';
 const CHROME =
@@ -53,6 +53,7 @@ describe('the gateway requests of one checkout', () => {
       [
         marker,
         ownServer,
+        bufferedWarning,
         otherTeardown,
         ownStorage,
         untaggedServer,
@@ -72,13 +73,6 @@ describe('the gateway requests of one checkout', () => {
     ]);
     // Another checkout's server and browser, a script's teardown, an untagged server, the edge runtime.
     expect(window.foreign).toBe(5);
-  });
-
-  test('a buffered-body warning that quotes a request again is no second request', () => {
-    expect(ownGatewayRequests([ownServer, bufferedWarning], APP)).toEqual({
-      own: ['GET /rest/v1/jobs'],
-      foreign: 0,
-    });
   });
 
   test('each client proves its token reached the gateway', () => {

@@ -8,7 +8,6 @@ import { format, resolveConfig } from 'prettier';
 
 import committedFile from './lab-count-references.json';
 import type { LabStepReference } from './lab-counts';
-import { ungateLabMetric } from './lab-gate';
 import { replayProblems, type LabHistoryEntry } from './lab-history';
 import { labReferencesSource, parseLabReferences } from './lab-reference-file';
 import { LAB_METRICS } from './lab-steps';

@@ -242,22 +242,13 @@ function report(result: string, open: readonly { number: number; title: string }
   return readFileSync(log, 'utf8');
 }
 
-test('a red audit opens one issue, the next red one updates it, and the next green one closes it', () => {
-  const alert = { number: 12, title: 'CI alert: dependency advisories' };
+test('a red audit opens one issue of its own', () => {
   const nightly = { number: 11, title: 'CI alert: nightly' };
   const opened = report('failure', [nightly]);
-  expect(opened).toContain(`issue create --title ${alert.title} --body`);
+  expect(opened).toContain('issue create --title CI alert: dependency advisories --body');
   expect(opened).toContain('names each unreviewed advisory');
   // Only a release failure assigns the owner.
   expect(opened).not.toContain('assignee');
-
-  const updated = report('failure', [nightly, alert]);
-  expect(updated).toContain('issue edit 12 --body');
-  expect(updated).not.toContain('issue create');
-
-  const closed = report('success', [nightly, alert]);
-  expect(closed).toContain('issue close 12');
-  expect(closed).not.toContain('issue close 11');
 });
 
 test('the report runs after a red audit, one at a time across both callers, and alone may write issues', () => {

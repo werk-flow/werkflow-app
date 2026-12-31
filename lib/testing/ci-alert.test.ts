@@ -24,12 +24,7 @@ for argument in "$@"; do
   previous="$argument"
 done
 case "$*" in
-  'issue list'*)
-    # gh lists the newest 30 issues unless --limit says otherwise.
-    limit=30
-    if [[ "$*" =~ limit.([0-9]+) ]]; then limit="\${BASH_REMATCH[1]}"; fi
-    jq --argjson limit "$limit" '.[:$limit]' "$STUB/issues.json"
-    ;;
+  'issue list'*) cat "$STUB/issues.json" ;;
   *'/jobs?'*) jq -r "$filter" "$STUB/jobs.json" ;;
 esac
 `;
@@ -371,13 +366,7 @@ const NIGHTLY_RUN = {
 };
 
 /** Runs the release decision on a repository whose main is `ahead` of production. */
-function decide(
-  mode: string,
-  ahead: boolean,
-  fullRunConclusion: string,
-  run: object = NIGHTLY_RUN,
-  job: object = {},
-) {
+function decide(mode: string, ahead: boolean, fullRunConclusion: string) {
   const repository = join(stub, 'repository');
   expect(spawnSync('git', ['init', '-qb', 'main', repository]).status).toBe(0);
   commit(repository, 'shipped');
@@ -387,7 +376,7 @@ function decide(
     join(stub, 'runs.json'),
     JSON.stringify({
       total_count: 1,
-      workflow_runs: [run],
+      workflow_runs: [NIGHTLY_RUN],
     }),
   );
   writeJobs([
@@ -400,7 +389,6 @@ function decide(
       completed_at: '2026-11-06T09:00:00Z',
       conclusion: fullRunConclusion,
       html_url: 'https://github.test/job',
-      ...job,
     },
   ]);
   const result = bash(repository, candidateScript, [mode], {

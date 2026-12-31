@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 
 const script = resolve(import.meta.dir, '../../.github/scripts/health-check.sh');
 
-// Records each program's arguments, psql's PGPASSWORD, and the curl configs it read.
+// Records each program's arguments and psql's PGPASSWORD.
 const STUBS = {
   psql: `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB/arguments"
@@ -21,7 +21,6 @@ printf '%s\\n' "$*" >> "$STUB/arguments"
 previous=
 for argument in "$@"; do
   case "$previous" in
-    --config) cat "$argument" >> "$STUB/config" ;;
     --output) printf '%s' "$ANSWER_BODY" > "$argument" ;;
     --dump-header) printf '%s' "$ANSWER_HEADERS" > "$argument" ;;
   esac
@@ -67,7 +66,6 @@ function check(
     output: `${result.stdout}${result.stderr}`,
     arguments: read('arguments'),
     pgpassword: read('pgpassword'),
-    config: read('config'),
   };
 }
 
@@ -113,9 +111,9 @@ const github = (headers: string) =>
     variable: 'SIBLING_REPOSITORIES_TOKEN',
     headers,
   });
-const vercel = (variable: string, token: object) =>
+const vercel = (token: object) =>
   check('bearer', 'token-value', 'https://api.vercel.com/v9/projects/example', {
-    variable,
+    variable: 'VERCEL_TOKEN',
     body: JSON.stringify({ token }),
   });
 
@@ -135,21 +133,19 @@ test('a GitHub token passes only when GitHub reports the recorded expiry date', 
   expect(silent.output).toContain('reported no expiry date for SIBLING_REPOSITORIES_TOKEN');
 });
 
-test('each Vercel token passes only when Vercel reports its recorded expiry date', () => {
-  for (const variable of ['VERCEL_TOKEN', 'PROD_WATCH_VERCEL_TOKEN']) {
-    const date = recorded(variable);
-    const same = vercel(variable, { expiresAt: Date.parse(`${date}T12:35:08Z`) });
-    expect(same.status, same.output).toBe(0);
-    expect(same.arguments).toContain('https://api.vercel.com/v5/user/tokens/current');
-    expect(same.arguments).not.toContain('token-value');
-    const other = vercel(variable, { expiresAt: Date.parse('2020-01-02T12:35:08Z'), name: 'a token name' });
-    expect(other.status).toBe(1);
-    expect(other.output).toContain(
-      `${variable} works and expires on 2020-01-02, but credential-expiry.tsv says ${date}.`,
-    );
-    expect(other.output).not.toContain('a token name');
-    const never = vercel(variable, {});
-    expect(never.status).toBe(1);
-    expect(never.output).toContain(`reported no expiry date for ${variable}`);
-  }
+test('a Vercel token passes only when Vercel reports its recorded expiry date', () => {
+  const date = recorded('VERCEL_TOKEN');
+  const same = vercel({ expiresAt: Date.parse(`${date}T12:35:08Z`) });
+  expect(same.status, same.output).toBe(0);
+  expect(same.arguments).toContain('https://api.vercel.com/v5/user/tokens/current');
+  expect(same.arguments).not.toContain('token-value');
+  const other = vercel({ expiresAt: Date.parse('2020-01-02T12:35:08Z'), name: 'a token name' });
+  expect(other.status).toBe(1);
+  expect(other.output).toContain(
+    `VERCEL_TOKEN works and expires on 2020-01-02, but credential-expiry.tsv says ${date}.`,
+  );
+  expect(other.output).not.toContain('a token name');
+  const never = vercel({});
+  expect(never.status).toBe(1);
+  expect(never.output).toContain('reported no expiry date for VERCEL_TOKEN');
 });

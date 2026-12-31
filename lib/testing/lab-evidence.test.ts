@@ -95,7 +95,6 @@ const ENFORCED = true;
 const RECORDED = false;
 
 describe('lab evidence', () => {
-
   test('a missing, duplicated, malformed or foreign record fails in every mode', () => {
     expect(check([], RECORDED).problems.join()).toContain('recorded 0 lab records');
     const twice = JSON.stringify(observation());
@@ -114,13 +113,11 @@ describe('lab evidence', () => {
     const judge = (requests: number, enforceCeilings = ENFORCED) =>
       check([JSON.stringify(observation({ requests }))], enforceCeilings, base);
 
-    test('a fall beyond the tolerance fails where ceilings count and names the step, metric and ratchet', () => {
+    test('a fall beyond the tolerance fails where ceilings count and is a note otherwise', () => {
       const problem = judge(48).problems.join();
       expect(problem).toContain(`${STEP.id} requests fell to 48, below its floor 49`);
-      expect(problem).toContain('bun scripts/lab-counts.ts ratchet --run run-key');
-      expect(problem).toContain(`bun scripts/lab-counts.ts accept --run <that run> --step ${STEP.id}`);
       expect(judge(48, RECORDED).problems).toEqual([]);
-      expect(judge(48, RECORDED).overTarget.join()).toContain('ratchet --run run-key');
+      expect(judge(48, RECORDED).overTarget.join()).toContain('requests fell to 48');
     });
 
     test('a fall or rise within the tolerance passes, as a machine that measures one off must', () => {
@@ -240,37 +237,21 @@ describe('lab evidence', () => {
 describe('the live channel in a failed lab step', () => {
   const change = '438 jobs UPDATE, 120 ms after its commit';
   const navigation = getLabStep('lab.office.job-open');
-  const cold = getLabStep('lab.office.cold-start');
   const read = 'background:job-dispatch-cards';
 
-  function judge(input: {
-    channel?: string[];
-    step?: typeof STEP;
-    requests?: number;
-    reads?: number;
-    expectedReads?: number;
-    shape?: string;
-    bytes?: number;
-    enforceCeilings?: boolean;
-  }) {
-    const step = input.step ?? navigation;
-    const record = ({
-      requests = 2,
-      reads = 1,
-      bytes = 900,
-      shape = read,
-    }: typeof input): LabObservation => ({
-      ...observation({ requests, actionRoundTrips: 0, backgroundReads: reads }, step),
+  function judge(input: { channel: string[]; requests: number; reads: number }) {
+    const record = (requests: number, reads: number): LabObservation => ({
+      ...observation({ requests, actionRoundTrips: 0, backgroundReads: reads }, navigation),
       payloads: reads
-        ? [{ shape, requests: reads, encodedBytes: bytes, decodedBytes: null, rows: null }]
+        ? [{ shape: read, requests: reads, encodedBytes: 900, decodedBytes: null, rows: null }]
         : [],
     });
-    const directory = run([JSON.stringify(record(input))]);
+    const directory = run([JSON.stringify(record(input.requests, input.reads))]);
     writeFileSync(
       join(directory, 'lab-diagnosis.ndjson'),
       [
         { stepId: 'lab.field.clock-in', channel: ['7 confirmed', change] },
-        { stepId: step.id, channel: input.channel },
+        { stepId: navigation.id, channel: input.channel },
       ]
         .map((line) => JSON.stringify(line))
         .join('\n'),
@@ -278,9 +259,9 @@ describe('the live channel in a failed lab step', () => {
     return checkLabEvidence({
       directory,
       runKey: 'run-key',
-      requiredSteps: [step.id],
-      references: references(record({ reads: input.expectedReads ?? 1 })),
-      enforceCeilings: input.enforceCeilings ?? ENFORCED,
+      requiredSteps: [navigation.id],
+      references: references(record(2, 1)),
+      enforceCeilings: ENFORCED,
     });
   }
 

@@ -1,19 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  CLOCK_READ_SHAPE,
-  clockReadBytes,
-  duplicateReads,
-  jsonRows,
-  payloadShape,
-  routePattern,
-  scriptNameBytes,
-} from './lab-shapes';
-
-const APP = 'http://localhost:3000';
+import { clockReadBytes, duplicateReads, scriptNameBytes } from './lab-shapes';
 
 describe('lab request shapes', () => {
-
   // Two clock-out reads of one build, recorded by the field lab on 2026-12-18: they differ only in
   // the elapsed minutes, whose float digits follow how long the step took.
   const clockedOut = (minutes: string, fetchedAt: string): string =>

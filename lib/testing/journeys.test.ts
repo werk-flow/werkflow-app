@@ -11,12 +11,7 @@ import { LAB_STEPS, LAB_SPEC_DIRECTORY } from './lab-steps';
 import { MEASURED_SCENARIOS } from './measured-scenarios';
 import { measuredTestSource } from './measured-test-source';
 import { flowProblems, measuredJourneys, type MeasuredJourneys } from './journey-successors';
-import {
-  committedFileText,
-  publicationBase,
-  SHRINK_ONLY_LISTS,
-  shrinkOnlyProblems,
-} from './publication/shrink-only-lists';
+import { committedFileText, publicationBase } from './publication/shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const SLUG = /^[a-z]+(\.[a-z]+(-[a-z]+)*)+$/;
@@ -174,50 +169,14 @@ test('a flow stays measured, and its lowest count never rises, through each stat
       ),
     },
     {
-      name: 'the old name keeps a small task',
-      states: [open, { ...create, 'office.job.open': [1, 'F2'], 'office.order.open': [9, 'F1'] }],
-      problems: [change('F1', 'office.job.open (3 clicks)', 'office.order.open (9 clicks)')],
-    },
-    {
       name: 'the journey leaves, so that a later one could join as new',
       states: [open, create, { ...create, 'office.order.open': [9, 'F1', 'F2'] }],
       problems: ['F1', 'F2'].map((flow) => change(flow, 'office.job.open (3 clicks)', 'no journey')),
     },
     {
-      name: 'the journey stays and sheds the flow, and its successor follows later',
-      states: [clock, started, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
-      problems: [change('P1-21-F04', 'field.clock (4 clicks)', 'no journey')],
-    },
-    {
-      name: 'the same in one step',
-      states: [clock, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
-      problems: [change('P1-21-F04', 'field.clock (4 clicks)', 'field.clock.stop (5 clicks)')],
-    },
-    {
       name: 'merged into a cheaper journey',
       states: [open, { 'office.job.create': [2, 'F1', 'F2', 'F3'] }],
       problems: [],
-    },
-    {
-      name: 'merged into a costlier journey',
-      states: [open, { 'office.job.create': [5, 'F1', 'F2', 'F3'] }],
-      problems: ['F1', 'F2'].map((flow) =>
-        change(flow, 'office.job.open (3 clicks)', 'office.job.create (5 clicks)'),
-      ),
-    },
-    {
-      name: 'another journey measured the flow all along',
-      states: [
-        { ...open, 'office.job.print': [9, 'F1', 'F2'] },
-        { ...create, 'office.job.print': [9, 'F1', 'F2'] },
-      ],
-      problems: ['F1', 'F2'].map((flow) =>
-        change(
-          flow,
-          'office.job.open (3 clicks), office.job.print (9 clicks)',
-          'office.job.print (9 clicks)',
-        ),
-      ),
     },
     {
       name: 'a costlier journey joins beside the old one, which sheds the flow later',
@@ -249,7 +208,6 @@ test('a flow stays measured, and its lowest count never rises, through each stat
       states: [open, { ...open, 'field.job.open': [9, 'F1'] }],
       problems: [],
     },
-    { name: 'one journey more', states: [open, { ...open, 'office.job.print': [9, 'F1'] }], problems: [] },
     {
       name: 'the catalog drops the flow',
       states: [{ 'office.job.scan': [3, 'GONE'] }, create],

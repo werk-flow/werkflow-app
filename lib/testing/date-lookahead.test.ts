@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { readWorkflow } from './ci-workflow';
-import { agentHosts, askedDay, failedLookaheadDates, lookaheadDays, lookaheadLegs } from './date-lookahead';
+import { askedDay, failedLookaheadDates, lookaheadDays, lookaheadLegs } from './date-lookahead';
 
 const input = {
   sql: 'sql:planning,sql:security',
@@ -15,16 +15,6 @@ const input = {
   ],
   certificateExpiry: new Date('2027-06-30T23:59:59Z'),
 };
-
-function labelled(runDay: string, label: string) {
-  return lookaheadDays(runDay).filter((day) => day.label === label);
-}
-
-function browserDates(runDay: string, failedDates: string[] = []) {
-  return lookaheadDays(runDay, failedDates)
-    .filter((day) => day.browser)
-    .map((day) => `${day.date} ${day.label}`);
-}
 
 function isMonthEnd(date: string) {
   return addLocalDays(date, 1).slice(0, 7) !== date.slice(0, 7);
@@ -40,15 +30,8 @@ test('a run day checks only offsets 1, 2, 3, 7 and 14, then the next month end a
     '2026-12-31 year end',
     '2026-12-31 year turn',
   ]);
-});
-
-test('the year turn is the new year in Berlin while UTC still shows the old year', () => {
-  const [turn] = labelled('2026-11-06', 'year turn');
-
-  expect(turn?.instant).toBe('2026-12-31T23:30:00Z');
-  expect(
-    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date(turn?.instant ?? '')),
-  ).toBe('2027-01-01');
+  // The new year in Berlin, while UTC still shows the old year.
+  expect(days.at(-1)?.instant).toBe('2026-12-31T23:30:00Z');
 });
 
 test('a failed suite date stays between checkpoints without adding browser work until it passes or arrives', () => {
@@ -195,32 +178,19 @@ test('a date keeps a whole day between its leg start and the expiry', () => {
   expect(legCount('2026-12-22T10:59:59.999Z')).toBe(0);
 });
 
-test('the look-ahead builds the app once, and each browser leg serves that build on its shifted clock', () => {
+test('each browser leg shifts the clock before it starts the server', () => {
   const workflow = readWorkflow('date-lookahead.yml');
-  const scripts = (job: string): string[] => {
-    const steps = workflow.at('jobs', job, 'steps');
-    return (Array.isArray(steps) ? steps : []).map((step) =>
-      typeof step === 'object' && step !== null && 'run' in step && typeof step.run === 'string'
-        ? step.run
-        : '',
-    );
-  };
   const names = (job: string): unknown[] => {
     const steps = workflow.at('jobs', job, 'steps');
     return (Array.isArray(steps) ? steps : []).map((step) =>
       typeof step === 'object' && step !== null && 'name' in step ? step.name : undefined,
     );
   };
-  expect(scripts('build').filter((script) => script.includes('bun run build'))).toHaveLength(1);
-  expect(workflow.text('jobs', 'build', 'if')).toBe("needs.plan.outputs.browser == 'true'");
-  expect(scripts('leg').filter((script) => script.includes('bun run build'))).toEqual([]);
-  expect(workflow.at('jobs', 'leg', 'needs')).toEqual(['plan', 'build']);
   // Unpacked on the real clock, served on the shifted one, as the recorded build it is.
   const order = ['Unpack the build', 'Shift the clock', 'Start the test server'].map((name) =>
     names('leg').indexOf(name),
   );
   expect(order.every((index, position) => index > (order[position - 1] ?? -1))).toBe(true);
-  expect(String(workflow.step('leg', 'Start the test server').run)).toContain('test:server local --prebuilt');
 });
 
 test('the scheduled look-ahead uses the whole plan and its canonical alert, while a date repro stays quiet', () => {

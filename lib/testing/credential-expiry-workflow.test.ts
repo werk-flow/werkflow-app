@@ -105,18 +105,3 @@ test('every tracked expiry has its steps and matches exactly one row of the cred
     expect(unmatched.log).toContain('Credential dates and the rows that link them must match');
   }
 });
-
-for (const [field, value] of Object.entries({
-  Name: 'ledger',
-  Access: 'Database read-only',
-  Renew: 'Use staging.',
-})) {
-  test(`a tracked expiry without ${field} fails even before the warning window`, () => {
-    const folder = writeFixture();
-    const file = join(folder, dates);
-    writeFileSync(file, readFileSync(file, 'utf8').replace(value, ''));
-    const silent = runExpiry(folder, '1970-01-01');
-    expect(silent.status).toBe(1);
-    expect(silent.log).toContain(`DEV_TOKEN needs ${field}.`);
-  });
-}

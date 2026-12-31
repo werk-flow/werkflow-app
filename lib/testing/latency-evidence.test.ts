@@ -2,8 +2,6 @@ import { expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLatencyEvidence } from './latency-evidence';
-import { observeDuringMutation, type LiveObservation } from './live-observation';
-import { completeRecordedObservation } from './responsiveness-tolerance';
 
 function archive(records: readonly unknown[], filename = 'live-latencies.ndjson'): string {
   const directory = temporaryDirectory('werkflow-latency-evidence-');
