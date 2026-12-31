@@ -484,7 +484,8 @@ export async function toggleJobInstructionItemCompletion(
     return { success: false, error: known ?? 'toggle_failed' };
   }
 
-  revalidateInstructionItemPaths();
+  // No revalidation: the answer is the saved row, and the page around the list shows nothing else of a
+  // tick. What does show it follows its event (docs/technical/realtime-and-caching.md).
 
   // A tick names the caller; the state the item already had keeps who set it.
   const saved = await readSavedInstructionItem(context.admin, context.orgId, context.item.id, [

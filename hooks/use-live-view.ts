@@ -11,6 +11,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   useRealtimeSubscribe,
   type RealtimeChangeEvent,
@@ -24,6 +25,7 @@ import {
 import { logError } from '@/lib/logging';
 import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/realtime/live-reads';
 import { createReadCauses, type ReadCauses } from '@/lib/realtime/read-cause';
+import { isOlderThanOwnTick } from '@/lib/realtime/tick-pages';
 import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
 import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
@@ -90,7 +92,8 @@ export type UseLiveViewOptions<T> = {
   }) => Promise<LiveViewResult<T>>;
   /**
    * Server-rendered data for the initial paint. When present, the mount read
-   * is skipped (the route render just produced this data).
+   * is skipped (the route render just produced this data), unless the view follows
+   * a checklist step and this tab saved a tick after that render.
    */
   initialData?: T | undefined;
   /** When false, the view neither subscribes nor reads. Default true. */
@@ -496,6 +499,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
   const { tables, read, initialData, eventFilter, enabled = true, suspend = false } = options;
   const { readKey = '', resetKey = null } = options;
 
+  const { bfcacheId } = useRouter();
   const subscribe = useRealtimeSubscribe();
   const anyDialogOpen = useAnyDialogOpen();
 
@@ -569,8 +573,10 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
       pendingWhileSuspendedRef.current = false;
       discardViewData(hasDataRef, { setData, setIsStale, setError, setHasSettled });
     }
-    if (step !== 'skip') void runRead('refresh');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialData is mount-time data only (freshness contract rule 3)
+    // A tick renders no page, so Back can mount a page from data older than one this tab saved.
+    const isOlderThanTick = tables.includes('job_instruction_items') && isOlderThanOwnTick(bfcacheId);
+    if (step !== 'skip' || isOlderThanTick) void runRead('refresh');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialData, tables and the visit are mount-time data only (freshness contract rule 3)
   }, [enabled, resetKey, discard, runRead]);
 
   const readNow = useScopeTeardown(pendingWhileSuspendedRef, { discard, runRead }, { enabled, resetKey });

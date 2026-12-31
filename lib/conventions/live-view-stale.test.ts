@@ -15,6 +15,8 @@ import { casesWithoutReason } from './register-reasons';
 // reason the view has no dependent actions.
 
 const NO_DEPENDENT_ACTIONS: Readonly<Record<string, string>> = {
+  'components/auftraege/instructions/use-job-instruction-item-list.ts':
+    "a bridge with no data that reads a colleague's step only while the user's own tick is saved: a failed read keeps the rows, the route refresh queued for the same event brings the step, and the server checks every action on a step",
   'components/clock-state-provider.tsx':
     'the clock owns its failure contract: a reported failure shows statusError and blocks taps, and every tap sends the expected session version, so the server refuses a transition from a stale state',
   'components/kalender/use-calendar-data.ts':

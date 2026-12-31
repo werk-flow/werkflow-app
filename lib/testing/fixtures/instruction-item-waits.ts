@@ -182,6 +182,7 @@ for (const role of ['employee', 'buero'] as const) {
   assert.ok(result.success, JSON.stringify(result));
   const { item: saved } = result;
   assert.deepEqual([saved.isCompleted, saved.completionVersion], [true, 4]);
+  assert.deepEqual(world.revalidations, [], `${role}: a tick answers with its row, never with a page`);
   // The office gets the people's contact details, a field worker their names only.
   const contact = (name: string) =>
     role === 'buero'

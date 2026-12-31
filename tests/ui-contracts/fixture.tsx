@@ -16,6 +16,7 @@ import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
+import { TickBackFixture } from './tick-back-boundaries';
 import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
@@ -1099,6 +1100,8 @@ createRoot(root).render(
     </OfficeJobRefreshFixture>
   ) : window.uiContractFixture === 'office-job-refresh' ? (
     <OfficeJobRefreshFixture />
+  ) : window.uiContractFixture === 'tick-back' ? (
+    <TickBackFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
     <LiveReadCauseFixture />
   ) : window.uiContractFixture === 'live-view' ? (

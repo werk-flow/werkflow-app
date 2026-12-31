@@ -59,15 +59,22 @@ import { readParkedJobsContract, readParkingContextsContract } from './calendar-
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
 import { readEquipmentContract } from './equipment-actions-boundaries';
 import { readSubstituteAbsencesContract } from './personnel-settings-service-boundaries';
+import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 declare global {
   interface Window {
-    /** Answers the open read of the steps with the list as it was before every write. */
-    uiContractReleaseInstructionRead: () => void;
+    /** How often the steps were read. */
+    uiContractInstructionReads: number;
+    /** Answers the open read of the steps with the list as it was before every write, but for `changes`. */
+    uiContractReleaseInstructionRead: (
+      changes?: Record<string, Partial<JobInstructionItemWithDetails>>,
+    ) => void;
     answerDispatchRead?: (result: unknown) => void;
   }
 }
+
+window.uiContractInstructionReads = 0;
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
   if (kind === 'dispatch-overview' || kind === 'dispatch-readiness')
@@ -81,10 +88,16 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
   if (kind === 'document-link-employees') return { success: true, employees: [] };
   // Stays in flight until the spec releases it: a refused step shows its message before that.
-  if (kind === 'instruction-items')
+  if (kind === 'instruction-items') {
+    window.uiContractInstructionReads += 1;
     return new Promise((resolve) => {
-      window.uiContractReleaseInstructionRead = () => resolve({ success: true, items: instructionSteps });
+      window.uiContractReleaseInstructionRead = (changes = {}) =>
+        resolve({
+          success: true,
+          items: instructionSteps.map((step) => ({ ...step, ...changes[step.id] })),
+        });
     });
+  }
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
   if (kind === 'pending-session-details') return pendingDetailsContract(input);
   if (kind === 'time-approval-holder') return { success: true, holder: null };

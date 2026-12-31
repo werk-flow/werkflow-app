@@ -225,23 +225,78 @@ test('a plan waits only for inserts of this job and item, and covers only its ow
   }
 });
 
-test('a refused save releases an unrelated update even while an older tick still holds its own row', async () => {
-  jest.useFakeTimers();
+test('a running tick holds only its own row and a lead’s holding, never another change', async () => {
   const answer = Promise.withResolvers<void>();
   const tick = ownWrites.track(answer.promise, { table: 'job_instruction_items', id: 'item' });
+  const released: string[] = [];
+  const held = (event: RealtimeChangeEvent, name: string) =>
+    ownWrites.heldForSave(event, () => released.push(name));
   try {
-    jest.advanceTimersByTime(900);
-    const second = ownWrites.track(Promise.resolve({ success: false }));
-    const released: string[] = [];
-    expect(ownWrites.heldForSave(jobEvent(saved), () => released.push('job'))).toBe(true);
-    jest.advanceTimersByTime(150);
-    await second;
-    expect(released).toEqual(['job']);
+    expect(held(jobEvent(saved, 'job_instruction_items', 'item'), 'own step')).toBe(true);
+    expect(held(jobEvent(saved, 'work_leads', 'lead'), 'holding')).toBe(true);
+    // The tick’s answer renders no page, so nothing else has a reason to wait for it.
+    expect(held(jobEvent(saved, 'job_instruction_items', 'other-item'), 'other step')).toBe(false);
+    expect(held(jobEvent(saved), 'job')).toBe(false);
+    expect(held({ ...jobEvent(saved, 'work_leads', 'lead'), eventType: 'INSERT' }, 'new lead')).toBe(false);
   } finally {
     answer.resolve();
     await tick;
-    jest.useRealTimers();
   }
+  expect(released).toEqual(['own step', 'holding']);
+});
+
+test('a saved tick covers the touch of a lead’s holding at its exact stamp, never another person’s', async () => {
+  const stamp = '2026-10-22T09:16:00.123456+00:00';
+  const step = { id: 'led-item', jobId: 'job-1', updatedAt: stamp };
+  const target = { table: 'job_instruction_items', id: step.id } as const;
+  const touch = jobEvent('2026-10-22 11:16:00.123456+02', 'work_leads', 'lead');
+
+  // The same stamp from a save that is no tick, or from a refused tick, covers no holding.
+  await ownWrites.track(Promise.resolve({ success: true, item: step }));
+  await ownWrites.track(Promise.resolve({ success: false, item: step }), target);
+  expect(ownWrites.covers(touch)).toBe(false);
+
+  await ownWrites.track(Promise.resolve({ success: true, item: step }), target);
+  expect(ownWrites.covers(touch)).toBe(true);
+  expect(ownWrites.covers(jobEvent('2026-10-22T09:16:00.123457Z', 'work_leads', 'lead'))).toBe(false);
+  expect(ownWrites.covers({ ...touch, eventType: 'INSERT' })).toBe(false);
+  // Another row in the same microsecond stays another writer’s.
+  expect(ownWrites.covers(jobEvent(stamp, 'jobs', 'job-2'))).toBe(false);
+});
+
+test('the tab counts its saved ticks, and an unknown outcome counts as saved', async () => {
+  const target = { table: 'job_instruction_items', id: 'counted' } as const;
+  const start = ownWrites.savedTicks();
+  await ownWrites.track(Promise.resolve({ success: false, error: 'not_authorized' }), target);
+  await ownWrites.track(Promise.resolve({ success: true }), { table: 'jobs', id: 'job-1' });
+  await ownWrites.track(Promise.resolve({ success: true }));
+  expect(ownWrites.savedTicks()).toBe(start);
+
+  await ownWrites.track(Promise.resolve({ success: true }), target);
+  expect(ownWrites.savedTicks()).toBe(start + 1);
+  // The connection broke before the answer: the server may have saved the tick.
+  await expect(ownWrites.track(Promise.reject(new Error('offline')), target)).rejects.toThrow('offline');
+  expect(ownWrites.savedTicks()).toBe(start + 2);
+  // The write went through, and only the read of the saved row failed.
+  await ownWrites.track(Promise.resolve({ success: false, error: 'fetch_failed' }), target);
+  expect(ownWrites.savedTicks()).toBe(start + 3);
+});
+
+test('waiting for the running ticks tells whether one of them was saved', async () => {
+  const target = { table: 'job_instruction_items', id: 'running' } as const;
+  expect(await ownWrites.runningTicksSaved()).toBe(false);
+
+  const [refused, accepted] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()];
+  void ownWrites.track(refused.promise, target);
+  const onlyRefused = ownWrites.runningTicksSaved();
+  void ownWrites.track(accepted.promise, target);
+  const both = ownWrites.runningTicksSaved();
+  accepted.resolve({ success: true });
+  refused.resolve({ success: false });
+
+  expect(await onlyRefused).toBe(false);
+  expect(await both).toBe(true);
+  expect(await ownWrites.runningTicksSaved()).toBe(false);
 });
 
 test('a job transition covers only the named update at the exact transaction stamp', async () => {

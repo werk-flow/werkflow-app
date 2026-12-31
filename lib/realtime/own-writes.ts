@@ -4,8 +4,8 @@ import { TRANSACTION_STAMPED_TABLES } from './tables';
 
 /**
  * The echo of a person's own save (docs/technical/realtime-and-caching.md,
- * "Client freshness contract"). A Server Action renders the route into its response after
- * its write committed, so the Realtime events of that write carry nothing the
+ * "Client freshness contract"). A revalidating Server Action renders the route into its
+ * response after its write committed, so the Realtime events of that write carry nothing the
  * new props lack. Every row a transaction writes in a stamped table shares
  * the transaction's start time as `updated_at`, so the stamps of the rows a
  * save returns name its transactions. A start time is no unique identity: two
@@ -24,6 +24,12 @@ import { TRANSACTION_STAMPED_TABLES } from './tables';
  * to one hold from the save's start. Only an event the running save names
  * can wait one hold from arrival instead because its answer renders that row.
  * A mismatch still goes through the shared scheduler.
+ *
+ * A tick on a checklist answers with its saved row and renders no page. So it
+ * holds and covers only its own row, which the list shows, and the touch of a
+ * lead's holding (`work_leads`) in its transaction, which adds nothing to the
+ * page the tick was made on. A page left before the tick learns of it from
+ * `savedTicks` when Back shows it again (hooks/use-realtime-router-refresh.ts).
  */
 const OWN_SAVE_HOLD_MS = 1_000;
 /** How long a recorded stamp covers its echo; the echo lands within about a second. */
@@ -59,7 +65,14 @@ function transactionStamp(value: unknown): string | null {
   return `${epochSeconds}.${fraction.padEnd(6, '0')}`;
 }
 
-type SaveRecord = { stamps: Set<string>; rowIds: Set<string>; at: number; jobUpdateOnly?: true };
+type SaveRecord = {
+  stamps: Set<string>;
+  rowIds: Set<string>;
+  at: number;
+  jobUpdateOnly?: true;
+  /** The transaction of a saved tick, which also touched the open holding of the project's lead. */
+  tickStamp?: string;
+};
 
 function isRowReference(key: string): boolean {
   return key === 'id' || key.endsWith('Id') || key.endsWith('_id');
@@ -87,8 +100,21 @@ type SaveTarget =
 
 type RunningSave = { deadline: number; target: SaveTarget | undefined };
 
+/** A change of a held lead row; the holding names no step, so only its stamp tells whose write it was. */
+function isLeadTouch(event: RealtimeChangeEvent): boolean {
+  return event.table === 'work_leads' && event.eventType === 'UPDATE';
+}
+
+function savedTickStamp(result: unknown): string | null {
+  return isJsonRecord(result) && result.success === true && isJsonRecord(result.item)
+    ? transactionStamp(result.item.updatedAt)
+    : null;
+}
+
 function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget | undefined): boolean {
-  if (!target || event.table !== target.table || !event.new) return false;
+  if (!target || !event.new) return false;
+  if (target.table === 'job_instruction_items' && isLeadTouch(event)) return true;
+  if (event.table !== target.table) return false;
   return target.table !== 'job_material_lines'
     ? event.eventType === 'UPDATE' && event.new.id === target.id
     : event.eventType === 'INSERT' &&
@@ -105,6 +131,10 @@ type OwnWriteRegistry = {
   heldForSave: (event: RealtimeChangeEvent, then: () => void) => boolean;
   /** True for a saved row at its returned stamp or the INSERT of a newly planned line. */
   covers: (event: RealtimeChangeEvent, now?: number) => boolean;
+  /** How many ticks this tab saved, for a page that was away while they were. */
+  savedTicks: () => number;
+  /** Waits for the ticks running now; true when one of them was saved. */
+  runningTicksSaved: () => Promise<boolean>;
 };
 
 function createSaveHolds() {
@@ -164,8 +194,8 @@ function createSaveHolds() {
       if (now >= expires) runningSaves.delete(save);
       else if (matchesTarget(event, save.target)) {
         matching.set(save, Math.min(expires, now + OWN_SAVE_HOLD_MS));
-      } else if (now < save.deadline && (!save.target || save.target.table === 'job_instruction_items')) {
-        // A status change or an individual material booking never holds unrelated events.
+      } else if (now < save.deadline && !save.target) {
+        // A tick, a status change or an individual material booking never holds unrelated events.
         recent.set(save, save.deadline);
       }
     }
@@ -178,22 +208,53 @@ function createSaveHolds() {
   return { runningSaves, release, heldForSave };
 }
 
+/** Counts each saved tick, so a page that was away learns that it missed one. */
+function createTickCount() {
+  let saved = 0;
+  const running = new Set<Promise<boolean>>();
+  /** Counts a tick once it settles. Without an answer, or without the saved row, it may still be saved. */
+  const settle = async (save: Promise<unknown>): Promise<boolean> => {
+    const isSaved = await save.then(
+      (result) => isJsonRecord(result) && (result.success === true || result.error === 'fetch_failed'),
+      () => true,
+    );
+    if (isSaved) saved += 1;
+    return isSaved;
+  };
+  return {
+    saved: () => saved,
+    runningSaved: async () => (await Promise.all(running)).includes(true),
+    /** Follows one tick; the returned call waits until it is counted. */
+    follow: (save: Promise<unknown>) => {
+      const tick = settle(save);
+      running.add(tick);
+      return async () => {
+        await tick;
+        running.delete(tick);
+      };
+    },
+  };
+}
+
 function createOwnWriteRegistry(): OwnWriteRegistry {
   let saves: SaveRecord[] = [];
   const insertedLines = new Map<string, number>();
+  const ticks = createTickCount();
   const { runningSaves, release, heldForSave } = createSaveHolds();
-  const recorded = <Result>(result: Result, now = Date.now(), jobId?: string): Result => {
+  const recorded = <Result>(result: Result, now = Date.now(), target?: SaveTarget): Result => {
     const save: SaveRecord = { stamps: new Set(), rowIds: new Set(), at: now };
-    if (jobId !== undefined) {
+    if (target?.table === 'jobs') {
       // The action can settle before the route commits. Only this job's UPDATE
       // uses the execution event's stamp, never another id in the gate snapshot.
       const stamp = isJsonRecord(result) && result.success === true && transactionStamp(result.jobUpdatedAt);
       if (stamp) {
         save.jobUpdateOnly = true;
-        save.rowIds.add(jobId);
+        save.rowIds.add(target.id);
         save.stamps.add(stamp);
       }
     } else collectSave(result, 0, save, { left: RESULT_WALK_VALUES });
+    const tickStamp = target?.table === 'job_instruction_items' && savedTickStamp(result);
+    if (tickStamp) save.tickStamp = tickStamp;
     saves = saves.filter((earlier) => now - earlier.at <= OWN_WRITE_STAMP_LIFETIME_MS);
     for (const [id, at] of insertedLines)
       if (now - at > OWN_WRITE_STAMP_LIFETIME_MS) insertedLines.delete(id);
@@ -201,12 +262,13 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
     return result;
   };
   return {
-    recorded,
+    recorded: (result, now) => recorded(result, now),
     track: async (save, target) => {
       const running = { deadline: Date.now() + OWN_SAVE_HOLD_MS, target };
       runningSaves.add(running);
+      const tickCounted = target?.table === 'job_instruction_items' ? ticks.follow(save) : null;
       try {
-        const result = recorded(await save, Date.now(), target?.table === 'jobs' ? target.id : undefined);
+        const result = recorded(await save, Date.now(), target);
         if (
           target?.table === 'job_material_lines' &&
           isJsonRecord(result) &&
@@ -217,10 +279,13 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
         }
         return result;
       } finally {
+        await tickCounted?.();
         release(running);
       }
     },
     heldForSave,
+    savedTicks: ticks.saved,
+    runningTicksSaved: ticks.runningSaved,
     covers: (event, now = Date.now()) => {
       if (!event.new || !STAMPED_TABLES.has(event.table)) return false;
       const stamp = transactionStamp(event.new.updated_at);
@@ -234,9 +299,10 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
       return saves.some(
         (save) =>
           now - save.at <= OWN_WRITE_STAMP_LIFETIME_MS &&
-          (!save.jobUpdateOnly || (event.table === 'jobs' && event.eventType === 'UPDATE')) &&
-          save.stamps.has(stamp) &&
-          save.rowIds.has(rowId),
+          ((isLeadTouch(event) && save.tickStamp === stamp) ||
+            ((!save.jobUpdateOnly || (event.table === 'jobs' && event.eventType === 'UPDATE')) &&
+              save.stamps.has(stamp) &&
+              save.rowIds.has(rowId))),
       );
     },
   };

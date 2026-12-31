@@ -140,6 +140,7 @@ declare global {
       | 'live-view'
       | 'route-refresh'
       | 'office-job-refresh'
+      | 'tick-back'
       | 'office-job-transition'
       | 'live-read-cause'
       | 'offer-work-link'

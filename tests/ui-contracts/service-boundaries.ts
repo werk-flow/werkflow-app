@@ -273,11 +273,16 @@ export async function transferInventoryStock(input: unknown) {
   return error ? { success: false, error } : { success: true };
 }
 export const setJobMaterialReservation = unexpectedWrite;
+/** A fixture with a history publishes the id of each visit here, as Next's `bfcacheId`. */
+export const ContractVisit = createContext('_b_0_');
+
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;
+  bfcacheId: string;
 } {
   return {
+    bfcacheId: useContext(ContractVisit),
     replace: (path) => window.uiContractServices.navigation.push(path),
     refresh: () => {
       window.uiContractServices.navigation.push('refresh');
