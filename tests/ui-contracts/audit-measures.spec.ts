@@ -134,7 +134,7 @@ function phoneShellAround({ current = '/kunden', first = '/kunden' }) {
   const tab = (href: string) =>
     `<a href="${href}" ${href === current ? 'aria-current="page"' : ''}><i></i><span>${href}</span></a>`;
   return `<!doctype html><html lang="de"><head><style>body{margin:0;height:812px;overflow:hidden}
-a{display:flex;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box;width:75px;height:72px;padding-top:8px}
+a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;box-sizing:border-box;width:75px;height:72px;padding-top:8px}
 i{display:block;width:22px;height:22px} a[aria-current]{color:gold}</style></head><body>
 <aside data-app-shell data-shell-region="rail" style="display:none"></aside>
 <div style="position:absolute;left:0;right:0;top:0;height:740px;overflow:clip">
@@ -142,7 +142,7 @@ i{display:block;width:22px;height:22px} a[aria-current]{color:gold}</style></hea
 <main style="height:100%;overflow:hidden"><div style="height:100%;box-sizing:border-box;padding-bottom:44px">
 <h1 style="margin:0">Kunden</h1></div></main></div>
 <nav data-app-shell data-shell-region="tabs" style="position:absolute;left:0;right:0;top:740px;height:72px;display:flex">
-${tab(first)}${tab('/auftraege-lang')}</nav>
+${tab(first)}${tab('/aufgaben')}</nav>
 <div data-app-shell data-clock-fab style="position:fixed;left:0;right:0;top:696px;height:44px">Uhr</div>
 </body></html>`;
 }
@@ -160,7 +160,7 @@ test('the current entry fails when it is drawn otherwise than accepted, whatever
     {
       viewport: { width: 375, height: 812 },
       accepted: phoneShellAround({}),
-      other: phoneShellAround({ current: '/auftraege-lang' }),
+      other: phoneShellAround({ current: '/aufgaben' }),
     },
   ]) {
     await page.setViewportSize(viewport);
