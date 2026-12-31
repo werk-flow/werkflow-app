@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readRetainedWorldState, validateRetainedWorldIdentity } from './archive-state';
+import {
+  mirrorOwnedStateFiles,
+  readRetainedWorldState,
+  restoreRetainedWorkloads,
+  validateRetainedWorldIdentity,
+} from './archive-state';
 import { temporaryDirectory } from '../temporary-directory';
 
 describe('retained state archive ownership', () => {
@@ -21,6 +26,30 @@ describe('retained state archive ownership', () => {
     const world = { runId: 'owned', organizationIds: ['primary', 'other'], userIds: [] };
     // Cleanup deletes the world this returns.
     expect(() => readRetainedWorldState({ runKey: 'retained', world }, path)).toThrow('do not match');
+  });
+  test('removes a retired world file instead of leaving prior-group credentials in its archive', () => {
+    const root = temporaryDirectory('werkflow-archive-');
+    const active = join(root, 'active');
+    const archive = join(root, 'archive');
+    mkdirSync(active);
+    const world = join(active, 'world.json');
+    writeFileSync(world, 'old-world');
+    mirrorOwnedStateFiles([world], archive);
+    expect(readFileSync(join(archive, 'world.json'), 'utf8')).toBe('old-world');
+    rmSync(world);
+    mirrorOwnedStateFiles([world], archive);
+    expect(existsSync(join(archive, 'world.json'))).toBe(false);
+  });
+  test('a diagnostic gets the workload inputs of its source run, never its results or its manifest', () => {
+    const root = temporaryDirectory('werkflow-retained-workload-');
+    const source = join(root, 'source');
+    const target = join(root, 'diagnostic');
+    mkdirSync(source);
+    const workloads = ['performance-workload.json', 'planning-benchmark-workload.json'];
+    for (const name of [...workloads, 'latency-summary.json', 'manifest.json'])
+      writeFileSync(join(source, name), '{}');
+    restoreRetainedWorkloads(source, target);
+    expect(readdirSync(target).sort()).toEqual(workloads);
   });
   test('rejects an archive from a different or already-retired world', () => {
     const world = { runId: 'new-world', orgId: 'primary', outsider: { orgId: 'outsider' } };

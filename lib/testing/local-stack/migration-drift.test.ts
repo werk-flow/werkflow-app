@@ -56,6 +56,11 @@ test('a change inside a literal, an identifier or a function body changes the sh
   expect(sqlShape("select 'it''s -- here'")).toBe("select 'it''s -- here'");
 });
 
+test('a statement boundary counts, so different SQL never shares a shape', () => {
+  // Without the semicolon CHECKPOINT is a column alias, not a second statement.
+  expect(sqlShape('select 1 checkpoint;')).not.toBe(sqlShape('select 1; checkpoint;'));
+});
+
 test('drift compares by name and statements, never by version', () => {
   const tree = [
     { version: '20261108150000', name: 'close_period', sql: FILE },
