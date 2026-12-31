@@ -58,40 +58,52 @@ async function build(root: string, output: string, paths: readonly string[]): Pr
   };
 }
 
+async function inTemporaryFolder<Result>(work: (folder: string) => Promise<Result>): Promise<Result> {
+  const folder = mkdtempSync(join(tmpdir(), 'werkflow-contract-comparison-'));
+  try {
+    return await work(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 /**
  * The component specs whose inputs differ between `base` and the checkout, each with the first input
- * that does. Undefined when either tree does not build or cannot be read, so every selected area
+ * that does. Undefined when either tree does not build or cannot be read, the temporary folder included, so every selected area
  * then runs whole.
  */
 export async function affectedComponentSpecs(
   repository: string,
   base: string,
 ): Promise<Map<string, string> | undefined> {
-  const folder = mkdtempSync(join(tmpdir(), 'werkflow-contract-comparison-'));
   try {
-    const list = async (...args: string[]): Promise<string[]> => {
-      const { stdout } = await run('git', args, { cwd: repository, maxBuffer: 16 * 1024 * 1024 });
-      return stdout.split('\0').filter(Boolean);
-    };
-    const tree = join(folder, 'base');
-    const buildBase = async (): Promise<ContractBuild> => {
-      await checkOut(repository, base, tree);
-      linkPackages(repository, tree);
-      return build(tree, join(folder, 'base-build'), await list('ls-tree', '-r', '-z', '--name-only', base));
-    };
-    const buildHead = async (): Promise<ContractBuild> =>
-      build(repository, join(folder, 'head-build'), await list('ls-files', '-z'));
-    const builds = [buildBase(), buildHead()] as const;
-    // A build that still runs after the other failed would write into the removed folder.
-    await Promise.allSettled(builds);
-    return affectedContracts(...(await Promise.all(builds)));
+    return await inTemporaryFolder(async (folder) => {
+      const list = async (...args: string[]): Promise<string[]> => {
+        const { stdout } = await run('git', args, { cwd: repository, maxBuffer: 16 * 1024 * 1024 });
+        return stdout.split('\0').filter(Boolean);
+      };
+      const tree = join(folder, 'base');
+      const buildBase = async (): Promise<ContractBuild> => {
+        await checkOut(repository, base, tree);
+        linkPackages(repository, tree);
+        return build(
+          tree,
+          join(folder, 'base-build'),
+          await list('ls-tree', '-r', '-z', '--name-only', base),
+        );
+      };
+      const buildHead = async (): Promise<ContractBuild> =>
+        build(repository, join(folder, 'head-build'), await list('ls-files', '-z'));
+      const builds = [buildBase(), buildHead()] as const;
+      // A build that still runs after the other failed would write into the removed folder.
+      await Promise.allSettled(builds);
+      return affectedContracts(...(await Promise.all(builds)));
+    });
   } catch (error) {
     // -- Undefined runs every spec of the selected areas, so a failed comparison omits none.
     console.warn(
       `[ci-plan] The contract builds could not be compared: ${JSON.stringify(error instanceof Error ? error.message : String(error))}`,
     );
     return undefined;
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
   }
 }

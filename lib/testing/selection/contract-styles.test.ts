@@ -57,6 +57,21 @@ test('common rules in another order count for the pages they apply to', () => {
   expect(differs(BASE, ['bg-brand', 'gap-2'])).toBe(false);
 });
 
+test('a property defined beside a nested rule that defines it too counts in the order the two stand', () => {
+  const [plain, nested] = ['--accent: red;', '@media (min-width: 48rem) { --accent: blue; }'];
+  const sheet = (body: string) => readStylesheet(`:root { ${body} } .bg-brand { color: var(--accent); }`);
+  const [before, after] = changedRules(sheet(`${plain} ${nested}`), sheet(`${nested} ${plain}`));
+  const applied = (rules: typeof before): string[] =>
+    applicableRules(rules, { classes: ['bg-brand'], variables: [] }, SCANNED);
+  expect(applied(before)).not.toEqual(applied(after));
+});
+
+test('a layer that a rule names inside itself counts in the order of the layers', () => {
+  const sheet = (first: string, second: string) =>
+    readStylesheet(`button { @layer ${first} { color: red; } } @layer ${second} { a { color: blue; } }`)[0];
+  expect(sheet('one', 'two')?.text).toBe('@layer one, two');
+});
+
 test('the order in which different custom properties are defined counts for no page', () => {
   const [brand, size] = ['--brand: red;', '--size: 4px;'];
   const swapped = BASE.replace(brand, 'SWAP').replace(size, brand).replace('SWAP', size);

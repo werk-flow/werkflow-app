@@ -68,6 +68,7 @@ function fixturePlan(
         everyGroupOf: {},
         rowChanges: [],
         tailwindScans: () => false,
+        specFiles: () => new Map(),
       }),
       invoices: undefined,
       devices: undefined,

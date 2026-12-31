@@ -65,6 +65,8 @@ function layerOrder(sheet: Root): StyleRule[] {
   const names = new Set<string>();
   const walk = (parent: Container<ChildNode>, outer: string): void => {
     for (const node of parent.nodes ?? []) {
+      // A style rule can hold a layer too, and names it as one outside does.
+      if (node.type === 'rule') walk(node, outer);
       if (node.type !== 'atrule') continue;
       const layers = node.name === 'layer' ? node.params.split(',').map((name) => outer + name.trim()) : [];
       for (const name of layers) names.add(name);
@@ -81,6 +83,7 @@ const byProperty = (one: StyleRule, other: StyleRule): number =>
 /**
  * Splits a compiled stylesheet into rules, in the order the cascade reads them. Definitions of
  * different custom properties never compete: Tailwind orders its own by first use, so they are sorted.
+ * A rule that holds another one stays whole, for the two can define the same property and the later wins.
  */
 export function readStylesheet(css: string): StyleRule[] {
   const sheet = postcss.parse(css);
@@ -100,6 +103,10 @@ export function readStylesheet(css: string): StyleRule[] {
         continue;
       }
       const classes = selectorsOf(node.selector).map(requiredClasses);
+      if (node.nodes.some(({ type }) => type === 'rule' || type === 'atrule')) {
+        rules.push(ruleOf(`${around}${node.toString()}`, classes));
+        continue;
+      }
       const rest = node.clone();
       const definitions: StyleRule[] = [];
       for (const declaration of [...rest.nodes])

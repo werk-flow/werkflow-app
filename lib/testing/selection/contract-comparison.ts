@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { z } from '../../zod';
-import { readSpecInputs, type SpecInputs } from './contract-inputs';
+import { codeOf, readSpecInputs, type SpecInputs } from './contract-inputs';
 import {
   applicableRules,
   changedRules,
@@ -16,7 +16,12 @@ const metafileSchema = z.object({
     z.string(),
     z.object({
       imports: z.array(
-        z.object({ path: z.string(), original: z.string().optional(), external: z.boolean().optional() }),
+        z.object({
+          path: z.string(),
+          original: z.string().optional(),
+          // The module a lazy import loads; `path` then names the chunk that holds it.
+          entryPoint: z.string().optional(),
+        }),
       ),
     }),
   ),
@@ -36,46 +41,38 @@ type Source = { text: string; code: string };
 /** Sources by extension and text, so a file both trees share is read as code once. */
 type SourceCache = Map<string, Source>;
 
-const TRANSPILERS = {
-  ts: new Bun.Transpiler({ loader: 'ts', target: 'browser', logLevel: 'error' }),
-  tsx: new Bun.Transpiler({ loader: 'tsx', target: 'browser', logLevel: 'error' }),
-};
-
 /** A file's text, and its code without the types and comments that change no contract. */
 function readSource(path: string, cache: SourceCache): Source {
   const text = readFileSync(path, 'utf8');
-  const extension = path.slice(path.lastIndexOf('.') + 1);
-  const key = `${extension}\0${text}`;
+  const key = `${posix.extname(path)}\0${text}`;
   const known = cache.get(key);
   if (known) return known;
-  const code = extension === 'ts' || extension === 'tsx' ? TRANSPILERS[extension].transformSync(text) : text;
-  const source = { text, code };
+  const source = { text, code: codeOf(path, text) };
   cache.set(key, source);
   return source;
 }
 
-const isInstalled = (path: string): boolean => path.includes('node_modules/');
+const INSTALLED = 'node_modules/';
+/** A bundled file from its tree's root. The base links the checkout's packages, so theirs start at their folder. */
+const inTree = (path: string): string =>
+  path.includes(INSTALLED) ? path.slice(path.indexOf(INSTALLED)) : posix.normalize(path);
 
 type BundleGraph = ReadonlyMap<string, readonly { original: string; file: string }[]>;
 
 /**
- * The build's own graph, replacements applied, with each path relative to its tree. The packages it
- * reaches are left out: `wholeAreasReason` runs every spec when one of them changes.
+ * The build's own graph, replacements applied, lazy imports and installed packages included. A rule
+ * that leads an import to another package so changes the graph, though no file of ours differs.
  */
 function bundleGraph(metafile: unknown): BundleGraph {
   return new Map(
-    Object.entries(metafileSchema.parse(metafile).inputs)
-      .filter(([path]) => !isInstalled(path))
-      .map(([path, { imports }]) => [
-        posix.normalize(path),
-        imports
-          .filter((entry) => !entry.external && !isInstalled(entry.path))
-          .map((entry) => {
-            const [original, file] = [entry.original ?? '', posix.normalize(entry.path)];
-            // The runner adds a stand-in by its absolute path, which differs between two equal trees.
-            return { original: posix.isAbsolute(original) ? file : original, file };
-          }),
-      ]),
+    Object.entries(metafileSchema.parse(metafile).inputs).map(([path, { imports }]) => [
+      inTree(path),
+      imports.map((entry) => {
+        const [original, file] = [entry.original ?? '', inTree(entry.entryPoint ?? entry.path)];
+        // The runner adds a stand-in by its absolute path, which differs between two equal trees.
+        return { original: posix.isAbsolute(original) ? file : original, file };
+      }),
+    ]),
   );
 }
 
@@ -137,9 +134,10 @@ function styleComparison(base: ContractBuild, head: ContractBuild, { graph, read
     variables: [...new Set(used.flatMap(({ variables }) => variables))],
   });
   const pages = new Map<string, StyleUse>();
+  const ours = (file: string): boolean => graph.has(file) && !file.startsWith(INSTALLED);
   return ({ fixtures, modules }: SpecInputs): boolean => {
     const key = [...fixtures].join('\n');
-    const page = pages.get(key) ?? useOfAll([...reachedFrom(graph, fixtures)].map(useOf));
+    const page = pages.get(key) ?? useOfAll([...reachedFrom(graph, fixtures)].filter(ours).map(useOf));
     pages.set(key, page);
     const use = useOfAll([page, ...[...modules].map(useOf)]);
     return (
@@ -175,11 +173,12 @@ function fileComparison(base: ContractBuild, head: ContractBuild, before: Contra
 
 /**
  * The contract specs whose inputs differ between two trees, each with the first thing that differs.
- * Inputs are the modules a spec runs, the files they name, every module its fixtures bundle with the
- * runner's replacements applied, and the stylesheet's rules that can apply there. What both builds
- * share, installed packages and the browser among them, is the caller's to compare. Two style changes
- * stay unseen until the next full run: a class name joined at run time from parts, when the source
- * also spells it whole elsewhere, and one only a package sets.
+ * Inputs are the modules a spec runs, the files they load or name, every module its fixtures bundle
+ * with the runner's replacements applied, and the stylesheet's rules that can apply there. A spec that
+ * loads a path only its run knows is always among them. What both builds share, installed packages and
+ * the browser among them, is the caller's to compare. Two style changes stay unseen until the next full
+ * run: a class name joined at run time from parts, when the source also spells it whole elsewhere, and
+ * one only a package sets.
  */
 export function affectedContracts(base: ContractBuild, head: ContractBuild): Map<string, string> {
   const cache: SourceCache = new Map();
@@ -190,7 +189,8 @@ export function affectedContracts(base: ContractBuild, head: ContractBuild): Map
     [...new Set([...before.graph.keys(), ...after.graph.keys()])].filter(
       (file) =>
         JSON.stringify(before.graph.get(file)) !== JSON.stringify(after.graph.get(file)) ||
-        differs.code(file),
+        // `wholeAreasReason` runs every spec when an installed package changes.
+        (!file.startsWith(INSTALLED) && differs.code(file)),
     ),
   );
   const reaching = [reachesChanged(before.graph, changed), reachesChanged(after.graph, changed)];
@@ -206,7 +206,8 @@ export function affectedContracts(base: ContractBuild, head: ContractBuild): Map
         const origin = reaches.get(fixture);
         if (origin) return origin;
       }
-    return now.styled && styled(now) ? 'app/globals.css' : undefined;
+    if (now.styled && styled(now)) return 'app/globals.css';
+    return now.anything ? 'a path only its run knows' : undefined;
   };
   return new Map(
     [...after.specs].flatMap(([name, now]) => {

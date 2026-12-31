@@ -31,7 +31,13 @@ const CSS =
 
 const OWN_RULE = `${CSS} .bg-own { color: green }`;
 
-type Tree = { files?: Record<string, string | Uint8Array | null>; css?: string; standIn?: string };
+type Tree = {
+  files?: Record<string, string | Uint8Array | null>;
+  css?: string;
+  standIn?: string;
+  /** The file under node_modules that an import of `dialog` leads to. */
+  dialog?: string;
+};
 
 let folder = '';
 let baseBuild: ContractBuild;
@@ -69,6 +75,9 @@ async function buildTree(change: Tree): Promise<ContractBuild> {
             builder.onResolve({ filter: /^\.\/save$/ }, () => ({
               path: join(root, CONTRACTS, change.standIn ?? 'save-stand-in.ts'),
             }));
+            builder.onResolve({ filter: /^dialog$/ }, () => ({
+              path: join(root, 'node_modules', change.dialog ?? 'dialog/static.js'),
+            }));
             // As the runner adds the stand-in of a background read: by its absolute path.
             builder.onLoad({ filter: /components.board\.tsx$/ }, async ({ path }) => ({
               contents: `${await Bun.file(path).text()}import ${JSON.stringify(join(root, CONTRACTS, 'read-stand-in.ts'))};\n`,
@@ -80,7 +89,7 @@ async function buildTree(change: Tree): Promise<ContractBuild> {
     });
     return {
       root,
-      paths: files.map(([file]) => file),
+      paths: files.map(([file]) => file).filter((file) => !file.startsWith('node_modules/')),
       metafile,
       css: change.css ?? CSS,
       scanned: ['rounded', 'bg-board', 'bg-offer', 'bg-own'],
@@ -172,6 +181,66 @@ test('a file a spec reads counts with every byte, and a folder with every file i
   expect(names(affectedContracts(one, two))).toEqual(['sales']);
   expect(await between('readFileSync(`public/${name}`);', { 'public/one.txt': 'two' })).toEqual(['sales']);
   expect(await between("readFileSync('public');", { 'public/two.txt': 'new' })).toEqual(['sales']);
+});
+
+test('a font a spec serves by a path the run completes counts, and so does one it deletes', async () => {
+  const files = {
+    'fonts/heading.woff2': 'heading',
+    'fonts/text.woff2': 'text',
+    [`${CONTRACTS}/sales.spec.ts`]: spec(
+      'sales',
+      `import { resolve } from 'node:path';
+for (const file of served)
+  await page.route(\`**/\${file}\`, (route) =>
+    route.fulfill({ path: resolve(__dirname, '../../fonts', file), contentType: 'font/woff2' }));`,
+    ),
+  };
+  const base = await buildTree({ files });
+  const swapped = await buildTree({ files: { ...files, 'fonts/text.woff2': 'heading' } });
+  expect(names(affectedContracts(base, swapped))).toEqual(['sales']);
+  const lost = await buildTree({ files: { ...files, 'fonts/text.woff2': null } });
+  expect(names(affectedContracts(base, lost))).toEqual(['sales']);
+});
+
+test('a spec that loads a path only its run knows always runs, and one that writes there does not', async () => {
+  const using = (call: string): Tree => ({
+    files: {
+      [`${CONTRACTS}/sales.spec.ts`]: spec(
+        'sales',
+        `import { readFileSync, writeFileSync } from 'node:fs';\n${call}`,
+      ),
+    },
+  });
+  const always = async (tree: Tree): Promise<string[]> =>
+    names(affectedContracts(await buildTree(tree), await buildTree(tree)));
+  expect(await always(using('readFileSync(file);'))).toEqual(['sales']);
+  expect(await always(using("writeFileSync(file, '');"))).toEqual([]);
+});
+
+test('a rule that leads an import to another file of an installed package affects its specs', async () => {
+  const files = {
+    ...edited('components/offer.tsx', 'import', "import { open } from 'dialog';\nopen();\nimport").files,
+    'node_modules/dialog/static.js': 'export const open = () => "static";\n',
+    'node_modules/dialog/lazy.js': 'export const open = () => "lazy";\n',
+  };
+  const base = await buildTree({ files });
+  expect(names(affectedContracts(base, await buildTree({ files })))).toEqual([]);
+  expect(names(affectedContracts(base, await buildTree({ files, dialog: 'dialog/lazy.js' })))).toEqual([
+    'sales',
+  ]);
+});
+
+test('a module a fixture loads lazily counts with what it imports', async () => {
+  const files = {
+    ...edited('components/offer.tsx', 'export', "export const more = () => import('./more');\nexport").files,
+    [`${CONTRACTS}/fixtures/sales.tsx`]: `import { Offer, more } from '../../../components/offer';\ndocument.title = String([Offer(), more()]);\n`,
+    'components/more.tsx': `export { text } from './more-text';\n`,
+    'components/more-text.ts': `export const text = 'one';\n`,
+  };
+  const changed = { ...files, 'components/more-text.ts': `export const text = 'two';\n` };
+  expect(names(affectedContracts(await buildTree({ files }), await buildTree({ files: changed })))).toEqual([
+    'sales',
+  ]);
 });
 
 test('a module a spec runs by its path counts with what that module imports', async () => {

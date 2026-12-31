@@ -1,5 +1,5 @@
 // The Plan job compares the contract builds of its base and its checkout (scripts/ci/component-specs.ts).
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ const OPENER = 'export const openContractFixture = (...input: unknown[]) => inpu
 const BUNDLE = `
 import { join } from 'node:path';
 const [, , output] = process.argv;
-const { metafile } = await Bun.build({ 
+const { metafile } = await Bun.build({
   entrypoints: ['label', 'plain'].map((name) => \`tests/ui-contracts/fixtures/\${name}.tsx\`),
   metafile: true,
 });
@@ -78,4 +78,18 @@ test('a base or a change that does not build answers nothing, so its areas run w
   expect(await affectedComponentSpecs(root, base)).toBeUndefined();
   // The base's build had ended too, so it writes nothing into a folder that is already removed.
   expect(existsSync(join(folder, 'built'))).toBe(true);
+});
+
+test('a temporary folder that cannot be made answers nothing, so its areas run whole', async () => {
+  const { root, base } = createRepository();
+  const [temporary, warned] = [process.env.TMPDIR, spyOn(console, 'warn').mockImplementation(() => {})];
+  try {
+    process.env.TMPDIR = join(folder, 'gone');
+    expect(await affectedComponentSpecs(root, base)).toBeUndefined();
+    expect(warned).toHaveBeenCalledTimes(1);
+  } finally {
+    if (temporary === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = temporary;
+    warned.mockRestore();
+  }
 });

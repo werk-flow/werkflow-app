@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import { changedDependencyInputs } from '../publication/dependency-audit';
+import type { SpecFiles } from './contract-inputs';
 import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 /** A component, unit, SQL or static group as the fast tier sees it. */
@@ -176,9 +177,9 @@ const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
  * Which component, unit, SQL and static groups a CI run needs for its diff, as `test:verify`
  * decides locally from their inputs. It fails open: an unreadable diff or a full run
  * (`fullReason`) takes every group, and a tooling input every group of the kinds its jobs run
- * (`everyGroupOf`). Component areas run for their own specs, and all of
- * them for a change the contract runner or bundle reaches, any stylesheet or file Tailwind scans,
- * the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
+ * (`everyGroupOf`). Component areas run for their own specs and what
+ * those load, and all of them for a change the contract runner or bundle reaches, any stylesheet or
+ * file Tailwind scans, the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
  * change under `supabase/`, the generated types or the SQL job's scripts. The unit suite runs in
  * every plan with code, because its convention tests read the repository at run time, as do Lint and
  * the static gates, except the dependency audit: only a full run, an unreadable diff and a change to
@@ -203,6 +204,11 @@ type FastTierInputs = {
   graph: ReadonlyMap<string, readonly string[]>;
   /** `tailwindScan` of `app/globals.css`; undefined counts every file as scanned. */
   tailwindScans: ((file: string) => boolean) | undefined;
+  /**
+   * What each contract spec loads besides its imports (`readSpecFiles`), asked for only when a diff
+   * needs it. The changed files belong to the tree it reads, so a spec also loads one the diff deleted.
+   */
+  specFiles: (changed: readonly string[]) => ReadonlyMap<string, SpecFiles | undefined>;
 };
 
 /** Reuse the import closures when planning more than one diff against a tree. */
@@ -290,6 +296,7 @@ function planFastTier(
     const code = changed.filter((file) => !isDocsFile(file));
     const registry = input.rowChanges.find((file) => GROUP_REGISTRIES.includes(file));
     selectComponents(componentAreas, componentHarness, code, registry, take);
+    selectReaders(ofKind('ui'), reasons, code, input.specFiles, take);
     const sqlRegistries = [registry, ...input.rowChanges.filter((file) => file === SQL_FILE_LISTS)];
     selectSql(ofKind('sql'), sqlHarness, code, sqlRegistries, take);
   }
@@ -330,6 +337,28 @@ function selectComponents(
     if (file) take([group], `Its specs or what they import changed (${file})`);
     else if (imports.unresolved && changed.length)
       take([group], 'Its specs have an unresolved import', false);
+  }
+}
+
+/** Selects the areas with a spec that loads a changed file by its path, or a path the code does not tell. */
+function selectReaders(
+  areas: readonly FastTierGroup[],
+  taken: Readonly<Record<string, string>>,
+  changed: readonly string[],
+  read: FastTierInputs['specFiles'],
+  take: Take,
+): void {
+  const groups = areas.filter(({ id }) => !(id in taken));
+  if (!groups.length || !changed.length) return;
+  const specFiles = read(changed);
+  for (const group of groups) {
+    const specs = group.files.map((spec) => specFiles.get(spec));
+    const file = changed.find((candidate) =>
+      specs.some((spec) => spec?.modules.has(candidate) || spec?.data.has(candidate)),
+    );
+    if (file) take([group], `Its specs load it by its path (${file})`);
+    else if (specs.some((spec) => !spec || spec.anything))
+      take([group], 'One of its specs loads a path only its run knows', false);
   }
 }
 

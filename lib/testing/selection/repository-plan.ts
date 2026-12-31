@@ -17,6 +17,7 @@ import type { DependencyChange } from './dependency-change';
 import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
 import { wholeAreasReason } from './component-specs';
+import { readSpecFiles } from './contract-inputs';
 import { browserPlannedFiles, fastTierGraphRoots, prepareFastTier, tailwindScan } from './fast-tier';
 import {
   declaredComponentTests,
@@ -177,7 +178,17 @@ export async function prepareRepositoryPlan(
     readFileSync(join(repository, 'app/globals.css'), 'utf8'),
     repository,
   );
-  const fastTier = prepareFastTier({ groups, graph, subprocessInputs, tailwindScans });
+  let present: ReturnType<typeof readSpecFiles> | undefined;
+  const fastTier = prepareFastTier({
+    groups,
+    graph,
+    subprocessInputs,
+    tailwindScans,
+    specFiles: (changed) =>
+      changed.every((file) => files.has(file))
+        ? (present ??= readSpecFiles(repository, [...files]))
+        : readSpecFiles(repository, [...new Set([...files, ...changed])]),
+  });
   const jobRoots = runnerGraphRoots(
     [],
     [

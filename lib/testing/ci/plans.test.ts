@@ -103,6 +103,7 @@ function planOf(input: {
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
     tailwindScans,
+    specFiles: () => new Map(),
   });
   const invoices = eInvoiceReason({
     graph: GRAPH,
