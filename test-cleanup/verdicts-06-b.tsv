@@ -1,0 +1,219 @@
+lib/testing/staging-door.test.ts#1	keep	yes	Accepting case: without it a check that always fails or tests the wrong path looks like a working one.	-
+lib/testing/staging-door.test.ts#2	rows	yes	Drop the 302 row (same status branch as the 200 row) and the `deny-other` row (unrealistic header). Keep the other four.	The remaining rows of lib/testing/staging-door.test.ts#2
+lib/testing/staging-door.test.ts#3	delete	no	Only says whether the staging phone routes answer; no access is opened, and the phone app on staging fails visibly.	nothing, accepted
+lib/testing/staging-door.test.ts#4	delete	yes	Status 000 is not 403, so the step fails anyway; the case only pins which sentence it prints.	lib/testing/staging-door.test.ts#2 (every status but the firewall's 403 fails)
+lib/testing/staging-door.test.ts#5	delete	no	Manual proof mode: a person starts it and sees at once when the run stays green.	A green manual proof run; lib/testing/ci/workflows.test.ts "each health check can be proven, runs in its job, and reads a secret when it checks one"
+lib/testing/staging-holds-migrations.test.ts#1	keep	yes	Accepting case of the release's ledger check, and the token staying out of arguments and child environments.	-
+lib/testing/staging-holds-migrations.test.ts#2	delete	yes	Same `2??` branch as the 201 case; a narrower pattern would stop the release loudly.	lib/testing/staging-holds-migrations.test.ts#1
+lib/testing/staging-holds-migrations.test.ts#3	keep	yes	A traced run in a public log would print the token; no other test runs curl_headers under tracing.	-
+lib/testing/staging-holds-migrations.test.ts#4	keep	yes	Core of the release gate: a migration missing from staging must stop the release.	-
+lib/testing/staging-holds-migrations.test.ts#5	rows	yes	Keep the 401 row (fails, prints no token). Drop 403, 404, 429, 500, 302 and the 'applies nothing to PROD' assertion: hint wording only.	The 401 row of lib/testing/staging-holds-migrations.test.ts#5; #7 (an unreadable answer never passes)
+lib/testing/staging-holds-migrations.test.ts#6	keep	yes	A cut-off answer with a success status must not pass as a complete ledger.	-
+lib/testing/staging-holds-migrations.test.ts#7	rows	yes	Keep '[]', the BODY_MARKER row and 'not json'. Drop {result:[]}, the numeric version, the two documents and the newline version: same validation branch.	The remaining rows of lib/testing/staging-holds-migrations.test.ts#7
+lib/testing/staging-security-workflow.test.ts#1	rows	yes	Keep the `migrate` condition and the needs/if of `security`. Drop both `on` assertions and the `deploy` needs, which other tests hold.	lib/testing/ci/workflows.test.ts "each workflow has exactly its listed events and jobs"; lib/testing/staging-budget.test.ts "only a build the budget allows deploys"
+lib/testing/staging-security-workflow.test.ts#2	rows	yes	Drop the two `if` assertions (exact copies elsewhere). Keep the job name, which scripts match, and the deploy command.	lib/testing/staging-budget.test.ts "only a build the budget allows deploys"
+lib/testing/staging-security-workflow.test.ts#3	keep	yes	Without the group, two merges migrate staging at once, or a newer push replaces a waiting run.	-
+lib/testing/staging-security-workflow.test.ts#4	keep	yes	continue-on-error would turn an open grant on staging into a green run; --no-install keeps packages away from the token.	-
+lib/testing/staging-security-workflow.test.ts#5	keep	yes	A writing database secret, or the token for every step, would enter the job unseen.	-
+lib/testing/staging-security-workflow.test.ts#6	keep	yes	A changed needs or condition would silence the alert for a failed staging migration or security check.	-
+lib/testing/staging-security-workflow.test.ts#7	keep	no	A push run that skipped the deploy could close the alert of a failed staging deploy without anyone noticing.	-
+lib/testing/staging-security-workflow.test.ts#8	rows	yes	Drop only the assertion on the list of job names, a copy of the workflow table. Keep all permission and secret assertions.	lib/testing/ci/workflows.test.ts "each workflow has exactly its listed events and jobs"
+lib/testing/staging-security-workflow.test.ts#9	keep	yes	A new import outside the sparse checkout would stop the security check on main only; pull requests would stay green.	-
+lib/testing/staging-security-workflow.test.ts#10	keep	yes	A found grant problem must fail the job; otherwise drift on staging stays unseen.	-
+lib/testing/staging-security-workflow.test.ts#11	rows	yes	Keep the missing token and the 401 row. Drop the 503, 'provider body' and {message} rows: same catch, messages proven at the module.	lib/testing/spec-support/cloud-security.test.ts#2 and #3
+lib/testing/test-email-ownership.test.ts#1	delete	yes	The real mint test already proves that the address is recorded before it returns; a duplicate address is harmless.	lib/testing/test-email-ownership.test.ts#4
+lib/testing/test-email-ownership.test.ts#2	keep	yes	Cleanup deletes accounts by these addresses; a loosened check could delete a real or foreign account.	-
+lib/testing/test-email-ownership.test.ts#3	move	yes	Move the assertion that preserveOwnedTestEmails throws 'different owned world' to test-email-ownership.test.ts#2; the stale save is proven on disk.	lib/testing/test-email-ownership.test.ts#4 (stale saveWorld keeps the address) and #2 after the move
+lib/testing/test-email-ownership.test.ts#4	keep	yes	A lost record leaves accounts on the shared backend that no cleanup finds.	-
+lib/testing/vercel-build-step.test.ts#1	delete	no	Trivial guard on a file that rarely changes; the weekly comparison with the project setting fails on a second line.	The weekly health check vercel-build-step fails
+lib/testing/vercel-build-step.test.ts#2	keep	yes	A wrong condition would skip the production build of a release.	-
+lib/testing/vercel-build-step.test.ts#3	keep	no	Staging deploys as a preview of main; a wrong condition would skip every staging build.	-
+lib/testing/vercel-build-step.test.ts#4	keep	no	Building every pushed branch spends the monthly build credit without a limit.	-
+lib/testing/vercel-build-step.test.ts#5	keep	no	Accepting case of the drift check, without which the failing case proves little.	-
+lib/testing/vercel-build-step.test.ts#6	keep	no	Drift of the live setting must fail; it also proves the live command and the token stay unprinted.	-
+lib/testing/vercel-build-step.test.ts#7	delete	no	An empty setting also differs from the committed command, so only the sentence changes.	lib/testing/vercel-build-step.test.ts#6
+lib/testing/vercel-build-step.test.ts#8	delete	no	Without a readable project the comparison fails anyway; the case pins the message.	lib/testing/vercel-build-step.test.ts#6 (anything but the committed command fails)
+lib/testing/vercel-build-step.test.ts#9	delete	no	Trivial guard: without a token the API refuses and the step fails.	The weekly step fails with HTTP 401 or 403
+lib/testing/vercel-build-step.test.ts#10	delete	no	Manual proof mode: a person sees at once when the proof run stays green.	A green manual proof run
+lib/testing/vercel-build-step.test.ts#11	delete	no	A proof for another check that also fails this one is visible in that manual run and harms nothing.	nothing, accepted
+lib/testing/visual-local-change.test.ts#1	delete	no	A false difference between equal images turns every visual reference run red at once.	Every audit:visual reference run fails loudly
+lib/testing/visual-local-change.test.ts#2	delete	no	Two identical truncated screenshots do not occur; the browser writes the capture and the reference is committed.	nothing, accepted
+lib/testing/visual-local-change.test.ts#3	delete	no	The images in #4 have the same byte length too (rows are stored uncompressed), so it catches a size shortcut as well.	lib/testing/visual-local-change.test.ts#4
+lib/testing/visual-local-change.test.ts#4	keep	no	The local cap is what catches a small changed element; a wrong window sum would pass changed screens silently.	-
+lib/testing/visual-local-change.test.ts#5	delete	no	Counting spread pixels together would turn the visual runs red, which nobody can miss.	Every audit:visual reference run fails loudly
+lib/testing/workflow-call-permissions.test.ts#1	keep	yes	If the parser finds no call, the table below is empty and the rule passes without checking anything.	-
+lib/testing/workflow-call-permissions.test.ts#2	keep	yes	Rule over the real workflows: a missing grant stops the release and the full run from starting.	-
+lib/testing/workflow-call-permissions.test.ts#3	rows	yes	Keep the first assertion (missing issues: read) and the read-all/read-all pass. Drop the write-all and per-scope assertions: no workflow uses a wildcard.	The two kept assertions; lib/testing/workflow-call-permissions.test.ts#2
+lib/testing/workflow-call-permissions.test.ts#4	keep	yes	If job permissions stopped replacing the workflow's, the rule would misjudge what a called job asks for.	-
+lib/testing/spec-support/acceptance-groups.test.ts#1	keep	yes	Rule over the real tree: a spec that no group registers is never run.	-
+lib/testing/spec-support/acceptance-groups.test.ts#2	keep	yes	Rule over the real tree: a capture outside every group is silently never taken.	-
+lib/testing/spec-support/acceptance-groups.test.ts#3	keep	yes	Rule over the real tree: one added import makes every capture group rerun on unrelated changes.	-
+lib/testing/spec-support/acceptance-groups.test.ts#4	keep	yes	Rule over the real tree: a wrong opener import widens or breaks what selection runs for a group.	-
+lib/testing/spec-support/acceptance-groups.test.ts#5	keep	yes	Rule over the real tree: an open set file outside the group's inputs would not run or not invalidate its proof.	-
+lib/testing/spec-support/acceptance-groups.test.ts#6	keep	no	Rule over the real tree: too many open sets took the job past its timeout and blocked runs before.	-
+lib/testing/spec-support/acceptance-groups.test.ts#7	delete	no	Trivial guard for a missing folder; without it every test and spec that loads the sets throws.	readdirSync throws in every importer, first in lib/testing/spec-support/acceptance-groups.test.ts
+lib/testing/spec-support/acceptance-settle-plan.test.ts#1	delete	no	Copies a table of two values; the part that matters, no network idle with an open dialog, is proven by the executor test.	lib/testing/spec-support/settle-shell.test.ts#1 (dialog)
+lib/testing/spec-support/acceptance-settle-plan.test.ts#2	delete	no	Copied constant; a wrong value makes captures wait or time out visibly.	The capture times out by name
+lib/testing/spec-support/acceptance-settle-plan.test.ts#3	delete	no	Same value as in the executor test for the framed page.	lib/testing/spec-support/settle-shell.test.ts#1 (framed-page)
+lib/testing/spec-support/acceptance-settle-plan.test.ts#4	delete	no	One route string copied from the plan; losing it makes that capture time out after 60 s.	The capture times out by name
+lib/testing/spec-support/acceptance-settle-plan.test.ts#5	delete	no	One route prefix copied from the plan; losing it makes that capture time out after 60 s.	The capture times out by name
+lib/testing/spec-support/acceptance-state-plan.test.ts#1	delete	no	Copies the plan table; the capture itself refuses an image unless the planned state is on screen.	expectState in tests/audit/support/acceptance-states.ts fails the capture
+lib/testing/spec-support/acceptance-state-plan.test.ts#2	delete	no	Copies one plan entry; the capture checks that the failure stands behind the dialog.	expectState in tests/audit/support/acceptance-states.ts fails the capture
+lib/testing/spec-support/acceptance-state-plan.test.ts#3	delete	no	Copies one plan entry; without the held read no skeleton shows and the capture fails.	expectState in tests/audit/support/acceptance-states.ts fails the capture
+lib/testing/spec-support/acceptance-state-plan.test.ts#4	delete	no	The rounds build these captures with the error state and id, and the fixture throws for one without a state.	tests/audit/support/acceptance-captures.ts throws for overFailedPage without a state
+lib/testing/spec-support/acceptance-state-plan.test.ts#5	rows	no	Keep the isTargetPrefetch and isRouteLoad assertions (a miss is a timing flake). Drop the interceptsRequest assertions: the capture then shows no skeleton.	expectState in tests/audit/support/acceptance-states.ts (skeleton and held navigation)
+lib/testing/spec-support/acceptance-state-plan.test.ts#6	delete	no	A missed foreign prefetch makes the capture wait for a request that never comes and fail by its own message.	The poll in navigateHeld (tests/audit/support/acceptance-states.ts) times out by name
+lib/testing/spec-support/acceptance-state-plan.test.ts#7	keep	no	A dropped query would photograph the unfiltered screen under the filtered address, and nothing else would fail.	-
+lib/testing/spec-support/acceptance-state-plan.test.ts#8	delete	no	If reads were not failed, the capture finds no failed region and refuses the image.	expectState in tests/audit/support/acceptance-states.ts fails the capture
+lib/testing/spec-support/acceptance-state-plan.test.ts#9	delete	no	Two trivial mappings; starting on the target leaves nothing held, and the id rule is checked on the real sets.	expectState in tests/audit/support/acceptance-states.ts; lib/testing/spec-support/acceptance-state-plan.test.ts#10
+lib/testing/spec-support/acceptance-state-plan.test.ts#10	keep	no	Rule over the real sets: an id without its state lets a loading or error image pass for the settled screen.	-
+lib/testing/spec-support/acceptance-state-plan.test.ts#11	keep	no	Losing this line lets a broken region pass in every settled capture, so proof images would be wrong silently.	-
+lib/testing/spec-support/acceptance-state-plan.test.ts#12	rows	no	Keep the loop over the real sets (each server-error capture has state error). Drop the plan, interception and throw assertions.	expectState in tests/audit/support/acceptance-states.ts fails the capture
+lib/testing/spec-support/axe-exceptions.test.ts#1	keep	no	Rule over the real tree: a spec that switches an axe rule off loses the accessibility proof silently.	-
+lib/testing/spec-support/axe-exceptions.test.ts#2	keep	no	The one case that shows the scan catches a breach; the real tree only shows the accepting side.	-
+lib/testing/spec-support/busy-signals.test.ts#1	delete	no	Copied list; the component contract renders each of the five signals and fails when one is no longer collected.	tests/ui-contracts/busy-elements.spec.ts "busyElements names each busy element by its signals, name and nearest region, and counts repeats once"
+lib/testing/spec-support/busy-signals.test.ts#2	keep	no	Renaming an attribute in a registry part would make every settle step stop waiting, without an error.	-
+lib/testing/spec-support/busy-signals.test.ts#3	keep	no	Rule over the real support files: a local busy list drifts from the shared one and captures too early.	-
+lib/testing/spec-support/busy-signals.test.ts#4	delete	no	Pins the wording of a failure message, which the component contract proves on a real page.	tests/ui-contracts/busy-elements.spec.ts "busyElements names each busy element by its signals, name and nearest region, and counts repeats once"
+lib/testing/spec-support/busy-signals.test.ts#5	delete	no	Pins the wording for two signals; the component contract holds the same line.	tests/ui-contracts/busy-elements.spec.ts "busyElements names each busy element by its signals, name and nearest region, and counts repeats once"
+lib/testing/spec-support/checkpoints.test.ts#1	delete	no	Write and read back a JSON file; a break fails every layout audit on its first use.	The layout and surface fixtures fail loudly
+lib/testing/spec-support/checkpoints.test.ts#2	keep	no	Reused values of another world would let an audit open or change records it does not own.	-
+lib/testing/spec-support/checkpoints.test.ts#3	delete	no	Schema parsing of a file the helper writes itself; a corrupted id would fail the first query.	The zod schema in lib/testing/spec-support/checkpoints.ts; the first query with the id fails
+lib/testing/spec-support/cloud-security.test.ts#1	delete	yes	The script test runs the same function with a problem and with an empty list.	lib/testing/staging-security-workflow.test.ts#10 and #9
+lib/testing/spec-support/cloud-security.test.ts#2	keep	yes	A failed or odd provider answer read as "no problems" would report open grants on staging as clean.	-
+lib/testing/spec-support/cloud-security.test.ts#3	keep	yes	The error text of a failed request can hold the token, and the run log is public.	-
+lib/testing/spec-support/cloud-security.test.ts#4	keep	yes	The two exception lists live in SQL and in code; drift hides a client-callable function on staging.	-
+lib/testing/spec-support/cloud-security.test.ts#5	keep	yes	The two table lists can drift; staging would then miss a table without deletion notices, or alarm for nothing.	-
+lib/testing/spec-support/company-screens.test.ts#1	keep	no	Rule over the real inventory: a new office screen without a capture or reason would go unseen.	-
+lib/testing/spec-support/company-screens.test.ts#2	keep	no	Rule over the real inventory: a new field-worker screen without a capture would go unseen.	-
+lib/testing/spec-support/company-screens.test.ts#3	keep	no	Without a named fact an empty screen passes as filled; a repeated id overwrites another capture.	-
+lib/testing/spec-support/confirmed-locators.test.ts#1	keep	no	If the scan finds no modules or record functions, the rules below pass without checking anything.	-
+lib/testing/spec-support/confirmed-locators.test.ts#2	keep	no	Rule over the real tree: an outcome read from an unconfirmed row proves a write that may not have happened.	-
+lib/testing/spec-support/confirmed-locators.test.ts#3	keep	no	Rule over the real tree: an absence asserted on a confirmed locator passes while the record is only pending.	-
+lib/testing/spec-support/confirmed-locators.test.ts#4	keep	no	Rule over the real register: an exception that excuses nothing would hide a later breach.	-
+lib/testing/spec-support/confirmed-locators.test.ts#5	delete	no	Made-up register entries; the real register is checked, and a stale entry that slips through harms little.	lib/testing/spec-support/confirmed-locators.test.ts#4
+lib/testing/spec-support/confirmed-locators.test.ts#6	keep	no	The one case that shows both scans catch a breach and accept the wrapped form.	-
+lib/testing/spec-support/confirmed-locators.test.ts#7	delete	no	Samples for one narrow exception; the real expectNo helpers prove it accepts, and a wider one is seen in review.	lib/testing/spec-support/confirmed-locators.test.ts#2 (accepting side); a wider exception: nothing, accepted
+lib/testing/spec-support/dated-job-planning.test.ts#1	keep	no	Rule over the real tree: such a call hangs only on weekends or busy days, so runs fail by date.	-
+lib/testing/spec-support/dated-job-planning.test.ts#2	keep	no	The one case that shows the scan catches a missing override and accepts a given one.	-
+lib/testing/spec-support/dated-job-planning.test.ts#3	keep	no	Rule over the real tree: a direct drag hangs on the planning warning depending on the day.	-
+lib/testing/spec-support/dated-job-planning.test.ts#4	keep	no	The one case that shows the drag scan catches a breach and accepts the helper.	-
+lib/testing/spec-support/drift-callers.test.ts#1	keep	no	If ordinary runs only recorded drift, every converted screen could drift with green checks.	-
+lib/testing/spec-support/drift-callers.test.ts#2	keep	no	The recording exception must hold for the compared screen only, or drift passes elsewhere.	-
+lib/testing/spec-support/drift-callers.test.ts#3	keep	no	The converted-screen specs must fail even during a comparison; otherwise drift merges silently.	-
+lib/testing/spec-support/drift-comparison.test.ts#1	keep	no	Accepting case: shows that a matching screen passes, so the refusals below mean something.	-
+lib/testing/spec-support/drift-comparison.test.ts#2	keep	no	The basic catch: a wrong size must be named as a difference and refuse the match.	-
+lib/testing/spec-support/drift-comparison.test.ts#3	delete	no	Only how equal differences are grouped into table rows; none is lost for the verdict.	nothing, accepted
+lib/testing/spec-support/drift-comparison.test.ts#4	keep	no	A part the design draws and the screen lacks must refuse the match, or the proof is false.	-
+lib/testing/spec-support/drift-comparison.test.ts#5	keep	no	Dropping the drift findings or the page part from the comparison would pass a drifted screen.	-
+lib/testing/spec-support/drift-comparison.test.ts#6	keep	no	A view without a capture must never count as compared.	-
+lib/testing/spec-support/drift-comparison.test.ts#7	keep	no	An absent design or a failed test must never read as a match.	-
+lib/testing/spec-support/drift-comparison.test.ts#8	delete	no	A selection that misses a capture leaves its views missing, and the comparison refuses that.	lib/testing/spec-support/drift-comparison.test.ts#6
+lib/testing/spec-support/drift-comparison.test.ts#9	keep	no	A blank or unreadable view shares no part with the design and would otherwise pass as equal.	-
+lib/testing/spec-support/drift-comparison.test.ts#10	rows	no	Drop the copied table of eight screen ids and states. Keep the rule for loading screens, designAddress and pageProblem.	The remaining assertions of lib/testing/spec-support/drift-comparison.test.ts#10
+lib/testing/spec-support/drift-comparison.test.ts#11	keep	no	A lost width would shrink the comparison silently, because needed views come from the same list.	-
+lib/testing/spec-support/drift-comparison.test.ts#12	delete	no	A failed test leaves no passed picture, so its view is missing whatever the message list says.	lib/testing/spec-support/drift-comparison.test.ts#15 and #6
+lib/testing/spec-support/drift-comparison.test.ts#13	keep	no	A run of older code or a failed command must not prove today's screen.	-
+lib/testing/spec-support/drift-comparison.test.ts#14	delete	no	If the exit were not recorded, the run has no end and is refused; the rest is wiring around a stub script.	lib/testing/spec-support/drift-comparison.test.ts#13
+lib/testing/spec-support/drift-comparison.test.ts#15	keep	no	A picture that was replaced, failed or never measured must not count as evidence.	-
+lib/testing/spec-support/drift-comparison.test.ts#16	delete	no	Without the check the browser fails to open the missing file; the case pins the message.	page.goto fails on a missing file; lib/testing/spec-support/drift-comparison.test.ts#7
+lib/testing/spec-support/drift-comparison.test.ts#17	keep	no	A wrong answer moves missing parts from differences to "judge by eye", and the screen matches falsely.	-
+lib/testing/spec-support/drift-comparison.test.ts#18	delete	no	Labels on a contact sheet that a person looks at.	nothing, accepted
+lib/testing/spec-support/drift-layouts.test.ts#1	keep	no	Rule over the real layouts: a converted screen without a layout is not held to any arrangement.	-
+lib/testing/spec-support/drift-layouts.test.ts#2	rows	no	Keep the round trip and the {rows: ['results']} and {row: []} faults. Drop the docked, inside, nested preview and missing-width faults: same schema.	The zod strictObject schema in lib/testing/drift/layouts.ts; the kept faults
+lib/testing/spec-support/drift-layouts.test.ts#3	keep	no	Rule over the real layouts: every entry keeps its pattern's order rules.	-
+lib/testing/spec-support/drift-layouts.test.ts#4	keep	no	Rule over the real layouts: a bulk bar without a selecting capture is never measured.	-
+lib/testing/spec-support/drift-layouts.test.ts#5	delete	no	Accepting samples; the real layouts already have these shapes and must pass.	lib/testing/spec-support/drift-layouts.test.ts#3
+lib/testing/spec-support/drift-layouts.test.ts#6	keep	no	The one case that shows the order rules catch a breach.	-
+lib/testing/spec-support/drift-layouts.test.ts#7	delete	no	Accepting sample; the real list layouts use the preview and must pass.	lib/testing/spec-support/drift-layouts.test.ts#3
+lib/testing/spec-support/drift-layouts.test.ts#8	delete	no	Made-up layouts for the shape checks of one region; the lead reviews every layout entry.	nothing, accepted
+lib/testing/spec-support/drift-layouts.test.ts#9	delete	no	Five made-up rows for one preview rule; a wrong row list also fails when the screen is measured.	The layout measurement of the rendered screen
+lib/testing/spec-support/drift-layouts.test.ts#10	delete	no	A type probe; the type itself refuses the field and the page-file schema is strict.	`detailBeside?: never` in lib/testing/drift/layouts.ts and its strict schema
+lib/testing/spec-support/drift-layouts.test.ts#11	delete	no	Made-up samples for two nesting rules; the lead reviews every layout entry.	nothing, accepted
+lib/testing/spec-support/drift-layouts.test.ts#12	delete	no	Made-up sample; a part nested in a region that is not shown is not found on the rendered screen.	The layout measurement of the rendered screen
+lib/testing/spec-support/drift-layouts.test.ts#13	keep	no	Two definitions of the open KI panel would let the capture and its component contract drift apart.	-
+lib/testing/spec-support/drift-layouts.test.ts#14	delete	no	Made-up variants of one chat layout; the real entry is checked, and a change to it is reviewed.	lib/testing/spec-support/drift-layouts.test.ts#3
+lib/testing/spec-support/drift-layouts.test.ts#15	keep	no	Rule over the real layouts: a renamed registry part would leave a layout naming nothing.	-
+lib/testing/spec-support/drift-layouts.test.ts#16	delete	no	Made-up third nesting level; one missed level there changes no real screen's result.	nothing, accepted
+lib/testing/spec-support/drift-layouts.test.ts#17	delete	no	Made-up sample: a part named twice changes nothing on the measured screen.	nothing, accepted
+lib/testing/spec-support/drift-layouts.test.ts#18	delete	no	Made-up sample: parts named for a hidden region are never found on the rendered screen.	The layout measurement of the rendered screen
+lib/testing/spec-support/drift-layouts.test.ts#19	keep	no	Shows that the field rules hold the two Einsatz records only, catching and accepting.	-
+lib/testing/spec-support/drift-layouts.test.ts#20	delete	no	Removes every region in turn; all rows hit the same comparison with one fixed row list.	lib/testing/spec-support/drift-layouts.test.ts#19
+lib/testing/spec-support/drift-layouts.test.ts#21	delete	no	Made-up variants of one fixed field layout; the real entries are checked and changes to them reviewed.	lib/testing/spec-support/drift-layouts.test.ts#19 and #3
+lib/testing/spec-support/drift-layouts.test.ts#22	delete	no	Ten made-up variants of one fixed field layout, mostly the wording of each refusal.	lib/testing/spec-support/drift-layouts.test.ts#19 and #3
+lib/testing/spec-support/drift-layouts.test.ts#23	keep	no	The record rules are the ones most converted screens use; this shows they catch and accept.	-
+lib/testing/spec-support/drift-layouts.test.ts#24	delete	no	Made-up variants for one comparison layout; the real entry is checked by the order rules.	lib/testing/spec-support/drift-layouts.test.ts#3
+lib/testing/spec-support/drift-screens.test.ts#1	keep	no	Rule over the real table: a new screen without a row escapes the drift guard.	-
+lib/testing/spec-support/drift-screens.test.ts#2	delete	no	Copies a table of pattern to mockup name.	The Record type of the mockup table; a wrong mockup shows in the comparison
+lib/testing/spec-support/drift-screens.test.ts#3	keep	no	Rule over the real list: a stale id keeps a screen out of the guard after a rename.	-
+lib/testing/spec-support/drift-screens.test.ts#4	keep	no	Rule over the real tree: a converted screen without its files escapes the lint rule.	-
+lib/testing/spec-support/drift-screens.test.ts#5	keep	no	Rule over the real files: a screen in two places would have its later layout overwrite the first.	-
+lib/testing/spec-support/drift-screens.test.ts#6	keep	no	A sized part missing from the reference is never measured, so its drift passes silently.	-
+lib/testing/spec-support/drift-screens.test.ts#7	delete	no	Six icon names copied; the settings icons, record signs and page files of the same list are checked elsewhere.	lib/ui/foundation-page.test.ts "the measured icons come from every page file"
+lib/testing/spec-support/layout-groups.test.ts#1	keep	yes	Rule over the real tree: a shared import made one area's change run all 21 sweeps in the merge queue.	-
+lib/testing/spec-support/open-layer-plan.test.ts#1	keep	no	If the plan opened on the desktop by default, every phone dialog audit would test the wrong path silently.	-
+lib/testing/spec-support/open-layer-plan.test.ts#2	delete	no	Searches the source for the name of a removed helper and counts calls; any rewrite breaks it.	lib/testing/spec-support/open-layer-plan.test.ts#1; the visible-trigger assertion in tests/audit/support/open-layer.ts
+lib/testing/spec-support/open-layer-plan.test.ts#3	delete	no	A probe of a type; new desktop-only dialogs are held by the list below.	The DialogOpener type; lib/testing/spec-support/open-layer-plan.test.ts#4
+lib/testing/spec-support/open-layer-plan.test.ts#4	keep	no	Rule over the real openers: a dialog marked desktop-only loses its phone audit.	-
+lib/testing/spec-support/open-layer-plan.test.ts#5	delete	no	Sample for the scan; the real openers prove it, because both declared dialogs must be found.	lib/testing/spec-support/open-layer-plan.test.ts#4
+lib/testing/spec-support/persisted-returns.test.ts#1	keep	no	Rule over the real tree: a helper that returns what the screen shows proves no saved record.	-
+lib/testing/spec-support/persisted-returns.test.ts#2	keep	no	Rule over the real register: a stale exception would excuse a later helper of that name.	-
+lib/testing/spec-support/persisted-returns.test.ts#3	keep	no	Rule over the real tree: an alias that is not a persisted type would pass by its name alone.	-
+lib/testing/spec-support/persisted-returns.test.ts#4	keep	no	The one case that shows the scan catches a returned URL and accepts a database read.	-
+lib/testing/spec-support/persisted-returns.test.ts#5	keep	no	A cast or a direct import would fake a persisted row; the case holds the lint rule and its allowed place.	-
+lib/testing/spec-support/pre-submit-callbacks.test.ts#1	delete	no	Tests that two step helpers await a callback, with a fake dialog.	ESLint @typescript-eslint/no-floating-promises
+lib/testing/spec-support/pre-submit-callbacks.test.ts#2	delete	no	The same await again, by order of events.	ESLint @typescript-eslint/no-floating-promises
+lib/testing/spec-support/retry-before-submit.test.ts#1	delete	no	A lost retry shows as a failed dialog step; the single submit is held by the next case.	lib/testing/spec-support/retry-before-submit.test.ts#2
+lib/testing/spec-support/retry-before-submit.test.ts#2	keep	no	A repeated submit writes twice and hides a lost answer, so a browser proof would pass on a real fault.	-
+lib/testing/spec-support/retry-before-submit.test.ts#3	delete	no	If the failure were retried or swallowed, the step fails later at the dialog that stays open.	The final toHaveCount(0) on the dialog in tests/golden/support/steps/shared.ts
+lib/testing/spec-support/retry-before-submit.test.ts#4	keep	no	A retry after a missed deadline would hide a slow live update behind a fast second try.	-
+lib/testing/spec-support/run-day-dates.test.ts#1	delete	no	One ordinary day; a needless shift harms nothing, and the pair is checked on every run day.	lib/testing/spec-support/run-day-dates.test.ts#3
+lib/testing/spec-support/run-day-dates.test.ts#2	delete	no	One day of the loop over twelve years.	lib/testing/spec-support/run-day-dates.test.ts#3
+lib/testing/spec-support/run-day-dates.test.ts#3	keep	no	A wrong offset breaks the calendar spec only on some days and then blocks every merge.	-
+lib/testing/spec-support/run-day-dates.test.ts#4	delete	no	Two ordinary days; a needless shift harms nothing, and the window is checked on every run day.	lib/testing/spec-support/run-day-dates.test.ts#7
+lib/testing/spec-support/run-day-dates.test.ts#5	delete	no	One day of the loop over twelve years.	lib/testing/spec-support/run-day-dates.test.ts#7
+lib/testing/spec-support/run-day-dates.test.ts#6	keep	no	An offset outside the owned window throws only on some days late in the year and then blocks every merge.	-
+lib/testing/spec-support/run-day-dates.test.ts#7	keep	no	A window across the year end breaks the absence spec for weeks and blocks every merge.	-
+lib/testing/spec-support/settle-shell.test.ts#1	keep	no	A changed order captures before the catch-up read; that is a rare flake nobody can trace. Also holds "no network idle".	-
+lib/testing/spec-support/skeleton-geometry-cases.test.ts#1	keep	no	Rule over the real inventory: a new page or tab without a case never has its skeleton measured.	-
+lib/testing/spec-support/skeleton-geometry-cases.test.ts#2	keep	yes	If the baseline left the growth gate, new skeleton faults could be added to it and merge.	-
+lib/testing/spec-support/skeleton-geometry-cases.test.ts#3	keep	yes	Rule over the real groups: a case outside every round is silently never run.	-
+lib/testing/spec-support/spec-checkpoint-conventions.test.ts#1	delete	no	18 spellings of one detector; the next case covers serial, plain, arrow and function groups.	lib/testing/spec-support/spec-checkpoint-conventions.test.ts#2
+lib/testing/spec-support/spec-checkpoint-conventions.test.ts#2	keep	no	The one case that shows the detector catches shared variables and accepts locals.	-
+lib/testing/spec-support/spec-checkpoint-conventions.test.ts#3	keep	no	Rule over the real specs: a shared variable makes one test depend on another.	-
+lib/testing/spec-support/spec-checkpoint-conventions.test.ts#4	keep	no	Rule over the real specs: the wrong fixture runs an audit in a foreign world.	-
+lib/testing/spec-support/spec-conventions.test.ts#1	rows	no	Keep the saveAuditCheckpoint sample. Drop 'requires-test' and requireChainedValue, which no code uses any more.	The remaining sample; lib/testing/spec-support/spec-conventions.test.ts#5
+lib/testing/spec-support/spec-conventions.test.ts#2	rows	no	Keep the module-level `let` and the Map that a test writes. Drop the state.id and ids.push samples of the same detector.	The remaining samples of lib/testing/spec-support/spec-conventions.test.ts#2
+lib/testing/spec-support/spec-conventions.test.ts#3	keep	no	The accepting case of the detector.	-
+lib/testing/spec-support/spec-conventions.test.ts#4	keep	no	A date read at load breaks specs only around midnight; the detector's own branch needs one catch.	-
+lib/testing/spec-support/spec-conventions.test.ts#5	keep	no	Rule over the real specs: dependent tests and wall-clock dates fail by order or by day.	-
+lib/testing/spec-support/spec-conventions.test.ts#6	delete	no	Samples of whitespace for one regular expression; Prettier writes the calls in one form.	lib/testing/spec-support/spec-conventions.test.ts#14
+lib/testing/spec-support/spec-conventions.test.ts#7	keep	yes	A cleanup that finds accounts by a marker would delete the worlds of other running tests.	-
+lib/testing/spec-support/spec-conventions.test.ts#8	delete	no	Trivial guard; the refusal of an offset outside the owned window is proven for the week helper.	lib/testing/spec-support/spec-conventions.test.ts#11
+lib/testing/spec-support/spec-conventions.test.ts#9	delete	no	Trivial range guard; a date outside the panel leaves the spec without its record.	The dispatch overview spec fails loudly
+lib/testing/spec-support/spec-conventions.test.ts#10	keep	no	A weekend date breaks the calendar spec only on some run days and then blocks every merge.	-
+lib/testing/spec-support/spec-conventions.test.ts#11	keep	no	A partial week silently measures a smaller board on most run days.	-
+lib/testing/spec-support/spec-conventions.test.ts#12	delete	no	One table entry copied; the refusal is proven for the week helper.	lib/testing/spec-support/spec-conventions.test.ts#11
+lib/testing/spec-support/spec-conventions.test.ts#13	delete	no	Trivial guard: a moved folder makes readdirSync throw while the file loads.	readdirSync throws at load
+lib/testing/spec-support/spec-conventions.test.ts#14	keep	no	Rule over the real specs: serial mode skips the remaining tests after one failure.	-
+lib/testing/spec-support/spec-conventions.test.ts#15	keep	no	Rule over the real specs: such a filter matches nothing, so an absence assertion passes always.	-
+lib/testing/spec-support/spec-conventions.test.ts#16	keep	no	Rule over the real specs: an audit without its tag is left out of a run by tag.	-
+lib/testing/spec-support/spec-conventions.test.ts#17	keep	yes	Rule over the real modules: a re-export widens what selection reruns for every importer.	-
+lib/testing/spec-support/stale-premise.test.ts#1	keep	no	Holds the lint rule: a raw offline session makes the outdated-state specs pass or fail by timing.	-
+lib/testing/spec-support/stale-premise.test.ts#2	delete	no	Searches the helper's source for four strings; it proves no behaviour.	The specs that freeze a session fail when a live update arrives
+lib/testing/spec-support/time-correction-fixtures.test.ts#1	delete	no	Reads the source of a test seeder; a direct read is refused by row security and the seeder fails.	The time correction audits fail in setup
+lib/testing/spec-support/time-correction-fixtures.test.ts#2	delete	no	Test data of a seeder, not the product's rule; the database function refuses wrong actors and snapshots.	The time correction audits fail in setup
+lib/testing/spec-support/time-correction-fixtures.test.ts#3	delete	no	Trivial guards of a seeder whose dates come from the test's own date helper.	The time correction audits fail in setup
+lib/testing/spec-support/timeout-registry.test.ts#1	keep	no	Rule over the real registry: a raised wait hides a slow screen, so each change must show in review.	-
+lib/testing/spec-support/timeout-registry.test.ts#2	delete	no	Sample for the reader; the publication gate has the same case for a second constant.	lib/testing/publication/shrink-only-lists.test.ts "a new or longer browser wait is growth, also as the second constant of a statement"
+lib/testing/spec-support/timeout-registry.test.ts#3	keep	no	Rule over the real registry: a wait over the maximum or below the default is refused.	-
+lib/testing/spec-support/timeout-registry.test.ts#4	keep	no	Rule over the real registry: a wait without a measured duration is refused.	-
+lib/testing/spec-support/timeout-registry.test.ts#5	keep	no	If a config raised its timeout, the lint limit would no longer describe what the runs wait.	-
+lib/testing/spec-support/transport-diagnostics.test.ts#1	keep	yes	A retried write creates records twice, and the logged error must hold no token, address or payload.	-
+lib/testing/spec-support/transport-diagnostics.test.ts#2	keep	no	Without the one repeated read, a reset connection fails browser runs at random and blocks merges.	-
+lib/testing/spec-support/transport-diagnostics.test.ts#3	delete	no	The wrapper only handles rejections; an answer with an error status passes through untouched code.	nothing, accepted
+lib/testing/spec-support/transport-diagnostics.test.ts#4	delete	no	The recorder is console.error and does not fail; the case tests its own failing stub.	nothing, accepted
+lib/testing/spec-support/transport-diagnostics.test.ts#5	keep	yes	Nested errors carry other text than the first level; unknown names, codes and calls must stay out of public logs.	-
+lib/testing/spec-support/transport-diagnostics.test.ts#6	delete	no	A recorder that never answers exists only in this test.	nothing, accepted
+lib/testing/spec-support/transport-diagnostics.test.ts#7	delete	no	A throwing getter and 20 nested causes exist only in this test.	nothing, accepted
+lib/testing/spec-support/transport-diagnostics.test.ts#8	delete	no	Properties and receiver of a Proxy; the return type keeps preconnect and every client call uses the wrapper.	Every seeding client fails on its first call
