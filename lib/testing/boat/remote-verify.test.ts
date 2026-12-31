@@ -1,9 +1,10 @@
 // Rule test: a stalled install must release the Boat machine and leave its log on the workstation.
-// check:changed scans scripts/boat/remote-verify.sh
+// check:changed scans scripts/boat/{remote-verify.sh,machine-speed.ts}
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from '../../zod';
 import { temporaryDirectory } from '../temporary-directory';
 
 function runInstall(command: string, exit: 90 | 91, timeout?: string) {
@@ -119,3 +120,53 @@ test('a run whose results cannot be packed fails, whatever its groups did', () =
   expect(status).toBe(1);
   expect(stdout).toEndWith('[boat] done, exit 1\n');
 });
+
+const speedSchema = z.object({
+  probeMs: z.number(),
+  early: z.object({ probesMs: z.array(z.number()), seconds: z.number(), error: z.string().nullable() }),
+  setupSeconds: z.record(z.string(), z.number()),
+});
+
+// Linux only, as every Boat machine: machine-speed.ts reads /proc.
+test.skipIf(process.platform !== 'linux').each<[string, string | undefined, string, number, string | null]>([
+  ['takes seven readings', undefined, '10', 7, null],
+  ['has no Bun', 'exit 127', '10', 0, 'exit 127'],
+  ['hangs after two readings', 'echo 31; echo 1048; exec sleep 5', '0.2', 2, 'exit 124'],
+])(
+  "the check before the checkout %s: the run goes on, and its report's file says so",
+  (_case, bun, limit, readings, error) => {
+    const home = temporaryDirectory('boat-early-');
+    const report = '.agent-logs/verification/report';
+    mkdirSync(join(home, report), { recursive: true });
+    if (bun) writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${bun}\n`, { mode: 0o755 });
+    else symlinkSync(process.execPath, join(home, 'bun'));
+    writeFileSync(join(home, 'memory.log'), '900 2.5\n');
+    writeFileSync(join(home, 'evidence-new.txt'), `${report}\n`);
+    const repository = join(import.meta.dir, '../../..');
+    const source = readFileSync(join(repository, 'scripts/boat/remote-verify.sh'), 'utf8');
+    const part = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to));
+    // The real check, a setup step and the two calls of machine-speed.ts, without the run between them.
+    const script = [
+      part('set -uo', 'phase "checking out'),
+      `early_limit=${limit}`,
+      part('phase "checking out', "# The checkout takes the workstation's form"),
+      'echo "the checkout begins"; setup_step "fetch main" 5 "$HOME/fetch.log" true',
+      `bun() { "${process.execPath}" "${repository}/$1" "\${@:2}"; }`,
+      part('bun scripts/boat/machine-speed.ts begin', "# The machine's peak memory"),
+      part('bun scripts/boat/machine-speed.ts end', "# A failed browser group's retained"),
+    ].join('\n');
+    const { status, stdout } = spawnSync('bash', ['-c', script, 'bash', home, 'head', 'main'], {
+      cwd: home,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH}` },
+    });
+    expect(status).toBe(0);
+    expect(stdout).toContain('the checkout begins');
+    const speed = speedSchema.parse(
+      JSON.parse(readFileSync(join(home, report, 'machine-speed.json'), 'utf8')),
+    );
+    expect(speed.early.probesMs).toHaveLength(readings);
+    expect(speed.early.error).toBe(error);
+    expect(speed.setupSeconds).toEqual({ 'fetch main': 0 });
+  },
+);
