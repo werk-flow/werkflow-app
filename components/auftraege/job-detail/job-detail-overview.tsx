@@ -15,7 +15,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
-import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
+import { useOriginRequest, type OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
 type JobDetailOverviewProps = {
@@ -40,9 +40,10 @@ function useJobSteps({
   liveJob,
   parentProject,
   handover: { shown: handoverWorkspace, stale },
+  pageStale,
   editing,
   openEditDialog,
-}: Pick<JobDetailOverviewProps, 'liveJob' | 'parentProject' | 'editing' | 'openEditDialog'> & {
+}: Pick<JobDetailOverviewProps, 'liveJob' | 'parentProject' | 'pageStale' | 'editing' | 'openEditDialog'> & {
   handover: ReturnType<typeof useGroupRead<NonNullable<JobDetailOverviewProps['handoverWorkspace']>>>;
 }): JobSteps {
   const editWaiting = lazyEditJobDialog.useWaiting(editing);
@@ -53,21 +54,18 @@ function useJobSteps({
         .filter(Boolean)
         .join(', ');
   const people = liveJob.assignments.map((person) => getSessionPersonName(person)).join(', ');
-  const handover =
-    handoverWorkspace && handoverWorkspace !== 'not_reviewer'
-      ? {
-          workspace: handoverWorkspace,
-          id: 'handover',
-          icon: ClipboardCheck,
-          label: workHandoverActionLabel(handoverWorkspace),
-          href:
-            liveJob.jobNumber && parentProject?.projectNumber
-              ? `/auftraege/projekt/${encodeURIComponent(parentProject.projectNumber)}/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
-              : liveJob.jobNumber
-                ? `/auftraege/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
-                : `/auftraege/uebergaben/auftrag/${handoverWorkspace.targetId}`,
-        }
-      : null;
+  const workspace = handoverWorkspace === 'not_reviewer' ? null : handoverWorkspace;
+  const handover = workspace && {
+    id: 'handover',
+    icon: ClipboardCheck,
+    label: workHandoverActionLabel(workspace),
+    href:
+      liveJob.jobNumber && parentProject?.projectNumber
+        ? `/auftraege/projekt/${encodeURIComponent(parentProject.projectNumber)}/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
+        : liveJob.jobNumber
+          ? `/auftraege/${encodeURIComponent(liveJob.jobNumber)}/uebergabe`
+          : `/auftraege/uebergaben/auftrag/${workspace.targetId}`,
+  };
   const plan = { id: 'plan', icon: CalendarPlus };
   // The job team only staffs an unstarted legacy visit. The job date alone cannot identify one.
   const board = {
@@ -88,20 +86,19 @@ function useJobSteps({
           pending: editWaiting,
         },
     assign: board,
-    ...(handover && {
-      handover: {
-        ...handover,
-        summary: (promoted: boolean) => (
+    ...(handover && !stale.stale && !pageStale && { handover }),
+    ...(workspace &&
+      handover && {
+        handoverSummary: (promoted: boolean) => (
           <StaleRegion {...stale}>
             <WorkHandoverSummary
-              workspace={handover.workspace}
+              workspace={workspace}
               href={handover.href}
               office={promoted ? 'promoted' : 'secondary'}
             />
           </StaleRegion>
         ),
-      },
-    }),
+      }),
   };
 }
 
@@ -111,14 +108,17 @@ export function JobDetailOverview(props: JobDetailOverviewProps) {
   const lifecycle = useGroupRead(pageStale ? null : props.lifecycleSnapshot, liveJob.id);
   const handover = useGroupRead(props.handoverWorkspace, liveJob.id);
   const steps = useJobSteps({ ...props, handover });
+  const origin = useOriginRequest(isAdminOrManager ? originRequest : null, liveJob.id, 'mb-4');
   const office = isAdminOrManager && lifecycle.shown?.targetType === 'job';
   const layout = (work: OfficeRecord) => {
     const overview = (
       <>
-        {isAdminOrManager && <OriginRequestLine originRequest={originRequest} />}
+        {origin}
         {work.overview}
-        {handover.shown === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
-        {!office && steps.handover?.summary(false)}
+        {props.handoverWorkspace === null && !steps.handoverSummary && (
+          <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />
+        )}
+        {!office && steps.handoverSummary?.(false)}
         {isAdminOrManager && (
           <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
         )}

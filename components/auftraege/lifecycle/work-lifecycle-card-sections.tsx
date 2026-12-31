@@ -228,7 +228,7 @@ export function workLifecycleCardSections(
     overview: (
       <>
         {lifecycle}
-        {props.office?.jobSteps?.handover?.summary(promotedAction === 'handover')}
+        {props.office?.jobSteps?.handoverSummary?.(promotedAction === 'handover')}
       </>
     ),
   };

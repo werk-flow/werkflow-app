@@ -43,7 +43,9 @@ export type JobSteps = {
   record?: (parts: OfficeRecord) => ReactElement;
   plan: RecordAction;
   assign: RecordAction;
-  handover?: RecordAction & { href: string; summary: (promoted: boolean) => ReactElement };
+  /** Missing while the Übergabe is outdated or unread: it may have moved on, so it is no next step. */
+  handover?: RecordAction;
+  handoverSummary?: (promoted: boolean) => ReactElement;
   details: string;
 };
 
