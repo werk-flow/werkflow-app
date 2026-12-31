@@ -46,12 +46,12 @@ export async function clockOutBeforeSignOut(): Promise<
       .eq('user_id', user.id)
       .is('ended_at', null);
 
-    if (canonicalSessionsError) {
+    if (canonicalSessionsError || !canonicalSessions) {
       logError('Error fetching canonical sessions before sign-out:', canonicalSessionsError);
       return { success: false, error: 'fetch_failed' };
     }
 
-    if (openOrgs.length === 0 && !canonicalSessions?.length) {
+    if (openOrgs.length === 0 && canonicalSessions.length === 0) {
       return { success: true, clockedOutOrgIds: [] };
     }
 
@@ -60,7 +60,7 @@ export async function clockOutBeforeSignOut(): Promise<
     const legacyClosedOrgIds = new Set<string>();
     const failedOrgIds = new Set<string>();
 
-    for (const session of canonicalSessions ?? []) {
+    for (const session of canonicalSessions) {
       if (await endSessionBeforeSignOut(admin, user.id, session)) {
         canonicalClosedOrgIds.add(session.organization_id);
       } else {

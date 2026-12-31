@@ -26,6 +26,8 @@ const LIST_FUNCTIONS: ReadonlySet<string> = new Set([
 ]);
 
 export type RpcOutcome = { data: unknown; error: FixtureError | null };
+/** A fixture returns this for a function it does not answer. Its own `{ data: null, error: null }` stays a missing page. */
+export const UNANSWERED_RPC: RpcOutcome = { data: null, error: null };
 type RpcCall = { name: string; args: FixtureRow };
 type FunctionCall = { name: string; body: FixtureRow };
 type InMemoryQuery = ReturnType<ReturnType<typeof createInMemoryAdmin>['from']>;
@@ -129,9 +131,7 @@ function createAdminStandIn(
         }
         world.rpcCalls.push({ name, args });
         const answer = await world.rpc({ name, args });
-        return answer.data === null && !answer.error && LIST_FUNCTIONS.has(name)
-          ? { ...answer, data: [] }
-          : answer;
+        return answer === UNANSWERED_RPC && LIST_FUNCTIONS.has(name) ? { data: [], error: null } : answer;
       })();
       // A paged read (readCompleteRows) asks a set-returning function for one range of its rows.
       return Object.assign(outcome, {
@@ -409,7 +409,7 @@ export function installActionWorld(
     rejectedTokens: {},
     sessionToken: undefined,
     tables,
-    rpc: () => ({ data: null, error: null }),
+    rpc: () => UNANSWERED_RPC,
     rpcCalls: [],
     fieldSyncVerdictCalls: [],
     fieldSyncVerdictAnswer: { data: null, error: null },

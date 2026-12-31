@@ -20,9 +20,9 @@ import { stringValue, unwrap } from './query-chains';
 //
 // The scan covers every exported function of a 'use server' module under app/
 // and lib/. A write is any `.insert(` or `.upsert(`, which only the database
-// client has here, an `.update(` or `.delete(` with a `.from(...)` anywhere in
-// what it is called on (storage excluded), also in a local variable or function
-// named there, or an `.rpc(name)` whose name is chosen at runtime or does not
+// client has here, a `.delete()` without a key, or an `.update(` or `.delete(`
+// with a `.from(...)` anywhere in what it is called on (storage excluded), also
+// in a local variable or function named there, or an `.rpc(name)` whose name is chosen at runtime or does not
 // start with a read verb and is neither a named read (READ_RPC_NAMES) nor the
 // attempt counter (UNRELATED_RPC_NAMES). Writes of functions declared in the
 // same module count where they are called. A call to an imported function counts
@@ -123,6 +123,8 @@ function isDirectWrite(call: ts.CallExpression): boolean {
   const member = memberCall(call);
   if (!member) return false;
   if (TABLE_ONLY_WRITES.has(member.method)) return true;
+  // A map, a set and a cookie jar delete by key, so only a table takes none.
+  if (member.method === 'delete' && call.arguments.length === 0) return true;
   if (SHARED_WRITES.has(member.method)) return namesTable(member.receiver);
   const name = stringValue(call.arguments[0] && unwrap(call.arguments[0]));
   if (member.method !== 'rpc') return false;
@@ -484,6 +486,7 @@ describe('an action states why its writes stay separate', () => {
       "function table() { return db.from('job_assignments'); } await table().insert(row);",
       "function table() { return db.from('job_assignments'); } await table().update(row).eq('id', row);",
       'await assignments.upsert(row);',
+      "await assignments(db).delete().eq('id', row);",
       "await db['rpc']('assign_job', row);",
       "await (db.rpc)('assign_job', row);",
       'await db.rpc(operation, row);',
