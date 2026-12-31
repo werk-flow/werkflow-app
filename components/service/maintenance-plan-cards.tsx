@@ -1,15 +1,17 @@
 'use client';
 
-import { EmptyState } from '@/components/ui/empty-state';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { FileCheck2, Pencil } from 'lucide-react';
 
+import { ListResultRow } from '@/components/shared/list-rows';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { MAINTENANCE_PLAN_STATUS_LABELS, type MaintenancePlanItem } from '@/lib/maintenance/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { formatMaintenanceDate } from './maintenance-lists';
 import type { MaintenancePlanPendingDraft } from './maintenance-plan-dialog';
+import { formatMaintenanceDate, RecordText } from './maintenance-rows';
 
 export type PlanAction = {
   plan: MaintenancePlanItem;
@@ -24,75 +26,82 @@ type PlanCardHandlers = {
   onActionClick: (action: PlanAction) => void;
 };
 
-function MaintenancePendingPlanCard({ draft }: { draft: MaintenancePlanPendingDraft }): ReactElement {
+type PlanFact = [term: string, value: ReactNode, wide?: 'wide'];
+
+/** One plan at every width: number and state, customer and site, then the facts and the next steps. */
+function PlanRow({
+  title,
+  state,
+  scope,
+  facts,
+  pending = false,
+  children,
+}: {
+  title: string;
+  state: ReactNode;
+  scope: string;
+  facts: readonly PlanFact[];
+  pending?: boolean;
+  children?: ReactNode;
+}): ReactElement {
   return (
-    <section
-      {...unconfirmedMarker(true)}
-      role="status"
-      aria-label="Wird gespeichert"
-      data-pending-row=""
-      className="rounded-lg border p-4 opacity-70"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <InlinePending active />
-            Wartungsplan wird gespeichert
-          </h2>
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">
-            {draft.clientName} · {draft.siteName}
-          </p>
-        </div>
-        <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium">
-          {MAINTENANCE_PLAN_STATUS_LABELS[draft.status]}
-        </span>
+    <>
+      <ListResultRow
+        pending={pending}
+        title={title}
+        status={state}
+        meta={<span className="min-w-0 wrap-anywhere">{scope}</span>}
+      />
+      <div className="space-y-3 py-3.5 pt-0">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-action wrap-anywhere @3xl/maintenance:grid-cols-4">
+          {facts.map(([term, value, wide]) => (
+            <div key={term} className={wide && 'col-span-2'}>
+              <dt className="text-xs text-muted-foreground">{term}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {children}
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-        <div>
-          <dt className="text-xs text-muted-foreground">Arbeitsvorlage</dt>
-          <dd>{draft.templateName}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Rhythmus</dt>
-          <dd>Alle {draft.intervalMonths} Monate</dd>
-        </div>
-      </dl>
-    </section>
+    </>
   );
 }
 
-function MaintenancePlanFacts({ plan }: { plan: MaintenancePlanItem }): ReactElement {
+function PendingPlanRow({ draft }: { draft: MaintenancePlanPendingDraft }): ReactElement {
   return (
-    <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm wrap-anywhere">
-      <div>
-        <dt className="text-xs text-muted-foreground">Arbeitsvorlage</dt>
-        <dd>
-          {plan.templateName} · Rev. {plan.revisionNumber}
-        </dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">Rhythmus</dt>
-        <dd>Alle {plan.intervalMonths} Monate</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">Nächste Fälligkeit</dt>
-        <dd>{formatMaintenanceDate(plan.nextDueDate)}</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-muted-foreground">Offene Fälligkeiten</dt>
-        <dd>{plan.openDueCount}</dd>
-      </div>
-      <div className="col-span-2">
-        <dt className="text-xs text-muted-foreground">Wartungsvertrag</dt>
-        <dd>{plan.coverageNumber ?? 'Nicht zugeordnet'}</dd>
-      </div>
-      <div className="col-span-2">
-        <dt className="text-xs text-muted-foreground">Anlagen</dt>
-        <dd>{plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}</dd>
-      </div>
-    </dl>
+    <div data-pending-row="" {...unconfirmedMarker(true)}>
+      <PlanRow
+        pending
+        title="Wartungsplan wird gespeichert"
+        state={
+          <StatusPill domain="maintenancePlan" state={draft.status}>
+            {MAINTENANCE_PLAN_STATUS_LABELS[draft.status]}
+          </StatusPill>
+        }
+        scope={`${draft.clientName} · ${draft.siteName}`}
+        facts={[
+          ['Arbeitsvorlage', draft.templateName],
+          ['Rhythmus', `Alle ${draft.intervalMonths} Monate`],
+        ]}
+      />
+    </div>
   );
 }
+
+const planFacts = (plan: MaintenancePlanItem): readonly PlanFact[] => [
+  ['Arbeitsvorlage', `${plan.templateName} · Rev. ${plan.revisionNumber}`],
+  ['Rhythmus', `Alle ${plan.intervalMonths} Monate`],
+  ['Nächste Fälligkeit', formatMaintenanceDate(plan.nextDueDate)],
+  ['Offene Fälligkeiten', plan.openDueCount],
+  ['Wartungsvertrag', plan.coverageNumber ?? 'Nicht zugeordnet', 'wide'],
+  [
+    'Anlagen',
+    <RecordText key="equipment">
+      {plan.equipment.map((item) => `${item.equipmentNumber} · ${item.name}`).join(', ')}
+    </RecordText>,
+    'wide',
+  ],
+];
 
 /** The plan's next steps for its status, held while its last action settles. */
 function MaintenancePlanCardActions({
@@ -103,7 +112,7 @@ function MaintenancePlanCardActions({
   onActionClick,
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <fieldset disabled={isBusy(plan.id)} className="mt-4 flex flex-wrap gap-2 border-t pt-3">
+    <fieldset disabled={isBusy(plan.id)} className="flex min-w-0 flex-wrap items-center gap-2">
       {!plan.archivedAt && plan.status !== 'terminated' && (
         <>
           <Button type="button" size="sm" variant="outline" onClick={() => onEditClick(plan)}>
@@ -117,7 +126,12 @@ function MaintenancePlanCardActions({
         </>
       )}
       {plan.status === 'draft' && (
-        <Button type="button" size="sm" onClick={() => onActionClick({ plan, toStatus: 'active' })}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onActionClick({ plan, toStatus: 'active' })}
+        >
           Aktivieren
         </Button>
       )}
@@ -132,7 +146,12 @@ function MaintenancePlanCardActions({
         </Button>
       )}
       {plan.status === 'suspended' && (
-        <Button type="button" size="sm" onClick={() => onActionClick({ plan, toStatus: 'active' })}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => onActionClick({ plan, toStatus: 'active' })}
+        >
           Fortsetzen
         </Button>
       )}
@@ -156,6 +175,7 @@ function MaintenancePlanCardActions({
           {plan.archivedAt ? 'Wiederherstellen' : 'Archivieren'}
         </Button>
       )}
+      <InlinePending active={isBusy(plan.id)} label="Änderungen werden übernommen" />
     </fieldset>
   );
 }
@@ -165,24 +185,20 @@ function MaintenancePlanCard({
   ...handlers
 }: PlanCardHandlers & { plan: MaintenancePlanItem }): ReactElement {
   return (
-    <section data-testid="maintenance-plan-card" className="min-w-0 rounded-lg border p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate font-semibold">{plan.planNumber}</h2>
-          <p className="mt-0.5 truncate text-sm text-muted-foreground">
-            {plan.clientName} · {plan.siteName}
-          </p>
-        </div>
-        <span className="flex shrink-0 items-center gap-2">
-          <InlinePending active={handlers.isBusy(plan.id)} label="Änderungen werden übernommen" />
-          <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium">
+    <div data-testid="maintenance-plan-card">
+      <PlanRow
+        title={plan.planNumber}
+        state={
+          <StatusPill domain="maintenancePlan" state={plan.archivedAt ? 'archived' : plan.status}>
             {plan.archivedAt ? 'Archiviert' : MAINTENANCE_PLAN_STATUS_LABELS[plan.status]}
-          </span>
-        </span>
-      </div>
-      <MaintenancePlanFacts plan={plan} />
-      <MaintenancePlanCardActions plan={plan} {...handlers} />
-    </section>
+          </StatusPill>
+        }
+        scope={`${plan.clientName} · ${plan.siteName}`}
+        facts={planFacts(plan)}
+      >
+        <MaintenancePlanCardActions plan={plan} {...handlers} />
+      </PlanRow>
+    </div>
   );
 }
 
@@ -225,20 +241,22 @@ export function MaintenancePlanCards({
       }
     />
   ) : (
-    <div className="grid gap-3 lg:grid-cols-2">
-      {pendingPlans.map((draft) => (
-        <MaintenancePendingPlanCard key={draft.id} draft={draft} />
-      ))}
-      {plans.map((plan) => (
-        <MaintenancePlanCard
-          key={plan.id}
-          plan={plan}
-          isBusy={isBusy}
-          onEditClick={onEditClick}
-          onContractClick={onContractClick}
-          onActionClick={onActionClick}
-        />
-      ))}
+    <div className="@container/maintenance">
+      <div className="divide-y">
+        {pendingPlans.map((draft) => (
+          <PendingPlanRow key={draft.id} draft={draft} />
+        ))}
+        {plans.map((plan) => (
+          <MaintenancePlanCard
+            key={plan.id}
+            plan={plan}
+            isBusy={isBusy}
+            onEditClick={onEditClick}
+            onContractClick={onContractClick}
+            onActionClick={onActionClick}
+          />
+        ))}
+      </div>
     </div>
   );
 }

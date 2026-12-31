@@ -260,6 +260,54 @@ test('the planning shortcut appears on hover and on keyboard focus', async ({ pa
 test.describe('month on touch screens', () => {
   test.use({ hasTouch: true });
 
+  test('the phone day list keeps a 44 px recorded hour at a 14 px default font', async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 14 } });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Persönlich' }).tap();
+    const calendar = page.getByRole('region', { name: 'Kalenderansicht' });
+    await calendar.evaluate((element) => element.setAttribute('data-field-worker', ''));
+    await monthCell(page, '2026-06-03').tap();
+    const hour = calendar.getByRole('button', { name: /Arbeit.*08:00/ });
+    await expect(hour).toBeVisible();
+    expect(await hour.evaluate((item) => item.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  });
+
+  test('an employee can tap the bottom edge of a month appointment at 844 px', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.getByRole('button', { name: 'Persönlich' }).tap();
+    const grid = page.getByRole('grid', { name: 'Monatskalender' });
+    await grid.evaluate((element) => element.setAttribute('data-field-worker', ''));
+    const first = card(page, 'Erster Termin');
+    await first.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    expect(
+      await first.evaluate((element) => {
+        const { left, width, bottom } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(left + width / 2, bottom - 2));
+      }),
+      'the next appointment must not intercept the bottom of the first',
+    ).toBe(true);
+  });
+
+  test('an employee’s untimed appointment fits its tray after rotation to 844 px', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Persönlich' }).tap();
+    await page.getByRole('region', { name: 'Kalenderansicht' }).evaluate((element) => {
+      element.setAttribute('data-field-worker', '');
+    });
+    await monthCell(page, '2026-06-09').tap();
+    const visit = card(page, 'Badsanierung');
+    await expect(visit).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
+    const tray = page.getByLabel('Ohne Uhrzeit', { exact: true }).filter({ hasText: 'Badsanierung' });
+    await expect(tray).toBeVisible();
+    const bounds = await tray.boundingBox();
+    const box = await visit.boundingBox();
+    if (!bounds || !box) throw new Error('Missing untimed appointment or tray');
+    expect(box.y).toBeGreaterThanOrEqual(bounds.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+  });
+
   for (const standard of [14, 16, 18]) {
     test(`at 320 with a ${standard}px default font every date stays in its loading column`, async ({
       page,

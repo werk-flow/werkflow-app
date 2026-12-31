@@ -368,7 +368,7 @@ test.describe('P1-17 field execution and office handover @P1-17 @GG-04', () => {
       // Office continuity, assigned-field minimalism and
       // non-reviewer route denial.
       await bueroPage.goto(`/auftraege/${jobNumber}/uebergabe`);
-      await expect(workHandoverSection(bueroPage)).toContainText(handoverReleaseHistory(2));
+      await expect(handoverReleaseHistory(workHandoverSection(bueroPage))).toHaveCount(2);
       await employeePage.goto(`/auftraege/${jobNumber}/uebergabe`);
       await employeePage.waitForURL(/\/auftraege\/?$/);
       await outsiderPage.goto(`/auftraege/${jobNumber}/uebergabe`);

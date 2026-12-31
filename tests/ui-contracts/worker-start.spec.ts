@@ -939,6 +939,8 @@ test('the first visit replaces its loading row without moving the day or its cal
   const placeholder = main.getByTestId('worker-start-einsaetze-loading');
   const calendar = main.getByRole('link', { name: 'Kalender', exact: true });
   await expect(placeholder).toBeVisible();
+  // The Suspense fallback shows the same row; the day's own row stands once the device is read.
+  await expect.poll(() => page.evaluate(() => window.workerStartContract.reads)).toBeGreaterThan(0);
   const widths = [320, 375, 768, 1280, 1920];
   const positions = async (rows: Locator) => {
     const tops = [];
