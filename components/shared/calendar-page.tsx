@@ -236,7 +236,8 @@ function calendarSubtitle(summary: ReactNode, total: number | undefined, withQue
   const period = (
     <>
       {summary}
-      {total != null && <> · {total} ohne Termin</>}
+      {/* One text: a digit of another width then moves nothing behind it. */}
+      {total != null && ` · ${total} ohne Termin`}
     </>
   );
   if (!withQueue) return period;

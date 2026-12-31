@@ -62,7 +62,13 @@ export function CalendarToolbar({
       onSilentRefresh={onSilentRefresh}
       queue={
         isAdminOrManager && (
-          <CalendarUndated visible={board} queue={undated} layout={undatedLayout} onPlanned={onSilentRefresh}>
+          <CalendarUndated
+            visible={board}
+            queue={undated}
+            layout={undatedLayout}
+            phone={phone}
+            onPlanned={onSilentRefresh}
+          >
             <Button
               variant={overlays.dispatchPanelOpen ? 'selected' : 'ghost'}
               size="sm"

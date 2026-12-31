@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Marker } from '@/components/ui/marker';
 import { PlainButton } from '@/components/ui/plain-button';
 import { SectionError } from '@/components/ui/section-error';
+import { keepPlaces } from '@/lib/calendar/calendar-undated-places';
 import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import { jobListHref } from '@/lib/jobs/list-page';
 import { cn } from '@/lib/utils';
@@ -41,15 +42,26 @@ function undatedLink(total: number) {
   );
 }
 
+/** The list's order on every visit. While it stays open, a read moves no job that still shows. */
+function usePlaces(jobs: UndatedJobs['jobs'], count: number) {
+  const [placed, setPlaced] = useState({ jobs, count, order: jobs });
+  if (placed.jobs !== jobs || placed.count !== count)
+    setPlaced({ jobs, count, order: keepPlaces(placed.order, jobs, count) });
+  return placed.order;
+}
+
 function UndatedCards({
-  jobs,
+  jobs: read,
   layout,
+  phone,
   onPlan,
 }: {
   jobs: UndatedJobs['jobs'];
   layout: UndatedLayout;
+  phone: boolean;
   onPlan: (id: string) => void;
 }) {
+  const jobs = usePlaces(read, layout === 'rail' ? 6 : phone ? 2 : 4);
   return (
     <div className={previewGrid(layout)}>
       {jobs.slice(0, layout === 'rail' ? 6 : 4).map((job, index) => {
@@ -93,11 +105,13 @@ function UndatedCards({
 
 function UndatedPreview({
   layout,
+  phone,
   queue: { shown, failed, retry: readAgain },
   actions,
   onPlan,
 }: {
   layout: UndatedLayout;
+  phone: boolean;
   queue: UndatedQueue;
   actions: ReactNode;
   onPlan: (id: string) => void;
@@ -131,7 +145,7 @@ function UndatedPreview({
           className={cn(layout === 'row' && shown.total > 0 && WIDE_QUEUE_ROW)}
         >
           {shown.total ? (
-            <UndatedCards jobs={shown.jobs} layout={layout} onPlan={onPlan} />
+            <UndatedCards jobs={shown.jobs} layout={layout} phone={phone} onPlan={onPlan} />
           ) : (
             <EmptyState
               size={layout === 'rail' ? 'compact' : 'region'}
@@ -157,12 +171,14 @@ function UndatedPreview({
 export function CalendarUndated({
   queue,
   layout = 'row',
+  phone,
   visible = true,
   onPlanned,
   children,
 }: {
   queue: UndatedQueue | undefined;
   layout?: UndatedLayout | undefined;
+  phone: boolean;
   visible?: boolean;
   onPlanned: () => void;
   children: ReactNode;
@@ -171,7 +187,7 @@ export function CalendarUndated({
   if (!queue || !visible) return children;
   return (
     <>
-      <UndatedPreview layout={layout} queue={queue} actions={children} onPlan={setJobId} />
+      <UndatedPreview layout={layout} phone={phone} queue={queue} actions={children} onPlan={setJobId} />
       {jobId && (
         <Planning.Dialog
           open

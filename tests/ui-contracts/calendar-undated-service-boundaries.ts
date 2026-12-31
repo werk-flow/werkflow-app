@@ -17,6 +17,10 @@ declare global {
   interface Window {
     /** The queue the server would read now: a count of jobs, or null for a failed read. */
     undatedOnServer: number | null;
+    /** The job that just got a date: the queue closes up behind it. */
+    plannedJob?: number | undefined;
+    /** The text of everything that moved since the spec began to watch. */
+    movedText?: string[];
     refuseParkedHalf?: boolean;
   }
 }
@@ -25,12 +29,14 @@ function undatedJobs(total: number | null): UndatedJobs | null {
   return {
     total,
     // The server names six jobs at most.
-    jobs: Array.from({ length: Math.min(total, 6) }, (_, index) => ({
+    jobs: Array.from({ length: Math.min(total, 6) + 1 }, (_, index) => ({
       id: String(index),
       title: `Wärmepumpe installieren und Leitungen prüfen ${index + 1}`,
       customer: 'Testbau',
       location: 'Kassel',
-    })),
+    }))
+      .filter((_, index) => index !== window.plannedJob)
+      .slice(0, Math.min(total, 6)),
   };
 }
 async function readQueues(input: { organizationId?: string }) {

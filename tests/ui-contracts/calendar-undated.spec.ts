@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom } from '../golden/support/steps/shared';
+import { nextFrames } from '../audit/support/layout-measure';
 import { appFonts } from './app-fonts';
 
 let script: string;
@@ -250,6 +251,57 @@ test('one planning change reads both queues once without a page reload', async (
   expect(await parkedReads()).toBe(7);
   expect(errors).toEqual([]);
 });
+
+for (const [width, places, closed, normal] of [
+  [375, [1, 2], [3, 2], [2, 3]],
+  [1280, [1, 2, 3, 4], [5, 2, 3, 4], [2, 3, 4, 5]],
+  [1920, [1, 2, 3, 4, 5, 6], [7, 2, 3, 4, 5, 6], [2, 3, 4, 5, 6, 7]],
+] as const) {
+  test(`a planned job leaves its place to the next one and moves nothing else at ${width} px`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar');
+    await page.evaluate(() => window.renderQueue(2501));
+    await expect.poll(() => page.evaluate(() => window.calendarContract.reads.length)).toBe(1);
+    await page.evaluate(() => window.calendarContract.resolveRead(0, 'Rohrprüfung'));
+    const jobs = page.getByRole('button', { name: /^Einplanen:/ });
+    const names = (numbers: readonly number[]) =>
+      numbers.map((number) => new RegExp(`prüfen ${number}Testbau`));
+    await expect(jobs).toHaveText(names(places));
+    await expect(
+      page.getByRole('region', { name: 'Kalenderansicht' }).getByText('Rohrprüfung'),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      window.plannedJob = 0;
+      const moved: string[] = [];
+      window.movedText = moved;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const sources: unknown[] = 'sources' in entry && Array.isArray(entry.sources) ? entry.sources : [];
+          for (const source of sources)
+            if (typeof source === 'object' && source && 'node' in source && source.node instanceof Node)
+              moved.push(source.node.textContent ?? '');
+        }
+      }).observe({ type: 'layout-shift' });
+    });
+    await changeJobs(page, 1, 2500);
+    await expect(jobs).toHaveText(names(closed));
+    // The move is undone: the job returns to its own place.
+    await page.evaluate(() => (window.plannedJob = undefined));
+    await changeJobs(page, 2, 2501);
+    await expect(jobs).toHaveText(names(places));
+    await nextFrames(page);
+    expect(await page.evaluate(() => window.movedText)).toEqual([]);
+    // The next visit shows the list's own order again.
+    await page.evaluate(() => {
+      window.plannedJob = 0;
+      window.renderQueue('loading');
+    });
+    await expect(jobs).toHaveCount(0);
+    await page.evaluate(() => window.renderQueue(2500));
+    await expect(jobs).toHaveText(names(normal));
+  });
+}
 
 test('a first read that never arrives offers a retry instead of an empty queue', async ({ page }) => {
   await openWeek(page, 375, 'calendar');
