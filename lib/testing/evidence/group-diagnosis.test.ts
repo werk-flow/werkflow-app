@@ -58,6 +58,36 @@ test('the diagnosis is stored beside its report, replaces an earlier one of the 
   record('environment');
   expect(JSON.parse(readFileSync(join(archive, 'report-b', 'diagnoses.json'), 'utf8'))).toHaveLength(1);
   expect(recoveredGroupAttempts(readGroupDiagnoses(archive))).toEqual([groupAttemptKey(failedSql)]);
+  expect(() =>
+    recordGroupDiagnosis(archive, {
+      groupId: 'sql:security',
+      classification: 'environment',
+      rootCause: ' ',
+      prevention: 'x',
+      now: new Date('2026-10-05T10:00:00.000Z'),
+    }),
+  ).toThrow();
+  // A named report is read alone, and only a folder name can name it.
+  const named = recordGroupDiagnosis(archive, {
+    groupId: 'sql:security',
+    reportId: 'report-b',
+    classification: 'harness',
+    rootCause: 'cause',
+    prevention: 'Tier 3: judgment',
+    now: new Date('2026-10-05T10:00:00.000Z'),
+  });
+  expect(named.attempt.reportId).toBe('report-b');
+  expect(JSON.parse(readFileSync(join(archive, 'report-b', 'diagnoses.json'), 'utf8'))).toHaveLength(1);
+  expect(() =>
+    recordGroupDiagnosis(archive, {
+      groupId: 'sql:security',
+      reportId: '../report-b',
+      classification: 'harness',
+      rootCause: 'cause',
+      prevention: 'prevention',
+      now: new Date('2026-10-05T10:00:00.000Z'),
+    }),
+  ).toThrow('no report id');
 });
 
 test('verification waits for the diagnosis of a failed unit, SQL or component attempt', () => {

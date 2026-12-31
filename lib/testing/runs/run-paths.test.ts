@@ -7,4 +7,11 @@ describe('browser run ownership', () => {
       expect(() => browserRunPaths('/workspace', runKey)).toThrow('Invalid run key');
     }
   });
+
+  // Playwright empties its results folder at a start, and groups run side by side.
+  test('every folder of a run lies in its own directory', () => {
+    const { directory, ...folders } = browserRunPaths('/workspace', 'run-a');
+    expect(directory).toEndWith('/run-a');
+    for (const folder of Object.values(folders)) expect(folder).toStartWith(`${directory}/`);
+  });
 });

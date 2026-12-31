@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   STAGING_ORIGIN,
   bypassHeaders,
+  refusalOf,
   refusedOrigin,
   requestVerdict,
   type BrowserRequest,
@@ -18,6 +19,11 @@ const asset = (url: string) => ({ url, navigation: false, mainFrame: true });
 const embedded = (url: string) => ({ url, navigation: true, mainFrame: false });
 
 describe('origin refusal', () => {
+  test('staging loads, as a page or an asset', () => {
+    expect(verdict(page(`${STAGING_ORIGIN}/dashboard`))).toBe('staging');
+    expect(verdict(asset(`${STAGING_ORIGIN}/_next/static/app.js`))).toBe('staging');
+  });
+
   test('a page anywhere else is refused: production, another preview, a look-alike host', () => {
     for (const url of [
       'https://app.werk-flow.app/dashboard',
@@ -51,16 +57,26 @@ describe('origin refusal', () => {
       'elsewhere',
     );
     for (const url of [
-      // No signature.
+      // No signature, an empty one, or one that is no SigV4 hex digest.
       `${host}/werkflow-documents-dev/${key}`,
-      // Any other key: another prefix, another object under werkflow-billing/.
+      `${host}/werkflow-documents-dev/${key}?X-Amz-Algorithm=AWS4-HMAC-SHA256`,
+      `${host}/werkflow-documents-dev/${key}?X-Amz-Signature=`,
+      `${host}/werkflow-documents-dev/${key}?X-Amz-Signature=0abc`,
+      `${host}/werkflow-documents-dev/${key}?X-Amz-Signature=${'cd'.repeat(32)}0`,
+      // Any other key: another prefix, another object under werkflow-billing/, a path trick.
       `${host}/werkflow-documents-dev/organisations/x/${'ab'.repeat(32)}.pdf${query}`,
       `${host}/werkflow-documents-dev/werkflow-billing/storno/in_1/${'ab'.repeat(32)}.pdf${query}`,
-      // PROD's bucket, even with a valid key and signature.
+      `${host}/werkflow-documents-dev/werkflow-billing/invoices/in_1/x.pdf${query}`,
+      `${host}/werkflow-documents-dev/werkflow-billing/invoices/in_1/../${'ab'.repeat(32)}.pdf${query}`,
+      `${host}/${key}${query}`,
+      // PROD's bucket, or any other bucket, even with a valid key and signature.
       `${host}/werkflow-documents-prod/${key}${query}`,
-      // R2 outside the EU jurisdiction, or another host.
+      `${host}/made-up-bucket/${key}${query}`,
+      // Another host, R2 outside the EU jurisdiction, or plain http.
       `https://${'0a'.repeat(16)}.r2.cloudflarestorage.com/werkflow-documents-dev/${key}${query}`,
+      `https://made-up.eu.r2.cloudflarestorage.com/werkflow-documents-dev/${key}${query}`,
       `${host}.evil.example/werkflow-documents-dev/${key}${query}`,
+      `http://${'0a'.repeat(16)}.eu.r2.cloudflarestorage.com/werkflow-documents-dev/${key}${query}`,
     ])
       expect(verdict(page(url)), url).toBe('refused');
     // Only as the page a click opens: never as an asset, a frame or a socket.
@@ -84,6 +100,15 @@ describe('origin refusal', () => {
 });
 
 describe('header scoping', () => {
+  test('a request to staging carries the bypass, and never asks for a cookie that would keep it', () => {
+    expect(bypassHeaders(page(`${STAGING_ORIGIN}/login`), SECRET)).toEqual({
+      'x-vercel-protection-bypass': SECRET,
+    });
+    expect(bypassHeaders(asset(`${STAGING_ORIGIN}/api/background-read`), SECRET)).toEqual({
+      'x-vercel-protection-bypass': SECRET,
+    });
+  });
+
   test('no other origin ever sees the bypass: Stripe, Supabase, production or a look-alike', () => {
     for (const request of [
       page('https://checkout.stripe.com/c/pay/cs_test_a1B2c3'),
@@ -104,6 +129,10 @@ test("a refused request is named by its origin, never by its path's tokens", () 
     'https://app.werk-flow.app',
   );
   expect(refusedOrigin('::')).toBe('an unreadable URL');
+});
+
+test("a page refused in the journey's own page fails the journey, whatever its steps answer", () => {
+  expect(refusalOf(page('https://app.werk-flow.app/'), true)).toBe('fail');
 });
 
 describe('signed photo requests for one run organization', () => {

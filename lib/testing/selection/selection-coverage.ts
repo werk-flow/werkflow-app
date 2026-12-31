@@ -97,17 +97,19 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   {
     kind: 'source',
     id: 'lib/testing/runs/incident-mechanisms.ts',
-    reason: 'Checks the prevention text an operator types when classifying a failed browser run.',
+    reason:
+      'Checks that a Tier 1 or 2 prevention typed for a failed attempt names a mechanism. No gate reads that text: too strict, the command refuses; too lax, the note is weaker.',
   },
   {
     kind: 'source',
     id: 'lib/testing/runs/incident-record.ts',
-    reason: 'Checks the incident text an operator types when classifying a failed browser run.',
+    reason:
+      'Checks that a prevention typed for a failed attempt names its tier. No gate reads that text: too strict, the command refuses; too lax, the note is weaker.',
   },
   {
     kind: 'source',
     id: 'lib/testing/runs/run-inventory.ts',
-    reason: 'Formats the list of browser runs an operator prints. No gate reads it.',
+    reason: 'Formats the list of browser runs an operator prints. Cleanup and every gate read the manifests.',
   },
 ];
 

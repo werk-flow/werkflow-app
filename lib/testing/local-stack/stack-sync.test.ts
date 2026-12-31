@@ -123,7 +123,11 @@ test('a local plan that reads the shared stack is refused while the record holds
   expect(read('scripts/verify.ts')).toContain('localSchemaChangeRefusal(fresh)');
 });
 
-test('a stack with an older or disabled record trigger gets it again', () => {
+test('a stack without a guard trigger, or with an older or disabled one, gets them again', () => {
+  // The truncate trigger also stops `supabase migration down`, which empties the ledger with every schema.
+  expect(GUARD_QUERY).toContain(
+    "tgname in ('werkflow_main_only', 'werkflow_main_only_truncate') and tgenabled = 'O') = 2",
+  );
   expect(GUARD_QUERY).toContain(
     "evtname in ('werkflow_record_ddl', 'werkflow_record_drop') and evtenabled = 'A') = 2",
   );

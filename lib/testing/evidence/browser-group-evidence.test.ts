@@ -46,6 +46,10 @@ function problem(
   return browserGroupReuseProblem({ result: candidate, target: 'local', runs });
 }
 
+test('a complete referenced group pass remains reusable', () => {
+  expect(problem([run])).toBeUndefined();
+});
+
 test('a direct failed group stays required with no changed files or verifier failure report', () => {
   const failed = {
     ...run,
@@ -117,7 +121,7 @@ test('a later direct group failure defeats an older verification report pass', (
 });
 
 test('a later running or interrupted group cannot leave an older report green', () => {
-  for (const status of ['running', 'interrupted'] as const) {
+  for (const status of ['starting', 'running', 'interrupted', 'diagnostic_passed'] as const) {
     expect(
       problem([
         run,

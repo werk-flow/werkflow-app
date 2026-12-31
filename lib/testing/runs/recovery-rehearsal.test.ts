@@ -65,13 +65,18 @@ test('recovery accepts only complete private IPv4 addresses and the exact loopba
     '172.217.0.1',
     '192.0.2.1',
     '192.169.0.1',
+    '10.256.0.1',
+    '172.16.999.1',
+    '192.168.0.256',
     '127.0.0.2',
+    '10.1',
+    '10.00.0.1',
   ]) {
     expect(() => assertLocalRecoveryEndpoint(`http://${host}:54321/storage/v1/s3`, host)).toThrow();
   }
 });
 
-for (const failedStage of ['restore', 'verify'] as const) {
+for (const failedStage of ['seed', 'backup', 'remove-source', 'restore', 'verify'] as const) {
   test(`failure at ${failedStage} stops later operations, cleans resources and redacts provider errors`, async () => {
     const called: string[] = [];
     const operation = (stage: RecoveryStage) => async (): Promise<void> => {
@@ -114,6 +119,29 @@ test('a cleanup failure prevents successful acceptance', async () => {
       () => {},
     ),
   ).rejects.toThrow('failed at cleanup');
+});
+
+test('journal failure still invokes cleanup', async () => {
+  let cleaned = false;
+  const pass = async (): Promise<void> => {};
+  await expect(
+    runRecoveryStages(
+      {
+        seed: pass,
+        backup: pass,
+        'remove-source': pass,
+        restore: pass,
+        verify: pass,
+        cleanup: async () => {
+          cleaned = true;
+        },
+      },
+      (stage) => {
+        if (stage === 'seed') throw new Error('disk full');
+      },
+    ),
+  ).rejects.toThrow('failed at journal');
+  expect(cleaned).toBe(true);
 });
 
 test('even an unavailable journal during cleanup cannot skip cleanup', async () => {
