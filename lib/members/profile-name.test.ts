@@ -1,53 +1,19 @@
 import { describe, expect, test } from 'bun:test';
-import { createClient } from '@supabase/supabase-js';
-
-import type { Database } from '@werkflow/database-types';
-import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
+import { RoundCountingDatabase } from '@/lib/testing/fixtures/postgrest-rounds';
+import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { formatProfileName, getInitials, getNameInitials, getManagerAssigneeOptions } from './profile-name';
-
-type AssigneeAdminClient = Parameters<typeof getManagerAssigneeOptions>[0];
 
 const ORGANIZATION = 'organization-1';
 const OTHER_ORGANIZATION = 'organization-2';
 
-/** A real service-role client whose PostgREST requests `answer` serves. */
-function clientAnswering(answer: (url: URL) => Promise<Response>): AssigneeAdminClient {
-  const request: typeof fetch = Object.assign(
-    async (input: Parameters<typeof fetch>[0]): Promise<Response> =>
-      answer(new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)),
-    { preconnect: () => {} },
-  );
-  return createClient<Database>('http://127.0.0.1:54321', 'isolated-test-key', {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: request },
-  });
-}
-
-/**
- * Test double: the in-memory tables answer each request with the `eq` and `in`
- * filters it really sent, so a read that drops a filter returns the rows it would in Postgres.
- */
-function inMemoryAdmin(tables: InMemoryTables): AssigneeAdminClient {
-  const memory = createInMemoryAdmin(tables);
-  return clientAnswering(async (url) => {
-    const query = memory
-      .from(url.pathname.replace('/rest/v1/', ''))
-      .select(url.searchParams.get('select') ?? '*');
-    for (const [column, filter] of url.searchParams) {
-      if (column === 'select') continue;
-      const [operator = '', ...rest] = filter.split('.');
-      const value = rest.join('.');
-      if (operator === 'eq') query.eq(column, value);
-      else if (operator === 'in') query.in(column, value.replace(/^\(|\)$/g, '').split(','));
-      else throw new Error(`The in-memory double does not implement the filter ${column}=${filter}.`);
-    }
-    const { data, error } = await query;
-    return Response.json(error ?? data, { status: error ? 500 : 200 });
+function assigneeDatabase(tables: InMemoryTables) {
+  return new RoundCountingDatabase(tables, (name) => {
+    throw new Error(`Unexpected RPC ${name}`);
   });
 }
 
 async function assigneeOptions(tables: InMemoryTables, organizationId = ORGANIZATION) {
-  const admin = inMemoryAdmin(tables);
+  const admin = assigneeDatabase(tables).client();
   const result = await getManagerAssigneeOptions(admin, organizationId);
   if (!result.success) throw new Error(result.error);
   return result.options;
@@ -120,13 +86,42 @@ describe('getManagerAssigneeOptions', () => {
     ]);
   });
 
-  test('a failed member read is load_failed, never an empty list', async () => {
-    const failing = clientAnswering(async () => Response.json({ code: 'XX000' }, { status: 500 }));
-    expect(await getManagerAssigneeOptions(failing, ORGANIZATION)).toEqual({
-      success: false,
-      error: 'load_failed',
+  test('excludes suspended managers and blocked starts only in the requested organization', async () => {
+    const options = await assigneeOptions({
+      ...tables,
+      employee_records: [
+        { id: 'a', organization_id: ORGANIZATION, user_id: 'office' },
+        { id: 'b', organization_id: ORGANIZATION, user_id: 'owner' },
+        { id: 'c', organization_id: OTHER_ORGANIZATION, user_id: 'no-profile' },
+      ],
+      personnel_access_lifecycles: [
+        { employee_record_id: 'a', state: 'suspended' },
+        {
+          employee_record_id: 'b',
+          state: 'scheduled',
+          scheduled_state: 'active',
+          scheduled_for: '2000-01-01T00:00:00Z',
+        },
+        { employee_record_id: 'c', state: 'ended' },
+      ],
+      personnel_onboarding_requirements: [
+        { id: 'blocker', employee_record_id: 'b', blocks_access: true, state: 'open' },
+      ],
     });
+    expect(options).toEqual([{ userId: 'no-profile', name: 'Unbekannt' }]);
   });
+
+  test.each(['organization_members', 'personnel_access_lifecycles', 'profiles'])(
+    'a failed %s read is load_failed, never an empty list',
+    async (table) => {
+      const database = assigneeDatabase(tables);
+      database.failingTables.add(table);
+      expect(await getManagerAssigneeOptions(database.client(), ORGANIZATION)).toEqual({
+        success: false,
+        error: 'load_failed',
+      });
+    },
+  );
 
   test('returns no options for an organization without managers', async () => {
     expect(await assigneeOptions({ organization_members: [], profiles: [] })).toEqual([]);

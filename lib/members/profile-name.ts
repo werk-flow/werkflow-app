@@ -1,7 +1,8 @@
 import type { ActionResult } from '@/lib/action-result';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { logError } from '@/lib/logging';
+import { hasOperationalAccess, readEmployeeRecordsWithAccess } from './employee-access';
 
 export type ProfileNameFields = {
   first_name: string | null;
@@ -32,11 +33,17 @@ export async function getManagerAssigneeOptions(
   admin: AdminClient,
   orgId: string,
 ): Promise<ActionResult<{ options: ManagerAssigneeOption[] }, 'load_failed'>> {
-  const { data: members, error: membersError } = await admin
-    .from('organization_members')
-    .select('user_id, role')
-    .eq('organization_id', orgId)
-    .in('role', ['admin', 'buero']);
+  const { data: members, error: membersError } = await readCompleteRows(
+    (from, to) =>
+      admin
+        .from('organization_members')
+        .select('user_id')
+        .eq('organization_id', orgId)
+        .in('role', ['admin', 'buero'])
+        .order('user_id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
   if (membersError) {
     logError('Failed to load manager assignee members:', membersError);
     return { success: false, error: 'load_failed' };
@@ -45,19 +52,28 @@ export async function getManagerAssigneeOptions(
   const userIds = members.map((member) => member.user_id);
   if (userIds.length === 0) return { success: true, options: [] };
 
-  const { data: profiles, error: profilesError } = await readInBatches(userIds, (batch) =>
-    admin
-      .from('profiles')
-      .select('id, first_name, last_name, email')
-      .in('id', [...batch]),
-  );
-  if (profilesError) {
-    logError('Failed to load manager assignee profiles:', profilesError);
+  const [profiles, employees] = await Promise.all([
+    readInBatches(userIds, (batch) =>
+      admin
+        .from('profiles')
+        .select('id, first_name, last_name, email')
+        .in('id', [...batch]),
+    ),
+    readEmployeeRecordsWithAccess(admin, orgId, userIds),
+  ]);
+  if (profiles.error || employees.error) {
+    logError('Failed to load manager assignee details:', profiles.error ?? employees.error);
     return { success: false, error: 'load_failed' };
   }
 
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  // Members without a lifecycle have access, as in p1_24_has_effective_access.
+  const now = Date.now();
+  const unavailable = new Set(
+    employees.data.filter((record) => !hasOperationalAccess(record, now)).map((record) => record.user_id),
+  );
+  const profileById = new Map(profiles.data.map((profile) => [profile.id, profile]));
   const options = members
+    .filter((member) => !unavailable.has(member.user_id))
     .map((member) => {
       const profile = profileById.get(member.user_id) ?? null;
       return {
