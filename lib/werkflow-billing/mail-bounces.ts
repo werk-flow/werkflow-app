@@ -45,6 +45,7 @@ async function handleBillingMailSignal({ type, messageId }: ResendSignal): Promi
   const problem = PROBLEM_BY_TYPE[type];
   if (!problem) return ownsMessage(messageId);
 
+  // tenant-scope: cross-organization-by-design — marks only the mails WerkFlow sent under the message id Resend signed; each answered row names its own organization, except an alarm mail, which has none
   const { data, error } = await createSupabaseAdminClient().rpc('mark_werkflow_billing_mail_undelivered', {
     p_provider_message_id: messageId,
     p_problem: problem,

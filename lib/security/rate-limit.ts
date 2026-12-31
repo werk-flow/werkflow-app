@@ -97,6 +97,7 @@ function hashSubject(check: RateLimitCheck): string {
 async function consumeOne(check: RateLimitCheck): Promise<RateLimitVerdict> {
   const limit = RATE_LIMITS[check.action];
   try {
+    // tenant-scope: cross-organization-by-design — counts attempts per keyed subject hash and reads no organization's rows; a limit such as invite_send_per_organization takes the organization's id as its subject
     const { data, error } = await createSupabaseAdminClient().rpc('consume_rate_limit', {
       p_action: check.action,
       p_subject_hash: hashSubject(check),

@@ -162,8 +162,7 @@ for (const [engine, test] of Object.entries(ENGINES)) {
         deviceScaleFactor: SCALE,
         viewport: { width: 1100, height: 1000 },
       });
-      await openContractFixture(page, 'foundation', {
-        entry: 'marker-page',
+      await openContractFixture(page, 'markers', {
         stylesheet: true,
         heading: 'Grundlagen',
       });
@@ -297,7 +296,6 @@ test('in WebKit, a reply of one long word stays inside its row of „Meine Meldu
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   try {
     await openContractFixture(page, 'own-problem-reports', {
-      entry: 'marker-page',
       stylesheet: true,
       extraCss: appFonts(),
     });

@@ -155,6 +155,7 @@ export default async function LoginPage({
   let organizationName: string | null = null;
   if (inviteCode) {
     // Use the RPC function to look up invite by code (bypasses RLS)
+    // tenant-scope: cross-organization-by-design — looks up one invitation by its unguessable code before the caller is a member
     const { data: inviteData, error: inviteError } = await createSupabaseAdminClient().rpc(
       'get_invite_by_code',
       { p_invite_code: inviteCode },

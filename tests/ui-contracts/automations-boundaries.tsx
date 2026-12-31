@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AutomationsContent } from '@/components/automationen/automations-content';
 import type { PhotoCaseListEntry, PhotoCasePage } from '@/lib/photo-cases/list-page';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 const entry = (id: string, customerName: string, reminderDue: boolean): PhotoCaseListEntry => ({
   id: `12760000-0000-4000-8000-00000000000${id}`,

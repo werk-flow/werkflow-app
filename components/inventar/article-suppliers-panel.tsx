@@ -47,20 +47,22 @@ export function ArticleSuppliersPanel({
   orphanArticleNumber: string | null;
   suppliers: Array<{ id: string; name: string }>;
   onSave: (input: SaveArticleSupplierInput) => Promise<ActionResult<{ referenceId: string }> | null>;
-  onRemove: (referenceId: string) => Promise<ActionResult | null>;
+  onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const [edited, setEdited] = useState<EditedReference | null>(null);
+  // The last list that was read decides, so a failed refresh changes nothing in an open form.
+  const [isFirst, setIsFirst] = useState(references?.length === 0);
+  if (references && isFirst !== (references.length === 0)) setIsFirst(references.length === 0);
   const [removing, setRemoving] = useState<ArticleSupplierReference | null>(null);
   const supplierName = (id: string) =>
     suppliers.find((supplier) => supplier.id === id)?.name ?? 'Unbekannter Lieferant';
 
-  if (references === null) {
-    return <RegionLoadError title="Die Lieferanten des Artikels konnten nicht geladen werden" />;
-  }
-
+  // An open dialog stays when a refresh fails to read the list: it may hold a draft or a refusal.
   return (
     <section className="space-y-3" aria-label="Lieferanten">
-      {references.length === 0 ? (
+      {references === null ? (
+        <RegionLoadError title="Die Lieferanten des Artikels konnten nicht geladen werden" />
+      ) : references.length === 0 ? (
         <EmptyState
           size="compact"
           title="Noch kein Lieferant hinterlegt."
@@ -76,16 +78,18 @@ export function ArticleSuppliersPanel({
           onRemove={setRemoving}
         />
       )}
-      <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
-        Lieferant hinzufügen
-      </Button>
+      {references ? (
+        <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
+          Lieferant hinzufügen
+        </Button>
+      ) : null}
 
       {edited ? (
         <ArticleSupplierDialog
           itemId={itemId}
           baseUnit={baseUnit}
           reference={edited.reference}
-          isFirst={references.length === 0}
+          isFirst={isFirst}
           orphanArticleNumber={orphanArticleNumber}
           suppliers={suppliers}
           onClose={() => setEdited(null)}
@@ -164,7 +168,7 @@ function RemoveSupplierDialog({
   name: string;
   reference: ArticleSupplierReference;
   onClose: () => void;
-  onRemove: (referenceId: string) => Promise<ActionResult | null>;
+  onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const { run, isPending } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
@@ -189,7 +193,7 @@ function RemoveSupplierDialog({
               event.preventDefault();
               void run(async () => {
                 setError(null);
-                const result = await onRemove(reference.id).catch(() => null);
+                const result = await onRemove(reference).catch(() => null);
                 if (!result?.success) {
                   setError(
                     describeFailure(

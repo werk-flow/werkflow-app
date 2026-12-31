@@ -5,6 +5,7 @@ import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/boa
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
 import type { REALTIME_DELETION_TABLE, RealtimeTable } from '@/lib/realtime/tables';
+import { answerReads } from './background-read-boundaries';
 
 export const CalendarOrganizationContext = createContext('org-a');
 export function useOrganization(): { activeOrgId: string } {
@@ -167,7 +168,7 @@ window.calendarContract = {
   },
 };
 /** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
-export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
+function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
   window.calendarContract.parkedReads += 1;
   if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
   if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
@@ -176,7 +177,7 @@ export function readParkedJobsContract(): Promise<{ success: true; jobs: Calenda
   );
 }
 /** The Parkplatz context read of the calendar fixture; empty at once unless the spec holds it. */
-export function readParkingContextsContract(): Promise<{ success: true; contexts: JobParkingContext[] }> {
+function readParkingContextsContract(): Promise<{ success: true; contexts: JobParkingContext[] }> {
   window.calendarContract.contextReads += 1;
   if (!window.calendarContract.holdContexts) return Promise.resolve({ success: true, contexts: [] });
   return new Promise((resolve) =>
@@ -274,3 +275,8 @@ export function ManualEntryDialog() {
   return null;
 }
 export async function saveCalendarPreferences() {}
+
+answerReads({
+  'parked-jobs': () => readParkedJobsContract(),
+  'job-parking-contexts': () => readParkingContextsContract(),
+});

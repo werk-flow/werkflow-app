@@ -15,12 +15,14 @@ import {
   type OrganizationTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
 import { approvalBlocks } from '@/lib/time-tracking/pending-sessions';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
 import { submittedEntries } from '@/lib/time-tracking/types';
 import type { getPendingSessionDetails } from '@/lib/time-tracking/review-actions';
 import type { deleteEntry, saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const organizationId = 'contract-organization';
 const createdAt = '2026-10-01T16:00:00.000Z';
@@ -156,6 +158,8 @@ declare global {
     uiContractWorkBlock?: RecordedWorkBlock;
     /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
+    correctionHistory?: { total: number; fail?: boolean; submitted?: 'own' | 'office' };
+    releaseCorrections: () => void;
     correctionRead?: 'fail' | 'pair';
     uiContractTimeApprovals: {
       detailReads: number;
@@ -182,7 +186,7 @@ window.uiContractTimeApprovals = {
   detailReads: 0,
 };
 
-export function readTimeApprovalContract(
+function readTimeApprovalContract(
   kind: 'pending-sessions' | 'pending-change-requests' | 'time-correction-requests',
 ):
   | { success: false; error: 'fetch_failed' }
@@ -203,7 +207,14 @@ export function readTimeApprovalContract(
   return { success: true, requests };
 }
 
-export function readOwnCorrectionContract() {
+async function readOwnCorrectionContract(input: unknown) {
+  const { page } = z.object({ page: z.number().int().positive() }).parse(input);
+  if (window.holdHistory)
+    await new Promise<void>((resolve) => {
+      window.releaseCorrections = resolve;
+    });
+  const { total, fail, submitted } = window.correctionHistory ?? { total: 1 };
+  if (fail) return { success: false, error: 'fetch_failed' };
   const request: TimeCorrectionRequest = {
     ...correctionRequest,
     canReview: false,
@@ -212,10 +223,67 @@ export function readOwnCorrectionContract() {
     status: 'clarification_required',
     decisionComment: 'Um wie viel Uhr?',
   };
-  return { success: true, page: { requests: [request], total: 1 } };
+  const offset = (page - 1) * LIST_PAGE_SIZE;
+  const requests = Array.from(
+    { length: Math.min(total - offset, LIST_PAGE_SIZE) },
+    (_, index): TimeCorrectionRequest => {
+      const position = offset + index + 1;
+      if (submitted) {
+        const office = submitted === 'office';
+        const fact = {
+          employeeRecordId: correctionRequest.subjectEmployeeRecordId,
+          userId: correctionRequest.subjectUserId,
+          jobId: null,
+          isManual: true,
+        };
+        return {
+          ...correctionRequest,
+          id: 'history-' + position,
+          kind: 'add',
+          canReview: office,
+          canWithdraw: !office,
+          revision: {
+            ...correctionRequest.revision,
+            reason: 'Arbeitsbeginn nach dem Materialeinkauf nachgetragen.',
+            proposedSnapshot: {
+              schemaVersion: 1,
+              facts: [
+                {
+                  ...fact,
+                  factId: 'in',
+                  entryType: 'clock_in',
+                  timestamp: '2026-10-01T05:00:00Z',
+                  activityKind: 'work',
+                },
+                {
+                  ...fact,
+                  factId: 'out',
+                  entryType: 'clock_out',
+                  timestamp: '2026-10-01T07:30:00Z',
+                  activityKind: null,
+                },
+              ],
+            },
+          },
+          activities: {
+            before: [],
+            proposed: [
+              {
+                times: '07:00–09:30',
+                kind: 'Arbeit',
+                job: position === 1 ? null : 'Heizung im Dachgeschoss des Hinterhauses instand setzen',
+              },
+            ],
+          },
+        };
+      }
+      return position === 1 ? request : { ...request, id: 'history-' + position, currentRevision: position };
+    },
+  );
+  return { success: true, page: { requests, total } };
 }
 
-export async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
+async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
   const state = window.uiContractTimeApprovals;
   state.detailReads += 1;
   const entries = z.array(z.object({ id: z.string() })).parse(input);
@@ -322,3 +390,11 @@ export async function deleteEntryBlockContract(
   const refusal = await holdWrite('delete-entry-block', block);
   return refusal ? { success: false, error: refusal } : { success: true };
 }
+
+answerReads({
+  'pending-session-details': (input) => pendingDetailsContract(input),
+  'time-correction-history': (input) => readOwnCorrectionContract(input),
+  'pending-sessions': () => readTimeApprovalContract('pending-sessions'),
+  'pending-change-requests': () => readTimeApprovalContract('pending-change-requests'),
+  'time-correction-requests': () => readTimeApprovalContract('time-correction-requests'),
+});

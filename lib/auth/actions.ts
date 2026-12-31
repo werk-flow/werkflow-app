@@ -62,6 +62,7 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
 
   const admin = createSupabaseAdminClient();
 
+  // tenant-scope: own-user-row — whether the verified user's own login may go; the rule spans every organization of theirs
   const { data: rule, error: ruleError } = await admin.rpc('read_login_deletion_rule', {
     p_user_id: user.id,
   });
