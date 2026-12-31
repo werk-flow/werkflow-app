@@ -29181,20 +29181,13 @@ export type Database = {
         Args: {
           p_actor_id: string;
           p_base_quantity: number;
-          p_expected_base_quantity: number;
-          p_expected_is_preferred: boolean;
-          p_expected_pack_quantity: number;
-          p_expected_purchase_unit: string;
-          p_expected_supplier_article_number: string;
-          p_expected_supplier_id: string;
           p_is_preferred: boolean;
           p_item_id: string;
           p_organization_id: string;
           p_pack_quantity: number;
           p_purchase_unit: string;
           p_reference_id: string;
-          p_shown_preferred_id: string;
-          p_shown_reference_ids: string[];
+          p_shown_references: Json;
           p_supplier_article_number: string;
           p_supplier_id: string;
           p_supplier_name: string;

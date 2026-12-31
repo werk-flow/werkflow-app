@@ -162,6 +162,11 @@ begin
 end $$;
 
 -- A pack edit waits for another session's article number correction.
+create temporary table article_terms_shown on commit drop as
+select jsonb_build_array(jsonb_build_object('id', id, 'supplierId', '49000000-0000-4000-8000-000000000031',
+  'supplierArticleNumber', 'NR-MV16', 'purchaseUnit', 'roll', 'packQuantity', 1, 'baseQuantity', 50,
+  'isPreferred', true)) as list
+from article_terms_reference;
 select dblink_exec('article_terms_supplier', 'begin');
 select dblink_exec('article_terms_supplier', format($change$
 do $body$
@@ -169,15 +174,15 @@ begin
   perform public.save_shown_inventory_item_supplier('49000000-0000-4000-8000-000000000010',
     '49000000-0000-4000-8000-000000000001', '49000000-0000-4000-8000-000000000020', 'meter', %L,
     '49000000-0000-4000-8000-000000000031', null, 'SR-MV16', 'roll', 1, 50, true,
-    '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}', %L);
+    %L);
 end $body$
-$change$, (select id from article_terms_reference), (select id from article_terms_reference)));
+$change$, (select id from article_terms_reference), (select list from article_terms_shown)));
 select dblink_send_query('article_terms_unit', format($save$
 select public.save_shown_inventory_item_supplier('49000000-0000-4000-8000-000000000010',
   '49000000-0000-4000-8000-000000000001', '49000000-0000-4000-8000-000000000020', 'meter', %L,
   '49000000-0000-4000-8000-000000000031', null, 'NR-MV16', 'roll', 1, 25, true,
-  '49000000-0000-4000-8000-000000000031', 'NR-MV16', 'roll', 1, 50, true, '{}', %L)
-$save$, (select id from article_terms_reference), (select id from article_terms_reference)));
+  %L)
+$save$, (select id from article_terms_reference), (select list from article_terms_shown)));
 
 do $$
 declare

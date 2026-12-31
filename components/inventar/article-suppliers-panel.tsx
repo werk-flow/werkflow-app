@@ -54,9 +54,6 @@ export function ArticleSuppliersPanel({
   onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const [edited, setEdited] = useState<EditedReference | null>(null);
-  // The last list that was read decides, so a failed refresh changes nothing in an open form.
-  const [isFirst, setIsFirst] = useState(references?.length === 0);
-  if (references && isFirst !== (references.length === 0)) setIsFirst(references.length === 0);
   const [removing, setRemoving] = useState<ArticleSupplierReference | null>(null);
   const supplierName = (id: string) =>
     suppliers.find((supplier) => supplier.id === id)?.name ?? 'Unbekannter Lieferant';
@@ -98,7 +95,6 @@ export function ArticleSuppliersPanel({
           baseUnit={edited.baseUnit}
           reference={edited.reference}
           references={edited.references}
-          isFirst={isFirst}
           orphanArticleNumber={orphanArticleNumber}
           suppliers={suppliers}
           onClose={() => setEdited(null)}

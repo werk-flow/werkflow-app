@@ -64,19 +64,19 @@ export const saveArticleSupplierSchema = z.object({
   itemId: uuidSchema,
   // The base unit the dialog showed; a changed article unit refuses the save.
   unit: boundedText(40),
-  shown: z
-    .object({
+  referenceId: uuidSchema.nullable(),
+  // Every reference the article had when the dialog opened; any change since then refuses the save.
+  shownReferences: z.array(
+    z.object({
       id: uuidSchema,
       supplierId: uuidSchema,
       supplierArticleNumber: shownArticleNumber,
-      purchaseUnit: boundedText(40).nullable(),
+      purchaseUnit: z.string().max(40).nullable(),
       packQuantity: conversionQuantity,
       baseQuantity: conversionQuantity,
       isPreferred: z.boolean(),
-    })
-    .nullable(),
-  shownReferenceIds: z.array(uuidSchema),
-  shownPreferredId: uuidSchema.nullable(),
+    }),
+  ),
   supplierId: uuidSchema.nullable(),
   supplierName: nullableBoundedText(300),
   supplierArticleNumber: nullableBoundedText(200),

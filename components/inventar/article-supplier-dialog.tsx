@@ -98,15 +98,12 @@ function supplierFormErrors(form: SupplierForm) {
 /** The save input of the form; a pack only with a purchase unit other than the base unit. */
 function toSaveInput(
   form: SupplierForm,
-  target: Pick<SaveArticleSupplierInput, 'itemId' | 'unit' | 'shown'>,
-  references: ArticleSupplierReference[],
+  target: Pick<SaveArticleSupplierInput, 'itemId' | 'unit' | 'referenceId' | 'shownReferences'>,
 ): SaveArticleSupplierInput {
   const isNew = form.supplierId === NEW_SUPPLIER_VALUE;
   const hasPack = form.purchaseUnit !== BASE_UNIT_VALUE;
   return {
     ...target,
-    shownReferenceIds: references.map((ref) => ref.id),
-    shownPreferredId: references.find((ref) => ref.isPreferred)?.id ?? null,
     supplierId: isNew ? null : form.supplierId,
     supplierName: isNew ? form.supplierName : null,
     supplierArticleNumber: form.supplierArticleNumber,
@@ -305,7 +302,6 @@ export function ArticleSupplierDialog({
   baseUnit,
   reference,
   references,
-  isFirst,
   orphanArticleNumber,
   suppliers,
   onClose,
@@ -315,16 +311,16 @@ export function ArticleSupplierDialog({
   baseUnit: string;
   /** The reference to change, or `null` to add one. */
   reference: ArticleSupplierReference | null;
-  /** References on the article when the dialog opened. */
+  /** The article's references when the dialog opened. The first one is preferred. */
   references: ArticleSupplierReference[];
-  /** The latest successful read decides whether the preferred mark is locked. */
-  isFirst: boolean;
   /** An article number the article carries without a supplier, offered for its first reference. */
   orphanArticleNumber: string | null;
   suppliers: Array<{ id: string; name: string }>;
   onClose: () => void;
   onSave: (input: SaveArticleSupplierInput) => Promise<ActionResult<{ referenceId: string }> | null>;
 }) {
+  const referenceId = reference?.id ?? null;
+  const isFirst = references.length === 0;
   const [form, setForm] = useState(() => initialForm(reference, isFirst, orphanArticleNumber));
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -338,7 +334,7 @@ export function ArticleSupplierDialog({
     void run(async () => {
       setError(null);
       const result = await onSave(
-        toSaveInput(form, { itemId, unit: baseUnit, shown: reference }, references),
+        toSaveInput(form, { itemId, unit: baseUnit, referenceId, shownReferences: references }),
       ).catch(() => null);
       if (!result?.success) {
         const fallback = 'Der Lieferant konnte nicht gespeichert werden.';
