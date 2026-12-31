@@ -451,13 +451,20 @@ await expectGone(card);`;
     expect(absenceFindings('probe.spec.ts', absence, names).map((finding) => finding.line)).toEqual([2, 3]);
   });
 
-  test('only a count of zero in an expectNo helper may read a record of the whole page unconfirmed', () => {
-    const absence = `async function expectNoTeamCard(page: Page): Promise<void> {
-  await expect(page.getByTestId('team-card')).toHaveCount(0);
+  test('a whole-DOM privacy absence counts every copy, only in an expectNo helper and only for zero', () => {
+    const privacyAbsence = `export async function expectNoTeamCard(page: Page, teamName: string): Promise<void> {
+  await expect(page.getByTestId('team-card').filter({ hasText: teamName })).toHaveCount(0);
 }`;
-    const count = (source: string) => supportFindings('probe.ts', source, new Set()).length;
-    expect(count(absence)).toBe(0);
-    expect(count(absence.replace('toHaveCount(0)', 'toHaveCount(1)'))).toBe(1);
-    expect(count(absence.replace('expectNoTeamCard', 'expectTeamCardGone'))).toBe(1);
+    expect(supportFindings('probe.ts', privacyAbsence, new Set())).toEqual([]);
+    for (const misuse of [
+      privacyAbsence.replace('expectNoTeamCard', 'expectTeamCardGone'),
+      privacyAbsence.replace('toHaveCount(0)', 'toHaveCount(1)'),
+      privacyAbsence.replace("page.getByTestId('team-card')", "section.getByTestId('team-card')"),
+      `export async function expectNoTeamCard(page: Page): Promise<void> {
+  const card = page.getByTestId('team-card');
+  await expect(card).toHaveCount(0);
+}`,
+    ])
+      expect(supportFindings('probe.ts', misuse, new Set())).toHaveLength(1);
   });
 });

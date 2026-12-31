@@ -120,9 +120,12 @@ const wideList = (wide: Partial<WideList>): Layout => ({
   1920: { ...LIST[1280], detailBeside: ['tabs', 'results'], ...wide },
 });
 
-test('a preview stands beside rows the layout shows', () => {
+test('a preview stands beside rows that the layout shows and that follow each other', () => {
   expect(layoutProblems(wideList({ detailBeside: ['tabs', 'figures'] }))).toEqual([
     '1920 px: detail stands beside figures, which is in no row',
+  ]);
+  expect(layoutProblems(wideList({ detailBeside: ['header', 'results'] }))).toEqual([
+    '1920 px: the rows beside detail do not follow each other',
   ]);
 });
 
@@ -188,11 +191,26 @@ test('only the two Einsatz records use the field order, including layouts read f
     expect(layoutProblems(page, screen)).toContain('1280 px: facts stands left of main in one row');
 });
 
-test('a field layout cannot leave out a width, a dock, a place or a control', () => {
-  const { pattern, 375: phone, 1280: desktop, 1920: wide } = field;
+test('the field layout requires every region, including the second work column at 1920 px', () => {
+  const { pattern, 375: phone, 1280: desktop } = field;
   expect(layoutProblems({ pattern, 375: phone, 1280: desktop }, 'employee-auftrag')).toEqual([
     '1920 px: the field record needs both work columns at 1920 px',
   ]);
+  for (const width of [375, 1280, 1920] as const) {
+    const plan = field[width];
+    for (const region of plan.rows.flat()) {
+      const rows = plan.rows
+        .map((row) => (typeof row === 'string' ? row : row.filter((name) => name !== region)))
+        .filter((row) => row !== region);
+      expect(layoutProblems({ ...field, [width]: { ...plan, rows } }, 'employee-auftrag')).toContain(
+        `${width} px: the field record rows must be ${JSON.stringify(plan.rows)}`,
+      );
+    }
+  }
+});
+
+test('a field layout cannot leave out a dock, a place or a control', () => {
+  const { 375: phone, 1920: wide } = field;
   const bare = { ...field, 375: { rows: phone.rows }, 1920: { rows: wide.rows } };
   expect(layoutProblems(bare, 'employee-auftrag')).toEqual([
     '1920 px: next belongs in header and quick in facts',

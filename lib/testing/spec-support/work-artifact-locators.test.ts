@@ -382,6 +382,7 @@ test('whole-DOM absence refuses visibility or positional narrowing', () => {
     `await expect(page.getByTestId('private-row').filter({ visible: true })).toHaveCount(0);`,
     `await expect(page.getByTestId('private-row').first()).toHaveCount(0);`,
     `await expect(page.locator(':visible').getByTestId('private-row')).toHaveCount(0);`,
+    `const narrowed = page.locator(':visible'); await expect(narrowed.getByTestId('private-row')).toHaveCount(0);`,
   ])
     expect(unownedPageTestIds(source)).toEqual([1]);
 });

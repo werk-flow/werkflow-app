@@ -165,6 +165,17 @@ test('a view without one part on both sides is missing, while single unmatched p
 });
 
 test('a capture in another state asks the design for that state, apart from how the state is held', () => {
+  const states = COMPANY_SCREENS.flatMap(({ id, designState }) => (designState ? [[id, designState]] : []));
+  expect(Object.fromEntries(states)).toEqual({
+    'admin-buchhaltung-monat': 'laedt',
+    'buero-buchhaltung-monat': 'laedt',
+    'admin-ki-start-laedt': 'laedt',
+    'buero-ki-start-laedt': 'laedt',
+    'employee-ki-start-laedt': 'laedt',
+    'employee-ki-start-leer': 'leer',
+    'employee-ki-chat-laedt': 'laedt',
+    'admin-ki-fehler': 'fehler',
+  });
   // A held loading view and a running answer are never compared with the finished page.
   const loading = COMPANY_SCREENS.filter(({ state, running }) => state ?? running);
   expect(loading.map(({ designState }) => designState)).toEqual(loading.map(() => 'laedt'));
