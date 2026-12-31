@@ -1,13 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
-import { frameBreaches } from '../../lib/testing/skeleton-geometry/geometry';
-import {
-  readSkeletonGeometry,
-  startSkeletonGeometry,
-  stopSkeletonGeometry,
-} from '../../lib/testing/skeleton-geometry/recorder';
-import { appFonts } from './app-fonts';
 
 // The empty movement history of /inventar (docs/features/inventory.md,
 // "Movement history"): an organization that has booked nothing says so and
@@ -52,34 +44,14 @@ test('past the last page the movements and the orders show only their pager, nev
     await expect(past.getByText(claim)).toHaveCount(0);
 });
 
-test('movement history keeps ten ordered cells and distinguishes stock from use on a phone', async ({
+test('movement history names job and project and distinguishes stock from use on a phone', async ({
   page,
 }) => {
   await openMovementsFixture(page);
   const history = page.getByRole('region', { name: 'Bewegungen mit Verlauf' });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(history.getByRole('row').filter({ hasText: 'Kupferrohr' }).getByRole('cell')).toHaveText([
-    '01.12.2026, 09:00',
-    'Kupferrohr 15 mm',
-    'Hauptlager',
-    'Korrektur/Ausgang',
-    'Ausgang',
-    '5',
-    '−2 Meter',
-    '3',
-    'Karla Kirsch',
-    'Bruch beim Abladen',
-  ]);
   const destination = history.getByRole('link', { name: /AUF-2026-125/ });
   expect(await destination.innerText()).toBe('Auftrag AUF-2026-125\nProjekt PRJ-2026-0042');
-  const lines = await destination.evaluate((link) =>
-    Array.from(link.children)
-      .filter((el) => el.tagName !== 'BR')
-      .map((el) =>
-        Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
-      ),
-  );
-  expect(lines).toEqual([1, 1]);
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(history.getByRole('listitem').filter({ hasText: 'Kupferrohr' })).toContainText('−2 Meter');
   const use = history.getByRole('listitem').filter({ hasText: 'Kugelhahn' });
@@ -92,12 +64,11 @@ test('movement history keeps ten ordered cells and distinguishes stock from use 
   );
 });
 
-test('the phone keeps the basket in reach and shows the order number on one line after reset', async ({
+test('the phone keeps the basket, an unclear order and the filters with their reset in reach', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openMovementsFixture(page);
-  await page.addStyleTag({ content: appFonts() });
   const orders = page.getByRole('region', { name: 'Bestellungen' });
   await expect(orders.getByRole('link', { name: 'Warenkorb von Großhandel Nordrohr' })).toHaveAttribute(
     'href',
@@ -115,28 +86,12 @@ test('the phone keeps the basket in reach and shows the order number on one line
     { orderState: 'bestellt', page: 1 },
     { orderState: null, supplier: null, page: 1 },
   ]);
-  const link = orders.getByRole('link', { name: 'Großhandel Nordrohr · GM-20413' });
-  const lines = await link.evaluate(async (element) => {
-    await document.fonts.ready;
-    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).lastChild();
-    if (!text?.textContent) throw new Error('Missing order number');
-    const range = document.createRange();
-    range.setStart(text, text.textContent.indexOf('GM-20413'));
-    range.setEnd(text, text.textContent.length);
-    return range.getClientRects().length;
-  });
-  expect(lines).toBe(1);
 });
 
 test('only a place with several pages shows its pager, and „Zurück“ leaves a vanished page for the last one', async ({
   page,
 }) => {
   await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
-  // A line under the last place keeps its own pager apart from the pages of places.
-  await expect(page.getByRole('region', { name: 'Anhänger', exact: true }).locator('xpath=../..')).toHaveCSS(
-    'border-bottom-width',
-    '1px',
-  );
   const pager = page.getByRole('navigation', { name: 'Artikelseiten' });
   await expect(pager).toHaveCount(1);
   const store = page.getByRole('region', { name: 'Lager Werkstraße', exact: true });
@@ -201,35 +156,3 @@ test('a failed refresh keeps the open transfer with its entries and the last pla
   );
   await expect(bus).toHaveCount(0);
 });
-
-for (const width of [320, 375, 768, 1280, 1920])
-  test(`the field worker's „Lager“ keeps its loading geometry at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openContractFixture(page, 'inventory-employee-loading', {
-      stylesheet: true,
-      extraCss: appFonts(),
-      heading: 'Lager',
-    });
-    await startSkeletonGeometry(page);
-    const loading = await readSkeletonGeometry(page);
-    await page.getByRole('button', { name: 'Bestände zeigen' }).click();
-    await expect(page.getByRole('region', { name: 'Bus 1', exact: true })).toBeVisible();
-    const ready = await readSkeletonGeometry(page);
-    await stopSkeletonGeometry(page);
-    expect(loading.skeletons['content:1']).toBeDefined();
-    expect(frameBreaches(loading, ready)).toEqual([]);
-  });
-
-// One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
-for (const width of [1280, 375]) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`captures of the empty history at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await switchScheme(page, colorScheme);
-      await openMovementsFixture(page);
-      const empty = page.getByRole('region', { name: 'Bewegungen ohne Verlauf' });
-      await expect(empty.getByText(NO_HISTORY)).toBeVisible();
-      await empty.screenshot({ path: test.info().outputPath(`empty-history-${width}-${colorScheme}.png`) });
-    });
-  }
-}

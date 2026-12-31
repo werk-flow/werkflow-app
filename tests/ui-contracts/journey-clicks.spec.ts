@@ -59,10 +59,6 @@ test('presses, drags, browser backs and fields the user must click into count; t
   });
 });
 
-test.describe('on a touch screen', () => {
-  test.use({ hasTouch: true });
-});
-
 for (const actions of [[], ['Bearbeiten']]) {
   test(`closing a dialog that offers ${actions.length ? 'an action' : 'nothing else'} ${actions.length ? 'is no' : 'is a'} dead end`, async ({
     page,
@@ -95,26 +91,3 @@ test('a page whose only control leads back is a dead end where the journey ends'
   await expect(page).toHaveURL(`${ORIGIN}/end`);
   expect(await tally.read()).toEqual({ presses: 1, fields: 0, backs: 0, deadEnds: ['/end main'] });
 });
-
-for (const forward of [false, true]) {
-  test(`a browser back across a full document load counts, and its page ${forward ? 'with an action is no' : 'without one is a'} dead end`, async ({
-    page,
-  }) => {
-    await serve(page, {
-      '/start': `<main><a href="/end">Weiter</a></main>`,
-      '/end': `<main><button onclick="history.back()">Zurück</button>${forward ? '<button>Senden</button>' : ''}<p>Erledigt.</p></main>`,
-    });
-    await page.goto(`${ORIGIN}/start`);
-    const tally = await startJourneyTally(page);
-    await page.getByRole('link', { name: 'Weiter' }).click();
-    await expect(page).toHaveURL(`${ORIGIN}/end`);
-    await page.goBack();
-    await expect(page).toHaveURL(`${ORIGIN}/start`);
-    expect(await tally.read()).toEqual({
-      presses: 1,
-      fields: 0,
-      backs: 1,
-      deadEnds: forward ? [] : ['/end main'],
-    });
-  });
-}

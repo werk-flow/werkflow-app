@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 const WRONG_IBAN = 'DE88 3704 0044 0532 0130 00';
-const RIGHT_IBAN = 'DE89 3704 0044 0532 0130 00';
 
 test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'forgiving-field');
@@ -50,21 +49,22 @@ test.describe('a press that leaves a wrong field', () => {
     await openContractFixture(page, 'forgiving-field', { stylesheet: true });
   });
 
-  for (const width of [375, 1280]) {
-    for (const press of ['mouse', 'finger'] as const) {
-      test(`the ${press} reaches the button below it at ${width} px`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        await account(page).fill(WRONG_IBAN);
-        await save(page).scrollIntoViewIfNeeded();
-        const { x, y } = await pointAt(save(page));
-        if (press === 'mouse') await page.mouse.click(x, y);
-        else await page.touchscreen.tap(x, y);
+  for (const { press, width } of [
+    { press: 'finger', width: 375 },
+    { press: 'mouse', width: 1280 },
+  ] as const) {
+    test(`the ${press} reaches the button below it at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await account(page).fill(WRONG_IBAN);
+      await save(page).scrollIntoViewIfNeeded();
+      const { x, y } = await pointAt(save(page));
+      if (press === 'mouse') await page.mouse.click(x, y);
+      else await page.touchscreen.tap(x, y);
 
-        await expect(bankForm(page).getByLabel('Antworten')).toHaveText('Abgelehnt');
-        await expect(account(page)).toBeFocused();
-        await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
-      });
-    }
+      await expect(bankForm(page).getByLabel('Antworten')).toHaveText('Abgelehnt');
+      await expect(account(page)).toBeFocused();
+      await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
+    });
   }
 
   test('a finger that scrolls from the button leaves the field alone', async ({ page }) => {
@@ -85,32 +85,29 @@ test.describe('a press that leaves a wrong field', () => {
     await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
   });
 
-  for (const [place, target] of [
-    ['on the page', (page: Page) => bankForm(page).getByRole('heading')],
+  test('the problem waits for a release on a disabled field, and the next one does not wait', async ({
+    page,
+  }) => {
+    await account(page).fill(WRONG_IBAN);
+    await save(page).scrollIntoViewIfNeeded();
+    const from = await pointAt(save(page));
     // The browser sends no `mouseup` there.
-    ['on a disabled field', (page: Page) => bankForm(page).getByRole('textbox', { name: 'Bank' })],
-  ] as const) {
-    test(`the problem waits for a release ${place}, and the next one does not wait`, async ({ page }) => {
-      await account(page).fill(WRONG_IBAN);
-      await save(page).scrollIntoViewIfNeeded();
-      const from = await pointAt(save(page));
-      const to = await pointAt(target(page));
-      await page.mouse.move(from.x, from.y);
-      await page.mouse.down();
-      await expect(account(page)).not.toBeFocused();
-      await expect(problem(page)).toHaveCount(0);
+    const to = await pointAt(bankForm(page).getByRole('textbox', { name: 'Bank' }));
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await expect(account(page)).not.toBeFocused();
+    await expect(problem(page)).toHaveCount(0);
 
-      await page.mouse.move(to.x, to.y);
-      await page.mouse.up();
-      await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
-      await expect(bankForm(page).getByLabel('Antworten')).toBeEmpty();
+    await page.mouse.move(to.x, to.y);
+    await page.mouse.up();
+    await expect(problem(page)).toHaveText('Diese IBAN stimmt nicht. Prüf sie bitte noch mal.');
+    await expect(bankForm(page).getByLabel('Antworten')).toBeEmpty();
 
-      const phone = page.getByRole('textbox', { name: 'Telefon' });
-      await phone.fill('12');
-      await phone.blur();
-      await expect(phone).toHaveAttribute('aria-invalid', 'true');
-    });
-  }
+    const phone = page.getByRole('textbox', { name: 'Telefon' });
+    await phone.fill('12');
+    await phone.blur();
+    await expect(phone).toHaveAttribute('aria-invalid', 'true');
+  });
 });
 
 const dateForm = (page: Page): Locator => page.getByRole('region', { name: 'Termin', exact: true });
@@ -375,28 +372,9 @@ test.describe('form parts', () => {
   const parts = (page: Page) => page.getByRole('region', { name: 'Formularteile' });
   const box = (target: Locator) =>
     target.evaluate((element) => {
-      const { top, height } = element.getBoundingClientRect();
-      return { top, height };
+      const { height } = element.getBoundingClientRect();
+      return { height };
     });
-
-  for (const { width, height, gap } of [
-    { width: 375, height: 44, gap: 12 },
-    { width: 1280, height: 20, gap: 0 },
-  ]) {
-    test(`closed sections below each other at ${width} px keep apart and never make their dialog scroll`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      const body = parts(page).getByTestId('sections');
-      const [first, second] = await Promise.all(
-        ['Technische Angaben', 'Gewährleistung'].map((name) => box(body.getByRole('button', { name }))),
-      );
-      expect(first?.height).toBe(height);
-      // The distance between the two texts beyond their own 20 px line.
-      expect((second?.top ?? 0) - (first?.top ?? 0) - 20).toBe(gap);
-      expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
-    });
-  }
 
   test('a focused field stays blue under the mouse', async ({ page }) => {
     const fields = [

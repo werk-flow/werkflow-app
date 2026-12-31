@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '../../lib/testing/runner/workspace-test-lock';
-import { dismissDialog, pressKey, settled } from '../golden/support/steps/interaction';
+import { pressKey, settled } from '../golden/support/steps/interaction';
 
 // The settle primitive of the browser suite against the busy signals the
 // registry dialogs render (components/ui/dialog.tsx): a pending dialog carries

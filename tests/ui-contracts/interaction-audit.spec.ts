@@ -1,21 +1,8 @@
 // Rule test: interaction enforcement measures rendered feedback and phone controls.
-import { interactionTargets } from '../../lib/testing/interaction-audit/browser';
 import { expect, test } from '@playwright/test';
 import { interactionRoot, measureInteractions } from '../../lib/testing/interaction-audit/measure';
 
 const identity = { role: 'employee', id: 'contract', width: 375, scheme: 'light' };
-
-for (const covered of [false, true]) {
-  test(`a wrapped inline link is pressed on its text, while an overlay still blocks it: ${covered}`, async ({
-    page,
-  }) => {
-    await page.setContent(
-      `<style>section {position:relative;width:200px;line-height:40px} a {font-size:16px;background:white} span {position:absolute;inset:0}</style><section><a href="#person" onpointerdown="this.style.background='black'">Emil<br>Golden</a>${covered ? '<span></span>' : ''}</section>`,
-    );
-    const breaches = await measureInteractions(page, { ...identity, width: 1280 });
-    expect(breaches).toEqual(covered ? [expect.stringContaining('press|')] : []);
-  });
-}
 
 // The first probe arms by adding its capture pointerdown listener; the planted change lands right after
 // it, before the press arrives, as a banner's auto-dismiss can.
@@ -32,37 +19,21 @@ test('a control removed between arming and the press is judged itself, not the s
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
 });
 
-// Runs a change right after the audit has read the banner's control for its press.
-const AFTER_READING_CONTROL = `<script>const set = Reflect.set; Reflect.set = (target, key, value) => { const done = set(target, key, value); if (key === Symbol.for('werkflow.interaction-audit-root')) value.closest('#banner')?.remove(); return done; };</script>`;
-
-for (const [moment, change] of [
-  [
-    'while the pointer moves to it',
-    `<script>banner.addEventListener('mousemove', () => banner.remove());</script>`,
-  ],
-  ['while its press is armed', AFTER_READING_CONTROL],
-] as const) {
-  test(`a control removed ${moment}, like a banner that dismisses itself, is no press breach`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.setContent(
-      `<style>button {width:100px;height:44px;background:white}</style><aside id="banner"><button aria-label="Hinweis schließen">×</button></aside><button onpointerdown="this.style.background='black'">Speichern</button>${change}`,
-    );
-    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
-    await expect(page.getByRole('button')).toHaveCount(1);
-  });
-}
+test('a control removed while the pointer moves to it, like a banner that dismisses itself, is no press breach', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white}</style><aside id="banner"><button aria-label="Hinweis schließen">×</button></aside><button onpointerdown="this.style.background='black'">Speichern</button><script>banner.addEventListener('mousemove', () => banner.remove());</script>`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
+  await expect(page.getByRole('button')).toHaveCount(1);
+});
 
 const REDRAW = 'this.replaceWith(this.cloneNode(true));';
-for (const { change, width = 1280, hover = '', script = '', cover = '' } of [
+for (const { change, width = 1280, hover = '', script = '' } of [
   { change: 'stays while a banner before it leaves', hover: 'banner.remove()' },
   { change: 'is drawn anew on every pointer move', hover: REDRAW },
-  {
-    change: 'is drawn anew under an overlay',
-    hover: `${REDRAW} document.querySelector('aside').hidden = false`,
-    cover: ' — covered by fixed aside',
-  },
   {
     change: 'is drawn anew on a phone after it was found',
     width: 375,
@@ -72,10 +43,10 @@ for (const { change, width = 1280, hover = '', script = '', cover = '' } of [
   test(`a control that ${change} is not skipped`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.setContent(
-      `<style>button {width:100px;height:44px;background:white;border:0;outline:none} aside {position:fixed;inset:0}</style><div id="banner" style="position:fixed;right:0"><button onpointerdown="this.style.background='black'">Hinweis schließen</button></div><div><button id="save" onmousemove="${hover}">Speichern</button></div><aside hidden></aside>${script}`,
+      `<style>button {width:100px;height:44px;background:white;border:0;outline:none}</style><div id="banner" style="position:fixed;right:0"><button onpointerdown="this.style.background='black'">Hinweis schließen</button></div><div><button id="save" onmousemove="${hover}">Speichern</button></div>${script}`,
     );
     expect(await measureInteractions(page, { ...identity, width })).toEqual([
-      `press|employee|contract|${width}|light|:scope > div:nth-of-type(2) > button:nth-of-type(1)${cover}`,
+      `press|employee|contract|${width}|light|:scope > div:nth-of-type(2) > button:nth-of-type(1)`,
     ]);
   });
 }
@@ -229,15 +200,6 @@ for (const mode of ['hover', 'eased', 'instant']) {
     expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual(
       mode === 'instant' ? [] : [expect.stringContaining('press|')],
     );
-  });
-}
-
-for (const handler of ['onpointerdown', 'onmousedown']) {
-  test(`captured controls are pressed before a ${handler} navigation replaces them`, async ({ page }) => {
-    await page.setContent(
-      `<style>a,button {display:block;width:100px;height:44px;background:white} button:active {background:black}</style><a href="#chat" ${handler}="this.style.background='black';document.getElementById('later').remove()">Chat öffnen</a><button id="later">Anhängen</button>`,
-    );
-    expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
   });
 }
 

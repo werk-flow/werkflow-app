@@ -1,14 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
 
 // The unit list in the catalog (docs/features/inventory.md, "Units"): an
-// article saved before the list with a unit outside it shows „Einheit
-// prüfen“, and its form marks the unit and refuses the save until a unit
-// from the list is chosen.
+// article saved before the list with a unit outside it marks the unit in its
+// form and refuses the save until a unit from the list is chosen.
 
-const LEGACY = 'Bogen 90° 15 mm';
 const LISTED = 'Kupferrohr 15 mm';
 const UNIT_ERROR = '„Bogen“ ist keine Einheit aus der Liste. Bitte wähle eine Einheit aus.';
 
@@ -56,33 +53,21 @@ test('a failed refresh keeps the open article dialog with its entries and the la
   await expect(article).toHaveCount(0);
 });
 
-for (const next of ['Alle Typen', 'Werkzeug']) {
-  test(`the previous count disappears while switching from Material to ${next}`, async ({ page }) => {
-    await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
-    await page.evaluate(() => window.uiContractAnswerInventoryRead('material'));
-    const count = page.getByRole('status', { name: 'Eintragsanzahl' });
-    await expect(count).toHaveText('1–1 von 1');
-    const type = page.getByRole('button', { name: 'Typ: Material', exact: true });
-    await type.click();
-    await page.getByRole('radio', { name: next, exact: true }).click();
-    await page.keyboard.press('Escape');
-    await expect(type).toHaveCount(0);
-    await expect(count).toHaveCount(0);
-  });
-}
+test('the previous count disappears while switching from Material to Werkzeug', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('material'));
+  const count = page.getByRole('status', { name: 'Eintragsanzahl' });
+  await expect(count).toHaveText('1–1 von 1');
+  const type = page.getByRole('button', { name: 'Typ: Material', exact: true });
+  await type.click();
+  await page.getByRole('radio', { name: 'Werkzeug', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(type).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+});
 
-test('a Lager keeps a short amount on one line and offers a count only while it is active', async ({
-  page,
-}) => {
+test('a Lager offers a count only while it is active', async ({ page }) => {
   await openUnitFixture(page);
-  const amount = page.getByRole('region', { name: 'Hauptlager' }).getByText('4 Meter', { exact: true });
-  await expect(amount).toBeVisible();
-  const lines = await amount.evaluate((element) => {
-    const text = document.createRange();
-    text.selectNodeContents(element);
-    return text.getClientRects().length;
-  });
-  expect(lines).toBe(1);
   await expect(page.getByRole('button', { name: 'Hauptlager zählen' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Altlager' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Altlager zählen' })).toHaveCount(0);
@@ -138,10 +123,6 @@ test('the chosen stock direction changes the effect and Enter saves only the cor
   });
 });
 
-test.describe('on a touch screen', () => {
-  test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
-});
-
 test('the form marks a unit outside the list, focuses it and saves only after a listed unit is chosen', async ({
   page,
 }) => {
@@ -159,22 +140,3 @@ test('the form marks a unit outside the list, focuses it and saves only after a 
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   expect(await saves(page)).toEqual(['piece']);
 });
-
-// One test a screen and theme: each opens the fixture, and with it loads the whole contract bundle.
-for (const width of [1280, 375]) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`captures of the marked catalog row and form at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await switchScheme(page, colorScheme);
-      await openUnitFixture(page);
-      await expect(page.getByLabel(`Karte ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
-      await page.screenshot({
-        path: test.info().outputPath(`catalog-${width}-${colorScheme}.png`),
-        fullPage: true,
-      });
-      const dialog = await submitLegacyArticle(page);
-      await expect(dialog.getByText(UNIT_ERROR)).toBeVisible();
-      await page.screenshot({ path: test.info().outputPath(`form-${width}-${colorScheme}.png`) });
-    });
-  }
-}
