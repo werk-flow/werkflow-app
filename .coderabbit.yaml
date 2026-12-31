@@ -28,6 +28,8 @@ reviews:
       instructions: "Hold SQL to docs/technical/security.md and the migration rule in docs/technical/environments.md: expand-only, at most one migration per PR."
     - path: "{tests,lib/testing,scripts,.github}/**"
       instructions: "Hold test and CI code to docs/technical/testing.md."
+    - path: "{**/*.{ts,tsx,mjs},supabase/**}"
+      instructions: "Judge each test, and each request for one, by docs/technical/testing.md, 'Decide whether a test stays'. Ask for a test only when you name the future regression it catches and why existing checks miss it."
     - path: "{docs/**,AGENTS.md}"
       instructions: "Hold documentation to docs/README.md: one home per fact, nothing the code already says."
 knowledge_base:
