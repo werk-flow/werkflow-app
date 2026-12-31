@@ -208,12 +208,10 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     const clockOutTime = clockOutTimeGroup(editDialog);
     await expect(clockOutTime).toBeVisible();
     await typeIntoTimeGroup(editDialog, clockOutTime, '1130');
-    const entryFormId = expectDefined(
-      await editDialog.locator('form').getAttribute('id'),
-      'the entry form id',
-    );
-    await expect(saveEntry).toHaveAttribute('form', entryFormId);
-    // Enter on the save button submits the form it names by its form attribute.
+    await expect(
+      editDialog.locator('form').getByRole('button', { name: SHARED_COPY.action.save, exact: true }),
+    ).toBeVisible();
+    // Enter on the save button submits the form it stands in.
     await pressKey(editDialog, 'Enter', { into: saveEntry });
     // The details close once the server has confirmed the save.
     await expect(editDialog).toHaveCount(0);
