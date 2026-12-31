@@ -44,6 +44,7 @@ async function receive(
         }
       : { p_token_hash: tokenHash, p_failure: null, ...content };
   try {
+    // tenant-scope: cross-organization-by-design — the one-time token's row names organization, user and target; a shop's post names no organization
     const { data, error } = await createSupabaseAdminClient().rpc(
       'receive_ids_basket',
       rpcArgs('receive_ids_basket', args),

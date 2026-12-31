@@ -6,7 +6,7 @@
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
 // check:changed scans supabase/tests/security_boundaries.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
-// check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions,tenant-scope}.test.ts
+// check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions}.test.ts
 // check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership}.test.ts
 // check:changed scans lib/security/rate-limit-inventory.test.ts
 import { expect, test } from 'bun:test';

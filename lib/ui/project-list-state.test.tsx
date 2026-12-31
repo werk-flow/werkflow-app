@@ -10,7 +10,7 @@ import {
   projectProgress,
   workState as rowState,
 } from '@/components/auftraege/list/unified-auftraege-display';
-import { job } from '../../tests/ui-contracts/edit-job-boundaries';
+import { job } from '../../tests/ui-contracts/example-job';
 import { projectStatusPill } from '@/components/auftraege/job-status';
 import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
 import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';

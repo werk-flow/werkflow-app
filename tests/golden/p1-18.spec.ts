@@ -29,7 +29,7 @@ import {
 import { equipmentListSearch } from './support/steps/service-area';
 import { updateEquipmentFieldFacts } from './support/steps/equipment-field-facts';
 import { testData, textInDom, visibleText } from './support/steps/shared';
-import { fieldPackTab, openFieldWorkPack } from './support/steps/work';
+import { fieldPackTab, openFieldWorkPack } from './support/steps/work-field-pack';
 import { artifactsDirectory } from './support/world';
 
 test.describe('P1-18 installed equipment vertical slice @P1-18', () => {

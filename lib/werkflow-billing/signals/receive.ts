@@ -53,6 +53,7 @@ async function settleSignal(
   outcome: 'handled' | 'ignored' | 'failed',
   failureCode?: string,
 ): Promise<SignalReceipt> {
+  // tenant-scope: cross-organization-by-design — settles, by its Stripe event id, only the signal this request just claimed
   const { data: settled, error } = await admin.rpc('settle_werkflow_billing_signal', {
     p_stripe_event_id: eventId,
     p_attempt: attempt,
@@ -79,6 +80,7 @@ export async function receiveSignal(event: Stripe.Event, stripe: StripeGateway):
   const { id, type, created } = fields.data;
 
   const admin = createSupabaseAdminClient();
+  // tenant-scope: cross-organization-by-design — records an event id that Stripe signed; the ledger holds no organization data
   const { data: claimRow, error } = await admin
     .rpc('claim_werkflow_billing_signal', {
       p_stripe_event_id: id,

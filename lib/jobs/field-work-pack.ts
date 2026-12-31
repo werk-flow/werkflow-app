@@ -157,11 +157,12 @@ export function projectFieldWorkPackJob(job: JobWithDetails): FieldWorkPackJob {
   };
 }
 
-export function sanitizeFieldInstructionItems(
-  items: JobInstructionItemWithDetails[],
-): JobInstructionItemWithDetails[] {
+/** One step as an assigned employee sees it: its people by name only. */
+export function sanitizeFieldInstructionItem(
+  item: JobInstructionItemWithDetails,
+): JobInstructionItemWithDetails {
   // Keep this allow-list explicit so new office-only fields stay out by default.
-  return items.map((item) => ({
+  return {
     id: item.id,
     organizationId: item.organizationId,
     jobId: item.jobId,
@@ -185,7 +186,13 @@ export function sanitizeFieldInstructionItems(
     lastStatusChangedByProfile: fieldActor(item.lastStatusChangedByProfile),
     evidenceRequirements: item.evidenceRequirements,
     predecessors: item.predecessors,
-  }));
+  };
+}
+
+export function sanitizeFieldInstructionItems(
+  items: JobInstructionItemWithDetails[],
+): JobInstructionItemWithDetails[] {
+  return items.map(sanitizeFieldInstructionItem);
 }
 
 export function isFieldWorkPackReadOnly(state: WorkExecutionState): boolean {

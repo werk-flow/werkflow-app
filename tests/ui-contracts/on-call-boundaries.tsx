@@ -2,7 +2,7 @@
 // `lost_answer` stands for an answer that never arrives.
 import { useEffect, useState } from 'react';
 import { OnCallWeekContent } from '@/components/on-call/on-call-week-content';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { OnCallHandoverDialog } from '@/components/on-call/on-call-handover-dialog';
 import { OnCallHistoryDialog } from '@/components/on-call/on-call-history-dialog';
 import { OnCallShiftDialog } from '@/components/on-call/on-call-shift-dialog';

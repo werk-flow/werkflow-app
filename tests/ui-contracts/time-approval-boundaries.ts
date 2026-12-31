@@ -21,6 +21,7 @@ import type { getPendingSessionDetails } from '@/lib/time-tracking/review-action
 import type { deleteEntry, saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const organizationId = 'contract-organization';
 const createdAt = '2026-10-01T16:00:00.000Z';
@@ -182,7 +183,7 @@ window.uiContractTimeApprovals = {
   detailReads: 0,
 };
 
-export function readTimeApprovalContract(
+function readTimeApprovalContract(
   kind: 'pending-sessions' | 'pending-change-requests' | 'time-correction-requests',
 ):
   | { success: false; error: 'fetch_failed' }
@@ -203,7 +204,7 @@ export function readTimeApprovalContract(
   return { success: true, requests };
 }
 
-export function readOwnCorrectionContract() {
+function readOwnCorrectionContract() {
   const request: TimeCorrectionRequest = {
     ...correctionRequest,
     canReview: false,
@@ -215,7 +216,7 @@ export function readOwnCorrectionContract() {
   return { success: true, page: { requests: [request], total: 1 } };
 }
 
-export async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
+async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
   const state = window.uiContractTimeApprovals;
   state.detailReads += 1;
   const entries = z.array(z.object({ id: z.string() })).parse(input);
@@ -322,3 +323,11 @@ export async function deleteEntryBlockContract(
   const refusal = await holdWrite('delete-entry-block', block);
   return refusal ? { success: false, error: refusal } : { success: true };
 }
+
+answerReads({
+  'pending-session-details': (input) => pendingDetailsContract(input),
+  'time-correction-history': () => readOwnCorrectionContract(),
+  'pending-sessions': () => readTimeApprovalContract('pending-sessions'),
+  'pending-change-requests': () => readTimeApprovalContract('pending-change-requests'),
+  'time-correction-requests': () => readTimeApprovalContract('time-correction-requests'),
+});

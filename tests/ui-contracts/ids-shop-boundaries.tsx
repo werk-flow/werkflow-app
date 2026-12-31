@@ -1,11 +1,9 @@
 import type { WholesalerAccessFlag } from '@/lib/wholesaler-access/connection-input';
+import { answerReads } from './background-read-boundaries';
 
 // „Im Shop bestellen“ reads its wholesaler choices in the background and the
 // caller's role from the organization; both are this contract's stand-ins. The
 // shop itself opens through a native form post the spec intercepts.
-
-export const IDS_SHOP_JOB_ID = '00000000-0000-4000-8000-000000000904';
-export const IDS_SHOP_LOCATION_ID = '00000000-0000-4000-8000-000000000905';
 
 type IdsShopContract = {
   role: 'admin' | 'buero';
@@ -19,7 +17,7 @@ declare global {
   }
 }
 
-export function initializeIdsShopBoundary(): void {
+function initializeIdsShopBoundary(): void {
   window.uiContractIdsShop = { role: 'admin', choices: [] };
 }
 
@@ -29,7 +27,7 @@ export function useOrganization(): { activeOrgId: string; activeOrg: { role: 'ad
 }
 
 /** The `shop-choices` background read. */
-export function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> {
+function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> {
   const { choices } = window.uiContractIdsShop;
   if (choices === 'held') {
     return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
@@ -37,3 +35,9 @@ export function readShopChoicesContract(signal?: AbortSignal): Promise<unknown> 
   if (choices === 'failed') return Promise.resolve({ success: false, error: 'load_failed' });
   return Promise.resolve({ success: true, wholesalers: choices });
 }
+
+initializeIdsShopBoundary();
+
+answerReads({
+  'shop-choices': (_input, signal) => readShopChoicesContract(signal),
+});

@@ -8,6 +8,7 @@ import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admi
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 
 import { authenticateAndAuthorize } from './auth';
+import { sanitizeFieldInstructionItem, sanitizeFieldInstructionItems } from './field-work-pack';
 import { readJobAssignmentOfUser, readOrganizationJob } from './job-access-reads';
 import { workWriteFailure } from './write-refusals';
 import { readSavedInstructionItem } from './instruction-item-hydration';
@@ -332,7 +333,12 @@ export async function getJobInstructionItems(rawJobId: string): Promise<GetJobIn
   const context = await getAuthorizedJobContext(parsedJobId.data);
   if (!context.success) return context;
 
-  return getHydratedInstructionItems(context.admin, context.orgId, { column: 'job_id', id: context.jobId });
+  const list = await getHydratedInstructionItems(context.admin, context.orgId, {
+    column: 'job_id',
+    id: context.jobId,
+  });
+  if (!list.success || context.isManagerOrAbove) return list;
+  return { success: true, items: sanitizeFieldInstructionItems(list.items) };
 }
 
 export async function createJobInstructionItem(
@@ -481,11 +487,13 @@ export async function toggleJobInstructionItemCompletion(
   revalidateInstructionItemPaths();
 
   // A tick names the caller; the state the item already had keeps who set it.
-  return readSavedInstructionItem(context.admin, context.orgId, context.item.id, [
+  const saved = await readSavedInstructionItem(context.admin, context.orgId, context.item.id, [
     context.item.created_by,
     context.item.last_status_changed_by,
     context.userId,
   ]);
+  if (!saved.success || context.isManagerOrAbove) return saved;
+  return { success: true, item: sanitizeFieldInstructionItem(saved.item) };
 }
 
 export async function reorderJobInstructionItems(

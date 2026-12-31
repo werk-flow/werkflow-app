@@ -8,7 +8,7 @@
 import type { TimeAccountActionResult } from '@/lib/time-accounts/messages';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

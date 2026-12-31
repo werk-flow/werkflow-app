@@ -16,7 +16,7 @@ import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import { ENTRIES, basket, order } from './inventory-movements-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // An article saved before the unit list with a unit outside it, beside one
 // with a listed unit: the catalog card and row mark only the first, and its
@@ -133,7 +133,7 @@ const place = (id: string, name: string, isActive: boolean): InventoryLocation =
 });
 const places = [place('lager', 'Hauptlager', true), place('altlager', 'Altlager', false)];
 
-export function initializeInventoryUnitBoundary(): void {
+function initializeInventoryUnitBoundary(): void {
   window.uiContractInventorySaves = [];
   window.uiContractAdjustment = null;
 }
@@ -465,3 +465,5 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
       return { readKey: 'all', overview: officeOverview() };
   }
 }
+
+initializeInventoryUnitBoundary();

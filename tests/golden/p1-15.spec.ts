@@ -17,7 +17,7 @@ import {
   fillWorkArtifactVisit,
 } from './support/spec-helpers/work-artifact-dialog';
 import { typeIntoDatePickerById } from './support/steps/shared';
-import { createJob } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
 
 // The other kinds, stale writes, review outcomes, customer outcomes and the
 // lifecycle projection are edge cases in tests/audit/wave-2/p1-15.spec.ts; the
