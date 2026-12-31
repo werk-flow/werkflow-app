@@ -30,11 +30,11 @@ const THREAD_BYTES: Readonly<Record<OrgRole, { bytes: number; reason: string }>>
 const ROLES = Object.keys(ROLE_LABELS).filter(isOrgRole);
 
 /**
- * A note of short lines, longer than each memory's cap, so the builder cuts it there. Each line break
- * is escaped twice, so short lines take the most room. A note of mostly quotes, backslashes or still
- * shorter lines can pass the ceiling; its only effect is that older messages drop earlier.
+ * A note longer than each memory's cap, so the builder cuts it there. The input escapes a note twice,
+ * so its line breaks and quotes count more than their bytes: three in each 50 bytes here. No ceiling
+ * holds for a note with more of them. Its only effect is that older messages drop earlier.
  */
-const NOTE = '- Lager Süd: Tor 3\n'.repeat(200);
+const NOTE = '- "Haus 10": Heizung im Keller, Zugang über Hof.\n'.repeat(100);
 
 type Turn = { padding?: number; thread?: readonly AiThreadMessage[]; inputTokenCap?: number };
 /** The role's context with every memory full. `padding` adds that many bytes to a tool's description. */
