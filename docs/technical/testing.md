@@ -62,7 +62,7 @@ Use a reachable thread. One wake reports unheard exits after your turn.
 
 ### Grow a shrink-only list
 
-CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code, or ask the owner for `approved: list growth` (agent context budget: `approved: context growth`). Never add one yourself. Changing one reruns Fast (`list-growth.yml`); if that fails, push.
+CI refuses a new entry or raised ceiling in a `SHRINK_ONLY_LISTS` list (`lib/testing/publication/shrink-only-lists.ts`). Fix the code, or ask the owner for `approved: list growth`. Never add one yourself. Changing one reruns Fast (`list-growth.yml`); if that fails, push.
 
 Debt keyed by a file follows its code into a new file: move the entry in the same PR (`movesWithFile`).
 

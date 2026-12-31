@@ -92,7 +92,8 @@ import {
   planningWarningReason,
   planningWarningSave,
 } from '../../golden/support/steps/shared';
-import { createJob, parkWork } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
+import { parkWork } from '../../golden/support/steps/work-lifecycle';
 import { berlinDateAtOffset, dispatchOverviewBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import {
   editJobLocation,

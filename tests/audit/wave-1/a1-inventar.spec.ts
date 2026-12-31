@@ -70,13 +70,9 @@ import {
   visibleText,
 } from '../../golden/support/steps/shared';
 import { getWorkLifecycleState } from '../../golden/support/db/work';
-import {
-  createJob,
-  createJobOnProjectPage,
-  createProject,
-  transitionWork,
-  confirmLifecycleReason,
-} from '../../golden/support/steps/work';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import { transitionWork, confirmLifecycleReason } from '../../golden/support/steps/work-lifecycle';
+import { createJobOnProjectPage } from '../../golden/support/steps/work-projects';
 import { bookMaterialDialog, bookMaterialUse } from '../support/a1-steps';
 import { switchScheme } from '../../../lib/testing/scheme';
 

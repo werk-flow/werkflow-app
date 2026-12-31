@@ -33,12 +33,8 @@ type Extractor =
   | { readonly kind: 'numeric-exports' }
   | { readonly kind: 'sql-object'; readonly name: string };
 
-/**
- * The owner's labels that let a shrink-only list grow, each on its own lists
- * (docs/technical/testing.md, "Grow a shrink-only list").
- */
-export const GROWTH_APPROVAL_LABELS = ['approved: list growth', 'approved: context growth'] as const;
-type GrowthApprovalLabel = (typeof GROWTH_APPROVAL_LABELS)[number];
+/** The owner's label that lets a shrink-only list grow (docs/technical/testing.md, "Grow a shrink-only list"). */
+export const GROWTH_APPROVAL_LABEL = 'approved: list growth';
 
 export type ShrinkOnlyList = {
   readonly id: string;
@@ -46,8 +42,6 @@ export type ShrinkOnlyList = {
   /** A folder, with its closing slash, whose page files hold more of the list's entries (`pageEntries`). */
   readonly folder?: string;
   readonly extract: Extractor;
-  /** The owner's label that lets this list grow; `approved: list growth` when unnamed. */
-  readonly approval?: GrowthApprovalLabel;
   /** `grow`: entries may join and never leave; the owner's label waives a loss. Shrink-only when unnamed. */
   readonly direction?: 'grow';
   /**
@@ -56,10 +50,6 @@ export type ShrinkOnlyList = {
    */
   readonly movesWithFile?: true;
 };
-
-/** The label a list's growth needs. */
-export const approvalLabel = (list: ShrinkOnlyList): GrowthApprovalLabel =>
-  list.approval ?? 'approved: list growth';
 
 /** Properties that explain an entry; editing them is not growth. */
 const EXPLANATION_KEYS = new Set(['reason', 'reasons', 'bound']);
@@ -256,13 +246,6 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions', {
     movesWithFile: true,
   }),
-  {
-    // What every WerkFlow KI turn sends before the thread (check 2 of werk-flow/werkflow-planning#20).
-    id: 'agent context budget',
-    file: 'lib/ai/agent-context-budget.json',
-    extract: { kind: 'json', path: [] },
-    approval: 'approved: context growth',
-  },
   // What WerkFlow KI's flows may send (check 1 of werk-flow/werkflow-planning#20).
   variable('KI transfer ceilings', 'lib/ai/live/transfer-budget.test.ts', 'TRANSFER_CEILINGS'),
   {
