@@ -87,9 +87,9 @@ export function InvoiceRows({ entries }: { entries: readonly InvoiceListEntry[] 
                 interactive
                 onClick={() => {
                   onOpen(entry);
-                  router.push(invoicePath(entry));
+                  router.push(`/rechnungen/${entry.id}`);
                 }}
-                {...rowIntentPrefetch(() => router.prefetch(invoicePath(entry)))}
+                {...rowIntentPrefetch(() => router.prefetch(`/rechnungen/${entry.id}`))}
               >
                 <TableCell className="wrap-anywhere tabular-nums">
                   {/* A real link inside the clickable row for keyboard users and middle-click. */}
