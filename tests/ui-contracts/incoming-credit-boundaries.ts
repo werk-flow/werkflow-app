@@ -9,7 +9,17 @@ declare global {
     unknownCredit?: boolean;
     changedCredit?: boolean;
     deferCredit?: boolean;
-    creditMode?: 'full' | 'partial' | 'paid' | 'many' | 'failed' | 'loading' | 'one' | 'two' | 'closed';
+    creditMode?:
+      | 'full'
+      | 'partial'
+      | 'paid'
+      | 'many'
+      | 'failed'
+      | 'loading'
+      | 'one'
+      | 'two'
+      | 'closed'
+      | 'owed';
   }
 }
 const item = {
@@ -20,16 +30,24 @@ const item = {
   open_cents: 14637,
   recorded_at: '2026-12-28T10:00:00Z',
 };
-export function creditSnapshot(invoice: InvoiceRecord): { credits?: CreditRead } {
+export function creditSnapshot(invoice: InvoiceRecord): {
+  credits?: CreditRead;
+  canReopen?: Promise<boolean>;
+} {
   const mode = window.creditMode;
   if (!mode) return {};
   if (mode === 'loading') return { credits: new Promise(() => {}) };
   if (mode === 'failed') return { credits: Promise.resolve(null) };
+  if (mode === 'owed') {
+    if (invoice.values) invoice.values = { ...invoice.values, kind: 'credit_note', gross_cents: -14637 };
+    return {};
+  }
   if (mode === 'one' || mode === 'two' || mode === 'closed') {
     invoice.state = 'approved';
     invoice.approval_refusal = 'decision_not_allowed';
     const rows = ['first', 'second'].slice(0, mode === 'two' ? 2 : mode === 'one' ? 1 : 0);
     return {
+      canReopen: Promise.resolve(mode === 'closed'),
       credits: Promise.resolve(
         rows.map((expected_credit_id) => ({
           ...item,

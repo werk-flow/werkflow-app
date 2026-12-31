@@ -12,7 +12,7 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
-import { CreditStep, useInvoiceCredits, creditSection, type CreditSource } from './credit-step';
+import { CreditStep, useInvoiceCredits, useReopening, creditSection, type CreditSource } from './credit-step';
 import { useInvoiceReview } from './review-step';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -206,6 +206,7 @@ export function useInvoiceDecision(
   } = useInvoiceWrite(record, organizationId, savingDay || linking);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
+  const canReopen = useReopening(record, shown.canReopen);
   function command(decision: InvoiceReason): RecordAction {
     return {
       id: decision,
@@ -232,7 +233,7 @@ export function useInvoiceDecision(
         ? [command('reject')]
         : [];
   const step = invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
-  const menu = record.state === 'to_check' ? [] : [command('reopen')];
+  const menu = canReopen ? [command('reopen')] : [];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {
@@ -242,9 +243,7 @@ export function useInvoiceDecision(
         next: {
           region: (
             <StaleRegion {...stale}>
-              {step.action === approve &&
-              record.state === 'to_check' &&
-              (shown.comparison || shown.credits) ? (
+              {step.action === approve && (shown.comparison || shown.credits) ? (
                 <CreditStep {...{ step, record, approve, secondary }} source={shown} control={credit} />
               ) : (
                 <RecordNextStep step={step} />

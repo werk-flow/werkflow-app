@@ -48,7 +48,8 @@ export function IncomingValues({
   ];
   const additional = [
     { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : incomingCents(v.prepaid_cents) },
-    ...(v.kind === 'credit_note'
+    // A credit note below zero is an amount to pay, with its deadlines.
+    ...(v.kind === 'credit_note' && (v.gross_cents ?? 0) >= 0
       ? []
       : [
           { label: 'Fällig am', value: day(v.due_date) },

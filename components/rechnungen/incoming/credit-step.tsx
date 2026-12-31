@@ -1,4 +1,4 @@
-import { Suspense, use, useState } from 'react';
+import { Suspense, use, useEffect, useState } from 'react';
 import { CheckCheck, ReceiptText } from 'lucide-react';
 import { RecordNextStep, type RecordStep } from '@/components/shared/record-groups';
 import type { RecordAction } from '@/components/shared/record-actions';
@@ -15,7 +15,11 @@ import type { ComparisonRead } from './comparison';
 import { CreditDialog, useCreditOpening } from './credit-dialogs';
 import { ExpectedCredits } from './expected-credits';
 
-export type CreditSource = { comparison?: ComparisonRead; credits?: CreditRead };
+export type CreditSource = {
+  comparison?: ComparisonRead;
+  credits?: CreditRead;
+  canReopen?: Promise<boolean>;
+};
 type Match = NoteMatches['expected_credits'][number];
 type Reviewed = { match: Match; credit: number; gross: number; version: number };
 
@@ -32,6 +36,21 @@ const requiresReview = [
   'expected_credit_not_found',
   'stale_version',
 ];
+/** Offers no reopening before the credits are known: the database refuses it while one is expected or assigned. */
+export function useReopening(record: InvoiceRecord, source: CreditSource['canReopen']) {
+  const [settled, setSettled] = useState<{ source: typeof source; allowed: boolean } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void source?.then((allowed) => {
+      if (current) setSettled({ source, allowed });
+    });
+    return () => {
+      current = false;
+    };
+  }, [source]);
+  if (record.state === 'approved') return settled?.source === source && !!settled?.allowed;
+  return record.state !== 'to_check';
+}
 export function useInvoiceCredits(
   record: InvoiceRecord,
   organizationId: string,
@@ -134,15 +153,18 @@ function ProposedStep({ source, record, approve, secondary, control, step }: Pro
   const version = control.reviewed?.version ?? record.version;
   const gross = control.reviewed?.gross ?? record.values?.gross_cents;
   if (gross == null) return fallback;
+  // A dispute keeps its reason in view. The comparison below still names the amount.
+  const dispute = record.state === 'disputed' && step.kind !== 'loading' ? step : null;
   const common = { id: 'credit', disabled: 'disabled' in approve && Boolean(approve.disabled) };
   if (proposal)
     return (
       <RecordNextStep
         step={{
-          title: proposal.title,
+          title: dispute?.title ?? proposal.title,
           detail:
+            dispute?.detail ??
             'Du kannst die Rechnung freigeben und dafür eine Gutschrift vormerken.' +
-            (day ? ' Skonto bis ' + formatGermanDate(day) + '.' : ''),
+              (day ? ' Skonto bis ' + formatGermanDate(day) + '.' : ''),
           action: {
             ...common,
             icon: ReceiptText,

@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
 import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
 import { readInvoiceComparison } from '@/lib/incoming-invoices/comparison-server';
-import { readInvoiceCredits } from '@/lib/incoming-invoices/credit-reads';
+import { invoiceCreditReads } from '@/lib/incoming-invoices/credit-reads';
 import { readIncomingRecord } from '@/lib/incoming-invoices/record-read';
 import { logError } from '@/lib/logging';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -21,15 +21,7 @@ async function InvoiceDetailRead({ params }: Props) {
     return null;
   });
   const values = read && read !== 'missing' ? read.record.values : null;
-  const note = values?.kind === 'credit_note' || (values?.gross_cents ?? 0) < 0;
-  const compare = !note && values && values.lines.length > 0;
-  const credits =
-    read &&
-    read !== 'missing' &&
-    values &&
-    (note
-      ? read.record.state === 'to_check' && !read.record.approval_refusal
-      : read.record.state === 'approved');
+  const compare = values?.kind === 'invoice' && (values.gross_cents ?? 0) >= 0 && values.lines.length > 0;
   return (
     <IncomingRecord
       key={membership.orgId + invoiceId}
@@ -40,7 +32,7 @@ async function InvoiceDetailRead({ params }: Props) {
           ? {
               ...read,
               ...(compare && { comparison: readInvoiceComparison(read.record.id) }),
-              ...(credits && { credits: readInvoiceCredits(membership.orgId, read.record.id, note) }),
+              ...invoiceCreditReads(membership.orgId, read.record),
             }
           : read
       }

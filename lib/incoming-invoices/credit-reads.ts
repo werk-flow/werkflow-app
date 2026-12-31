@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import type { InvoiceRecord } from './record-schema';
 
 const cents = z.number().int().nonnegative();
 const number = z.string().nullable();
@@ -40,11 +41,35 @@ export type OpenCredit = z.output<typeof credits>[number];
 export type NoteMatches = z.output<typeof matches>;
 export type CreditRead = Promise<NoteMatches | OpenCredit[] | null>;
 
-export async function readInvoiceCredits(
+type CreditSubject = Pick<InvoiceRecord, 'id' | 'state' | 'approval_refusal'> & {
+  values: Pick<NonNullable<InvoiceRecord['values']>, 'kind' | 'gross_cents'> | null;
+};
+/** What the record's page asks about credits, and whether an approved document may leave its approval. */
+export function invoiceCreditReads(
   organizationId: string,
-  invoiceId: string,
-  note: boolean,
-): CreditRead {
+  { id, state, approval_refusal, values }: CreditSubject,
+): { credits?: CreditRead; canReopen?: Promise<boolean> } {
+  if (!values) return {};
+  const gross = values.gross_cents ?? 0;
+  // A total below zero turns an invoice into a credit, and a credit note into an amount owed.
+  const note = values.kind === (gross < 0 ? 'invoice' : 'credit_note');
+  if (state === 'to_check' && note && !approval_refusal)
+    return { credits: readInvoiceCredits(organizationId, id, true) };
+  if (state !== 'approved') return {};
+  const read = readInvoiceCredits(organizationId, id, note);
+  // The rule of guard_supplier_invoice_credits. An unanswered read offers nothing the database could refuse.
+  const canReopen = read.then((answer) => {
+    if (Array.isArray(answer)) return answer.every((row) => row.open_cents + row.received_cents === 0);
+    return answer?.unassigned_cents === Math.abs(gross);
+  });
+  if (note) return { canReopen };
+  const credits = read.then((rows) =>
+    Array.isArray(rows) ? rows.filter((row) => row.open_cents > 0) : rows,
+  );
+  return { canReopen, credits };
+}
+
+async function readInvoiceCredits(organizationId: string, invoiceId: string, note: boolean): CreditRead {
   try {
     const caller = await resolveManagerContext();
     const id = uuidSchema.safeParse(invoiceId);
@@ -75,9 +100,7 @@ export async function readInvoiceCredits(
       LIST_ROW_CAP,
     );
     if (error) throw error;
-    const rows = credits
-      .parse(data)
-      .filter((row) => row.supplier_invoice_id === id.data && row.open_cents > 0);
+    const rows = credits.parse(data).filter((row) => row.supplier_invoice_id === id.data);
     await resolveActors(rows, orgId);
     return rows;
   } catch (error) {

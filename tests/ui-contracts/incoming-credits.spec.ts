@@ -4,10 +4,11 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture, nextStepPanel } 
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
-async function open(page: Page, mode: Window['creditMode'] | 'invoice' | 'unknown' | 'zero' | 'missing') {
+type Extra = 'invoice' | 'unknown' | 'zero' | 'missing' | 'disputed';
+async function open(page: Page, mode: Window['creditMode'] | Extra) {
   await page.addInitScript((value) => {
-    window.recordMode = 'clean';
-    if (value === 'invoice' || value === 'unknown') {
+    window.recordMode = value === 'disputed' ? value : 'clean';
+    if (value === 'invoice' || value === 'unknown' || value === 'disputed') {
       window.comparisonMode = 'filled';
       window.unknownCredit = value === 'unknown';
     } else if (value === 'zero' || value === 'missing')
@@ -134,6 +135,36 @@ test('each expectation stays until individually closed with a reason', async ({ 
   expect((await calls(page))[1]?.input).toMatchObject({ approve: false, covered: 11900, setOff: 10000 });
   await answerHeldWrite(page, null);
   await expect(menu).toHaveCount(0);
+});
+test('reopening is offered only once no credit is expected any more', async ({ page }) => {
+  await open(page, 'one');
+  await expect(button(page, 'Gutschrift zuordnen')).toBeVisible();
+  await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
+  await button(page, 'Aktionen öffnen').click();
+  await page.getByRole('menuitem', { name: 'Nicht mehr erwarten' }).click();
+  await page.getByLabel('Grund').fill('Ersatzlieferung');
+  await button(page, 'Nicht mehr erwarten').click();
+  await answerHeldWrite(page, null);
+  await button(page, 'Weitere Aktionen').click();
+  await expect(page.getByRole('menuitem', { name: 'Wieder öffnen' })).toBeEnabled();
+});
+test('a disputed invoice can be approved with an expected credit and keeps its reason', async ({ page }) => {
+  await open(page, 'disputed');
+  await expect(nextStepPanel(page)).toContainText('Klärung mit dem Lieferanten');
+  await expect(nextStepPanel(page)).toContainText('Falsche Menge');
+  await expect(button(page, 'Ohne Gutschrift freigeben')).toBeEnabled();
+  await expect(button(page, 'Ablehnen')).toBeEnabled();
+  await button(page, expectLabel).click();
+  await button(page, 'Freigeben').click();
+  await expectHeldWrite(page, 'expect');
+  expect((await calls(page))[0]?.input).toMatchObject({ gross: 14637, version: 2 });
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('main').getByText('Noch nicht eingegangen')).toBeVisible();
+});
+test('a credit note below zero is an amount to pay and shows its deadlines', async ({ page }) => {
+  await open(page, 'owed');
+  await expect(page.getByRole('main').getByText('Fällig am', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Skonto bis', { exact: true })).toBeVisible();
 });
 test('a failed credit read retries independently', async ({ page }) => {
   await open(page, 'failed');

@@ -94,7 +94,7 @@ for (const role of ['admin', 'buero'] as const) {
 world.rpc = () => ({ data: {}, error: null });
 await refuseAll();
 
-const { readInvoiceCredits } = await import('@/lib/incoming-invoices/credit-reads');
+const { invoiceCreditReads } = await import('@/lib/incoming-invoices/credit-reads');
 const { writeInvoiceCredit, readApprovedNotes } = await import('@/lib/incoming-invoices/credit-actions');
 const attemptKey = crypto.randomUUID();
 const otherSupplier = crypto.randomUUID();
@@ -110,11 +110,18 @@ const assign = {
   covered: 90,
   setOff: 0,
 };
+const creditReads = (
+  organizationId: string,
+  id: string,
+  kind: 'invoice' | 'credit_note',
+  state: 'approved' | 'to_check',
+  gross_cents = 100,
+) => invoiceCreditReads(organizationId, { id, state, approval_refusal: null, values: { kind, gross_cents } });
 const creditCalls = async (id = invoiceId, organizationId = ORGANIZATION_A) => {
   const base = { ...target, invoiceId: id, organizationId };
   return [
-    await readInvoiceCredits(organizationId, id, false),
-    await readInvoiceCredits(organizationId, id, true),
+    await creditReads(organizationId, id, 'invoice', 'approved').credits,
+    await creditReads(organizationId, id, 'credit_note', 'to_check').credits,
     (await readApprovedNotes({ organizationId, expectedId: id })).success,
     (await writeInvoiceCredit({ ...base, kind: 'expect', version: 1, gross: 100, reason: 'Preis' })).success,
     (await writeInvoiceCredit({ ...base, kind: 'giveUp', expectedId: id, open: 100, reason: 'Ersatz' }))
@@ -188,9 +195,56 @@ world.rpc = () => ({
   })),
   error: null,
 });
-const named = await readInvoiceCredits(ORGANIZATION_A, invoiceId, false);
+const named = await creditReads(ORGANIZATION_A, invoiceId, 'invoice', 'approved').credits;
 assert.ok(Array.isArray(named));
 assert.deepEqual(
   named.map((row) => row.actor_name),
   ['Kim Muster', null],
 );
+
+// guard_supplier_invoice_credits refuses to reopen a document whose credit is open, received or assigned.
+const reopens = (kind: 'invoice' | 'credit_note', gross?: number) =>
+  creditReads(ORGANIZATION_A, invoiceId, kind, 'approved', gross).canReopen;
+for (const [open_cents, received_cents, allowed] of [
+  [90, 0, false],
+  [0, 90, false],
+  [0, 0, true],
+] as const) {
+  world.rpc = ({ name }) => {
+    assert.equal(name, 'list_expected_supplier_credits');
+    return {
+      data: [
+        {
+          expected_credit_id: orderId,
+          supplier_invoice_id: invoiceId,
+          invoice_number: 'N',
+          reason: 'Preis',
+          recorded_at: '2026-12-28T10:00:00Z',
+          open_cents,
+          received_cents,
+        },
+      ],
+      error: null,
+    };
+  };
+  assert.equal(await reopens('invoice'), allowed);
+  // A credit note below zero is an amount owed, so it can expect a credit itself.
+  assert.equal(await reopens('credit_note', -100), allowed);
+  const shown = await creditReads(ORGANIZATION_A, invoiceId, 'invoice', 'approved').credits;
+  assert.equal(Array.isArray(shown) && shown.length, open_cents ? 1 : 0);
+}
+for (const [unassigned_cents, allowed] of [
+  [100, true],
+  [40, false],
+  [0, false],
+] as const) {
+  world.rpc = ({ name }) => {
+    assert.equal(name, 'get_expected_credits_for_note');
+    return { data: { credit_cents: 0, unassigned_cents, expected_credits: [] }, error: null };
+  };
+  assert.equal(await reopens('credit_note'), allowed);
+  assert.equal(await reopens('invoice', -100), allowed);
+}
+world.rpc = () => refused('unavailable');
+assert.equal(await reopens('invoice'), false);
+assert.equal(await reopens('credit_note'), false);
