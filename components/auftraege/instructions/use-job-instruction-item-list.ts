@@ -143,7 +143,10 @@ export function useJobInstructionItemList({
       const result = await readInBackground('instruction-items', target, signal);
       if (!result.success) return null;
       // A change made during the read makes its list older than the rows, so the list is read again.
-      if (rowChanges === rowChangesRef.current) return result.items;
+      if (rowChanges !== rowChangesRef.current) continue;
+      // A tick whose answer was lost is known from this read alone.
+      for (const item of result.items) if (savedTicks.has(item.id)) rememberTick(item);
+      return result.items;
     }
   }
 

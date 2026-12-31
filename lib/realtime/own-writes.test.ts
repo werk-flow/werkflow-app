@@ -269,6 +269,25 @@ test('a saved tick covers the touch of a lead’s holding at its exact stamp, ne
   expect(ownWrites.covers(jobEvent(stamp, 'jobs', 'job-2'))).toBe(false);
 });
 
+test('a tick covers its own step only, at the stamp of its own transaction', async () => {
+  const target = { table: 'job_instruction_items', id: 'step-a' } as const;
+  const [own, reorder] = ['2026-10-22T09:17:00.1+00:00', '2026-10-22T09:17:01.2+00:00'];
+  // A colleague moved both steps just before the row was read, and the row names the step before it.
+  const item = { id: 'step-a', updatedAt: reorder, predecessors: [{ id: 'step-b' }] };
+  const covers = (stamp: string, id: string) =>
+    ownWrites.covers(jobEvent(stamp, 'job_instruction_items', id));
+
+  await ownWrites.track(Promise.resolve({ success: true, item, tickedAt: null }), target);
+  expect(covers(reorder, 'step-a')).toBe(false);
+  expect(covers(reorder, 'step-b')).toBe(false);
+
+  await ownWrites.track(Promise.resolve({ success: true, item, tickedAt: own }), target);
+  expect(covers(own, 'step-a')).toBe(true);
+  expect(covers(own, 'step-b')).toBe(false);
+  expect(covers(reorder, 'step-a')).toBe(false);
+  expect(covers(reorder, 'step-b')).toBe(false);
+});
+
 test('the tab counts its saved ticks, and an unknown outcome counts as saved', async () => {
   const target = { table: 'job_instruction_items', id: 'counted' } as const;
   const start = ownWrites.savedTicks();

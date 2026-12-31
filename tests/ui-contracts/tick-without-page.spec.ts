@@ -291,6 +291,25 @@ test.describe('Back', () => {
       await expect(valve(page)).toBeChecked();
       expect(await pageReads(page)).toBe(0);
     });
+
+    test(`the ticked page ${how} shows a tick that only the read after a lost answer knew`, async ({
+      page,
+    }) => {
+      await openPages(page);
+      await go(page, 'Auftrag öffnen', 'Auftrag');
+      await valve(page).click();
+      await expectHeldWrite(page, TICK);
+      await answerHeldWrite(page, 'fetch_failed');
+      await expect.poll(() => stepReads(page)).toBe(1);
+      await page.evaluate(() =>
+        window.uiContractReleaseInstructionRead({ 'item-1': { isCompleted: true, completionVersion: 1 } }),
+      );
+      await expect(valve(page)).toBeChecked();
+      await go(page, 'Leitung öffnen', 'Leitung');
+      await go(page, 'Zurück', 'Auftrag');
+      await settle(page);
+      await expect(valve(page)).toBeChecked();
+    });
   }
 
   test('a tick still being saved refreshes the page it left for once it is saved', async ({ page }) => {

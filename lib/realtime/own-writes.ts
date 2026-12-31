@@ -69,9 +69,8 @@ type SaveRecord = {
   stamps: Set<string>;
   rowIds: Set<string>;
   at: number;
-  jobUpdateOnly?: true;
-  /** The transaction of a saved tick, which also touched the open holding of the project's lead. */
-  tickStamp?: string;
+  /** The save covers only the UPDATE of its one row in this table. */
+  updateOf?: 'job_instruction_items' | 'jobs';
 };
 
 function isRowReference(key: string): boolean {
@@ -103,11 +102,6 @@ type RunningSave = { deadline: number; target: SaveTarget | undefined };
 /** A change of a held lead row; the holding names no step, so only its stamp tells whose write it was. */
 function isLeadTouch(event: RealtimeChangeEvent): boolean {
   return event.table === 'work_leads' && event.eventType === 'UPDATE';
-}
-
-/** The answer names its own transaction, because the row it read may carry a colleague's later change. */
-function savedTickStamp(result: unknown): string | null {
-  return isJsonRecord(result) && result.success === true ? transactionStamp(result.tickedAt) : null;
 }
 
 function matchesTarget(event: RealtimeChangeEvent, target: SaveTarget | undefined): boolean {
@@ -242,18 +236,17 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
   const { runningSaves, release, heldForSave } = createSaveHolds();
   const recorded = <Result>(result: Result, now = Date.now(), target?: SaveTarget): Result => {
     const save: SaveRecord = { stamps: new Set(), rowIds: new Set(), at: now };
-    if (target?.table === 'jobs') {
-      // The action can settle before the route commits. Only this job's UPDATE
-      // uses the execution event's stamp, never another id in the gate snapshot.
-      const stamp = isJsonRecord(result) && result.success === true && transactionStamp(result.jobUpdatedAt);
+    if (target?.table === 'jobs' || target?.table === 'job_instruction_items') {
+      // The answer names its own transaction. The rest of it can name other rows, and a later
+      // change of this row by a colleague, so none of that is recorded.
+      const stampKey = target.table === 'jobs' ? 'jobUpdatedAt' : 'tickedAt';
+      const stamp = isJsonRecord(result) && result.success === true && transactionStamp(result[stampKey]);
       if (stamp) {
-        save.jobUpdateOnly = true;
+        save.updateOf = target.table;
         save.rowIds.add(target.id);
         save.stamps.add(stamp);
       }
     } else collectSave(result, 0, save, { left: RESULT_WALK_VALUES });
-    const tickStamp = target?.table === 'job_instruction_items' && savedTickStamp(result);
-    if (tickStamp) save.tickStamp = tickStamp;
     saves = saves.filter((earlier) => now - earlier.at <= OWN_WRITE_STAMP_LIFETIME_MS);
     for (const [id, at] of insertedLines)
       if (now - at > OWN_WRITE_STAMP_LIFETIME_MS) insertedLines.delete(id);
@@ -298,9 +291,10 @@ function createOwnWriteRegistry(): OwnWriteRegistry {
       return saves.some(
         (save) =>
           now - save.at <= OWN_WRITE_STAMP_LIFETIME_MS &&
-          ((isLeadTouch(event) && save.tickStamp === stamp) ||
-            ((!save.jobUpdateOnly || (event.table === 'jobs' && event.eventType === 'UPDATE')) &&
-              save.stamps.has(stamp) &&
+          save.stamps.has(stamp) &&
+          // The transaction of a tick also touches the open holding of the project's lead.
+          ((isLeadTouch(event) && save.updateOf === 'job_instruction_items') ||
+            ((!save.updateOf || (event.table === save.updateOf && event.eventType === 'UPDATE')) &&
               save.rowIds.has(rowId))),
       );
     },

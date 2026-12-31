@@ -47,6 +47,8 @@ export const instructionSteps: JobInstructionItemWithDetails[] = [
   { ...firstStep, id: 'item-2', content: 'Leitung entleeren', sortOrder: 1 },
 ];
 
+const savedVersions = new Map<string, number>();
+
 /** Holds the write; an accepted one answers with the changed step. */
 async function saveStep(
   kind: string,
@@ -58,7 +60,8 @@ async function saveStep(
   const step = instructionSteps.find(({ id }) => id === itemId);
   // As the database counts it: every change of a step's state raises its version.
   const isTick = change.isCompleted !== undefined;
-  const completionVersion = (step?.completionVersion ?? 0) + (isTick ? 1 : 0);
+  const completionVersion = (savedVersions.get(itemId) ?? 0) + (isTick ? 1 : 0);
+  savedVersions.set(itemId, completionVersion);
   const item = { ...step, ...change, completionVersion };
   return { success: true, item, ...(isTick && { tickedAt: step?.updatedAt }) };
 }
