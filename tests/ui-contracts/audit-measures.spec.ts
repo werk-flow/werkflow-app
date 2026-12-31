@@ -203,7 +203,7 @@ test('a current entry that leaves the place it has at rest fails before the shel
       await page.addStyleTag({ content: `a{transition:transform 60s} ${style}` });
       await withCurrentEntryAtRest(page, async () => {
         compared += 1;
-        await expect(page.locator('a[aria-current]')).toHaveCount(0);
+        await expect(page.getByRole('navigation').locator('a[aria-current]')).toHaveCount(0);
       });
     };
     await atRest('a[aria-current]{color:gold}');
@@ -218,7 +218,7 @@ test('a current entry that leaves the place it has at rest fails before the shel
         new RegExp(`the current entry’s ${side} is`),
       );
       // The page is as it was: the entry carries its mark again.
-      await expect(page.locator('a[aria-current]')).toHaveCount(1);
+      await expect(page.getByRole('navigation').locator('a[aria-current]')).toHaveCount(1);
     }
     expect(compared).toBe(1);
   }
