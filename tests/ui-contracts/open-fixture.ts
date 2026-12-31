@@ -1,28 +1,38 @@
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 
 const bundleUrl = 'http://localhost/ui-contract-bundle.js';
 
+/** The fixture the page asks for: the hydrated one in its own container, or the one the spec named. */
+const fixtureOf = (page: Page): Promise<string | undefined> =>
+  page.evaluate(() => document.getElementById('hydration-root')?.dataset.fixture ?? window.uiContractFixture);
+
+/** Why the open page's fixture has no bundle: no such file, or a name the runner could not read. */
+function missingBundle(fixture: string | undefined): string {
+  const fixtures = readdirSync('tests/ui-contracts/fixtures').map((file) => file.replace(/\.tsx$/, ''));
+  return fixture !== undefined && fixtures.includes(fixture)
+    ? `The fixture ${fixture} was not built for this run: openedFixtures (lib/testing/selection/opened-fixtures.ts) read no such name in the spec. Write the name out in the spec or its support module.`
+    : `No fixture is named ${fixture}. The fixtures are: ${fixtures.join(', ')}.`;
+}
+
 /**
- * Loads the contract bundle into the open page as a served script. Passed as a file path, Playwright
- * reads all of its bytes and sends them through the protocol as one string, which took seconds a test.
- * Registered last, this route wins over a page route whose pattern also covers its address. Chromium
- * reads the script in the charset its response names; WebKit drops that charset and reads it in the
- * page's own encoding, so a page loaded in WebKit declares UTF-8 (openContractFixture does).
+ * Loads the bundle of the page's fixture into the open page as a served script. Passed as a file path,
+ * Playwright reads all of its bytes and sends them through the protocol as one string, which took seconds
+ * a test. Registered last, this route wins over a page route whose pattern also covers its address.
+ * Chromium reads the script in the charset its response names; WebKit drops that charset and reads it in
+ * the page's own encoding, so a page loaded in WebKit declares UTF-8 (openContractFixture does).
  */
-export async function loadContractBundle(
-  page: Page,
-  entry: 'fixture' | 'next-queue' = 'fixture',
-): Promise<void> {
-  const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
-  if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+export async function loadContractBundle(page: Page, entry?: string): Promise<void> {
+  const bundles = process.env.WERKFLOW_UI_CONTRACT_BUNDLES;
+  if (!bundles) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+  const fixture = entry ?? (await fixtureOf(page));
+  const path = join(bundles, `${fixture}.js`);
+  if (!existsSync(path)) throw new Error(missingBundle(fixture));
   await page.route(bundleUrl, (route) =>
-    route.fulfill({
-      path: join(dirname(bundle), `${entry}.js`),
-      contentType: 'text/javascript; charset=utf-8',
-    }),
+    route.fulfill({ path, contentType: 'text/javascript; charset=utf-8' }),
   );
   await page.route(CLOCK_OUTBOX_CHUNK_URL, (route) =>
     route.fulfill({ body: '', contentType: 'text/javascript; charset=utf-8' }),
@@ -37,7 +47,7 @@ export async function loadContractBundle(
  */
 export async function openContractFixture(
   page: Page,
-  fixture: Window['uiContractFixture'],
+  fixture: string,
   options: { stylesheet?: boolean; extraCss?: string; heading?: string } = {},
 ): Promise<void> {
   assertWorkspaceTestLock();
@@ -67,14 +77,7 @@ export async function openContractFixture(
  */
 export async function openHydrationFixture(
   page: Page,
-  name:
-    | 'instruction-hydration'
-    | 'auftraege-hydration'
-    | 'invoice-deliveries-hydration'
-    | 'invoice-editor-hydration'
-    | 'request-list-hydration'
-    | 'offer-list-hydration'
-    | 'late-code-hydration',
+  name: `${string}-hydration`,
   beforeMount: () => void = () => undefined,
 ): Promise<void> {
   assertWorkspaceTestLock();

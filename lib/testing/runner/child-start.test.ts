@@ -268,14 +268,14 @@ test('the hook refuses a local start without room or without a reading, and pass
         },
       },
     );
-  const full = watch('full', 3);
+  const full = watch('full', 2);
   const roomy = watch('roomy', 12);
   const busy = watch('busy', 12, 0);
   const absent = join(scratch, 'absent.py');
 
   const refused = run(JSON.stringify(delegate()), full);
   expect(refused.status).toBe(2);
-  expect(refused.stderr).toContain('Refused: this machine has no room to start a thread. 3.0 GiB available');
+  expect(refused.stderr).toContain('Refused: this machine has no room to start a thread. 2.0 GiB available');
   expect(run(JSON.stringify(delegate()), roomy).status).toBe(0);
   expect(run(JSON.stringify(create(undefined, undefined)), roomy).status).toBe(0);
   expect(run(JSON.stringify(delegate({ environmentId: MAC })), full).status).toBe(0);

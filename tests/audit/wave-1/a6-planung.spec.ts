@@ -58,7 +58,7 @@ import {
   cancelApprovedVacationFor,
   createOwnVacationRequestViaDialog,
 } from '../../golden/support/steps/vacation';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 import { berlinDateAtOffset, ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import {
   capacityWarningLine,

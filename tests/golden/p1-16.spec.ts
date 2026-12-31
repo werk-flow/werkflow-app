@@ -27,10 +27,10 @@ import {
   takeMaterialOnJobPage,
 } from './support/steps/inventory';
 import { SHARED_COPY, testData } from './support/steps/shared';
+import { expectNoFieldWorkPack } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
 import {
   changeTimeOnWorkPack,
-  createJob,
-  expectNoFieldWorkPack,
   fieldPackAbsentTerms,
   fieldPackButton,
   fieldPackCallLink,
@@ -38,11 +38,10 @@ import {
   fieldPackNavigationLink,
   fieldPackTimeAction,
   fieldPrimaryNextAction,
-  lifecycleState,
   openFieldWorkPack,
-  setInstructionCompletionOnJobPage,
-  transitionWork,
-} from './support/steps/work';
+} from './support/steps/work-field-pack';
+import { setInstructionCompletionOnJobPage } from './support/steps/work-instructions';
+import { lifecycleState, transitionWork } from './support/steps/work-lifecycle';
 import { artifactsDirectory } from './support/world';
 
 function dateDigits(value: string): string {

@@ -37,7 +37,7 @@ import {
   openEmployeeAssignmentDialog,
   testData,
 } from './support/steps/shared';
-import { openFieldWorkPack } from './support/steps/work';
+import { openFieldWorkPack } from './support/steps/work-field-pack';
 
 async function createSubmittedReport(page: Page, title: string, visitDate: string): Promise<void> {
   const dialog = await beginWorkArtifact(page, {

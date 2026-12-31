@@ -16,7 +16,8 @@ import {
 import { loginViaUi } from '../../golden/support/steps/organization';
 import { expectGone } from '../../golden/support/steps/shared';
 import { clockDock, clockInLauncher, clockStartSheet } from '../../golden/support/steps/time-clock';
-import { changeTimeOnWorkPack, jobInstructionItem } from '../../golden/support/steps/work';
+import { changeTimeOnWorkPack } from '../../golden/support/steps/work-field-pack';
+import { jobInstructionItem } from '../../golden/support/steps/work-instructions';
 import { bypassHttpCache, setNetwork, waitForOfflineShell } from '../support/offline-shell';
 import {
   deviceDrafts,

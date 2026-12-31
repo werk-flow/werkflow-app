@@ -13,7 +13,7 @@ import {
   addTeamMemberViaManagement,
   createTeamViaManagement,
 } from '../../golden/support/steps/qualifications';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 import {
   expectScenarioLiveWithin,
   expectUsableWithin,

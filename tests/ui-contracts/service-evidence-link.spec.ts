@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Linking a service-case evidence version lists the chosen version in the

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-boundaries';
+import { IDS_SHOP_JOB_ID, IDS_SHOP_LOCATION_ID } from './ids-shop-target';
 import { openContractFixture } from './open-fixture';
 
 // „Im Shop bestellen“ (docs/features/inventory.md, "Opening a wholesaler's

@@ -76,10 +76,10 @@ export const saveArticleSupplierSchema = z.object({
 export const removeArticleSupplierSchema = z.object({
   referenceId: uuidSchema,
   expectedSupplierId: uuidSchema,
-  // The database limits the trimmed number, so a stored one can be longer; it is compared as stored.
+  // The database counts the characters of the trimmed number, so a stored one can be longer; it is compared as stored.
   expectedSupplierArticleNumber: z
     .string()
-    .refine((number) => number.trim().length <= 200)
+    .refine((number) => [...number.trim()].length <= 200)
     .nullable(),
 });
 
