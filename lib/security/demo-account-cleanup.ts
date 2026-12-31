@@ -10,16 +10,20 @@ export async function deleteOrphanedDemoAccounts(
   candidates: ReadonlySet<string>,
   client: CleanupClient,
 ): Promise<number> {
-  let deletedUsers = 0;
+  const orphanIds: string[] = [];
   for (const userId of candidates) {
-    const [{ count: memberships }, { count: owned }] = await Promise.all([
+    const counts = await Promise.all([
       client.countMemberships(userId),
       client.countOwnedOrganizations(userId),
     ]);
-    if ((memberships ?? 0) > 0 || (owned ?? 0) > 0) continue;
+    if (counts.some(({ error, count }) => error || !Number.isSafeInteger(count)))
+      throw new Error('Demo reset stopped because an account lookup failed');
+    if (counts.every(({ count }) => count === 0)) orphanIds.push(userId);
+  }
+
+  for (const userId of orphanIds) {
     const { error } = await client.deleteUser(userId);
     if (error) throw new Error('Failed to delete orphaned account');
-    deletedUsers += 1;
   }
-  return deletedUsers;
+  return orphanIds.length;
 }

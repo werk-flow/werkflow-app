@@ -8,6 +8,28 @@ test('the demo reset deletes only accounts with no memberships and no owned orga
     countOwnedOrganizations: async (id) => ({ count: id === 'owner' ? 1 : 0, error: null }),
     deleteUser,
   });
-  expect(deleteUser.mock.calls).toEqual([['orphan']]);
+  expect(deleteUser).toHaveBeenCalledTimes(1);
+  expect(deleteUser).toHaveBeenCalledWith('orphan');
   expect(deleted).toBe(1);
 });
+
+for (const query of ['countMemberships', 'countOwnedOrganizations'] as const) {
+  for (const [failure, result] of [
+    ['an error', { count: null, error: new Error('lookup failed') }],
+    ['a missing count', { count: null, error: null }],
+    ['zero with an error', { count: 0, error: new Error('lookup failed') }],
+  ] as const) {
+    test(`the demo reset stops before the first deletion when ${query} returns ${failure} for a later account`, async () => {
+      const deleteUser = mock(async () => ({ error: null }));
+      const zero = { count: 0, error: null };
+      const cleanup = deleteOrphanedDemoAccounts(new Set(['orphan', 'unverified']), {
+        countMemberships: async () => zero,
+        countOwnedOrganizations: async () => zero,
+        [query]: async (id: string) => (id === 'unverified' ? result : zero),
+        deleteUser,
+      });
+      await expect(cleanup).rejects.toThrow();
+      expect(deleteUser).not.toHaveBeenCalled();
+    });
+  }
+}
