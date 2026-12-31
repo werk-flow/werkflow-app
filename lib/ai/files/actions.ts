@@ -37,6 +37,7 @@ export async function finalizeAiFileUpload(
 }
 
 /** Removes an upload the person took out of their draft before sending; a failure leaves it to the daily job. */
+// reviewed-set: one-row — discard_ai_thread_file takes the id of the caller's own upload and leaves a file that a sent message already carries.
 export async function discardAiFile(rawInput: z.input<typeof aiFileUrlInputSchema>): Promise<ActionResult> {
   const parsed = aiFileUrlInputSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };

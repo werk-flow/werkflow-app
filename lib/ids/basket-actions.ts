@@ -104,6 +104,7 @@ export async function takeOverIdsBasket(
 }
 
 /** „Verwerfen“: the basket is closed without an order and keeps its content. */
+// reviewed-set: one-row — discard_ids_basket takes the shown basket; the lines of a received basket never change, and the function refuses one that is no longer empfangen.
 export async function discardIdsBasket(rawBasketId: string): Promise<ActionResult> {
   const basketId = uuidSchema.safeParse(rawBasketId);
   if (!basketId.success) return { success: false, error: 'invalid_input' };

@@ -240,6 +240,7 @@ export async function saveArticleSupplier(
 }
 
 /** Removes one supplier reference; the oldest remaining one becomes preferred when needed. */
+// reviewed-set: one-row — remove_inventory_item_supplier takes the one shown supplier reference; the user removes it whatever its terms are by then.
 export async function removeArticleSupplier(rawInput: RemoveArticleSupplierInput): Promise<ActionResult> {
   const parsedInput = removeArticleSupplierSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
