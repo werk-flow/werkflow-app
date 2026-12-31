@@ -75,10 +75,10 @@ $save$);
 do $$
 declare
   v_pid integer := (select pid from article_terms_unit_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
+  -- A query that finished without waiting fails at once; the runner bounds the file.
   while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
+    if dblink_is_busy('article_terms_unit') = 0 then
       raise exception 'the unit change never waited for the article lock the pack holds';
     end if;
   end loop;
@@ -130,10 +130,10 @@ $remove$, (select id from article_terms_reference)));
 do $$
 declare
   v_pid integer := (select pid from article_terms_unit_pid);
-  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
 begin
+  -- A query that finished without waiting fails at once; the runner bounds the file.
   while cardinality(pg_blocking_pids(v_pid)) = 0 loop
-    if clock_timestamp() > v_deadline then
+    if dblink_is_busy('article_terms_unit') = 0 then
       raise exception 'the removal never waited for the article lock the supplier change holds';
     end if;
   end loop;

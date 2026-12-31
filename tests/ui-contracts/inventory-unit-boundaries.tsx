@@ -12,6 +12,7 @@ import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
+import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import { ENTRIES, basket, order } from './inventory-movements-boundaries';
@@ -23,6 +24,8 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 declare global {
   interface Window {
+    /** The supplier number the read by id finds: null when the article has no terms or is gone, 'failed' for a failed read. */
+    uiContractArticleNumber: string | null;
     uiContractInventorySaves: string[];
     uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
@@ -44,7 +47,9 @@ declare global {
         | 'locations'
         | 'planned-empty'
         | 'failed'
-        | 'other-query-failed',
+        | 'other-query-failed'
+        | 'supplier'
+        | 'supplier-dropped',
     ) => void;
   }
 }
@@ -89,6 +94,29 @@ function overviewItem(id: string, name: string, unit: string): InventoryOverview
     ],
     assetInstanceCount: 0,
   };
+}
+
+function supplierTerms(supplierArticleNumber: string | null): ArticleTermsPage {
+  const reference = {
+    id: 'reference',
+    supplierId: 'nordrohr',
+    supplierArticleNumber,
+    purchaseUnit: null,
+    packQuantity: 1,
+    baseQuantity: 1,
+    isPreferred: true,
+  };
+  // As on the server, an article without terms, or one that is gone, has no entry.
+  const byItem = supplierArticleNumber ? { listed: { suppliers: [reference], prices: [] } } : {};
+  return { status: 'loaded', priceDate: '2026-11-13', byItem };
+}
+
+/** The open article's terms by id, once its page no longer lists it. */
+export async function readArticleTermsContract(input: unknown) {
+  if (JSON.stringify(input) !== '{"itemId":"listed"}') throw new Error('Read the terms of another article.');
+  return window.uiContractArticleNumber === 'failed'
+    ? { success: false, error: 'load_failed' }
+    : { success: true, terms: supplierTerms(window.uiContractArticleNumber) };
 }
 
 const legacyItem = overviewItem('legacy', 'Bogen 90° 15 mm', 'Bogen');
@@ -396,6 +424,28 @@ function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead'
       item.stockByLocation = item.stockByLocation.map((stock) => ({ ...stock, quantityOnHand: 5.125 }));
       overview.items[0] = item;
       overview.summary.totalOnHand += 1.125;
+      return { readKey: 'all', overview };
+    }
+    case 'supplier':
+    case 'supplier-dropped': {
+      const overview = officeOverview();
+      overview.suppliers = [
+        {
+          id: 'nordrohr',
+          name: 'Großhandel Nordrohr',
+          customerNumber: null,
+          email: null,
+          phone: null,
+          website: null,
+          notes: null,
+        },
+      ];
+      overview.articleTerms = supplierTerms('NR-1');
+      if (answer === 'supplier-dropped') {
+        overview.items = overview.items.filter((item) => item.id !== listedItem.id);
+        overview.page.ids = overview.page.ids.filter((id) => id !== listedItem.id);
+        overview.articleTerms = { status: 'loaded', priceDate: '2026-11-13', byItem: {} };
+      }
       return { readKey: 'all', overview };
     }
     case 'created':
