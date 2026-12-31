@@ -76,7 +76,11 @@ export const saveArticleSupplierSchema = z.object({
 export const removeArticleSupplierSchema = z.object({
   referenceId: uuidSchema,
   expectedSupplierId: uuidSchema,
-  expectedSupplierArticleNumber: boundedText(200).nullable(),
+  // The database limits the trimmed number, so a stored one can be longer; it is compared as stored.
+  expectedSupplierArticleNumber: z
+    .string()
+    .refine((number) => number.trim().length <= 200)
+    .nullable(),
 });
 
 /** A price the office enters: cents per price quantity of base units, from a Berlin day on. */

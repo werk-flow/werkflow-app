@@ -153,6 +153,18 @@ assert.deepEqual(removal?.args, {
   p_expected_supplier_id: ownSupplierId,
   p_expected_supplier_article_number: 'NR-4711',
 });
+// A stored number may carry outer spaces beyond its 200 characters. It reaches the database as shown.
+const spacedNumber = ` ${'4'.repeat(200)}`;
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await removeArticleSupplier({
+    ...removalInput(ownReferenceId),
+    expectedSupplierArticleNumber: spacedNumber,
+  }),
+  { success: true },
+);
+const spacedRemoval = world.rpcCalls.find((call) => call.name === 'remove_shown_inventory_item_supplier');
+assert.equal(spacedRemoval?.args.p_expected_supplier_article_number, spacedNumber);
 world.rpc = () => ({ data: 'saved-id', error: null });
 
 // An accepted save passes the caller's organization and actor and the values as the database keeps them.
