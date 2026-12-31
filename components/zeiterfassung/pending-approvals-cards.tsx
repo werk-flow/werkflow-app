@@ -1,14 +1,13 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
+import { DECISIONS, SubmissionRow } from './pending-approvals-layout';
 import { useState } from 'react';
 import { SectionError } from '@/components/ui/section-error';
 import { useClientRead } from '@/hooks/use-client-read';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
+import { Check, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   submittedEntries,
   type ChangeRequestWithDetails,
@@ -22,126 +21,44 @@ const { Dialog: EntryDetailsDialog } = lazyDialog(() =>
   import('@/components/kalender/entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
 );
 
-function formatWeekdayDate(dateStr: string): string {
-  return formatBerlin(dateStr, 'longWeekdayDate');
-}
-
-function formatWeekdayDateTime(timestamp: string): string {
-  return formatBerlin(timestamp, 'longWeekdayDateTime');
-}
-
 /** The clocked span in whole minutes; seconds are dropped, as the clock shows them. */
 function clockedMinutes(clockIn: string, clockOut: string): number {
   return Math.floor((new Date(clockOut).getTime() - new Date(clockIn).getTime()) / 60_000);
 }
 
-const REQUEST_TYPES = {
-  session: { label: 'Neuer Eintrag', icon: Plus },
-  edit: { label: 'Änderung', icon: Pencil },
-  delete: { label: 'Löschung', icon: Trash2 },
-} as const;
-
-/** What the request asks for: a kind and no state, so it is quiet and keeps its own icon. */
-function RequestTypeBadge({ type }: { type: keyof typeof REQUEST_TYPES }) {
-  const { label, icon: Icon } = REQUEST_TYPES[type];
+function ClockedSpan({ start, end }: { start: string; end: string }) {
   return (
-    <Badge variant="accent">
-      <Icon />
-      {label}
-    </Badge>
+    <span className="whitespace-nowrap">
+      {formatBerlinTime(start)} – {formatBerlinTime(end)} ({formatDuration(clockedMinutes(start, end))})
+    </span>
   );
 }
 
-// Icon component for request type (left side) - same neutral color for all types
-function RequestTypeIcon() {
-  return <Clock className="h-4 w-4 text-muted-foreground shrink-0" />;
-}
+type DecisionProps = { onApprove: () => void; onReject: () => void };
 
-/** The requester, the day, the clocked span and the job of a session request. */
-function SessionRequestSummary({ session, displayName }: { session: PendingSession; displayName: string }) {
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2 flex-wrap">
-        <RequestTypeIcon />
-        <span className="font-medium">{displayName}</span>
-        <RequestTypeBadge type="session" />
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">{formatWeekdayDate(session.date)}</p>
-      {session.clockIn && session.clockOut ? (
-        <p className="text-xs text-muted-foreground">
-          {formatBerlinTime(session.clockIn.timestamp)} – {formatBerlinTime(session.clockOut.timestamp)}
-          <span className="ml-2 text-muted-foreground">
-            ({formatDuration(clockedMinutes(session.clockIn.timestamp, session.clockOut.timestamp))})
-          </span>
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {session.clockIn
-            ? `Einstempeln: ${formatBerlinTime(session.clockIn.timestamp)}`
-            : session.clockOut && `Ausstempeln: ${formatBerlinTime(session.clockOut.timestamp)}`}
-        </p>
-      )}
-      {session.jobTitle && (
-        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-          <Briefcase className="h-3 w-3 shrink-0" />
-          <span className="truncate" title={session.jobTitle}>
-            {session.jobTitle}
-          </span>
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Edit, approve and reject a session request. */
-function SessionRequestActions({
-  loading,
-  onEdit,
+function DecisionButtons({
+  type,
   onApprove,
   onReject,
-}: {
-  loading: boolean;
-  onEdit: () => void;
-  onApprove: () => void;
-  onReject: () => void;
-}) {
+}: DecisionProps & { type: 'session' | 'edit' | 'delete' }) {
+  const titles = {
+    session: ['Ablehnen - Eintrag wird entfernt', 'Genehmigen - Eintrag bleibt erhalten'],
+    edit: ['Ablehnen - Änderung wird rückgängig gemacht', 'Genehmigen - Änderung wird bestätigt'],
+    delete: ['Ablehnen - Eintrag bleibt erhalten', 'Genehmigen - Löschung wird bestätigt'],
+  };
   return (
-    <div className="flex gap-2 shrink-0 ml-4">
-      <Button
-        variant="outline"
-        size="icon"
-        label="Bearbeiten"
-        pending={loading}
-        onClick={onEdit}
-        className="text-muted-foreground hover:text-foreground"
-      >
-        <Pencil className="h-4 w-4" />
+    <>
+      <Button variant="outline" onClick={onReject} title={titles[type][0]}>
+        <X aria-hidden /> {DECISIONS.reject}
       </Button>
-      <Button
-        variant="outline"
-        size="icon"
-        label="Genehmigen"
-        onClick={onApprove}
-        title="Genehmigen - Eintrag bleibt erhalten"
-        className="text-success-text hover:bg-success-soft"
-      >
-        <Check className="h-4 w-4" />
+      <Button variant="outline" onClick={onApprove} title={titles[type][1]}>
+        <Check aria-hidden /> {DECISIONS.approve}
       </Button>
-      <Button
-        variant="outline"
-        size="icon"
-        label="Ablehnen"
-        onClick={onReject}
-        title="Ablehnen - Eintrag wird entfernt"
-        className="text-destructive hover:text-destructive hover:bg-destructive-soft"
-      >
-        <X className="h-4 w-4" />
-      </Button>
-    </div>
+    </>
   );
 }
 
-function useSessionDetails(session: PendingSession) {
+function useSessionDetails(session: PendingSession, removed: boolean) {
   const [opened, setOpened] = useState<PendingSession>();
   const [selected, setSelected] = useState<string>();
   const details = useClientRead({
@@ -157,7 +74,7 @@ function useSessionDetails(session: PendingSession) {
   });
   // A fresh queue may reflect changes outside the submitted entries, including approved breaks.
   // Reload in place so the form keeps its draft and the versions it opened with.
-  if (opened && opened !== session) {
+  if (!removed && opened && opened !== session) {
     setOpened(session);
     details.reload();
   }
@@ -173,23 +90,33 @@ function useSessionDetails(session: PendingSession) {
   return { details, blocks, workSession, close, select: setSelected, toggle };
 }
 
-// Card for session requests (new entry)
-export function SessionRequestCard({
-  session,
-  onApprove,
-  onReject,
-  onRefresh,
-  currentUserRole,
-  currentUserId,
-}: {
-  session: PendingSession;
-  onApprove: () => void;
-  onReject: () => void;
-  onRefresh: () => void;
-  currentUserRole: OrgRole;
-  currentUserId: string;
-}) {
-  const { details, blocks, workSession, close, select, toggle } = useSessionDetails(session);
+function SubmittedBlocks({
+  blocks,
+  select,
+}: Pick<ReturnType<typeof useSessionDetails>, 'blocks' | 'select'>) {
+  if (blocks.length <= 1) return null;
+  return (
+    <div className="grid gap-2">
+      {blocks.map((block) => {
+        const end = block.clockOut?.timestamp ?? block.boundaryAt;
+        return (
+          <Button
+            variant="outline"
+            size="choice"
+            key={block.calendarBlockId}
+            onClick={() => select(block.calendarBlockId)}
+          >
+            {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
+            {end ? formatBerlinTime(end) : 'jetzt'}
+            <span className="min-w-0 wrap-anywhere">{block.jobTitle ?? 'Ohne Auftrag'}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SubmittedTime({ session }: { session: PendingSession }) {
   const displayName =
     session.firstName || session.lastName
       ? `${session.firstName || ''} ${session.lastName || ''}`.trim()
@@ -197,44 +124,80 @@ export function SessionRequestCard({
 
   return (
     <>
-      <Card className="py-0" data-testid={`pending-session-${session.id}`} data-user-id={session.userId}>
-        <CardContent className="flex items-center justify-between p-4">
-          <SessionRequestSummary session={session} displayName={displayName} />
-
-          <SessionRequestActions
-            loading={details.loading}
-            onEdit={toggle}
-            onApprove={onApprove}
-            onReject={onReject}
-          />
-        </CardContent>
-        {details.failure && <SectionError failure={details.failure} />}
-        {blocks.length > 1 && (
-          <CardContent className="grid gap-2 pb-4">
-            {blocks.map((block) => {
-              const end = block.clockOut?.timestamp ?? block.boundaryAt;
-              return (
-                <Button
-                  variant="outline"
-                  key={block.calendarBlockId}
-                  onClick={() => select(block.calendarBlockId)}
-                >
-                  {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
-                  {end ? formatBerlinTime(end) : 'jetzt'}
-                  <span className="truncate">{block.jobTitle ?? 'Ohne Auftrag'}</span>
-                </Button>
-              );
-            })}
-          </CardContent>
+      <p>
+        <span className="text-sm font-semibold text-foreground">{displayName}</span> · Neuer Eintrag
+      </p>
+      <p>
+        {formatBerlin(session.date, 'weekdayDate')} ·{' '}
+        {session.clockIn && session.clockOut ? (
+          <ClockedSpan start={session.clockIn.timestamp} end={session.clockOut.timestamp} />
+        ) : session.clockIn ? (
+          `Einstempeln: ${formatBerlinTime(session.clockIn.timestamp)}`
+        ) : (
+          session.clockOut && `Ausstempeln: ${formatBerlinTime(session.clockOut.timestamp)}`
         )}
-      </Card>
+      </p>
+      {session.jobTitle && <p>{session.jobTitle}</p>}
+    </>
+  );
+}
 
-      {workSession && (
+export function SessionRequestRow({
+  session,
+  decisions,
+  editing,
+  onEditingChange,
+  onRefresh,
+  currentUserRole,
+  currentUserId,
+}: {
+  session: PendingSession;
+  decisions: DecisionProps | undefined;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+  onRefresh: () => void;
+  currentUserRole: OrgRole;
+  currentUserId: string;
+}) {
+  const { details, blocks, workSession, close, select, toggle } = useSessionDetails(session, !decisions);
+
+  return (
+    <>
+      {decisions && (
+        <SubmissionRow
+          session={session}
+          edit={
+            <Button
+              variant="outline"
+              size="icon"
+              label="Bearbeiten"
+              pending={details.loading}
+              onClick={toggle}
+            >
+              <Pencil />
+            </Button>
+          }
+          actions={<DecisionButtons type="session" {...decisions} />}
+          details={
+            <>
+              {details.failure && <SectionError failure={details.failure} />}
+              <SubmittedBlocks blocks={blocks} select={select} />
+            </>
+          }
+        >
+          <SubmittedTime session={session} />
+        </SubmissionRow>
+      )}
+      {(editing || workSession) && (
         <EntryDetailsDialog
           open
           reviewOnCard
-          jobName={workSession.jobTitle}
-          onOpenChange={close}
+          jobName={workSession?.jobTitle}
+          onEditingChange={onEditingChange}
+          onOpenChange={() => {
+            onEditingChange(false);
+            close();
+          }}
           session={workSession}
           currentUserRole={currentUserRole}
           currentUserId={currentUserId}
@@ -247,13 +210,11 @@ export function SessionRequestCard({
 }
 
 /** The requester and what an edit or delete request changes. */
-function ChangeRequestSummary({
+export function ChangeRequestRow({
   request,
   type,
-}: {
-  request: ChangeRequestWithDetails;
-  type: 'edit' | 'delete';
-}) {
+  ...actions
+}: DecisionProps & { request: ChangeRequestWithDetails; type: 'edit' | 'delete' }) {
   const displayName =
     request.requesterFirstName || request.requesterLastName
       ? `${request.requesterFirstName || ''} ${request.requesterLastName || ''}`.trim()
@@ -261,129 +222,37 @@ function ChangeRequestSummary({
 
   const entryTypeLabel = request.entry.entryType === 'clock_in' ? 'Einstempeln' : 'Ausstempeln';
 
-  // Check if this is a paired delete request (has both clock_in and clock_out)
   const isPairedDelete = type === 'delete' && request.pairedEntry !== null;
 
-  // For paired deletes, determine which is clock_in and which is clock_out
   const clockInEntry = request.entry.entryType === 'clock_in' ? request.entry : request.pairedEntry;
   const clockOutEntry = request.entry.entryType === 'clock_out' ? request.entry : request.pairedEntry;
 
-  // Extract date from clock_in timestamp for paired deletes
   const dateStr = isPairedDelete && clockInEntry ? toLocalDateString(new Date(clockInEntry.timestamp)) : '';
 
   return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2 flex-wrap">
-        <RequestTypeIcon />
-        <span className="font-medium">{displayName}</span>
-        <RequestTypeBadge type={type} />
-      </div>
-
+    <SubmissionRow actions={<DecisionButtons type={type} {...actions} />}>
+      <p>
+        <span className="text-sm font-semibold text-foreground">{displayName}</span> ·{' '}
+        {type === 'edit' ? 'Änderung' : 'Löschung'}
+      </p>
       {type === 'edit' ? (
         <>
-          <p className="mt-1 text-sm text-muted-foreground">{entryTypeLabel} ändern</p>
-          <div className="text-xs text-muted-foreground space-y-0.5 mt-1">
-            <p>
-              <span className="text-muted-foreground">Aktuell:</span>{' '}
-              {formatWeekdayDateTime(request.entry.timestamp)}
-            </p>
-            {request.proposedTimestamp && (
-              <p>
-                <span className="text-info-text">Neu:</span>{' '}
-                {formatWeekdayDateTime(request.proposedTimestamp)}
-              </p>
-            )}
-          </div>
+          <p>{entryTypeLabel} ändern</p>
+          <p>Aktuell: {formatBerlin(request.entry.timestamp, 'weekdayDateTime')}</p>
+          {request.proposedTimestamp && (
+            <p>Neu: {formatBerlin(request.proposedTimestamp, 'weekdayDateTime')}</p>
+          )}
         </>
       ) : isPairedDelete && clockInEntry && clockOutEntry ? (
-        // Paired delete request - show like session requests
-        <>
-          <p className="mt-1 text-sm text-muted-foreground">{formatWeekdayDate(dateStr)}</p>
-          <p className="text-xs text-muted-foreground">
-            {formatBerlinTime(clockInEntry.timestamp)} – {formatBerlinTime(clockOutEntry.timestamp)}
-            <span className="ml-2 text-muted-foreground">
-              ({formatDuration(clockedMinutes(clockInEntry.timestamp, clockOutEntry.timestamp))})
-            </span>
-          </p>
-        </>
+        <p>
+          {formatBerlin(dateStr, 'weekdayDate')} ·{' '}
+          <ClockedSpan start={clockInEntry.timestamp} end={clockOutEntry.timestamp} />
+        </p>
       ) : (
-        // Single entry delete request
-        <>
-          <p className="mt-1 text-sm text-muted-foreground">{entryTypeLabel} löschen</p>
-          <p className="text-xs text-muted-foreground">{formatWeekdayDateTime(request.entry.timestamp)}</p>
-        </>
+        <p>
+          {entryTypeLabel} löschen · {formatBerlin(request.entry.timestamp, 'weekdayDateTime')}
+        </p>
       )}
-    </div>
-  );
-}
-
-/** Approve and reject an edit or delete request. */
-function ChangeRequestActions({
-  type,
-  onApprove,
-  onReject,
-}: {
-  type: 'edit' | 'delete';
-  onApprove: () => void;
-  onReject: () => void;
-}) {
-  return (
-    <div className="flex gap-2 shrink-0 ml-4">
-      <Button
-        variant="outline"
-        size="icon"
-        label="Genehmigen"
-        onClick={onApprove}
-        title={
-          type === 'edit'
-            ? 'Genehmigen - Änderung wird bestätigt'
-            : type === 'delete'
-              ? 'Genehmigen - Löschung wird bestätigt'
-              : 'Genehmigen'
-        }
-        className="text-success-text hover:bg-success-soft"
-      >
-        <Check className="h-4 w-4" />
-      </Button>
-      <Button
-        variant="outline"
-        size="icon"
-        label="Ablehnen"
-        onClick={onReject}
-        title={
-          type === 'edit'
-            ? 'Ablehnen - Änderung wird rückgängig gemacht'
-            : type === 'delete'
-              ? 'Ablehnen - Eintrag bleibt erhalten'
-              : 'Ablehnen'
-        }
-        className="text-destructive hover:text-destructive hover:bg-destructive-soft"
-      >
-        <X className="h-4 w-4" />
-      </Button>
-    </div>
-  );
-}
-
-// Card for change requests (edit/delete)
-export function ChangeRequestCard({
-  request,
-  type,
-  onApprove,
-  onReject,
-}: {
-  request: ChangeRequestWithDetails;
-  type: 'edit' | 'delete';
-  onApprove: () => void;
-  onReject: () => void;
-}) {
-  return (
-    <Card className="py-0">
-      <CardContent className="flex items-center justify-between p-4">
-        <ChangeRequestSummary request={request} type={type} />
-
-        <ChangeRequestActions type={type} onApprove={onApprove} onReject={onReject} />
-      </CardContent>
-    </Card>
+    </SubmissionRow>
   );
 }

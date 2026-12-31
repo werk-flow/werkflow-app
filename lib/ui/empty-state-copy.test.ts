@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { casesWithoutReason } from '../conventions/register-reasons';
 
 // EmptyState has two titles (components/ui/empty-state.tsx): an empty source
 // says „Noch keine …“, a search or filter without a match says „Keine …
@@ -70,14 +71,13 @@ test('a literal EmptyState title follows the two canon patterns', () => {
 // (EmptyState's own `title` and `description`, a `placeholder`, a select's
 // `emptyMessage`, an `aria-label`) and every string passed to a function (a
 // message). A sentence that stays a child although it reads like an empty
-// state is listed below with its reason; the list only shrinks.
+// state is listed below with its reason.
 
 /** File and text of a sentence that reads like an empty state but is none, with the reason. */
 const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
   'app/(auth)/login/page.tsx: Noch kein Konto?': 'a prompt before the sign-up link',
   'components/anfragen/request-customer-card.tsx: Noch keinem Kunden zugeordnet.':
     'the state of the request’s customer field',
-  'components/arbeitsvorlagen/work-templates-content.tsx: Keine Beschreibung': 'a field value placeholder',
   'components/auftraege/handover/work-handover-release-review.tsx: Keine laufende Zeiterfassung':
     'one count of the handover check, beside its siblings',
   'components/auftraege/handover/work-handover-release-review.tsx: Keine offene Ausnahme':
@@ -87,30 +87,29 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
   'components/auftraege/job-detail/job-qualification-coverage-list.tsx: Keine passende Person zugewiesen':
     'a fact inside one requirement row',
   'components/auftraege/job-detail/use-job-detail-metadata-fields.tsx: Keine Beschreibung':
-    'a field value placeholder',
+    'the value of the job’s description field while none is entered',
   'components/auftraege/lifecycle/work-lifecycle-blockers-section.tsx: Kein nächster Schritt beschrieben.':
     'a field value placeholder inside one blocker',
   'components/auftraege/project-detail/project-detail-metadata-fields.tsx: Keine Beschreibung':
-    'a field value placeholder',
+    'the value of the project’s description field while none is entered',
   'components/auftraege/project-detail/project-detail-time-summary-card.tsx: Kein geplanter Arbeitsaufwand hinterlegt.':
     'a field value placeholder for the planned effort',
   'components/auftraege/work-pack/field-work-pack-overview.tsx: Keine Adresse hinterlegt':
-    'a field value placeholder',
+    'the value of the site’s address while none is entered',
   'components/inventar/job-material-item-picker.tsx: Noch keinem Lager zugeordnet':
     'a fact inside one picker option',
-  'components/kalender/calendar-view-tabs.tsx: Keine auswählen': 'a button label',
+  'components/kalender/calendar-view-tabs.tsx: Keine auswählen':
+    'the label of the button that clears the selection',
   'components/kalender/dispatch-panel-batch.tsx: Keine Konflikte, Bestätigungen oder Zusagen betroffen.':
     'a fact inside the batch preview list',
   'components/kalender/dispatch-panel-occurrences.tsx: Keine Personen zugewiesen – zuerst im Kalender zuweisen.':
     'a hint inside one planned visit',
   'components/mitarbeiter/personnel-lifecycle-onboarding-dialogs.tsx: Keine veröffentlichte Vorlage. Der Plan startet leer.':
-    'a hint below a dialog field',
+    'a hint below the template field: the plan can start without a template',
   'components/service/maintenance-lists.tsx: Keine Referenz':
     'a field value placeholder inside one coverage row',
-  'components/zeiterfassung/pending-approvals-header.tsx: Keine ausstehenden Anträge':
-    'the count in the header; the list below renders its own EmptyState',
   'components/zeiterfassung/vacation-section-balance.tsx: Keine offenen Anträge':
-    'a fact in the balance summary',
+    'one figure of the vacation balance, in place of the requested days',
   'components/zeiterfassung/vacation-section-balance.tsx: Kein Urlaubsanspruch hinterlegt. Der Anspruch wird vom Büro in den Beschäftigungs&shy;konditionen gepflegt; Anträge sind trotzdem möglich.':
     'the state of the entitlement field',
 };
@@ -178,7 +177,7 @@ describe('empty-state census', () => {
   });
 
   test('every reviewed sentence names its reason', () => {
-    expect(Object.entries(REVIEWED_SENTENCES).filter(([, reason]) => reason.trim() === '')).toEqual([]);
+    expect(casesWithoutReason(REVIEWED_SENTENCES)).toEqual([]);
   });
 
   const probe = (text: string): string[] => plainEmptyTexts('probe.tsx', text);

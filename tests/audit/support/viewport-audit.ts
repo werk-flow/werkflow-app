@@ -4,7 +4,7 @@ import { showAppFonts } from './app-fonts';
 import { expect } from './fixtures';
 import { installShiftRecorder, shiftsAfterUsable } from './layout-shifts';
 import { expectNoSidewaysOverflow, expectPhoneMeasures } from './layout-measure';
-import { areaHeaderTitle, areaNavigation, areaSubpageHeading, dateTimeFieldGrid } from './layout-fixtures';
+import { areaHeaderTitle, areaNavigation, areaDestination, dateTimeFieldGrid } from './layout-fixtures';
 import { pressKey } from '../../golden/support/steps/interaction';
 import { inventoryLocationCard, inventoryTab } from '../../golden/support/steps/inventory';
 import {
@@ -261,6 +261,11 @@ export async function expectNoControlUnderClock(page: Page, label: string): Prom
 }
 
 export async function expectAreaHeader(page: Page, route: string): Promise<void> {
+  if (route.startsWith('/zeiterfassung/perioden/')) {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Perioden', exact: true })).toBeVisible();
+    return;
+  }
   const isTimeArea = route.startsWith('/zeiterfassung');
   const isServiceArea = route.startsWith('/service/');
   if (!isTimeArea && !isServiceArea) return;
@@ -279,9 +284,12 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   const navigation = areaNavigation(header, area);
   await expect(navigation).toBeVisible();
-  expect(
-    await navigation.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(destinations);
+  // The tabs that depend on the person's access arrive behind the first ones.
+  await expect
+    .poll(() =>
+      navigation.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    )
+    .toEqual(destinations);
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', route);
 
@@ -294,7 +302,7 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   const destination = isTimeArea ? '/zeiterfassung/zeitkonto' : '/service/anlagen';
   await navigation.locator(`a[href="${destination}"]`).click();
   await expect(page).toHaveURL(new RegExp(`${destination}$`));
-  await expect(areaSubpageHeading(page, area)).toBeVisible();
+  await expect(areaDestination(page, area)).toBeVisible();
   await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', destination);
   expect(await headerNode.evaluate((node) => node.isConnected)).toBe(true);
   expect(await navigationNode.evaluate((node) => node.isConnected)).toBe(true);

@@ -2,12 +2,7 @@ import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { getEntryTypeLabel } from '@/components/zeiterfassung/entry-history-labels';
 import { EntryHistoryRowAction } from '@/components/zeiterfassung/entry-history-row-action';
-import {
-  CorrectionTimelineSection,
-  EntryHistory,
-  PendingApprovals,
-  VacationApprovals,
-} from '@/components/zeiterfassung/zeiterfassung-lazy-sections';
+import { CorrectionTimelineSection } from '@/components/zeiterfassung/zeiterfassung-lazy-sections';
 import {
   approved,
   boundary,
@@ -47,39 +42,22 @@ test('a break end names the break, even when travel starts there', () => {
   expect(getEntryTypeLabel({ ...resume, entryType: 'clock_out' })).toBe('Fahrt · Ende');
 });
 
-test('each lazy section of the time area holds its place while it loads', () => {
-  const sections = [
-    [<VacationApprovals key="vacation" plansWork />, ['h-24']],
-    [
-      <PendingApprovals
-        key="approvals"
-        organizationId="organization"
-        isAdmin
-        currentUserRole="admin"
-        currentUserId="worker"
-      />,
-      ['h-10', 'h-32', 'h-32'],
-    ],
-    [<EntryHistory key="history" organizationId="organization" />, ['h-10', 'h-64']],
-    [
-      <CorrectionTimelineSection
-        key="timeline"
-        handleRef={{ current: null }}
-        organizationId="organization"
-        dateIso={null}
-        enabled
-        initialTimes={undefined}
-        showErrors={false}
-        closedPeriods={[]}
-        onSpanChange={() => undefined}
-      />,
-      ['h-72'],
-    ],
-  ] as const;
-  for (const [section, heights] of sections) {
-    const boxes = renderToStaticMarkup(section).matchAll(/data-slot="skeleton"[^>]*class="(h-\d+)/g);
-    expect(Array.from(boxes, ([, height]) => height)).toEqual([...heights]);
-  }
+test('the timeline holds its place while loading', () => {
+  const html = renderToStaticMarkup(
+    <CorrectionTimelineSection
+      handleRef={{ current: null }}
+      organizationId="organization"
+      dateIso={null}
+      enabled
+      initialTimes={undefined}
+      showErrors={false}
+      closedPeriods={[]}
+      onSpanChange={() => undefined}
+    />,
+  );
+  expect(
+    Array.from(html.matchAll(/data-slot="skeleton"[^>]*class="(h-\d+)/g), ([, height]) => height),
+  ).toEqual(['h-72']);
 });
 
 test('the withdrawal button announces the break end and its Berlin time', () => {

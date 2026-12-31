@@ -3,6 +3,7 @@
 import type { OriginRequestLink } from '../shared/origin-request-line';
 import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
+import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -30,6 +31,7 @@ import { JobDetailMainColumn, JobDetailSideColumn } from './job-detail-columns';
 import { WorkLeadSection } from '../project-detail/work-lead-section';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-detail-content-dialogs';
+import { HeldUntilHydrated } from './held-until-hydrated';
 import { JobDetailHeader } from './job-detail-header';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
@@ -37,6 +39,10 @@ import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
 import { useJobDetailRefreshGate } from './use-job-detail-refresh-gate';
 import { useJobDetailTimeSummary, type JobRecordedTime } from './use-job-detail-time-summary';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
+
+// Parts the page hands over finished. They travel in this download (`job-detail-content-loader.tsx`).
+export { WorkChargingBasisSection } from './work-charging-basis-section';
+export { WorkOrdersSection } from './work-orders-section';
 
 /** The shown job: the server prop, patched optimistically by saves until the next server read. */
 function useJobDetailLiveJob(job: JobWithDetails) {
@@ -77,6 +83,7 @@ function useJobDetailTimeEntries(jobId: string) {
     },
     resetKey: jobId,
   });
+  useBusinessDayRefresh(timeView.refresh, 'afterFirstMinute');
   const timeEntries = useMemo(() => timeView.data?.entries ?? [], [timeView.data]);
 
   return {
@@ -245,48 +252,52 @@ export function JobDetailContent(props: JobDetailContentProps) {
   const { liveJob, displayTitle, dialogs, projectInfo } = view;
 
   return (
-    <PageShell>
-      <JobDetailHeader
-        liveJob={liveJob}
-        projectInfo={projectInfo}
-        displayTitle={displayTitle}
-        isJobActive={view.isJobActive}
-        isAdminOrManager={isAdminOrManager}
-        showEditDialog={dialogs.showEditDialog}
-        handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
-        setShowDeleteDialog={dialogs.setShowDeleteDialog}
-        kiPanel={props.kiPanel}
-      />
+    <HeldUntilHydrated>
+      <PageShell>
+        <JobDetailHeader
+          liveJob={liveJob}
+          projectInfo={projectInfo}
+          displayTitle={displayTitle}
+          isJobActive={view.isJobActive}
+          isAdminOrManager={isAdminOrManager}
+          showEditDialog={dialogs.showEditDialog}
+          handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
+          setShowDeleteDialog={dialogs.setShowDeleteDialog}
+          kiPanel={props.kiPanel}
+        />
 
-      <PageBody>
-        <UsableContent name="auftrag">
-          <JobDetailOverview
-            liveJob={liveJob}
-            parentProject={parentProject}
-            displayTitle={displayTitle}
-            isAdminOrManager={isAdminOrManager}
-            lifecycleSnapshot={props.lifecycleSnapshot}
-            handoverWorkspace={props.handoverWorkspace}
-            originRequest={props.originRequest}
-            requestEntries={props.requestEntries}
-          />
-          <JobDetailContentColumns content={props} view={view} />
-        </UsableContent>
-      </PageBody>
+        <PageBody>
+          <UsableContent name="auftrag">
+            <JobDetailOverview
+              openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
+              editing={dialogs.showEditDialog}
+              liveJob={liveJob}
+              parentProject={parentProject}
+              displayTitle={displayTitle}
+              isAdminOrManager={isAdminOrManager}
+              lifecycleSnapshot={props.lifecycleSnapshot}
+              handoverWorkspace={props.handoverWorkspace}
+              originRequest={props.originRequest}
+              requestEntries={props.requestEntries}
+            />
+            <JobDetailContentColumns content={props} view={view} />
+          </UsableContent>
+        </PageBody>
 
-      <JobDetailContentDialogs
-        dialogs={dialogs}
-        liveJob={liveJob}
-        parentProject={parentProject}
-        projectInfo={projectInfo}
-        displayTitle={displayTitle}
-        members={members}
-        assignment={view.assignment}
-        applyLiveJobPatch={view.applyLiveJobPatch}
-        isDeletingRef={view.isDeletingRef}
-        suppressRefreshRef={view.suppressRefreshRef}
-        inlineEditWarningDialog={view.inlineEditWarningDialog}
-      />
-    </PageShell>
+        <JobDetailContentDialogs
+          dialogs={dialogs}
+          liveJob={liveJob}
+          parentProject={parentProject}
+          projectInfo={projectInfo}
+          displayTitle={displayTitle}
+          members={members}
+          assignment={view.assignment}
+          applyLiveJobPatch={view.applyLiveJobPatch}
+          isDeletingRef={view.isDeletingRef}
+          suppressRefreshRef={view.suppressRefreshRef}
+          inlineEditWarningDialog={view.inlineEditWarningDialog}
+        />
+      </PageShell>
+    </HeldUntilHydrated>
   );
 }

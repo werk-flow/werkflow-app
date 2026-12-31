@@ -1,5 +1,6 @@
 'use server';
 
+import { readEmploymentConditions, readWorkSchedules } from './condition-reads';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
@@ -108,16 +109,8 @@ export async function getWeeklyTargets(rawInput: { userId: string }): Promise<We
     }
 
     const [schedulesResult, conditionsResult, calendar, absencesOf] = await Promise.all([
-      admin
-        .from('work_schedules')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('employee_record_id', record.id),
-      admin
-        .from('employment_conditions')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('employee_record_id', record.id),
+      readWorkSchedules(admin, orgId, record.id),
+      readEmploymentConditions(admin, orgId, record.id),
       calendarPromise,
       loadAbsencesByRecord(orgId, { start: weekStart, end: weekEnd }, [record.id]),
     ]);

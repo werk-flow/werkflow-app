@@ -3,22 +3,19 @@
 import type { ReactElement } from 'react';
 import { Warehouse } from 'lucide-react';
 
-import { Section } from '@/components/shared/section';
+import { ListRow } from '@/components/ui/list-row';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Spinner } from '@/components/ui/spinner';
 import { isServerRow, withPendingDraft } from '@/lib/inventory/pending-drafts';
 import {
-  formatInventoryQuantity,
   INVENTORY_LOCATION_TYPE_LABELS,
   type InventoryLocation,
   type InventoryLocationType,
   type InventoryOverviewItem,
 } from '@/lib/inventory/types';
-import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { cn } from '@/lib/utils';
-import { TransferStockButton } from './inventory-item-row-parts';
-import { LocationsFrame, StockRow } from './inventory-parts';
+import { PlaceQuantity, TransferStockButton } from './inventory-item-row-parts';
+import { LocationsFrame, StockRow, StockRows, PlaceSection } from './inventory-parts';
 import { useStockCountStartButton } from './stock-count-start-button';
 
 export type PendingLocationDraft = {
@@ -87,38 +84,19 @@ export function LocationsView({
 /** A Lager whose create is still in flight. */
 function PendingLocation({ location }: { location: PendingLocationDraft }): ReactElement {
   return (
-    <div
-      {...unconfirmedMarker(true)}
+    <ListRow
+      variant="result"
+      unconfirmed
       role="status"
       aria-label="Lager wird angelegt"
-      className="min-w-0 opacity-70"
+      className="opacity-70"
     >
-      <Section
+      <PlaceSection
         title={location.name}
-        icon={Warehouse}
         note={INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
         state={{ kind: 'ready', content: <Spinner className="text-muted-foreground" /> }}
       />
-    </div>
-  );
-}
-
-type StockAtPlace = InventoryOverviewItem['stockByLocation'][number];
-
-/** On hand at the place, and what is reserved and still available there. */
-function PlaceQuantity({ stock, unit }: { stock: StockAtPlace; unit: string }): ReactElement {
-  const amount = (quantity: number) => formatInventoryQuantity(quantity, unit, 3);
-  const { quantityOnHand, reservedQuantity } = stock;
-  return (
-    <div className={cn('md:text-right', reservedQuantity > 0 && 'md:w-44')}>
-      {amount(quantityOnHand)}
-      {reservedQuantity > 0 && (
-        <p className="text-xs text-muted-foreground">
-          <span className="inline-block">{amount(reservedQuantity)} reserviert</span> ·{' '}
-          <span className="inline-block">{amount(quantityOnHand - reservedQuantity)} verfügbar</span>
-        </p>
-      )}
-    </div>
+    </ListRow>
   );
 }
 
@@ -134,12 +112,11 @@ function LocationSection({
 }): ReactElement {
   const count = useStockCountStartButton(location);
   return (
-    <Section
+    <PlaceSection
       title={location.name}
-      icon={Warehouse}
       count={`${itemCount.toLocaleString('de-DE')} Artikel`}
       note={INVENTORY_LOCATION_TYPE_LABELS[location.locationType]}
-      {...(location.isActive && { action: count.button })}
+      action={location.isActive ? count.button : undefined}
       state={{
         kind: 'ready',
         content: (
@@ -153,7 +130,12 @@ function LocationSection({
                 nextStep="Bestand buchst du am Artikel über „Bestand ändern“."
               />
             ) : (
-              <PlacePreview {...{ location, items, itemCount, transferLocations }} />
+              <PlacePreview
+                location={location}
+                items={items}
+                itemCount={itemCount}
+                transferLocations={transferLocations}
+              />
             )}
           </>
         ),
@@ -181,7 +163,7 @@ function PlacePreview({
     .slice(0, 6);
   const further = itemCount - stocked.length;
   return (
-    <div className="divide-y">
+    <StockRows>
       {stocked.map(({ item, stock }) => (
         <StockRow
           key={item.id}
@@ -197,10 +179,10 @@ function PlacePreview({
         />
       ))}
       {further > 0 && (
-        <p className="py-3.5 text-action text-muted-foreground">
+        <ListRow variant="result" className="text-action text-muted-foreground">
           und {further.toLocaleString('de-DE')} {further === 1 ? 'weiterer' : 'weitere'} Artikel
-        </p>
+        </ListRow>
       )}
-    </div>
+    </StockRows>
   );
 }

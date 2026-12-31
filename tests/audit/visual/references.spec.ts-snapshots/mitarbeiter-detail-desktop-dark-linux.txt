@@ -24,7 +24,6 @@ Betrieb
 Kunden
 Inventar
 Dokumente
-Arbeitsvorlagen
 Wochenzahlen
 MK
 Martin Krämer
@@ -34,6 +33,46 @@ Kevin Schmid
 Kevin Schmid
 Handwerker/in
 kevin.schmid@haustechnik-kraemer.de
+Aktueller Status
+Nicht eingestempelt
+Tagesfortschritt
+0 Min. / 8 Std. (0%)
+Arbeit
+0 Min.
+Pause
+0 Min.
+Überstunden heute
+0 Min.
+Anwesenheit & Stunden
+Diese Woche (12.01.–18.01.)
+Soll: 40 Std.
+KW 3
+0
+h
+2
+h
+4
+h
+6
+h
+8
+h
+Mo
+Di
+Mi
+Do
+Fr
+Sa
+So
+Arbeitszeit
+Pause
+Überstunden
+Zugewiesene Aufträge
+Dokumente & Bilder
+Verknüpfen
+Hochladen
+Noch keine Dokumente vorhanden.
+Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
 Profil
 Vorname
 Kevin
@@ -46,6 +85,7 @@ Handwerker/in
 Beigetreten
 12.01.2026
 Personalien
+Personalnr.
 Personalnummer
 —
 Telefon
@@ -62,31 +102,12 @@ Notfallkontakt
 —
 Notfallkontakt Telefon
 —
+Eintritt
 Eintrittsdatum
 12.01.2026
+Austritt
 Austrittsdatum
 —
 Notizen
 —
-Beschäftigung
-Kondition hinzufügen
-Noch keine Angaben zur Beschäftigung.
-Konditionen gelten ab ihrem Datum und ändern rückwirkend nichts an früheren Zeiträumen. Trag die erste Kondition über „Hinzufügen“ ein.
-Arbeitszeitmodell
-Wochenplan hinzufügen
-Gültig ab
-12.01.2026
-56 Std. pro Woche
-Aktuell
-Mo 8 Std. · Di 8 Std. · Mi 8 Std. · Do 8 Std. · Fr 8 Std. · Sa 8 Std. · So 8 Std.
-Krankmeldungen
-Krankmeldung erfassen
-Keine Krankmeldungen erfasst.
-Für diese Person ist keine Krankheit eingetragen. Eine Meldung trägst du über „Krankmeldung erfassen“ ein.
-Teams & Qualifikationen
-Operative Angaben für die Planung.
-Verwalten
-Teams
-Keine aktuelle Teamzuordnung.
-Diese Person gehört gerade zu keinem Team. Teams pflegst du unter Mitarbeiter im Reiter „Teams“.
 Nicht eingestempelt

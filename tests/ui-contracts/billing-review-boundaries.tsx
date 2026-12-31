@@ -5,7 +5,7 @@ import type { HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
 import type { BillingReview, BillingSource, BillingStep } from '@/lib/orders/billing-types';
 import { z } from '@/lib/zod';
 import { savedStepId } from './billing-review-service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // „Abrechnung prüfen“ of a made-up job (docs/features/jobs-and-projects.md):
 // one ordered Montage, used pipe, and one saved step; a refresh brings

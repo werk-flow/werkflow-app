@@ -2,7 +2,8 @@ import { minutesIntoDay } from './day-layout';
 import { formatMinutesOfDay } from './drag-math';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
-import { toLocalDateString } from '@/lib/utils';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { calendarAnchorDate } from './navigation';
 
 /**
  * The one-line items of the month view's day cells (P1-24a, package D):
@@ -28,13 +29,8 @@ type MonthBlockInterval = { id: string; startMs: number; endMs: number };
 /** A visit that spans more than one calendar day. */
 export function isMultiDay(job: CalendarJob): boolean {
   return Boolean(
-    job.plannedDate && job.endDateExclusive && job.endDateExclusive > addDays(job.plannedDate, 1),
+    job.plannedDate && job.endDateExclusive && job.endDateExclusive > addLocalDays(job.plannedDate, 1),
   );
-}
-
-function addDays(dateIso: string, days: number): string {
-  const time = Date.parse(`${dateIso}T00:00:00Z`) + days * 86_400_000;
-  return new Date(time).toISOString().slice(0, 10);
 }
 
 /**
@@ -68,13 +64,13 @@ export function monthCellItemsByDate(input: {
   for (const [userId, blocks] of blocksByUser) {
     for (const block of blocks) {
       const start = new Date(block.start);
-      const dateIso = toLocalDateString(start);
+      const dateIso = formatBerlinLocalDate(start);
       const endMs = block.end ? new Date(block.end).getTime() : nowTick;
       const list = byUserDate.get(`${userId}:${dateIso}`) ?? [];
       list.push({ id: block.id, startMs: start.getTime(), endMs });
       byUserDate.set(`${userId}:${dateIso}`, list);
       if (dateIso < range.from || dateIso > range.to) continue;
-      const dayStart = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+      const dayStart = calendarAnchorDate(dateIso);
       push(dateIso, {
         kind: 'block',
         key: block.id,

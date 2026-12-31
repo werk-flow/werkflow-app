@@ -1,4 +1,5 @@
 'use client';
+import { WorkPlanningWarning } from '../shared/stale-work-list';
 
 import { PlanningWarningDialog } from '@/components/kalender/planning-warning-dialog';
 import { CreateAuftragProjectDialog } from '../forms/create-auftrag-project-dialog';
@@ -53,7 +54,7 @@ export function AuftraegeCreateDialogs({ members, open, onOpenChange, list }: Au
             : undefined
         }
       />
-      {planningWarningDialog}
+      <WorkPlanningWarning>{planningWarningDialog}</WorkPlanningWarning>
     </>
   );
 }

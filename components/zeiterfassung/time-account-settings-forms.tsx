@@ -17,7 +17,7 @@ import { useTimeAccountForm } from '@/components/zeiterfassung/use-time-account-
 import { createStarterTimePolicy, submitTimeAccountAdjustment } from '@/lib/time-accounts/actions';
 import { adjustmentHoursError } from '@/lib/time-accounts/balance-input';
 import { startDateHint } from '@/lib/time-accounts/opening-dates';
-import { formatMinutes } from '@/lib/time-accounts/presentation';
+import { ADJUSTMENT_KIND_LABELS, formatMinutes } from '@/lib/time-accounts/presentation';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -101,13 +101,6 @@ export function StarterTimePolicyForm({ startDate, children }: { startDate: stri
 }
 
 type Account = TimeAccountSettingsData['accounts'][number];
-
-/** The kinds a balance changes by, as the dialog offers them and an open request names its own. */
-export const ADJUSTMENT_KIND_LABELS = {
-  manual_adjustment: 'Korrektur',
-  expiry: 'Verfall',
-  payout: 'Auszahlung',
-} as const satisfies Record<TimeAccountSettingsData['pendingAdjustments'][number]['kind'], string>;
 
 type AdjustmentKey = 'hours' | 'date' | 'reason';
 

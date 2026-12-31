@@ -75,6 +75,7 @@ async function readOpenRequest(
  * cannot pass it; a limit that cannot be decided refuses the attempt. A caller
  * with an open request gets that request back instead of a second one.
  */
+// separate-writes: independent — consume_rate_limit counts the attempt before the code is looked up and must keep it when the request is refused; the insert alone is the whole request.
 export async function requestOrganizationJoin(code: string): Promise<RequestOrganizationJoinResult> {
   const parsedCode = joinCodeSchema.safeParse(code);
   if (!parsedCode.success || !parsedCode.data) return { success: false, error: 'code_required' };

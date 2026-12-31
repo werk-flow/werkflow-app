@@ -65,7 +65,8 @@ import {
   dailyTimeSummaries,
   firstDailyTimeSummary,
 } from '../../golden/support/steps/time-entries';
-import { WORK_TIME_TEXT, createJob, createProject } from '../../golden/support/steps/work';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
+import { WORK_TIME_TEXT } from '../../golden/support/steps/work-field-pack';
 import { goldenTestEmail, goldenTestOrganizationName } from '../../golden/support/seed';
 import { readOrganizationCode, upgradeChoiceLink } from '../support/a1-steps';
 
@@ -151,11 +152,12 @@ test.describe('A1 Organisation, Rollen und Stempeluhr @AUDIT-W1-A1', () => {
       await expect(joinRequests).toContainText(email);
       const approve = approveJoinRequestButton(joinRequests, requesterName);
 
-      // Approval reaches the waiting page without any action by the requester.
-      // The page then loads the app as a new document, so the proof is the
-      // unprompted arrival; a freshness measurement cannot span a document load.
-      await approve.click();
-      await expect(page).toHaveURL(/\/dashboard\?joined=/);
+      // The dashboard banner can remove joined before the office click returns.
+      // Observe the requester's automatic navigation as the new document commits.
+      await Promise.all([
+        page.waitForURL(`/dashboard?joined=${world.orgId}`, { waitUntil: 'commit' }),
+        approve.click(),
+      ]);
       await expect(organizationSwitcher(page, world.orgName)).toBeVisible();
       expect(await getJoinRequestStatuses(world.orgId, email)).toEqual(['withdrawn', 'approved']);
       await expect(memberRow(adminPage, requesterName)).toContainText(ROLE_LABELS.employee);

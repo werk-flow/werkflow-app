@@ -160,9 +160,9 @@ export async function triageProblemReport(rawInput: TriageProblemReportInput): P
   if (readError) return { success: false, error: 'load_failed' };
   if (!report) return { success: false, error: 'report_not_found' };
 
+  // tenant-scope: cross-organization-by-design — support triages a report of any organization; the loaded report's own organization scopes the call
   const { error } = await admin.rpc(
     'triage_problem_report',
-    // tenant-scope: cross-organization-by-design — support triages a report of any organization; the loaded report's own organization scopes the call
     triageArguments(report, support.userId, parsed.data),
   );
   if (error) return triageRefusal(error, 'triage_failed', 'triageProblemReport: save failed');
@@ -210,6 +210,7 @@ export async function listSupportFilingOptions(
  * organization. The report saves once under the id the device chose; its
  * scrubbed copy is written after the answer.
  */
+// separate-writes: independent — file_problem_report_for_caller saves the whole report before the answer; record_problem_report_scrub adds the scrubbed copy after it, a failed scrub must leave the report as it is, and the daily run scrubs what is left.
 export async function fileProblemReportForCaller(
   rawInput: FileProblemReportForCallerInput,
 ): Promise<SubmitProblemReportResult> {
@@ -219,9 +220,9 @@ export async function fileProblemReportForCaller(
   const support = await supportCaller();
   if (!support.success) return support;
 
+  // tenant-scope: cross-organization-by-design — support names the caller's organization; the function refuses a reporter who is no member of it
   const { data, error } = await createSupabaseAdminClient().rpc(
     'file_problem_report_for_caller',
-    // tenant-scope: cross-organization-by-design — support names the caller's organization; the function refuses a reporter who is no member of it
     filingArguments(input, support.userId),
   );
   if (error) return filingRefusal(error, 'submit_failed', 'fileProblemReportForCaller: save failed');

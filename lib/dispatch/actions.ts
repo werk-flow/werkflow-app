@@ -411,6 +411,7 @@ export async function batchReschedule(rawInput: unknown): Promise<PlanningAction
     }
   }
 
+  // unpaged-read: array-value — answers with one uuid[] of the moved visits; its input schema takes at most 100.
   const { data, error } = await admin.rpc('batch_reschedule_planning_occurrences', {
     p_organization_id: auth.context.orgId,
     p_actor_id: auth.context.userId,

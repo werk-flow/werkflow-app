@@ -1,4 +1,6 @@
 import type { DialogInventoryEntry } from './dialog-inventory';
+const incomingReviewRoute = '/rechnungen/eingang/[supplierInvoiceId]';
+
 export const INVOICE_DIALOG_INVENTORY = {
   'components/rechnungen/open-item-offset.tsx#OffsetDialog|Gutschrift verrechnen': {
     audits: [
@@ -44,4 +46,32 @@ export const INVOICE_DIALOG_INVENTORY = {
     {
       audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
     },
+  'components/rechnungen/incoming/order-choice.tsx#InvoiceOrderChoice|Bestellung zuordnen': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.invoice-order' }],
+  },
+  'components/rechnungen/incoming/decision-dialog.tsx#InvoiceDecisionDialog|{copy.title}': {
+    audits: [
+      {
+        route: incomingReviewRoute,
+        role: 'admin',
+        opener: 'commercial.incoming-dispute',
+      },
+      {
+        route: incomingReviewRoute,
+        role: 'admin',
+        opener: 'commercial.incoming-reject',
+      },
+      {
+        route: incomingReviewRoute,
+        role: 'admin',
+        opener: 'commercial.incoming-reopen',
+      },
+    ],
+  },
+  'components/rechnungen/incoming/values-form.tsx#useReviewExit|Ungespeicherte Änderungen verwerfen?': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.incoming-discard' }],
+  },
+  'components/rechnungen/incoming/supplier-dialog.tsx#InvoiceSupplierDialog|Lieferant zuordnen': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.incoming-supplier' }],
+  },
 } as const satisfies Record<string, DialogInventoryEntry>;

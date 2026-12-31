@@ -4,6 +4,10 @@ import { addLocalDays } from '@werkflow/domain/berlin';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { addsWorkOnStampedTime } from '@/lib/time-corrections/added-overlap';
+import { jobTimePairs } from './activity-intervals';
+import { checkOtherTime, keepsOtherWork } from './entry-block-rules';
+import { collectJobWorkSessions } from './job-work-sessions';
 import type { TimeEntry } from './types';
 import { calculateBreakSessions, calculateWorkSessions, runsWithoutGapSince } from './work-sessions';
 
@@ -21,6 +25,107 @@ const sum = (values: ReadonlyArray<number | null>): number =>
 const shuffledDay = recordedDayArbitrary.chain((day) =>
   fc.tuple(fc.constant(day), fc.shuffledSubarray(day.entries, { minLength: day.entries.length })),
 );
+
+describe('Today’s starts without an end', () => {
+  const at = (time: string) => Date.parse(`2026-09-07T${time}:00+02:00`);
+  const morning = recordedEntry('morning', 'clock_in', at('08:00'), { jobId: 'job' });
+  const noon = recordedEntry('noon', 'clock_in', at('12:00'), { jobId: 'job' });
+  const work: TimeEntry = { ...morning, canonicalSegmentId: 'work', sourceKind: 'canonical_segment' };
+  const running: TimeEntry = { ...work, isRunning: true };
+  const manual = [
+    recordedEntry('in', 'clock_in', at('12:30'), { isManual: true, jobId: 'job' }),
+    recordedEntry('out', 'clock_out', at('13:00'), { isManual: true }),
+  ];
+  const open = (entries: TimeEntry[]) =>
+    calculateWorkSessions(entries).flatMap(({ clockIn, clockOut, isOrphan }) =>
+      clockIn && !clockOut && !isOrphan ? [clockIn] : [],
+    );
+
+  beforeAll(() => setSystemTime(at('17:00')));
+  afterAll(() => setSystemTime(RECORDED_DAY_CLOCK));
+
+  test('a shift read at its own start ignores a forgotten start of the same day', () => {
+    const start = new Date(at('17:00')).toISOString();
+    expect(runsWithoutGapSince([morning], start)).toBe(start);
+  });
+
+  test('a switch to travel keeps the start of live work around a manual shift', () => {
+    const end = recordedEntry('end', 'clock_out', at('15:00'), { canonicalSegmentId: 'work' });
+    const travel = recordedEntry('travel', 'clock_in', at('15:00'), {
+      canonicalSegmentId: 'travel',
+      activityKind: 'travel',
+      isRunning: true,
+    });
+    expect(runsWithoutGapSince([work, ...manual, end, travel], travel.timestamp)).toBe(work.timestamp);
+  });
+
+  test('only the last unpaired start of a person counts live on the job', () => {
+    expect(open([noon, morning])).toEqual([noon]);
+  });
+
+  test('a closed manual shift leaves the surrounding work open even without a running marker', () => {
+    expect(open([work, ...manual])).toEqual([work]);
+  });
+
+  test.each([
+    ['recorded', running],
+    ['corrected', { ...work, correctionApplicationId: 'edit' }],
+  ] as const)('a marker for another job cannot take the %s live start on a corrected day', (_, start) => {
+    const other = manual.map((entry) => ({ ...entry, jobId: 'other' }));
+    const pairs = jobTimePairs([start, ...other], 'job', new Date(at('13:05')), new Set(['work']));
+    const sessions = collectJobWorkSessions(pairs, 'job');
+    expect(sessions).toMatchObject([{ clockIn: start, clockOut: null, isOrphan: false }]);
+    expect(pairs.filter((entry) => entry.isRunning).map((entry) => entry.id)).toEqual([start.id]);
+  });
+
+  test('only the marked work runs while the manual end is still ahead', () => {
+    setSystemTime(at('12:45'));
+    try {
+      expect(open([running, ...manual])).toEqual([running]);
+    } finally {
+      setSystemTime(at('17:00'));
+    }
+  });
+
+  test('the overlap check still protects each unpaired manual block on its own', () => {
+    const blocks = (start: string, end: string) => [
+      { ...morning, isManual: true },
+      { ...noon, isManual: true },
+      recordedEntry('in', 'clock_in', at(start)),
+      recordedEntry('out', 'clock_out', at(end)),
+    ];
+    expect(
+      addsWorkOnStampedTime({
+        userId: morning.userId,
+        organizationId: morning.organizationId,
+        window: { fromMs: at('00:00'), toMs: at('23:59') },
+        before: blocks('06:00', '07:00'),
+        after: blocks('09:00', '10:00'),
+        stamped: [],
+        applications: [],
+        now: at('17:00'),
+      }),
+    ).toBe(true);
+  });
+
+  test('calendar edits cannot take the end of another block beside an unpaired start', () => {
+    const end = recordedEntry('end', 'clock_out', at('14:00'));
+    const later = recordedEntry('later', 'clock_in', at('13:00'));
+    const recorded = [morning, noon, later, end];
+    const kept = [morning, noon, later];
+    const edit = {
+      userId: morning.userId,
+      organizationId: morning.organizationId,
+      entries: [{ id: morning.id, version: morning.updatedAt }],
+      changes: [],
+      removedIds: [end.id],
+      addedBreaks: [],
+    };
+    const day = (entries: TimeEntry[]) => ({ week: [entries], period: [entries] });
+    expect(checkOtherTime(edit, day(recorded), day(kept), [])).toEqual({ error: 'block_changes_other_time' });
+    expect(keepsOtherWork(edit, morning.id, { recorded, kept })).toBe(false);
+  });
+});
 
 describe('A recorded day’s sessions', () => {
   test('count every work run and every break exactly once, in any input order', () => {

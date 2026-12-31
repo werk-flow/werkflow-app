@@ -230,6 +230,7 @@ mock.module('@/lib/inventory/actions', () => ({
   getInventoryPickerPage: seam('inventory-picker-page'),
   getInventoryPickerOptionsForJob: seam('job-inventory-picker-options'),
 }));
+mock.module('@/lib/inventory/catalog-actions', () => ({ getArticleTerms: seam('article-terms') }));
 mock.module('@/lib/inventory/supplier-catalog-search', () => ({
   searchSupplierCatalog: seam('supplier-catalog-search'),
 }));
@@ -306,6 +307,7 @@ mock.module('@/lib/invoices/delivery-actions', () => ({
 mock.module('@/lib/offers/delivery-read', () => ({
   getOfferRevisionDelivery: seam('offer-revision-delivery'),
 }));
+mock.module('@/lib/offers/reads', () => ({ readOfferPreview: seam('offer-preview') }));
 mock.module('@/lib/work-templates/actions', () => ({
   getWorkTemplates: seam('work-templates'),
   getWorkTemplate: seam('work-template-detail'),
@@ -545,6 +547,7 @@ const inputs: Record<string, unknown> = {
   'completed-maintenance-visits': { organizationId, page: 2 },
   'service-report-delivery': { reportId: jobId },
   'offer-revision-delivery': { offerId: jobId, revision: 2 },
+  'offer-preview': { offerId: jobId },
   'invoice-delivery-defaults': { invoiceId: jobId },
   'published-work-templates': { targetType: 'project' },
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
@@ -554,6 +557,7 @@ const inputs: Record<string, unknown> = {
   'attachable-documents': { targetType: 'job', targetId: jobId, searchQuery: 'Plan', category: 'all' },
   'inventory-picker-page': { search: '', exactItemId: jobId },
   'job-inventory-picker-options': { jobId, search: 'Rohr', exactItemId: jobId },
+  'article-terms': { itemId: jobId },
   'supplier-catalog-search': { search: 'Kupferrohr' },
   'dispatch-readiness': { occurrenceId: jobId },
   'assignment-availability': { organizationId, localDate: '2026-11-04' },
@@ -592,6 +596,7 @@ const inputs: Record<string, unknown> = {
 };
 // What each reader receives: some take the bare identifier, the rest the validated object.
 const readerArguments: Record<string, unknown> = {
+  'offer-preview': jobId,
   'invoice-delivery-defaults': jobId,
   'completed-maintenance-visits': { page: 2 },
   'organization-member-options': organizationId,
@@ -637,6 +642,7 @@ const readerArguments: Record<string, unknown> = {
   'site-billing-recipient': jobId,
   'inventory-picker-page': ['', jobId],
   'job-inventory-picker-options': [jobId, 'Rohr', jobId],
+  'article-terms': jobId,
   'supplier-catalog-search': 'Kupferrohr',
   'parking-responsible-options': undefined,
   'maintenance-coverage-documents': jobId,

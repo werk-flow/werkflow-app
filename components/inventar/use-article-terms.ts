@@ -6,11 +6,12 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import type { ActionResult } from '@/lib/action-result';
 import { addArticlePrice, removeArticleSupplier, saveArticleSupplier } from '@/lib/inventory/catalog-actions';
 import type { AddArticlePriceInput, SaveArticleSupplierInput } from '@/lib/inventory/action-schemas';
-import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
+import type { ArticleSupplierReference, ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 
 export type ArticleTermWrites = {
   saveSupplier: (input: SaveArticleSupplierInput) => Promise<ActionResult<{ referenceId: string }> | null>;
-  removeSupplier: (referenceId: string) => Promise<ActionResult | null>;
+  /** Takes the reference as the dialog showed it; one changed since then stays. */
+  removeSupplier: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
   addPrice: (input: AddArticlePriceInput) => Promise<ActionResult<{ priceId: string }> | null>;
 };
 
@@ -41,8 +42,15 @@ export function useArticleTerms(terms: ArticleTermsPage): ArticleTermWrites {
 
   return {
     saveSupplier: (input) => settled(supplierSave.run(input), 'Der Lieferant wurde gespeichert.'),
-    removeSupplier: (referenceId: string) =>
-      settled(supplierRemoval.run({ referenceId }), 'Der Lieferant wurde entfernt.'),
+    removeSupplier: (shown) =>
+      settled(
+        supplierRemoval.run({
+          referenceId: shown.id,
+          expectedSupplierId: shown.supplierId,
+          expectedSupplierArticleNumber: shown.supplierArticleNumber,
+        }),
+        'Der Lieferant wurde entfernt.',
+      ),
     addPrice: (input) => settled(priceSave.run(input), 'Der Preis wurde gespeichert.'),
   };
 }

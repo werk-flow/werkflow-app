@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Users, UserPlus, X } from 'lucide-react';
+import { UserPlus, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -11,7 +11,8 @@ import { cn } from '@/lib/utils';
 import type { JobAssignmentWithProfile } from '@/lib/jobs/types';
 import { lazyAssignJobDialog } from './job-detail-content-dialogs';
 import { PersonAvatar, getSessionPersonName } from './job-detail-person';
-import { SectionTitle } from '@/components/shared/section-title';
+import { jobSectionHeading } from '../shared/job-section-heading';
+import { ListRow } from '@/components/ui/list-row';
 
 type JobDetailAssigneesCardProps = {
   assignments: JobAssignmentWithProfile[];
@@ -29,23 +30,24 @@ export function JobDetailAssigneesCard({
   handleUnassign,
 }: JobDetailAssigneesCardProps) {
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <div className="mb-3 flex items-center justify-between">
-        <SectionTitle icon={<Users className="size-4" />}>Zugewiesene Mitarbeiter</SectionTitle>
-        {isAdminOrManager && (
+    <section>
+      {jobSectionHeading({
+        title: 'Zugewiesene Mitarbeiter',
+        count: assignments.length,
+        children: isAdminOrManager && (
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1 text-xs"
+            flushStart
             onClick={openAssignDialog}
             onPointerEnter={lazyAssignJobDialog.preload}
             onFocus={lazyAssignJobDialog.preload}
           >
-            <UserPlus className="size-3" />
+            <UserPlus />
             Zuweisen
           </Button>
-        )}
-      </div>
+        ),
+      })}
       {assignments.length === 0 ? (
         <EmptyState
           size="compact"
@@ -56,16 +58,16 @@ export function JobDetailAssigneesCard({
       ) : (
         <div className="divide-y">
           {assignments.map((a) => (
-            <div key={a.userId} className="flex items-center gap-3 py-2">
+            <ListRow variant="record" key={a.userId} className="flex items-center gap-3">
               <PersonAvatar person={a} className="size-8" fallbackClassName="text-xs font-medium" />
-              <div className="min-w-0 flex-1 break-words">
+              <div className="min-w-0 flex-1 wrap-anywhere">
                 <Link
                   href={`/mitarbeiter/${a.userId}`}
-                  className={cn('text-sm font-medium hover:underline', PRESS_FEEDBACK_CLASS)}
+                  className={cn('press-link text-sm font-semibold hover:underline', PRESS_FEEDBACK_CLASS)}
                 >
                   {getSessionPersonName(a)}
                 </Link>
-                {a.email && <p className="truncate text-xs text-muted-foreground">{a.email}</p>}
+                {a.email && <p className="text-xs text-muted-foreground">{a.email}</p>}
               </div>
               {isAdminOrManager && (
                 <>
@@ -82,10 +84,10 @@ export function JobDetailAssigneesCard({
                   </Button>
                 </>
               )}
-            </div>
+            </ListRow>
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -9,13 +9,13 @@ import {
   isCallbackOverdue,
   toClientRequest,
   toClientRequestEvent,
-  WORK_TARGET_KIND_LABELS,
-  requestWorkHref,
-  offerDetailHref,
   type ClientRequest,
   type ClientRequestEvent,
-  type WorkTargetKind,
 } from '@/lib/requests/types';
+import { logError } from '@/lib/logging';
+import type { UserOrg } from '@/lib/org/types';
+import { readFurtherWork, requestWorkOf, type FurtherWork } from '@/lib/requests/outcome';
+import { readRequestPhotoCase } from '@/lib/requests/photo-case';
 import { getRequestDocuments } from '@/lib/documents/actions';
 import { getCallerMatches } from '@/lib/requests/actions';
 import { getWorkBillingParties } from '@/lib/billing-parties/server';
@@ -31,64 +31,7 @@ import {
   type LabelWave,
 } from '@/lib/requests/detail-reads';
 import { formatProfileName, getManagerAssigneeOptions } from '@/lib/members/profile-name';
-
-/** Detail routes are keyed by number; without one, show plain text instead of a broken link. */
-function convertedLinkOf(
-  convertedJob: LabelWave[5]['data'],
-  convertedProject: LabelWave[6]['data'],
-  convertedOffer: LabelWave[7]['data'],
-  convertedServiceCase: { case_number: string } | null,
-): RequestDetailData['convertedLink'] {
-  if (convertedOffer) {
-    return { label: `Angebot ${convertedOffer.offer_number}`, href: offerDetailHref(convertedOffer.id) };
-  }
-  return convertedJob
-    ? {
-        label: `Auftrag ${convertedJob.job_number ?? convertedJob.title}`,
-        href: convertedJob.job_number ? `/auftraege/${encodeURIComponent(convertedJob.job_number)}` : null,
-      }
-    : convertedProject
-      ? {
-          label: `Projekt ${convertedProject.project_number ?? convertedProject.name}`,
-          href: convertedProject.project_number
-            ? `/auftraege/projekt/${encodeURIComponent(convertedProject.project_number)}`
-            : null,
-        }
-      : convertedServiceCase
-        ? {
-            label: `Servicefall ${convertedServiceCase.case_number}`,
-            href: `/service/faelle/${encodeURIComponent(convertedServiceCase.case_number)}`,
-          }
-        : null;
-}
-
-type AttachedEntryRow = {
-  job_id: string | null;
-  project_id: string | null;
-  service_case_id: string | null;
-  jobs: { job_number: string | null; title: string } | null;
-  projects: { project_number: string | null; name: string } | null;
-  service_cases: { case_number: string } | null;
-};
-
-/** The work the request was attached to, linked by its number. */
-function attachedLinkOf(entry: AttachedEntryRow | null): RequestDetailData['attachedLink'] {
-  if (!entry) return null;
-  const work: { kind: WorkTargetKind; id: string; number: string | null } | null = entry.job_id
-    ? { kind: 'job', id: entry.job_id, number: entry.jobs?.job_number ?? null }
-    : entry.project_id
-      ? { kind: 'project', id: entry.project_id, number: entry.projects?.project_number ?? null }
-      : entry.service_case_id
-        ? {
-            kind: 'service_case',
-            id: entry.service_case_id,
-            number: entry.service_cases?.case_number ?? null,
-          }
-        : null;
-  if (!work) return null;
-  const name = work.number ?? entry.jobs?.title ?? entry.projects?.name ?? '';
-  return { label: `${WORK_TARGET_KIND_LABELS[work.kind]} ${name}`.trim(), href: requestWorkHref(work) };
-}
+import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 
 /** The request's history as its card lists it: who acted, and whether WerkFlow KI made the change. */
 function historyEntries(
@@ -115,33 +58,25 @@ function requestDetailData({
   eventsFailed,
   assignees,
   documents,
-  convertedServiceCase,
-  attachedEntry,
+  furtherWork,
+  photoCase,
   callerMatches,
   billingParties,
-  labelWave: [
-    clientResult,
-    siteResult,
-    contactResult,
-    assigneeResult,
-    equipmentResult,
-    convertedJobResult,
-    convertedProjectResult,
-    convertedOfferResult,
-    actorsResult,
-  ],
+  labelWave,
 }: {
   request: ClientRequest;
   events: ClientRequestEvent[];
   eventsFailed: boolean;
   assignees: RequestDetailData['assignees'];
   documents: RequestDetailData['documents'];
-  convertedServiceCase: { case_number: string } | null;
-  attachedEntry: AttachedEntryRow | null;
+  furtherWork: FurtherWork;
+  photoCase: RequestDetailData['photoCase'];
   callerMatches: RequestDetailData['callerMatches'];
   billingParties: RequestDetailData['billingParties'];
   labelWave: LabelWave;
 }): RequestDetailData {
+  const [clientResult, siteResult, contactResult, assigneeResult, equipmentResult, , , , actorsResult] =
+    labelWave;
   const eventEntries = historyEntries(events, actorsResult.data ?? []);
 
   const site = siteResult.data;
@@ -168,13 +103,8 @@ function requestDetailData({
           equipmentNumber: equipment.equipment_number,
         }
       : null,
-    convertedLink: convertedLinkOf(
-      convertedJobResult.data,
-      convertedProjectResult.data,
-      convertedOfferResult.data,
-      convertedServiceCase,
-    ),
-    attachedLink: attachedLinkOf(attachedEntry),
+    work: requestWorkOf(labelWave, furtherWork),
+    photoCase,
     documents,
     callerMatches,
     billingParties,
@@ -184,30 +114,37 @@ function requestDetailData({
 }
 
 /** The first wave beside the history: every read keyed by the request id and the authorized organization. */
-function readRequestWave(admin: AdminClient, activeOrgId: string, requestId: string) {
+function readRequestWave(admin: AdminClient, membership: UserOrg, requestId: string) {
+  const activeOrgId = membership.orgId;
   return Promise.all([
     readRequestRow(admin, activeOrgId, requestId),
     getManagerAssigneeOptions(admin, activeOrgId),
     getRequestDocuments(requestId),
-    admin
-      .from('service_cases')
-      .select('id, case_number, summary')
-      .eq('organization_id', activeOrgId)
-      .eq('source_request_id', requestId)
-      .maybeSingle(),
-    // The work an attach made the request part of; a request has one at most.
-    admin
-      .from('work_request_entries')
-      .select(
-        'job_id, project_id, service_case_id, jobs(job_number, title), projects(project_number, name), service_cases(case_number)',
-      )
-      .eq('organization_id', activeOrgId)
-      .eq('request_id', requestId)
-      .maybeSingle(),
+    readFurtherWork(admin, activeOrgId, requestId),
+    readRequestPhotoCase(membership, requestId).catch((error: unknown) => {
+      logError('anfragen.photo_case_read_failed', error);
+      return undefined;
+    }),
     // Empty for a matched or finished request.
     getCallerMatches(requestId),
     getWorkBillingParties({ kind: 'request', id: requestId }),
   ]);
+}
+
+/** The whole history of the request, the newest step first. */
+function readRequestEvents(admin: AdminClient, organizationId: string, requestId: string) {
+  return readCompleteRows(
+    (from, to) =>
+      admin
+        .from('client_request_events')
+        .select('*')
+        .eq('request_id', requestId)
+        .eq('organization_id', organizationId)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to),
+    LIST_ROW_CAP,
+  );
 }
 
 export default async function AnfrageDetailPage({ params }: { params: Promise<{ requestId: string }> }) {
@@ -235,19 +172,14 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
       { data: requestRow, error: requestError },
       assignees,
       documentsResult,
-      convertedServiceCaseResult,
-      attachedEntryResult,
+      furtherWork,
+      photoCase,
       callerMatchesResult,
       billingPartiesResult,
     ],
   ] = await Promise.all([
-    admin
-      .from('client_request_events')
-      .select('*')
-      .eq('request_id', requestId)
-      .eq('organization_id', activeOrgId)
-      .order('created_at', { ascending: false }),
-    readRequestWave(admin, activeOrgId, requestId),
+    readRequestEvents(admin, activeOrgId, requestId),
+    readRequestWave(admin, membership, requestId),
   ]);
 
   if (requestError) {
@@ -264,8 +196,9 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
   const labelWave = await readLabelWave(admin, activeOrgId, request, actorIds);
   if (
     !assignees.success ||
-    anyLabelReadFailed(labelWave, convertedServiceCaseResult) ||
-    attachedEntryResult.error
+    anyLabelReadFailed(labelWave, furtherWork[0]) ||
+    furtherWork[1].error ||
+    photoCase === undefined
   ) {
     return (
       <RequestDetailContent
@@ -274,7 +207,9 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
           failure: {
             number: request.requestNumber,
             detail:
-              'Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.',
+              photoCase === undefined
+                ? 'Die Angaben aus dem Fotolink konnten nicht geladen werden.'
+                : 'Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.',
           },
         }}
       />
@@ -287,8 +222,8 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
     eventsFailed: Boolean(eventsResult.error),
     assignees: assignees.options,
     documents: documentsResult.success ? documentsResult.documents : null,
-    convertedServiceCase: convertedServiceCaseResult.data,
-    attachedEntry: attachedEntryResult.data,
+    furtherWork,
+    photoCase,
     callerMatches: callerMatchesResult.success
       ? { matches: callerMatchesResult.matches, moreMatches: callerMatchesResult.moreMatches }
       : null,

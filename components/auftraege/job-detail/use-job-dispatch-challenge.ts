@@ -3,19 +3,27 @@
 import { useCallback, useState, type FormEvent } from 'react';
 
 import type { challengeDispatch } from '@/lib/dispatch/actions';
-import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
+import { dispatchErrorMessage } from '@/lib/dispatch/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
+import type { JobDispatchDetails } from './job-dispatch-details';
 
 type JobDispatchChallengeOptions = {
   readOnly: boolean;
+  /** The current visits, or null while they are not known to be current. */
+  cards: readonly JobDispatchDetails[] | null;
   refresh: () => Promise<unknown>;
   runChallenge: typeof challengeDispatch;
 };
 
 /** The open challenge ("Rückfrage") of one dispatch card: target, reason and submit. */
-export function useJobDispatchChallenge({ readOnly, refresh, runChallenge }: JobDispatchChallengeOptions) {
-  const [challengeTarget, setChallengeTarget] = useState<EmployeeDispatchCard | null>(null);
+export function useJobDispatchChallenge({
+  readOnly,
+  cards,
+  refresh,
+  runChallenge,
+}: JobDispatchChallengeOptions) {
+  const [challengeTarget, setChallengeTarget] = useState<JobDispatchDetails | null>(null);
   const [challengeReason, setChallengeReason] = useState('');
   const [challengeError, setChallengeError] = useState<string | null>(null);
   const handleChallenge = useCallback(
@@ -47,7 +55,14 @@ export function useJobDispatchChallenge({ readOnly, refresh, runChallenge }: Job
     [challengeTarget, challengeReason, readOnly, refresh, runChallenge],
   );
 
-  function startChallenge(card: EmployeeDispatchCard) {
+  // The office can withdraw or change the visit while the reason is typed. The server would refuse it.
+  const current = challengeTarget && cards?.find((card) => card.dispatchId === challengeTarget.dispatchId);
+  const closed =
+    challengeTarget && cards && current?.revisionNumber !== challengeTarget.revisionNumber
+      ? dispatchErrorMessage(current ? 'stale_dispatch_revision' : 'dispatch_not_active')
+      : null;
+
+  function startChallenge(card: JobDispatchDetails) {
     setChallengeReason('');
     setChallengeTarget(card);
   }
@@ -61,7 +76,8 @@ export function useJobDispatchChallenge({ readOnly, refresh, runChallenge }: Job
     challengeTarget,
     challengeReason,
     setChallengeReason,
-    challengeError,
+    challengeError: closed ?? challengeError,
+    closed: closed !== null,
     handleChallenge,
     startChallenge,
     cancelChallenge,

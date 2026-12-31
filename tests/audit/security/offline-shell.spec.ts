@@ -11,7 +11,7 @@ import {
   workCreateButton,
   workCreateDialog,
   workCreateJobNumberField,
-} from '../../golden/support/steps/work';
+} from '../../golden/support/steps/work-creation';
 import { jobListReady } from '../support/lab-journeys';
 import { settleShell } from '../support/settle-shell';
 import {

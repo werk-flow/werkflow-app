@@ -132,7 +132,15 @@ export function overlapsNeighbours(kind: string, exclusive: boolean): boolean {
   return ['static', 'unit', 'ui'].includes(kind) || (['audit', 'golden'].includes(kind) && !exclusive);
 }
 
-/** One shared batch per tier, then its exclusive groups. One worker keeps plan order. */
+/**
+ * The tier of the component contracts: the first browser tier with work. No browser group waits for
+ * a contract's result, so contracts fill the workers that a long visual group leaves idle.
+ */
+export function componentContractTier(browserTiers: readonly number[]): number {
+  return browserTiers.length ? Math.min(...browserTiers) : -1;
+}
+
+/** One shared batch per tier, lowest tier first, then its exclusive groups. One worker keeps plan order. */
 export async function runGroupSchedule<T>(input: {
   entries: readonly T[];
   jobs: number;
@@ -147,7 +155,10 @@ export async function runGroupSchedule<T>(input: {
     for (const entry of input.entries) await input.run(entry);
     return;
   }
-  for (const tier of Map.groupBy(input.entries, input.tier ?? (() => 0)).values()) {
+  const tiers = [...Map.groupBy(input.entries, input.tier ?? (() => 0))].sort(
+    ([left], [right]) => left - right,
+  );
+  for (const [, tier] of tiers) {
     const { shared = [], exclusive = [] } = Object.groupBy(tier, (entry) =>
       input.canOverlap(entry) ? 'shared' : 'exclusive',
     );

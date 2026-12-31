@@ -447,7 +447,7 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/automationen/automations-content.tsx::deletePhotoCase": {
+  "components/automationen/delete-photo-case-dialog.tsx::deletePhotoCase": {
     "pending": "dialog",
     "reason": "irreversible"
   },
@@ -1175,6 +1175,18 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/month-close.tsx::closeAccountingMonth": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/month-numbers.tsx::saveMonthNumbers": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/month-partner.tsx::saveCustomerNumber": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/open-item-offset.tsx::setOffCredit": {
     "pending": "dialog",
     "reason": "money"
@@ -1576,7 +1588,7 @@
     "reason": "recorded-time"
   },
   "components/zeiterfassung/time-period-reopen-form.tsx::reopenTimePeriod": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "recorded-time"
   },
   "components/zeiterfassung/use-time-correction-dialog.ts::submitTimeCorrection": {

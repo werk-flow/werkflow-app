@@ -109,9 +109,15 @@ const listDesktop = {
   components: listControls,
 } as const;
 
+const invoiceControls = { tools: ['input', 'button'], primary: ['button'] } as const;
+const invoiceDesktop = {
+  rows: ['header', ['tools', 'filters'], 'results'],
+  inside: { header: ['primary'] },
+  components: { ...invoiceControls, filters: ['button'] },
+} as const;
 const releaseDesktop = {
-  ...listDesktop,
-  rows: ['header', 'figures', ['tabs', 'tools'], 'results'],
+  ...invoiceDesktop,
+  rows: ['header', 'figures', ['tools', 'filters'], 'results'],
 } as const;
 
 const ownReports = {
@@ -139,9 +145,9 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   'admin-rechnungen': {
     pattern: 'list-page',
     375: {
-      rows: ['header', 'figures', 'tools', 'tabs', 'results', 'primary'],
+      rows: ['header', 'figures', 'tools', 'results', 'primary'],
       docked: ['primary'],
-      components: { ...listControls, results: ['list-row'] },
+      components: { ...invoiceControls, header: ['button'], results: ['list-row'] },
     },
     1280: releaseDesktop,
     1920: releaseDesktop,
@@ -150,12 +156,12 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
   'buero-rechnungen': {
     pattern: 'list-page',
     375: {
-      rows: ['header', 'tools', 'tabs', 'results', 'primary'],
+      rows: ['header', 'tools', 'results', 'primary'],
       docked: ['primary'],
-      components: { ...listControls, results: ['list-row'] },
+      components: { ...invoiceControls, header: ['button'], results: ['list-row'] },
     },
-    1280: listDesktop,
-    1920: listDesktop,
+    1280: invoiceDesktop,
+    1920: invoiceDesktop,
   },
   'buero-abrechnung-auftrag': {
     pattern: 'record-page',

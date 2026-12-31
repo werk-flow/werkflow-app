@@ -1,0 +1,37 @@
+# Chooses a picture in the phone's own library picker. Its words are the phone's, in English on both
+# test devices. A new iPhone simulator has pictures of its own and needs minutes to take another one; a
+# new Android emulator has none, so the job gives it one before the flows (e2e/run.ts).
+appId: ${APP_ID}
+---
+# The notice about a refused camera moves the button below the visible part.
+- scrollUntilVisible:
+    element: Aus der Galerie wählen
+    centerElement: true
+- tapOn: Aus der Galerie wählen
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: Photo, .*
+          timeout: 60000
+      # While the picker still moves in, it takes a tap and chooses nothing.
+      - waitForAnimationToEnd
+      - tapOn: Photo, .*
+      # The button shows a tick, and what it is called differs between versions of iOS.
+      - tapOn:
+          id: Add
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: Photo taken on .*
+          timeout: 60000
+      - tapOn:
+          text: Photo taken on .*
+          index: 0
+      - tapOn: (Add|Done).*
+- extendedWaitUntil:
+    visible: Foto 1
+    timeout: 60000

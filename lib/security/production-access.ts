@@ -1,9 +1,11 @@
-// check:changed scans docs/technical/environments.md
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { z } from '../zod';
+import { ENVIRONMENTS_DOC } from './supabase-dev-mcp';
+
+export { supabaseProjectRefs } from './supabase-dev-mcp';
 
 // Agents never read production data: every tool result goes to the model
 // provider (docs/technical/environments.md, "Work on production"). The PreToolUse
@@ -11,21 +13,6 @@ import { z } from '../zod';
 // the production Supabase project or returns Vercel's runtime logs, for Claude
 // Code and Codex alike. A staging build's output passes (`stagingDeploymentJobs`). No agent runs the Vercel CLI at all
 // (lib/security/account-sign-in.ts).
-
-const ENVIRONMENTS_DOC = 'docs/technical/environments.md';
-
-/**
- * The production and staging Supabase project refs, read from the one place the
- * repository records them: the first row of the cloud-backend table in
- * docs/technical/environments.md. The production ref stays out of app code
- * (the prodRefSelectors lint rule), so code reads it from there.
- */
-export function supabaseProjectRefs(repositoryRoot: string): { production: string; dev: string } | undefined {
-  const doc = readFileSync(resolve(repositoryRoot, ENVIRONMENTS_DOC), 'utf8');
-  const match = /^\| Supabase project \| `([a-z]{20})` \| `([a-z]{20})`/m.exec(doc);
-  const [, production, dev] = match ?? [];
-  return production && dev ? { production, dev } : undefined;
-}
 
 /**
  * The widest server part of an MCP tool name, `mcp__<server>__<tool>`. A server

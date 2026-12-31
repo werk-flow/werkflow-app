@@ -12,7 +12,13 @@ import {
   searchCustomers,
 } from './support/steps/customers';
 import { testData, visibleText, textInDom } from './support/steps/shared';
-import { createJob, fieldPackCallLink, fieldWorkPackContact, siteAccessText } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
+import {
+  fieldPackCallLink,
+  fieldPackTab,
+  fieldWorkPackContact,
+  siteAccessText,
+} from './support/steps/work-field-pack';
 
 // P1-01 — Customer contacts and work sites (@P1-01)
 // Bounded outcome: Admin/Büro maintain multiple contacts and durable work
@@ -101,6 +107,7 @@ test.describe('P1-01 Kontakte und Einsatzorte @P1-01', () => {
       await expect(visibleText(employeePage, formatSiteAddress(buildingB))).toBeVisible();
       await expect(visibleText(employeePage, siteAccessText(buildingB.accessNotes))).toBeVisible();
       const contact = fieldWorkPackContact(employeePage);
+      if (await contact.isHidden()) await fieldPackTab(employeePage.getByRole('main'), 'details').click();
       await expect(contact.getByText(manager.name, { exact: true })).toBeVisible();
       await expect(contact.getByText(manager.role, { exact: true })).toBeVisible();
       // The contact's phone number is a click-to-call link (normalized href).

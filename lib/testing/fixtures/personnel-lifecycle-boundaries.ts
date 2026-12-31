@@ -14,6 +14,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { saveRequirementInputSchema, type PersonnelRequirementType } from '@/lib/personnel/lifecycle';
 
 const ownRecordId = '60000000-0000-4000-8000-000000000001';
@@ -272,3 +273,38 @@ assert.deepEqual(await actions.getOwnPersonnelActions(), { success: false, error
 assert.deepEqual(await acknowledgement(ownRequirementId), { success: false, error: 'not_a_member' });
 assert.equal(world.rpcCalls.length, 1);
 assert.equal(databaseSnapshot(), initialDatabase, 'no self-service call may write rows outside the function');
+
+// A template limits one plan to 50 items, but nothing limits the plans of a
+// person: the office and the person see every item past the first page of rows.
+world.activeOrganizationCookie = ORGANIZATION_A;
+const PLAN_ITEMS = 50;
+const planIds = Array.from({ length: ROW_PAGE_SIZE / PLAN_ITEMS + 1 }, () => crypto.randomUUID());
+const planItems = planIds.flatMap((planId) =>
+  Array.from({ length: PLAN_ITEMS }, () => ({
+    ...requirement(crypto.randomUUID(), ownRecordId),
+    plan_id: planId,
+  })),
+);
+world.tables.personnel_onboarding_requirements = planItems;
+world.tables.personnel_onboarding_plans = planIds.map((id) => ({
+  id,
+  organization_id: ORGANIZATION_A,
+  employee_record_id: ownRecordId,
+  template_version_id: null,
+  name: 'Einarbeitung',
+  state: 'active',
+  target_start_date: null,
+  version: 1,
+  created_at: now,
+}));
+const planItemIds = planItems.map(({ id }) => id).sort();
+const ownItems = await actions.getOwnPersonnelActions();
+assert.ok(ownItems.success);
+assert.deepEqual(ownItems.data.requirements.map(({ id }) => id).sort(), planItemIds);
+signInAs(world, 'buero');
+const lifecycle = await actions.getPersonnelLifecycle(ownRecordId);
+assert.ok(lifecycle.success);
+assert.deepEqual(
+  lifecycle.data.plans.flatMap((plan) => plan.requirements.map(({ id }) => id)).sort(),
+  planItemIds,
+);

@@ -6,13 +6,6 @@ import type { OrganizationRetentionRefusal } from '../../org/types';
 /** `20261126-1530-a1b2c3`: UTC start minute and six random hex digits. */
 const RUN_ID = /^20\d{6}-\d{4}-[0-9a-f]{6}$/;
 const ORGANIZATION_PREFIX = 'Agenten-Test ';
-/** A reserved test domain (RFC 2606) for every actor that receives no mail: none leaves the internet's edge. */
-const ACTOR_DOMAIN = 'werkflow-agents.test';
-/**
- * Resend's simulated delivery address, which accepts a label after `+`: an invited member's mail goes
- * through the shared Resend account, reaches no person and never bounces.
- */
-const MEMBER_DOMAIN = 'resend.dev';
 /** How long a run's rows stay before any machine's cleanup removes them. */
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -41,15 +34,15 @@ export function isMemberRole(role: string): role is MemberRole {
 
 /** Where a run address holds its run id. */
 const RUN_SLOT = '{run}';
-/** The address of a run's actor that receives no mail, such as an Admin. */
-const ACTOR_ADDRESS = `agent+${RUN_SLOT}@${ACTOR_DOMAIN}`;
-/**
- * The address a run's member is invited at and signs in with: Resend's simulated delivery address,
- * labeled with the role and the run, so each run and role has its own.
- */
-const memberAddress = (role: MemberRole) => `delivered+agent-${role}-${RUN_SLOT}@${MEMBER_DOMAIN}`;
-/** Every address a run's actor can have, with `{run}` for the run id. */
-const RUN_ADDRESSES = [ACTOR_ADDRESS, ...MEMBER_ROLES.map(memberAddress)];
+/** Resend simulates delivery for both Admin billing mail and member invitations. */
+const deliveryAddress = (role: 'admin' | MemberRole) => `delivered+agent-${role}-${RUN_SLOT}@resend.dev`;
+const ADMIN_ADDRESS = deliveryAddress('admin');
+/** Normal cleanup also recognizes marked Admins created before billing mail used simulated delivery. */
+const RUN_ADDRESSES = [
+  ADMIN_ADDRESS,
+  ...MEMBER_ROLES.map(deliveryAddress),
+  `agent+${RUN_SLOT}@werkflow-agents.test`,
+];
 
 function filled(address: string, runId: string): string {
   if (!RUN_ID.test(runId)) throw new StagingFailure('A run address needs a run id.');
@@ -57,11 +50,11 @@ function filled(address: string, runId: string): string {
 }
 
 export function runActorEmail(runId: string): string {
-  return filled(ACTOR_ADDRESS, runId);
+  return filled(ADMIN_ADDRESS, runId);
 }
 
 export function runMemberEmail(runId: string, role: MemberRole): string {
-  return filled(memberAddress(role), runId);
+  return filled(deliveryAddress(role), runId);
 }
 
 /** The SQL `like` pattern of every run's organization name. */
@@ -71,10 +64,17 @@ export const RUN_ORGANIZATION_PATTERN = `${ORGANIZATION_PREFIX}%`;
  * Staging returns only actors whose run address matches their own marker. Only the secret key
  * writes the marker. No other user's id or address leaves the database.
  */
-export function runActorsQuery(): { query: string; parameters: string[] } {
+export function runActorsQuery(solo: string | null = null): { query: string; parameters: string[] } {
+  const users = `select id, email, created_at, run.marker as run_marker, run.retired as retired_marker from auth.users cross join lateral (select raw_app_meta_data->>'werkflow_agent_run' as marker, raw_app_meta_data->>'${RETIRED_MARKER}' as retired) run`;
+  // A photo claim covers only the new Admin. runActorEmail validates the marker before the read.
+  if (solo !== null)
+    return {
+      query: `${users} where run.marker = $1 and email = $2`,
+      parameters: [solo, runActorEmail(solo)],
+    };
   const addresses = RUN_ADDRESSES.map((_, index) => `replace($${index + 1}, '${RUN_SLOT}', run.marker)`);
   return {
-    query: `select id, email, created_at, run.marker as run_marker, run.retired as retired_marker from auth.users cross join lateral (select raw_app_meta_data->>'werkflow_agent_run' as marker, raw_app_meta_data->>'${RETIRED_MARKER}' as retired) run where run.marker ~ '^20[0-9]{6}-[0-9]{4}-[0-9a-f]{6}$' and email in (${addresses.join(', ')})`,
+    query: `${users} where run.marker ~ '^20[0-9]{6}-[0-9]{4}-[0-9a-f]{6}$' and email in (${addresses.join(', ')})`,
     parameters: [...RUN_ADDRESSES],
   };
 }
@@ -230,7 +230,7 @@ export function failureText(error: unknown, secrets: readonly string[]): string 
   if (!(error instanceof Error)) return 'unknown failure';
   const action = BROWSER_ACTION.exec(error.message.replace(/^Error: /, ''))?.[0];
   const kind = /^[A-Za-z]+$/.test(error.name) ? error.name : 'Error';
-  return action ? `${action} failed (${kind})` : `${kind}`;
+  return redact(action ? `${action} failed (${kind})` : kind, secrets);
 }
 
 /**
@@ -270,6 +270,8 @@ export function factLine(
   facts: Readonly<Record<string, Fact>> = {},
   secrets: readonly string[] = [],
 ): string {
+  if (redact(step, secrets) !== step || Object.keys(facts).some((name) => redact(name, secrets) !== name))
+    throw new StagingFailure('Print fixed step and field names only.');
   const parts = Object.entries(facts).map(([name, value]) => {
     if (typeof value === 'string' && redact(value, secrets) !== value)
       throw new StagingFailure(

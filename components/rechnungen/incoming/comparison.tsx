@@ -81,7 +81,8 @@ function comparisonFigures(line: ComparedRow['line']) {
     return amount && showBasis && suffix ? amount + ' je ' + suffix : amount;
   };
   const price = withBasis(invoicePrice, basis, priceUnit);
-  const prior = withBasis(orderPrice, String(line.order_price_quantity ?? 1), line.order_unit);
+  const orderBasis = comparisonQuantityText(String(line.order_price_quantity ?? 1));
+  const prior = withBasis(orderPrice, orderBasis, line.order_unit);
   return { ordered, received, billed, price, previous: prior === price ? null : prior };
 }
 

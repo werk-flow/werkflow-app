@@ -7,7 +7,7 @@ import {
   type MaterialDialogState,
 } from '@/components/inventar/job-material-dialog-model';
 import { MaterialItemPicker } from '@/components/inventar/job-material-item-picker';
-import { MaterialLineRow } from '@/components/inventar/job-material-line-row';
+import { materialLineRow } from '@/components/inventar/job-material-line-row';
 import type { JobMaterialLine } from '@/lib/inventory/types';
 
 function dialogRow(patch: Partial<MaterialDialogRow> = {}): MaterialDialogRow {
@@ -83,17 +83,17 @@ const takenLine: JobMaterialLine = {
 function renderLine(line: JobMaterialLine): string {
   return textOf(
     renderToStaticMarkup(
-      <MaterialLineRow
-        line={line}
-        isAdminOrManager={false}
-        isBusy={false}
-        locations={[]}
-        onTake={() => {}}
-        onUse={() => {}}
-        onReturn={() => {}}
-        onEdit={() => {}}
-        onDelete={() => {}}
-      />,
+      materialLineRow({
+        line,
+        isAdminOrManager: false,
+        pending: null,
+        locations: [],
+        onTake: () => {},
+        onUse: () => {},
+        onReturn: () => {},
+        onEdit: () => {},
+        onDelete: () => {},
+      }),
     ),
   );
 }

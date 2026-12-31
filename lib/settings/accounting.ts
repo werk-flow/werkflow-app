@@ -29,7 +29,7 @@ type OtherDays = Pick<
   Database['public']['Tables']['accounting_mapping_versions']['Row'],
   'customer_payments_from' | 'supplier_payments_from' | 'supplier_invoices_from'
 >;
-function indexOfCase(row: InvoiceCase): number {
+export function indexOfCase(row: InvoiceCase): number {
   return invoiceCases.findIndex(
     (c) =>
       c.purpose === row.purpose &&

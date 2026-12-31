@@ -72,7 +72,16 @@ export const saveArticleSupplierSchema = z.object({
   isPreferred: z.boolean(),
 });
 
-export const removeArticleSupplierSchema = z.object({ referenceId: uuidSchema });
+/** The reference to remove, with the supplier and article number the dialog showed as they were read. */
+export const removeArticleSupplierSchema = z.object({
+  referenceId: uuidSchema,
+  expectedSupplierId: uuidSchema,
+  // The database counts the characters of the trimmed number, so a stored one can be longer; it is compared as stored.
+  expectedSupplierArticleNumber: z
+    .string()
+    .refine((number) => [...number.trim()].length <= 200)
+    .nullable(),
+});
 
 /** A price the office enters: cents per price quantity of base units, from a Berlin day on. */
 export const addArticlePriceSchema = z.object({

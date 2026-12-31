@@ -10,15 +10,20 @@ export type PhotoCaseListEntry = {
   customerPhone: string | null;
   /** When the customer reached the asked stage; for a sent link the latest one, so a reminded customer looks reminded. */
   stageDate: string;
-  /** Nothing was sent yet: the office can give a further link. */
+  /** Something is still to be sent: the office can give a further link. */
   awaitsCustomer: boolean;
   /** No photo came within two days of the latest link, when the page was read. */
   reminderDue: boolean;
+  /** Every link for what is still to be sent ran out, so the customer can open none. */
+  linkExpired: boolean;
   /** How many photos arrived that the customer has not sent yet; the photos themselves stay hidden until then. */
   unsentPhotos: number;
   /** No Anfrage came of it, so the office can delete it. */
   deletable: boolean;
 };
+
+/** The page of one case. */
+export const photoCaseHref = (caseId: string): string => `/automationen/${encodeURIComponent(caseId)}`;
 
 export type PhotoCasePage = {
   /** How many customers are in each stage. */

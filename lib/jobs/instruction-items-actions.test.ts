@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 
 // The actions need module mocks for identity, cookies and the database, which
 // would leak into other test files; each fixture runs them in its own process.
-async function runFixture(fileName: string): Promise<void> {
-  const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../testing/fixtures', fileName)], {
+async function runFixture(fileName: string, ...flags: string[]): Promise<void> {
+  const fixture = resolve(import.meta.dir, '../testing/fixtures', fileName);
+  const child = Bun.spawn([process.execPath, ...flags, fixture], {
     cwd: resolve(import.meta.dir, '../..'),
     stdout: 'pipe',
     stderr: 'pipe',
@@ -21,10 +22,14 @@ test('Instruction list changes are manager-only, never reach another organizatio
   await runFixture('instruction-item-action-boundaries.ts');
 });
 
-test('An instruction reader names a former member without their current email or avatar path', async () => {
+test('An instruction reader names a former member, and for an employee everyone, without email or avatar path', async () => {
   await runFixture('instruction-item-reader-boundaries.ts');
 });
 
 test('A tick waits three times after the identity check and is refused or fails before it writes', async () => {
   await runFixture('instruction-item-waits.ts');
+});
+
+test('the office render reuses the authorized job and site after checklist, material and status saves', async () => {
+  await runFixture('job-detail-waits.ts', '--conditions=react-server');
 });

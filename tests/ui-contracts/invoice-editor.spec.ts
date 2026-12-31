@@ -405,18 +405,27 @@ test('an invoice asks for its first send before payment', async ({ page }) => {
   await expect(
     nextStepPanel(page).getByText('Die Versandvorschläge konnten nicht geladen werden'),
   ).toBeVisible();
-  // A channel the page could not read claims no e-mail.
-  for (const name of ['unsent-post', 'unsent-unknown'] as const) {
+});
+
+// A channel the page could not read claims no e-mail.
+for (const name of ['unsent-post', 'unsent-unknown'] as const)
+  test(`the first send of ${name} claims no e-mail`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
-    await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
-  }
-  for (const name of ['plain', 'sends-unread'] as const) {
+    await expect(nextStepPanel(page).getByRole('button')).toHaveText([
+      'Versand vorbereiten',
+      'Als manuell versendet markieren',
+    ]);
+  });
+
+for (const name of ['plain', 'sends-unread'] as const)
+  test(`the send history of ${name} leaves the first send behind`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
     await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
-    await expect(steps).toHaveCount(name === 'plain' ? 1 : 0);
-  }
-  await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toBeVisible();
-});
+    await expect(nextStepPanel(page).getByRole('button')).toHaveCount(name === 'plain' ? 1 : 0);
+    await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(
+      name === 'plain' ? 0 : 1,
+    );
+  });
 
 // The next step goes with the first send, and with it the button that opened the dialog.
 test('after the first send the keyboard stands on the button that sends again', async ({ page }) => {
@@ -883,20 +892,98 @@ for (const width of [1280, 1920]) {
   });
 }
 
-const paymentButton = (page: Page) =>
-  page.getByRole('main').getByRole('button', { name: 'Zahlung erfassen', exact: true });
-test('only a successful delivery promotes payment, including post and a send outside the newest fifty', async ({
+for (const width of [375, 1280]) {
+  test(`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+    await openContractFixture(page, 'invoice-list', { stylesheet: true });
+    await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
+    const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+    await expect(search).toHaveValue('Alt');
+    await search.fill('Sommer');
+    await page.keyboard.press('Tab'); // Clear search
+    if (width === 1280) await page.keyboard.press('Tab'); // Refresh
+    await page.keyboard.press('Tab');
+    const trigger = page.getByRole('button', {
+      name: width === 375 ? /^Filter( 1)?$/ : /^Status: (Alle|Zur Freigabe)$/,
+    });
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
+    await expect(waiting).toBeVisible();
+    if (width === 375) await page.keyboard.press('Tab'); // Past the sheet's close button
+    await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(waiting).toBeChecked();
+    const latest = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
+        ),
+      );
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
+    await page.keyboard.press('Escape');
+    await page.clock.resume();
+    await expect(trigger).toBeFocused();
+    await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
+  });
+}
+
+test('opening a filtered invoice list by keyboard starts the arrow keys at the linked status', async ({
   page,
 }) => {
-  for (const example of [
-    'manual',
-    'failed',
-    'earlier-sent',
-    'failed-only',
-    'sending',
-    'sends-unread',
-    'correction',
-  ] as const) {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?status=zur_freigabe'));
+  await page.getByRole('button', { name: 'Status: Zur Freigabe', exact: true }).press('Enter');
+  const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)' });
+  await expect(waiting).toBeChecked();
+  await expect.soft(waiting).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Ausgestellt' })).toBeChecked();
+});
+
+test('invoice links and history restore the status and search, and an empty result resets both', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  const restore = (query: string) =>
+    page.evaluate((query) => window.listNavigationContract.commit('/rechnungen?' + query, true), query);
+  const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+  const waiting = page.getByRole('button', { name: 'Status: Zur Freigabe', exact: true });
+  await restore('status=zur_freigabe');
+  await expect(waiting).toBeVisible();
+  await search.fill('Sommer');
+  await restore('status=storniert&q=Winter&page=2');
+  await expect(search).toHaveValue('Winter');
+  await expect(page.getByRole('button', { name: 'Status: Storniert', exact: true })).toBeVisible();
+  await restore('status=zur_freigabe');
+  await expect(search).toHaveValue('');
+  await expect(waiting).toBeVisible();
+  await restore('status=storniert&q=Winter&page=2');
+  await page.getByRole('button', { name: 'Filter zurücksetzen', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Status: Alle', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.listNavigationContract.requests.at(-1))).toBe('/rechnungen?');
+});
+
+const paymentButton = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: 'Zahlung erfassen', exact: true });
+// A post delivery counts, and so does a send outside the newest fifty.
+for (const example of [
+  'manual',
+  'failed',
+  'earlier-sent',
+  'failed-only',
+  'sending',
+  'sends-unread',
+  'correction',
+] as const)
+  test(`only a successful delivery promotes payment: ${example}`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${example}`, { heading: 'RE-2037' });
     const delivered = ['manual', 'failed', 'earlier-sent'].includes(example);
     await expect(paymentButton(page)).toHaveCount(1);
@@ -908,7 +995,9 @@ test('only a successful delivery promotes payment, including post and a send out
       await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
       await expect(nextStepPanel(page)).toContainText('Frag am besten beim Kunden nach');
     }
-  }
+  });
+
+test('a paid invoice that was never sent asks for its send, not for a payment', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-paid-unsent', { heading: 'RE-2037' });
   await expect(paymentButton(page)).toHaveCount(0);
   await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
@@ -1058,9 +1147,8 @@ for (const width of [375, 768, 1280]) {
       section.getByText(amount, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
     expect(await right('100,00 €')).toBe(await right('7,00 €'));
   });
-  test(
-    'the issued payment and reversal dialogs keep keyboard focus and axe at ' + width,
-    async ({ page }) => {
+  for (const entry of ['payment', 'reversal'] as const)
+    test(`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openContractFixture(page, 'invoice-record-partial', {
         heading: 'RE-2037',
@@ -1070,22 +1158,20 @@ for (const width of [375, 768, 1280]) {
       const menu = page
         .getByRole('region', { name: 'Zahlungen', exact: true })
         .getByRole('button', { name: 'Aktionen öffnen' });
-      for (const opener of [paymentButton(page), menu]) {
-        await opener.press('Enter');
-        if (opener === menu) await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
-        const dialog = page.getByRole('dialog');
-        await expect(dialog).toBeVisible();
-        for (const scheme of ['light', 'dark'] as const) {
-          await switchScheme(page, scheme);
-          await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
-          await page.keyboard.press('Tab');
-          await expect(dialog.locator(':focus')).toHaveCount(1);
-        }
-        await page.keyboard.press('Escape');
-        await expect(opener).toBeFocused();
+      const opener = entry === 'payment' ? paymentButton(page) : menu;
+      await opener.press('Enter');
+      if (entry === 'reversal') await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      for (const scheme of ['light', 'dark'] as const) {
+        await switchScheme(page, scheme);
+        await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
+        await page.keyboard.press('Tab');
+        await expect(dialog.locator(':focus')).toHaveCount(1);
       }
-    },
-  );
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+    });
 }
 
 test('after reversal only unused Skonto is proposed, and a larger deduction stays explicit', async ({

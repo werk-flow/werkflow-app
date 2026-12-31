@@ -1,3 +1,11 @@
+import {
+  closeMonthButton,
+  periodMenuButton,
+  preparePeriodMonth,
+  reopenPeriodItem,
+  reopenDialog,
+} from '../../../golden/support/steps/time-periods';
+import { previousTestBusinessMonth } from '../../../../lib/testing/runner/business-date';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { addLocalDays } from '@werkflow/domain/berlin';
@@ -62,7 +70,11 @@ import {
   timeAccountAdjustmentDialog,
   timeAccountCorrectionButton,
 } from '../../../golden/support/steps/time-accounts';
-import { timeAccountSettings } from '../../../golden/support/steps/time-area';
+import {
+  timeAccountSettings,
+  periodPreparationButton,
+  periodPreparationDialog,
+} from '../../../golden/support/steps/time-area';
 import {
   addMissedTimeButton,
   TIME_CORRECTION_COPY,
@@ -86,7 +98,11 @@ import {
   vacationRequestDialog,
 } from '../../../golden/support/steps/vacation';
 import { accountMenuButton, openAccountMenu } from '../../../golden/support/steps/organization';
-import { fieldPackSiteAccessButton, fieldPackSiteAccessDialog } from '../../../golden/support/steps/work';
+import {
+  fieldPackSiteAccessButton,
+  fieldPackSiteAccessDialog,
+  fieldPackTab,
+} from '../../../golden/support/steps/work-field-pack';
 import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { prepareLayoutDetails } from '../layout-fixtures';
@@ -321,6 +337,25 @@ export const TIME_OPENERS = {
     },
     layer: (page) => page.getByRole('dialog', { name: 'Regel ändern', exact: true }),
   },
+  'time.period-reopen': {
+    trigger: async ({ page, world }) => {
+      const address = await surfaceFixture(world, 'time.period-reopen', async () => {
+        // Before the seeded entry dates, the month can close without changing anyone's account or payroll setup.
+        await preparePeriodMonth(page, previousTestBusinessMonth().month);
+        await closeMonthButton(page).click();
+        await expect(periodMenuButton(page)).toBeVisible();
+        return new URL(page.url()).pathname;
+      });
+      if (new URL(page.url()).pathname !== address) await page.goto(address);
+      return enabled(await reopenPeriodItem(page));
+    },
+    layer: reopenDialog,
+    returnFocus: ({ page }) => periodMenuButton(page),
+  },
+  'time.period-prepare': {
+    trigger: ({ page }) => enabled(periodPreparationButton(page)),
+    layer: periodPreparationDialog,
+  },
   'time.account-adjustment': {
     trigger: (context) => timeAccountCorrection(context, 'correctAccount'),
     layer: timeAccountAdjustmentDialog,
@@ -460,6 +495,7 @@ export const TIME_OPENERS = {
       await prepareFieldEquipment(world);
       await page.reload();
       await hydratedAndSettled(page);
+      await fieldPackTab(page.getByRole('main'), 'details').click();
       return page.getByRole('button', { name: /^Verlauf und Dokumente von / });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Verlauf und Dokumente' }),

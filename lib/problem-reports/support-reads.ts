@@ -195,7 +195,7 @@ export async function readSupportQueuePage(
       'readSupportQueuePage: report count failed',
       narrowQueue(
         admin
-          // tenant-scope: cross-organization-by-design — the count of the same queue
+          // tenant-scope: cross-organization-by-design — the count of the same queue, across every organization
           .from('problem_reports')
           .select('id', { count: 'exact' })
           .limit(1),
@@ -449,9 +449,9 @@ async function recordOpening(
   report: OriginalRow,
   fileId: string | null,
 ): Promise<boolean> {
+  // tenant-scope: cross-organization-by-design — support opens a report of any organization; the loaded report's own organization scopes the call
   const { error } = await admin.rpc(
     'record_problem_report_opening',
-    // tenant-scope: cross-organization-by-design — support opens a report of any organization; the loaded report's own organization scopes the call
     openingArguments(report, actorId, fileId),
   );
   if (error) logError('recordOpening: opening history failed', error);

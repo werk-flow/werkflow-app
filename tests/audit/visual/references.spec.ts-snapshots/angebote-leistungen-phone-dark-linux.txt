@@ -1,17 +1,15 @@
-Angebote
+Leistungen
+0 Leistungen
 Angebote
 Leistungen
 Leistungspakete
 Textbausteine
-Leistungen
 Arbeitszeit, Anfahrt, Pauschalen, Gebühren und Fremdleistungen mit Preisen, die ab einem Tag gelten.
-Leistung anlegen
-Aktive Leistungen
-0
-Leistungen
+Filter
 Noch keine Leistungen
 Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.
 Erste Leistung anlegen
+Leistung anlegen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

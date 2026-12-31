@@ -224,6 +224,8 @@ if (hasFlock()) {
     expect(await exited(heavyRun(directory, ['true']))).toBe(0);
     const groups = join(directory, 'groups-0');
     expect(readdirSync(groups)).toEqual([]);
+    // The launcher can exit while its holder still scans this folder for commands to end.
+    await waitForFreeSlot(directory);
     // A record from before a restart: its id may be any process's by now.
     const bystander = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
     processes.push(bystander);
@@ -234,7 +236,8 @@ if (hasFlock()) {
     writeFileSync(join(groups, String(bystander.pid)), `${pid}\n`);
     // The new owner dies as its holder takes the lock, before it could do anything itself.
     const slot = await tryFlock(join(directory, 'slot-0'), pid, groups);
-    await slot?.released;
+    if (!slot) throw new Error('The new holder never acquired the slot with the stale record.');
+    await slot.released;
     bystander.stdin.end();
     expect(await ended).toBe(0);
   });

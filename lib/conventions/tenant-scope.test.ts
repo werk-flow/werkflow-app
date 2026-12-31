@@ -9,6 +9,8 @@ import {
   type OriginScope,
 } from './organization-origin';
 import { listProductSources, repositoryRoot } from './product-sources';
+import { shownOrganization } from './rpc-arguments';
+import { commentsAbove, lineComments, type LineComment } from './source-comments';
 import {
   bindingInitializer,
   chainCalls,
@@ -33,10 +35,15 @@ import {
 // A receiver counts as the admin client unless it is provably the caller's
 // RLS client (a binding of `createSupabaseServerClient()` or the browser
 // client), so an unknown client is treated as privileged. An annotation that
-// excuses no unfiltered query fails too, so the comments describe the code.
+// excuses no unfiltered query fails too, so the comments describe the code, and
+// one annotation excuses one call: a second caller states its own reason.
 // A privileged `.rpc(...)` passes the function's organization argument (from
-// the generated types), or its function sits in UNSCOPED_FUNCTIONS, or it
-// carries an annotation when a helper built its arguments. The organization
+// the generated types). Literal arguments are read, spreads included
+// (lib/conventions/rpc-arguments.ts), and no annotation excuses one that leaves
+// the organization out. It carries an annotation when its arguments cannot be
+// read, with a reason from UNREADABLE_ARGUMENT_REASONS, or when the function
+// takes no organization. An annotation is a real `//` comment of its own call:
+// one inside an argument belongs to what is nested there. The organization
 // value of a filter or an rpc must derive from a resolved context, a
 // resolver's argument or a scoped read (lib/conventions/organization-origin.ts),
 // never from a Server Action's raw parameter.
@@ -50,63 +57,21 @@ const TENANT_SCOPE_REASONS = {
   'cross-organization-by-design':
     "spans organizations on purpose, for example the signed-in user's memberships or a global lookup",
   'built-from-context':
-    "passes rpc arguments that a module helper built from the resolved context's organization",
+    "passes rpc arguments this file cannot show, built from the resolved context's organization",
 } as const;
 
-// Database functions without an organization argument, each with the argument
-// that scopes it instead. A privileged rpc of any other such function fails;
-// an entry that no product code calls, or whose function gained an
-// organization argument, fails as stale.
-const UNSCOPED_FUNCTIONS: Readonly<Record<string, string>> = {
-  get_invite_by_code: 'Looks up one invitation by its unguessable code before the caller is a member.',
-  redeem_organization_invite_for_user:
-    'Redeems an invite code for the verified user; the code names the organization.',
-  check_user_exists_by_email:
-    'Global account lookup by email for the invite flow; returns no organization data.',
-  create_organization_from_subscription:
-    "Creates the organization the verified user's own paid Checkout reserved, with that user as its first admin.",
-  read_login_deletion_rule:
-    'Answers for the verified user alone whether their own login may go; the rule spans every organization of theirs.',
-  list_unfinished_login_deletions:
-    'The scheduled run has no caller; it lists only logins that their own person deleted, which belong to no organization.',
-  consume_rate_limit: 'Counts attempts per keyed subject hash; the limits are global, not per organization.',
-  receive_ids_basket:
-    "Takes the organization, user and target from the one-time token's row; a shop's post names no organization.",
-  open_photo_case:
-    "Takes the organization and the case from the photo link's token row; its caller has no account.",
-  redeem_photo_case_code:
-    "Takes the organization and the case from the code's token row; its caller has no account.",
-  send_photo_case:
-    "Takes the organization and the case from the photo link's token row; its caller has no account.",
-  transition_email_change:
-    "Changes the verified user's own email-change state, which belongs to no organization.",
-  withdraw_time_correction:
-    'The function accepts only the request author passed as p_actor_id (time_correction_not_requester).',
-  decide_time_correction:
-    "The action resolves the caller in the request's organization and checks the time-approval responsibility there first.",
-  decide_time_correction_batch:
-    'The action requires one organization for all requests, resolves the caller in it and checks the time-approval responsibility first.',
-  revise_time_correction_request:
-    "The action resolves the caller in the request's organization first; the function accepts only the request author as p_actor_id.",
-  end_responsibility_delegation:
-    "The action reads the delegation inside the caller's organization first; the function checks the actor in the delegation's organization.",
-  claim_storage_purge:
-    'The scheduled purge has no caller and spans every organization; each claimed entry names its organization, whose prefix alone its object is deleted in.',
-  complete_storage_purge: 'Removes, by id, only the entries the scheduled purge just claimed and deleted.',
-  list_problem_reports_due_for_retention:
-    'The scheduled retention run has no caller and spans every organization; each listed report names its organization, which the deletion call passes.',
-  claim_werkflow_billing_signal:
-    'Records a Stripe event id that Stripe signed; the ledger holds no organization data, and a handler finds the organization from the Stripe customer.',
-  settle_werkflow_billing_signal:
-    'Settles, by its Stripe event id, only the signal the same request just claimed.',
-  mark_werkflow_billing_mail_undelivered:
-    'Marks, by the provider message id of a signal Resend signed, only the mails WerkFlow sent under it; each answered row names its own organization, and the handler passes no other.',
-  record_resend_webhook_event: 'Records a Svix id that Resend signed; the record holds no organization data.',
-};
+/** The reasons for arguments the scan cannot read of a function that takes an organization. */
+const UNREADABLE_ARGUMENT_REASONS = ['built-from-context', 'cross-organization-by-design'];
+
+/** Shorter than this, an explanation names no fact about the call. */
+const MINIMUM_EXPLANATION_LENGTH = 30;
 
 const ORGANIZATION_ARGUMENT_NAMES = ['p_organization_id', 'p_org_id', 'organization_id', 'org_id'];
 
-const ANNOTATION = /\/\/\s*tenant-scope:\s*([a-z-]+)\s*(?:[—–-]+\s*(.*))?$/;
+const ANNOTATION = /^\/\/\s*tenant-scope:\s*([a-z-]+)\s*(?:[—–-]+\s*(.*))?$/;
+
+/** A file without these words calls no client, in whatever form. */
+const MAY_QUERY = /\brpc\b|[.[]\s*['"`(]*from\b|tenant-scope:/;
 
 const RLS_CLIENT_FACTORIES = new Set([
   'createSupabaseServerClient',
@@ -219,18 +184,35 @@ function isRlsClient(receiver: ts.Expression): boolean {
   return fileInitializer !== undefined && isRlsClient(fileInitializer);
 }
 
-function annotationAbove(source: ts.SourceFile, lines: string[], node: ts.Node, fromCall: ts.CallExpression) {
-  const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
-  const end = source.getLineAndCharacterOfPosition(fromCall.getEnd()).line;
-  const candidates: number[] = [];
-  for (let line = start - 1; line >= 0 && /^\s*\/\//.test(lines[line] ?? ''); line -= 1)
-    candidates.push(line);
-  for (let line = start; line <= end; line += 1) candidates.push(line);
-  for (const line of candidates) {
-    const match = ANNOTATION.exec((lines[line] ?? '').trim());
-    if (match) return { line, reason: match[1] ?? '', explanation: (match[2] ?? '').trim() };
+type Annotation = LineComment & { reason: string; explanation: string; used: boolean };
+
+/** Whether the comment stands inside an argument of a call on the chain, and so belongs to what is nested there. */
+function insideArgument(pos: number, call: ts.CallExpression): boolean {
+  for (let current: ts.Expression = call; ; current = current.expression) {
+    if (ts.isCallExpression(current)) {
+      if (current.arguments.some((argument) => argument.pos <= pos && pos < argument.end)) return true;
+    } else if (!ts.isPropertyAccessExpression(current) && !ts.isElementAccessExpression(current)) {
+      if (!ts.isParenthesizedExpression(current) && !ts.isNonNullExpression(current)) return false;
+    }
   }
-  return undefined;
+}
+
+/**
+ * The annotation of one call: in the unbroken comment lines directly above
+ * its statement, or on the chain itself, outside every argument.
+ */
+function annotationOf(
+  annotations: readonly Annotation[],
+  comments: readonly LineComment[],
+  top: ts.Expression,
+  call: ts.CallExpression,
+): Annotation | undefined {
+  const above = new Set(commentsAbove(comments, top).map(({ pos }) => pos));
+  const chainStart = Math.max(chainAnchor(top).getStart(), top.pos);
+  return (
+    annotations.findLast(({ pos }) => above.has(pos)) ??
+    annotations.find(({ pos }) => pos >= chainStart && pos < call.getEnd() && !insideArgument(pos, call))
+  );
 }
 
 /** The expression a chain hangs from: the statement-level start used to look for an annotation. */
@@ -258,46 +240,23 @@ function organizationFilterValues(chainCall: ChainCall): ts.Expression[] {
   const { method, call } = chainCall;
   if (method === 'match') {
     const filter = call.arguments[0] && unwrap(call.arguments[0]);
-    return filter ? organizationPropertyValues(filter, 'organization_id') : [];
+    return shownOrganization(filter, ['organization_id']).values;
   }
   const value = call.arguments[method === 'filter' ? 2 : 1];
   return value ? [value] : [];
 }
 
-function organizationPropertyValues(node: ts.Expression, name: string, depth = 0): ts.Expression[] {
-  if (!ts.isObjectLiteralExpression(node) || depth > 4) return [];
-  return node.properties.flatMap((property) => {
-    if (ts.isSpreadAssignment(property)) {
-      const spread = rpcArgumentObject(property.expression);
-      return spread ? organizationPropertyValues(spread, name, depth + 1) : [];
-    }
-    if (ts.isShorthandPropertyAssignment(property) && property.name.text === name) return [property.name];
-    if (
-      ts.isPropertyAssignment(property) &&
-      (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) &&
-      property.name.text === name
-    )
-      return [property.initializer];
-    return [];
-  });
-}
-
-/** The object literal an rpc receives: inline, through `rpcArgs(name, {...})`, or bound to a const. */
-function rpcArgumentObject(
-  argument: ts.Expression | undefined,
-  depth = 0,
-): ts.ObjectLiteralExpression | undefined {
-  if (!argument || depth > 4) return undefined;
-  const node = unwrap(argument);
-  if (ts.isObjectLiteralExpression(node)) return node;
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'rpcArgs') {
-    return rpcArgumentObject(node.arguments[1], depth + 1);
-  }
-  if (ts.isIdentifier(node)) {
-    const initializer = bindingInitializer(enclosingFunction(node) ?? node.getSourceFile(), node.text);
-    return rpcArgumentObject(initializer, depth + 1);
-  }
-  return undefined;
+/** The function a call names, also as `(admin.rpc)(…)` and `admin['rpc'](…)`, and what it is called on. */
+function calledMember(
+  call: ts.CallExpression,
+): { method: string; name: ts.Node; receiver: ts.Expression } | undefined {
+  const callee = unwrap(call.expression);
+  if (ts.isPropertyAccessExpression(callee))
+    return { method: callee.name.text, name: callee.name, receiver: callee.expression };
+  if (!ts.isElementAccessExpression(callee)) return undefined;
+  const name = callee.argumentExpression;
+  const method = stringValue(unwrap(name));
+  return method === undefined ? undefined : { method, name, receiver: callee.expression };
 }
 
 /** Why an organization value is not trusted, or undefined when it derives from the resolved context. */
@@ -315,76 +274,79 @@ function scanTenantScope(
   text: string,
   tables: ReadonlySet<string>,
   functions: ReadonlyMap<string, string | null> = new Map(),
-): { findings: TenantFinding[]; annotations: { line: number; used: boolean; reason: string }[] } {
+): { findings: TenantFinding[]; annotations: Annotation[] } {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const lines = text.split(/\r?\n/);
+  const comments = text.includes('tenant-scope:') ? lineComments(source) : [];
   const findings: TenantFinding[] = [];
-  const annotations = new Map<number, { line: number; used: boolean; reason: string }>();
-  lines.forEach((content, index) => {
-    const match = ANNOTATION.exec(content.trim());
-    if (match) annotations.set(index, { line: index + 1, used: false, reason: match[1] ?? '' });
+  const annotations = comments.flatMap((comment): Annotation[] => {
+    const match = ANNOTATION.exec(comment.text);
+    if (!match) return [];
+    return [{ ...comment, reason: match[1] ?? '', explanation: (match[2] ?? '').trim(), used: false }];
   });
   const originScope: OriginScope = moduleOriginScope(source);
 
-  /** Records the annotation above `node`; returns a finding text when it is missing or malformed. */
-  const reviewedReason = (node: ts.Expression, call: ts.CallExpression): string | undefined => {
-    const annotation = annotationAbove(source, lines, chainAnchor(node), call);
+  /** What is wrong with the annotation that excuses a call, or undefined when it excuses it. */
+  const reviewedReason = (
+    top: ts.Expression,
+    call: ts.CallExpression,
+    unreadableArguments = false,
+  ): string | undefined => {
+    const annotation = annotationOf(annotations, comments, top, call);
     if (!annotation) return 'no tenant-scope annotation';
-    const record = annotations.get(annotation.line);
-    if (record) record.used = true;
-    if (!(annotation.reason in TENANT_SCOPE_REASONS))
-      return `unknown tenant-scope reason "${annotation.reason}"`;
-    if (annotation.explanation.length < 12)
-      return `tenant-scope ${annotation.reason} needs a "— why" explanation`;
+    if (annotation.used) return 'a tenant-scope annotation that already excuses another call';
+    annotation.used = true;
+    const { reason, explanation } = annotation;
+    if (!Object.hasOwn(TENANT_SCOPE_REASONS, reason)) return `unknown tenant-scope reason "${reason}"`;
+    if (unreadableArguments && !UNREADABLE_ARGUMENT_REASONS.includes(reason))
+      return `tenant-scope ${reason}, but arguments the scan cannot read need ${UNREADABLE_ARGUMENT_REASONS.join(' or ')}`;
+    if (reason === 'built-from-context' && !unreadableArguments)
+      return 'tenant-scope built-from-context, which is only for arguments the scan cannot read';
+    if (explanation.length < MINIMUM_EXPLANATION_LENGTH)
+      return `tenant-scope ${reason} needs a "— why" explanation of ${MINIMUM_EXPLANATION_LENGTH} or more characters`;
     return undefined;
   };
 
   const scanRpc = (node: ts.CallExpression, receiver: ts.Expression): void => {
     if (isRlsClient(receiver)) return;
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-    const name = stringValue(node.arguments[0]);
+    const name = stringValue(node.arguments[0] && unwrap(node.arguments[0]));
     const table = `rpc ${name ?? '<runtime name>'}`;
     if (name !== undefined && functions.get(name) === null) {
-      if (!(name in UNSCOPED_FUNCTIONS))
-        findings.push({
-          file,
-          line,
-          table,
-          problem: 'takes no organization argument and is not in UNSCOPED_FUNCTIONS',
-        });
+      const problem = reviewedReason(chainCalls(node).top, node);
+      if (problem)
+        findings.push({ file, line, table, problem: `takes no organization argument and has ${problem}` });
       return;
     }
     // A runtime name is checked against every organization argument name.
     const argumentNames =
       name === undefined ? ORGANIZATION_ARGUMENT_NAMES : [functions.get(name) ?? 'p_organization_id'];
-    const args = rpcArgumentObject(node.arguments[1]);
-    const [value] = args
-      ? argumentNames.flatMap((argument) => organizationPropertyValues(args, argument))
-      : [];
-    if (!value) {
-      const problem = reviewedReason(chainCalls(node).top, node);
-      if (problem)
-        findings.push({
-          file,
-          line,
-          table,
-          problem: `does not visibly pass its organization and has ${problem}`,
-        });
-      return;
-    }
-    const problem = untrustedOrigin(value, originScope);
-    if (problem) findings.push({ file, line, table, problem });
+    const { values, passed } = shownOrganization(node.arguments[1], argumentNames);
+    const untrusted = values.flatMap((value) => untrustedOrigin(value, originScope) ?? []);
+    findings.push(...untrusted.map((problem) => ({ file, line, table, problem })));
+    if (untrusted.length > 0 || passed === 'always') return;
+    const problem =
+      name !== undefined && passed === 'never'
+        ? `no ${argumentNames.join()} among its arguments`
+        : reviewedReason(chainCalls(node).top, node, passed === 'unknown');
+    if (problem)
+      findings.push({
+        file,
+        line,
+        table,
+        problem: `does not visibly pass its organization and has ${problem}`,
+      });
   };
 
   ts.forEachChild(source, function visit(node) {
     ts.forEachChild(node, visit);
-    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
-    if (node.expression.name.text === 'rpc') {
-      scanRpc(node, node.expression.expression);
+    const called = ts.isCallExpression(node) ? calledMember(node) : undefined;
+    if (!ts.isCallExpression(node) || !called) return;
+    const { method: calledMethod, name, receiver } = called;
+    if (calledMethod === 'rpc') {
+      scanRpc(node, receiver);
       return;
     }
-    if (node.expression.name.text !== 'from') return;
-    const receiver = node.expression.expression;
+    if (calledMethod !== 'from') return;
     if (ts.isPropertyAccessExpression(receiver) && receiver.name.text === 'storage') return;
     if (ts.isIdentifier(receiver) && /^(Array|Buffer|Object|Uint8Array)$/.test(receiver.text)) return;
     const tableArgument = node.arguments[0];
@@ -395,8 +357,7 @@ function scanTenantScope(
     if ((literalTable !== undefined && !tables.has(literalTable)) || isRlsClient(receiver)) return;
     const { calls, top } = chainCalls(node);
     const allCalls = [...calls, ...continuationCalls(top)];
-    const line = source.getLineAndCharacterOfPosition(node.expression.name.getStart(source)).line + 1;
-    const annotation = annotationAbove(source, lines, chainAnchor(top), node);
+    const line = source.getLineAndCharacterOfPosition(name.getStart(source)).line + 1;
     const scoped =
       allCalls.some(filtersOrganization) ||
       allCalls.some(
@@ -409,26 +370,11 @@ function scanTenantScope(
       const problem = untrustedOrigin(value, originScope);
       if (problem) findings.push({ file, line, table, problem });
     }
-    if (annotation) {
-      const record = annotations.get(annotation.line);
-      if (record) record.used = !scoped;
-      if (scoped) return;
-      if (!(annotation.reason in TENANT_SCOPE_REASONS)) {
-        findings.push({ file, line, table, problem: `unknown tenant-scope reason "${annotation.reason}"` });
-      } else if (annotation.explanation.length < 12) {
-        findings.push({
-          file,
-          line,
-          table,
-          problem: `tenant-scope ${annotation.reason} needs a "— why" explanation`,
-        });
-      }
-      return;
-    }
-    if (!scoped)
-      findings.push({ file, line, table, problem: 'no organization filter and no tenant-scope annotation' });
+    if (scoped) return;
+    const problem = reviewedReason(top, node);
+    if (problem) findings.push({ file, line, table, problem: `no organization filter and ${problem}` });
   });
-  return { findings, annotations: [...annotations.values()] };
+  return { findings, annotations };
 }
 
 test('every admin query on an organization table is filtered or carries a reviewed reason', () => {
@@ -438,17 +384,15 @@ test('every admin query on an organization table is filtered or carries a review
   expect([...functions.values()].filter((argument) => argument !== null).length).toBeGreaterThan(100);
   const unscoped: string[] = [];
   const stale: string[] = [];
-  const called = new Set<string>();
   for (const file of listProductSources(['lib', 'app'])) {
     const text = readFileSync(resolve(repositoryRoot, file), 'utf8');
-    for (const match of text.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)) if (match[1]) called.add(match[1]);
-    if (!text.includes('.from(') && !text.includes('.rpc(') && !text.includes('tenant-scope:')) continue;
+    if (!MAY_QUERY.test(text)) continue;
     const { findings, annotations } = scanTenantScope(file, text, tables, functions);
     for (const finding of findings) {
       unscoped.push(`${finding.file}:${finding.line} ${finding.table}: ${finding.problem}`);
     }
     for (const annotation of annotations) {
-      if (!annotation.used) stale.push(`${file}:${annotation.line}`);
+      if (!annotation.used) stale.push(`${file}:${annotation.line + 1}`);
     }
   }
   expect(
@@ -456,10 +400,6 @@ test('every admin query on an organization table is filtered or carries a review
     "Add .eq('organization_id', <authorized org id>) to the chain (it only narrows), or, when the row is scoped another way, a `// tenant-scope: <reason> — <why>` comment above it with a reason from TENANT_SCOPE_REASONS.",
   ).toEqual([]);
   expect(stale, 'These tenant-scope annotations excuse no unfiltered admin query; remove them.').toEqual([]);
-  expect(
-    Object.keys(UNSCOPED_FUNCTIONS).filter((name) => !called.has(name) || functions.get(name) !== null),
-    'These UNSCOPED_FUNCTIONS entries name a function that no product code calls or that takes an organization argument; remove them.',
-  ).toEqual([]);
 });
 
 const fixtureTables = new Set(['jobs', 'time_entries']);
@@ -520,7 +460,7 @@ test('annotations need a reason from the closed set and an explanation, and go s
     fixtureFindings(
       `async function f(admin) {\n  // tenant-scope: trusted — because\n  await admin.from('jobs').select('id');\n}`,
     ),
-  ).toEqual(['unknown tenant-scope reason "trusted"']);
+  ).toEqual(['no organization filter and unknown tenant-scope reason "trusted"']);
   expect(
     fixtureFindings(
       `async function f(admin) {\n  // tenant-scope: own-user-row\n  await admin.from('jobs').select('id');\n}`,
@@ -568,13 +508,15 @@ test('planted origin violations: an organization value must come from the resolv
     ),
   ).toEqual([]);
   expect(actionFindings(`${context} ${admin} await admin.rpc('close_job', { p_job_id: rawInput });`)).toEqual(
-    ['rpc close_job: does not visibly pass its organization and has no tenant-scope annotation'],
+    [
+      'rpc close_job: does not visibly pass its organization and has no p_organization_id among its arguments',
+    ],
   );
   expect(
     actionFindings(
       `${context} await createSupabaseAdminClient().rpc('withdraw_own_request', { p_id: rawInput });`,
     ),
-  ).toEqual(['rpc withdraw_own_request: takes no organization argument and is not in UNSCOPED_FUNCTIONS']);
+  ).toEqual(['rpc withdraw_own_request: takes no organization argument and has no tenant-scope annotation']);
   expect(
     actionFindings(
       `${context} ${admin} await admin.from('jobs').update({ done: true }).eq('organization_id', rawInput.organizationId);`,
@@ -582,6 +524,178 @@ test('planted origin violations: an organization value must come from the resolv
   ).toEqual([
     "jobs: organization value `rawInput.organizationId` is the Server Action's raw parameter rawInput",
   ]);
+});
+
+test('each call of a function without an organization argument states its own reason', () => {
+  const call = "await admin.rpc('withdraw_own_request', { p_id: rawInput });";
+  const reason = '// tenant-scope: own-user-row — the function refuses an actor who is not the author';
+  const problems = (body: string): string[] =>
+    actionFindings(`const admin = createSupabaseAdminClient();\n${body}`);
+  const has = (problem: string): string =>
+    `rpc withdraw_own_request: takes no organization argument and has ${problem}`;
+  expect(problems(`${reason}\n${call}`)).toEqual([]);
+  expect(problems(`${reason}\n${call}\n${reason}\n${call}`)).toEqual([]);
+  expect(problems(call)).toEqual([has('no tenant-scope annotation')]);
+  // The reason of the first caller never covers a second one, in the next statement or in the same line.
+  expect(problems(`${reason}\n${call}\n${call}`)).toEqual([has('no tenant-scope annotation')]);
+  expect(problems(`${reason}\n${call} ${call}`)).toEqual([has('no tenant-scope annotation')]);
+  expect(
+    problems(`// tenant-scope: reviewed — the function refuses an actor who is not the author\n${call}`),
+  ).toEqual([has('unknown tenant-scope reason "reviewed"')]);
+  expect(problems(`// tenant-scope: own-user-row — the own request\n${call}`)).toEqual([
+    has('tenant-scope own-user-row needs a "— why" explanation of 30 or more characters'),
+  ]);
+  // Once a function takes an organization, no comment excuses a visible call that leaves it out.
+  expect(problems(`${reason}\nawait admin.rpc('close_job', { p_job_id: rawInput });`)).toEqual([
+    'rpc close_job: does not visibly pass its organization and has no p_organization_id among its arguments',
+  ]);
+});
+
+const HAS_NO_ORGANIZATION =
+  'rpc close_job: does not visibly pass its organization and has no p_organization_id among its arguments';
+
+test('planted arguments: a comment excuses only arguments the scan cannot read', () => {
+  const problems = (args: string, name = "'close_job'", reason = 'built-from-context'): string[] =>
+    actionFindings(
+      `const auth = await resolveActionContext(); if (!auth.success) return auth;\nconst admin = createSupabaseAdminClient();\n// tenant-scope: ${reason} — the helper sets the organization of the resolved context\nawait admin.rpc(${name}${args});`,
+    );
+  // A page cursor is all that these spreads can add: the function took an organization later.
+  for (const args of [
+    '',
+    ', { p_limit: 100, ...(after === null ? {} : { p_after: after }) }',
+    ', { p_limit: 100, ...(after !== undefined && { p_after: after }) }',
+    ", rpcArgs('close_job', { p_limit: 100, ...{ p_after: after } })",
+  ])
+    expect(problems(args)).toEqual([HAS_NO_ORGANIZATION]);
+  expect(problems(', { p_job_id: rawInput }', "('close_job' as const)")).toEqual([HAS_NO_ORGANIZATION]);
+  // One side of a condition is not every path, and a value the scan cannot follow stays unread: here the comment is the reason.
+  for (const args of [
+    ', { ...(auth.context.isManagerOrAbove && { p_organization_id: auth.context.orgId }) }',
+    ', { ...rawInput }',
+    ', { [key]: rawInput }',
+    ', prepared.arguments',
+    ', builtArguments(auth.context)',
+  ]) {
+    expect(problems(args)).toEqual([]);
+    expect(problems(args, "'close_job'", 'own-user-row')).toEqual([
+      'rpc close_job: does not visibly pass its organization and has tenant-scope own-user-row, but arguments the scan cannot read need built-from-context or cross-organization-by-design',
+    ]);
+  }
+});
+
+test('planted overrides: no helper, branch or changed object hides a raw organization', () => {
+  const own = '// tenant-scope: own-user-row — the function refuses an actor who is not the author\n';
+  const built =
+    '// tenant-scope: built-from-context — helper adds the resolved organization to these arguments\n';
+  const call = (args: string): string => `await admin.rpc('close_job', ${args});`;
+  const args = 'args(auth.context.orgId, rawInput)';
+  const raw = "rpc close_job: organization value `rawInput` is the Server Action's raw parameter rawInput";
+  const unread = 'rpc close_job: does not visibly pass its organization and has no tenant-scope annotation';
+  const cases: [problem: string, body: string, helper?: string][] = [
+    [
+      unread,
+      call(args),
+      'function args(org, x) { return { p_organization_id: org, ...(x ? { p_organization_id: x } : {}) }; }',
+    ],
+    [
+      unread,
+      call(`{ ...${args} }`),
+      'function args(org, x) { if (x) return; return { p_organization_id: org }; }',
+    ],
+    [unread, `const args = (org) => ({ p_organization_id: org }); ${call('args(rawInput)')}`],
+    [
+      unread,
+      call(args),
+      'function args(org, x) { const a = { p_organization_id: org }; if (x) a.p_organization_id = x; return a; }',
+    ],
+    [
+      'rpc close_job: does not visibly pass its organization and has tenant-scope own-user-row, but arguments the scan cannot read need built-from-context or cross-organization-by-design',
+      `${own}${call('args()')}`,
+      'function args() { return { p_organization_id: undefined }; }',
+    ],
+    [raw, `let a = { p_organization_id: rawInput };\n${built}${call('a')}`],
+    [
+      raw,
+      `const tenant = { p_organization_id: rawInput }; const payload = { ...tenant, p_job_id: id };\n${built}${call("rpcArgs('close_job', { ...payload })")}`,
+    ],
+    [unread, `const a = { ...b }; const b = { ...a };\n${call('a')}`],
+    [
+      raw,
+      `const inner = () => { const a = { p_organization_id: auth.context.orgId }; }; const a = { p_organization_id: rawInput };\n${built}${call("rpcArgs('close_job', a)")}`,
+    ],
+    [unread, `const inner = (a) => a; const a = { p_organization_id: auth.context.orgId };\n${call('a')}`],
+    [
+      HAS_NO_ORGANIZATION,
+      `const cursor = after !== undefined && { p_after: after };\n${built}${call('{ p_limit: 100, ...cursor }')}`,
+    ],
+    [
+      raw,
+      `${built}${call('{ p_organization_id: auth.context.orgId, ...(rawInput ? { p_organization_id: rawInput } : {}) }')}`,
+    ],
+    [raw, `${built}${call('{ ...rest, ...(rest && { p_organization_id: rawInput }) }')}`],
+  ];
+  for (const [problem, body, helper] of cases)
+    expect(
+      actionFindings(
+        `const auth = await resolveActionContext(); if (!auth.success) return auth;\nconst admin = createSupabaseAdminClient();\n${body}`,
+        helper,
+      ),
+    ).toEqual([problem]);
+});
+
+test('planted callees: a wrapped or quoted call is still a call', () => {
+  const none = 'rpc withdraw_own_request: takes no organization argument and has no tenant-scope annotation';
+  for (const callee of ['(admin.rpc)', "admin['rpc']", '(admin["rpc"])', 'admin[`rpc`]', 'admin.rpc!']) {
+    const call = `await ${callee}('withdraw_own_request', { p_id: rawInput });`;
+    expect(actionFindings(call)).toEqual([none]);
+    expect(MAY_QUERY.test(call)).toBe(true);
+  }
+  for (const callee of ['(admin.from)', "admin['from']", "(admin['from'])", 'admin\n  .from']) {
+    const call = `await ${callee}('jobs').select('id');`;
+    expect(actionFindings(call)).toEqual(['jobs: no organization filter and no tenant-scope annotation']);
+    expect(MAY_QUERY.test(call)).toBe(true);
+  }
+});
+
+test('planted comments: only a real comment of the call itself is its reason', () => {
+  const text = 'tenant-scope: own-user-row — the function refuses an actor who is not the author';
+  const none = 'rpc withdraw_own_request: takes no organization argument and has no tenant-scope annotation';
+  const call = "await admin.rpc('withdraw_own_request', { p_id: rawInput });";
+  // A name that every object inherits is no reason.
+  expect(
+    actionFindings(
+      `// tenant-scope: constructor — the function refuses an actor who is not the author\n${call}`,
+    ),
+  ).toEqual([
+    'rpc withdraw_own_request: takes no organization argument and has unknown tenant-scope reason "constructor"',
+  ]);
+  // The comment of a scoped query inside the arguments is stale there and excuses nothing around it.
+  expect(
+    actionFindings(
+      `const auth = await resolveActionContext(); if (!auth.success) return auth;\nawait admin.rpc('withdraw_own_request', {\n  p_id: await first(\n    // ${text}\n    admin.from('jobs').select('id').eq('organization_id', auth.context.orgId),\n  ),\n});`,
+    ),
+  ).toEqual([none]);
+  // Nor does the comment of a scoped query excuse the next one in its line.
+  expect(
+    actionFindings(
+      `const auth = await resolveActionContext(); if (!auth.success) return auth;\nawait Promise.all([\n  // ${text}\n  admin.from('jobs').select('id').eq('organization_id', auth.context.orgId), admin.from('jobs').select('id'),\n]);`,
+    ),
+  ).toEqual(['jobs: no organization filter and no tenant-scope annotation']);
+  // Text in a string or a template is no comment.
+  expect(actionFindings(`const note = \`\n// ${text}\n\`; ${call}`)).toEqual([none]);
+  expect(
+    actionFindings(`await admin.rpc('withdraw_own_request', { p_id: rawInput, p_note: '// ${text}' });`),
+  ).toEqual([none]);
+  // Above a nested query it stands before the outer call's argument, and is stale there too.
+  expect(
+    actionFindings(
+      `const auth = await resolveActionContext(); if (!auth.success) return auth;\nawait admin.rpc('withdraw_own_request',\n// ${text}\nawait admin.from('jobs').select('id').eq('organization_id', auth.context.orgId).then(({ data }) => ({ p_id: data[0].id })));`,
+    ),
+  ).toEqual([none]);
+  // Beside the call on its own chain it is.
+  expect(
+    actionFindings(`await admin\n  // ${text}\n  .rpc('withdraw_own_request', { p_id: rawInput });`),
+  ).toEqual([]);
 });
 
 test('planted origin cases: rows, local helpers and their callers', () => {

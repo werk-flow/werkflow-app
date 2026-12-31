@@ -22,9 +22,11 @@ import {
   databaseSnapshot,
   installScopedFunctions,
 } from './workforce-boundary-support';
+import { installInMemoryBucket } from './in-memory-bucket';
 import { embedWorkAccess } from './work-artifact-embeds';
 
 const ownJobId = '8b000000-0000-4000-8000-000000000001';
+const assignedJobId = '8b000000-0000-4000-8000-00000000000d';
 const foreignJobId = '8b000000-0000-4000-8000-000000000002';
 const foreignArtifactId = '8b000000-0000-4000-8000-000000000003';
 const foreignRevisionId = '8b000000-0000-4000-8000-000000000004';
@@ -37,11 +39,14 @@ const ownArtifactId = '8b000000-0000-4000-8000-00000000000a';
 const ownRevisionId = '8b000000-0000-4000-8000-00000000000b';
 const coworkerId = '8b000000-0000-4000-8000-00000000000c';
 
+installInMemoryBucket();
 const world = installActionWorld({
   jobs: [
     { id: ownJobId, organization_id: ORGANIZATION_A },
+    { id: assignedJobId, organization_id: ORGANIZATION_A },
     { id: foreignJobId, organization_id: ORGANIZATION_B },
   ],
+  job_assignments: [{ organization_id: ORGANIZATION_A, job_id: assignedJobId, user_id: CALLER_ID }],
   work_artifacts: [{ id: foreignArtifactId, organization_id: ORGANIZATION_B, job_id: foreignJobId }],
   work_artifact_revisions: [
     {
@@ -70,7 +75,7 @@ const world = installActionWorld({
 world.tables.work_artifacts?.push({
   id: ownArtifactId,
   organization_id: ORGANIZATION_A,
-  job_id: ownJobId,
+  job_id: assignedJobId,
   project_id: null,
   kind: 'work_report',
 });
@@ -235,10 +240,10 @@ assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may writ
 
 // A signature upload ticket for another organization's artifact gets no ticket and no
 // reservation, and a failed artifact read is a load failure, never a refusal.
-const signatureTicket = () =>
+const signatureTicket = (artifactId = foreignArtifactId, fileName = 'Unterschrift.png') =>
   createWorkArtifactSignatureUploadTicket({
-    artifactId: foreignArtifactId,
-    fileName: 'unterschrift.png',
+    artifactId,
+    fileName,
     fileSizeBytes: 100,
     mimeType: 'image/png',
   });
@@ -255,3 +260,35 @@ assert.deepEqual(await discardUnlinkedWorkArtifactSignature(documentId), notAuth
 assert.equal(world.rpcCalls.length, 1);
 assertCallerScopedCalls(world);
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
+
+// The signature pad's key is the one the reservation queues in document_writes.sql.
+// A refusal must withhold the URL, and no second call should be needed to queue it.
+world.rpcCalls.length = 0;
+world.rpc = () => ({ data: null, error: null });
+const signed = await signatureTicket(ownArtifactId);
+assert.ok(signed.success, JSON.stringify(signed));
+const signatureId = signed.ticket.documentId;
+assert.equal(
+  new URL(signed.ticket.uploadUrl).pathname,
+  `/synthetic-bucket/${ORGANIZATION_A}/staging/${signatureId}/${CALLER_ID}/Unterschrift.png`,
+);
+assert.deepEqual(world.rpcCalls, [
+  {
+    name: 'reserve_work_artifact_signature_upload',
+    args: {
+      p_organization_id: ORGANIZATION_A,
+      p_actor_id: CALLER_ID,
+      p_document_id: signatureId,
+      p_artifact_id: ownArtifactId,
+    },
+  },
+]);
+world.rpcCalls.length = 0;
+assert.deepEqual(await signatureTicket(ownArtifactId, 'anderer-name.png'), {
+  success: false,
+  error: 'invalid_input',
+});
+assert.equal(world.rpcCalls.length, 0);
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'work_artifact_is_voided' } });
+assert.deepEqual(await signatureTicket(ownArtifactId), { success: false, error: 'work_artifact_is_voided' });
+assert.equal(world.rpcCalls.length, 1);

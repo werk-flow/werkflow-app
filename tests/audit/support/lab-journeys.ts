@@ -4,7 +4,7 @@ import { usableContentTarget } from '../../golden/support/browser-observation';
 import { createAdminClient } from '../../golden/support/db/shared';
 import { confirmed } from '../../golden/support/steps/shared';
 import { customerCountPattern } from '../../golden/support/steps/customers';
-import { workListSection } from '../../golden/support/steps/work';
+import { workListSection } from '../../golden/support/steps/work-list';
 import type { TestWorld } from '../../golden/support/world';
 
 // Locators and setup of the lab journeys (lib/testing/journeys.ts). The lab

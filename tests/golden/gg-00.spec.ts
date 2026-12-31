@@ -29,7 +29,7 @@ import {
 } from './support/steps/organization';
 import { testData, visibleText, textInDom } from './support/steps/shared';
 import { clockInOnJob, clockOut } from './support/steps/time-clock';
-import { createJob } from './support/steps/work';
+import { createJob } from './support/steps/work-creation';
 import { artifactsDirectory, type TestWorld } from './support/world';
 import { expectLiveWithin, realtimeSubscribed } from './support/live';
 

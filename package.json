@@ -14,7 +14,7 @@
   },
   "overrides": {
     "@radix-ui/react-popper": "1.3.7",
-    "ws": "8.23.0",
+    "ws": "8.23.4",
     "cross-spawn": "7.1.2",
     "postcss": "8.5.28",
     "browserslist": "4.28.9",
@@ -50,7 +50,7 @@
     "test:ui": "bun tests/ui-contracts/run.ts",
     "test:golden:focused": "bun scripts/run-playwright.ts iteration golden",
     "env:local": "bun scripts/switch-env.ts local",
-    "env:dev": "bun scripts/switch-env.ts dev",
+    "env:staging": "bun scripts/switch-env.ts staging",
     "env:prod": "bun scripts/switch-env.ts prod",
     "test:canary:focused": "bun scripts/run-playwright.ts iteration canary",
     "test:audit:focused": "bun scripts/run-playwright.ts iteration audit",
@@ -76,6 +76,7 @@
     "prod-key:unlink": "bun scripts/agent-access-check.ts unlink-prod-key",
     "browserbase": "bun scripts/browserbase.ts",
     "staging:invoice": "bun scripts/staging/invoice.ts",
+    "staging:photo-link": "bun scripts/staging/photo-link.ts",
     "staging:smoke": "bun scripts/staging/smoke.ts",
     "staging:cleanup": "bun scripts/staging/cleanup.ts",
     "prod:inspect": "bun scripts/inspect-production.ts",
@@ -175,6 +176,7 @@
   },
   "patchedDependencies": {
     "@supabase/ssr@0.7.0": "patches/@supabase%2Fssr@0.7.0.patch",
-    "next@16.5.3": "patches/next@16.5.3.patch"
+    "next@16.5.3": "patches/next@16.5.3.patch",
+    "expo-image-manipulator@58.0.16": "patches/expo-image-manipulator@58.0.16.patch"
   }
 }

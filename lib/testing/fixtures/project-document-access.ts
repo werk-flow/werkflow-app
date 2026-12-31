@@ -203,6 +203,7 @@ mock.module('@/lib/storage/r2', () => ({
     uploadUrlPaths.push(path);
     return `https://storage.example.test/upload/${path}`;
   },
+  signReservedUploadUrl: outsideFixture('signReservedUploadUrl'),
   copyStorageObject: outsideFixture('copyStorageObject'),
   deleteStorageObjects: outsideFixture('deleteStorageObjects'),
   discardStorageObjects: async ({ paths }: { paths: string[] }) => {

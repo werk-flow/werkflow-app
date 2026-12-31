@@ -1,20 +1,14 @@
 import { tradeUnitOf } from '@/lib/inventory/trade-unit-codes';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
-import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import { invoiceTaxLabel } from '@/lib/incoming-invoices/finding-text';
+import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { SupplierInvoiceValues, SupplierInvoiceLine } from '@/lib/incoming-invoices/model';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 
 const incomingCents = (value: number | null) => (value === null ? '–' : formatEuroCents(value));
 const day = (value: string | null) => value && formatGermanDate(value);
-function invoiceTaxLabel({
-  tax_category: category,
-  tax_rate_basis_points: basis,
-}: Pick<SupplierInvoiceLine, 'tax_category' | 'tax_rate_basis_points'>) {
-  const rate = basis === null ? '' : formatTaxRate(basis);
-  return [category === 'S' && rate ? '' : category, rate].filter(Boolean).join(' ');
-}
 
 export function IncomingValues({
   values: v,
@@ -44,16 +38,13 @@ export function IncomingValues({
       value:
         v.taxes.length !== 1 || v.taxes[0]?.tax_cents !== v.tax_cents ? incomingCents(v.tax_cents) : null,
     },
-    ...v.taxes.flatMap((tax) => {
-      const label = invoiceTaxLabel(tax);
-      return [
-        {
-          label: 'Netto ' + label,
-          value: v.taxes.length > 1 || tax.net_cents !== v.net_cents ? incomingCents(tax.net_cents) : null,
-        },
-        { label: 'USt. ' + label, value: incomingCents(tax.tax_cents) },
-      ];
-    }),
+    ...v.taxes.flatMap((tax, index) => [
+      {
+        label: invoiceTaxLabel(tax, 'net', index + 1),
+        value: v.taxes.length > 1 || tax.net_cents !== v.net_cents ? incomingCents(tax.net_cents) : null,
+      },
+      { label: invoiceTaxLabel(tax, 'tax', index + 1), value: incomingCents(tax.tax_cents) },
+    ]),
   ];
   const additional = [
     { label: 'Bereits bezahlt', value: v.prepaid_cents === null ? null : incomingCents(v.prepaid_cents) },
@@ -95,14 +86,13 @@ export function IncomingLines({ lines }: { lines: SupplierInvoiceLine[] }) {
     const price = line.unit_price_cents && invoiceUnitPrice(line.unit_price_cents);
     const per = line.price_quantity?.replace('.', ',');
     const quantity = line.quantity?.replace('.', ',');
-    const tax = invoiceTaxLabel(line);
     const detail = [
       line.article_number,
       line.description,
       quantity && [quantity, line.unit && tradeUnitOf(line.unit).label].join(' '),
       price && (per && !/^1(,0+)?$/.test(per) ? price + ' / ' + per : price),
       line.order_number && 'Bestellnummer ' + line.order_number,
-      tax && 'USt. ' + tax,
+      invoiceTaxLabel(line),
     ]
       .filter(Boolean)
       .join(' · ');

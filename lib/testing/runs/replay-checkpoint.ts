@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { browserRunPaths } from './run-paths';
 import { isJsonRecord } from '../../supabase/json';
 
 /**
@@ -18,12 +19,12 @@ const LOCAL_FILE_HEADER = 0x04034b50;
 const ZIP64_MARKER = 0xffffffff;
 
 /**
- * One entry of a zip archive, read through its central directory. Playwright writes traces as
- * plain (non-zip64) archives of stored or deflated entries; anything else returns null, so a
- * changed trace format degrades the notice instead of breaking the replay.
+ * The entries of a zip archive, read through its central directory. Playwright writes traces as
+ * plain (non-zip64) archives of stored or deflated entries; anything else yields nothing or reads
+ * as null, so a changed trace format degrades the notice instead of breaking the replay.
  */
-export function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
-  if (zip.length < 22) return null;
+function* zipEntries(zip: Buffer): Generator<{ name: string; read: () => Buffer | null }> {
+  if (zip.length < 22) return;
   const searchStart = Math.max(0, zip.length - 22 - 0xffff);
   let end = -1;
   for (let offset = zip.length - 22; offset >= searchStart; offset -= 1) {
@@ -32,12 +33,12 @@ export function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
       break;
     }
   }
-  if (end < 0) return null;
+  if (end < 0) return;
   const entryCount = zip.readUInt16LE(end + 10);
   let offset = zip.readUInt32LE(end + 16);
-  if (offset === ZIP64_MARKER) return null;
+  if (offset === ZIP64_MARKER) return;
   for (let index = 0; index < entryCount; index += 1) {
-    if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== CENTRAL_DIRECTORY_ENTRY) return null;
+    if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== CENTRAL_DIRECTORY_ENTRY) return;
     const method = zip.readUInt16LE(offset + 10);
     const compressedSize = zip.readUInt32LE(offset + 20);
     const nameLength = zip.readUInt16LE(offset + 28);
@@ -46,16 +47,22 @@ export function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
     const localOffset = zip.readUInt32LE(offset + 42);
     const name = zip.toString('utf8', offset + 46, offset + 46 + nameLength);
     offset += 46 + nameLength + extraLength + commentLength;
-    if (name !== entryName) continue;
-    if (compressedSize === ZIP64_MARKER || localOffset + 30 > zip.length) return null;
-    if (zip.readUInt32LE(localOffset) !== LOCAL_FILE_HEADER) return null;
-    const dataStart =
-      localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28);
-    const data = zip.subarray(dataStart, dataStart + compressedSize);
-    if (method === 0) return Buffer.from(data);
-    if (method === 8) return inflateRawSync(data);
-    return null;
+    const read = () => {
+      if (compressedSize === ZIP64_MARKER || localOffset + 30 > zip.length) return null;
+      if (zip.readUInt32LE(localOffset) !== LOCAL_FILE_HEADER) return null;
+      const dataStart =
+        localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28);
+      const data = zip.subarray(dataStart, dataStart + compressedSize);
+      if (method === 0) return Buffer.from(data);
+      if (method === 8) return inflateRawSync(data);
+      return null;
+    };
+    yield { name, read };
   }
+}
+
+export function readZipEntry(zip: Buffer, entryName: string): Buffer | null {
+  for (const entry of zipEntries(zip)) if (entry.name === entryName) return entry.read();
   return null;
 }
 
@@ -73,9 +80,46 @@ function traceEvent(line: string): Record<string, unknown> | null {
     const value: unknown = JSON.parse(line);
     return isJsonRecord(value) ? value : null;
   } catch {
-    // -- Invalid trace lines supply no optional replay-stage notice and do not change the replay result.
+    // -- Invalid trace lines supply no optional notice and do not change the result.
     return null;
   }
+}
+
+const NETWORK_CHANGE = 'net::ERR_NETWORK_CHANGED';
+
+function recordsNetworkChange(zip: Buffer): boolean {
+  for (const entry of zipEntries(zip)) {
+    if (!/^(?:\d+-)?trace\.network$/.test(entry.name)) continue;
+    for (const line of entry.read()?.toString('utf8').split('\n') ?? []) {
+      if (!line.includes(NETWORK_CHANGE)) continue;
+      const event = traceEvent(line);
+      if (event?.type !== 'resource-snapshot' || !isJsonRecord(event.snapshot)) continue;
+      const { response } = event.snapshot;
+      if (isJsonRecord(response) && response._failureText === NETWORK_CHANGE) return true;
+    }
+  }
+  return false;
+}
+
+/** For display only. Retry policy reads the original failure. */
+export function browserFailureSummary(input: {
+  repositoryRoot: string;
+  runKey: string;
+  message: string;
+}): string {
+  if (/net::ERR_NETWORK_CHANGED(?!\w)/.test(input.message)) return input.message;
+  const { results } = browserRunPaths(input.repositoryRoot, input.runKey);
+  const recorded = (existsSync(results) ? readdirSync(results) : []).some((test) => {
+    try {
+      return recordsNetworkChange(readFileSync(resolve(results, test, 'trace.zip')));
+    } catch {
+      // -- A missing or damaged trace supplies no notice and must not hide another test's trace.
+      return false;
+    }
+  });
+  if (!recorded) return input.message;
+  const notice = `Playwright trace recorded ${NETWORK_CHANGE}. Check the cause and classify the failure manually.`;
+  return [input.message, notice].filter(Boolean).join('\n');
 }
 
 /** The stages of a test from the event lines of Playwright's `test.trace`. */

@@ -1,4 +1,9 @@
 import { PageTabs } from '@/components/ui/page-tabs';
+import { PressFeedback } from '@/components/ui/banner';
+import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
+import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
+import { job } from './example-job';
+import { FieldRecordFixture } from './foundation-field-record';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type RecordExample, StandardRecord } from './foundation-record';
@@ -381,6 +386,23 @@ export function DriftLayoutFixture(): ReactNode {
     example = 'ready',
   } = window.uiContractDriftLayout ?? { page: 'list' };
   const fault = isFault(name) ? name : undefined;
+  if (page === 'field' && name === 'live-field') {
+    const { contact } = fieldVisit(
+      {
+        ...projectFieldWorkPackJob(job),
+        contactName: 'Anne',
+        jobNumber: 'AUF-abcdef0123456789abcdef0123456789-LAYOUT',
+      },
+      [],
+      undefined,
+    );
+    return (
+      <main data-field-worker="" className="h-dvh [--shell-actions:0px]" style={{ paddingBottom: 72 }}>
+        <PressFeedback />
+        <FieldRecordFixture contact={contact} failed={example === 'refused'} />
+      </main>
+    );
+  }
   if (page === 'field') return <FieldRecord example={example} />;
   if (page === 'record')
     return (

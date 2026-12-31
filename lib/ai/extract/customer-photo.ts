@@ -45,6 +45,9 @@ const MOTIFS: Readonly<Record<string, { wanted: string; fields: readonly PhotoFi
   ueberblick: { wanted: 'an overview of a room, a device or an installation', fields: [] },
 };
 
+/** Whether the check asks for printed values as well as readability. */
+export const photoCheckCopiesValues = (slot: string): boolean => (MOTIFS[slot]?.fields.length ?? 0) > 0;
+
 /** The answer's shape as the provider enforces it: no length caps, which its structured output does not take. */
 const wireSchema = z.strictObject({
   ergebnis: z.enum(PHOTO_READABILITIES),

@@ -24,7 +24,7 @@ A journey is a step one role repeats many times a day, measured from the user's 
 5. **Change, rebuild, measure again.** State the result as absolute numbers before and after, for count and time (`bun scripts/lab-counts.ts report --runs <run keys>`).
 6. **Refuse complexity for a tiny win.** When the gain is a few milliseconds or bytes and the code grows, drop the change and record the decision.
 7. **Lower the reference.** Run `bun scripts/lab-counts.ts ratchet --run <run key>` and commit the file with the change. An unlowered win is room for the next regression.
-8. **Let the owner feel it.** For a user-visible change, say where to try the journey under ["For the owner to look at"](../../AGENTS.md#decide-or-ask). [Deploy staging](environments.md#vercel) before the owner tries it.
+8. **Let the owner feel it.** First [check that staging includes the change](environments.md#vercel). Say where to try the journey under ["For the owner to look at"](../../AGENTS.md#decide-or-ask).
 
 ### Read a lab table
 
@@ -67,7 +67,7 @@ The check sees edits to digest inputs. A change elsewhere that alters what a see
 The lab world holds six weeks of visits and time and no documents, so a read that walks an organization's history costs there what a read that seeks its window costs. `sql:hot-read-volume` (`supabase/tests/hot_read_volume.sql`) runs each hot read in its app call shape on an organization with a year of closed history and on one without, and compares the rows each touched per table.
 
 1. Add a read that a daily journey runs on a table that grows with history to its `reads`, with the tables it bounds by organization.
-2. When it fails, fix the predicate or the index. `history_reads` is a [shrink-only list](testing.md#grow-a-shrink-only-list); werk-flow/werkflow-planning#340 owns its entries' fixes.
+2. When it fails, fix the predicate or the index. A read that must grow with the history goes into `history_reads` with its reason.
 
 Wrong turn: an EXPLAIN check that the read uses an index. A filter on visit starts seeks one, yet walks earlier visits. Wrong turn: comparing plans across runs or table sizes. The planner's choice on a small seed flips between runs, with or without ANALYZE, so the test compares the two organizations under one plan: it measures them back to back and locks the measured tables, whose statistics and sizes the planner reads.
 

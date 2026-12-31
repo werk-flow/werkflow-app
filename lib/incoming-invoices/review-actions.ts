@@ -19,7 +19,6 @@ const refusal = writeRefusalFor(
   new Set([
     'not_authorized',
     'supplier_invoice_not_found',
-    'stale_version',
     'supplier_invoice_decided',
     'supplier_not_found',
     'invalid_input',
@@ -137,9 +136,10 @@ export async function reviewIncomingInvoice(raw: unknown): Promise<Result> {
     );
     if (error?.message === 'supplier_invoice_duplicate')
       return await duplicateRefusal({ admin, orgId, userId }, error.details);
-    if (error?.message === 'stale_version') {
+    if (error?.message === 'stale_version' || error?.message === 'attempt_changed') {
       const latest = await readInvoiceForReview(userId, orgId, invoiceId);
-      if (latest !== 'missing') return staleReview(latest);
+      if (latest === 'missing') return { success: false, error: 'supplier_invoice_not_found' };
+      return staleReview(latest);
     }
     if (error || data !== version + 1)
       return refusal(error, 'save_failed', 'reviewIncomingInvoice: write failed');

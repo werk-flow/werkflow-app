@@ -30,6 +30,11 @@ for (const width of [375, 1280]) {
     );
     await expect(region.getByRole('link', { name: 'R-517' })).toHaveAttribute('href', /eingang\/.*2$/);
   });
+  test('equal prices per thousand show no ordered price at ' + width, async ({ page }) => {
+    const region = await mountComparison(page, width, 'thousand');
+    await expect(region).toContainText('271,50 € je 1.000 Stück');
+    await expect(region).not.toContainText(/(statt|bestellt) 271,50/);
+  });
   test('deliveries refresh counts and contributing invoices at ' + width, async ({ page }) => {
     const region = await mountComparison(page, width, 'many');
     await expect(region.getByText('1 von 2 Positionen weicht ab')).toBeVisible();
@@ -142,7 +147,7 @@ test('a remote link refreshes the comparison and keeps the choice', async ({ pag
   await expect(dialog.getByRole('combobox')).toContainText('B-77');
 });
 
-test('decisions and corrections lock assignment until the new comparison', async ({ page }) => {
+test('unanswered decisions lock assignment', async ({ page }) => {
   const region = await mountComparison(page, 1280, 'missing');
   const link = region.getByRole('button', { name: 'Bestellung zuordnen' });
   const dispute = page.getByRole('button', { name: 'Als strittig markieren' });
@@ -178,24 +183,28 @@ test('decisions and corrections lock assignment until the new comparison', async
   await expect(dialog).toBeHidden();
   await expect(link).toHaveCount(0);
   await approve.click();
-  const decisions = ['approve', 'dispute', 'dispute', 'approve'] as const;
-  await expectHeldWrite(page, ...decisions);
+  await expectHeldWrite(page, 'approve', 'dispute', 'dispute', 'approve');
   const [first, second, retry, last] = await page.evaluate(() => window.uiContractWrites.calls);
   expect(retry).toEqual(second);
   expect(last).toEqual(first);
   await answerHeldWrite(page, 'save_failed');
+  await expect(link).toBeEnabled();
+});
+test('corrections lock assignment until the new comparison', async ({ page }) => {
+  const region = await mountComparison(page, 1280, 'missing');
+  const link = region.getByRole('button', { name: 'Bestellung zuordnen' });
   await expect(link).toBeEnabled();
   await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
   await page.getByRole('menuitem', { name: 'Werte korrigieren' }).click();
   await expect(link).toHaveCount(0);
   await page.getByLabel('Rechnungsnummer').fill('E-2');
   await page.getByRole('button', { name: 'Werte speichern' }).click();
-  await expectHeldWrite(page, ...decisions, 'review');
+  await expectHeldWrite(page, 'review');
   await expect(link).toHaveCount(0);
   await answerHeldWrite(page, 'save_failed');
   await expect(link).toHaveCount(0);
   await page.getByRole('button', { name: 'Werte speichern' }).click();
-  await expectHeldWrite(page, ...decisions, 'review', 'review');
+  await expectHeldWrite(page, 'review', 'review');
   await answerHeldWrite(page, null);
   await expect(region).toContainText('Die Position stimmt');
   await expect(link).toHaveCount(0);

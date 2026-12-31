@@ -11,14 +11,14 @@ import {
   issuePhotoCaseLink,
   type CreatePhotoCaseInput,
   type IssuedPhotoLink,
-  type PhotoCaseInput,
+  type PhotoCaseLinkInput,
 } from '@/lib/photo-cases/actions';
+import type { FurtherRequest } from '@/lib/photo-cases/case-page';
 import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED } from '@/lib/photo-cases/messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { PhotoLinkShare } from './photo-link-share';
 
 type Issued = { link: IssuedPhotoLink; customerName: string; customerPhone: string | null };
 type IssueAnswer = Awaited<ReturnType<typeof createPhotoCase>>;
@@ -31,16 +31,24 @@ export type PhotoLinkStep =
 
 const NAME_FIELD = 'photo-link-name';
 const PHONE_FIELD = 'photo-link-phone';
+export const WANTED_FIELD = 'photo-link-wanted';
+
+const answered = (request: Promise<IssueAnswer>): Promise<IssueAnswer> =>
+  request.catch(() => ({ success: false, error: 'unexpected_error' }) as const);
+const failureWords = (error: string) => describeFailure(error, PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED);
 
 async function issued(request: Promise<IssueAnswer>): Promise<IssuedPhotoLink | string> {
-  const answer = await request.catch(() => ({ success: false, error: 'unexpected_error' }) as const);
-  return answer.success ? answer.link : describeFailure(answer.error, PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED);
+  const answer = await answered(request);
+  return answer.success ? answer.link : failureWords(answer.error);
 }
+
+/** The request of this attempt was saved once and has ended since, so only a new attempt can ask again. */
+const ENDED_ATTEMPT: ReadonlySet<string> = new Set(['photo_case_changed', 'photo_case_received']);
 
 /** Opens the dialog for a new customer or, at the press, asks for a customer's further link. */
 export function usePhotoLinkDialog(organizationId: string) {
   const [step, setStep] = useState<PhotoLinkStep | null>(null);
-  const { run } = useServerAction((input: PhotoCaseInput) => issued(issuePhotoCaseLink(input)));
+  const { run } = useServerAction((input: PhotoCaseLinkInput) => issued(issuePhotoCaseLink(input)));
   return {
     step,
     close: () => setStep(null),
@@ -175,35 +183,65 @@ export function NewPhotoLinkDialog({
   );
 }
 
-/** A further link on its way, its failure, or a link to hand on. */
-export function PhotoLinkDialog({
-  step,
-  onClose,
-  onRetry,
-}: {
-  step: Exclude<PhotoLinkStep, { kind: 'form' }>;
-  onClose: () => void;
-  onRetry: (entry: PhotoCaseListEntry) => void;
-}) {
-  const name = step.kind === 'issued' ? step.customerName : step.entry.customerName;
-  return (
-    <DialogLayout
-      open
-      onOpenChange={onClose}
-      title={`Link für ${name}`}
-      description="WerkFlow verschickt nichts. Du schickst die Nachricht selbst."
-      state={
-        step.kind === 'issued'
-          ? { kind: 'ready', content: <PhotoLinkShare link={step.link} customerPhone={step.customerPhone} /> }
-          : step.kind === 'failed'
-            ? {
-                kind: 'failed',
-                message: 'Der Link konnte nicht erstellt werden',
-                ...(step.error && { detail: step.error }),
-                retry: () => onRetry(step.entry),
-              }
-            : { kind: 'loading' }
-      }
-    />
+/** What a new request does to the open one, which may be another than when the dialog opened. */
+function replacedWords(opened: FurtherRequest | null, replaced: FurtherRequest | null): string | undefined {
+  if (replaced?.id === opened?.id)
+    return replaced ? 'Die bisherige Anforderung wird damit ersetzt.' : undefined;
+  return replaced
+    ? `Inzwischen ist etwas anderes angefordert: „${replaced.wanted}“. Das wird damit ersetzt.`
+    : 'Die bisherige Anforderung ist nicht mehr offen.';
+}
+
+/** What is missing in a case, and its save. `missing` is the open request the page shows, which this one replaces. */
+export function useMissing(
+  organizationId: string,
+  caseId: string,
+  missing: FurtherRequest | null,
+  onIssued: (link: IssuedPhotoLink) => void,
+) {
+  const [wanted, setWanted] = useState(missing?.wanted ?? '');
+  // As in `useNewCustomer`: a repeat asks once, a changed text is a new attempt. So is the press after a refusal that
+  // says something else is open now: it answers to what the dialog shows by then.
+  const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
+  const [attempted, setAttempted] = useState(false);
+  const [opened] = useState(missing);
+  const [seen, setSeen] = useState(missing);
+  // The refusal's code: its words, and whether the Anfrage has ended, follow from it.
+  const [failure, setFailure] = useState<string | null>(null);
+  const { run, isPending } = useServerAction((input: PhotoCaseLinkInput) =>
+    answered(issuePhotoCaseLink(input)),
   );
+  // What came while the dialog was open refused the save once. The next press answers to what the page shows by then.
+  const replaced = failure === null ? seen : missing;
+  const invalid = wanted.trim() ? undefined : 'Gib an, was noch fehlt.';
+  return {
+    wanted,
+    replacedWords: replacedWords(opened, replaced),
+    failure: failure && failureWords(failure),
+    refusedAsEnded: failure === 'photo_case_not_open',
+    isPending,
+    error: attempted ? invalid : undefined,
+    change: (next: string) => {
+      setWanted(next);
+      if (next.trim() !== wanted.trim()) setAttemptKey(crypto.randomUUID());
+    },
+    submit: async (event: FormEvent) => {
+      event.preventDefault();
+      setAttempted(true);
+      if (invalid) {
+        focusFirstInvalidField({ [WANTED_FIELD]: invalid });
+        return;
+      }
+      setSeen(replaced);
+      setFailure(null);
+      const answer = await run({
+        organizationId,
+        caseId,
+        request: { attemptKey, wanted, replaces: replaced?.id ?? null },
+      });
+      if (answer.success) return onIssued(answer.link);
+      setFailure(answer.error);
+      if (ENDED_ATTEMPT.has(answer.error)) setAttemptKey(crypto.randomUUID());
+    },
+  };
 }

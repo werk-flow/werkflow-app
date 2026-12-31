@@ -9,7 +9,7 @@
 // each absence answers the role, not a missing row.
 import assert from 'node:assert/strict';
 import { isValidElement, type ReactElement } from 'react';
-import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, type Render } from './page-render';
 
 const clientId = '6c000000-0000-4000-8000-000000000001';
@@ -378,7 +378,7 @@ const { default: JobDetailPage } = await import('@/app/(app)/auftraege/[jobNumbe
 const { default: ProjectJobPage } = await import(
   '@/app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page'
 );
-const { JobDetailContent } = await import('@/components/auftraege/job-detail/job-detail-content');
+const { OfficeJobPage } = await import('@/components/auftraege/job-detail/job-detail-content-loader');
 const { FieldWorkPackEquipmentSource } = await import(
   '@/components/auftraege/work-pack/field-work-pack-context-sources'
 );
@@ -405,7 +405,7 @@ world.rpc = ({ name }) =>
         data: [{ user_id: colleagueId, first_name: 'Kora', last_name: 'Kollegin', role: 'employee' }],
         error: null,
       }
-    : { data: null, error: null };
+    : UNANSWERED_RPC;
 
 /** Signs in with the membership rows the responsibility resolution reads. */
 function signInAsMember(role: 'admin' | 'buero' | 'employee', organizationId = ORGANIZATION_A): void {
@@ -466,7 +466,7 @@ for (const [label, page] of Object.entries(pages)) {
   const { elements, values } = await renderPage(page);
   assert.ok(elements.some(isFieldWorkPack), `${label}: the field worker gets no field work pack`);
   assert.ok(
-    !elements.some((element) => element.type === JobDetailContent),
+    !elements.some((element) => element.type === OfficeJobPage),
     `${label}: the field worker gets the office view with its assignment controls`,
   );
   for (const fact of [fieldFacts.customer, fieldFacts.site, fieldFacts.accessNotes, fieldFacts.contact])
@@ -566,13 +566,13 @@ for (const role of ['buero', 'admin'] as const) {
   for (const [label, page] of Object.entries(pages)) {
     const { elements, values } = await renderPage(page);
     assert.ok(
-      elements.some((element) => element.type === JobDetailContent),
+      elements.some((element) => element.type === OfficeJobPage),
       `${role} on ${label}: no office view`,
     );
     assert.ok(!elements.some(isFieldWorkPack), `${role} on ${label}: the office gets the field work pack`);
     assert.equal(
       field(
-        elements.find((element) => element.type === JobDetailContent),
+        elements.find((element) => element.type === OfficeJobPage),
         'props',
         'members',
         'length',

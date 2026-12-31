@@ -61,7 +61,9 @@ export function WorkExtrasSection({
   return (
     <section aria-labelledby="work-extras-title" className="space-y-3">
       {hydrated && <ExtrasLiveRefresh work={read.work} />}
-      <SectionTitle id="work-extras-title">Nachträge</SectionTitle>
+      <SectionTitle as="h2" id="work-extras-title" className="text-foreground">
+        Nachträge
+      </SectionTitle>
       {extras.length === 0 ? (
         <EmptyState
           size="compact"
@@ -74,20 +76,9 @@ export function WorkExtrasSection({
           <article
             key={extra.id}
             aria-label={extra.title}
-            className="space-y-3 rounded-lg border bg-card p-4 text-sm"
+            className="space-y-3 border-b pb-3 text-sm last:border-b-0"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="min-w-0 font-medium wrap-anywhere">{extra.title}</p>
-              <StatusPill domain="extraPrice" state={extra.priceStatus}>
-                {EXTRA_PRICE_STATUS_LABELS[extra.priceStatus]}
-              </StatusPill>
-              <StatusPill domain="extraDecision" state={extra.decision}>
-                {EXTRA_DECISION_LABELS[extra.decision]}
-              </StatusPill>
-              <StatusPill domain="extraLead" state={extra.leadState}>
-                {EXTRA_LEAD_STATE_LABELS[extra.leadState]}
-              </StatusPill>
-            </div>
+            {extraHeading(extra)}
             <ExtraFacts extra={extra} />
             <div className="flex flex-wrap gap-2">
               {(['price', 'time_and_material', 'released', 'disputed', 'declined'] as const)
@@ -240,9 +231,9 @@ function ExtraFacts({ extra }: { extra: OfficeOrderExtra }) {
 function ExtraHistory({ extra }: { extra: OfficeOrderExtra }) {
   return (
     <FormDisclosure label={`Verlauf (${extra.events.length})`}>
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y">
         {extra.events.toReversed().map((event) => (
-          <li key={event.id} className="space-y-0.5 p-3">
+          <li key={event.id} className="space-y-0.5 py-3 wrap-anywhere">
             <p className="font-medium">
               {EXTRA_EVENT_LABELS[event.type]}
               {(event.type === 'priced' || event.type === 'agreed') && event.amountCents !== null
@@ -263,5 +254,22 @@ function ExtraHistory({ extra }: { extra: OfficeOrderExtra }) {
         ))}
       </ul>
     </FormDisclosure>
+  );
+}
+
+function extraHeading(extra: OfficeOrderExtra) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="min-w-0 font-medium wrap-anywhere">{extra.title}</p>
+      <StatusPill domain="extraPrice" state={extra.priceStatus}>
+        {EXTRA_PRICE_STATUS_LABELS[extra.priceStatus]}
+      </StatusPill>
+      <StatusPill domain="extraDecision" state={extra.decision}>
+        {EXTRA_DECISION_LABELS[extra.decision]}
+      </StatusPill>
+      <StatusPill domain="extraLead" state={extra.leadState}>
+        {EXTRA_LEAD_STATE_LABELS[extra.leadState]}
+      </StatusPill>
+    </div>
   );
 }

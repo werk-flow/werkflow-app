@@ -1,21 +1,12 @@
 import { Suspense, startTransition, use, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-
-import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { BannerProvider } from '@/components/ui/banner';
-import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
-import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { FeedbackContractFixture } from './feedback-boundaries';
-import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
-import { instructionSteps } from './instruction-service-boundaries';
-
-export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration' | 'request-list-hydration';
 
 declare global {
   interface Window {
     /** Applies the page's one change after hydration: a server refresh or an own-action echo. */
-    hydrationContract: { change: () => void; clickOnLayout?: HTMLElement };
+    hydrationContract: { change: () => void; clickOnLayout?: HTMLElement; codeArrives?: () => void };
     /** Root commits counted by the spec's DevTools hook. */
     hydrationCommits: { count: number };
     /** The instruction page for the office, or with a second step. */
@@ -38,7 +29,7 @@ function PendingRouteTransition(): null {
   return null;
 }
 
-function HydratedPage({ children }: { children: ReactNode }): React.JSX.Element {
+export function HydratedPage({ children }: { children: ReactNode }): React.JSX.Element {
   return (
     <BannerProvider>
       <main>
@@ -52,89 +43,24 @@ function HydratedPage({ children }: { children: ReactNode }): React.JSX.Element 
   );
 }
 
-function InstructionPage(): React.JSX.Element {
-  const { office = false, twoSteps = false } = window.uiContractInstructionPage ?? {};
-  const [items, setItems] = useState(() => instructionSteps.slice(0, twoSteps ? 2 : 1));
-  useEffect(() => {
-    // A route refresh delivers a new server list for the same rows.
-    window.hydrationContract = {
-      change: () =>
-        setItems((current) =>
-          current.map((item) => ({ ...item, content: `${item.content} (aktualisiert)` })),
-        ),
-    };
-  }, []);
-  return (
-    <HydratedPage>
-      <JobInstructionItemsCard
-        jobId="job-1"
-        initialItems={items}
-        isAdminOrManager={office}
-        currentUserActor={null}
-      />
-    </HydratedPage>
-  );
-}
-
-const serverJobs: Job[] = [];
-const serverProjects: ProjectWithDetails[] = [];
-const serverAssignments: Record<string, string[]> = {};
-
-// The Aufträge list's data owner and optimistic overlay, as `AuftraegeContent` composes them.
-function AuftraegeList(): React.JSX.Element {
-  const { projects, setRawProjects } = useLiveAuftraegeData({
-    initialJobs: serverJobs,
-    initialProjects: serverProjects,
-    initialJobAssignmentMap: serverAssignments,
-  });
-  const overlay = useOptimisticList({
-    items: projects,
-    getId: (project) => project.id,
-    placement: { strategy: 'no-inserts' },
-  });
-  const [echoed, setEchoed] = useState(false);
-  useEffect(() => {
-    // An own action echoes into the rows through a functional update.
-    window.hydrationContract = {
-      change: () => {
-        setEchoed(true);
-        setRawProjects((current) => [...current]);
-      },
-    };
-  }, [setRawProjects]);
-  return (
-    <output aria-label="Eigene Änderung">
-      {echoed ? `übernommen, ${overlay.items.length} Projekte` : 'keine'}
-    </output>
-  );
-}
-
-function AuftraegePage(): React.JSX.Element {
-  return (
-    <HydratedPage>
-      <AuftraegeList />
-    </HydratedPage>
-  );
-}
-
-function RequestListPage(): React.JSX.Element {
+function ListPage({ readyTitle, children }: { readyTitle: string; children: ReactNode }): React.JSX.Element {
   // React has attached the row handlers, but the media query has yet to subscribe.
   useLayoutEffect(() => window.hydrationContract.clickOnLayout?.click(), []);
   useEffect(() => {
-    document.title = 'Anfragen sind bedienbar';
-  }, []);
-  return <FeedbackContractFixture name="request-list" />;
+    document.title = readyTitle;
+  }, [readyTitle]);
+  return <>{children}</>;
 }
 
 /** Server-renders the page and hydrates it, so the boundary hydrates at offscreen priority as in the app. */
-export function mountHydrationFixture(root: HTMLElement, name: HydrationFixtureName): void {
-  if (name === 'request-list-hydration') {
-    // The server's frame stays until the spec has measured it.
-    root.innerHTML = renderToString(<RequestListPage />);
-    window.hydrationContract = { change: () => void hydrateRoot(root, <RequestListPage />) };
-    return;
-  }
-  const page = name === 'instruction-hydration' ? <InstructionPage /> : <AuftraegePage />;
+export function hydratePage(root: HTMLElement, page: ReactNode): void {
   root.innerHTML = renderToString(page);
   hydrateRoot(root, page);
+}
+
+/** As `hydratePage`, but the server's frame of the list stays until the spec has measured it. */
+export function hydrateListOnChange(root: HTMLElement, readyTitle: string, list: ReactNode): void {
+  const page = <ListPage readyTitle={readyTitle}>{list}</ListPage>;
+  root.innerHTML = renderToString(page);
+  window.hydrationContract = { change: () => void hydrateRoot(root, page) };
 }

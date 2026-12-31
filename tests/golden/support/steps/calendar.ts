@@ -20,7 +20,7 @@ import {
   visibleText,
 } from './shared';
 import { TIME_ENTRY_COPY, fillManualEntryTimes, manualEntryMemberPicker } from './time-entries';
-import { fillJobNumber, jobFormField, workCreateSubmit } from './work';
+import { fillJobNumber, jobFormField, workCreateSubmit } from './work-creation';
 
 /**
  * Copy of the planning form, the occurrence edit dialog and the calendar's

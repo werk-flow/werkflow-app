@@ -1,5 +1,6 @@
 'use client';
 
+import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -82,8 +83,9 @@ export function PositionTypeFields({
   // A Position since removed, or no longer a normal one, is no choice: the save names the field.
   const base = bases.includes(baseIndex) ? baseIndex : null;
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <FormPair>
       <Field
+        density="form"
         label="Positionsart"
         htmlFor={typeId}
         description={typeDescription(position, base, numbers, figures, index)}
@@ -126,7 +128,7 @@ export function PositionTypeFields({
           disabled={disabled}
         />
       )}
-    </div>
+    </FormPair>
   );
 }
 
@@ -147,7 +149,7 @@ function AlternativeField({
   disabled: boolean;
 }) {
   return (
-    <Field label="Alternative zu" htmlFor={id} required error={error}>
+    <Field density="form" label="Alternative zu" htmlFor={id} required error={error}>
       <SearchableSelect
         id={id}
         value={value}

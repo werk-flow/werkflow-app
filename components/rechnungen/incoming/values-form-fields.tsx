@@ -7,14 +7,20 @@ import { Marker } from '@/components/ui/marker';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { NEW_SUPPLIER_VALUE } from '@/components/inventar/supplier-quick-create-dialog';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
-import type { buildInvoiceRevision, InvoiceEdits } from '@/lib/incoming-invoices/typed-values';
+import {
+  invoiceNumberProblem,
+  type buildInvoiceRevision,
+  type InvoiceEdits,
+} from '@/lib/incoming-invoices/typed-values';
 import { centsToEuroInput } from '@/lib/price-catalog/money';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
+import { inputKind } from '@/lib/ui/input-kind';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { InvoiceSupplierField } from './supplier-dialog';
 import { IncomingValues } from './values';
 
 type Rate = NonNullable<InvoiceEdits['amounts']>['rate'];
+
 function euros(cents: number | null | undefined) {
   return cents == null ? '' : (cents < 0 ? '-' : '') + centsToEuroInput(Math.abs(cents));
 }
@@ -97,7 +103,12 @@ type FieldProps = {
   errors: ReviewErrors;
   disabled: boolean;
 };
-function invoiceControls({ draft, edit, errors, disabled }: FieldProps) {
+function invoiceControls({ snapshot, draft, edit, errors, disabled }: FieldProps) {
+  const saved = snapshot.record.values;
+  const invoiceNumberKind = inputKind({}, (value) => {
+    const invalid = invoiceNumberProblem(saved, value === (saved?.invoice_number ?? '') ? undefined : value);
+    return invalid ? { value, invalid } : { value };
+  });
   type TextField = Exclude<keyof Fields, 'supplier' | 'assign' | 'locked'>;
   function text(key: TextField, label: string, money = false) {
     return (
@@ -105,11 +116,17 @@ function invoiceControls({ draft, edit, errors, disabled }: FieldProps) {
         density="form"
         label={label}
         htmlFor={key}
-        required={key === 'invoiceNumber' || (money && key !== 'prepaid')}
+        required={key === 'invoiceNumber' ? !saved || !!saved.invoice_number : money && key !== 'prepaid'}
         error={errors[key]}
       >
         <Input
-          kind={money && !draft[key].startsWith('-') ? AMOUNT_KIND : undefined}
+          kind={
+            key === 'invoiceNumber'
+              ? invoiceNumberKind
+              : money && !draft[key].startsWith('-')
+                ? AMOUNT_KIND
+                : undefined
+          }
           value={draft[key]}
           disabled={disabled}
           onChange={(event) => edit({ [key]: event.target.value })}

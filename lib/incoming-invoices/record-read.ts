@@ -46,22 +46,17 @@ async function readInvoiceOriginal(
 async function matchingSupplier(orgId: string, values: InvoiceRecord['values']) {
   const name = values?.seller_name?.trim();
   if (!name || values?.supplier_id || name.length > 300) return null;
-  try {
-    const query = createSupabaseAdminClient()
-      .from('inventory_suppliers')
-      .select('id,name')
-      .eq('organization_id', orgId);
-    // PostgREST treats a star as a wildcard too. Match special characters literally.
-    const match = /[\\%_*]/.test(name)
-      ? query.filter('name', 'imatch', '^' + supplierNamePattern(name) + '$')
-      : query.ilike('name', name);
-    const { data, error } = await match.maybeSingle();
-    if (error) throw error;
-    return data;
-  } catch (error) {
-    logError('incoming supplier match failed', error);
-    return null;
-  }
+  const query = createSupabaseAdminClient()
+    .from('inventory_suppliers')
+    .select('id,name')
+    .eq('organization_id', orgId);
+  // PostgREST treats a star as a wildcard too. Match special characters literally.
+  const match = /[\\%_*]/.test(name)
+    ? query.filter('name', 'imatch', '^' + supplierNamePattern(name) + '$')
+    : query.ilike('name', name);
+  const { data, error } = await match.maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 export async function readInvoiceForReview(

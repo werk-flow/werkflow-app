@@ -63,22 +63,7 @@ export type CreateClientRequestInput = {
   callbackDueAt?: string;
 };
 
-export type UpdateClientRequestInput = Partial<
-  Omit<CreateClientRequestInput, 'clientId' | 'contactId' | 'siteId' | 'equipmentId' | 'callbackDueAt'>
-> & {
-  // Explicit null clears the reference (e.g. undoing a wrong customer match).
-  clientId?: string | null;
-  contactId?: string | null;
-  siteId?: string | null;
-  // A new customer or site without a named Anlage drops the old one.
-  equipmentId?: string | null;
-  callbackDueAt?: string | null;
-  status?: 'offen' | 'in_klaerung';
-};
-
-// ============================================
-// Helpers
-// ============================================
+export type UpdateClientRequestInput = z.input<typeof updateRequestArgumentsSchema>['input'];
 
 // Content and reference edits are only allowed while the request is open;
 // converted and closed requests keep their captured history read-only.
@@ -112,13 +97,30 @@ const createRequestInputSchema = requestFieldsSchema.extend({
   siteId: blankableUuidSchema.optional(),
   equipmentId: blankableUuidSchema.optional(),
 });
+const editFieldsSchema = requestFieldsSchema
+  .partial()
+  .extend({
+    equipmentId: blankableUuidSchema.nullish(),
+    receivedAt: z.string().max(64).optional(),
+  })
+  .strict();
+const openingTime = z.iso.datetime({ offset: true });
 const updateRequestArgumentsSchema = z.object({
   requestId: uuidSchema,
-  input: requestFieldsSchema.partial().extend({
+  input: editFieldsSchema.extend({
+    expected: editFieldsSchema
+      .extend({
+        // A customer can append more details after the office filled the field.
+        details: z.string().nullish(),
+        assignedTo: uuidSchema.nullish(),
+        equipmentId: uuidSchema.nullish(),
+        receivedAt: openingTime.optional(),
+        callbackDueAt: openingTime.nullish(),
+      })
+      .optional(),
     clientId: blankableUuidSchema.nullish(),
     contactId: blankableUuidSchema.nullish(),
     siteId: blankableUuidSchema.nullish(),
-    equipmentId: blankableUuidSchema.nullish(),
     status: z.enum(EDITABLE_STATUSES).optional(),
   }),
 });
@@ -209,6 +211,7 @@ const REQUEST_WRITE_REFUSALS: ReadonlySet<string> = new Set([
   'request_not_found',
   'not_authorized',
   'request_not_editable',
+  'stale_request',
   'request_not_closed',
   'summary_required',
   'request_number_taken',
@@ -338,48 +341,9 @@ export async function updateClientRequest(
       return { success: false, error: 'request_not_editable' };
     }
 
-    // The columns to save, keyed by column name; update_client_request saves
-    // only these and refuses any other key.
-    const changes: { [column: string]: Json } = {};
-
-    if (input.summary !== undefined) {
-      const summary = input.summary.trim();
-      if (!summary) return { success: false, error: 'summary_required' };
-      changes.summary = summary;
-    }
-    if (input.details !== undefined) changes.details = input.details?.trim() || null;
-    if (input.callerName !== undefined) changes.caller_name = input.callerName?.trim() || null;
-    if (input.callerPhone !== undefined) changes.caller_phone = input.callerPhone?.trim() || null;
-    if (input.callerEmail !== undefined) changes.caller_email = input.callerEmail?.trim() || null;
-    if (input.callerAddress !== undefined) changes.caller_address = input.callerAddress?.trim() || null;
-    if (input.category !== undefined) changes.category = input.category;
-    if (input.urgency !== undefined) changes.urgency = input.urgency;
-    if (input.source !== undefined) changes.source = input.source;
-    if (input.receivedAt !== undefined && input.receivedAt) {
-      if (!isValidTimestamp(input.receivedAt)) {
-        return { success: false, error: 'invalid_received_at' };
-      }
-      changes.received_at = input.receivedAt;
-    }
-    if (input.callbackDueAt !== undefined) {
-      if (input.callbackDueAt && !isValidTimestamp(input.callbackDueAt)) {
-        return { success: false, error: 'invalid_callback_due_at' };
-      }
-      changes.callback_due_at = input.callbackDueAt || null;
-    }
+    const changes: Record<string, Json> = {};
     if (input.status !== undefined) changes.status = input.status;
-    if (input.requestNumber !== undefined) changes.request_number = input.requestNumber?.trim() || null;
-
-    if (input.assignedTo !== undefined) {
-      const assignedTo = input.assignedTo?.trim() || null;
-      if (assignedTo && !isUuid(assignedTo)) {
-        return { success: false, error: 'assignee_not_found' };
-      }
-      changes.assigned_to = assignedTo;
-    }
-
-    // Customer matching: changing the customer clears site/contact unless the
-    // caller provides replacements that belong to the new customer.
+    // A customer change drops the previous site and contact unless replaced.
     if (input.clientId !== undefined) {
       changes.client_id = input.clientId || null;
       changes.site_id = null;
@@ -387,11 +351,33 @@ export async function updateClientRequest(
     }
     if (input.siteId !== undefined) changes.site_id = input.siteId || null;
     if (input.contactId !== undefined) changes.contact_id = input.contactId || null;
-    if (input.equipmentId !== undefined) changes.equipment_id = input.equipmentId || null;
 
-    if (Object.keys(changes).length === 0) {
-      return { success: false, error: 'no_changes' };
+    // Status and customer commands have no opening form. An edit must pair
+    // every supplied field with its exact original, never the action's read.
+    const expected: Record<string, Json> = {};
+    const command = Object.keys(changes).length > 0;
+    if (command && input.expected) return { success: false, error: 'invalid_input' };
+    for (const key of editFieldsSchema.keyof().options) {
+      const value = input[key];
+      const original = input.expected?.[key];
+      if (value === undefined && original === undefined) continue;
+      if (value === undefined || original === undefined) return { success: false, error: 'invalid_input' };
+      const column = key.replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase());
+      expected[column] = original;
+      changes[column] = value?.trim() || null;
     }
+    if (!Object.keys(changes).length) return { success: false, error: 'no_changes' };
+    if (!command) changes._expected = expected;
+
+    if (changes.summary === null) return { success: false, error: 'summary_required' };
+    if (input.receivedAt !== undefined && !isValidTimestamp(input.receivedAt)) {
+      return { success: false, error: 'invalid_received_at' };
+    }
+    if (input.callbackDueAt && !isValidTimestamp(input.callbackDueAt)) {
+      return { success: false, error: 'invalid_callback_due_at' };
+    }
+    const assignee = input.assignedTo?.trim();
+    if (assignee && !isUuid(assignee)) return { success: false, error: 'assignee_not_found' };
 
     // One call checks the references, the Anlage, the assignee and the number under lock,
     // saves the columns and records the 'matched', 'status_changed' or

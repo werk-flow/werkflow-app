@@ -4,7 +4,7 @@ import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer }
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
-import { detailDestination } from '../surface-routes';
+import { assignedIncomingRecord } from '../assigned-incoming-record';
 import { seedArticleWithTerms, seedBookedImportBatch } from '../../../golden/support/db/inventory';
 import {
   createItemButton,
@@ -501,7 +501,7 @@ export const INVENTORY_OPENERS = {
     layer: (page) => page.getByRole('alertdialog', { name: /^Bestellung „.+“ stornieren\?$/ }),
   },
   'inventory.ids-basket-discard': {
-    trigger: async ({ page }) => page.getByRole('button', { name: 'Verwerfen', exact: true }),
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Warenkorb verwerfen', exact: true }),
     layer: (page) => page.getByRole('alertdialog', { name: 'Warenkorb verwerfen?', exact: true }),
   },
   'inventory.goods-receipt': {
@@ -644,15 +644,9 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
   'commercial.invoice-order': {
-    trigger: async ({ page, world, businessDate }) => {
-      const { route } = await detailDestination(
-        '/rechnungen/eingang/[supplierInvoiceId]',
-        page,
-        world,
-        businessDate,
-        true,
-      );
-      await page.goto(route);
+    trigger: async ({ page, world }) => {
+      const record = await assignedIncomingRecord(world, world.orgId, world.users.admin.id);
+      await page.goto('/rechnungen/eingang/' + record.supplier_invoice_id);
       return page.getByRole('main').getByRole('button', { name: 'Bestellung zuordnen' });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Bestellung zuordnen' }),

@@ -1,4 +1,5 @@
 'use client';
+import { usePathname } from 'next/navigation';
 import { use, useDeferredValue } from 'react';
 import { AreaNav, type AreaNavItem } from '@/components/shared/area-nav';
 import type { getTimeAccountAccess } from '@/lib/time-accounts/actions';
@@ -13,6 +14,11 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
  * head's slots, beside the title and on a phone as an icon, so whoever mounts one alone mounts it in here.
  */
 export function TimeAreaFrame({ nav, children }: { nav: ReactNode; children: ReactNode }) {
+  const pathname = usePathname();
+  // The export follows the totals when the record folds to one column.
+  if (pathname.startsWith('/zeiterfassung/perioden/'))
+    return <div className="h-full [&_.record-fold>div]:order-last">{children}</div>;
+  const docked = pathname === '/zeiterfassung/perioden';
   return (
     <PageHeaderSlotProvider>
       <PageShell pattern="list-page">
@@ -20,10 +26,11 @@ export function TimeAreaFrame({ nav, children }: { nav: ReactNode; children: Rea
           pattern="list-page"
           title="Zeiterfassung"
           actions={<PageHeaderSlot />}
-          phoneAction={<PageHeaderSlot phone />}
+          phoneAction={docked ? <></> : <PageHeaderSlot phone />}
           nav={nav}
         />
         <PageBody>{children}</PageBody>
+        {docked && <PageHeaderSlot phone />}
       </PageShell>
     </PageHeaderSlotProvider>
   );

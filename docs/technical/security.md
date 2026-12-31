@@ -34,11 +34,11 @@ Wrong turn: trusting an id because the UI offered it. Every export is a public P
 
 1. Write `SECURITY DEFINER` only when one transaction must cross RLS, such as an approval that creates a membership. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor (step 3); (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
 2. A public function is executable by `service_role` only, except `get_caller_memberships`, for the token's own person. An RLS helper goes into `app_private`, granted to `authenticated` only, and joins the definer-execution inventory with its policy.
-3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
+3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`. Without an organization argument, each call carries a `tenant-scope:` comment.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
 5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
 
-Wrong turn: granting `authenticated`, so the browser runs the function past every policy as its owner.
+Wrong turn: granting `authenticated`, so browsers run the function past every policy.
 
 ### Add a storage path
 
@@ -105,7 +105,7 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 ### Supply chain
 
-Releases and dependency changes audit their commit for advisories; other changes and rollbacks don't. Nightly and look-ahead audit `main` on `CI alert: dependency advisories`. An unknown finding, silent registry, or expired, outgrown or changed-tree exception fails. Workflows pin outside actions to commit SHA and release.
+Releases, full runs and dependency changes audit dependencies. Nightly and look-ahead update `CI alert: dependency advisories`. Unreviewed findings, registry silence and invalid exceptions fail. Only releases may [carry](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-28-release-fixes-when-production-already-has-the-advisory) production's exact package version and advisory without new runtime use. Pin outside actions by SHA and release.
 
 `bunfig.toml` gates release age, `dependency-reasons.json` new dependencies.
 
@@ -171,7 +171,7 @@ Owner-accepted, until closed.
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
+| Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Periods](../features/automations.md#current-product-baseline). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or after an unwritten planned end, stays hidden in Aufgaben until access changes or membership ends. |

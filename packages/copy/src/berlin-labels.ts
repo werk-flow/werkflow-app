@@ -13,6 +13,8 @@ const BERLIN_LABEL_STYLES = {
   compactDate: { day: 'numeric', month: 'numeric', year: '2-digit' },
   /** 3. September 2026 */
   longDate: { dateStyle: 'long' },
+  /** Donnerstag, 3. September 2026 */
+  fullDate: { dateStyle: 'full' },
   /** Do., 03.09. */
   weekdayDayMonth: { weekday: 'short', day: '2-digit', month: '2-digit' },
   /** Do., 03.09.2026 */

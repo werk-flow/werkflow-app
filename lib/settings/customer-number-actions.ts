@@ -1,6 +1,5 @@
 'use server';
 import { z } from '@/lib/zod';
-import { uuidSchema } from '@/lib/validation/uuid';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -9,19 +8,8 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { logError } from '@/lib/logging';
 import { accountHolderLabel } from './customer-number';
-import { datevDetails, searchAccountingCustomers } from './customer-number-read';
+import { customerNumberInputSchema as inputSchema, searchAccountingCustomers } from './customer-number-read';
 
-const inputSchema = z.object({
-  organizationId: uuidSchema,
-  clientId: uuidSchema,
-  attemptKey: uuidSchema,
-  version: z.number().int().min(0).max(2147483646),
-  number: z
-    .string()
-    .trim()
-    .regex(/^[1-9]\d{4,8}$/),
-  details: datevDetails.nullable(),
-});
 const refusal = writeRefusalFor(
   new Set([
     'not_authorized',

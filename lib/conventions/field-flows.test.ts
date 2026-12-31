@@ -103,7 +103,8 @@ const SOURCES = join(repositoryRoot, 'apps/mobile/src');
 const FLOWS = join(repositoryRoot, 'apps/mobile/e2e/flows');
 const transpiler = new Bun.Transpiler({ loader: 'tsx' });
 /** A module's code without its comments and types, where `testID="x"` reads `testID: "x"`. */
-const codeOf = (file: string): string => transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'));
+const codeOf = (file: string): string =>
+  transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'), file.endsWith('.tsx') ? 'tsx' : 'ts');
 
 function readTree(): Tree {
   const routes = [...new Bun.Glob('**/*').scanSync({ cwd: join(SOURCES, 'app') })].map(
@@ -239,15 +240,110 @@ const uncheckedAddresses = (source: string): string[] =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
   );
 
+const readFlows = (name: 'flows' | 'steps'): Map<string, string> => {
+  const folder = join(repositoryRoot, 'apps/mobile/e2e', name);
+  return new Map(readdirSync(folder).map((file) => [file, readFileSync(join(folder, file), 'utf8')]));
+};
+
 test('every address a flow types is checked before the next step', () => {
-  const folder = join(repositoryRoot, 'apps/mobile/e2e');
-  const sources = ['flows', 'steps'].flatMap((name) =>
-    readdirSync(join(folder, name)).map((file) => readFileSync(join(folder, name, file), 'utf8')),
-  );
+  const sources = [...readFlows('flows').values(), ...readFlows('steps').values()];
   expect(sources.flatMap(uncheckedAddresses)).toEqual([]);
   expect(sources.join('').match(TYPES_ADDRESS)?.length).toBeGreaterThan(1);
   for (const typed of ['a@example.com', '"a@example.com\\n"', 'a@example.com # typed'])
     expect(uncheckedAddresses(`- inputText: ${typed}\n- pressKey: Enter\n`)).toEqual(['a@example.com']);
+});
+
+// Maestro's Enter closes an Android keyboard. Letters typed while it opens again arrive in another order
+// (steps/to-password.yaml).
+const typesAfterEnter = (source: string): boolean =>
+  source
+    .split('- pressKey: Enter')
+    .slice(1)
+    .some((rest) => {
+      const [before = '', ...typed] = rest.split('- inputText:');
+      return typed.length > 0 && !before.includes('- tapOn:');
+    });
+
+const IPHONE_ONLY = /^( *)- runFlow:\n\1 +when:\n\1 +platform: iOS\n(?:\1 +.*\n)*/gm;
+/** What Android runs, shared steps written out: Enter may stand in one file and the typing in another. */
+const onAndroid = (source: string, steps: ReadonlyMap<string, string>): string =>
+  source
+    .replace(IPHONE_ONLY, '')
+    .replace(/^.*\b(?:runFlow|file): (?:\.\.\/steps\/)?(\S+\.yaml)$/gm, (_line, name: string) =>
+      onAndroid(steps.get(name) ?? '', steps),
+    );
+
+test('no flow types behind Enter without a tap in between', () => {
+  const steps = readFlows('steps');
+  const typing = (shared: ReadonlyMap<string, string>): string[] =>
+    [...readFlows('flows')].flatMap(([name, source]) =>
+      typesAfterEnter(onAndroid(source, shared)) ? [name] : [],
+    );
+  expect(typing(steps)).toEqual([]);
+  const toPassword = steps.get('to-password.yaml') ?? '';
+  for (const entering of [
+    toPassword.replace(/tapOn: .*/, 'pressKey: Enter'),
+    toPassword.replace(': Android', ': x').replace(': iOS', ': Android').replace(': x', ': iOS'),
+  ])
+    expect(typing(new Map(steps).set('to-password.yaml', entering))).toContain('sign-in.yaml');
+  const enter = '- pressKey: Enter\n- runFlow: password-focused.yaml\n';
+  expect(typesAfterEnter(`${enter}- inputText: a\n`)).toBe(true);
+  expect(typesAfterEnter(`${enter}- tapOn: b\n- inputText: a\n`)).toBe(false);
+});
+
+// The merge queue runs Android alone, so a step only an iPhone fails would redden the nightly first. An iPhone
+// reads a visit's card as one label, and asks whether to open the app's link only the first time.
+const STAND_IN = readFileSync(join(repositoryRoot, 'apps/mobile/e2e/stand-in.ts'), 'utf8');
+const VISITS = [...STAND_IN.matchAll(/\{ title: '([^']+)', hours/g)].flatMap(([, title]) => title ?? []);
+const BARE_VISIT = new RegExp(
+  `^[ -]*(?:assertVisible|visible|tapOn|element|text): "?(?:${VISITS.join('|')})"?$`,
+  'm',
+);
+const ASKED_ONCE = /visible: Open\n *commands:\n *- tapOn: Open\n/g;
+const failsOnIphone = (source: string): boolean =>
+  BARE_VISIT.test(source) || /\b(?:visible|tapOn): Open\n/.test(source.replace(ASKED_ONCE, ''));
+
+test('no flow names a visit by its bare title or expects an iPhone to ask before every link', () => {
+  const steps = readFlows('steps');
+  const sources = [...readFlows('flows'), ...steps];
+  expect(sources.flatMap(([name, source]) => (failsOnIphone(source) ? [name] : []))).toEqual([]);
+  expect(VISITS).toContain('Heizung warten');
+  expect(failsOnIphone('- assertVisible: Heizung warten\n')).toBe(true);
+  expect(failsOnIphone('- assertVisible: .*Heizung warten.*\n')).toBe(false);
+  const openVisit = steps.get('open-visit.yaml') ?? '';
+  expect(failsOnIphone(openVisit.replace('Open|Einsatz', 'Open'))).toBe(true);
+  expect(failsOnIphone(openVisit.replace(ASKED_ONCE, '- tapOn: Open\n'))).toBe(true);
+});
+
+// iOS reports text behind the header as visible. Finding the greeting after a scroll does not
+// put Heute back at the top, and a visit keeps its scroll position while the editor is open.
+test('Heute pulls offline and back online before scrolling the visits', () => {
+  const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('heute.yaml') ?? ''));
+  const firstScroll = commands.findIndex((step) =>
+    typeof step === 'string' ? step === 'scroll' : 'scrollUntilVisible' in step || 'scroll' in step,
+  );
+  expect(firstScroll).toBeGreaterThan(0);
+  const atTop = commands.slice(0, firstScroll);
+  expect(atTop.filter((step) => typeof step !== 'string' && step.swipe)).toHaveLength(2);
+  expect(atTop).toContainEqual({ assertVisible: 'Gerade kein Netz' });
+  expect(atTop).toContainEqual({ assertNotVisible: 'Gerade kein Netz' });
+});
+
+test('the next outcome starts above the previous report before looking down for the saved one', () => {
+  const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('visit-outcome.yaml') ?? ''));
+  const previous = commands.findIndex(
+    (step) =>
+      typeof step !== 'string' &&
+      z.looseObject({ element: z.literal('Das Büro prüft den Besuch.') }).safeParse(step.scrollUntilVisible)
+        .success,
+  );
+  expect(previous).toBeGreaterThanOrEqual(0);
+  const next = commands.slice(previous + 1);
+  const editor = next.findIndex((step) => typeof step !== 'string' && step.tapOn === 'Einsatz abschließen');
+  expect(editor).toBeGreaterThan(0);
+  expect(next.slice(0, editor)).toContainEqual({
+    scrollUntilVisible: expect.objectContaining({ direction: 'UP', element: 'Unterbrochen' }),
+  });
 });
 
 // "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and

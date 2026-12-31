@@ -9,16 +9,17 @@ import {
 import { field, installPageWorld, refusal, renderTree } from '@/lib/testing/fixtures/page-render';
 
 import { ublDocument } from '@/lib/testing/fixtures/supplier-ubl';
+
+const foreignInvoiceDocument = '4abcdef0-0000-4000-8000-000000000002';
+const document = {
+  deleted_at: null,
+  display_name: 'Beleg.xml',
+  mime_type: 'application/xml',
+};
 const world = await installPageWorld({
   documents: [
-    {
-      id: CALLER_ID,
-      organization_id: ORGANIZATION_A,
-      deleted_at: null,
-      display_name: 'Beleg.xml',
-      mime_type: 'application/xml',
-      storage_path: 'own',
-    },
+    { ...document, id: CALLER_ID, organization_id: ORGANIZATION_A, storage_path: 'own' },
+    { ...document, id: foreignInvoiceDocument, organization_id: ORGANIZATION_B, storage_path: 'foreign' },
   ],
 });
 const signed: string[] = [];
@@ -55,7 +56,7 @@ for (const sign of [getDocumentSignedUrl, getDocumentViewSignedUrl]) {
   signInAs(world, 'employee');
   assert.equal((await sign(CALLER_ID)).success, false);
   signInAs(world, 'admin');
-  assert.equal((await sign(ORGANIZATION_B)).success, false);
+  assert.equal((await sign(foreignInvoiceDocument)).success, false);
   assert.equal(signed.length, 0);
 }
 const own = {
@@ -96,26 +97,40 @@ assert.deepEqual(await answer(id.toUpperCase()), await answer());
 const original = field(await answer(), 'original');
 assert.equal(field(original, 'invoice_number'), 'R 2001');
 assert.ok(original && typeof original === 'object');
-world.rpc = () => ({
-  data: {
-    ...own,
-    values: {
-      ...original,
-      supplier_name: null,
-      supplier_id: null,
-      value_source: 'typed',
-      supplier_proposed: false,
-      skonto_until: null,
-      lines: [],
-      invoice_number: 'changed',
-    },
+const savedRecord = {
+  ...own,
+  values: {
+    ...original,
+    supplier_name: null,
+    supplier_id: null,
+    value_source: 'typed',
+    supplier_proposed: false,
+    skonto_until: null,
+    lines: [],
+    invoice_number: 'changed',
   },
-  error: null,
-});
+};
+world.rpc = () => ({ data: savedRecord, error: null });
 assert.deepEqual(field(await answer(), 'original'), original);
 const seller = String(field(original, 'seller_name'));
 world.tables.inventory_suppliers = [{ id: ORGANIZATION_B, organization_id: ORGANIZATION_B, name: seller }];
-assert.equal(field(await answer(), 'supplierMatch'), undefined);
+const noMatch = await answer();
+assert.deepEqual(field(noMatch, 'record'), savedRecord);
+assert.equal(field(noMatch, 'supplierMatch'), undefined);
+world.failingTables.add('inventory_suppliers');
+assert.equal(await answer(), null, 'a supplier query error must reach the retryable page failure');
+world.failingTables.delete('inventory_suppliers');
+world.readAnswers.set('inventory_suppliers', () => {
+  throw new Error('connection lost');
+});
+assert.equal(await answer(), null, 'a rejected supplier lookup must not suggest creating a supplier');
+world.readAnswers.set('inventory_suppliers', () => ({
+  data: null,
+  error: { code: 'PGRST116', message: 'multiple rows' },
+}));
+assert.equal(await answer(), null, 'an ambiguous match must not select or create a supplier');
+world.readAnswers.delete('inventory_suppliers');
+assert.deepEqual(await answer(), noMatch);
 world.tables.inventory_suppliers.push({ id, organization_id: ORGANIZATION_A, name: seller.toLowerCase() });
 assert.equal(field(await answer(), 'supplierMatch', 'id'), id);
 const calls = world.rpcCalls.length;
@@ -196,8 +211,40 @@ world.tables.supplier_invoice_events = [
     event_type: 'reviewed',
   },
 ];
-assert.equal((await save()).success, true);
+const committed = world.rpcCalls.find((call) => call.name === 'review_supplier_invoice');
+assert.ok(committed);
+assert.deepEqual(await save(), { success: true, version: 2 });
+assert.deepEqual(world.rpcCalls.at(-1), committed, 'a lost answer replays the original write unchanged');
 assert.equal(writes, 3);
+const latest = { ...savedRecord, version: 3 };
+const changed = { edits: { ...request.edits, invoiceNumber: 'E-2' } };
+let refused = false;
+let visible = true;
+world.rpc = ({ name, args }) => {
+  assert.equal(args.p_actor_id, CALLER_ID);
+  assert.equal(args.p_organization_id, ORGANIZATION_A);
+  assert.equal(args.p_supplier_invoice_id, id);
+  if (name === 'get_supplier_invoice') {
+    if (!refused) return { data: own, error: null };
+    return visible
+      ? { data: latest, error: null }
+      : { data: null, error: { code: 'P0001', message: 'not_authorized' } };
+  }
+  assert.equal(name, 'review_supplier_invoice');
+  assert.equal(args.p_expected_version, request.version);
+  assert.equal(args.p_attempt_key, request.attemptKey);
+  assert.equal(field(args.p_values, 'invoice_number'), 'E-2');
+  refused = true;
+  return { data: null, error: { code: 'P0001', message: 'attempt_changed' } };
+};
+assert.deepEqual(
+  await save(changed),
+  { success: false, error: 'stale_version', current: latest },
+  'changed retry compares against the authorized revision read after refusal',
+);
+refused = false;
+visible = false;
+assert.deepEqual(await save(changed), { success: false, error: 'supplier_invoice_not_found' });
 mock.module('@/lib/data/cached', () => ({
   getUserWithMemberships: async () => {
     throw new Error('identity_failed');

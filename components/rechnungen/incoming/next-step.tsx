@@ -52,6 +52,7 @@ function invoiceNextStep(
   advance: RecordAction,
 ): RecordStep | null {
   const { state, values, other_to_check_count: count, next_to_check_id: next } = record;
+  if (review.assignment) return { title: 'Lieferant', content: review.assignment };
   if (review.form && (values || review.busy)) return review.step;
   if (state === 'approved' || state === 'rejected' || justDisputed)
     return next && count > 0
@@ -234,9 +235,11 @@ export function useInvoiceDecision(
       : record.state === 'disputed'
         ? [command('reject')]
         : [];
-  const available = !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.dialog;
+  const available = !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.assignment;
   const pay =
-    record.state === 'approved' && !(saved?.decision === 'approve' && saved.version === record.version);
+    record.state === 'approved' &&
+    !review.assignment &&
+    !(saved?.decision === 'approve' && saved.version === record.version);
   const step = pay ? null : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
   const menu = record.state !== 'to_check' && payments.canReopen ? [command('reopen')] : [];
   if (review.action) menu.push(review.action);
@@ -255,9 +258,9 @@ export function useInvoiceDecision(
         },
       }),
     },
-    dialog: review.dialog || dialog,
+    dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
     canLinkOrder: available,
-    canEditDay: !review.form && !review.dialog && (!locked || savingDay),
+    canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
 }

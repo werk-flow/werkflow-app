@@ -40,7 +40,13 @@ export const addManualEntryInputSchema = z.object({
     .array(
       z.object({ entryType: entryTypeSchema.extract(['clock_in', 'clock_out']), timestamp: timestampSchema }),
     )
-    .max(100),
+    .min(1)
+    .max(2)
+    .refine(
+      (entries) =>
+        entries.length === 1 ||
+        (entries[0]?.entryType === 'clock_in' && entries[1]?.entryType === 'clock_out'),
+    ),
   jobId: uuidSchema.optional(),
 });
 
@@ -69,7 +75,12 @@ export const saveEntryBlockInputSchema = z.object({
         jobId: uuidSchema.nullable().optional(),
       }),
     )
-    .max(BLOCK_LIMIT),
+    .max(BLOCK_LIMIT)
+    // Only the final break end can become a clock-out. A deletion derives its own changes.
+    .refine((changes) => {
+      const typed = changes.filter((change) => change.entryType !== undefined);
+      return typed.length === 0 || (typed.length === 1 && typed[0]?.entryType === 'clock_out');
+    }),
   addedBreaks: z.array(z.object({ start: instantSchema, end: instantSchema })).max(BLOCK_LIMIT),
   removedIds: z.array(uuidSchema).max(BLOCK_LIMIT),
 });
