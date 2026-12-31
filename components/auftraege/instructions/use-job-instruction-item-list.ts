@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { useOrganization } from '@/components/organization/organization-context';
 import { useUserProfile } from '@/components/user/user-profile-context';
@@ -125,6 +126,7 @@ export function useJobInstructionItemList({
   refreshSignal,
 }: JobInstructionItemListOptions) {
   const scope = useTickScope();
+  const { bfcacheId } = useRouter();
   const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(scope, initialItems));
   const rowChangesRef = useRef(0);
   const tickingIdsRef = useRef(new Set<string>());
@@ -186,6 +188,7 @@ export function useJobInstructionItemList({
   useLiveView<true>({
     tables: LIST_TABLES,
     initialData: true,
+    visitId: bfcacheId,
     eventFilter: (event) => isOthersStep(event, owner, tickingIdsRef.current),
     read: async ({ signal }) => {
       if (tickingIdsRef.current.size === 0) return { ok: true, data: true };

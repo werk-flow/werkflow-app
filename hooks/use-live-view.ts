@@ -11,7 +11,6 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
-import { useRouter } from 'next/navigation';
 import {
   useRealtimeSubscribe,
   type RealtimeChangeEvent,
@@ -92,10 +91,14 @@ export type UseLiveViewOptions<T> = {
   }) => Promise<LiveViewResult<T>>;
   /**
    * Server-rendered data for the initial paint. When present, the mount read
-   * is skipped (the route render just produced this data), unless the view follows
-   * a checklist step and this tab saved a tick after that render.
+   * is skipped (the route render just produced this data); `visitId` names the exception.
    */
   initialData?: T | undefined;
+  /**
+   * `useRouter().bfcacheId`, for a view that follows a checklist step (`job_instruction_items`): it
+   * reads at mount when this tab saved a tick after the page's data was rendered.
+   */
+  visitId?: string;
   /** When false, the view neither subscribes nor reads. Default true. */
   enabled?: boolean;
   /**
@@ -497,9 +500,8 @@ function useViewState<T>(
 
 export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T> {
   const { tables, read, initialData, eventFilter, enabled = true, suspend = false } = options;
-  const { readKey = '', resetKey = null } = options;
+  const { readKey = '', resetKey = null, visitId } = options;
 
-  const { bfcacheId } = useRouter();
   const subscribe = useRealtimeSubscribe();
   const anyDialogOpen = useAnyDialogOpen();
 
@@ -574,9 +576,9 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
       discardViewData(hasDataRef, { setData, setIsStale, setError, setHasSettled });
     }
     // A tick renders no page, so Back can mount a page from data older than one this tab saved.
-    const isOlderThanTick = tables.includes('job_instruction_items') && isOlderThanOwnTick(bfcacheId);
+    const isOlderThanTick = visitId !== undefined && isOlderThanOwnTick(visitId);
     if (step !== 'skip' || isOlderThanTick) void runRead('refresh');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialData, tables and the visit are mount-time data only (freshness contract rule 3)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialData and visitId are mount-time data only (freshness contract rule 3)
   }, [enabled, resetKey, discard, runRead]);
 
   const readNow = useScopeTeardown(pendingWhileSuspendedRef, { discard, runRead }, { enabled, resetKey });
