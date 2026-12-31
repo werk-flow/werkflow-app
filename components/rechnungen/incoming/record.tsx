@@ -16,6 +16,8 @@ import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { CreditSource } from './credit-step';
 import { InvoiceComparison } from './comparison';
 import { InvoiceOrderChoice } from './order-choice';
+import type { SupplierPayments } from '@/lib/incoming-invoices/payment-read';
+import { useSupplierPayments } from './payments';
 import { useInvoiceDecision } from './next-step';
 import { useSkontoDay } from './skonto-field';
 import { InvoiceChecks } from './checks';
@@ -23,12 +25,14 @@ import { InvoiceHistory } from './history';
 import { IncomingOriginal } from './original';
 import { IncomingValues, IncomingLines } from './values';
 
-type InvoiceRead = IncomingSnapshot & CreditSource;
+type InvoiceRead = IncomingSnapshot & CreditSource & { payments?: Promise<SupplierPayments | null> };
 type Props = { invoiceId: string; organizationId: string; read: InvoiceRead | 'missing' | null };
 export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
   useRealtimeRouterRefresh({
     tables: [
       'open_item_signals',
+      // Set-off choices use the shared open-items query.
+      'invoices',
       'inventory_page_signals',
       'inventory_suppliers',
       'documents',
@@ -84,6 +88,26 @@ function incomingGroup(stale: StaleInvoice) {
   });
 }
 
+function originalPane(
+  snapshot: InvoiceRead,
+  stale: ReturnType<typeof useGroupRead>['stale'],
+  organizationId: string,
+) {
+  return [
+    {
+      id: 'original',
+      region: (
+        <IncomingOriginal
+          stale={stale}
+          key={snapshot.record.document.id}
+          snapshot={snapshot}
+          organizationId={organizationId}
+        />
+      ),
+    },
+  ];
+}
+
 type ReadyProps = {
   shown: InvoiceRead;
   stale: ReturnType<typeof useGroupRead>['stale'];
@@ -96,7 +120,15 @@ function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
       ? { ...shown.record, values: { ...shown.record.values, skonto_until: skonto.day } }
       : shown.record;
   const [linking, setLinking] = useState(false);
-  const decision = useInvoiceDecision({ ...shown, record }, organizationId, stale, skonto.saving, linking);
+  const payments = useSupplierPayments(record, stale.stale ? null : (shown.payments ?? null));
+  const decision = useInvoiceDecision(
+    { ...shown, record },
+    organizationId,
+    stale,
+    skonto.saving,
+    linking,
+    payments,
+  );
   const { tools, dialog, form, canEditDay } = decision;
   const { values, history, state } = record;
   const group = incomingGroup(stale);
@@ -128,24 +160,16 @@ function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
               {incomingLabels[state]}
             </StatusPill>
           ),
-          main: shown.comparison ? [...groups, { id: 'vergleich', region: comparison }] : groups,
+          main: [
+            ...groups,
+            ...(shown.comparison ? [{ id: 'vergleich', region: comparison }] : []),
+            ...payments.groups(decision.canLinkOrder),
+          ],
           facts: [group('daten', '', form || facts)],
           compareFacts: {
             ...(form ? { mode: 'form' as const } : { mode: 'read' as const }),
             pane: IncomingRecordFacts,
-            original: [
-              {
-                id: 'original',
-                region: (
-                  <IncomingOriginal
-                    stale={stale}
-                    key={record.document.id}
-                    snapshot={shown}
-                    organizationId={organizationId}
-                  />
-                ),
-              },
-            ],
+            original: originalPane(shown, stale, organizationId),
           },
           // Hidden while empty: a scan carries no line items.
           ...(values?.lines.length && {
@@ -162,6 +186,7 @@ function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
         }}
       />
       {dialog}
+      {payments.dialog}
       {linking && <InvoiceOrderChoice invoiceId={record.id} onClose={() => setLinking(false)} />}
     </>
   );

@@ -1,4 +1,5 @@
 import { creditOpener } from '../incoming-credit';
+import { seedOpenPair } from '../../../golden/support/db/open-items';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -47,7 +48,12 @@ import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { invoiceDeliverySeed, parseDeliverySeed } from '../invoice-delivery-fixtures';
 import { offerDeliverySeed, parseOfferDeliverySeed } from '../offer-delivery-fixtures';
 import { prepareLayoutDetails } from '../layout-fixtures';
-import { paymentCopy, invoiceCancelReturn, invoiceCancelTrigger } from '../invoice-steps';
+import {
+  supplierPaymentCopy,
+  paymentCopy,
+  invoiceCancelReturn,
+  invoiceCancelTrigger,
+} from '../invoice-steps';
 import { invoiceChainSeed, invoiceReleaseSeed, parseInvoiceChain } from '../invoice-chain-fixtures';
 import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
 import { seedRevisedOffer } from '../../../golden/support/db/offer-revisions';
@@ -566,6 +572,20 @@ export const COMMERCIAL_OPENERS = {
   'commercial.credit-expect': creditOpener('expect'),
   'commercial.credit-assign': creditOpener('assign'),
   'commercial.credit-give-up': creditOpener('giveUp'),
+  'commercial.offset': {
+    trigger: async ({ page, world }) => {
+      const suffix = await surfaceFixture(world, 'commercial.open-items', () =>
+        seedOpenPair(world.orgId, world.users.admin.id),
+      );
+      await page.goto('/rechnungen/offene-posten?bei=lieferanten&q=' + suffix);
+      await page.getByRole('link', { name: new RegExp('GS-' + suffix) }).click();
+      return page.getByRole('main').getByRole('button', { name: supplierPaymentCopy.offset, exact: true });
+    },
+    layer: (page) => page.getByRole('dialog', { name: supplierPaymentCopy.offsetDialog }),
+    prepareLayer: async (layer) => {
+      await expect(layer.getByRole('radio')).toBeVisible();
+    },
+  },
   'commercial.reverse-payment': {
     trigger: async ({ page, world }) => {
       await openIssuedInvoice(page, world, 'paid');

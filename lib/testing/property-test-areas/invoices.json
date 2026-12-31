@@ -41,6 +41,7 @@
     "lib/incoming-invoices/credit-reads.ts": "Validates the amounts the database returns for a credit assignment.",
     "lib/incoming-invoices/credit-actions.ts": "Forwards reviewed amounts to one transaction. SQL checks them.",
     "lib/incoming-invoices/credit-copy.ts": "Formats the server comparison, the reviewed assignment and its remaining balances.",
+    "lib/incoming-invoices/payment-read.ts": "Reads supplier entries and choices. SQL owns the amounts and invoice-payment-history validates the balance.",
     "lib/incoming-invoices/comparison-server.ts": "Reads comparisons and order options. SQL owns the amounts.",
     "lib/incoming-invoices/order-link-actions.ts": "Links an order by id without changing amounts.",
     "lib/incoming-invoices/order-link-refusals.ts": "German messages for refused order links.",

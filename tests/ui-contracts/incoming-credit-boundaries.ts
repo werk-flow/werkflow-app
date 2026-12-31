@@ -39,7 +39,7 @@ export function creditSnapshot(invoice: InvoiceRecord): {
   canReopen?: Promise<boolean>;
 } {
   const mode = window.creditMode;
-  if (!mode) return {};
+  if (!mode) return invoice.state === 'approved' ? { canReopen: Promise.resolve(true) } : {};
   if (mode === 'loading') return { credits: new Promise(() => {}) };
   if (mode === 'failed') return { credits: Promise.resolve(null) };
   if (mode === 'owed') {
