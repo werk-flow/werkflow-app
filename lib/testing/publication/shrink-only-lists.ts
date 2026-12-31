@@ -470,10 +470,11 @@ function entriesAt(list: ShrinkOnlyList, read: (path: string) => string | null):
 /** A file, alone or with the fingerprint of one case and its number among equals: `a.tsx:<hash>:2`. */
 const FILE_CASE = /^(.+?\.(?:tsx?|mjs))(?:(:[0-9a-f]{16}):\d+)?$/;
 
-/** The file of an entry that counts its cases, and what it counts there; undefined for any other entry. */
+/** The file of an entry that counts one or more cases, and what it counts there; undefined for any other entry. */
 function countedCase(key: string, value: number | null): { file: string; what: string } | undefined {
   const [, file, fingerprint] = FILE_CASE.exec(key) ?? [];
   if (file === undefined || (fingerprint === undefined) !== (value !== null)) return undefined;
+  if (value !== null && !(Number.isInteger(value) && value > 0)) return undefined;
   return { file, what: fingerprint ?? 'count' };
 }
 
@@ -543,22 +544,30 @@ type Changes = {
 
 /**
  * Why an entry may not leave a grow-only list, or null when it may. A screen leaves once it is off the list it
- * started on too. If the screen still exists, drift-screens.test.ts then refuses it, because it stands on
- * neither list. `<screen>#<file>` leaves when the file is gone and git names no successor; any other file
- * stays with its screen, or with another one when its screen is gone.
+ * started on too and a page of it was deleted; one without a page needs any file of it deleted. A page that
+ * stays keeps all its screens, because another role or state of it hides the missing one from every other
+ * check. `<screen>#<file>` leaves when the file is gone and git names no successor; any other file stays with
+ * its screen, or with another one when its screen is gone.
  */
 function heldBack(
   key: string,
+  base: ListEntries,
   current: ListEntries,
   { isGone, renamed, waiting }: Changes,
   startedOn = '',
 ): string | null {
   const [screen = '', file] = key.split('#');
   if (!waiting) return '';
-  if (file === undefined)
-    return waiting.has(screen)
-      ? `, which ${startedOn} still names: a screen leaves both when it is gone`
-      : null;
+  if (file === undefined) {
+    if (waiting.has(screen)) return `, which ${startedOn} still names: a screen leaves both when it is gone`;
+    const files = [...base.keys()].flatMap((other) =>
+      other.startsWith(`${screen}#`) ? [other.slice(screen.length + 1)] : [],
+    );
+    const pages = files.filter((path) => path.endsWith('/page.tsx'));
+    return (pages.length > 0 ? pages : files).some((path) => isGone(path) && !renamed.has(path))
+      ? null
+      : ', whose page was not deleted';
+  }
   const successor = isGone(file) ? renamed.get(file) : file;
   if (successor === undefined) return null;
   const isListed = current.has(screen)
@@ -593,7 +602,7 @@ function lossProblems(
     if (current.has(key) || (heldBy && leftWithItsFile(heldBy(key), held, changes))) return [];
     const why = heldBy
       ? `: restore it, or list it under the new name when ${heldBy(key)} was renamed`
-      : heldBack(key, current, changes, startedOn);
+      : heldBack(key, base, current, changes, startedOn);
     return why === null ? [] : [`${list.id} (${list.file}) lost "${key}"${why}`];
   });
 }
