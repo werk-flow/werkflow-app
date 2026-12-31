@@ -53,7 +53,7 @@ import {
   dayRow,
   visibleCalendarLayerToggle,
 } from '../../golden/support/plantafel';
-import { createJob } from '../../golden/support/steps/work';
+import { createJob } from '../../golden/support/steps/work-creation';
 import { getJobIdByNumber } from '../../golden/support/db/work';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
 import { clockOutTimeGroup, moveCalendarBlockToMember, visibleCalendarTimeBlock } from '../support/a1-steps';

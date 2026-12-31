@@ -12,9 +12,9 @@ export async function expectCalendarChangeWithin(
     state: 'visible' | 'absent';
     mutation: (beforeSubmit: () => Promise<void>) => Promise<void>;
   },
-): Promise<number> {
+): Promise<void> {
   const backend = process.env.WERKFLOW_TEST_TARGET === 'cloud' ? 'cloud' : 'local';
-  return observeCalendarChange({
+  await observeCalendarChange({
     target,
     ...options,
     record: (measurement) => {

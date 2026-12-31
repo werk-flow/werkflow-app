@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { REQUEST_STATUS_LABELS } from '../../../../lib/requests/types';
 import { documentOpenButton, documentsRegion, uploadIntoDocumentsSection } from './documents';
-import { workTemplateSelect } from './work';
+import { workTemplateSelect } from './work-creation';
 import { hydratedAndSettled, pressKey, settledBeforeTimeout } from './interaction';
 import { getRequestById, type PersistedRequest } from '../db/requests';
 import {

@@ -87,6 +87,8 @@ const config: KnipConfig = {
         'scripts/mcp/*.ts!',
         // Run by .github/scripts/main-full-run.sh.
         'scripts/ci/full-run.ts!',
+        // Run by .github/scripts/staging-budget.sh.
+        'scripts/ci/vercel-budget.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
         // Run by hand to queue a PR (docs/technical/coderabbit.md, the merge gate).
@@ -104,6 +106,7 @@ const config: KnipConfig = {
         // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
         'tests/audit/support/acceptance-sets/*.ts!',
         'tests/ui-contracts/fixture.tsx!',
+        'tests/ui-contracts/marker-page.tsx!',
         'tests/ui-contracts/next-queue.tsx!',
         'tests/ui-contracts/playwright.config.ts!',
         // Substituted for product modules by the component-contract bundler.

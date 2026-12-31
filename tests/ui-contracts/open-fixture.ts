@@ -5,6 +5,9 @@ import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 
 const bundleUrl = 'http://localhost/ui-contract-bundle.js';
 
+/** An entry that run.ts bundles. `fixture` holds every fixture; the others hold what one spec opens. */
+type ContractEntry = 'fixture' | 'marker-page' | 'next-queue';
+
 /**
  * Loads the contract bundle into the open page as a served script. Passed as a file path, Playwright
  * reads all of its bytes and sends them through the protocol as one string, which took seconds a test.
@@ -12,10 +15,7 @@ const bundleUrl = 'http://localhost/ui-contract-bundle.js';
  * reads the script in the charset its response names; WebKit drops that charset and reads it in the
  * page's own encoding, so a page loaded in WebKit declares UTF-8 (openContractFixture does).
  */
-export async function loadContractBundle(
-  page: Page,
-  entry: 'fixture' | 'next-queue' = 'fixture',
-): Promise<void> {
+export async function loadContractBundle(page: Page, entry: ContractEntry = 'fixture'): Promise<void> {
   const bundle = process.env.WERKFLOW_UI_CONTRACT_BUNDLE;
   if (!bundle) throw new Error('Run through bun tests/ui-contracts/run.ts.');
   await page.route(bundleUrl, (route) =>
@@ -33,12 +33,18 @@ export async function loadContractBundle(
 /**
  * Opens the isolated fixture page and mounts one named contract fixture from the bundle. With
  * `stylesheet`, the app's compiled stylesheet loads first, for contracts that need real layout;
- * `extraCss` then adds rules after it. `heading` is the fixture's own page title.
+ * `extraCss` then adds rules after it. `heading` is the fixture's own page title, and `entry` the
+ * bundle that holds the fixture.
  */
 export async function openContractFixture(
   page: Page,
   fixture: Window['uiContractFixture'],
-  options: { stylesheet?: boolean; extraCss?: string; heading?: string } = {},
+  options: {
+    stylesheet?: boolean;
+    extraCss?: string;
+    heading?: string;
+    entry?: ContractEntry;
+  } = {},
 ): Promise<void> {
   assertWorkspaceTestLock();
   await page.route('http://localhost/ui-contracts**', (route) =>
@@ -57,7 +63,7 @@ export async function openContractFixture(
   await page.evaluate((name) => {
     window.uiContractFixture = name;
   }, fixture);
-  await loadContractBundle(page);
+  await loadContractBundle(page, options.entry);
   await expect(page.getByRole('heading', { name: options.heading ?? 'Komponentenverträge' })).toBeVisible();
 }
 

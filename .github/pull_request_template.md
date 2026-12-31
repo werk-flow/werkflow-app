@@ -1,7 +1,7 @@
 <!--
 One problem per PR. Title: what changes for the user or the developer, in plain English.
 The PR's own thread merges at the merge gate (docs/technical/coderabbit.md, "The merge gate").
-Full stop or AGENTS.md changes wait for the owner.
+A "full stop" PR waits for the owner.
 -->
 
 <!-- For each planning issue, copy one line outside this comment and replace <n>.
