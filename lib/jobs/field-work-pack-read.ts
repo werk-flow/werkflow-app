@@ -8,6 +8,7 @@ import { readJobMaterialLines } from '@/lib/inventory/job-material-read';
 import { getJobContext } from '@/lib/inventory/job-project-access';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { readCurrentClockState } from '@/lib/time-tracking/current-clock-state';
 import { readTimeEntriesForJob } from '@/lib/time-tracking/job-entry-read';
 import { readWorkArtifacts } from '@/lib/work-artifacts/list-read';
 import { readWorkLifecycleSnapshot } from '@/lib/work-lifecycle/snapshot-read';
@@ -70,6 +71,27 @@ export async function readFieldWorkPackSources(
   return { success: true, ...data } satisfies ActionResult<typeof data>;
 }
 
+/**
+ * The job the open session counts on, also through a break: the activity to go on with is the one the
+ * clock names, so the phone and its packs follow one rule.
+ */
+async function readSessionJob(
+  context: ActionContext,
+  sessionId: string,
+): Promise<ActionResult<{ jobId: string | null }>> {
+  const { data: segment, error } = await createSupabaseAdminClient()
+    .from('time_segments')
+    .select('kind, job_id')
+    .eq('organization_id', context.orgId)
+    .eq('session_id', sessionId)
+    .is('ended_at', null)
+    .maybeSingle();
+  if (error) return { success: false, error: 'fetch_failed' };
+  if (segment?.kind !== 'break') return { success: true, jobId: segment?.job_id ?? null };
+  const clock = await readCurrentClockState(context);
+  return clock.success ? { success: true, jobId: clock.state.resumeActivity?.jobId ?? null } : clock;
+}
+
 async function readWorkPackValidUntil(
   context: ActionContext,
   jobId: string,
@@ -84,23 +106,13 @@ async function readWorkPackValidUntil(
     .eq('status', 'open')
     .maybeSingle();
   if (sessionRead.error) return null;
-  const activeJob = sessionRead.data
-    ? await admin
-        .from('time_segments')
-        .select('id')
-        .eq('organization_id', context.orgId)
-        .eq('session_id', sessionRead.data.id)
-        .eq('job_id', jobId)
-        .is('ended_at', null)
-        .limit(1)
-        .maybeSingle()
-    : null;
-  if (activeJob?.error) return null;
+  const session = sessionRead.data;
+  const sessionJob = session && (await readSessionJob(context, session.id));
+  if (sessionJob?.success === false) return null;
   const midnight = getLocalDayEnd(now).getTime() + 1;
-  const sessionStart = activeJob?.data ? sessionRead.data?.started_at : null;
-  return new Date(
-    Math.max(midnight, sessionStart ? Date.parse(sessionStart) + 86_400_000 : midnight),
-  ).toISOString();
+  const sessionEnd =
+    session && sessionJob?.jobId === jobId ? Date.parse(session.started_at) + 86_400_000 : midnight;
+  return new Date(Math.max(midnight, sessionEnd)).toISOString();
 }
 
 async function readOwnWorkPackMaterial(context: ActionContext, jobId: string) {
