@@ -1,7 +1,5 @@
 // Rule test: a session that must keep outdated state is frozen through one helper.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { createProbeLinter } from '../../../eslint-rules/probe-linter.mjs';
 
@@ -12,8 +10,6 @@ import { createProbeLinter } from '../../../eslint-rules/probe-linter.mjs';
 // is the one way to hold such a session; ESLint refuses the raw tools in a
 // spec (testing.md, "Spec checklist"). Whether a spec has such a premise at
 // all is the reviewer's reading.
-
-const ROOT = join(import.meta.dir, '../../..');
 
 test('ESLint refuses taking a session offline or routing its socket inside a spec', async () => {
   const eslint = createProbeLinter();

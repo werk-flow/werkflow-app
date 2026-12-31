@@ -3,8 +3,6 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Page } from '@playwright/test';
-import type { DialogOpener } from '../../../tests/audit/support/dialog-opener';
 import { DESKTOP, openingPlan } from '../../../tests/audit/support/open-layer-plan';
 
 const PHONE = { width: 375, height: 812 };

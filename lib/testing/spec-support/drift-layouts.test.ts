@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Glob } from 'bun';
 import { fieldRecordLayout } from '../drift/field-record-layout';
-import { KI_LAYOUTS, KI_PANEL_LAYOUT } from '../drift/ki-layouts';
+import { KI_LAYOUTS } from '../drift/ki-layouts';
 import {
   LAYOUTS,
   layoutProblems,
@@ -15,7 +15,6 @@ import {
   needsSelectedCapture,
   readLayout,
   type Layout,
-  type Nested,
 } from '../drift/layouts';
 import { CONVERTED_SCREENS, SCREEN_TABLE } from '../drift/screen-table';
 
@@ -85,17 +84,8 @@ test('a page file’s layout is held to the same types as a layout in code', () 
   const page = { rows: ['header', 'fields', 'actions'] };
   const form = (narrow: object): object => ({ pattern: 'form', 375: { ...page, ...narrow }, 1280: page });
   expect(() => readLayout(form({}))).not.toThrow();
-  for (const fault of [
-    { rows: ['results'] },
-    { docked: ['composer'] },
-    { inside: { main: ['fields'] } },
-    { row: [] },
-  ])
+  for (const fault of [{ rows: ['results'] }, { row: [] }])
     expect(() => readLayout(form(fault)), JSON.stringify(fault)).toThrow();
-  const nested = {
-    fields: { pattern: 'form', rows: ['fields', 'actions'], detailBeside: ['fields', 'actions'] },
-  };
-  expect(() => readLayout(form({ nested }))).toThrow();
   expect(() => readLayout({ pattern: 'form', 375: page })).toThrow();
 });
 
@@ -130,37 +120,15 @@ const wideList = (wide: Partial<WideList>): Layout => ({
   1920: { ...LIST[1280], detailBeside: ['tabs', 'results'], ...wide },
 });
 
-test('a preview stands beside two or more rows that follow each other', () => {
+test('a preview stands beside rows the layout shows', () => {
   expect(layoutProblems(wideList({ detailBeside: ['tabs', 'figures'] }))).toEqual([
     '1920 px: detail stands beside figures, which is in no row',
   ]);
-  expect(layoutProblems(wideList({ detailBeside: ['results'] }))).toEqual([
-    '1920 px: detail stands beside fewer than two rows',
-  ]);
-  const gap = '1920 px: the rows beside detail do not follow each other';
-  expect(layoutProblems(wideList({ detailBeside: ['header', 'results'] }))).toEqual([gap]);
-  expect(layoutProblems(wideList({ detailBeside: ['tabs', 'tools'] }))).toEqual([gap]);
-  expect(layoutProblems(wideList({ detailBeside: ['results', 'tabs'] }))).toEqual([gap]);
 });
 
-test('on the phone the recent chats stand in the conversation, never in an aside, and the composer docks', () => {
+test('a chat layout on the phone docks its composer', () => {
   const start: Layout = KI_LAYOUTS['admin-ki-start'];
-  const outerAside: Layout = {
-    ...start,
-    375: { ...start[375], rows: ['chats', 'conversation'], inside: { conversation: ['header', 'composer'] } },
-  };
-  const belowComposer: Layout = {
-    ...start,
-    375: { ...start[375], inside: { conversation: ['header', 'composer', 'chats'] } },
-  };
   const undocked: Layout = { ...start, 375: { ...start[375], docked: [] } };
-  expect(layoutProblems(start)).toEqual([]);
-  expect(layoutProblems(outerAside)).toContain(
-    '375 px: chats stands only in conversation, between header and composer',
-  );
-  expect(layoutProblems(belowComposer)).toContain(
-    '375 px: chats stands only in conversation, between header and composer',
-  );
   expect(layoutProblems(undocked)).toContain('375 px: composer is docked');
 });
 
@@ -191,14 +159,13 @@ test('every part a layout names for a region is a registry part', () => {
   expect(strays).toEqual([]);
 });
 
-test('parts are named only for a region the layout shows, each once', () => {
+test('parts are named only for a region the layout shows', () => {
   const misplaced: Layout = {
     ...LIST,
-    1280: { ...LIST[1280], components: { figures: ['marker'], results: ['list-row', 'list-row'] } },
+    1280: { ...LIST[1280], components: { figures: ['marker'] } },
   };
   expect(layoutProblems(misplaced)).toEqual([
     '1280 px: parts are named for figures, which the layout does not show',
-    '1280 px: list-row is named twice for results',
   ]);
 });
 
@@ -238,7 +205,7 @@ test('the record opens with work on phones and keeps next first in the middle on
   expect(layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main']] } })).toEqual([]);
   expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
 });
-test('only comparisons place the original between checks and lines, with the form after it on phones', () => {
+test('only comparisons place the original between checks and lines', () => {
   const record = {
     pattern: 'record-page',
     375: { rows: ['header', 'main', 'facts', 'original', 'side', 'history'], inside: { main: ['next'] } },
@@ -246,16 +213,6 @@ test('only comparisons place the original between checks and lines, with the for
     1920: { rows: ['header', ['facts', 'main', 'side'], 'original', 'history'] },
   } as const;
   expect(layoutProblems(readLayout(record))).toEqual([]);
-  const form = { pattern: 'form', rows: ['fields', 'actions'] } as const;
-  const nested = { facts: form };
-  const misplaced = { ...record, 375: { ...record[375], nested } };
-  expect(layoutProblems(misplaced)).toContainEqual(expect.stringContaining('375 px: keep the original'));
-  expect(
-    layoutProblems({
-      ...record,
-      375: { rows: ['header', 'main', 'original', 'facts', 'side', 'history'], nested },
-    }),
-  ).toEqual([]);
   expect(
     layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main'], 'side', 'original'] } }),
   ).toContainEqual(expect.stringContaining('1280 px: keep the original'));

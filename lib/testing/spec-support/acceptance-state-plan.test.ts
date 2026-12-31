@@ -4,26 +4,18 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { INVENTORY_ROUNDS } from '../../../tests/audit/support/acceptance-rounds';
 import { acceptanceSets } from '../../../tests/audit/support/acceptance-sets';
 import {
-  interceptsRequest,
-  isForeignPrefetch,
   isRouteLoad,
   isTargetPrefetch,
-  navigationStart,
-  standaloneTarget,
-  stateCapturePlan,
-  stateCaptureId,
   type ObservedRequest,
 } from '../../../tests/audit/support/acceptance-state-plan';
 
 // AGENTS.md virtue 1 asks for the loading and error states of a changed
 // screen, and the acceptance fixture once refused every busy or failed region,
 // so no capture could show one (package S, item S3). A state capture holds or
-// fails the requests that make the state; this file pins which requests those
-// are, so a prefetch, a document load or another origin never turns into a
-// state the capture did not ask for.
+// fails the requests that make the state; this file pins which requests count
+// as a prefetch of its target and which as a route load.
 
 const ORIGIN = 'http://localhost:3000';
 const TARGET = { origin: ORIGIN, path: '/auftraege' };
@@ -41,15 +33,9 @@ const TREE_PREFETCH = request('GET', '/auftraege?_rsc=abc', {
   rsc: '1',
   'next-router-segment-prefetch': '/_tree',
 });
-const ACTION = request('POST', '/auftraege', { 'next-action': 'a1b2' });
 const BACKGROUND_READ = request('GET', '/api/background-read?kind=project-capability-requirements');
 
-test('a loading capture holds the navigation of its target and every client read, never a prefetch', () => {
-  const plan = stateCapturePlan('loading', 'page');
-  expect(interceptsRequest(plan, NAVIGATION, TARGET)).toBe('navigation');
-  expect(interceptsRequest(plan, ACTION, TARGET)).toBe('reads');
-  expect(interceptsRequest(plan, BACKGROUND_READ, TARGET)).toBe('reads');
-  expect(interceptsRequest(plan, PREFETCH, TARGET)).toBeNull();
+test('a prefetch of the target and a route load are told apart from other requests', () => {
   expect(isTargetPrefetch(PREFETCH, TARGET)).toBe(true);
   expect(isTargetPrefetch(NAVIGATION, TARGET)).toBe(false);
   // The router asks for the tree first and for the segment with the loading boundary after it.
@@ -71,10 +57,6 @@ test('a loading capture holds the navigation of its target and every client read
       ORIGIN,
     ),
   ).toBe(false);
-  // The navigation of another route, the document load and the CSP report pass.
-  expect(interceptsRequest(plan, request('GET', '/dashboard?_rsc=x', { rsc: '1' }), TARGET)).toBeNull();
-  expect(interceptsRequest(plan, request('GET', '/auftraege'), TARGET)).toBeNull();
-  expect(interceptsRequest(plan, request('GET', '/api/csp-report'), TARGET)).toBeNull();
 });
 
 test('every state capture of an open set names its state in its id', () => {

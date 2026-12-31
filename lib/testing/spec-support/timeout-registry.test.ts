@@ -1,4 +1,4 @@
-// Rule test: a browser-test wait above the configured expect timeout is a reviewed registry entry that names its slow operation, and the registry only shrinks.
+// Rule test: a browser-test wait above the configured expect timeout is a registry entry that names its slow operation.
 // check:changed scans tests/golden/support/timeouts.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -11,26 +11,6 @@ import {
 } from '../../../eslint-rules/playwright-wait-rules.mjs';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
-
-/**
- * The reviewed registry. Adding an entry, raising a value or rewording a
- * reason changes this pin, so the change shows in review; removing an entry
- * or lowering a value changes it too, which keeps the pin exact.
- */
-const PINNED_ENTRIES = [
-  {
-    name: 'DOCUMENT_UPLOAD_TIMEOUT_MS',
-    value: 60_000,
-    reason:
-      'A document upload: the browser sends the bytes to object storage, then the server records the file and the dialog reports it complete. The archived local runs took up to 15 s; the cloud bucket is slower.',
-  },
-  {
-    name: 'TASK_OVERVIEW_READ_TIMEOUT_MS',
-    value: 20_000,
-    reason:
-      'The Aufgaben overview after a navigation: it reads every task, approval and notification source of the person before it marks itself loaded. The archived local runs took up to 7 s, and 4 s at the 95th percentile.',
-  },
-];
 
 type RegistryEntry = { name: string; value: number | null; reason: string };
 

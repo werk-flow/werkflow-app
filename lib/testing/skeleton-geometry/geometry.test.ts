@@ -1,6 +1,6 @@
 // Rule test: loading frames hold geometry within 8 px of the settled page.
 import { expect, test } from 'bun:test';
-import { frameBreaches, skeletonFrameBreaches, type LoadingFrame } from './geometry';
+import { frameBreaches, type LoadingFrame } from './geometry';
 
 const box = { x: 24, y: 80, width: 800, height: 48 };
 const frame: LoadingFrame = { headerRetained: true, parts: { header: box }, skeletons: { body: [box] } };

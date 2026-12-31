@@ -44,12 +44,12 @@ const DATE = formatBerlin(MONDAY, 'date');
 const LONG_DATE = formatBerlin(MONDAY, 'longDate');
 const SHORT_MONTH = formatBerlin(MONDAY, 'shortMonthYear');
 const SHORT_MONTH_DATE = `${DATE.slice(0, 2)}. ${SHORT_MONTH}`;
-export const DATE_SEGMENTS: Readonly<Record<string, string>> = {
+const DATE_SEGMENTS: Readonly<Record<string, string>> = {
   day: MONDAY.slice(8),
   month: MONDAY.slice(5, 7),
   year: MONDAY.slice(0, 4),
 };
-export const BOARD_DATES: Readonly<Record<string, string>> = Object.fromEntries(
+const BOARD_DATES: Readonly<Record<string, string>> = Object.fromEntries(
   WEEKDAY_SHORT.map((weekday, index) => {
     const date = formatBerlin(addLocalDays(MONDAY, index), 'date');
     return [weekday, date.slice(0, 6)] as const;

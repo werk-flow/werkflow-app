@@ -3,14 +3,6 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import {
-  BUSY_SIGNAL_SELECTOR,
-  type BusyElementFacts,
-  describeBusyElements,
-  ROUTE_REFRESH_SIGNAL,
-  UNCONFIRMED_LAYER_SIGNAL,
-} from './busy-signals';
-
 const ROOT = join(import.meta.dir, '../../..');
 const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 
@@ -37,13 +29,5 @@ test('settled and the visual settle wait on the shared selector, never on a clas
   expect(visual).toMatch(/export async function settlePage[\s\S]*?await settled\(page\);/);
   expect(visual).not.toMatch(/animate-(pulse|spin)/);
 });
-
-const bareSkeleton: BusyElementFacts = {
-  tag: 'div',
-  role: '',
-  signals: ['skeleton'],
-  name: '',
-  region: 'main',
-};
 
 // tests/ui-contracts/busy-elements.spec.ts proves what tests/golden/support/busy-elements.ts collects in a page.

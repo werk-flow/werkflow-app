@@ -4,13 +4,12 @@ import { expect, test } from 'bun:test';
 import { WEEKDAY_SHORT } from '../../calendar/board-layout';
 import { formatDateDisplay } from '../../calendar/header-labels';
 import { calendarAnchorDate } from '../../calendar/navigation';
-import { getHolidayName, HOLIDAY_REGIONS } from '../../personnel/holidays';
 import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '../../personnel/targets';
 import { formatDuration } from '../../time-tracking/helpers';
 import { formatBerlin } from '../../utils';
 import { computeWeekLabel } from '../../time-tracking/weekly';
 import { weekLabel } from '../../weekly-numbers/format';
-import { BOARD_DATES, DATE_SEGMENTS, standInPatterns } from '../../../tests/audit/support/visual-references';
+import { standInPatterns } from '../../../tests/audit/support/visual-references';
 
 function standIn(text: string, calendarWeek: boolean): string {
   let next = text;

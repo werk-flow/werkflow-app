@@ -11,8 +11,8 @@ import convertedFiles from '../drift/converted-files.json' with { type: 'json' }
 import { routeOfPage } from '../../conventions/route-groups';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
 import { SIZED_PARTS } from '../drift/grundlagen';
-import { grundlagenGlyphs, registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
-import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS, mockupOf } from '../drift/screen-table';
+import { registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
+import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS } from '../drift/screen-table';
 import { CONVERTED_FILES, CONVERTED_PAGES } from '../drift/converted';
 import { CODE_LAYOUTS } from '../drift/layouts';
 import { CONVERTED_FILES as LINTED_FILES } from '../../../eslint-rules/ui-rules.mjs';

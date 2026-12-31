@@ -15,7 +15,6 @@ function everyRunDay(): string[] {
 }
 
 describe('monthDragOffsets', () => {
-
   test('shows both days in the month of the source on every run day', () => {
     const hidden = everyRunDay().filter((businessDate) => {
       const [source, target] = monthDragOffsets(businessDate, 43).map((offset) =>
@@ -30,7 +29,6 @@ describe('monthDragOffsets', () => {
 });
 
 describe('businessYearOffset', () => {
-
   test('stays inside the window A4 owns on every run day', () => {
     for (const businessDate of everyRunDay()) {
       for (const offset of [35, 38, 39]) {
