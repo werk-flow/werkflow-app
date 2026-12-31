@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { BulkBar } from '@/components/shared/bulk-bar';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
-import { RegionContent, Section, type RegionState } from '@/components/shared/section';
+import { Section, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,7 +23,6 @@ import { DecisionReasonDialog } from './decision-reason-dialog';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
 import {
   CORRECTION_HEADINGS,
-  CorrectionHistoryBody,
   TimeCorrectionRequestsSkeleton,
   type CorrectionMode,
   type ReviewAction,
@@ -241,13 +240,7 @@ export function TimeCorrectionRequests({
       message: 'Die Zeitkorrekturen konnten nicht geladen werden',
       retry: view.replace,
     };
-    if (mode === 'approvals') return <Section {...heading} state={failure} />;
-    const content = (
-      <CorrectionHistoryBody>
-        <RegionContent state={failure} />
-      </CorrectionHistoryBody>
-    );
-    return <Section {...heading} state={{ kind: 'ready', content }} />;
+    return <Section {...heading} state={failure} />;
   }
 
   // Hidden while empty: the time entries section covers an empty approval queue.
@@ -256,7 +249,7 @@ export function TimeCorrectionRequests({
   const content = (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
       {mode === 'history' ? (
-        <CorrectionHistoryBody interactive={count > 0}>
+        <>
           {count === 0 && (
             <EmptyState
               size="compact"
@@ -278,7 +271,7 @@ export function TimeCorrectionRequests({
               onPageChange={setPage}
             />
           )}
-        </CorrectionHistoryBody>
+        </>
       ) : (
         <ul className="divide-y">{rows}</ul>
       )}

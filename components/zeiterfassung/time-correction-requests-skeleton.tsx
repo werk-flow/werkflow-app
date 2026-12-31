@@ -1,6 +1,5 @@
 import { Check, HelpCircle, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { DETAIL_CONTAINER } from '@/components/shared/detail-columns';
 import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -16,34 +15,6 @@ export const CORRECTION_HEADINGS = {
   history: { title: 'Zeitkorrekturen', note },
   approvals: { title: 'Zeitkorrekturen prüfen', note },
 };
-
-// Three 56 px summaries and the outline inset also fit the wrapped error and retry at 320 px.
-// The wide employee side column can grow without moving the entries.
-// Browsers center the caret, not the field. Reserve more room above it for the
-// question and the start of a draft, and one outline inset below the actions.
-export function CorrectionHistoryBody({
-  children,
-  interactive = false,
-}: {
-  children: ReactNode;
-  interactive?: boolean;
-}) {
-  return (
-    <div
-      className="focus-surface -mx-1 overflow-y-auto px-1 pb-1 @4xl/detail:contents"
-      style={{
-        height: 'calc(var(--spacing) * 43)',
-        maxHeight: '50svh',
-        scrollPaddingBlock: 'calc(var(--spacing) * 20) var(--spacing)',
-      }}
-      role={interactive ? 'region' : undefined}
-      aria-label={interactive ? 'Korrekturliste' : undefined}
-      tabIndex={interactive ? 0 : undefined}
-    >
-      {children}
-    </div>
-  );
-}
 
 export function CorrectionRow({
   id,
@@ -169,35 +140,9 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
     </>
   );
   const skeleton = (
-    <div role="status" aria-busy="true" className={approvals ? undefined : 'h-full'}>
+    <div role="status" aria-busy="true" data-unread={approvals ? undefined : ''}>
       <span className="sr-only">Zeitkorrekturen werden geladen.</span>
-      {/* Show all three headings in the stack. The side column also has room for the answers. */}
-      {!approvals && (
-        <ul className={cn(DETAIL_CONTAINER, 'flex h-full flex-col divide-y @4xl/detail:hidden')}>
-          {rows.map((index) => (
-            <ListRow key={index} variant="record" skeleton asChild className="flex flex-1 items-center gap-3">
-              <li>
-                {heading}
-                {/* Only the wide office stack shows a review bar above the fold.
-                    At that width the employee already sees the side column instead. */}
-                {index === rows.length - 1 && (
-                  <div className="hidden gap-2 @4xl/detail:flex">
-                    <Skeleton className="h-7.5 w-24" />
-                    {['clarify', 'reject', 'approve'].map((action) => (
-                      <Skeleton
-                        key={action}
-                        className="h-7.5"
-                        style={{ width: 'calc(var(--spacing) * 27)' }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </li>
-            </ListRow>
-          ))}
-        </ul>
-      )}
-      <ul className={cn('divide-y', !approvals && 'hidden grid-cols-1 @4xl/detail:grid')}>
+      <ul className="divide-y">
         {rows.map((index) => (
           <CorrectionRow
             key={index}
@@ -228,11 +173,7 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
     <Section
       {...CORRECTION_HEADINGS[mode]}
       count={null}
-      state={
-        approvals
-          ? { kind: 'loading', skeleton }
-          : { kind: 'ready', content: <CorrectionHistoryBody>{skeleton}</CorrectionHistoryBody> }
-      }
+      state={approvals ? { kind: 'loading', skeleton } : { kind: 'ready', content: skeleton }}
     />
   );
 }
