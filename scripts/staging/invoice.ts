@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS_SECTION_SLUG, getSettingsHref } from '../../lib/settin
 import { hydrated } from '../../tests/golden/support/steps/interaction';
 import {
   cleanUp,
-  cleanUpRuns,
+  cleanUpActors,
   createActor,
   failureLine,
   loadKit,
@@ -35,8 +35,8 @@ import { onboardAdmin } from './onboarding';
 
 const kit = loadKit();
 const started = new Date().toISOString();
-/** Every run this journey started, in cleanup order: the Admins' runs before their members'. */
-const runIds: string[] = [];
+/** Every actor this journey made, in cleanup order: the Admins before their members. */
+const actors: Actor[] = [];
 /** Every sandbox subscription a run started, which its cleanup must end. */
 const subscriptions: string[] = [];
 
@@ -53,8 +53,8 @@ const BILLING_PATH = '/einstellungen/abonnement-abrechnung';
 /** A new actor in a run of its own; a member the Admin invites as `invitedAs`. */
 async function newActor(invitedAs?: MemberRole): Promise<Actor> {
   const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
-  runIds.push(runId);
   const actor = await createActor(kit, runId, invitedAs);
+  actors.push(actor);
   kit.log('actor created', { run: runId, actor: actor.id });
   return actor;
 }
@@ -304,7 +304,7 @@ try {
 } finally {
   passed = failures === 0;
   begin('cleanup', 'deleteAccount');
-  passed = (await cleanUpRuns(kit, runIds)).length === 0 && passed;
+  passed = (await cleanUpActors(kit, actors)).length === 0 && passed;
   passed = (await cleanUp(kit, null)) && passed;
 }
 for (const subscriptionId of subscriptions) {
@@ -321,5 +321,8 @@ for (const subscriptionId of subscriptions) {
     kit.log('subscription check failed', { reason: failureLine(kit, error) });
   }
 }
-kit.log('invoice journey', { runs: runIds.join(','), result: passed ? 'passed' : 'failed' });
+kit.log('invoice journey', {
+  runs: actors.map((actor) => actor.runId).join(','),
+  result: passed ? 'passed' : 'failed',
+});
 process.exitCode = passed ? 0 : 1;

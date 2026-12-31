@@ -180,18 +180,21 @@ export function sweepPlan(
 /**
  * The runs a cleanup removes: `runId`'s own, or with `null` every run whose actor was created more than
  * a day before `now`. An actor counts only when its address and its run marker name the same run. An organization counts only when its name carries the same run id as its admin's
- * address; any other organization, even one named like a run's, is never selected.
+ * address; any other organization, even one named like a run's, is never selected. `actorId` narrows a run
+ * to the one actor its journey made: two journeys can draw the same run id for different roles.
  */
 export function selectRuns(
   actors: readonly ActorRow[],
   organizations: readonly OrganizationRow[],
   runId: string | null,
   now: Date,
+  actorId: string | null = null,
 ): RunRows[] {
   return actors.flatMap((actor) => {
     const actorRun = actorRunId(actor.email);
     // The address alone proves nothing: the marker only the kit's secret key writes must match it.
     if (actorRun === null || actor.runMarker !== actorRun) return [];
+    if (actorId !== null && actor.id !== actorId) return [];
     const created = Date.parse(actor.createdAt);
     const selected =
       runId === null

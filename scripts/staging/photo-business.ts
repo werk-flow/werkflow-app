@@ -40,7 +40,7 @@ import {
 } from '../../tests/golden/support/steps/customers';
 import { hydrated, hydratedAndSettled } from '../../tests/golden/support/steps/interaction';
 import {
-  cleanUpRuns,
+  cleanUpActors,
   createActor,
   createPhotoAdmin,
   failureLine,
@@ -69,17 +69,17 @@ import {
 
 const kit = loadKit();
 const network = { timeout: 30_000 };
-/** Every run of this setup. The Admin's comes before its members', the order their cleanup needs. */
-const runIds: string[] = [];
+/** Every actor of this setup, each of its own run. The Admin comes before its members, as their cleanup needs. */
+const actors: Actor[] = [];
 
 /**
- * Creates an actor in a run of its own. The run joins `runIds` only once its creation succeeded, so a
- * failed setup never touches a run it did not make. An actor whose answer got lost carries no mark yet,
- * and the sweep of old runs removes it.
+ * Creates an actor in a run of its own. It joins `actors` only once its creation succeeded, so a failed
+ * setup never touches an actor it did not make. One whose answer got lost carries no mark yet, and the
+ * sweep of old runs removes it.
  */
 async function newActor(create: (runId: string) => Promise<Actor>): Promise<Actor> {
   const actor = await create(newRunId(new Date(), randomBytes(3).toString('hex')));
-  runIds.push(actor.runId);
+  actors.push(actor);
   kit.log('actor created', { run: actor.runId, actor: actor.id });
   return actor;
 }
@@ -256,6 +256,7 @@ async function setUp(): Promise<void> {
   await keepForOwner(kit, [...members.values(), unreleased], admin);
 }
 
+const runsOf = (made: readonly Actor[]) => made.map((actor) => actor.runId).join(' ');
 let kept = false;
 try {
   await setUp();
@@ -263,9 +264,9 @@ try {
 } catch (error) {
   // -- An incomplete business helps nobody: the setup reports the failure, removes its runs and exits nonzero.
   kit.log('photo-business failed', { reason: failureLine(kit, error) });
-  const left = await cleanUpRuns(kit, runIds);
+  const left = await cleanUpActors(kit, actors);
   // The sweep of old runs skips one that already carries the owner's mark: only its name removes it.
-  if (left.length) kit.log('remove each with staging:cleanup -- --run', { runs: left.join(' ') });
+  if (left.length) kit.log('remove each with staging:cleanup -- --run', { runs: runsOf(left) });
 }
-kit.log('photo-business', { runs: runIds.join(' '), result: kept ? 'kept' : 'failed' });
+kit.log('photo-business', { runs: runsOf(actors), result: kept ? 'kept' : 'failed' });
 process.exitCode = kept ? 0 : 1;

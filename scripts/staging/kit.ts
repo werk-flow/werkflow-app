@@ -880,15 +880,20 @@ async function cleanUpRun(
 }
 
 /**
- * Remove one run, or with `null` all runs older than a day. Skip and report retired runs.
+ * Remove one run, or with `null` all runs older than a day. Skip and report retired runs. A journey names
+ * the actor it made too, so its cleanup reaches no other.
  * Verify on staging that every selected run is gone or retired.
  */
-export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> {
+export async function cleanUp(
+  kit: Kit,
+  runId: string | null,
+  actorId: string | null = null,
+): Promise<boolean> {
   const solo = kit.photoClaim ? runId : null;
   try {
     const before = await readRunRows(kit, solo);
     const plan = sweepPlan(
-      selectRuns(before.actors, before.organizations, runId, new Date()),
+      selectRuns(before.actors, before.organizations, runId, new Date(), actorId),
       runId !== null,
     );
     for (const run of plan.retired)
@@ -906,7 +911,7 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
     }
     const after = await readRunRows(kit, solo);
     const { clean: left, retired } = sweepPlan(
-      selectRuns(after.actors, after.organizations, runId, new Date()),
+      selectRuns(after.actors, after.organizations, runId, new Date(), actorId),
       runId !== null,
     );
     const missing = solo !== null && !before.actors.length && !after.actors.length;
@@ -939,14 +944,14 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
 }
 
 /**
- * Removes one journey's runs, each Admin's before its members', and answers those left. A member's
- * account goes only after its Admin's organization, so a run that failed gets one more pass.
+ * Removes the actors one journey made, each Admin before its members, and answers those left. A member's
+ * account goes only after its Admin's organization, so an actor that failed gets one more pass.
  */
-export async function cleanUpRuns(kit: Kit, runIds: readonly string[]): Promise<readonly string[]> {
-  let left = runIds;
+export async function cleanUpActors(kit: Kit, actors: readonly Actor[]): Promise<readonly Actor[]> {
+  let left = actors;
   for (let pass = 0; pass < 2; pass += 1) {
-    const failed: string[] = [];
-    for (const runId of left) if (!(await cleanUp(kit, runId))) failed.push(runId);
+    const failed: Actor[] = [];
+    for (const actor of left) if (!(await cleanUp(kit, actor.runId, actor.id))) failed.push(actor);
     left = failed;
   }
   return left;

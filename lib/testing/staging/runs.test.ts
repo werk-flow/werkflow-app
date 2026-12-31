@@ -188,6 +188,13 @@ describe('cleanup selection', () => {
     ]);
   });
 
+  test("a journey's own cleanup leaves another actor that drew the same run id for another role", () => {
+    const kept = { ...actor('other-admin', RUN, OLD), retiredMarker: 'owner_test' };
+    const own = { ...actor('own-member', RUN, OLD), email: runMemberEmail(RUN, 'buero') };
+    const selected = selectRuns([kept, own], [], RUN, NOW, 'own-member');
+    expect(selected.map((run) => run.actorId)).toEqual(['own-member']);
+  });
+
   test('an actor with an unreadable creation time stays', () => {
     expect(selectRuns([actor('actor-odd', RUN, 'yesterday')], organizations, null, NOW)).toEqual([]);
   });
