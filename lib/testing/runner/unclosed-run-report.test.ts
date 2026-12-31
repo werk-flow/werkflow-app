@@ -4,6 +4,7 @@ import { runSessionCommand } from '../local-stack/test-session';
 import { programName, startedCommand, unclosedRunReport, type StartedCommand } from './unclosed-run-report';
 
 test.each([
+  ['/opt/chrome --type=renderer --user=geheim', 'chrome --type=renderer'],
   // A process can set its own title.
   ['KundeProbe', '(other program)'],
   ['/opt/Kunde GmbH/helper', '(other program)'],

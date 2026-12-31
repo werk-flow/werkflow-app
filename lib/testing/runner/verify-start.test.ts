@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function verify(args: string[] = [], env: Record<string, string> = {}) {
+function verify(args: string[] = []) {
   return spawnSync(
     process.execPath,
     [
@@ -16,7 +16,7 @@ function verify(args: string[] = [], env: Record<string, string> = {}) {
     ],
     {
       encoding: 'utf8',
-      env: { NODE_ENV: 'test', HOME: temporaryDirectory('verify-home-'), PATH: process.env.PATH, ...env },
+      env: { NODE_ENV: 'test', HOME: temporaryDirectory('verify-home-'), PATH: process.env.PATH },
     },
   );
 }

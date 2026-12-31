@@ -32,7 +32,7 @@ type UnitRunWatchdog = {
 };
 
 /** The deadline logic on an injected clock. The whole run may have started before this test process. */
-function createUnitRunWatchdog(
+export function createUnitRunWatchdog(
   deadlines: UnitRunDeadlines,
   startedAt: number,
   repositoryRoot: string,

@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { focusedKind } from '../boat/focused-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
 import { comparedScreen, screenComparisonCommand } from './screen-comparison-run';
 
@@ -43,4 +44,8 @@ test.each([
   });
   expect(status).toBe(1);
   expect(stderr).toContain(refusal);
+});
+
+test('a comparison runs on Boat as a capture', () => {
+  expect(focusedKind(['iteration', 'audit', '--compare', 'admin-kunden'], {})).toBe('capture');
 });

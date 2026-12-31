@@ -24,7 +24,8 @@ function stackFolder(name: string, projectId?: string): string {
 const scratch = stackFolder('scratch-copy', 'scratch-types');
 const unnamed = stackFolder('unnamed-stack');
 
-const refusal = (command: string, cwd: string) => secondStackRefusal(command, cwd, SHARED, {});
+const refusal = (command: string, cwd: string, environment: Record<string, string> = {}) =>
+  secondStackRefusal(command, cwd, SHARED, environment);
 
 // 2026-11-11: a second stack held 2 GiB on the PC beside 18 agents and no gate saw it start.
 test('a start of another stack is refused in every form an agent types', () => {
@@ -37,9 +38,13 @@ test('a start of another stack is refused in every form an agent types', () => {
     [`bunx supabase --workdir=${scratch} start`, repositoryRoot],
     [`bunx supabase start --workdir ${scratch}/supabase/migrations`, repositoryRoot],
     [`SUPABASE_WORKDIR=${scratch} bunx supabase start`, repositoryRoot],
+    [`env SUPABASE_WORKDIR=${scratch} supabase start`, repositoryRoot],
+    [`cd ${base} && cd scratch-copy && supabase start`, repositoryRoot],
     // The variable set on a shell around the start, or exported before it, is in force for it.
     [`SUPABASE_WORKDIR=${scratch} bash -lc 'supabase start'`, repositoryRoot],
     [`export SUPABASE_WORKDIR=${scratch}; bunx supabase start`, repositoryRoot],
+    [`export SUPABASE_WORKDIR=${scratch} && bash -c 'supabase db start'`, repositoryRoot],
+    [`SUPABASE_WORKDIR=${scratch}; export SUPABASE_WORKDIR; supabase start`, repositoryRoot],
     // A global flag's value is no subcommand: `json` does not hide `start`.
     [`supabase --output json start --workdir ${scratch}`, repositoryRoot],
     ['supabase -o json start', scratch],
@@ -58,6 +63,10 @@ test('a start of another stack is refused in every form an agent types', () => {
   const reason = refusal('bunx supabase start', scratch);
   expect(reason).toContain('`scratch-types`, beside the shared `werkflow-app` stack');
   expect(reason).toContain('bun run test:verify --group <id>');
+});
+
+test('the variable in the environment of the agent counts', () => {
+  expect(refusal('bunx supabase start', repositoryRoot, { SUPABASE_WORKDIR: scratch })).toBeDefined();
 });
 
 test('the hook refuses a second stack and passes the shared one, a non-shell call and an unreadable call', () => {

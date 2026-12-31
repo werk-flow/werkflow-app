@@ -1,12 +1,20 @@
 import { expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { runWatchedUnitTests } from './unit-run-watchdog';
+import { createUnitRunWatchdog, runWatchedUnitTests } from './unit-run-watchdog';
 import { temporaryDirectory } from '../temporary-directory';
 
 // The runner's wall-clock bound must hold where Bun's own timeout cannot: a
-// test that blocks its event loop. This probe drives a real `bun test` of a
-// planted blocking test.
+// test that blocks its event loop. The first probe uses a fake clock, the second
+// drives a real `bun test` of a planted blocking test.
+
+test('a run without any progress is stopped and says no test started', () => {
+  const watchdog = createUnitRunWatchdog({ runMs: 10_000, progressMs: 3_000 }, 0, resolve('/repository'));
+  expect(watchdog.overdue(3_000)).toBeNull();
+  expect(watchdog.overdue(3_001)).toBe(
+    'no test started for 3 s; the run hangs before any test started (a test file failed to load or blocked at import).',
+  );
+});
 
 // Bun's own timeout cannot fire while the planted loop holds the event loop, so
 // without the kill this probe outlives its own 60 s bound and fails.
