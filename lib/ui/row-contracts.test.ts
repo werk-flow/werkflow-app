@@ -311,7 +311,9 @@ function swapsWithStackedRows(table: ts.Node): boolean {
   if (children.length !== 2 || shown !== frame || !stacked || !ts.isJsxElement(stacked)) return false;
   // A class that sets `display` or `visibility` by itself, or at another width, breaks the swap.
   const visibility = (node: ts.JsxElement) =>
-    classList(node).filter((name) => /(^|:)(hidden|invisible|block|flex|grid|table|contents)$/.test(name));
+    classList(node).filter((name) =>
+      /(^|:)(hidden|invisible|inline|(inline-)?(block|flex|grid|table)|contents|flow-root)$/.test(name),
+    );
   return SWAPS.some(
     (swap) =>
       (!swap.container || classList(container).includes(swap.container)) &&
@@ -516,5 +518,7 @@ describe('row interaction and mobile-table contracts', () => {
     expect(swaps('', 'divide-y xl:hidden', 'hidden xl:block')).toBe(true);
     expect(swaps('', 'divide-y lg:hidden', 'hidden xl:block')).toBe(false);
     expect(swaps('', 'divide-y', 'hidden xl:block')).toBe(false);
+    // An inline display between the two widths would show both sides at once.
+    expect(swaps('', 'divide-y xl:hidden', 'hidden md:inline-flex xl:block')).toBe(false);
   });
 });

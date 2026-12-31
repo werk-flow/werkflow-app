@@ -177,6 +177,7 @@ test('the requester answers the question in history and keeps the answer when re
   await expect(history.getByRole('checkbox')).toHaveCount(0);
   await expect(history.getByRole('button', { name: 'Freigeben' })).toHaveCount(0);
   const answer = history.getByRole('textbox', { name: 'Antwort' });
+  await expect(answer).toHaveAccessibleDescription(/Um wie viel Uhr\?/);
   await answer.fill('Um 14 Uhr.');
   const send = history.getByRole('button', { name: 'Erneut einreichen' });
   await send.click();
