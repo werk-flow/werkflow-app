@@ -91,4 +91,12 @@ describe('the drift check', () => {
     expect(printed).not.toContain('drifted-command');
     expect(status).toBe(1);
   });
+
+  test('fails with the HTTP status when the token cannot read the project', () => {
+    answer(403, { error: { code: 'forbidden' } });
+    const { status, printed } = check();
+    expect(printed).toContain('could not read the project (HTTP 403)');
+    expect(printed).not.toContain('forbidden');
+    expect(status).toBe(1);
+  });
 });

@@ -14,8 +14,8 @@ const TOKEN = 'token-that-must-never-print';
 const SHA = 'abc123';
 
 // Answers like curl with --output, --dump-header and --write-out: the n-th request gets
-// $STUB/answer-<n>.json ({status, headers, body or raw}); a request without an answer fails to
-// connect. The sleep stub moves the fake clock ($STUB/clock, read by the date stub) by the seconds
+// $STUB/answer-<n>.json ({status, headers, body or raw, exit}); a request without an answer fails
+// to connect. The sleep stub moves the fake clock ($STUB/clock, read by the date stub) by the seconds
 // it was asked to wait.
 const CURL_STUB = `#!/usr/bin/env bash
 output=
@@ -35,6 +35,7 @@ test -f "$answer" || { printf 000; exit 7; }
 jq -r '.headers[]' "$answer" > "$headers"
 if jq -e 'has("raw")' "$answer" > /dev/null; then jq -j '.raw' "$answer" > "$output"; else jq -c '.body' "$answer" > "$output"; fi
 jq -j '.status' "$answer"
+exit "$(jq '.exit' "$answer")"
 `;
 
 const SLEEP_STUB = `#!/usr/bin/env bash
@@ -47,6 +48,7 @@ type Answer = {
   headers?: string[];
   body?: unknown;
   raw?: string;
+  exit?: number;
 };
 
 let stub = '';
@@ -66,7 +68,10 @@ beforeEach(freshStub);
 /** Runs the deploy against the given answers, in request order, and fails the test if the token prints. */
 function deploy(answers: Answer[], extraEnv: Record<string, string> = {}, sha = SHA) {
   for (const [index, answer] of answers.entries())
-    writeFileSync(join(stub, `answer-${index + 1}.json`), JSON.stringify({ headers: [], ...answer }));
+    writeFileSync(
+      join(stub, `answer-${index + 1}.json`),
+      JSON.stringify({ headers: [], exit: 0, ...answer }),
+    );
   const result = spawnSync('bash', [script, sha], {
     encoding: 'utf8',
     env: {
@@ -190,6 +195,13 @@ test('a create still rate-limited after about 20 minutes of backoff fails with t
     'Vercel answered HTTP 429 (rate_limited: GitHub API rate limit exceeded., still after 900 seconds).',
   );
   expect(result.requests).toHaveLength(5);
+});
+
+test('an answer that did not arrive whole fails, even with a 2xx status', () => {
+  const result = deploy([{ ...created, exit: 18 }]);
+  expect(result.status).toBe(1);
+  expect(result.output).toContain("Vercel's answer did not arrive (HTTP 200, curl exit 18).");
+  expect(result.output).not.toContain('Staging deployment dpl_new');
 });
 
 test('a build that ends in an error fails the deploy', () => {

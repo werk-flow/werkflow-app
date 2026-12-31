@@ -17,4 +17,8 @@ describe('property run settings', () => {
     const asked = { WERKFLOW_PROPERTY_SEED: 'random', WERKFLOW_PROPERTY_RUNS: '2000' };
     expect(propertyRunSettings(asked, () => 42)).toEqual({ seed: 42, numRuns: 2000 });
   });
+
+  test('refuse zero runs, which would pass every property without one input', () => {
+    expect(() => propertyRunSettings({ WERKFLOW_PROPERTY_RUNS: '0' }, noRandom)).toThrow('positive integer');
+  });
 });
