@@ -31,7 +31,7 @@ import {
   takeExtraStep,
 } from './support/steps/order-extras';
 import { confirmed, expectGone, textInDom } from './support/steps/shared';
-import { fieldPackTab } from './support/steps/work';
+import { fieldPackTab } from './support/steps/work-field-pack';
 
 // E2a — Nachträge (@E2A-K15, werk-flow/werkflow-planning#755): on a job with an
 // order, the employee records a Regie- oder Änderungsnachweis with the

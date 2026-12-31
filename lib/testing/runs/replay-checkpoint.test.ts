@@ -3,12 +3,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import {
+  browserFailureSummary,
   readZipEntry,
   repeatedReplayProblem,
   replayStageNotice,
   retainedTestStages,
   traceStages,
 } from './replay-checkpoint';
+import { browserRunPaths } from './run-paths';
 import { temporaryDirectory } from '../temporary-directory';
 
 /** A minimal archive in the layout Playwright writes: local headers, central directory, end record. */
@@ -99,14 +101,14 @@ test('only top-level stages count, a retried inner check does not fail its stage
   expect(traceStages(`${setupOnly}\nnot json`)).toEqual({ completed: [], failed: null, bodyStarted: false });
 });
 
-function resultsWith(traces: { directory: string; name?: string }[]): string {
+function resultsWith(traces: { directory: string; name?: string; text?: string }[]): string {
   const scratch = temporaryDirectory('replay-checkpoint-');
   for (const trace of traces) {
     const directory = join(scratch, trace.directory);
     mkdirSync(directory);
     writeFileSync(
       join(directory, 'trace.zip'),
-      zipOf([{ name: 'test.trace', text: A5_TRACE, deflate: true }]),
+      zipOf([{ name: 'test.trace', text: trace.text ?? A5_TRACE, deflate: true }]),
     );
     if (trace.name)
       writeFileSync(join(directory, 'error-context.md'), `# Test info\n\n- Name: ${trace.name}\n`);
@@ -129,6 +131,74 @@ test('the retained trace is found by the error context name, or as the only trac
   expect(
     retainedTestStages({ resultsDirectory: unnamed, testId: TEST_ID, failedTestIds: [TEST_ID, 'x'] }),
   ).toBeNull();
+});
+
+test('a retained trace without a test body shows that the body never started', () => {
+  const hookOnly = lines([{ type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' }]);
+  for (const text of ['', hookOnly]) {
+    const resultsDirectory = resultsWith([{ directory: 'only', text }]);
+    expect(
+      retainedTestStages({ resultsDirectory, testId: TEST_ID, failedTestIds: [TEST_ID] })?.bodyStarted,
+    ).toBe(false);
+  }
+});
+
+const networkChange = 'net::ERR_NETWORK_CHANGED';
+const failure = 'Timed out waiting for the form.\nFailed step: Save';
+const resource = (response: object) => ({ type: 'resource-snapshot', snapshot: { response } });
+const networkEvent = lines([resource({ _failureText: networkChange })]);
+
+function failedRun() {
+  const repositoryRoot = temporaryDirectory('trace-network-');
+  const { results } = browserRunPaths(repositoryRoot, 'failed');
+  return {
+    writeTrace: (name: string, zip: Buffer) => {
+      mkdirSync(join(results, name), { recursive: true });
+      writeFileSync(join(results, name, 'trace.zip'), zip);
+    },
+    summary: (message = failure) => browserFailureSummary({ repositoryRoot, runKey: 'failed', message }),
+  };
+}
+
+test('a recorded network change is named once after the failure, also beside a damaged trace', () => {
+  const { writeTrace, summary } = failedRun();
+  expect(summary()).toBe(failure);
+  writeTrace('first', Buffer.from('damaged zip'));
+  expect(summary()).toBe(failure);
+  const text = `invalid\n${networkEvent}\n${networkEvent}`;
+  writeTrace(
+    'second',
+    zipOf([
+      { name: '0-trace.network', text: '{}', deflate: false },
+      { name: '12-trace.network', text, deflate: true },
+    ]),
+  );
+  const notice = `Playwright trace recorded ${networkChange}. Check the cause and classify the failure manually.`;
+  expect(summary()).toBe(`${failure}\n${notice}`);
+  expect(summary('')).toBe(notice);
+  const named = `page.goto: ${networkChange} at /login`;
+  expect(summary(named)).toBe(named);
+  expect(summary(`${networkChange}_OTHER`)).toContain(notice);
+});
+
+test('only the failure text of a network resource counts as a network change', () => {
+  const { writeTrace, summary } = failedRun();
+  const text = lines([
+    resource({ content: { text: networkChange }, _failureText: 'net::ERR_FAILED' }),
+    resource({ _failureText: `${networkChange}_OTHER` }),
+    { type: 'other', snapshot: { response: { _failureText: networkChange } } },
+    { type: 'resource-snapshot', snapshot: { request: { url: networkChange } } },
+    { type: 'resource-snapshot', snapshot: null },
+  ]);
+  writeTrace(
+    'test',
+    zipOf([
+      { name: 'trace.network', text, deflate: true },
+      { name: 'resources/trace.network', text: networkEvent, deflate: true },
+      { name: 'test.trace', text: networkEvent, deflate: false },
+    ]),
+  );
+  expect(summary()).toBe(failure);
 });
 
 test('the notice names the last completed stage and the failed one', () => {

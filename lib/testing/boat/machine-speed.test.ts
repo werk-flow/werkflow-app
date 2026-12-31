@@ -1,6 +1,6 @@
 // Rule test: the numbers that compare two Boat machines come from the machine's own counters.
 import { expect, test } from 'bun:test';
-import { machineReading, machineSpeed } from './machine-speed';
+import { earlyReadings, machineReading, machineSpeed, setupSeconds } from './machine-speed';
 
 const cpuinfo =
   'processor\t: 0\nmodel name\t: Example CPU @ 2.00GHz\n\nprocessor\t: 1\nmodel name\t: Example CPU @ 2.00GHz\n';
@@ -29,4 +29,14 @@ test('counters the machine does not show read as unknown or zero, never as a fai
     busyPercent: 0,
     stealPercent: 0,
   });
+});
+
+test('early readings and setup times that are missing read as such, never as a failure', () => {
+  expect(earlyReadings('', 0, 0)).toEqual({ probesMs: [], seconds: 0, error: 'no reading' });
+  expect(earlyReadings('31\nnoise\n115\n', 0, 12)).toEqual({ probesMs: [31, 115], seconds: 12, error: null });
+  expect(setupSeconds('fetch main\t63\nbun install\t137\n')).toEqual({
+    'fetch main': 63,
+    'bun install': 137,
+  });
+  expect(setupSeconds('')).toEqual({});
 });

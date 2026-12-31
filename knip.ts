@@ -106,6 +106,7 @@ const config: KnipConfig = {
         // Loaded by directory from tests/audit/support/acceptance-sets.ts, never imported.
         'tests/audit/support/acceptance-sets/*.ts!',
         'tests/ui-contracts/fixture.tsx!',
+        'tests/ui-contracts/marker-page.tsx!',
         'tests/ui-contracts/next-queue.tsx!',
         'tests/ui-contracts/playwright.config.ts!',
         // Substituted for product modules by the component-contract bundler.

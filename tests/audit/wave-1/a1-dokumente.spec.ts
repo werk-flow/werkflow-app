@@ -50,7 +50,7 @@ import {
 } from '../../golden/support/steps/documents';
 import { dismissDialog, pressKey } from '../../golden/support/steps/interaction';
 import { expectGone, SHARED_COPY } from '../../golden/support/steps/shared';
-import { createJob, createProject } from '../../golden/support/steps/work';
+import { createJob, createProject } from '../../golden/support/steps/work-creation';
 import { DOCUMENT_UPLOAD_TIMEOUT_MS } from '../../golden/support/timeouts';
 import { expectSignedWindowOpen, SIGNED_URL_PATTERN } from '../support/a1-steps';
 
