@@ -20,6 +20,30 @@ test('a plan that runs nothing never starts a machine', () => {
   expect(cheapLocalReason(plan(), () => undefined)).toContain('runs no group');
 });
 
+test('a plan with nothing left to run ends here, before a machine starts', async () => {
+  const repository = temporaryDirectory('boat-plan-');
+  mkdirSync(join(repository, 'scripts'));
+  writeFileSync(join(repository, 'scripts', 'verify.ts'), `console.log(${JSON.stringify(plan())});\n`);
+  const info = spyOn(console, 'info').mockImplementation(() => undefined);
+  let starts = 0;
+  try {
+    const outcome = await prepareAndRun(
+      ['--group', 'static:lint'],
+      repository,
+      'fake',
+      new AbortController().signal,
+      async () => {
+        starts += 1;
+        return 0;
+      },
+    );
+    expect(outcome).toBeUndefined();
+  } finally {
+    info.mockRestore();
+  }
+  expect(starts).toBe(0);
+});
+
 test('a cheap plan that reads the drifted shared stack goes to Boat', () => {
   const drift = {
     stackOnly: ['another_branch'],
@@ -105,22 +129,23 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
   ]);
 });
 
-test('a Boat-only SQL measurement starts at ordinary priority, so it stops at the share of the day', async () => {
+test("a Boat-only SQL measurement starts at ordinary priority and returns the machine's status", async () => {
   const { repository } = refusingRepository(
     '',
     'RUN   sql:security | Explicit selection | 9 proof inputs | missing or changed proof',
   );
   const sent: unknown[] = [];
-  await prepareAndRun(
+  const outcome = await prepareAndRun(
     ['--group', 'sql:security', '--fresh', '--boat-sql-only'],
     repository,
     'fake',
     new AbortController().signal,
     async ({ args, use }) => {
       sent.push({ args, use });
-      return 0;
+      return 7;
     },
   );
+  expect(outcome).toBe(7);
   expect(sent).toEqual([{ args: ['--group', 'sql:security', '--fresh'], use: 'other' }]);
 });
 

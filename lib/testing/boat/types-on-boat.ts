@@ -136,7 +136,10 @@ export function typesInputDigest(repository: string): string {
  * checks out the pull request merged with main, so its tree holds main's newer migrations when the
  * branch lacks them: that file is another tree's and is refused.
  */
-function acceptedCiTypes(folder: string, repository: string): { types: string } | { unavailable: string } {
+export function acceptedCiTypes(
+  folder: string,
+  repository: string,
+): { types: string } | { unavailable: string } {
   let generatedFrom: string;
   let types: string;
   try {
