@@ -191,7 +191,7 @@ const REPORT: WholesalerReportLine[] = [
   },
 ];
 
-export function initializeWholesalerImportBoundary(): void {
+function initializeWholesalerImportBoundary(): void {
   window.uiContractWholesalerImport = {
     read: [],
     readerFails: false,
@@ -338,3 +338,5 @@ export function WholesalerImportContractFixture(): React.JSX.Element {
     </main>
   );
 }
+
+initializeWholesalerImportBoundary();

@@ -8,6 +8,8 @@ import type {
 } from '@/lib/sickness/actions';
 import type { SicknessReport } from '@/lib/sickness/types';
 import type { ClosedMonths } from '@/lib/time-accounts/closed-months-missing-absences';
+import { answerReads } from './background-read-boundaries';
+import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export const ABSENT_RECORD_ID = '00000000-0000-4000-8000-000000000021';
 export const PRESENT_RECORD_ID = '00000000-0000-4000-8000-000000000022';
@@ -81,7 +83,7 @@ window.uiContractAbsence = {
 };
 
 /** The person's one saved report, as their own section and the office's list read it. */
-export function readOwnSicknessContract(): OwnSicknessOverviewResult {
+function readOwnSicknessContract(): OwnSicknessOverviewResult {
   const { ownReports } = window.uiContractAbsence;
   if (!ownReports) return { success: false, error: 'load_failed' };
   return {
@@ -94,11 +96,11 @@ export function readOwnSicknessContract(): OwnSicknessOverviewResult {
   };
 }
 
-export function readRecordSicknessContract(): { success: true; reports: SicknessReport[] } {
+function readRecordSicknessContract(): { success: true; reports: SicknessReport[] } {
   return { success: true, reports: [structuredClone(savedReport)] };
 }
 
-export async function readAffectedVisitsContract(
+async function readAffectedVisitsContract(
   input: AbsenceAffectedVisitsInput,
 ): Promise<({ success: true } & AbsenceAffectedVisits) | { success: false; error: string }> {
   const state = window.uiContractAbsence;
@@ -164,3 +166,10 @@ export async function cancelSicknessReport(): Promise<ChangeSicknessDaysResult> 
 export async function setSicknessEvidence(): Promise<never> {
   throw new Error('Unexpected evidence change in isolated UI contracts.');
 }
+
+answerReads({
+  'absence-affected-visits': (input) =>
+    readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input)),
+  'own-sickness-reports': () => readOwnSicknessContract(),
+  'sickness-reports-for-record': () => readRecordSicknessContract(),
+});

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { KiOrganizationMemorySkeleton } from '@/components/loading-states/ki-memory-skeleton';
 import { KiOrganizationMemoryFrame } from '@/components/settings/ki-organization-memory-frame';
 import { KiOrganizationMemory } from '@/components/settings/ki-organization-memory';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 function readKnowledge() {
   return window.failKnowledgeRead ? null : window.knowledgeRead;
