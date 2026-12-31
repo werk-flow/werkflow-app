@@ -165,7 +165,7 @@ test('a step still being created shows once when a list read already has it', as
   await readOthersChange(page, 2);
   await answerStepRead(page, {
     'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
-    'item-3': { content: 'Dichtung tauschen', sortOrder: 3, createdBy: 'user-2' },
+    'item-4': { content: 'Dichtung tauschen', sortOrder: 3, createdBy: 'user-2' },
   });
   await expect(step(page, 'Dichtung tauschen'), 'a colleague’s step of the same text').toHaveCount(2);
   await answerHeldWrite(page, null);
