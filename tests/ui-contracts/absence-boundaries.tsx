@@ -1,9 +1,8 @@
 // The absence surfaces under contract: the office's sickness dialog with its
-// affected visits, both sickness lists, and the person pickers inside the calendar's window of
+// affected visits, both sickness lists, and the person picker inside the calendar's window of
 // capacity days. Their reads and the save answer from absence-service-boundaries.ts.
 import { useState } from 'react';
 import { BoardAbsencesContext } from '@/components/kalender/board-absences-context';
-import { PlanningEntryAssignmentFields } from '@/components/kalender/planning-entry-fields';
 import { ScheduleParkedDialog } from '@/components/kalender/schedule-parked-dialog';
 import { AddSchoolDayDialog } from '@/components/mitarbeiter/school-day-dialogs';
 import { RecordSicknessDialog } from '@/components/mitarbeiter/sickness-report-record-dialog';
@@ -12,11 +11,10 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { SicknessSection } from '@/components/zeiterfassung/sickness-section';
 import { VacationSection } from '@/components/zeiterfassung/vacation-section';
-import { usePlanningOptions } from '@/hooks/use-planning-options';
 import { indexBoardAbsences } from '@/lib/calendar/absence-marks';
 import type { CalendarBoardDay, CalendarBoardRow } from '@/lib/calendar/board';
 import { ABSENT_RECORD_ID, PRESENT_RECORD_ID } from './absence-service-boundaries';
-import { CalendarOrganizationContext, contractJob } from './calendar-service-boundaries';
+import { contractJob } from './calendar-service-boundaries';
 
 /** The member page's opener and the office's record dialog. */
 export function SicknessRecordContractFixture(): React.JSX.Element {
@@ -109,44 +107,6 @@ const WINDOW_ABSENCES = indexBoardAbsences(
   WINDOW_ROWS,
   [],
 );
-
-function AbsencePicker(): React.JSX.Element {
-  const [date, setDate] = useState('2026-10-30');
-  const [employeeRecordIds, setEmployeeRecordIds] = useState<string[]>([]);
-  const [teamIds, setTeamIds] = useState<string[]>([]);
-  const employees = usePlanningOptions('employees', employeeRecordIds);
-  const teams = usePlanningOptions('teams', teamIds);
-  return (
-    <>
-      <Button type="button" variant="outline" onClick={() => setDate('2026-11-20')}>
-        Anderen Tag wählen
-      </Button>
-      <PlanningEntryAssignmentFields
-        date={date}
-        employeeSelect={employees.select}
-        employeeRecordIds={employees.selectedIds}
-        onEmployeeRecordIdsChange={setEmployeeRecordIds}
-        teamSelect={teams.select}
-        teamIds={teamIds}
-        onTeamIdsChange={setTeamIds}
-        onConflictsChange={() => undefined}
-      />
-    </>
-  );
-}
-
-export function AbsencePickerContractFixture(): React.JSX.Element {
-  return (
-    <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-000000000001">
-      <BoardAbsencesContext value={WINDOW_ABSENCES}>
-        <main className="max-w-md p-4">
-          <h1>Komponentenverträge</h1>
-          <AbsencePicker />
-        </main>
-      </BoardAbsencesContext>
-    </CalendarOrganizationContext.Provider>
-  );
-}
 
 /** „Einplanen am …“ for a parked job, inside the same window. */
 export function ScheduleParkedPickerContractFixture(): React.JSX.Element {

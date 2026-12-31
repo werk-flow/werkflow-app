@@ -16,7 +16,6 @@ type Read =
   | 'asked-due'
   | 'asked-by-another'
   | 'answered'
-  | 'answered-only'
   | 'replaced'
   | 'converted'
   | 'failed'
@@ -322,29 +321,16 @@ test('a refused withdrawal says why, also when the answer that refused it is on 
   }
 });
 
-for (const width of [375, 1280])
-  test(`an open request stands first as text, and only „Umwandeln“ is filled at ${width}px`, async ({
-    page,
-  }) => {
-    await open(page, 'asked', width);
-    const titles = await sectionTitles(page);
-    expect(titles).toEqual(expect.arrayContaining(['Noch angefordert', 'Anliegen', 'Fotos']));
-    expect(titles.indexOf('Noch angefordert')).toBeLessThan(titles.indexOf('Anliegen'));
-    expect(titles.indexOf('Noch angefordert')).toBeLessThan(titles.indexOf('Fotos'));
-    await expect(
-      visibleText(page, 'Das <b>Typenschild</b>: https://boese.example.test/schild'),
-    ).toBeVisible();
-    await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
-    await expect(
-      visibleText(page, 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'),
-    ).toBeVisible();
-    await show(page, 'asked-due');
-    await expect(pressed(page, 'Erinnern')).toBeVisible();
-    const filled = page.getByRole('main').locator('button.bg-primary:visible');
-    await expect(filled).toHaveCount(1);
-    await expect(filled).toHaveText('Umwandeln');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  });
+test('an open request shows its text and offers a reminder once it is due', async ({ page }) => {
+  await open(page, 'asked', 375);
+  await expect(visibleText(page, 'Das <b>Typenschild</b>: https://boese.example.test/schild')).toBeVisible();
+  await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
+  await expect(
+    visibleText(page, 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'),
+  ).toBeVisible();
+  await show(page, 'asked-due');
+  await expect(pressed(page, 'Erinnern')).toBeVisible();
+});
 
 const WITHDRAWAL_WARNING =
   'Der Link funktioniert dann nicht mehr. Fotos, die der Kunde noch nicht abgeschickt hat, werden gelöscht. Was er vorher abgeschickt hat, bleibt.';

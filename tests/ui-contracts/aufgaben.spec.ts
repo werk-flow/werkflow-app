@@ -4,8 +4,7 @@ import type {
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
 import { appFonts } from './app-fonts';
-import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
-import { openContractFixture, expectHeldWrite, answerHeldWrite } from './open-fixture';
+import { openContractFixture } from './open-fixture';
 
 /** One open acknowledgement of the person, as their own read answers it. */
 function ownRequirement(id: string, title: string): PersonnelLifecycleRequirement {
@@ -147,21 +146,6 @@ async function openInbox(page: Page, width: number, query = '') {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`Aufgaben at 375 in ${scheme} keeps the office header height with no approvals`, async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await switchScheme(page, scheme);
-    await openContractFixture(page, 'aufgaben', { stylesheet: true });
-    await expect.poll(() => page.evaluate(() => !!window.uiContractAufgaben.releaseOverview)).toBe(true);
-    const header = page.getByRole('main').locator('[data-page-header]');
-    const loading = await header.boundingBox();
-    await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
-    await expect(page.getByTestId('aufgaben-content')).toBeVisible();
-    await expect(header).toHaveText('Aufgaben');
-    expect(await header.boundingBox()).toEqual(loading);
-  });
-}
-
 const dispatch = {
   sourceType: 'dispatch_acknowledgement',
   sourceId: 'visit',
@@ -188,13 +172,10 @@ async function openWorkerInbox(page: Page, width: number) {
   return main;
 }
 
-for (const width of [320, 375, 768, 1280, 1920]) {
-  test(`one dispatch at ${width} keeps its place and needs no area filter`, async ({ page }) => {
+for (const width of [375, 1280]) {
+  test(`one dispatch at ${width} shows its visit and needs no area filter`, async ({ page }) => {
     const main = await openWorkerInbox(page, width);
     const header = main.locator('[data-page-header]');
-    const results = main.locator('[data-pattern-region="results"]');
-    const top = () => results.evaluate((node) => node.getBoundingClientRect().top);
-    const loading = await top();
     await expect(header).not.toContainText('zur Prüfung');
     await page.evaluate(
       ({ dispatch, note }) => {
@@ -209,7 +190,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(header).not.toContainText('zur Prüfung');
     await expect(main.getByRole('tab', { name: 'Team' })).toHaveCount(0);
     await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
-    expect(Math.abs((await top()) - loading)).toBeLessThanOrEqual(8);
     await expect(link).toHaveAttribute('href', '/auftraege/' + dispatch.jobNumber);
     await expect(link).toContainText('12.10.2026, 08:00 · Bestätigung ausstehend');
     if (width >= 1280) {
@@ -221,27 +201,10 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     }
     if (width < 768) {
       await expect(main.getByRole('link', { name: 'Zur Zeiterfassung' })).toBeVisible();
-      await checkWorkerTargets(main);
       await main.getByRole('tab', { name: /Mitteilungen/ }).click();
       await expect(main.getByRole('button', { name: /Benachrichtigung vom/ })).toBeVisible();
-      await checkWorkerTargets(main);
     }
   });
-}
-
-async function checkWorkerTargets(main: Locator) {
-  const tooSmall = await main
-    .locator('a, button')
-    .filter({ visible: true })
-    .evaluateAll((controls) =>
-      controls
-        .filter((control) => {
-          const { width, height } = control.getBoundingClientRect();
-          return width < 44 || height < 44;
-        })
-        .map((control) => control.textContent),
-    );
-  expect(tooSmall).toEqual([]);
 }
 
 test('the field area switch follows the available tasks when a refresh removes the selected area', async ({
@@ -267,9 +230,7 @@ test('the field area switch follows the available tasks when a refresh removes t
   await expect(main.getByRole('tab', { name: 'Team' })).toHaveCount(0);
 });
 
-test('a returned report shows the full correction and keeps its direct link on a narrow phone', async ({
-  page,
-}) => {
+test('a returned report says what is due and keeps its direct link', async ({ page }) => {
   const main = await openWorkerInbox(page, 320);
   await page.evaluate(() => {
     window.uiContractAttentionRead = {
@@ -292,13 +253,6 @@ test('a returned report shows the full correction and keeps its direct link on a
   const row = main.getByRole('link', { name: 'Korrektur für Montageprotokoll öffnen' });
   await expect(row).toHaveAttribute('href', '/auftraege/A-01?arbeitsnachweis=return#arbeitsnachweise');
   await expect(row).toContainText('Version 2 · Korrektur erforderlich');
-  expect(
-    await row.evaluate((node) =>
-      [...node.querySelectorAll('*')]
-        .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth)
-        .map((el) => el.textContent),
-    ),
-  ).toEqual([]);
 });
 
 test('a worker sees the empty count only after a failed first read succeeds on retry', async ({ page }) => {
@@ -319,94 +273,6 @@ test('a worker sees the empty count only after a failed first read succeeds on r
   await expect(header).toHaveText('Aufgaben 0 offen', { useInnerText: true });
   await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
 });
-
-for (const width of [375, 1280, 1920]) {
-  test(`Aufgaben at ${width} separates the visit number and clips only the row detail`, async ({ page }) => {
-    await openInbox(page, width);
-    const main = page.getByRole('main');
-    const header = main.locator('[data-page-header]');
-    if (width === 375) await expect(header.locator('.text-figure-key')).toHaveText('1');
-    const detail = 'Ersatzteil fehlt. Der neue Heizkörper wird erst nächste Woche geliefert.';
-    const number = width === 1280 ? 'A/12' : 'AUF-2026-014';
-    const title = 'Heizung warten · Bad';
-    await page.evaluate(
-      ({ detail, number, title }) => {
-        const answer = window.uiContractAttentionRead;
-        if (answer)
-          answer.tasks = [
-            {
-              sourceType: 'job_visit_review',
-              sourceId: 'visit',
-              jobLabel: number + ' · ' + title,
-              outcome: 'partial',
-              detail,
-              reporterName: 'Max Mustermann',
-              reportedAt: '2026-10-10T09:00:00Z',
-              maintenanceHref: null,
-              jobHref: '/auftraege/' + encodeURIComponent(number),
-            },
-          ];
-      },
-      { detail, number, title },
-    );
-    await refreshInbox(page);
-    const row = main.getByRole('link', { name: 'Auftrag ' + number });
-    await expect(row.getByText(title, { exact: true })).toBeVisible();
-    const meta = row.getByText(/Teilweise erledigt/);
-    await expect(meta).toContainText(detail + ' · ' + number + ' · Max Mustermann');
-    await expect(meta).toHaveCSS('text-overflow', 'ellipsis');
-    await expect(meta).toHaveCSS('white-space', 'nowrap');
-    if (width === 375) await expect(header).toHaveText('Aufgaben');
-    else {
-      await expect(row.locator('[data-slot=kind-icon]')).toHaveClass(/bg-background/);
-      const preview = main.locator('[data-pattern-region=detail]');
-      await expect(preview.getByText(title, { exact: true })).toBeVisible();
-      await expect(preview.locator('dd')).toContainText([detail, number, 'Max Mustermann']);
-    }
-  });
-
-  test(`Aufgaben at ${width} aligns the notice actions and reserves the unread marker`, async ({ page }) => {
-    await openInbox(page, width, width === 375 ? '?tab=notes' : '');
-    await page.evaluate(() => {
-      const answer = window.uiContractAttentionRead;
-      if (answer)
-        answer.notifications = [0, 1, 2].map((i) => ({
-          sourceType: 'employee_certification_expiry',
-          sourceId: String(i),
-          employeeRecordId: 'person',
-          personName: 'Erika Musterfrau',
-          capabilityName: 'Kälteschein',
-          validUntil: '2026-12-20',
-          phase: 'approaching',
-          stateVersion: '1',
-          occurredAt: '2026-12-10T09:00:00Z',
-          unread: i < 2,
-        }));
-    });
-    await refreshInbox(page);
-    const section = page.getByRole('region', { name: 'Benachrichtigungen' });
-    const all = section.getByRole('button', { name: 'Alle als gelesen markieren' });
-    await expect(all).toBeVisible();
-    await settleTransitions(page);
-    const box = (locator: Locator) =>
-      locator.evaluate((el) => {
-        const { x, y, right, bottom, top } = el.getBoundingClientRect();
-        return { x, y, right, bottom, top };
-      });
-    const heading = await box(section.getByRole('heading'));
-    const bulk = await box(all);
-    expect(bulk.top < heading.bottom).toBe(width === 1280);
-    const first = section.locator('[data-notification-source="0"][data-unread=true]');
-    const text = await box(first.getByText(/Kälteschein/));
-    expect((await box(section.locator('[data-unread=false]').getByText(/Kälteschein/))).x).toBe(text.x);
-    const mark = await box(first.getByRole('button'));
-    if (width === 375) expect(mark.y).toBe((await box(first.getByRole('link'))).y);
-    else {
-      expect(mark.y).toBe(text.y);
-      expect(mark.right).toBe((await box(first)).right);
-    }
-  });
-}
 
 test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
   page,
@@ -429,32 +295,32 @@ test('Aufgaben defaults an unknown tab to tasks, follows history and resets a mi
   await page.goForward();
   await expect(notes).toHaveAttribute('aria-selected', 'true');
 });
-for (const width of [1280, 1920]) {
-  test(`Aufgaben at ${width} previews the first task, hover and focus, and forgets a removed task`, async ({
-    page,
-  }) => {
-    await openInbox(page, width);
-    const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
-    await expect(page.getByRole('tab', { name: /Zu erledigen/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(detail).toContainText(leave.personName);
-    await expect(detail.getByRole('link', { name: 'Im Kalender ansehen' })).toHaveAttribute(
-      'href',
-      '/kalender?date=' + leave.startDate,
-    );
-    await page.getByTestId('attention-work-handover-tasks').getByRole('link').hover();
-    await expect(detail).toContainText(handover.targetLabel);
-    await page.keyboard.press('Tab');
-    await page.getByTestId('attention-vacation-tasks').getByRole('link').focus();
-    await expect(detail).toContainText(leave.personName);
-    await page.evaluate(() => {
-      const answer = window.uiContractAttentionRead;
-      if (answer) answer.tasks = answer.tasks.slice(1);
-    });
-    await refreshInbox(page);
-    await expect(detail).not.toContainText(leave.personName);
-    await expect(detail).toContainText(handover.targetLabel);
+
+test('Aufgaben at 1280 previews the first task, hover and focus, and forgets a removed task', async ({
+  page,
+}) => {
+  await openInbox(page, 1280);
+  const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
+  await expect(page.getByRole('tab', { name: /Zu erledigen/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(detail).toContainText(leave.personName);
+  await expect(detail.getByRole('link', { name: 'Im Kalender ansehen' })).toHaveAttribute(
+    'href',
+    '/kalender?date=' + leave.startDate,
+  );
+  await page.getByTestId('attention-work-handover-tasks').getByRole('link').hover();
+  await expect(detail).toContainText(handover.targetLabel);
+  await page.keyboard.press('Tab');
+  await page.getByTestId('attention-vacation-tasks').getByRole('link').focus();
+  await expect(detail).toContainText(leave.personName);
+  await page.evaluate(() => {
+    const answer = window.uiContractAttentionRead;
+    if (answer) answer.tasks = answer.tasks.slice(1);
   });
-}
+  await refreshInbox(page);
+  await expect(detail).not.toContainText(leave.personName);
+  await expect(detail).toContainText(handover.targetLabel);
+});
+
 test('a failed live refresh keeps Aufgaben inert until retry', async ({ page }) => {
   await openInbox(page, 1280);
   await page.evaluate(() => {

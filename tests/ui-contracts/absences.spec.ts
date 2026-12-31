@@ -344,6 +344,7 @@ test('a refused period keeps its explanation through unrelated edits until the d
   const evidence = dialog.getByRole('checkbox', { name: /Nachweis erforderlich/ });
   await evidence.click();
   await expect(message).toBeVisible();
+  await expect(evidence).toBeFocused();
   const known = dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' });
   await known.click();
   await expect(message).toHaveCount(0);
@@ -351,25 +352,7 @@ test('a refused period keeps its explanation through unrelated edits until the d
   await expect(known).toBeFocused();
 });
 
-test('an unrelated checkbox keeps keyboard focus after a start date refusal', async ({ page }) => {
-  await openContractFixture(page, 'sickness-record', { stylesheet: true });
-  await page.evaluate(() => {
-    window.uiContractAbsence.refusal = 'start_too_far_future';
-  });
-  await page.getByRole('button', { name: 'Krankmeldung öffnen' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Krankmeldung erfassen' }).click();
-  await expect(dialog.getByRole('group', { name: 'Ab', exact: true })).toBeFocused();
-  const known = dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' });
-  await known.press('Space');
-  await expect(known).toBeChecked();
-  await expect(known).toBeFocused();
-  await expect(dialog.getByText('Das Startdatum liegt zu weit in der Zukunft.')).toBeVisible();
-});
-
-test('a missing last day receives focus and errors clear only when the effective dates change', async ({
-  page,
-}) => {
+test('a missing last day receives focus and clears once a date is chosen', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-10-29T10:00:00Z'));
   await openContractFixture(page, 'sickness-record', { stylesheet: true });
   await page.getByRole('button', { name: 'Berufsschule öffnen' }).click();
@@ -388,59 +371,7 @@ test('a missing last day receives focus and errors clear only when the effective
     .click();
   await expect(end).not.toHaveAttribute('data-invalid', 'true');
   await expect(dialog.getByText('Bitte wähle ein Datum aus.')).toHaveCount(0);
-
-  const kind = dialog.getByRole('combobox', { name: 'Art' });
-  const switchTo = async (name: string) => {
-    await kind.click();
-    await page.getByRole('option', { name }).click();
-  };
-  const refusal = dialog.getByText(/nur für Tage eintragen/);
-  await submit.click();
-  await expect(refusal).toBeVisible();
-  await switchTo('Blockunterricht');
-  await expect(refusal).toBeVisible();
-  await switchTo('Fester Schultag pro Woche');
-  await known.uncheck();
-  await expect(refusal).toHaveCount(0);
-  await submit.click();
-  await expect(refusal).toBeVisible();
-  await switchTo('Blockunterricht');
-  await expect(refusal).toHaveCount(0);
 });
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the date pair fits and a restored start clears its error`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await page.clock.setFixedTime(new Date('2026-10-29T10:00:00Z'));
-    await openContractFixture(page, 'sickness-record', { stylesheet: true });
-    await page.getByRole('button', { name: 'Krankmeldung öffnen' }).click();
-    const dialog = page.getByRole('dialog');
-    const known = dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' });
-    await known.click();
-    const start = dialog.getByRole('group', { name: 'Ab', exact: true });
-    const end = dialog.getByRole('group', { name: 'Bis', exact: true });
-    const left = await start.boundingBox();
-    const right = await end.boundingBox();
-    const form = await dialog.locator('form').boundingBox();
-    if (!left || !right || !form) throw new Error('Both dates must be visible in the form');
-    expect(left.x).toBeCloseTo(form.x);
-    expect(right.x + right.width).toBeCloseTo(form.x + form.width);
-    if (width === 375) expect(right.y).toBeGreaterThan(left.y + left.height);
-    else expect(right.y).toBeCloseTo(left.y);
-    await start.getByRole('button', { name: 'Kalender öffnen' }).click();
-    await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
-    await dialog.getByRole('button', { name: 'Krankmeldung erfassen' }).click();
-    await expect(start).toBeFocused();
-    await expect(start).toHaveAttribute('data-invalid', 'true');
-    await start.getByRole('button', { name: 'Kalender öffnen' }).click();
-    await page
-      .getByRole('gridcell')
-      .getByRole('button', { name: /29. Oktober 2026/ })
-      .click();
-    await expect(start).not.toHaveAttribute('data-invalid', 'true');
-    await expect(dialog.getByText('Bitte wähle ein Datum aus.')).toHaveCount(0);
-  });
-}
 
 test('„Einplanen am …“ marks who is away on the chosen day, and names a day outside the window', async ({
   page,

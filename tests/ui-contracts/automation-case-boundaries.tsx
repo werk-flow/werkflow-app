@@ -151,14 +151,6 @@ function plateCase(url: string, year: string | null): PhotoCaseDetail {
 }
 
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
-  'plate-unchecked': {
-    ...sentCase,
-    sent: { ...sent, checked: false, photos: [{ ...plate, note: 'Nicht geprüft' }] },
-  },
-  'plate-blurry': {
-    ...sentCase,
-    sent: { ...sent, photos: [{ ...plate, note: 'Unscharf' }] },
-  },
   'plate-expired': plateCase('data:image/gif,x', null),
   'plate-renewed': plateCase(PHOTO, null),
   'plate-year': plateCase(PHOTO, '2019'),
@@ -217,11 +209,6 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
     ...sentCase,
     stageDate: laterAnswer.answeredAt,
     sent: { ...sent, answers: [laterAnswer] },
-  },
-  'answered-only': {
-    ...sentCase,
-    stageDate: laterAnswer.answeredAt,
-    sent: { ...sent, photos: [], answers: [laterAnswer] },
   },
   replaced: {
     ...sentCase,

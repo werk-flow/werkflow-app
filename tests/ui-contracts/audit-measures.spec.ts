@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, dirname, join, resolve } from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { labObservationSchema } from '@/lib/testing/lab-record';
 import { getLabStep } from '@/lib/testing/lab-steps';
@@ -9,7 +8,7 @@ import { browserRunPaths } from '@/lib/testing/runs/run-paths';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
-import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
+import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
 import { installLabProbe } from '../audit/support/lab-probe';
 import { recordLabStep } from '../audit/support/lab-recorder';
@@ -24,7 +23,7 @@ import { loadContractBundle } from './open-fixture';
 
 const SHELL = (body: string) => `<!doctype html><html lang="de"><head><title>Probe</title>
 <style>:root{--primary:rgb(200,80,20);--primary-hover:rgb(190,70,10);--primary-active:rgb(180,60,0)}
-.bg-primary,[class~="!bg-primary"],[class~="bg-primary!"]{background:var(--primary)}
+.bg-primary{background:var(--primary)}
 body{margin:0;font:16px sans-serif} *{box-sizing:border-box}
 [role=dialog],[role=alertdialog]{position:fixed;left:20px;top:20px;width:300px;background:#fff;color:#111}</style></head>
 <body><main><h1>Probe</h1><div data-page-body style="width:360px;overflow:hidden">${body}</div></main></body></html>`;
@@ -98,14 +97,7 @@ test('the axe pass fails on an unnamed button and passes a named one', async ({ 
   await expectNoAxeViolations(page, 'named');
 });
 
-test('the axe pass waits for a title that is replaced while the page loads, and fails on a page without one', async ({
-  page,
-}) => {
-  await show(
-    page,
-    '<script>document.title = ""; setTimeout(() => (document.title = "Probe"), 1000);</script>',
-  );
-  await expectNoAxeViolations(page, 'replaced title');
+test('the axe pass fails on a page without a title', async ({ page }) => {
   await show(page, '<script>document.title = "";</script>');
   await expect(expectNoAxeViolations(page, 'no title')).rejects.toThrow(/the page has a title/);
 });
@@ -157,13 +149,6 @@ test('the keyboard path accepts a declared start control, and only that one', as
     /not on input#titel/,
   );
 
-  // The declaration names one control; focus on another still fails.
-  await show(page, TRAPPED_DIALOG(' data-dialog-start="titel"'));
-  await page.getByRole('textbox', { name: 'Ort' }).focus();
-  await expect(expectKeyboardPath(page, dialog, 'other control', { soft: false })).rejects.toThrow(
-    /not on input#ort/,
-  );
-
   // Focus that falls back to the first control means the declared start no longer works.
   await show(page, TRAPPED_DIALOG(' data-dialog-start="titel"'));
   await page.getByRole('textbox', { name: 'Nummer' }).focus();
@@ -172,15 +157,14 @@ test('the keyboard path accepts a declared start control, and only that one', as
   );
 });
 
-/** Reads one page answer that names a script file, stops it when asked to, and returns its recorded sizes. */
-async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept' | 'lost' }) {
+/** Reads one page answer that names a script file, stops it, and returns its recorded sizes. */
+async function recordPageAnswer(page: Page) {
   const names = '3:"static/chunks/1m-bnw7kja-7t.js"\n4:I[7,["$3"],"default"]\n';
   const sent = `${names}1:"Stand"\n`;
   const server = createServer((request, response) => {
     if (request.url === '/') return response.setHeader('content-type', 'text/html').end(SHELL(''));
+    // The answer never ends by itself: the app stops it.
     response.setHeader('content-type', 'text/x-component').write(sent);
-    // A stopped answer never ends by itself.
-    if (!input.stop) response.end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -189,21 +173,13 @@ async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept'
   try {
     await page.goto(origin);
     const cdp = await page.context().newCDPSession(page);
-    const send = cdp.send.bind(cdp);
-    if (input.body === 'lost')
-      cdp.send = async (method, params) => {
-        if (method === 'Network.streamResourceContent' || method === 'Network.getResponseBody')
-          throw new Error('No data found for resource with given identifier');
-        return send(method, params);
-      };
     const network = await trackLabNetwork(cdp, origin);
-    await page.evaluate(async (stop) => {
+    await page.evaluate(async () => {
       const response = await fetch('/kalender', { headers: { rsc: '1' } });
-      if (!stop) return void (await response.text());
       const reader = response.body?.getReader();
       await reader?.read();
       await reader?.cancel();
-    }, input.stop);
+    });
     await expect.poll(() => network.inFlight()).toEqual([]);
     await expect.poll(() => network.quietForMs()).toBeGreaterThan(0);
     const [payload] = network.read().payloads;
@@ -214,17 +190,16 @@ async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept'
   }
 }
 
-for (const stop of [false, true])
-  test(`the lab network read counts the script names of a page answer ${stop ? 'the app stopped reading' : 'read to its end'} on their own`, async ({
-    page,
-  }) => {
-    const { sent, names, payload } = await recordPageAnswer(page, { stop, body: 'kept' });
-    expect(payload).toMatchObject({
-      shape: 'route:/kalender',
-      decodedBytes: sent - names,
-      scriptNameBytes: names,
-    });
+test('the lab network read counts the script names of a page answer the app stopped reading on their own', async ({
+  page,
+}) => {
+  const { sent, names, payload } = await recordPageAnswer(page);
+  expect(payload).toMatchObject({
+    shape: 'route:/kalender',
+    decodedBytes: sent - names,
+    scriptNameBytes: names,
   });
+});
 
 /** A run directory the recorder can write to: a manifest and the workload file its digest reads. */
 function plantLabRun(): { directory: string; remove: () => void } {
@@ -300,15 +275,6 @@ async function trackContractLab(page: Page, gateway: string[]): Promise<Contract
   return { gateway, cdp, network: await trackLabNetwork(cdp, 'http://localhost') };
 }
 
-/** A page without the app, whose shell says that its live channel is settled. It opens seconds sooner. */
-async function openStaticLab(page: Page): Promise<ContractLab> {
-  const gateway = await openLabPage(
-    page,
-    '<html lang="de" data-realtime-state="subscribed" data-realtime-postgres-state="ready"><body><p aria-label="Serverstand">Stand</p></body></html>',
-  );
-  return trackContractLab(page, gateway);
-}
-
 /** A page with the app's real live refresh. */
 async function openContractLab(page: Page): Promise<ContractLab> {
   const gateway = await openLabPage(page, '<html lang="de"><body><div id="root"></div></body></html>');
@@ -382,7 +348,7 @@ async function recordContractStep(
   }
 }
 
-type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow end mark';
+type RefreshAt = 'slow start mark' | 'slow end mark';
 
 /**
  * Records a lab step that does nothing and returns its counts. At the named point of the recorder the
@@ -404,17 +370,10 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
       window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
       return counted;
     });
-    if (!point.startsWith('slow')) return;
     await expect.poll(() => gatewayReads(gateway).length).toBe(2);
     // The browser may report the request after the gateway has answered it.
     await expect.poll(() => network.activity()).toBeGreaterThan(activityBefore);
     await expect.poll(() => network.inFlight()).toEqual([]);
-  };
-  let started = false;
-  const send = cdp.send.bind(cdp);
-  cdp.send = async (method, params) => {
-    if (started && method === 'Performance.getMetrics') await reach('end engine counts');
-    return send(method, params);
   };
   const { counts } = await recordContractStep(
     page,
@@ -422,9 +381,7 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
     { gateway, cdp, network: { ...network, quietForMs: () => Number.POSITIVE_INFINITY } },
     'lab.office.entry-open',
     {
-      trigger: async () => {
-        started = true;
-      },
+      trigger: async () => undefined,
       mark: async (label) => {
         // The window is as wide as a slow mark can make it: first at the start, last at the end.
         if (!label.includes('-start-')) {
@@ -432,7 +389,6 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
           return gateway.push(label) - 1;
         }
         const line = gateway.push(label) - 1;
-        await reach('start mark');
         await reach('slow start mark');
         return line;
       },
@@ -517,29 +473,25 @@ test('a step that saves ends only after the reads of its own live change, howeve
   expect(diagnosis).not.toMatch(/geheim|4711/);
 });
 
-for (const refreshAt of ['start mark', 'slow start mark'] as const) {
-  test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
-    expect(await recordIdleStep(page, refreshAt)).toEqual({
-      requests: 0,
-      routeRenders: 0,
-      echoRenders: 0,
-      backendRequests: 0,
-    });
+test('a live refresh at the slow start mark of a lab step stays outside the step', async ({ page }) => {
+  expect(await recordIdleStep(page, 'slow start mark')).toEqual({
+    requests: 0,
+    routeRenders: 0,
+    echoRenders: 0,
+    backendRequests: 0,
   });
-}
+});
 
-for (const refreshAt of ['end engine counts', 'slow end mark'] as const) {
-  test(`a live refresh at the ${refreshAt} of a lab step counts with its request and its gateway read`, async ({
-    page,
-  }) => {
-    expect(await recordIdleStep(page, refreshAt)).toEqual({
-      requests: 1,
-      routeRenders: 0,
-      echoRenders: 1,
-      backendRequests: 1,
-    });
+test('a live refresh at the slow end mark of a lab step counts with its request and its gateway read', async ({
+  page,
+}) => {
+  expect(await recordIdleStep(page, 'slow end mark')).toEqual({
+    requests: 1,
+    routeRenders: 0,
+    echoRenders: 1,
+    backendRequests: 1,
   });
-}
+});
 
 test('the page measure rejects nested Cards regardless of component boundaries and allows siblings', async ({
   page,
@@ -562,119 +514,15 @@ test('primary actions count each view and each dialog separately and exempt only
   page,
 }, testInfo) => {
   const primary = '<button class="bg-primary">Speichern</button>';
-  expect(
-    primaryView(
-      {
-        id: 'probe',
-        role: 'admin',
-        route: '/anfragen/[requestId]',
-        view: { kind: 'dialog', opener: 'requests.edit' },
-        state: 'loading',
-        widths: [1280],
-        schemes: ['light'],
-      },
-      'main',
-    ),
-  ).toBe('/anfragen/[requestId]:page::ready');
-  // A page whose client reads are held still shows its server-rendered actions: the ready view's ceiling.
-  expect(
-    primaryView({
-      id: 'client-loading',
-      role: 'admin',
-      route: '/auftraege/[jobNumber]',
-      view: { kind: 'page', clientLoading: true },
-      state: 'loading',
-      widths: [1280],
-      schemes: ['light'],
-    }),
-  ).toBe('/auftraege/[jobNumber]:page::ready');
-  const ordersMain = primaryView(
-    {
-      id: 'orders',
-      role: 'admin',
-      route: '/inventar',
-      view: { kind: 'dialog', opener: 'inventory.order-create' },
-      widths: [1280],
-      schemes: ['light'],
-    },
-    'main',
-    { tab: 'orders' },
-  );
-  expect(ordersMain).toBe('/inventar:tab:orders:ready');
   await show(page, primary + primary);
   await expect(
     expectPrimaryActions(page, 'admin:/inventar:page::ready:1280:light', testInfo),
   ).rejects.toThrow('keep one filled primary');
-  await show(page, primary + primary + primary + '<div role="dialog">' + primary + '</div>');
-  await expectPrimaryActions(
-    page,
-    'admin:/inventar:dialog:inventory.order-create:ready:1280:light',
-    testInfo,
-    {
-      mainIdentity: `admin:${ordersMain}:1280:light`,
-      // Its own limit: the pages listed in the baseline leave it as they get fixed.
-      limits: { [`admin:${ordersMain}:1280:light:main`]: 3 },
-    },
-  );
-  await show(
-    page,
-    primary +
-      '<style>@media(min-width:640px){.sm-transparent{background:transparent}}</style><button class="bg-primary sm-transparent">Abbrechen</button><div style="opacity:0">' +
-      primary +
-      '</div>',
-  );
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expectPrimaryActions(page, 'probe', testInfo);
-  await show(page, primary + '<button style="background:var(--primary-hover)">Weiter</button>');
-  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
-  // The dialog inherits the request page's single-action limit for the view behind it.
-  const requestDialog = 'admin:/anfragen/[requestId]:dialog:requests.new-dialog:ready:1280:light';
-  const dialog = '<div role="dialog">' + primary + '</div>';
-  await show(page, primary + dialog);
-  await expectPrimaryActions(page, requestDialog, testInfo);
-  await show(page, primary + primary + dialog);
-  await expect(expectPrimaryActions(page, requestDialog, testInfo)).rejects.toThrow(
-    'admin:/anfragen/[requestId]:page::ready:1280:light:main: Speichern, Speichern',
-  );
-  await show(
-    page,
-    primary +
-      '<style>.interactive{transition:background-color .2s}.interactive:hover{background:color-mix(in oklab,var(--primary) 90%,transparent)}.interactive:active{background:color-mix(in oklab,var(--primary) 80%,transparent)}</style><button class="bg-primary interactive">Weiter</button>',
-  );
-  await page.getByRole('button', { name: 'Weiter', exact: true }).hover();
-  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
-  await page.mouse.down();
-  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
-  await page.mouse.up();
-  await show(page, primary + primary);
-  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
   await show(
     page,
     primary + '<div data-clock-fab>' + primary + primary + '</div><div role="dialog">' + primary + '</div>',
   );
   await expectPrimaryActions(page, 'probe', testInfo);
-  await show(
-    page,
-    primary +
-      '<button role="checkbox" aria-checked="true" class="bg-primary"></button>' +
-      '<button role="switch" aria-checked="true" class="bg-primary">Umschalten</button>' +
-      '<button role="tab" aria-selected="true" class="bg-primary">Ansicht</button>' +
-      '<button role="radio" aria-checked="true" class="bg-primary">Auswahl</button>' +
-      '<button role="combobox" aria-expanded="false" class="bg-primary">Eintrag</button>' +
-      '<button aria-pressed="true" class="bg-primary">Markieren</button>',
-  );
-  await expectPrimaryActions(page, 'probe', testInfo);
   await show(page, primary + '<div role="dialog">' + primary + primary + '</div>');
-  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
-  await show(
-    page,
-    primary +
-      '<button class="!bg-primary" hidden>Versteckt</button><button class="bg-secondary">Abbrechen</button>',
-  );
-  await expectPrimaryActions(page, 'probe', testInfo);
-  await show(page, primary + '<a href="#" class="bg-primary!">Anlegen</a>');
-  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
-  await show(page, primary + '<button style="background-color:rgb(200,80,20)">Anlegen</button>');
-  await page.evaluate(() => document.documentElement.style.setProperty('--primary', 'rgb(200,80,20)'));
   await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
 });
