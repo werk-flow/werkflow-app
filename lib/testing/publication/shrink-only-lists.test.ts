@@ -7,7 +7,7 @@
 // check:changed scans supabase/tests/security_boundaries.sql tests/golden/support/timeouts.ts
 // check:changed scans lib/conventions/{action-failure-shape,database-business-dates,database-function-races,duplicate-helpers,effective-member-checks}.test.ts
 // check:changed scans lib/conventions/{read-error-visibility,reviewed-set-actions}.test.ts
-// check:changed scans lib/{attention/count-volume,realtime/debounce-ownership}.test.ts
+// check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership}.test.ts
 // check:changed scans lib/security/rate-limit-inventory.test.ts
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
@@ -406,9 +406,9 @@ test('a critical journey joins freely and leaves only together with its golden g
       at(critical, specs),
       { renamed: new Map(renamed) },
       [list],
-    ).filter((problem) => !/\.(?:role|journey)"$/.test(problem));
+    ).filter((problem) => !/\.(?:role|journey)":/.test(problem));
   };
-  const lost = `critical journeys (${list.file}) lost "golden:p1-23"`;
+  const lost = `critical journeys (${list.file}) lost "golden:p1-23": restore it, or list it under the new name when tests/golden/p1-23.spec.ts was renamed`;
   expect(change(['p1-21', 'p1-23', 'p1-22'])).toEqual([]);
   // The swap that dropped the month's close, and a journey that leaves alone.
   expect(change(['p1-21', 'p1-22'])).toEqual([lost]);
@@ -418,9 +418,11 @@ test('a critical journey joins freely and leaves only together with its golden g
   const rename: [string, string][] = [[spec('p1-23'), spec('p1-30')]];
   expect(change(['p1-21'], ['p1-21', 'p1-22', 'p1-30'], rename)).toEqual([lost]);
   expect(change(['p1-21', 'p1-30'], ['p1-21', 'p1-22', 'p1-30'], rename)).toEqual([]);
+  // A key that is no golden group has no spec file to live as long as.
+  expect(() => list.heldBy?.('audit:wave-2:p1-23')).toThrow('"audit:wave-2:p1-23" is no golden group');
 });
 
-test('a new browser wait joins with its number, and an existing one only falls', () => {
+test('a new or longer browser wait is growth, also as the second constant of a statement', () => {
   const list = registered('browser wait registry');
   const upload = (value: string): string => `export const UPLOAD_MS = ${value};\n`;
   const change = (current: string): string[] =>
@@ -430,17 +432,38 @@ test('a new browser wait joins with its number, and an existing one only falls',
       NO_RENAMES,
       [list],
     ).map((problem) => problem.replace(/^.*?\) /, ''));
-  expect(change(upload('60_000') + 'export const EXPORT_MS = 30_000;\n')).toEqual([]);
+  expect(change(upload('60_000') + 'export const EXPORT_MS = 30_000;\n')).toEqual(['gained "EXPORT_MS"']);
+  // A new name does not free a wait from its number.
+  expect(change('export const FILE_UPLOAD_MS = 120_000;\n')).toEqual(['gained "FILE_UPLOAD_MS"']);
   expect(change(upload('30_000'))).toEqual([]);
   expect(change(upload('60 * 1000 * 2'))).toEqual(['raised "UPLOAD_MS" from 60000 to 120000']);
   expect(change(upload('slowest()'))).toEqual([
     'replaced the ceiling 60000 of "UPLOAD_MS" with a value it cannot compare',
   ]);
-  // The second constant of one statement, and a first number that later ones could not be held to.
   expect(change('export const EXPORT_MS = 30_000,\n  UPLOAD_MS = 90_000;\n')).toEqual([
+    'gained "EXPORT_MS"',
     'raised "UPLOAD_MS" from 60000 to 90000',
   ]);
   expect(change(upload('60_000') + 'export const EXPORT_MS = slowest();\n')).toEqual(['gained "EXPORT_MS"']);
+});
+
+test('a raised KI transfer ceiling and one for a new flow are growth', () => {
+  const list = registered('KI transfer ceilings');
+  const ceilings = (flows: string): string => `const TRANSFER_CEILINGS = { ${flows} };`;
+  const held = "'live turn': { bytes: 9_600, messages: 48 }";
+  const change = (flows: string): string[] =>
+    shrinkOnlyProblems(
+      () => ceilings(held),
+      () => ceilings(flows),
+      NO_RENAMES,
+      [list],
+    ).map((problem) => problem.replace(/^.*?\) /, ''));
+  expect(change(held.replace('48', '40'))).toEqual([]);
+  expect(change(held.replace('9_600', '11_170'))).toEqual(['raised "live turn.bytes" from 9600 to 11170']);
+  expect(change(`${held}, 'new flow': { bytes: 1 }`)).toEqual([
+    'gained "new flow"',
+    'gained "new flow.bytes"',
+  ]);
 });
 
 test('no list that guards the database, a permission or money lets an entry move', () => {

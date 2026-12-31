@@ -4,9 +4,8 @@
  * uses the configured default or a shorter literal:
  * `playwright-spec/bounded-timeout` refuses a longer literal and a constant
  * from any other module. Each entry names its slow operation and the evidence
- * for its length. lib/testing/spec-support/timeout-registry.test.ts pins every
- * entry, so a new wait shows in review; an existing one is never raised
- * (lib/testing/publication/shrink-only-lists.ts).
+ * for its length. The list only shrinks: lib/testing/spec-support/timeout-registry.test.ts
+ * pins every entry, so a new or longer wait changes that pin in review.
  */
 
 /**

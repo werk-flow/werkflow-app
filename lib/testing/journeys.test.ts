@@ -10,7 +10,7 @@ import { JOURNEYS } from './journeys';
 import { LAB_STEPS, LAB_SPEC_DIRECTORY } from './lab-steps';
 import { MEASURED_SCENARIOS } from './measured-scenarios';
 import { measuredTestSource } from './measured-test-source';
-import { measuredJourneys, successorProblems, type MeasuredJourneys } from './journey-successors';
+import { flowProblems, measuredJourneys, type MeasuredJourneys } from './journey-successors';
 import {
   committedFileText,
   publicationBase,
@@ -97,9 +97,9 @@ test('a save step budgets one route render, and the idle step budgets no work at
 
 test('every journey has one click reference, a count of at least one click', () => {
   const ids = JOURNEYS.map((journey) => journey.id);
-  const references = Object.entries(journeyClicks);
-  expect(references.map(([id]) => id).toSorted()).toEqual(ids.toSorted());
-  expect(references.filter(([, clicks]) => !Number.isInteger(clicks) || clicks < 1)).toEqual([]);
+  const counts = Object.entries(references);
+  expect(counts.map(([id]) => id).toSorted()).toEqual(ids.toSorted());
+  expect(counts.filter(([, clicks]) => !Number.isInteger(clicks) || clicks < 1)).toEqual([]);
 });
 
 test("every journey's clicks are counted by the lab test that records its steps", () => {
@@ -138,14 +138,12 @@ test('a click reference only falls, and a new journey joins with its first count
 });
 
 const catalog = new Set(Object.keys(coverageMap.catalogHashes));
+const references: Readonly<Record<string, number>> = journeyClicks;
 const today: MeasuredJourneys = new Map(
-  JOURNEYS.map(({ id, catalogFlows }) => [
-    id,
-    { clicks: Object.entries(journeyClicks).find(([name]) => name === id)?.[1] ?? NaN, flows: catalogFlows },
-  ]),
+  JOURNEYS.map(({ id, catalogFlows }) => [id, { clicks: references[id] ?? NaN, flows: catalogFlows }]),
 );
 
-test('a journey that takes the place of one of main counts no more clicks', () => {
+test('no flow that main measures loses its journey or needs more clicks', () => {
   const base = publicationBase(repositoryRoot);
   const atBase = (file: string): string => {
     const text = committedFileText(repositoryRoot, base, file);
@@ -156,8 +154,8 @@ test('a journey that takes the place of one of main counts no more clicks', () =
   const [journeys, clicks] = files.map((file) => readFileSync(resolve(repositoryRoot, file), 'utf8'));
   expect(measuredJourneys(journeys ?? '', clicks ?? '')).toEqual(today);
   expect(
-    successorProblems(measuredJourneys(atBase(files[0]), atBase(files[1])), today, catalog),
-    `A renamed, split or replaced journey keeps the click count it had (base ${base}). Cut its clicks, or keep its id.`,
+    flowProblems(measuredJourneys(atBase(files[0]), atBase(files[1])), today, catalog),
+    `Restore the flow's journey, or cut its clicks (base ${base}). To keep the journey's id alone is not enough.`,
   ).toEqual([]);
 });
 
@@ -165,15 +163,13 @@ type Planted = Readonly<Record<string, readonly [clicks: number, ...flows: strin
 const planted = (journeys: Planted): MeasuredJourneys =>
   new Map(Object.entries(journeys).map(([id, [clicks, ...flows]]) => [id, { clicks, flows }]));
 
-test('a flow keeps a journey that measures it, with no more clicks than before, through each state on main', () => {
+test('a flow stays measured, and its lowest count never rises, through each state on main', () => {
   const open: Planted = { 'office.job.open': [3, 'F1', 'F2'], 'office.job.create': [5, 'F3'] };
   const create: Planted = { 'office.job.create': [5, 'F3'] };
   const clock: Planted = { 'field.clock': [4, 'P1-21-F01', 'P1-21-F04'] };
   const started: Planted = { 'field.clock': [4, 'P1-21-F01'] };
-  const lost = (id: string, flow: string): string =>
-    `${id} no longer measures ${flow}, which the catalog still holds, and no journey does`;
-  const costlier = (id: string, flow: string, from: string, counts: string): string =>
-    `${id} takes over ${flow} from ${from} with ${counts}`;
+  const change = (flow: string, before: string, now: string): string =>
+    `${flow} was measured by ${before}, and is now by ${now}`;
   // Each case is a row of states; the problems are those of every step from one state to the next.
   const cases: readonly { name: string; states: readonly Planted[]; problems: readonly string[] }[] = [
     { name: 'renamed', states: [open, { ...create, 'office.order.open': [3, 'F1', 'F2'] }], problems: [] },
@@ -181,28 +177,28 @@ test('a flow keeps a journey that measures it, with no more clicks than before, 
       name: 'renamed with more clicks, a cheap new journey beside it',
       states: [open, { ...create, 'office.order.open': [4, 'F1', 'F2'], 'office.home.open': [1, 'F4'] }],
       problems: ['F1', 'F2'].map((flow) =>
-        costlier('office.order.open', flow, 'office.job.open', '4 clicks instead of 3'),
+        change(flow, 'office.job.open (3 clicks)', 'office.order.open (4 clicks)'),
       ),
     },
     {
       name: 'the old name keeps a small task',
       states: [open, { ...create, 'office.job.open': [1, 'F2'], 'office.order.open': [9, 'F1'] }],
-      problems: [costlier('office.order.open', 'F1', 'office.job.open', '9 clicks instead of 3')],
+      problems: [change('F1', 'office.job.open (3 clicks)', 'office.order.open (9 clicks)')],
     },
     {
       name: 'the journey leaves, so that a later one could join as new',
       states: [open, create, { ...create, 'office.order.open': [9, 'F1', 'F2'] }],
-      problems: [lost('office.job.open', 'F1'), lost('office.job.open', 'F2')],
+      problems: ['F1', 'F2'].map((flow) => change(flow, 'office.job.open (3 clicks)', 'no journey')),
     },
     {
       name: 'the journey stays and sheds the flow, and its successor follows later',
       states: [clock, started, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
-      problems: [lost('field.clock', 'P1-21-F04')],
+      problems: [change('P1-21-F04', 'field.clock (4 clicks)', 'no journey')],
     },
     {
       name: 'the same in one step',
       states: [clock, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
-      problems: [costlier('field.clock.stop', 'P1-21-F04', 'field.clock', '5 clicks instead of 4')],
+      problems: [change('P1-21-F04', 'field.clock (4 clicks)', 'field.clock.stop (5 clicks)')],
     },
     {
       name: 'merged into a cheaper journey',
@@ -213,7 +209,7 @@ test('a flow keeps a journey that measures it, with no more clicks than before, 
       name: 'merged into a costlier journey',
       states: [open, { 'office.job.create': [5, 'F1', 'F2', 'F3'] }],
       problems: ['F1', 'F2'].map((flow) =>
-        costlier('office.job.create', flow, 'office.job.open', '5 clicks instead of 3'),
+        change(flow, 'office.job.open (3 clicks)', 'office.job.create (5 clicks)'),
       ),
     },
     {
@@ -222,7 +218,28 @@ test('a flow keeps a journey that measures it, with no more clicks than before, 
         { ...open, 'office.job.print': [9, 'F1', 'F2'] },
         { ...create, 'office.job.print': [9, 'F1', 'F2'] },
       ],
-      problems: [],
+      problems: ['F1', 'F2'].map((flow) =>
+        change(
+          flow,
+          'office.job.open (3 clicks), office.job.print (9 clicks)',
+          'office.job.print (9 clicks)',
+        ),
+      ),
+    },
+    {
+      name: 'a costlier journey joins beside the old one, which sheds the flow later',
+      states: [
+        clock,
+        { ...clock, 'field.clock.stop': [5, 'P1-21-F04'] },
+        { ...started, 'field.clock.stop': [5, 'P1-21-F04'] },
+      ],
+      problems: [
+        change(
+          'P1-21-F04',
+          'field.clock (4 clicks), field.clock.stop (5 clicks)',
+          'field.clock.stop (5 clicks)',
+        ),
+      ],
     },
     { name: 'one journey more', states: [open, { ...open, 'office.job.print': [9, 'F1'] }], problems: [] },
     {
@@ -236,7 +253,7 @@ test('a flow keeps a journey that measures it, with no more clicks than before, 
     expect(
       states
         .slice(1)
-        .flatMap((state, index) => successorProblems(planted(states[index] ?? {}), planted(state), flows)),
+        .flatMap((state, index) => flowProblems(planted(states[index] ?? {}), planted(state), flows)),
       name,
     ).toEqual([...problems]);
 });

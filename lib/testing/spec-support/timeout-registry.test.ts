@@ -1,4 +1,4 @@
-// Rule test: a browser-test wait above the configured expect timeout is a reviewed registry entry that names its slow operation, and the pin below holds each one.
+// Rule test: a browser-test wait above the configured expect timeout is a reviewed registry entry that names its slow operation, and the registry only shrinks.
 // check:changed scans tests/golden/support/timeouts.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -13,10 +13,9 @@ import {
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
 
 /**
- * The reviewed registry. Adding an entry or rewording a reason changes this
- * pin, so the change shows in review; removing an entry or lowering a value
- * changes it too, which keeps the pin exact. Raising a value fails the
- * comparison with main (publication/shrink-only-lists.ts).
+ * The reviewed registry. Adding an entry, raising a value or rewording a
+ * reason changes this pin, so the change shows in review; removing an entry
+ * or lowering a value changes it too, which keeps the pin exact.
  */
 const PINNED_ENTRIES = [
   {

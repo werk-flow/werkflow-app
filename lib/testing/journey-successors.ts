@@ -3,8 +3,8 @@ import { variableValue } from './publication/shrink-only-lists';
 
 // A new journey's first click count joins the references freely (lib/testing/publication/shrink-only-lists.ts,
 // `firstCountJoins`), so a journey under a new name could raise its count. What stays the same under any name is
-// the flow of docs/product/user-flow-catalog.md a journey measures. This module follows each flow from the
-// journeys of the publication base to today's.
+// the flow of docs/product/user-flow-catalog.md a journey measures. So the count is held for each flow, whichever
+// journeys measure it.
 
 /** A journey's click reference and the catalog flows it measures, by its id. */
 export type MeasuredJourneys = ReadonlyMap<
@@ -34,29 +34,31 @@ export function measuredJourneys(journeysSource: string, clicksJson: string): Me
   );
 }
 
+/** The lowest click count among the journeys that measure a flow, and those journeys by name. */
+function measured(journeys: MeasuredJourneys, flow: string): { lowest: number; names: string } {
+  const measuring = [...journeys].filter(([, { flows }]) => flows.includes(flow));
+  return {
+    lowest: Math.min(...measuring.map(([, { clicks }]) => clicks)),
+    names: measuring.map(([id, { clicks }]) => `${id} (${clicks} clicks)`).join(', ') || 'no journey',
+  };
+}
+
 /**
- * What a change does to each flow that a journey of the base measured and measures no more, while the catalog
- * still holds it: some journey must measure it, and one that newly does, whether it is new itself or not,
- * counts no more clicks than the journey that gave it up.
+ * Each flow of the base that lost its measurement or got longer: while the catalog still holds it, some journey
+ * measures it, and the lowest count among its journeys is not above the lowest at the base. An additional
+ * journey with more clicks joins freely.
  */
-export function successorProblems(
+export function flowProblems(
   base: MeasuredJourneys,
   current: MeasuredJourneys,
   catalog: ReadonlySet<string>,
 ): string[] {
-  return [...base].flatMap(([id, { clicks, flows }]) =>
-    flows
-      .filter((flow) => catalog.has(flow) && !current.get(id)?.flows.includes(flow))
-      .flatMap((flow) => {
-        const measuring = [...current].filter(([, journey]) => journey.flows.includes(flow));
-        if (!measuring.length)
-          return [`${id} no longer measures ${flow}, which the catalog still holds, and no journey does`];
-        return measuring
-          .filter(([other, journey]) => !base.get(other)?.flows.includes(flow) && journey.clicks > clicks)
-          .map(
-            ([other, journey]) =>
-              `${other} takes over ${flow} from ${id} with ${journey.clicks} clicks instead of ${clicks}`,
-          );
-      }),
-  );
+  const flows = new Set([...base.values()].flatMap((journey) => journey.flows));
+  return [...flows].flatMap((flow) => {
+    const before = measured(base, flow);
+    const now = measured(current, flow);
+    return catalog.has(flow) && now.lowest > before.lowest
+      ? [`${flow} was measured by ${before.names}, and is now by ${now.names}`]
+      : [];
+  });
 }

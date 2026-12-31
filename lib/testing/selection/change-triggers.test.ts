@@ -17,11 +17,15 @@ describe('change triggers', () => {
 
   test('each critical journey is a golden group, and every role has one', () => {
     expect(
-      browserGroups
+      groups
         .filter((group) => group.changeTrigger === 'critical')
-        .map((group) => group.id)
+        .map(({ id, kind }) => [id, kind])
         .sort(),
-    ).toEqual(Object.keys(CRITICAL_JOURNEYS).sort());
+    ).toEqual(
+      Object.keys(CRITICAL_JOURNEYS)
+        .sort()
+        .map((id) => [id, 'golden']),
+    );
     expect(new Set(Object.values(CRITICAL_JOURNEYS).map((entry) => entry.role))).toEqual(
       new Set(['all', 'employee', 'buero', 'admin']),
     );

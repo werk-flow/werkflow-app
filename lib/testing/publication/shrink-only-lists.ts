@@ -51,7 +51,7 @@ export type ShrinkOnlyList = {
    * permission or money.
    */
   readonly movesWithFile?: true;
-  /** Numbers that every new subject brings: its first one joins, and each one only falls. */
+  /** A number that every new subject brings (a journey's clicks): its first one joins, and each only falls. */
   readonly firstCountJoins?: true;
 };
 
@@ -125,8 +125,8 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
     file: 'lib/ui/primary-actions-baseline.json',
     extract: { kind: 'json', path: [] },
   },
-  // Clicks per daily journey (lib/testing/journey-clicks.ts): a reference may only fall. A journey that takes
-  // another one's place is held to its count (lib/testing/journey-successors.ts).
+  // Clicks per daily journey (lib/testing/journey-clicks.ts): a reference may only fall. Under any
+  // name, a flow's lowest count only falls (lib/testing/journey-successors.ts).
   {
     id: 'journey clicks',
     file: 'lib/testing/journey-clicks.json',
@@ -249,17 +249,21 @@ export const SHRINK_ONLY_LISTS: readonly ShrinkOnlyList[] = [
   // The browser journeys every product change runs. A journey leaves only together with its golden group.
   variable('critical journeys', 'lib/testing/selection/change-triggers.ts', 'CRITICAL_JOURNEYS', {
     direction: 'grow',
-    heldBy: (key) => `tests/golden/${/^golden:([^.]+)/.exec(key)?.[1]}.spec.ts`,
+    heldBy: (key) => {
+      const group = /^golden:([^.]+)/.exec(key)?.[1];
+      if (!group) throw new Error(`"${key}" is no golden group, so no spec file can hold it.`);
+      return `tests/golden/${group}.spec.ts`;
+    },
   }),
   variable('role denial groups', 'lib/testing/selection/change-triggers.ts', 'ROLE_DENIAL_GROUPS'),
   variable('interval files', 'eslint.config.mjs', 'intervalAllowList'),
   variable('derived-state effects', 'eslint.config.mjs', 'derivedStateEffectExceptions'),
-  // timeout-registry.test.ts pins each wait with its reason, so a new one shows in review.
+  // What WerkFlow KI's flows may send (check 1 of werk-flow/werkflow-planning#20).
+  variable('KI transfer ceilings', 'lib/ai/live/transfer-budget.test.ts', 'TRANSFER_CEILINGS'),
   {
     id: 'browser wait registry',
     file: 'tests/golden/support/timeouts.ts',
     extract: { kind: 'numeric-exports' },
-    firstCountJoins: true,
   },
 ];
 
@@ -587,7 +591,9 @@ function lossProblems(
   const held = new Set(heldBy && [...current.keys()].map(heldBy));
   return [...base.keys()].flatMap((key) => {
     if (current.has(key) || (heldBy && leftWithItsFile(heldBy(key), held, changes))) return [];
-    const why = heldBy ? '' : heldBack(key, current, changes, startedOn);
+    const why = heldBy
+      ? `: restore it, or list it under the new name when ${heldBy(key)} was renamed`
+      : heldBack(key, current, changes, startedOn);
     return why === null ? [] : [`${list.id} (${list.file}) lost "${key}"${why}`];
   });
 }
