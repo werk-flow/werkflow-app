@@ -608,6 +608,45 @@ test('a slow offer editor accepts edits only once it can save the visible descri
   await expect(description).toHaveValue('Neu');
 });
 
+test('„Mit KI erstellen“ on an empty draft opens the panel and saves nothing', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferKi = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page
+    .getByRole('form', { name: 'Titel und Positionen' })
+    .getByRole('button', { name: 'Mit KI erstellen', exact: true })
+    .click();
+  await expect(page.getByRole('dialog', { name: 'WerkFlow KI', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+test('a refresh that fails keeps the typed positions, and the retry brings the editor back', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  const title = editor.getByRole('textbox', { name: 'Titel 1' });
+  await title.fill('Wartung');
+  await page.evaluate(() => window.uiContractOfferFailedRender?.(true));
+  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(textInDom(page, 'Kein Angebot')).toHaveCount(0);
+  await expect(title).toHaveValue('Wartung');
+  // Typed values stay readable, and nothing saves on top of data that may be out of date.
+  const locked = title.locator('xpath=ancestor::*[@inert]');
+  await expect(locked).toHaveCount(1);
+  await page.evaluate(() =>
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false)),
+  );
+  await retry.click();
+  await expect(title).toHaveValue('Wartung');
+  await expect(retry).toHaveCount(0);
+  await expect(locked).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
+});
+
 // „Titel und Positionen“: the submit stays enabled; a press with an unnamed
 // Titel marks it, focuses it and sends nothing; the amounts follow the typed
 // position; a save shows pending in its first frame and names the content

@@ -39,6 +39,35 @@ for (const [id, title, number, revision] of [
   });
 }
 
+test('a long name in the path stays inside the phone bar', async ({ page }) => {
+  await openContractFixture(page, 'offer-list', {
+    stylesheet: true,
+    heading: 'Angebote',
+    extraCss: appFonts(),
+  });
+  // A customer without a number shows its name here, in the same bar.
+  const name = 'Wohnungseigentümergemeinschaft Friedrich-Wilhelm-Straße und Lindenhof Hausverwaltung '.repeat(
+    2,
+  );
+  await page.evaluate(
+    (number) => window.listNavigationContract.commit(`/angebote/offer-steigleitung?number=${number}`),
+    encodeURIComponent(name),
+  );
+  await showAppFonts(page);
+  const path = page.getByRole('main').getByRole('navigation', { name: 'Pfad', exact: true });
+  const label = path.getByText(name.trim(), { exact: false });
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [bar, box] = await label.evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      const parent = element.closest('nav')?.parentElement?.getBoundingClientRect();
+      return [parent && { top: parent.top, bottom: parent.bottom }, { top, bottom }];
+    });
+    expect(box?.top, `top at ${width}px`).toBeGreaterThanOrEqual(bar?.top ?? Infinity);
+    expect(box?.bottom, `bottom at ${width}px`).toBeLessThanOrEqual(bar?.bottom ?? 0);
+  }
+});
+
 test('draft facts pair on desktop, stack on phones and keep the terms and paragraphs readable', async ({
   page,
 }) => {

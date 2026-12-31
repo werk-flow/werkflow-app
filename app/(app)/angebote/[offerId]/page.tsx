@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 
+import { KeptOffer } from '@/components/angebote/kept-offer';
 import { OfferDraft } from '@/components/angebote/offer-draft';
 import { OfferKi } from '@/components/angebote/offer-ki';
 import { OfferRecord } from '@/components/angebote/offer-record';
@@ -15,7 +16,7 @@ import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
 import { offerAiDraftNote, type OfferAiDraftNote } from '@/lib/offers/ai-draft';
-import { readOfferPhone } from '@/lib/offers/contact-phone-read';
+import { phoneOfContact, readOfferPhone } from '@/lib/offers/contact-phone-read';
 import { readSentRevision } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
 import type { OfferWithCosts } from '@/lib/offers/types';
@@ -64,8 +65,6 @@ function readOfferById(organizationId: string, offerId: string) {
     orFailed(readOfferWithRevisions(organizationId, offerId), 'angebot.read_failed'),
     // A Nachtragsangebot names its Nachtrag and changes its order instead of becoming work.
     orFailed(readOfferExtra(organizationId, offerId), 'angebot.extra_read_failed'),
-    // An accepted offer either became work or offers „In Arbeit übernehmen“.
-    orFailed(readOfferWork(organizationId, offerId), 'angebot.order_read_failed'),
     readOfferPhone(organizationId, offerId),
   ]);
 }
@@ -87,33 +86,36 @@ async function readAwaitedRevision(
   return sent && sent !== 'failed' ? { ...sent, organizationId } : sent;
 }
 
-/** One offer on its own route, so two offers open in two tabs. */
-export default async function OfferPage({ params }: { params: Promise<{ offerId: string }> }) {
-  const { user, membership } = await resolvePageMembership();
-  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
-  const { orgId, role } = membership;
-  const offerId = uuidSchema.safeParse((await params).offerId);
-  const [page, extra, work, phone] = offerId.success
-    ? await readOfferById(orgId, offerId.data)
-    : [null, null, null, null];
-  if (page === 'failed') {
-    return (
+/** The page of a snapshot that could not be read, unless an earlier one is still on the screen. */
+function failedOffer(offerId: string) {
+  return (
+    <KeptOffer offerId={offerId} failed>
       <RecordPageFrame
         variant="standard"
         back={OFFERS_CRUMB}
         fallback="Angebot"
         state={{ kind: 'failed', message: 'Das Angebot konnte nicht geladen werden' }}
       />
-    );
-  }
+    </KeptOffer>
+  );
+}
+
+/** One offer on its own route, so two offers open in two tabs. */
+export default async function OfferPage({ params }: { params: Promise<{ offerId: string }> }) {
+  const { user, membership } = await resolvePageMembership();
+  if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
+  const { orgId, role } = membership;
+  const offerId = uuidSchema.safeParse((await params).offerId);
   // No offer id, another organization's offer, or one that is gone: back to the list.
-  if (!page) {
-    return (
-      <RouteRedirect href="/angebote">
-        <OfferDetailSkeleton />
-      </RouteRedirect>
-    );
-  }
+  const gone = (
+    <RouteRedirect href="/angebote">
+      <OfferDetailSkeleton />
+    </RouteRedirect>
+  );
+  if (!offerId.success) return gone;
+  const [page, extra, phone] = await readOfferById(orgId, offerId.data);
+  if (page === 'failed') return failedOffer(offerId.data);
+  if (!page) return gone;
   const { offer, revisions, decisions } = page;
   const [newest] = revisions;
   // The second wave depends on the snapshot. Its reads never hold back the identity, facts or history.
@@ -149,6 +151,12 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
       );
     }
   } else {
+    // An accepted offer either became work or offers „In Arbeit übernehmen“. The snapshot comes first: work
+    // read before it could miss the conversion the snapshot already follows, and offer it again.
+    const work =
+      offer.status === 'angenommen'
+        ? await orFailed(readOfferWork(orgId, offer.id), 'angebot.order_read_failed')
+        : null;
     content = (
       <OfferRecord
         offer={offer}
@@ -156,17 +164,19 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
         decisions={decisions}
         extra={extra}
         sent={sent}
-        work={offer.status === 'angenommen' ? work : null}
-        phone={phone}
+        work={work}
+        phone={phoneOfContact(phone, offer.contact)}
       />
     );
   }
   return (
-    <OfferUnsavedProvider>
-      {/* The offer's dialogs outlast the change of status that swaps the draft for the record. */}
-      <OfferSteps offer={offer} newest={newest}>
-        {content}
-      </OfferSteps>
-    </OfferUnsavedProvider>
+    <KeptOffer offerId={offer.id} failed={false}>
+      <OfferUnsavedProvider>
+        {/* The offer's dialogs outlast the change of status that swaps the draft for the record. */}
+        <OfferSteps offer={offer} newest={newest}>
+          {content}
+        </OfferSteps>
+      </OfferUnsavedProvider>
+    </KeptOffer>
   );
 }

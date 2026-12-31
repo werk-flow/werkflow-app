@@ -29,7 +29,9 @@ export function useKiPanel({ organizationId, userId, role, subject }: KiPanelSub
   const hydrated = useHydrated();
   return {
     button: (size) => (
+      // An empty draft shows this among its form's first choices, where a plain button would submit.
       <Button
+        type="button"
         variant="outline"
         size={size}
         data-focus-key="ki-panel"

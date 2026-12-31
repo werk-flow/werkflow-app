@@ -140,11 +140,12 @@ function OfferList(): React.JSX.Element {
   );
 }
 
-/** The offer as its page reads it; `missing` leaves out every fact an offer may lack. */
+/** The offer as its page reads it; `missing` leaves out every fact an offer may lack, `number` replaces its number. */
 function offerDetail(entry: OfferListEntry, params: URLSearchParams): OfferDetail {
   const missing = params.has('missing');
   return {
     ...entry,
+    offerNumber: params.get('number') ?? entry.offerNumber,
     status: offerStatusSchema.catch(entry.status).parse(params.get('status')),
     version: Number(params.get('version') ?? 1),
     contentVersion: 1,
@@ -214,7 +215,7 @@ function OfferPage({ offer, positionsLoading }: { offer: OfferDetail; positionsL
           decisions={{ acceptances: [], closing: null }}
           work={null}
           extra={null}
-          phone={{ phone: '030 1234567', href: 'tel:0301234567' }}
+          phone={{ contactId: 'contact', phone: '030 1234567', href: 'tel:0301234567' }}
           sent={SENT}
         />
       )}

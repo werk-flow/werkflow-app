@@ -4,7 +4,9 @@ import { renderToString } from 'react-dom/server';
 
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
+import { KeptOffer } from '@/components/angebote/kept-offer';
 import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
+import { OfferKi } from '@/components/angebote/offer-ki';
 import {
   OfferAcceptanceStep,
   OfferConversionStep,
@@ -13,6 +15,7 @@ import {
   OfferToolsMenu,
 } from '@/components/angebote/offer-step-controls';
 import { OfferSteps } from '@/components/angebote/offer-steps';
+import { OfferUnsavedProvider } from '@/components/angebote/offer-unsaved';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { UserProfileProvider, useUserProfile } from '@/components/user/user-profile-context';
@@ -39,6 +42,8 @@ import type { OfferCostedSection, OfferRevision, OfferWithCosts } from '@/lib/of
 // customer became the default wrote it.
 // `uiContractOfferMovedOnRender` renders the page after a send, a started
 // revision or an Annahme: no action of the earlier state is offered any more.
+// With `uiContractOfferKi` set, the organization has „Mit KI erstellen“.
+// `uiContractOfferFailedRender` renders the page after a refresh that failed.
 declare global {
   interface Window {
     uiContractOfferUserId?: string;
@@ -52,6 +57,8 @@ declare global {
     uiContractOfferAccepted?: boolean;
     uiContractOfferLegacyRecipient?: boolean;
     uiContractOfferConvertedRender: ((version: number) => void) | null;
+    uiContractOfferKi?: boolean;
+    uiContractOfferFailedRender: ((failed: boolean) => void) | null;
     uiContractOfferServerRender: ((version: number) => void) | null;
     uiContractOfferContentRender: ((contentVersion: number, sections: OfferCostedSection[]) => void) | null;
   }
@@ -240,6 +247,7 @@ export function OffersContractFixture(): React.JSX.Element {
     ? { kind: window.uiContractOfferWork, id: 'contract-work', label: 'Heizung Hofweg' }
     : null;
   const [movedOn, setMovedOn] = useState(false);
+  const [failed, setFailed] = useState(false);
   // Only a send moves the draft on; from then on the page shows its revision.
   const shown = movedOn && initial === 'entwurf' ? 'gesendet' : initial;
   useEffect(() => {
@@ -250,9 +258,11 @@ export function OffersContractFixture(): React.JSX.Element {
     window.uiContractOfferMovedOnRender = moveOn;
     window.uiContractOfferConvertedRender = moveOn;
     window.uiContractOfferServerRender = setVersion;
+    window.uiContractOfferFailedRender = setFailed;
     window.uiContractOfferContentRender = (contentVersion, sections) =>
       setContent({ contentVersion, sections });
   }, []);
+  const editor = <OfferContentEditor offer={{ ...OFFER, version, ...content }} />;
   return (
     <BannerProvider>
       <main>
@@ -290,7 +300,26 @@ export function OffersContractFixture(): React.JSX.Element {
           }
         >
           <ProfileReady />
-          <OfferContentEditor offer={{ ...OFFER, version, ...content }} />
+          <KeptOffer offerId={OFFER.id} failed={failed}>
+            {failed ? (
+              <p>Kein Angebot</p>
+            ) : (
+              <OfferUnsavedProvider>
+                {window.uiContractOfferKi ? (
+                  <OfferKi
+                    organizationId="contract-organization"
+                    userId="93000000-0000-4000-8000-000000000001"
+                    role="buero"
+                    offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: true }}
+                  >
+                    {editor}
+                  </OfferKi>
+                ) : (
+                  editor
+                )}
+              </OfferUnsavedProvider>
+            )}
+          </KeptOffer>
         </UserProfileProvider>
       </main>
     </BannerProvider>
