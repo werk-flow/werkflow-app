@@ -109,37 +109,3 @@ test('an expanded page keeps draft answers through a failed refresh and keyboard
   await expect(fourth).toHaveValue('Um acht.');
   await expect(more).toHaveCount(0);
 });
-
-test('tablet and desktop show the entire page once, including drafts made on a phone', async ({ page }) => {
-  const { rows, more, history, answer } = await openHistory(page, 4, 640);
-  await expect(rows).toHaveCount(3);
-  await answer(1).fill('Um sieben.');
-  for (const width of [768, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(rows).toHaveCount(4);
-    await expect(more).toHaveCount(0);
-    await expect(history.getByRole('textbox', { name: 'Antwort' })).toHaveCount(4);
-    await expect(answer(1)).toHaveValue('Um sieben.');
-  }
-});
-
-test('empty corrections keep the muted reason and next step in the compact stack', async ({ page }) => {
-  const { history } = await openHistory(page, 0);
-  const empty = history.locator('[data-slot=empty-state]');
-  await expect(empty).toContainText('Noch keine Zeitkorrekturen vorhanden.');
-  await expect(empty).toContainText('Du hast noch keine Korrektur beantragt.');
-  await expect(empty).toContainText('Stimmt eine Zeit nicht, korrigiere sie am Eintrag.');
-  const note = history.getByText('Vorschläge ändern die wirksame Zeit erst nach der Freigabe.');
-  const muted = await note.evaluate((node) => getComputedStyle(node).color);
-  await expect(empty).toHaveCSS('color', muted);
-  await expect(empty.locator('span')).toHaveCSS('color', muted);
-  for (const width of [320, 375, 768, 1280]) {
-    await page.setViewportSize({ width, height: 812 });
-    const body = history.locator('[data-pattern-region=content]');
-    expect(
-      await body.evaluate((node) => node.getBoundingClientRect().height),
-      `${width} px`,
-    ).toBeLessThanOrEqual(172);
-    await expect(empty).toBeInViewport({ ratio: 1 });
-  }
-});

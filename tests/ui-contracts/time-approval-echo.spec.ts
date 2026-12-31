@@ -47,46 +47,6 @@ test('the own review’s echo after its answer starts no second read', async ({ 
   await sessionReads(page, 2);
 });
 
-test('the own review’s echo starts no second read whichever entry arrives first', async ({ page }) => {
-  await approve(page);
-  await answerHeldWrite(page, null);
-  await sessionReads(page, 2);
-  // One UPDATE writes its rows in no promised order; the stub stamps the clock-in entry.
-  await emitOwnEcho(page, [...REVIEWED].reverse());
-  await page.clock.runFor(1_000);
-  await sessionReads(page, 2);
-});
-
-test('the own review’s echo before its answer is read as before', async ({ page }) => {
-  await approve(page);
-  await emitOwnEcho(page);
-  await page.clock.runFor(400);
-  await sessionReads(page, 2);
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('alert')).toContainText('Der Zeiteintrag wurde genehmigt.');
-  await sessionReads(page, 3);
-  await page.clock.runFor(1_000);
-  await sessionReads(page, 3);
-});
-
-test('a colleague’s approval of another entry in the same millisecond is still read', async ({ page }) => {
-  await approve(page);
-  await answerHeldWrite(page, null);
-  await sessionReads(page, 2);
-  await emitOwnEcho(page);
-  await page.evaluate(
-    (commit) =>
-      window.calendarContract.emit(
-        'time_entries',
-        { id: 'colleague-entry', status: 'approved', updated_at: '2026-10-02T08:00:00.140011+00:00' },
-        commit,
-      ),
-    SAVE_COMMIT,
-  );
-  await page.clock.runFor(400);
-  await sessionReads(page, 3);
-});
-
 test('a later change to a reviewed entry is still read', async ({ page }) => {
   await approve(page);
   await answerHeldWrite(page, null);

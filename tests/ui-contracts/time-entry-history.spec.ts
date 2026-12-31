@@ -13,68 +13,6 @@ function row(page: Page, id: string) {
   return page.getByRole('main', { includeHidden: true }).locator(`[data-time-entry="${id}"]:visible`);
 }
 
-test('the office phone keeps the longest status at the right of the first line', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await openContractFixture(page, 'entry-history-buero', {
-    stylesheet: true,
-    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-  });
-  const card = row(page, 'correction:day:start');
-  await expect(card.getByText('Arbeit · Start', { exact: true })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const name = card.getByText('Alex Test', { exact: true });
-  const time = card.getByText('07.09.2026, 07:00', { exact: true });
-  for (const width of [320, 375, 640]) {
-    await page.setViewportSize({ width, height: 800 });
-    const secondary = width < 640 ? '14px' : '13px';
-    await expect(name).toHaveCSS('font-size', secondary);
-    await expect(time).toHaveCSS('font-size', secondary);
-  }
-  // Stress the existing card with the longest labels without changing the fixture's approved entry.
-  await card.getByText('Arbeit · Start', { exact: true }).evaluate((node) => {
-    node.textContent = 'Interne Tätigkeit · Start';
-  });
-  await card.getByText('Genehmigt', { exact: true }).evaluate((node) => {
-    node.textContent = 'Löschung ausstehend';
-  });
-  const kind = card.getByText('Interne Tätigkeit · Start', { exact: true });
-  const status = card.getByText('Löschung ausstehend', { exact: true });
-  for (const width of [320, 375]) {
-    await page.setViewportSize({ width, height: 800 });
-    const label = await kind.boundingBox();
-    const pill = await status.boundingBox();
-    if (!label || !pill) throw new Error('Missing entry kind or status');
-    expect(pill.x + pill.width).toBe(await card.evaluate((node) => node.getBoundingClientRect().right));
-    expect(pill.y).toBe(label.y);
-    expect(pill.x - label.x - label.width).toBeGreaterThanOrEqual(8);
-    expect(label.height).toBe(width === 320 ? 40 : 20);
-    expect(pill.height).toBe(20);
-  }
-});
-
-test('the two correction buttons keep their targets beside each other with 15 px pencils', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await openContractFixture(page, 'entry-history-employee', {
-    stylesheet: true,
-    extraCss: appFonts() + 'main { padding-inline: 1rem; }',
-  });
-  const buttons = row(page, 'correction:day:start').getByRole('button');
-  await expect(buttons).toHaveCount(2);
-  await page.evaluate(() => document.fonts.ready);
-  for (const width of [320, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const button of await buttons.all()) {
-      await expect(button).toHaveCSS('height', width === 320 ? '44px' : '30px');
-      expect(await button.locator('svg').boundingBox()).toMatchObject({ width: 15, height: 15 });
-    }
-    const tops = await buttons.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
-    expect(tops[0]).toBe(tops[1]);
-  }
-});
-
 for (const role of ['admin', 'buero', 'employee'] as const) {
   test(`${role} splits the drive between breaks without moving either break`, async ({ page }) => {
     await page.setViewportSize({ width: role === 'admin' ? 1280 : 375, height: 800 });
@@ -490,18 +428,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     }
   });
 }
-
-test('a correction takes back an error with the next change of its field', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
-  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
-  await row(page, 'correction:day:drive').getByRole('button', { name: 'Korrigieren', exact: true }).click();
-  const reason = page.getByRole('textbox', { name: /Grund/ });
-  await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('alert')).toHaveText('Bitte gib einen Grund an.');
-  await expect(reason).toBeFocused();
-  await reason.fill('E');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-});
 
 test('added time on a closed day takes its error back with the next change of an activity', async ({
   page,

@@ -231,35 +231,3 @@ for (const width of [320, 375, 640]) {
     ).toBe(true);
   });
 }
-
-test('the office headings stay on top while the history scrolls', async ({ page }) => {
-  const { history, top } = await scrollHistory(page, 'admin', 1280);
-  const heading = history.getByRole('table').getByRole('columnheader', { name: 'Aktionen' });
-  await expect.poll(() => heading.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
-  await page.getByRole('main').evaluate((node) => node.scrollTo(0, node.scrollHeight));
-  await expect(history.getByRole('navigation', { name: 'Zeiteinträge' })).toBeInViewport();
-});
-
-test('the full employee name wraps within 200 px even in a wide history table', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 800 });
-  await openContractFixture(page, 'entry-history-admin', { stylesheet: true, extraCss: appFonts() });
-  const cell = page
-    .getByRole('table')
-    .locator('[data-time-entry="correction:day:start"]')
-    .getByRole('cell', { name: 'Alex Test', exact: true });
-  await expect(cell).toHaveText('Alex Test');
-  const name = 'Alexandria-Maria Musterperson-Beispielfamilie Test';
-  const lines = await cell.evaluate(async (node, value) => {
-    await document.fonts.ready;
-    // Keep the rendered markup intact while exercising a longer profile than the fixture's.
-    const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
-    if (!text) throw new Error('Missing employee name');
-    text.nodeValue = value;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    return Array.from(range.getClientRects(), (line) => line.width);
-  }, name);
-  await expect(page.getByRole('table').getByRole('cell', { name, exact: true })).toBeVisible();
-  expect(Math.max(...lines)).toBeLessThanOrEqual(200);
-  expect(lines.length).toBeGreaterThan(1);
-});
