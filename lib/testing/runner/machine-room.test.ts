@@ -5,6 +5,7 @@ import {
   admission,
   commandRunner,
   heavyStarts,
+  processTable,
   readMachine,
   readMachineRoom,
   runningHeavyCommands,
@@ -150,6 +151,18 @@ test('a ps that gives no answer in time blocks every start, and never reads as n
     expect(verdict, start).toMatchObject({ admitted: false, unwatched: false });
     expect(verdict.reason).toContain('ps gave no answer in 10 s');
   }
+});
+
+test('the process table is every pid with its parent, resident bytes and state', () => {
+  const rows = processTable(() => ({
+    status: 0,
+    stdout: '    1     0  12400 Ss\n  812     1 353000 Z+\n\n  bad line\n',
+    stderr: '',
+  }));
+  expect(rows).toEqual([
+    { pid: 1, parent: 0, resident: 12400 * 1024, state: 'Ss' },
+    { pid: 812, parent: 1, resident: 353000 * 1024, state: 'Z+' },
+  ]);
 });
 
 test('a running heavy command is the whole process tree of the pid its slot file names', () => {
