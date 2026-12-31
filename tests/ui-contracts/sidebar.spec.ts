@@ -91,6 +91,24 @@ test('the sidebar labels a profile without a name as Benutzerkonto', async ({ pa
   await expect(card).toContainText('Benutzerkonto');
 });
 
+test.describe('employee sidebar with touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test('the report button clears the organization switcher at 844 px', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.sidebarFitRole = 'employee';
+    });
+    await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    const sidebar = page.getByRole('complementary', { name: 'Seitenleiste' });
+    const switcher = sidebar.getByRole('combobox', { name: 'Organisation wählen' });
+    await expect(switcher).toBeVisible();
+    const report = await sidebar.getByRole('button', { name: 'Problem melden' }).boundingBox();
+    const organization = await switcher.boundingBox();
+    if (!report || !organization) throw new Error('Missing sidebar controls');
+    expect(report.y + report.height).toBeLessThanOrEqual(organization.y);
+  });
+});
+
 /** Every link of the role, WerkFlow KI and, for the office, „Automationen“. */
 const linkCount = (role: OrgRole) => navItemsFor(role).length + (canDoOfficeWork(role) ? 2 : 1);
 

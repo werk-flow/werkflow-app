@@ -179,6 +179,13 @@ for (const hasTouch of [true, false]) {
             'height',
             '44px',
           );
+          const cdp = await page.context().newCDPSession(page);
+          for (const standard of [14, 18]) {
+            await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
+            await expectTouchTargets(interactionRoot(page), `employee at 844 px with ${standard}px font`);
+            await expect(calendar).toHaveCSS('height', standard === 14 ? '44px' : '49.5px');
+          }
+          await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
           await page.getByRole('region', { name: 'Hauptbereich' }).evaluate((region) => {
             region.removeAttribute('data-field-worker');
           });
