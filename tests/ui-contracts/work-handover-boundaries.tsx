@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 
 import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
 import { WorkHandoverNextStep } from '@/components/auftraege/handover/work-handover-next-step';
+import {
+  WorkHandoverArea,
+  workHandoverFacts,
+  WorkHandoverWorkLink,
+} from '@/components/auftraege/handover/work-handover-record';
 import { WorkHandoverSection } from '@/components/auftraege/handover/work-handover-review';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 
@@ -70,6 +75,7 @@ function firstOpenWorkspace(withSources: boolean): WorkHandoverWorkspace {
   };
 }
 
+const JOB_HREF = '/auftraege/AUF-2026-163';
 const NO_OPEN_CHECKS: WorkHandoverGates = { activeClocks: 0, overrideable: [], warnings: [], unassessed: [] };
 
 /** The handover review of a job opened for the first time. */
@@ -87,11 +93,16 @@ export function WorkHandoverContractFixture(): React.JSX.Element {
   return (
     <main>
       <h1>Komponentenverträge</h1>
-      <WorkHandoverSection
-        initialWorkspace={workspace}
-        gates={gates}
-        nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href="/auftraege/AUF-2026-163" />}
-      />
+      <WorkHandoverArea>
+        <WorkHandoverSection
+          initialWorkspace={workspace}
+          gates={gates}
+          callHref={null}
+          facts={workHandoverFacts(workspace, null)}
+          workLink={<WorkHandoverWorkLink targetType={workspace.targetType} href={JOB_HREF} />}
+          nextStep={<WorkHandoverNextStep targetType={workspace.targetType} href={JOB_HREF} />}
+        />
+      </WorkHandoverArea>
     </main>
   );
 }

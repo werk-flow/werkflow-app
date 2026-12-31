@@ -94,6 +94,7 @@ test('the open checks follow the page data and keep a typed Übergabevermerk', a
     ),
   );
   await expect(main.getByText('Eine laufende Zeiterfassung', { exact: true })).toBeVisible();
+  await expect(main.getByText('1 begründbare Ausnahme', { exact: true })).toBeVisible();
   await expect(main.getByText('Blocker offen: 2')).toBeVisible();
   await expect(main.getByLabel('Begründung der Ausnahme')).toBeVisible();
   await expect(main.getByText('Keine Zeitbuchung vorhanden')).toBeVisible();
@@ -107,7 +108,7 @@ test('the open checks follow the page data and keep a typed Übergabevermerk', a
 
 const SOURCE = 'artifact:9a000000-0000-4000-8000-000000000165';
 
-const RELEASES = [2, 1].map((number) => ({
+const releaseNumber = (number: number) => ({
   id: `9a000000-0000-4000-8000-00000000020${number}`,
   release_number: number,
   commercial_readiness: 'ready_with_exceptions' as const,
@@ -115,7 +116,9 @@ const RELEASES = [2, 1].map((number) => ({
   package_document_id: '9a000000-0000-4000-8000-000000000300',
   overridden_gates: [],
   override_reason: null,
-}));
+});
+const NEWEST = releaseNumber(2);
+const RELEASES = [NEWEST, releaseNumber(1)];
 
 // Named fields: the whole workspace holds JSON, whose type Playwright's argument type cannot resolve.
 type HandoverPatch = {
@@ -123,6 +126,9 @@ type HandoverPatch = {
   packageState: WorkHandoverPackageState;
   selectedSourceKeys?: string[];
   releases?: typeof RELEASES;
+  currentReleaseId?: string;
+  currentReleaseNumber?: number;
+  commercialReadiness?: (typeof NEWEST)['commercial_readiness'];
 };
 
 function serverRender(page: Page, patch: HandoverPatch, gates?: Partial<WorkHandoverGates>): Promise<void> {
@@ -173,13 +179,32 @@ test('a refused release keeps the exception, its reason and the note as typed', 
   await expect(main.getByText('Mängel offen: 2')).toBeVisible();
 });
 
-for (const [state, field, action, kind] of [
-  ['released', 'Grund für die Rücknahme', 'Übergabe zurücknehmen', 'withdraw'],
-  ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben', 'correction'],
+for (const [state, field, action, kind, newest] of [
+  [
+    'released',
+    'Grund für die Rücknahme',
+    'Übergabe zurücknehmen',
+    'withdraw',
+    'Freigabe 2 · Mit begründeten Ausnahmen prüfbar',
+  ],
+  [
+    'reopened',
+    'Ausführung erneut öffnen',
+    'Zur Korrektur in Ausführung geben',
+    'correction',
+    'Freigabe 2 · Zurückgenommen',
+  ],
 ] as const) {
   test(`a refused ${kind} keeps its reason, beside the history of all releases`, async ({ page }) => {
     await openHandover(page, false);
-    await serverRender(page, { packageVersion: 4, packageState: state, releases: RELEASES });
+    await serverRender(page, {
+      packageVersion: 4,
+      packageState: state,
+      releases: RELEASES,
+      currentReleaseId: NEWEST.id,
+      currentReleaseNumber: 2,
+      commercialReadiness: 'ready_with_exceptions',
+    });
     const main = page.getByRole('main');
     const reason = main.getByLabel(field);
     const step = main.getByRole('button', { name: action });
@@ -197,10 +222,10 @@ for (const [state, field, action, kind] of [
     await expect(main.getByRole('alert')).toHaveText('Die Übergabe konnte nicht gespeichert werden.');
     await expect(reason).toHaveValue('Seriennummer fehlt im Bericht.');
     await expect(
-      main
-        .getByRole('region', { name: 'Freigabeverlauf' })
-        .getByText(/^Freigabe \d · Mit begründeten Ausnahmen prüfbar$/),
-    ).toHaveText([/^Freigabe 2/, /^Freigabe 1/]);
+      main.getByRole('region', { name: 'Freigabeverlauf' }).getByText(/^Freigabe \d · /),
+      'a release that was taken back says so',
+    ).toHaveText([newest, 'Freigabe 1 · Zurückgenommen']);
+    await expect(main.getByRole('region', { name: 'Übergabe', exact: true })).toContainText(newest);
   });
 }
 
@@ -242,13 +267,15 @@ test('keyboard selection enables preview and a running clock or changed selectio
 }) => {
   await openHandover(page, false);
   const main = page.getByRole('main');
+  const work = main.getByRole('link', { name: 'Auftrag öffnen' });
   const save = main.getByRole('button', { name: 'Entwurf speichern' });
   const source = main.getByRole('checkbox', { name: /Arbeitsbericht Thermostat/ });
   const preview = main.getByRole('button', { name: 'Vorschau öffnen' });
   const release = main.getByRole('button', { name: 'Freigeben und übergeben' });
   await expect(preview).toBeDisabled();
+  await work.focus();
   await page.keyboard.press('Tab');
-  await expect(save).toBeFocused();
+  await expect(save, 'the blocked release and preview are no stops on the way').toBeFocused();
   await page.keyboard.press('Tab');
   await expect(source).toBeFocused();
   await page.keyboard.press('Space');
@@ -298,10 +325,11 @@ test('a refused keyboard download closes the popup and leaves withdrawal usable'
       }),
     documentId,
   );
-  const region = page.getByRole('region', { name: 'Freigabe 2', exact: true });
-  const download = region.getByRole('button', { name: 'Dokument herunterladen' });
-  const withdraw = region.getByRole('button', { name: 'Übergabe zurücknehmen' });
-  await expect(download).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Freigabe 2', exact: true })).toBeVisible();
+  const download = main.getByRole('button', { name: 'Dokument herunterladen' });
+  const withdraw = main.getByRole('button', { name: 'Übergabe zurücknehmen' });
+  await main.getByRole('link', { name: 'Auftrag öffnen' }).focus();
   await page.keyboard.press('Tab');
   await expect(download).toBeFocused();
   const popup = page.waitForEvent('popup');
@@ -312,7 +340,7 @@ test('a refused keyboard download closes the popup and leaves withdrawal usable'
   await expect(download).toHaveAttribute('aria-busy', 'true');
   await expect(withdraw).toBeDisabled();
   await answerHeldWrite(page, 'document_not_found');
-  await expect(region.getByRole('alert')).toBeVisible();
+  await expect(main.getByRole('alert')).toBeVisible();
   await expect.poll(() => opened.isClosed()).toBe(true);
   await expect(withdraw).toBeEnabled();
 });

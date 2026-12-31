@@ -1,59 +1,93 @@
 import type { ReactElement } from 'react';
-import { Save } from 'lucide-react';
+import { ExternalLink, FilePenLine } from 'lucide-react';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Section } from '@/components/shared/section';
-import { Card } from '@/components/ui/card';
+import {
+  HANDOVER_BACK,
+  HANDOVER_FALLBACK,
+  HANDOVER_WORK_LABELS,
+  RELEASE_STEP,
+} from '@/components/auftraege/handover/work-handover-frame';
+import { CALL_CUSTOMER, ROUTE_TO_CUSTOMER } from '@/components/shared/contact-actions';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 
-/** Route loading state of every handover page: the shell, header and section card of `WorkHandoverPage`. */
-export function WorkHandoverPageSkeleton(): ReactElement {
-  return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Übergabeprüfung' }]}
-        title={<Skeleton className="h-7 w-64 max-w-full" />}
-        subtitle="Übergabeprüfung"
-      />
-      <PageBody maxWidth="wide">
-        <Card className="gap-0 border py-0" role="status" aria-label="Übergabe wird geladen">
-          <div className="space-y-6 p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">Übergabe an das Büro</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Kundenfähige Inhalte auswählen, prüfen und als unveränderliche Freigabe sichern.
-                </p>
-              </div>
-              <Skeleton className="h-5 w-20 rounded-full" />
-            </div>
-            <Section
-              title="Inhalte der nächsten Freigabe"
-              count={null}
-              actions={[{ label: 'Entwurf speichern', icon: Save, outline: true, loading: true }]}
-              note="Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden."
-              state={{
-                kind: 'loading',
-                skeleton: (
-                  <div className="divide-y">
-                    {Array.from({ length: 4 }).map((_, index) => (
-                      <ListRow key={index} variant="record" skeleton className="flex items-start gap-3">
-                        <Skeleton className="size-4.5" />
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <Skeleton className="h-5 w-56 max-w-full" />
-                          <Skeleton className="h-5 w-80 max-w-full" />
-                        </div>
-                      </ListRow>
-                    ))}
-                  </div>
-                ),
-              }}
-            />
+/** A section whose words are still loading, with the room of its text lines. */
+function linesLoading(count: 1 | 2 | 3) {
+  return {
+    kind: 'loading',
+    skeleton: (
+      <div className="grid gap-1">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="flex h-5 items-center">
+            <Skeleton className="h-3.5 w-3/4" />
           </div>
-        </Card>
-      </PageBody>
-    </PageShell>
+        ))}
+      </div>
+    ),
+  } as const;
+}
+
+const sources = (
+  <div className="divide-y">
+    {Array.from({ length: 4 }, (_, index) => (
+      <ListRow key={index} variant="record" skeleton className="flex items-start gap-3">
+        <Skeleton className="size-4.5" />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <Skeleton className="h-5 w-56 max-w-full" />
+          <Skeleton className="h-5 w-80 max-w-full" />
+        </div>
+      </ListRow>
+    ))}
+  </div>
+);
+
+/** Route loading state of every handover page: the record page of `WorkHandoverPage` before its release. */
+export function WorkHandoverPageSkeleton({
+  targetType = 'job',
+}: {
+  targetType?: WorkHandoverWorkspace['targetType'];
+}): ReactElement {
+  return (
+    <div className="h-full" role="status" aria-label="Übergabe wird geladen">
+      <span className="sr-only">Übergabe wird geladen.</span>
+      <RecordPageFrame
+        variant="standard"
+        back={HANDOVER_BACK}
+        number={HANDOVER_FALLBACK}
+        state={{
+          kind: 'loading',
+          badges: true,
+          customer: true,
+          address: true,
+          action: { label: HANDOVER_WORK_LABELS[targetType], icon: ExternalLink },
+          quick: [CALL_CUSTOMER, ROUTE_TO_CUSTOMER],
+          next: {
+            title: RELEASE_STEP.title,
+            detail: RELEASE_STEP.detail,
+            action: RELEASE_STEP.release,
+            secondary: [RELEASE_STEP.preview],
+          },
+          main: [
+            { id: 'abschlusspruefungen', title: 'Abschlussprüfungen', state: linesLoading(1) },
+            {
+              id: 'inhalte',
+              title: 'Inhalte der nächsten Freigabe',
+              count: null,
+              actions: [{ label: 'Entwurf speichern', icon: FilePenLine, outline: true, loading: true }],
+              note: 'Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden.',
+              state: { kind: 'loading', skeleton: sources },
+            },
+          ],
+          facts: [
+            { id: 'kunde', title: 'Kunde', state: linesLoading(3) },
+            { id: 'einsatzort', title: 'Einsatzort', state: linesLoading(2) },
+            { id: 'uebergabe', title: 'Übergabe', state: linesLoading(1) },
+          ],
+          side: { afterMain: [{ id: 'hinweise', title: 'Hinweise', state: linesLoading(2) }] },
+        }}
+      />
+    </div>
   );
 }

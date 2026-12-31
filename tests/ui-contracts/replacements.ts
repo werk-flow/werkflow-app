@@ -446,6 +446,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('service-list-rows.tsx') ||
         /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
         args.importer.endsWith('work-handover-next-step.tsx') ||
+        args.importer.endsWith('work-handover-record.tsx') ||
         args.importer.endsWith('work-handover-section.tsx') ||
         args.importer.endsWith('page-header.tsx') ||
         args.importer.endsWith('record-actions.tsx') ||

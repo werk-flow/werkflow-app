@@ -1,14 +1,15 @@
 import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import type { ActionFailure } from '@/lib/action-result';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
+import { contactTelHref } from '@/lib/clients/contact-phone';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import { HANDOVER_BACK, HANDOVER_FALLBACK } from './work-handover-frame';
 import { workHandoverGatesOf } from './work-handover-gates';
 import { WorkHandoverNextStep } from './work-handover-next-step';
+import { WorkHandoverArea, workHandoverFacts, WorkHandoverWorkLink } from './work-handover-record';
 import { WorkHandoverSection } from './work-handover-review';
 
 // The handover is not there for this caller: a bad route value, a missing target,
@@ -29,7 +30,14 @@ export function WorkHandoverPage({
 }): ReactElement {
   if (!result.success) {
     if (HANDOVER_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />;
+    return (
+      <RecordPageFrame
+        variant="standard"
+        back={HANDOVER_BACK}
+        fallback={HANDOVER_FALLBACK}
+        state={{ kind: 'failed', message: 'Die Übergabe konnte nicht geladen werden' }}
+      />
+    );
   }
   const { workspace } = result;
   const { targetType, targetId, targetSnapshot } = workspace;
@@ -38,22 +46,17 @@ export function WorkHandoverPage({
     targetType === 'job'
       ? jobDetailHref({ id: targetId, jobNumber: targetSnapshot.number })
       : projectDetailHref({ id: targetId, projectNumber: targetSnapshot.number });
+  const callHref = contactTelHref(targetSnapshot.contactPhone ?? '');
   return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Übergabeprüfung' }]}
-        title={workspace.targetSnapshot.title}
-        subtitle={
-          workspace.targetSnapshot.number ? `Übergabe ${workspace.targetSnapshot.number}` : 'Übergabeprüfung'
-        }
+    <WorkHandoverArea>
+      <WorkHandoverSection
+        initialWorkspace={workspace}
+        gates={workHandoverGatesOf(workspace.gateSnapshot)}
+        callHref={callHref}
+        facts={workHandoverFacts(workspace, callHref)}
+        workLink={<WorkHandoverWorkLink targetType={targetType} href={workHref} />}
+        nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}
       />
-      <PageBody maxWidth="wide">
-        <WorkHandoverSection
-          initialWorkspace={workspace}
-          gates={workHandoverGatesOf(workspace.gateSnapshot)}
-          nextStep={<WorkHandoverNextStep targetType={targetType} href={workHref} />}
-        />
-      </PageBody>
-    </PageShell>
+    </WorkHandoverArea>
   );
 }

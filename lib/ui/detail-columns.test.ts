@@ -47,6 +47,26 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
   },
   {
+    route: '/auftraege/[jobNumber]/uebergabe',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
+    route: '/auftraege/projekt/[projectNumber]/uebergabe',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
+    route: '/auftraege/uebergaben/[targetType]/[targetId]',
+    pages: ['components/auftraege/handover/work-handover-review.tsx'],
+    skeleton: 'components/loading-states/work-handover-page-skeleton.tsx',
+  },
+  {
     route: '/auftraege/abrechnung/[targetType]/[targetId]',
     pages: ['components/auftraege/billing/billing-review-content.tsx'],
     skeleton: 'components/loading-states/billing-review-skeleton.tsx',
@@ -160,11 +180,7 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/service/wartung/vertraege/[coverageNumber]':
     'contract facts precede one full-width, paged list grouped by Einsatzort',
   '/angebote/[offerId]': 'the offer header is one card of facts until its positions come',
-  '/auftraege/[jobNumber]/uebergabe': 'the handover workspace is one column',
-  '/auftraege/projekt/[projectNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
-  '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
-  '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */
