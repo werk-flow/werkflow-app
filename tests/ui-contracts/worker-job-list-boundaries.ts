@@ -1,6 +1,6 @@
 import { readInBackground as readFixture } from './background-read-boundaries';
 import type { CreateJobInput } from '@/lib/jobs/actions';
-import type { CreateJobResult } from '@/lib/jobs/types';
+import type { CreateJobResult, DeleteProjectResult } from '@/lib/jobs/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { createJob as createWarnedJob } from './warning-download-boundaries';
 import { job } from './example-job';
@@ -17,11 +17,15 @@ export async function createJob(input: CreateJobInput): Promise<CreateJobResult>
   if (window.uiContractWarnings) return createWarnedJob(input);
   return (await holdWrite('create-job', input))
     ? { success: false, error: 'unexpected_error' }
-    : { success: true, job: createdJob() };
+    : { success: true, job: { ...createdJob(), projectId: input.projectId ?? null } };
 }
 export const createProject = unexpectedWrite;
 export const deleteJob = unexpectedWrite;
-export const deleteProject = unexpectedWrite;
+export async function deleteProject(projectId: string): Promise<DeleteProjectResult> {
+  return (await holdWrite('delete-project', projectId))
+    ? { success: false, error: 'unexpected_error' }
+    : { success: true };
+}
 export const downloadWorkBillingPartiesSection = unexpectedWrite;
 
 export async function readInBackground(...args: Parameters<typeof readFixture>) {
@@ -39,7 +43,11 @@ export async function readInBackground(...args: Parameters<typeof readFixture>) 
   }
 
   if (kind === 'next-project-number') return { success: true, projectNumber: 'P1' };
-  if (kind === 'project-details') return { success: true, details: { jobs: [] } };
+  if (kind === 'project-details')
+    return {
+      success: true,
+      details: { project: { clientId: null, siteId: null, contactId: null }, client: null, jobs: [] },
+    };
   return readFixture(...args);
 }
 

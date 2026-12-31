@@ -993,6 +993,7 @@ export const contractReplacements: BunPlugin = {
             import.meta.dir,
             args.importer.endsWith('work-list-preview.tsx') ||
               args.importer.endsWith('use-edit-project-form.ts') ||
+              args.importer.endsWith('use-create-job-project-link.ts') ||
               args.importer.endsWith('use-suggested-record-number.ts')
               ? 'worker-job-list-boundaries.ts'
               : 'background-read-boundaries.ts',

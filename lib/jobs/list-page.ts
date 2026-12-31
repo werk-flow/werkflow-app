@@ -127,10 +127,36 @@ export function jobListQuery(overrides: Partial<JobListQuery> = {}): JobListQuer
 /** What a section holds before its search and filters. Only the office's active section counts the entries without a date. */
 export type SectionCounts = Record<JobListQuery['status'], number> & { undated?: number | undefined };
 
+const idOf = (entry: UnifiedListEntry): string =>
+  entry.type === 'project' ? entry.project.id : entry.job.id;
+
+/**
+ * The shown entries, reduced to what the user's own changes move for certain. The rest keeps the
+ * server's count until its next read: a job under a project counts through the project, a create may
+ * already be in any read after the one it was made on (`createdOnRead`), and a deleted project turns its
+ * jobs, which the page may not hold, into entries of their own.
+ */
+export function countedEntries(
+  shown: UnifiedListEntry[],
+  served: UnifiedListEntry[],
+  createdOnRead: (id: string) => boolean,
+): UnifiedListEntry[] {
+  const servedIds = new Set(served.map(idOf));
+  const shownIds = new Set(shown.map(idOf));
+  return [
+    ...shown.filter(
+      (entry) =>
+        !(entry.type === 'standalone-job' && entry.job.projectId) &&
+        (servedIds.has(idOf(entry)) || createdOnRead(idOf(entry))),
+    ),
+    ...served.filter((entry) => entry.type === 'project' && !shownIds.has(idOf(entry))),
+  ];
+}
+
 /**
  * A section's counts with the user's own changes the server does not know yet: its counts, moved by the
- * difference between the shown entries and the ones its page brought. The next page brings the changed
- * entries together with their counts, and a failed change leaves the shown entries, so nothing counts twice.
+ * difference between the counted entries and the ones its page brought. A failed change leaves the shown
+ * entries, so it goes back by itself.
  */
 export function currentSectionCounts(
   shown: UnifiedListEntry[],
@@ -171,8 +197,6 @@ export function retainPageEntries(
   pendingIds: Set<string>,
 ): UnifiedListEntry[] {
   const positions = new Map(selectedIds.map((id, index) => [id, index]));
-  const idOf = (entry: UnifiedListEntry): string =>
-    entry.type === 'project' ? entry.project.id : entry.job.id;
   return entries
     .filter(
       (entry) => positions.has(idOf(entry)) || !initialIds.has(idOf(entry)) || pendingIds.has(idOf(entry)),

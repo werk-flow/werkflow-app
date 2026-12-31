@@ -101,6 +101,24 @@ const shownCounts = (page: Page) =>
     };
   });
 
+/** Opens the create dialog of an undated job and fills its title. */
+async function fillNewJob(page: Page) {
+  await page
+    .getByRole('main')
+    .locator('[data-pattern-region="primary"]')
+    .getByRole('button', { name: 'Auftrag', exact: true })
+    .click();
+  const form = page.getByRole('dialog');
+  await form.getByRole('textbox', { name: 'Titel', exact: true }).fill('Ventil tauschen');
+  return form;
+}
+
+/** Answers the open write once the surface has issued it. */
+async function answerWrite(page: Page, refusal: string | null) {
+  await expect.poll(() => page.evaluate(() => Boolean(window.uiContractWrites.answer))).toBe(true);
+  await page.evaluate((answer) => window.uiContractWrites.answer?.(answer), refusal);
+}
+
 for (const accepted of [true, false]) {
   test(`the counts follow an own create in the first frame and ${accepted ? 'count it once' : 'go back when it fails'}`, async ({
     page,
@@ -109,13 +127,7 @@ for (const accepted of [true, false]) {
     const before = await shownCounts(page);
     expect(before.summary).toBe('3 Einträge · 7 ohne Termin · 1 in Ausführung');
     expect(before.undated).toContain('7');
-    await page
-      .getByRole('main')
-      .locator('[data-pattern-region="primary"]')
-      .getByRole('button', { name: 'Auftrag', exact: true })
-      .click();
-    const form = page.getByRole('dialog');
-    await form.getByRole('textbox', { name: 'Titel', exact: true }).fill('Ventil tauschen');
+    const form = await fillNewJob(page);
     await page.evaluate(() => {
       window.firstCreateFrame = new Promise((resolve) => {
         const main = document.querySelector('main');
@@ -135,8 +147,7 @@ for (const accepted of [true, false]) {
     const pending = await shownCounts(page);
     expect(pending.undated).toContain('8');
     expect(pending.tabs).not.toEqual(before.tabs);
-    await expect.poll(() => page.evaluate(() => Boolean(window.uiContractWrites.answer))).toBe(true);
-    await page.evaluate((refusal) => window.uiContractWrites.answer?.(refusal), accepted ? null : 'refused');
+    await answerWrite(page, accepted ? null : 'refused');
     if (!accepted) {
       await expect.poll(() => shownCounts(page)).toEqual(before);
       return;
@@ -148,6 +159,77 @@ for (const accepted of [true, false]) {
     expect(await shownCounts(page)).toEqual(pending);
   });
 }
+
+test('a read that brings an own create to another page before its save answers counts it once', async ({
+  page,
+}) => {
+  await openOffice(page, 1280);
+  const form = await fillNewJob(page);
+  await form.getByRole('button', { name: 'Auftrag anlegen', exact: true }).click();
+  const row = page.getByRole('cell').filter({ hasText: 'Ventil tauschen' });
+  await expect(row).toBeVisible();
+  const counted = await shownCounts(page);
+  expect(counted.summary).toBe('4 Einträge · 8 ohne Termin · 1 in Ausführung');
+
+  await page.getByRole('button', { name: 'Auf anderer Seite geladen' }).click();
+  await expect(row).toBeVisible();
+  expect(await shownCounts(page)).toEqual(counted);
+
+  await answerWrite(page, null);
+  await expect(page.getByRole('alert').filter({ hasText: 'Auftrag erfolgreich erstellt!' })).toBeVisible();
+  await expect(row).toHaveCount(1);
+  expect(await shownCounts(page)).toEqual(counted);
+});
+
+test('an own job under a project that is not on the page leaves the counts to the server', async ({
+  page,
+}) => {
+  await openOffice(page, 1280);
+  const before = await shownCounts(page);
+  const form = await fillNewJob(page);
+  await form.getByLabel('Projekt', { exact: true }).click();
+  const projectRead = () =>
+    page.evaluate(() => window.optionContract.requests.findIndex(({ kind }) => kind === 'projects'));
+  await expect.poll(projectRead).toBeGreaterThanOrEqual(0);
+  await page.evaluate(
+    (index) =>
+      window.optionContract.resolve(index, [
+        { value: '9a000000-0000-4000-8000-000000000777', label: 'Bad Familie Sommer' },
+      ]),
+    await projectRead(),
+  );
+  await page.getByRole('option', { name: 'Bad Familie Sommer' }).click();
+  await form.getByRole('button', { name: 'Auftrag anlegen', exact: true }).click();
+  const row = page.getByRole('cell').filter({ hasText: 'Ventil tauschen' });
+  await expect(row).toBeVisible();
+  expect(await shownCounts(page)).toEqual({ ...before, row: true });
+
+  await answerWrite(page, null);
+  await expect(page.getByRole('alert').filter({ hasText: 'Auftrag erfolgreich erstellt!' })).toBeVisible();
+  expect(await shownCounts(page)).toEqual({ ...before, row: true });
+});
+
+test('a deleted project keeps the server counts until the next read brings its jobs', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.projectAloneContract = true;
+  });
+  await openOffice(page, 1280);
+  const { summary } = await shownCounts(page);
+  expect(summary).toBe('1 Eintrag · 0 ohne Termin · 0 in Ausführung');
+  const row = page.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
+  await row.getByRole('button', { name: /Aktionen/ }).click();
+  await page.getByRole('menuitem', { name: 'Löschen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(row).toHaveCount(0);
+  expect((await shownCounts(page)).summary).toBe(summary);
+
+  // No Realtime event arrives here: the list itself asks for the read.
+  await answerWrite(page, null);
+  await expect(page.getByRole('alert').filter({ hasText: 'Projekt gelöscht.' })).toBeVisible();
+  await expect
+    .poll(async () => (await shownCounts(page)).summary)
+    .toBe('2 Einträge · 2 ohne Termin · 0 in Ausführung');
+});
 
 for (const width of [375, 1280, 1920]) {
   test(`an office read failure keeps desktop headings and one retry at ${width} px`, async ({ page }) => {

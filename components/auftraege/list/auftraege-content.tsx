@@ -205,7 +205,7 @@ function useAuftraegeContentState({
   isAdminOrManager,
   pagination,
 }: AuftraegeContentProps) {
-  const { jobs, setJobs, setRawProjects, projects, jobAssignmentMap, setJobAssignmentMap } =
+  const { jobs, setJobs, setRawProjects, projects, jobAssignmentMap, setJobAssignmentMap, refreshList } =
     useLiveAuftraegeData({
       initialJobs,
       initialProjects,
@@ -232,6 +232,7 @@ function useAuftraegeContentState({
     setJobs,
     setRawProjects,
     setJobAssignmentMap,
+    refreshList,
     initialJobs,
     initialProjects,
     pagination,

@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import type { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList, type InsertPlacement } from '@/hooks/use-optimistic-list';
 import { type Job, type ProjectWithDetails } from '@/lib/jobs/types';
-import { currentSectionCounts, type JobListPagination } from '@/lib/jobs/list-page';
-import { buildUnifiedList, splitEntries } from '@/lib/jobs/unified-list';
+import { countedEntries, currentSectionCounts, type JobListPagination } from '@/lib/jobs/list-page';
+import { buildUnifiedList, splitEntries, type UnifiedListEntry } from '@/lib/jobs/unified-list';
 import type { AuftraegeRowFeedback } from './unified-auftraege-entry-list';
 import { useAuftraegeCreateActions } from './use-auftraege-create-actions';
 import { useAuftraegeLocalUpdates } from './use-auftraege-local-updates';
@@ -24,7 +24,7 @@ const PROJECT_PLACEMENT: InsertPlacement<ProjectWithDetails> = { strategy: 'surf
 
 type AuftraegeOptimisticListOptions = Pick<
   ReturnType<typeof useLiveAuftraegeData>,
-  'jobs' | 'projects' | 'setJobs' | 'setRawProjects' | 'setJobAssignmentMap'
+  'jobs' | 'projects' | 'setJobs' | 'setRawProjects' | 'setJobAssignmentMap' | 'refreshList'
 > & {
   initialJobs: Job[];
   initialProjects: ProjectWithDetails[];
@@ -38,13 +38,35 @@ type AuftraegeListSectionsInput = Pick<
   jobOverlay: ReturnType<typeof useOptimisticList<Job>>['items'];
   projectOverlay: ReturnType<typeof useOptimisticList<ProjectWithDetails>>['items'];
   settlingIds: AuftraegeRowFeedback['settlingIds'];
+  createReads: CreateReads;
 };
+
+/** The server read each own create was made on, by the create's id. */
+type CreateReads = ReadonlyMap<string, JobListPagination | undefined>;
+
+/** Only on the read a create was made on is it certain that the server's counts lack it (`countedEntries`). */
+function useCreateReads(pagination: JobListPagination | undefined) {
+  const currentRead = useRef(pagination);
+  useEffect(() => {
+    currentRead.current = pagination;
+  });
+  const [createReads, setCreateReads] = useState<CreateReads>(new Map());
+  const noteCreate = useCallback((tempId: string) => {
+    const read = currentRead.current;
+    setCreateReads((prev) => new Map(prev).set(tempId, read));
+  }, []);
+  const noteConfirmed = useCallback((tempId: string, id: string) => {
+    setCreateReads((prev) => new Map(prev).set(id, prev.get(tempId)));
+  }, []);
+  return { createReads, noteCreate, noteConfirmed };
+}
 
 /** The sections with their counts, row feedback and picker jobs derived from the merged optimistic view. */
 function useAuftraegeListSections({
   jobOverlay,
   projectOverlay,
   settlingIds,
+  createReads,
   initialJobs,
   initialProjects,
   pagination,
@@ -81,14 +103,20 @@ function useAuftraegeListSections({
     parked: rawParked,
     archived: rawArchived,
   } = useMemo(() => splitEntries(unifiedEntries), [unifiedEntries]);
-  const served = useMemo(
-    () => splitEntries(buildUnifiedList(initialJobs, initialProjects)),
-    [initialJobs, initialProjects],
-  );
+  const [counted, served] = useMemo(() => {
+    const servedEntries = buildUnifiedList(initialJobs, initialProjects);
+    const count = (entries: UnifiedListEntry[]) =>
+      splitEntries(
+        pagination
+          ? countedEntries(entries, servedEntries, (id) => createReads.get(id) === pagination)
+          : entries,
+      );
+    return [count(unifiedEntries), count(servedEntries)];
+  }, [unifiedEntries, initialJobs, initialProjects, pagination, createReads]);
   const counts = {
-    active: currentSectionCounts(rawActive, served.active, pagination?.pages.active.statusCounts),
-    parked: currentSectionCounts(rawParked, served.parked, pagination?.pages.parked.statusCounts).alle,
-    archived: currentSectionCounts(rawArchived, served.archived, pagination?.pages.archived.statusCounts)
+    active: currentSectionCounts(counted.active, served.active, pagination?.pages.active.statusCounts),
+    parked: currentSectionCounts(counted.parked, served.parked, pagination?.pages.parked.statusCounts).alle,
+    archived: currentSectionCounts(counted.archived, served.archived, pagination?.pages.archived.statusCounts)
       .alle,
   };
 
@@ -115,6 +143,7 @@ export function useAuftraegeOptimisticList({
   setJobs,
   setRawProjects,
   setJobAssignmentMap,
+  refreshList,
   initialJobs,
   initialProjects,
   pagination,
@@ -146,6 +175,7 @@ export function useAuftraegeOptimisticList({
     initialJobs,
     initialProjects,
     setJobs,
+    refreshList,
     showBanner,
     removeJob,
     revertJob,
@@ -157,8 +187,11 @@ export function useAuftraegeOptimisticList({
     handleProjectDelete: localUpdates.handleProjectDelete,
     handleJobAssignmentsReplace: localUpdates.handleJobAssignmentsReplace,
   });
+  const { createReads, noteCreate, noteConfirmed } = useCreateReads(pagination);
   const createActions = useAuftraegeCreateActions({
     showBanner,
+    noteCreate,
+    noteConfirmed,
     insertJob,
     revertJob,
     discardJob,
@@ -173,6 +206,7 @@ export function useAuftraegeOptimisticList({
     jobOverlay,
     projectOverlay,
     settlingIds,
+    createReads,
     initialJobs,
     initialProjects,
     pagination,

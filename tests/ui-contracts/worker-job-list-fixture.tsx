@@ -11,6 +11,7 @@ import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
 import { job } from './example-job';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { CREATED_JOB_ID, createdJob } from './worker-job-list-boundaries';
 
 declare global {
@@ -18,6 +19,8 @@ declare global {
     workerListContract?: boolean;
     projectListContract?: boolean;
     officeListContract?: boolean;
+    /** The page holds the project alone; its two undated jobs are not on it. */
+    projectAloneContract?: boolean;
     restoreWorkRead: () => void;
     failWorkRead: (section?: keyof typeof queries) => void;
   }
@@ -68,14 +71,23 @@ const queries = {
   parked: jobListQuery(),
   archived: jobListQuery({ enabled: false }),
 };
-function AssignedEntries({ jobs }: { jobs: Job[] }) {
+/** What the server counts beyond the rows it brings: the entries of other pages, all of them not started. */
+type Elsewhere = { entries: number; undated: number };
+function AssignedEntries({
+  jobs,
+  projects,
+  elsewhere,
+}: {
+  jobs: Job[];
+  projects: ProjectWithDetails[];
+  elsewhere: Elsewhere;
+}) {
   const empty = {
     entries: [],
     total: 0,
     statusCounts: { alle: 0, in_progress: 0, interrupted: 0, not_started: 0 },
   };
-  const projects = window.projectListContract ? [project] : [];
-  const total = jobs.length + projects.length;
+  const total = jobs.length + projects.length + elsewhere.entries;
   const withState = (state: Job['executionState']) =>
     jobs.filter((entry) => entry.executionState === state).length;
   const active = {
@@ -86,12 +98,12 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
     total,
     statusCounts: {
       alle: total,
-      not_started: projects.length + withState('not_started'),
+      not_started: projects.length + withState('not_started') + elsewhere.entries,
       in_progress: withState('in_progress'),
       interrupted: withState('interrupted'),
       // Other pages hold undated work too. The created job counts once the server knows it.
       ...(window.officeListContract && {
-        undated: 7 + jobs.filter(({ id }) => id === CREATED_JOB_ID).length,
+        undated: elsewhere.undated + jobs.filter(({ id }) => id === CREATED_JOB_ID).length,
       }),
     },
   };
@@ -119,7 +131,15 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
 }
 
 export function WorkerJobListFixture() {
-  const [jobs, setJobs] = useState([first, second]);
+  const [jobs, setJobs] = useState(window.projectAloneContract ? [] : [first, second]);
+  const [projects, setProjects] = useState(() => {
+    if (window.projectAloneContract) return [{ ...project, completedJobCount: 0 }];
+    return window.projectListContract ? [project] : [];
+  });
+  const [elsewhere, setElsewhere] = useState<Elsewhere>({
+    entries: 0,
+    undated: window.projectAloneContract ? 0 : 7,
+  });
 
   const [org, setOrg] = useState('first');
   const [failure, fail] = useState<typeof queries | null>(null);
@@ -127,6 +147,13 @@ export function WorkerJobListFixture() {
     window.restoreWorkRead = () => fail(null);
     window.failWorkRead = (section) =>
       fail(section ? { ...queries, [section]: jobListQuery({ search: 'Pumpe' }) } : queries);
+    const readAgain = () => {
+      if (!window.uiContractWrites.calls.some(({ kind }) => kind === 'delete-project')) return;
+      setProjects([]);
+      setElsewhere((now) => ({ entries: now.entries + 2, undated: now.undated + 2 }));
+    };
+    window.addEventListener(ROUTE_REFRESH_EVENT, readAgain);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, readAgain);
   }, []);
 
   const results = failure ? (
@@ -142,13 +169,21 @@ export function WorkerJobListFixture() {
     </WorkListResults>
   ) : (
     <WorkListResults key={org} queries={queries}>
-      <AssignedEntries jobs={jobs} />
+      <AssignedEntries jobs={jobs} projects={projects} elsewhere={elsewhere} />
     </WorkListResults>
   );
   return (
     <BannerProvider>
       <button onClick={() => setJobs([second])}>Neu zugeteilt</button>
       <button onClick={() => setJobs([first, second, createdJob()])}>Neu geladen</button>
+      <button
+        onClick={() => {
+          setJobs([first, second]);
+          setElsewhere({ entries: 1, undated: 8 });
+        }}
+      >
+        Auf anderer Seite geladen
+      </button>
       <button onClick={() => setOrg('second')}>Betrieb wechseln</button>
       <div className="flex">
         {window.projectListContract && <div className="hidden w-62 shrink-0 md:block" />}
