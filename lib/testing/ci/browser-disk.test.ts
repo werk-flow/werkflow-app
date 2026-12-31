@@ -2,13 +2,15 @@
 // in the middle of a shard (2026-10-31), so a runner that is short of space must still be cleared.
 // check:changed scans .github/workflows/ci.yml
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readWorkflow } from '../ci-workflow';
 import { temporaryDirectory } from '../temporary-directory';
 
 const GIB = 1024 ** 3;
-const freeSpace = (bytes: number) => `printf 'Avail\\n${String(bytes)}\\n'`;
+/** Answers in bytes only when the step asks for bytes, as the real `df` does. */
+const freeSpace = (bytes: number) =>
+  `case " $* " in *' --block-size=1 '*) free=${String(bytes)} ;; *) free=${String(Math.ceil(bytes / GIB))}G ;; esac; printf 'Avail\\n%s\\n' "$free"`;
 
 /** Whether the step removes the toolchains when each call of `df` runs the script `df`. */
 function cleansUp(df: string): boolean {
@@ -19,8 +21,12 @@ function cleansUp(df: string): boolean {
   };
   command('df', df);
   command('sudo', `echo "$*" > '${join(folder, 'removed')}'`);
+  // Nothing else is on the PATH, so a missing stand-in can never reach the machine's own sudo.
+  for (const tool of ['bash', 'tail', 'tr']) {
+    symlinkSync(Bun.which(tool) ?? tool, join(folder, tool));
+  }
   const run = readWorkflow('ci.yml').runStep('browser', "Free the runner's disk", {
-    env: { PATH: `${folder}:${process.env.PATH ?? ''}` },
+    env: { PATH: folder },
   });
   expect(run).toMatchObject({ passed: true });
   return existsSync(join(folder, 'removed'));
