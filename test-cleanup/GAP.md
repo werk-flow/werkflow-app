@@ -1,6 +1,8 @@
 You look for cases that must come back. A branch of the test clean-up deletes or shortens tests that two readers and a third judged as not needed, by the rule "Decide whether a test stays" in `docs/technical/testing.md` on `origin/main`. Read that rule and `test-cleanup/BRIEF.md` first (its limits and protected areas apply; its hand-in does not).
 
-Go through the whole diff of the branch against its base, case by case. For each deleted case, and each dropped row or assertion:
+First the protected cases: every case whose third column in `final-<area>.tsv` is `yes` comes back exactly as it stands on the base, with dropped rows, dropped assertions and the stubs it needs. No judging there.
+
+Then go through the rest of the diff of the branch against its base, case by case. For each deleted case, and each dropped row or assertion:
 
 1. Name the line or branch of code it guarded.
 2. Open the named cover in `test-cleanup/final-<area>.tsv` on the branch you check, and ask whether it still fails when exactly that line is wrong. Where you doubt it, try it: change the line in your own worktree, run the remaining tests of that file and its cover, and put the line back.

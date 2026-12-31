@@ -1,4 +1,4 @@
-You are the third reader of the test clean-up. Two readers judged every case of a batch independently. You decide the cases in `test-cleanup/decide-<batch>.tsv`: those where they differ, those where one of them was unsure, those where both would cut only a part, and deletions in a protected area. For a deletion in a protected area, confirm that another named test which stays proves the same; without one the verdict is `keep`.
+You are the third reader of the test clean-up. Two readers judged every case of a batch independently. You decide the cases in `test-cleanup/decide-<batch>.tsv`: those where they differ, those where one of them was unsure, those where both would cut only a part, and deletions in a protected area. A case in a protected area is always `keep`, whole: no deletion, no dropped row, no shorter version.
 
 Columns: id, first line, title, then reader a's verdict, protected, reason, cover, then reader b's verdict, protected, reason, cover.
 
