@@ -66,7 +66,12 @@ describe('an absence over Christmas 2026', () => {
   type Absence = 'vacation' | 'sickness';
   type Portion = ApprovedAbsenceSpan['dayPortion'];
 
-  function absentDays(type: Absence, dayPortion: Portion, treatment: TimeAccountPolicy['vacationTreatment']) {
+  function absentDays(
+    type: Absence,
+    dayPortion: Portion,
+    treatment: TimeAccountPolicy['vacationTreatment'],
+    schedule = scheduleRow,
+  ) {
     const spans = dates.map((date) => ({ type, startDate: date, endDate: date, dayPortion }));
     const policy: TimeAccountPolicy = {
       id: 'policy-1',
@@ -84,7 +89,7 @@ describe('an absence over Christmas 2026', () => {
       new Map(dates.map((date) => [date, policy])),
       {
         sources: {
-          schedules: [scheduleRow],
+          schedules: [schedule],
           conditions: [],
           vacations: new Map(type === 'vacation' ? [['record-1', spans]] : []),
           sickness: new Map(type === 'sickness' ? [['record-1', spans]] : []),
@@ -127,4 +132,14 @@ describe('an absence over Christmas 2026', () => {
       ]);
     },
   );
+
+  test('half a day of a one-minute plan leaves the workday owed, so only the days off hold the absence', () => {
+    const oneMinute = { ...scheduleRow, wednesday_minutes: 1, thursday_minutes: 1, friday_minutes: 1 };
+    const days = absentDays('sickness', 'half_day', 'paid', oneMinute);
+    expect(days.map((day) => [day.targetMinutes, day.sicknessMinutes, day.absence])).toEqual([
+      [1, 0, null],
+      [0, 0, 'sickness'],
+      [0, 0, 'sickness'],
+    ]);
+  });
 });

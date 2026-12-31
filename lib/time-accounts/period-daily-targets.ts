@@ -69,7 +69,7 @@ export function resolveEmployeeDailyTargets(
     // and an informational absence brings nothing back.
     const dayOff = target.isHoliday || target.isClosureDay;
     const absence =
-      target.absence && target.absence.type !== 'school' && target.baseTargetMinutes > 0
+      target.absence && target.absence.type !== 'school' && target.baseTargetMinutes > target.targetMinutes
         ? target.absence.type
         : null;
     const absenceMinutes = dayOff ? 0 : target.baseTargetMinutes - target.targetMinutes;
