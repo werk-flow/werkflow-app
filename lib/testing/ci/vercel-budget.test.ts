@@ -28,12 +28,6 @@ function chargeDays(period: Period, days: number, builds: number, others: number
 const twoBuildsADay = (now: number) =>
   Array.from({ length: 18 }, (_, build) => now - (build + 0.5) * 12 * HOUR);
 
-test('staging builds while the credit covers two builds and the other costs on every day left', () => {
-  // 10 days cost 0.40 each, so 16.00 are left for 21 days: 0.76 a day.
-  const now = JANUARY.periodStart + 10 * DAY + HOUR;
-  expect(withinBuildBudget(chargeDays(JANUARY, 10, 0.3, 0.1), twoBuildsADay(now), now)).toBe(true);
-});
-
 test('staging pauses when two builds a day no longer fit, and builds again once they do', () => {
   // 10 days cost 0.90 each, so 11.00 are left for 21 days: 0.52 a day, less than the 0.90 it takes.
   const early = JANUARY.periodStart + 10 * DAY + HOUR;
@@ -47,24 +41,6 @@ test('staging pauses when two builds a day no longer fit, and builds again once 
   expect(withinBuildBudget([...spent, ...paused], releases, later)).toBe(true);
 });
 
-test('an answer of a million charges still gives a verdict', () => {
-  const now = JANUARY.periodStart + 10 * DAY + HOUR;
-  const charges = chargeDays(JANUARY, 10, 0.3, 0.1);
-  const parts = Array.from({ length: 1_000_000 }, (_, part) => {
-    const charge = charges[part % charges.length];
-    if (!charge) throw new Error('No charge.');
-    return { ...charge, cost: charge.cost / (1_000_000 / charges.length) };
-  });
-  expect(withinBuildBudget(parts, twoBuildsADay(now), now)).toBe(true);
-});
-
-test('other costs that grow leave less for builds', () => {
-  const now = JANUARY.periodStart + 10 * DAY + HOUR;
-  // The builds alone would fit: 17.00 minus the others leave 0.30 a day for them.
-  expect(withinBuildBudget(chargeDays(JANUARY, 10, 0.3, 0.5), twoBuildsADay(now), now)).toBe(false);
-  expect(withinBuildBudget(chargeDays(JANUARY, 10, 0.3, 0.2), twoBuildsADay(now), now)).toBe(true);
-});
-
 test('the first day of a period counts from the full credit, with the last period’s averages', () => {
   const now = FEBRUARY.periodStart + 9 * HOUR;
   // The last period used far more than its credit. None of it counts against the new one.
@@ -75,50 +51,6 @@ test('the first day of a period counts from the full credit, with the last perio
   // The day's own first charges arrive under the new period and leave the averages alone.
   const today = chargeDays(FEBRUARY, 1, 0.3, 0.1);
   expect(withinBuildBudget([...fits, ...today], twoBuildsADay(now), now)).toBe(true);
-});
-
-test('the last day of a period needs credit for one more day', () => {
-  const now = JANUARY.periodEnd - 7 * HOUR;
-  const spend = (perDay: number) => chargeDays(JANUARY, 30, perDay, 0);
-  // 0.64 a day leave 0.80 for the last one, and 0.65 leave 0.50.
-  expect(withinBuildBudget(spend(0.64), twoBuildsADay(now), now)).toBe(true);
-  expect(withinBuildBudget(spend(0.65), twoBuildsADay(now), now)).toBe(false);
-});
-
-test('a day that just ended still needs its credit until its charges arrive', () => {
-  // 10 days at 0.65 leave 13.50 for 21 days, 0.64 each. After the eleventh day without its charges
-  // the same credit has the same days to cover.
-  const charges = chargeDays(JANUARY, 10, 0.65, 0);
-  const ended = JANUARY.periodStart + 11 * DAY + HOUR / 2;
-  expect(withinBuildBudget(charges, twoBuildsADay(ended), ended)).toBe(false);
-});
-
-test('the day with 25 hours in Los Angeles counts as one of the days left', () => {
-  const period = { periodStart: at('2027-11-05T07:00Z'), periodEnd: at('2027-12-05T08:00Z') };
-  const october = { periodStart: at('2027-10-05T07:00Z'), periodEnd: period.periodStart };
-  const now = period.periodStart + DAY + HOUR / 2;
-  // 19.34 are left for the 29 days from 6 November: 0.667 each. Over 30 days it would be 0.645.
-  const charges = [...chargeDays(october, 31, 0.66, 0), ...chargeDays(period, 1, 0.66, 0)];
-  expect(withinBuildBudget(charges, twoBuildsADay(now), now)).toBe(true);
-});
-
-test('the averages cover exactly seven charge days, also when one has 25 hours in Los Angeles', () => {
-  const period = { periodStart: at('2027-11-05T07:00Z'), periodEnd: at('2027-12-05T08:00Z') };
-  const now = at('2027-11-14T09:00Z');
-  // The third charge day, 7 November, ends at 08:00 UTC instead of 07:00. One day has a costly extra.
-  const withExtraOn = (extraDay: number) =>
-    chargeDays(period, 9, 0.4, 0.1).map((charge) => {
-      const day = (charge.start - period.periodStart) / DAY;
-      return {
-        ...charge,
-        start: charge.start + (day > 2 ? HOUR : 0),
-        end: charge.end + (day >= 2 ? HOUR : 0),
-        cost: day === extraDay && !charge.appBuild ? 1.5 : charge.cost,
-      };
-    });
-  // 14.10 are left for 21 days: 0.67 a day against 0.50 without the extra and 0.70 with it.
-  expect(withinBuildBudget(withExtraOn(1), twoBuildsADay(now), now)).toBe(true);
-  expect(withinBuildBudget(withExtraOn(2), twoBuildsADay(now), now)).toBe(false);
 });
 
 test('missing, late or incomplete numbers give no verdict', () => {

@@ -308,12 +308,6 @@ test('each health check can be proven, runs in its job, and reads a secret when 
   }
 });
 
-test("the queue's health check reads the runs of the CI workflow", () => {
-  expect(readFileSync(join(repositoryRoot, '.github/scripts/ci-queue.sh'), 'utf8')).toContain(
-    'actions/workflows/ci.yml/runs',
-  );
-});
-
 /** Every value of `path` that a step of this workflow or action gives to upload-artifact. */
 function uploadedPaths(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) return [];

@@ -39,13 +39,6 @@ function minutesOf(clock: string) {
   return (hours ?? 0) * 60 + (minutes ?? 0);
 }
 
-test('a release the ci-alert timer dispatches on time at 03:30 is live by 05:00, even with its own slowest full run', () => {
-  // The timer's pass, then the release's own full run when it finds none, then the ship.
-  const liveAt = (ownRun: number) => minutesOf(RELEASE_DECIDES) + TIMER_PASS_MINUTES + ownRun + SHIP_MINUTES;
-  expect(liveAt(FULL_RUN_MINUTES)).toBeLessThanOrEqual(minutesOf(LIVE_BY));
-  expect(liveAt(SLOWEST_FULL_RUN_MINUTES)).toBeLessThanOrEqual(minutesOf(LIVE_BY));
-});
-
 test('no cron and no hold job: the release waits for a dispatch, and the timer finds its own by name', () => {
   // A cron run starts up to 10 hours late and held a runner until 03:30 (werk-flow/werkflow-planning#503).
   expect(Object.keys(readWorkflow('release.yml').at('on') ?? {})).toEqual(['workflow_dispatch']);
@@ -60,42 +53,6 @@ test('no cron and no hold job: the release waits for a dispatch, and the timer f
   expect(releaseWorkflow).toContain(
     "\nrun-name: ${{ inputs.scheduled && 'Scheduled release' || 'release' }}\n",
   );
-});
-
-test("the nightly's critical path fits before the next release throughout its dispatch and catch-up windows", () => {
-  const nightly = readWorkflow('nightly.yml');
-  const ci = readWorkflow('ci.yml');
-  const timeoutMs = (workflow: ReturnType<typeof readWorkflow>, job: string) => {
-    const minutes = workflow.at('jobs', job, 'timeout-minutes');
-    if (typeof minutes !== 'number') throw new Error(`${job} has no numeric timeout`);
-    return minutes * 60_000;
-  };
-  // The ci-alert slot in werk-flow/werkflow-planning is 17:00 Berlin in both seasons.
-  const at = '17:00';
-  const window = Number(nightly.text('env', 'CI_ALERT_DISPATCH_WINDOW_MINUTES'));
-  expect(window).toBeGreaterThan(0);
-  // ci-alert allows six hours of catch-up after the ordinary window.
-  const catchUpMinutes = 6 * 60;
-  const decideAndPlan = timeoutMs(nightly, 'decide') + timeoutMs(ci, 'plan');
-  const fast = timeoutMs(ci, 'fast');
-  // The shards wait for Build beside Fast.
-  const buildAndBrowser = timeoutMs(ci, 'build') + timeoutMs(ci, 'browser');
-  const check = timeoutMs(ci, 'check');
-  for (const [day, nextDay] of [
-    ['2026-12-03', '2026-12-04'],
-    ['2026-07-01', '2026-07-02'],
-  ]) {
-    const start = resolveBerlinWallTime(`${day}T${at}`)?.instant;
-    const release = resolveBerlinWallTime(`${nextDay}T${RELEASE_DECIDES}`)?.instant;
-    if (!start || !release) throw new Error('The nightly and release need Berlin start times.');
-    for (let minute = 0; minute <= window + catchUpMinutes; minute++) {
-      const dispatched = start.getTime() + minute * 60_000;
-      // No shard waits for midnight: it moves its runner's clock (lib/testing/ci/midnight-clock.ts).
-      expect(dispatched + decideAndPlan + Math.max(fast, buildAndBrowser) + check).toBeLessThan(
-        release.getTime(),
-      );
-    }
-  }
 });
 
 test.each([

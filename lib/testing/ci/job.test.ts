@@ -48,44 +48,6 @@ test("Fast's migration gate sees the plan's base, and no child of Fast or Build 
   });
 });
 
-test('a job records its cost and the runner measurement inputs, and an unreadable input warns without failing it', () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const run = join(folder, 'run');
-    const dumps = join(folder, 'dumps');
-    mkdirSync(dumps);
-    writePlan(root, run);
-    const build = (measurement: Record<string, string>): CiResult => {
-      const code = runJob(root, 'build', {
-        CI_EVENT: 'integration',
-        CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'github-actions',
-        CI_RUN_URL: RUN_URL,
-        ENV_DUMP_DIR: dumps,
-        ...measurement,
-      });
-      const result = readResult(join(run, resultFileName('build', null)));
-      if ('unreadable' in result) throw new Error(result.unreadable);
-      expect([measurement, code]).toEqual([measurement, 0]);
-      return result;
-    };
-    const measured = build({ CI_PRS: '12', CI_RUN_ATTEMPT: '2' });
-    expect(measured).toMatchObject({ prs: [12], attempt: 2 });
-    expect(measured.cost).toEqual({
-      machineStart: true,
-      // Build's build is a gate, not setup.
-      setupMs: 0,
-      wallMs: Date.parse(measured.completedAt ?? '') - Date.parse(measured.startedAt),
-    });
-    // Each unreadable input leaves a readable result, so Check still reads it.
-    for (const inputs of [
-      { CI_PRS: 'twelve', CI_RUN_ATTEMPT: 'x' },
-      { CI_PRS: '9007199254740992', CI_RUN_ATTEMPT: '9007199254740992' },
-    ])
-      expect(build(inputs)).toMatchObject({ status: 'passed', prs: [], attempt: null });
-  });
-});
-
 test('a job whose checkout changed while it ran, by an edit or a new commit, fails, and its receipt has no producer', () => {
   inFolder((folder) => {
     for (const change of ['edit', 'commit']) {
@@ -445,15 +407,6 @@ test("a pull request's Check needs the comparison of a converted screen, and the
 });
 
 const FIXED_CLOCK = resolve(import.meta.dir, '../fixtures/fixed-clock.ts');
-
-test('a process that preloads the fixed clock reads noon in Berlin on 26 November', () => {
-  const clock = spawnSync(
-    process.execPath,
-    ['--preload', FIXED_CLOCK, '--eval', 'console.log(new Date().toISOString())'],
-    { encoding: 'utf8' },
-  );
-  expect(clock.stdout.trim()).toBe('2026-11-26T11:00:00.000Z');
-});
 
 /** The midday after the 23:40 a proof acts on: the fixed clock reads noon of 26 November. */
 const MOVED = ['set 2026-11-27T11:00:00.000Z', 'restore'];

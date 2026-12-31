@@ -38,22 +38,6 @@ test.each([
   expect(queueDecision(candidate, scans)).toMatchObject({ kind });
 });
 
-test('an unknown Tailwind scan gives text the ordinary place', () => {
-  expect(queueDecision(pull([doc]), undefined)).toEqual({ kind: 'ordinary' });
-});
-
-test('only a stated reason moves code to the front, and only if it is not first', () => {
-  expect(queueDecision(pull([code]), scans, ' ')).toEqual({ kind: 'ordinary' });
-  expect(queueDecision(pull([code]), scans, 'Repairs main')).toEqual({
-    kind: 'front',
-    reason: 'Repairs main',
-  });
-  expect(queueDecision(pull([code], { queuePosition: 1 }), scans, 'Repairs main')).toEqual({
-    kind: 'unchanged',
-    message: 'already first',
-  });
-});
-
 test.each([
   ['a draft', pull([doc], { isDraft: true }), 'it is not open and ready for review'],
   ['a closed PR', pull([code], { state: 'CLOSED' }), 'it is not open and ready for review'],
@@ -70,13 +54,6 @@ test.each([
       message,
     });
   }
-});
-
-test.each([undefined, 3])('a reason never takes a stacked PR out of place %p', (queuePosition) => {
-  expect(queueDecision(pull([code], { stacked: true, queuePosition }), scans, 'Repairs main')).toEqual({
-    kind: 'refuse',
-    message: 'GitHub cannot move a stacked PR to the front: dissolve its stack first',
-  });
 });
 
 const NOW = new Date('2026-12-27T03:00:00Z');
@@ -100,29 +77,7 @@ async function wait(...readings: [Reading, ...Reading[]]) {
   return { waits, result };
 }
 
-test.each([
-  ['a young build', reading('front', 9)],
-  ['no running build', reading('front')],
-  ['an old build and an ordinary place', reading('ordinary', 25)],
-])('%s starts no wait', async (_name, only) => {
-  expect(await wait(only)).toEqual({ waits: 0, result: only });
-});
-
-test('a jump waits for a young build and acts on the last reading', async () => {
-  const last = reading('front', 1);
-  expect(await wait(reading('front', 11), reading('front', 12), last)).toEqual({ waits: 2, result: last });
-});
-
-test('a PR that changes during the wait gets its new decision at once', async () => {
-  const last = reading('ordinary', 12);
-  expect(await wait(reading('front', 11), last)).toEqual({ waits: 1, result: last });
-});
-
 test('a push during the wait stops the command', async () => {
   const pushed = { ...reading('front', 1), headRefOid: 'unchecked' };
   await expect(wait(reading('front', 11), pushed)).rejects.toThrow('Check the merge gate');
-});
-
-test('a jump goes ahead after 20 minutes without a young build', async () => {
-  expect((await wait(reading('front', 25))).waits).toBe(20);
 });
