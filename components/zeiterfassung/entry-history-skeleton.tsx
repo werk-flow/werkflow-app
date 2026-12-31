@@ -99,8 +99,8 @@ export function HistoryColumns({
   if (office)
     return (
       <div className="space-y-6">
-        <div className="peer min-w-0">{corrections}</div>
-        <div className="min-w-0 peer-has-data-unread:hidden">{children}</div>
+        <div className="peer">{corrections}</div>
+        <div className="peer-has-data-unread:hidden">{children}</div>
       </div>
     );
   return (
