@@ -7,7 +7,7 @@ import { TodayRefreshOnStart } from '@/components/auftraege/work-pack/today-refr
 import { useClockState } from '@/components/clock-state-context';
 import { FieldActionSlot } from '@/components/shared/field-record-slots';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
-import { ListDay, ListDayParts } from '@/components/shared/list-day';
+import { ListDay, ListDayDock, ListDayParts, listDaySummaryLines } from '@/components/shared/list-day';
 import { useOrganization } from '@/components/organization/organization-context';
 import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
@@ -16,7 +16,7 @@ import { useUserProfile } from '@/components/user/user-profile-context';
 import { logError } from '@/lib/logging';
 import type { WorkerStartSources, WorkerStartPart } from './worker-start-content';
 import { WorkerStartClock, WorkerStartTasks } from './worker-start-sections';
-import { WorkerStartBody, ClockPlaceholder, SchedulePlaceholder } from './worker-start-skeleton';
+import { WorkerStartBody, SchedulePlaceholder } from './worker-start-skeleton';
 
 /** The shell state the lazily loaded part follows; fixed, so that part's memo holds. */
 const SOURCES: WorkerStartSources = {
@@ -33,12 +33,10 @@ function WorkerStartLoadError({ part }: WorkerStartPart): ReactElement {
   if (part === 'clock') return <span>Zeiterfassung öffnen</span>;
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <SectionError
-        title="Deine Startseite konnte nicht geladen werden"
-        onRetry={() => window.location.reload()}
-      />
-    </div>
+    <SectionError
+      title="Deine Startseite konnte nicht geladen werden"
+      onRetry={() => window.location.reload()}
+    />
   );
 }
 
@@ -74,41 +72,33 @@ export function WorkerStart(): ReactElement {
       <TodayRefreshOnStart />
       <WorkerStartBody firstName={profile?.firstName ?? null}>
         <ListDay onCall={<OnCallNowCard employeeDay />}>
-          <div className="contents" data-testid="worker-start">
-            <ListDayParts
-              now={
-                <>
-                  {/* Shell updates can replace a pending boundary. Only its text may suspend. */}
-                  <WorkerStartClock>
-                    <Suspense fallback={<ClockPlaceholder />}>
-                      <WorkerStartContent sources={SOURCES} today={today} part="clock" />
-                    </Suspense>
-                  </WorkerStartClock>
-                  <div className="contents" ref={setCurrentHost} />
-                </>
-              }
-              schedule={
-                <FieldActionSlot.Provider value={dock}>
-                  <Suspense fallback={<SchedulePlaceholder />}>
-                    <WorkerStartContent
-                      sources={SOURCES}
-                      today={today}
-                      part="schedule"
-                      currentHost={currentHost}
-                    />
-                  </Suspense>
-                </FieldActionSlot.Provider>
-              }
-              personal={<PersonalTasks />}
-            />
-          </div>
+          <ListDayParts
+            now={
+              // Shell updates can replace a pending boundary. Only its text may suspend.
+              <WorkerStartClock>
+                <Suspense fallback={listDaySummaryLines()}>
+                  <WorkerStartContent sources={SOURCES} today={today} part="clock" />
+                </Suspense>
+              </WorkerStartClock>
+            }
+            visit={setCurrentHost}
+            schedule={
+              <FieldActionSlot.Provider value={dock}>
+                <Suspense fallback={<SchedulePlaceholder />}>
+                  <WorkerStartContent
+                    sources={SOURCES}
+                    today={today}
+                    part="schedule"
+                    currentHost={currentHost}
+                  />
+                </Suspense>
+              </FieldActionSlot.Provider>
+            }
+            personal={<PersonalTasks />}
+          />
         </ListDay>
       </WorkerStartBody>
-      <div
-        ref={setDock}
-        data-pattern-region="primary"
-        className="shrink-0 border-t px-4 py-2.5 pb-3 empty:hidden md:hidden"
-      />
+      <ListDayDock ref={setDock} />
     </>
   );
 }

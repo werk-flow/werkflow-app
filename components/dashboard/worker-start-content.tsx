@@ -73,7 +73,7 @@ function WorkerStartSchedule({
   sources,
   today,
   currentHost,
-}: Extract<WorkerStartPart, { part: 'schedule' }>) {
+}: StartProps & { currentHost: HTMLDivElement | null }) {
   const day = useWorkerStartDay(sources.useUserId(), sources.useEmployeeOrgId());
   const online = useOnline();
   const clock = sources.useClock();
@@ -82,12 +82,21 @@ function WorkerStartSchedule({
   return (
     <>
       <VisitSlot host={currentHost} assignment={current} />
-      <WorkerStartEinsaetze {...day} online={online} current={current} />
+      <WorkerStartEinsaetze
+        stored={day.stored}
+        settled={day.settled}
+        ended={day.ended}
+        waited={day.waited}
+        failure={day.failure}
+        online={online}
+        current={current}
+      />
     </>
   );
 }
 
 export const WorkerStartContent = memo(function WorkerStartContent(props: WorkerStartPart): ReactElement {
-  if (props.part === 'schedule') return <WorkerStartSchedule {...props} />;
-  return <ClockSummary {...props} />;
+  const { sources, today } = props;
+  if (props.part === 'clock') return <ClockSummary sources={sources} today={today} />;
+  return <WorkerStartSchedule sources={sources} today={today} currentHost={props.currentHost} />;
 });

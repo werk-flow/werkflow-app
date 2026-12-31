@@ -13,6 +13,7 @@ import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-
 import { readCalendarPage } from '@/components/kalender/calendar-page-read';
 import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
+import { ListDayPage } from '@/components/shared/list-day-page';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
@@ -125,13 +126,10 @@ export default async function DashboardPage() {
 
   if (keepsToday) {
     return (
-      <PageShell pattern="list-page">
-        <div className="shrink-0 md:sr-only">
-          <PageHeader pattern="list-page" title={<RoleName href="/dashboard" />} />
-        </div>
+      <ListDayPage title={<RoleName href="/dashboard" />}>
         <FlashBanners />
         <WorkerStart />
-      </PageShell>
+      </ListDayPage>
     );
   }
 

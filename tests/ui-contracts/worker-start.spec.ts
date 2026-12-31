@@ -893,6 +893,38 @@ test('the first visit replaces its loading row without moving the day or its cal
   expect(await positions(einsaetze(page))).toEqual(loading);
 });
 
+test('a loading row is as high as a usual job, so a day of three keeps what stands under it', async ({
+  page,
+}) => {
+  await loadWorkerStyles(page);
+  await openStart(page, { stored: null }, '2026-11-17T06:00:00Z');
+  const main = MAIN(page);
+  await expect(main.getByTestId('worker-start-einsaetze-loading')).toBeVisible();
+  const tasks = main.getByTestId('worker-start-tasks');
+  const tops = async () => {
+    const found = [];
+    for (const width of [320, 375, 768, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      found.push(await tasks.evaluate((element) => element.getBoundingClientRect().top));
+    }
+    return found;
+  };
+  const loading = await tops();
+  const snapshot = TWO_EINSAETZE.snapshot;
+  const jobs = snapshot.assignments
+    .slice(0, 1)
+    .flatMap((job) =>
+      ['1', '2', '3'].map((end) => ({ ...job, jobId: `9b000000-0000-4000-8000-00000000004${end}` })),
+    );
+  await page.evaluate((day) => window.workerStartContract.save(day), {
+    ...TWO_EINSAETZE,
+    snapshot: { ...snapshot, assignments: jobs },
+  });
+  await expect(einsaetze(page).getByRole('link')).toHaveCount(3);
+  const moved = (await tops()).map((top, index) => Math.abs(top - (loading[index] ?? 0)));
+  expect(Math.max(...moved), `moved ${moved.join(', ')} px`).toBeLessThanOrEqual(8);
+});
+
 for (const width of [320, 375]) {
   test(`a late current visit keeps the focused Kalender in place at ${width}px`, async ({ page }) => {
     await loadWorkerStyles(page);

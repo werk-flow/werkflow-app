@@ -6,6 +6,7 @@ import { WorkerStartBody, WorkerStartSkeleton } from '@/components/dashboard/wor
 import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { ListDay } from '@/components/shared/list-day';
+import { ListDayPage } from '@/components/shared/list-day-page';
 import { useOrganization } from '@/components/organization/organization-context';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
@@ -47,11 +48,8 @@ export function DashboardPageSkeleton(): ReactElement {
 function EmployeeStartLoading({ children }: { children: ReactElement }) {
   const { profile } = useUserProfile();
   return (
-    <PageShell pattern="list-page">
-      <div className="shrink-0 md:sr-only">
-        <PageHeader pattern="list-page" title={<RoleName href="/dashboard" />} />
-      </div>
+    <ListDayPage title={<RoleName href="/dashboard" />}>
       <WorkerStartBody firstName={profile?.firstName ?? null}>{children}</WorkerStartBody>
-    </PageShell>
+    </ListDayPage>
   );
 }

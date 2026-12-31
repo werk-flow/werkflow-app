@@ -2,6 +2,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { WorkerStart } from '@/components/dashboard/worker-start';
 import { PageShell } from '@/components/shared/page-shell';
+import './worker-start-service-boundaries';
 
 declare global {
   interface Window {
