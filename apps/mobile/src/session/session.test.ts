@@ -94,7 +94,7 @@ describe('the session', () => {
     session.signOutHere();
     expect(session.state()).toEqual(signedOut());
     await settled();
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
     expect(calls.at(-1)).toBe('revoke access-anna');
   });
 
@@ -123,7 +123,7 @@ describe('the session', () => {
         delete failing.deleteFile;
         await repeat();
         expect(session.state()).toEqual(signedOut(reason));
-        expect(phone).toEqual({ key: null, file: null });
+        expect(phone).toEqual({ key: null, file: null, mark: true });
       }
   });
 
@@ -193,7 +193,7 @@ describe('the session', () => {
     expect(await session.accessToken(liveBinding(session))).toEqual({ kind: 'ended' });
     expect(session.state()).toEqual(signedOut('expired'));
     await settled();
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
   });
 
   test('a renewal that ends after the sign-out neither returns the session nor reaches the next person', async () => {
@@ -307,7 +307,7 @@ describe('the mark of an ended session', () => {
     test(`an end by ${name} behind a save that never ends opens nobody at the next start, and that start deletes the session`, async () => {
       const { phone, vault } = await endedBehindStalledSave(end);
       expect((await startAgain(vault)).state()).toEqual(signedOut());
-      expect(phone).toEqual({ key: null, file: null });
+      expect(phone).toEqual({ key: null, file: null, mark: true });
       expect((await startAgain(vault)).state()).toEqual(signedOut());
     });
 
@@ -319,7 +319,7 @@ describe('the mark of an ended session', () => {
     session.signOutHere();
     expect(seen).toEqual([true]);
     await settled();
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
   });
 
   test('without a mark the signed-out page warns until the deletion worked', async () => {
@@ -367,7 +367,7 @@ describe('the mark of an ended session', () => {
     expect(await ben.signIn('ben@example.test', 'x')).toBe('signed_in');
     expect(phone.mark).toBe(true);
     expect((await startAgain(vault)).state()).toEqual(signedOut());
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
   });
 
   test('neither a sign-in nor a late save takes away the mark of a newer sign-out', async () => {

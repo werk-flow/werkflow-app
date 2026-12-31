@@ -58,14 +58,6 @@ export function createSessionStore(vault: Vault) {
       return false;
     }
   }
-  /** Only once the ended session is gone or replaced. A mark left over asks for one more sign-in. */
-  function removeMark(): void {
-    try {
-      vault.deleteMark();
-    } catch {
-      // The next deletion or sign-in tries again.
-    }
-  }
 
   /** Null without a session this phone may open. Throws when the phone does not answer. */
   async function load(): Promise<StoredSession | null> {
@@ -90,15 +82,22 @@ export function createSessionStore(vault: Vault) {
     }
     await vault.writeFile(await vault.encrypt(JSON.stringify(session), key));
     // A late save of the ended session is `current`, so it never takes the mark away.
-    if (chosen === 'new') removeMark();
+    if (chosen === 'current') return;
+    try {
+      vault.deleteMark();
+    } catch {
+      // A mark left over asks for one more sign-in.
+    }
   }
 
-  /** Without its key the file is unreadable, so one of the two deletions is enough to end it. */
+  /**
+   * Without its key the file is unreadable, so one of the two deletions is enough to end it. The mark
+   * stays: a phone can call a file gone that it only could not read.
+   */
   async function clear(): Promise<void> {
     const deletions = await Promise.allSettled([vault.deleteKey(), vault.deleteFile()]);
     if (deletions.every((deletion) => deletion.status === 'rejected'))
       throw new Error('The stored session could not be deleted.');
-    removeMark();
   }
 
   return { load, save, clear, markEnded };
