@@ -41,17 +41,16 @@ import {
   maintenanceCoverageAction,
   maintenanceCoverageDocumentsDialog,
   maintenanceCoverageDocumentsLoading,
-  maintenanceCoverageHeader,
   maintenanceCoveragePanel,
   maintenanceCoverageRow,
   maintenanceDueActionDialog,
-  maintenanceDueHeader,
   maintenanceDuePanel,
   maintenanceDueReason,
   maintenanceDueRow,
   maintenanceDueRowAction,
   maintenanceDueRowOnDate,
   maintenanceDueRowsOfPlan,
+  maintenanceListHeader,
   maintenanceDueServiceCasePicker,
   maintenanceDueSubmit,
   maintenancePlanActionReason,
@@ -160,7 +159,8 @@ async function expectMaintenanceColumns(header: Locator, row: Locator, columns: 
       return { x: bounds.x, width: bounds.width, top: bounds.top, bottom: bounds.bottom };
     }),
   );
-  expect(cells).toHaveLength(4);
+  // A stacked row is its summary above its buttons.
+  expect(cells).toHaveLength(columns ? 4 : 2);
   if (columns) {
     const headings = await header.evaluate((element) =>
       Array.from(element.children).map((cell) => {
@@ -377,7 +377,7 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
     const populatedDueRow = maintenanceDueRow(adminPage, planNumber, firstDueLabel);
     await expect(populatedDueRow).toBeVisible();
     const duePanel = maintenanceDuePanel(adminPage, planNumber, firstDueLabel);
-    const dueHeader = maintenanceDueHeader(duePanel);
+    const dueHeader = maintenanceListHeader(duePanel);
     const planRows = maintenanceDueRowsOfPlan(duePanel, planNumber);
     const openPlanDue = state.dueWork.filter((due) => ['open', 'visit_created'].includes(due.status));
     await expect(planRows).toHaveCount(openPlanDue.length);
@@ -414,7 +414,7 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       async (width) => {
         await verifyMaintenanceResponsiveRow(
           adminPage,
-          maintenanceCoverageHeader(coveragePanel),
+          maintenanceListHeader(coveragePanel),
           coverageRow,
           width,
         );

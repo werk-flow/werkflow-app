@@ -99,7 +99,6 @@ const PAIRS = [
     'components/service/service-list-rows.tsx',
     'components/service/service-list-frame.tsx',
   ],
-  ['components/service/maintenance-lists.tsx'],
   ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
   ['components/zeiterfassung/time-period-list.tsx', 'components/zeiterfassung/time-list-frame.tsx'],
