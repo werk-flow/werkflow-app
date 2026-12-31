@@ -609,19 +609,20 @@ async function storePayrollExportPackage(input: {
     body: packageResult.bytes,
     contentType: 'application/zip',
   });
-  const { error } = await admin.rpc(
-    'finalize_payroll_export',
-    rpcArgs('finalize_payroll_export', {
-      p_actor_id: context.userId,
-      p_organization_id: context.orgId,
-      p_export_id: exportId,
-      p_document_id: null,
-      p_zip_sha256: packageResult.sha256,
-      p_size_bytes: packageResult.bytes.length,
-      p_operation_id: randomUUID(),
-    }),
-  );
-  if (error) throw error;
+  const finalizeArgs = rpcArgs('finalize_payroll_export', {
+    p_actor_id: context.userId,
+    p_organization_id: context.orgId,
+    p_export_id: exportId,
+    p_document_id: null,
+    p_zip_sha256: packageResult.sha256,
+    p_size_bytes: packageResult.bytes.length,
+    p_operation_id: randomUUID(),
+  });
+  const { error } = await admin.rpc('finalize_payroll_export', finalizeArgs);
+  if (!error) return;
+  // The export may be ready although its answer was lost. A repeat answers a ready export with its id.
+  const { error: repeatError } = await admin.rpc('finalize_payroll_export', finalizeArgs);
+  if (repeatError) throw repeatError;
 }
 
 // separate-writes: outside-system — reserve_payroll_export gives the ZIP its key. queue_storage_purge covers the PUT until finalize_payroll_export creates the document and releases the key together. fail_payroll_export records a failure. The next reservation recovers an abandoned export.

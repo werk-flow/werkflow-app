@@ -564,6 +564,7 @@ for (const failure of ['finalize_payroll_export', 'queue_storage_purge']) {
         : [
             ['put', exportPath],
             ['finalize', exportId, null],
+            ['finalize', exportId, null],
           ]),
       ['fail', exportId],
     ],
@@ -576,6 +577,23 @@ for (const failure of ['finalize_payroll_export', 'queue_storage_purge']) {
   );
   assert.deepEqual(loggedSince(), [['generatePayrollExport failed', { code: '57014' }]]);
 }
+const finalizeOperations: unknown[] = [];
+world.rpc = ({ name, args }) => {
+  if (name === 'reserve_payroll_export') return { data: exportId, error: null };
+  if (name === 'fail_payroll_export') exportWrites.push(['fail', args.p_export_id]);
+  if (name !== 'finalize_payroll_export') return { data: null, error: null };
+  finalizeOperations.push(args.p_operation_id);
+  return finalizeOperations.length === 1 ? { data: null, error: timeout } : { data: exportId, error: null };
+};
+assert.deepEqual(
+  await generatePayrollExport(forms.period(ownPeriodId)),
+  { success: true },
+  'an export that committed although its first answer was lost is a success',
+);
+assert.deepEqual(exportWrites.splice(0), [['put', exportPath]], 'a ready export is never marked failed');
+assert.equal(finalizeOperations.length, 2);
+assert.equal(finalizeOperations[0], finalizeOperations[1], 'the repeat keeps the operation id');
+assert.deepEqual(loggedSince(), []);
 console.error = writeError;
 assertCallerScopedCalls(world);
 world.tables = seededTables;
