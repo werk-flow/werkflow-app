@@ -271,6 +271,7 @@ function remainingPeople(props: PhoneProps, start: number, date: string) {
 const PREVIEW_BLOCKS = 10;
 export function phoneWeekPreview(props: PhoneProps) {
   const { model, phoneSelection, headerLabels } = props;
+  const { isManager } = props.actions;
   const rows: PhoneRow[] = [];
   const days = [];
   let remaining = PREVIEW_BLOCKS;
@@ -287,10 +288,10 @@ export function phoneWeekPreview(props: PhoneProps) {
         .slice(0, remaining - away)
         .map(({ job }) => previewVisit(props, person.key, job, column.date));
       const blocks = Math.max(1, away + visits.length);
-      partsLeft -= 1 + blocks;
+      partsLeft -= blocks + (isManager ? 1 : 0);
       remaining -= blocks;
       let style: CSSProperties | undefined;
-      if (!remaining && props.actions.isManager) {
+      if (!remaining && isManager) {
         const space = phonePreviewSpace(items.away.length - away);
         for (let i = visits.length; i < items.jobs.length; i++) {
           const item = items.jobs[i];
@@ -302,7 +303,7 @@ export function phoneWeekPreview(props: PhoneProps) {
           marginBottom: remainingPeople(props, index + 1, column.date),
         };
       }
-      groups.push(loadingPhoneGroup(person, away, visits, style));
+      groups.push(loadingPhoneGroup(person, isManager, away, visits, style));
       if (!remaining) break;
     }
     days.push(

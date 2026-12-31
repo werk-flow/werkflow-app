@@ -942,6 +942,42 @@ for (const [width, week] of [
   });
 }
 
+for (const width of [320, 375]) {
+  test(`the first ${width} px frame of an own week holds the days without a name or the desktop grid`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&populated&busy&employee');
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    await expect(plan.getByRole('grid')).toBeHidden();
+    await expect(plan.getByText('Alex Test').filter({ visible: true })).toHaveCount(0);
+    const before = await visibleDays(plan);
+    await page.evaluate(() => window.hydrateWeek());
+    await expect(plan.getByRole('button', { name: 'Heute, Di 8.9.', exact: true })).toBeEnabled();
+    const ready = await visibleDays(plan);
+    expect(ready.length).toBeGreaterThanOrEqual(3);
+    expect(before.length).toBeGreaterThanOrEqual(ready.length);
+    const values = before.flat();
+    for (const [index, value] of ready.flat().entries())
+      expect(Math.abs(value - (values[index] ?? Infinity))).toBeLessThanOrEqual(8);
+  });
+
+  test(`the first ${width} px frame of an own day holds the visit's place instead of the hours`, async ({
+    page,
+  }) => {
+    await openWeek(page, width, 'calendar&populated&today&employee');
+    const plan = page.getByRole('region', { name: 'Kalenderansicht', exact: true });
+    await expect(plan.getByRole('grid')).toBeHidden();
+    const waiting = plan.getByRole('status', { name: 'Kalender wird geladen' });
+    const place = await waiting.locator('[data-loading-visit="day"]:visible').boundingBox();
+    await page.evaluate(() => window.hydrateWeek());
+    const visit = plan.getByRole('button', { name: /Rohrprüfung/ });
+    await expect(visit).toBeVisible();
+    await expect(waiting).toHaveCount(0);
+    const card = await visit.boundingBox();
+    expect(Math.abs((card?.y ?? 0) - (place?.y ?? Infinity))).toBeLessThanOrEqual(8);
+  });
+}
+
 async function mondayLayout(plan: Locator) {
   return plan
     .locator('section:has(> [data-week-part])')

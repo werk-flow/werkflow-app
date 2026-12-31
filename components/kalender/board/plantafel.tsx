@@ -5,6 +5,7 @@ import { PageHeaderActions } from '@/components/shared/page-action';
 import { VisitLegend } from '@/components/shared/calendar-visit';
 import { CalendarGrid, CalendarGridHead, CalendarGridRows } from '@/components/shared/calendar-grid';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { cn } from '@/lib/utils';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardArrowTarget } from '@/lib/calendar/board-row-filters';
@@ -24,7 +25,7 @@ import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
-import { CalendarPhoneQueueSlot, CalendarQueueContext } from '@/components/shared/calendar-page';
+import { CalendarPhoneQueueSlot } from '@/components/shared/calendar-page';
 import { loadingPhoneWeek, type PhoneSelection } from './phone-week-parts';
 import { EmbeddedCalendarContext } from '../embedded-calendar-context';
 import { PhoneBoard, phoneWeekPreview } from './phone-board';
@@ -262,7 +263,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const { preferences, actions, phone } = props;
   const view = usePlantafelView(props);
   const embedded = useContext(EmbeddedCalendarContext);
-  const firstFrame = useContext(CalendarQueueContext)?.firstFrame;
+  const firstFrame = !useHydrated();
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
   const { columns, rowModels } = model;
@@ -339,6 +340,6 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
     </>
   );
   // In the standalone week one reset follows the desktop grid but precedes the phone list.
-  if (embedded || !actions.isManager) return content;
+  if (embedded) return content;
   return <div className={preview && reset ? 'flex flex-col' : 'contents'}>{content}</div>;
 }

@@ -8,6 +8,7 @@ import {
   CALENDAR_WEEK_SCROLL_STYLE,
 } from '@/components/shared/calendar-grid';
 import { VisitLegend } from '@/components/shared/calendar-visit';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
@@ -196,6 +197,7 @@ function CalendarPlan({
   error: React.ReactNode;
 }) {
   const queue = useContext(CalendarQueueContext);
+  const firstFrame = !useHydrated() && !isLoading;
   const content = showUnavailable ? (
     <FailedSurface {...surface} error={error} />
   ) : isLoading ? (
@@ -203,15 +205,28 @@ function CalendarPlan({
   ) : (
     <CalendarSurface {...surface} />
   );
-  if (!queue?.active) return content;
-  const { viewState, todayIso } = surface;
+  const { viewState, todayIso, isAdminOrManager } = surface;
+  const ownDay = viewState.view === 'day' && !isAdminOrManager;
+  if (viewState.view !== 'week' && !ownDay) return content;
+  // The server cannot know the width, so CSS shows a phone its own layout until hydration.
   // A resolved week chooses its phone preview after Plantafel has applied the saved filters.
-  const firstWeek = queue.firstFrame && !isLoading && showUnavailable;
+  const firstWeek = firstFrame && !ownDay && showUnavailable;
+  const firstDay = firstFrame && ownDay && !showUnavailable;
   return (
     <>
-      {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
+      {firstWeek &&
+        loadingPhoneWeek(
+          weekColumns(viewState, todayIso),
+          isAdminOrManager ? 6 : 1,
+          viewState.phoneSelection.date,
+        )}
+      {firstDay && (
+        <div className="sm:hidden">
+          <LoadingSurface {...surface} />
+        </div>
+      )}
       {/* Detach both parts together so the queue can measure focus before the dates disappear. */}
-      {queue.inert && (
+      {queue?.inert && (
         <div className="contents">
           <PhoneDates
             columns={weekColumns(viewState, todayIso)}
@@ -222,8 +237,10 @@ function CalendarPlan({
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
       <div
-        inert={queue.inert}
-        className={firstWeek ? 'hidden sm:block' : queue.inert ? 'opacity-60' : 'contents'}
+        inert={queue?.inert}
+        className={
+          firstWeek || firstDay ? 'contents max-sm:hidden' : queue?.inert ? 'opacity-60' : 'contents'
+        }
       >
         {content}
       </div>

@@ -28,7 +28,8 @@ const root = hasWeek ? null : createRoot(document.body);
 const initialDate = '2026-09-08';
 const busy = location.search.includes('busy');
 const overflow = new URLSearchParams(location.search).get('overflow');
-const people = overflow === 'large' ? 16 : overflow === 'mixed' ? 13 : busy || overflow ? 1 : 0;
+const personal = role === 'employee';
+const people = overflow === 'large' ? 16 : overflow === 'mixed' ? 13 : busy || overflow || personal ? 1 : 0;
 const monday = busy
   ? ['Wartung', 'Prüfung', 'Einbau']
   : Array.from({ length: overflow === 'stack' || overflow === 'mixed' ? 14 : 0 }, (_, i) => 'Wartung ' + i);
@@ -42,9 +43,13 @@ const prefetched = {
       ...monday.map((title, index) => ({
         ...contractJob(title),
         plannedDate: '2026-09-07',
+        assignedUserIds: personal ? ['contract-caller'] : [],
         assignedEmployeeRecordIds: [overflow === 'mixed' && index >= 12 ? 'r9' : 'r1'],
       })),
-      contractJob('Rohrprüfung'),
+      {
+        ...contractJob('Rohrprüfung'),
+        ...(personal && { assignedUserIds: ['contract-caller'], assignedEmployeeRecordIds: ['r1'] }),
+      },
     ],
     vacation: [],
     sickness: [],
@@ -53,9 +58,9 @@ const prefetched = {
       rows: Array.from({ length: people }, (_, i) => ({
         employeeRecordId: 'r' + (i + 1),
         displayName: overflow ? 'Alex Test ' + String(i + 1).padStart(2, '0') : 'Alex Test',
-        userId: null,
+        userId: personal ? 'contract-caller' : null,
         role: null,
-        hasLogin: false,
+        hasLogin: personal,
         teamId: null,
         teamName: null,
         entryDate: null,
@@ -84,7 +89,7 @@ function week() {
         },
       })}
       {...(hasWeek ? prefetched : {})}
-      initialView="week"
+      initialView={location.search.includes('today') ? 'day' : 'week'}
     />
   );
 }

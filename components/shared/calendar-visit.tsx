@@ -118,7 +118,7 @@ export function loadingVisit() {
 function visitSkeleton(week: WeekVisitSize | undefined) {
   return (
     <div
-      data-loading-visit={week ? 'week' : undefined}
+      data-loading-visit={week ? 'week' : 'day'}
       className={cn(VISIT_LAYOUT[week ?? 'board'], 'flex h-full flex-col rounded-sm border bg-card text-xs')}
     >
       <div className={cn(TITLE, week && weekTitle(week))}>

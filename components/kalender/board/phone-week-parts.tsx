@@ -210,19 +210,22 @@ export function phonePreviewSpace(away = 0) {
 
 export function loadingPhoneGroup(
   { row, key }: BoardRowModel,
+  named: boolean,
   away: number,
   visits: PreviewVisit[],
   style?: CSSProperties,
 ) {
   return (
     <div key={key} className={GROUP} style={style}>
-      <div className={HEADING}>
-        {row && <div {...skeletonProps('size-6.5 shrink-0 rounded-full')} />}
-        <div {...skeletonProps(PHONE_NAME_CLASS)}>
-          <span className="invisible">{row?.displayName ?? UNASSIGNED_HEADING}</span>
+      {named && (
+        <div className={HEADING}>
+          {row && <div {...skeletonProps('size-6.5 shrink-0 rounded-full')} />}
+          <div {...skeletonProps(PHONE_NAME_CLASS)}>
+            <span className="invisible">{row?.displayName ?? UNASSIGNED_HEADING}</span>
+          </div>
+          {row && <div className="w-20 shrink-0" />}
         </div>
-        {row && <div className="w-20 shrink-0" />}
-      </div>
+      )}
       {Array.from({ length: visits.length ? away : Math.max(1, away) }, (_, index) => (
         <div key={index} {...skeletonProps('rounded-sm h-11')} />
       ))}
