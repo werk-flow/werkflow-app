@@ -1,7 +1,7 @@
 -- Two people could set off parts of the same credit, or settle parts of the same invoice, from pages opened before
 -- either entry (werk-flow/werkflow-planning#1589). The office now sets a credit off through a function that compares
--- both amounts its page showed. Safe for the previous release: set_off_supplier_credit, which that release
--- calls, stays as it is.
+-- both amounts its page showed. Safe for the previous release: set_off_supplier_credit, which an app build
+-- from before this function calls, stays as it is.
 
 -- Sets a supplier's credit off against an open invoice of that supplier and answers the entry. p_expected_credit_cents
 -- and p_expected_open_cents are what the caller's page showed. Refusals: open_amount_changed, read_committed_required,
