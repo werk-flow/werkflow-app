@@ -125,7 +125,7 @@ export type TimeEntry = {
   correctionSourceFingerprint?: string | undefined;
   pendingCorrectionRequestId?: string | undefined;
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
-  /** On an entry that a pending correction would change: whether that request waits for the caller's answer. */
+  /** On an entry that pending corrections would change: whether one of them waits for the caller's answer. */
   pendingCorrectionAwaitsCaller?: boolean | undefined;
   isProvisionalCorrection?: boolean | undefined;
   /**

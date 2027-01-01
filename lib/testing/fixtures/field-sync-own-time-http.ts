@@ -378,16 +378,16 @@ await withSecondRequest(
   pendingEntry,
   async () => assert.equal(await pendingOf(pendingEntry), null, 'a request about another person never shows'),
 );
-// Of two requests that name one entry, the one with the question shows, in either order.
-for (const [first, second, requestId] of [
-  ['clarification_required', 'submitted', correctionRequest],
-  ['submitted', 'clarification_required', secondRequest],
+// Two requests can name one entry. Its mark names the last one read, and a question on either shows.
+for (const [first, second] of [
+  ['clarification_required', 'submitted'],
+  ['submitted', 'clarification_required'],
 ] as const) {
   ownRequest.status = first;
   await withSecondRequest({ status: second }, correctedEntry, async () =>
     assert.deepEqual(
       await pendingOf(correctedEntry),
-      { requestId, kind: 'edit', awaitsAnswer: true },
+      { requestId: secondRequest, kind: 'edit', awaitsAnswer: true },
       `a request ${first} beside one ${second}`,
     ),
   );

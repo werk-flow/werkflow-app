@@ -40,7 +40,7 @@ const ownTimeEntrySchema = z.strictObject({
     .strictObject({
       requestId: z.string(),
       kind: z.string(),
-      /** The office asked a question about the request, and the caller is the one who answers it. */
+      /** The office asked a question about this or another open request for the entry, which the caller answers. */
       awaitsAnswer: z.boolean(),
     })
     .nullable(),

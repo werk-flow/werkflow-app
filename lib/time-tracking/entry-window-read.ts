@@ -25,44 +25,45 @@ import { windowReadEnd } from './work-sessions';
 
 type ProvisionalSource = ProvisionalTimeCorrectionProjection['sources'][number];
 
-/**
- * Each official entry with the pending correction that would change it, when one exists. Of several, it
- * names the one that waits for the caller's answer.
- */
+/** Each official entry with the pending correction that would change it, when one exists. */
 function markPendingCorrections(
   entries: readonly TimeEntry[],
   sources: readonly ProvisionalSource[],
 ): TimeEntry[] {
-  // The last request of a source wins in the maps below.
-  const ordered = sources.toSorted((left, right) => Number(left.awaitsCaller) - Number(right.awaitsCaller));
   const pendingByLegacyId = new Map(
-    ordered
+    sources
       .filter((source) => source.sourceKind === 'legacy_entry')
       .map((source) => [source.sourceId, source]),
   );
   const pendingBySegmentId = new Map(
-    ordered
+    sources
       .filter((source) => source.sourceKind === 'canonical_segment')
       .map((source) => [source.sourceId, source]),
   );
   const pendingByApplicationId = new Map(
-    ordered
+    sources
       .filter((source) => source.sourceKind === 'correction_application')
       .map((source) => [source.sourceId, source]),
   );
+  // Several requests can name one entry. Its mark names one of them, and a question on any waits for the caller.
+  const askedSourceIds = new Set(
+    sources.filter((source) => source.awaitsCaller).map((source) => source.sourceId),
+  );
   return entries.map((entry) => {
-    const matches = [
-      pendingByLegacyId.get(boundaryOf(entry).id),
-      entry.canonicalSegmentId ? pendingBySegmentId.get(entry.canonicalSegmentId) : undefined,
-      entry.correctionApplicationId ? pendingByApplicationId.get(entry.correctionApplicationId) : undefined,
-    ];
-    const pending = matches.find((match) => match?.awaitsCaller) ?? matches.find(Boolean);
+    const pending =
+      pendingByLegacyId.get(boundaryOf(entry).id) ??
+      (entry.canonicalSegmentId ? pendingBySegmentId.get(entry.canonicalSegmentId) : undefined) ??
+      (entry.correctionApplicationId ? pendingByApplicationId.get(entry.correctionApplicationId) : undefined);
     return pending
       ? {
           ...entry,
           pendingCorrectionRequestId: pending.requestId,
           pendingCorrectionKind: pending.kind,
-          pendingCorrectionAwaitsCaller: pending.awaitsCaller,
+          pendingCorrectionAwaitsCaller: [
+            boundaryOf(entry).id,
+            entry.canonicalSegmentId,
+            entry.correctionApplicationId,
+          ].some((id) => id && askedSourceIds.has(id)),
         }
       : entry;
   });
