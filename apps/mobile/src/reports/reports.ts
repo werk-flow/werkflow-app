@@ -29,8 +29,8 @@ export type OpenReport = {
   unsaved?: boolean;
   /** In memory only. An editor opened before a store replacement cannot repopulate it. */
   generation?: number;
-  /** The sign-in that opened it. A lost membership voids it (session/losses.ts). */
-  signIn?: number | undefined;
+  /** The session's generation that opened it. A lost membership voids it (session/losses.ts). */
+  openedIn?: number | undefined;
 };
 /** The job a report is started for, and since when the person's clock runs on it, if it does. */
 type ReportStart = {
@@ -131,7 +131,8 @@ export function createReports({
   }
   // The rows are stopped, and what only the open app holds goes. A queued write asks `editable` in its turn.
   const isLost = watchLosses(session, (loss, isIn) => {
-    void store.revoke(loss).catch(() => set({ failed: true }));
+    const stopped = 'memberships' in loss ? store.revokeUnlisted(loss) : store.revoke(loss);
+    void stopped.catch(() => set({ failed: true }));
     for (const [id, { owner }] of failedEdits) if (isIn(owner)) failedEdits.delete(id);
     const sources: string[] = [];
     for (const [id, { owner, left }] of imports)
@@ -267,8 +268,8 @@ export function createReports({
   const editable = (report: OpenReport) =>
     (report.generation ?? 0) === generation &&
     !deleted.has(report.reportId) &&
-    !isLost(report.owner, report.signIn);
-  const opened = () => ({ generation, signIn: session.binding()?.signIn });
+    !isLost(report.owner, report.openedIn);
+  const opened = () => ({ generation, openedIn: session.binding()?.generation });
   store.onDiscard(() => {
     generation++;
     unwritten.clear();

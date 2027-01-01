@@ -370,6 +370,7 @@ export function createReportStore(device: DeviceStore) {
       return attached;
     },
     revoke: device.revokeReports,
+    revokeUnlisted: device.revokeUnlisted,
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
     async forgetLost(now: Date, sourcesFor: (id: string) => readonly string[]) {
       const expired: string[] = [];

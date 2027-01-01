@@ -247,9 +247,9 @@ export function createVisitOutcomes({
     /** Fixes a report at this moment for the signed-in person; null before the server named their organization. */
     press(report: JobVisitOutcomePayload): NewOutcome | null {
       const owner = ownerNow();
-      const signIn = session.binding()?.signIn;
+      const openedIn = session.binding()?.generation;
       return (
-        owner && { owner, signIn, operationId: createId(), capturedAt: new Date().toISOString(), report }
+        owner && { owner, openedIn, operationId: createId(), capturedAt: new Date().toISOString(), report }
       );
     },
     /** Keeps a report on the phone in place of `replaces`, then sends. After `not_saved` the same one can be saved again. */
@@ -257,7 +257,7 @@ export function createVisitOutcomes({
       if (
         keyOf(ownerNow()) !== keyOf(outcome.owner) ||
         session.isOutdated() ||
-        isLost(outcome.owner, outcome.signIn)
+        isLost(outcome.owner, outcome.openedIn)
       )
         return 'not_saved';
       const held = await change(() => store.save(outcome, replaces));
