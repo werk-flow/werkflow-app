@@ -413,16 +413,23 @@ test('a contact email that is not one address marks the field, focuses it and se
   await expectHeldWrite(page, 'update-client-contact');
 });
 
-test('a contact without a site can take one', async ({ page }) => {
+test('a contact without a site can take one that is not the main site', async ({ page }) => {
+  await page.evaluate(() => {
+    const { sites } = window.uiContractClientRelations;
+    const original = sites[0];
+    if (!original) throw new Error('Missing contract site');
+    sites.push({ ...original, id: 'other-site', name: 'Hinterhaus', isPrimary: false });
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
   await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('E-Mail', { exact: true }).fill('');
   await dialog.getByRole('combobox', { name: 'Einsatzort', exact: true }).click();
-  await page.getByRole('option', { name: /Heizungskeller/ }).click();
+  await page.getByRole('option', { name: /Hinterhaus/ }).click();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expectHeldWrite(page, 'update-client-contact');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
-    input: { siteId: 'contract-site', siteRole: 'mieter' },
+    input: { siteId: 'other-site', siteRole: 'mieter' },
   });
 });
 
