@@ -101,6 +101,7 @@ describe('the due action dialog asks only for what the chosen action sends', () 
     expect(dueActionRefusal('maintenance_next_action_owner_invalid', VALUES)?.field).toBe(
       'nextActionOwnerId',
     );
+    expect(dueActionRefusal('owner_not_found', VALUES)?.field).toBe('nextActionOwnerId');
     expect(dueActionRefusal('maintenance_return_date_taken', VALUES)?.field).toBe('nextActionTargetDate');
     expect(dueActionRefusal('maintenance_stale_version', VALUES)).toBeNull();
   });

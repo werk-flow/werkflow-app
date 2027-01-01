@@ -24,7 +24,6 @@
   "app_private.transition_time_activity(uuid, uuid, uuid, text, time_operation_kind, uuid, bigint, time_segment_kind, time_allocation_kind, uuid, planning_internal_type, time_travel_route, time_travel_role, time_standby_context, boolean, timestamp with time zone, timestamp with time zone)": 1,
   "app_private.unpark_work_target_base(uuid, uuid, text, uuid, bigint, text)": 1,
   "app_private.validate_attention_source_org()": 1,
-  "app_private.validate_client_follow_up_org()": 1,
   "app_private.validate_document_link_org()": 1,
   "app_private.validate_job_qualification_assessment_org()": 1,
   "public.add_admin_membership()": 1,

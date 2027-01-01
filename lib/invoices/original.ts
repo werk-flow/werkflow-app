@@ -66,7 +66,8 @@ export function calculatedInvoiceOf(
   if (!draft) return null;
   const calculated = calculateInvoice(draft);
   // A Schlussrechnung draft's issue stores the totals computed here, so its stored ones are not read: a
-  // correction's draft holds the totals left of the invoice it corrects until it is saved.
+  // correction's draft submitted for release before 20271222120166 still holds what was left of the invoice
+  // it corrects.
   if (invoice.status === 'entwurf' && invoice.kind === 'schlussrechnung') return calculated;
   const stored = invoice.status === 'entwurf' ? calculated.undeducted : calculated.totals;
   if (stored.grossCents !== invoice.grossCents || stored.taxCents !== invoice.taxCents) {

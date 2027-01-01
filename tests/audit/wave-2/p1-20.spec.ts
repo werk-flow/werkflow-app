@@ -16,6 +16,7 @@ import { MAINTENANCE_PLAN_ERROR_MESSAGES } from '../../../components/service/mai
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import { formatGermanDate } from '../../../lib/utils';
 import { expect, test } from '../support/fixtures';
+import { removeRoute } from '../support/network';
 import { captureResponsiveSection } from '../support/visual-evidence';
 import { seedCustomer } from '../../golden/support/db/customers';
 import {
@@ -493,7 +494,7 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       try {
         await Promise.all(heldReads);
       } finally {
-        await adminPage.unroute(readUrl, holdCoverageRead);
+        await removeRoute(adminPage, readUrl, holdCoverageRead);
       }
     }
     const loadedDocument = contextualDocumentsSection(documentsDialog)
@@ -588,7 +589,7 @@ test.describe('P1-20 exhaustive maintenance audit @AUDIT-W2-P1-20 @AUDIT-W2', ()
       release();
     }
     await expect(dialog).toHaveCount(0);
-    await adminPage.unroute('**/service/wartung*', holdPause);
+    await removeRoute(adminPage, '**/service/wartung*', holdPause);
     expect(writes).toBe(1);
   });
 

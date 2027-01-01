@@ -5,6 +5,7 @@
 // assigned job; due work, plans and jobs of another organization are unreachable.
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
+import { ASSIGNABLE_MANAGERS, seedManagerAssignees } from './manager-assignee-rows';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const foreignPlanId = '8e000000-0000-4000-8000-000000000001';
@@ -174,6 +175,19 @@ signInAs(world, 'buero');
 await assertRefused(world, [officeCalls[4]], { success: false, error: 'maintenance_due_not_found' }, 'reads');
 assert.deepEqual(await getMaintenanceEvidenceOptions(foreignJobId), { success: true, options: [] });
 assert.deepEqual(await getAssignedMaintenanceContextForJob(foreignJobId), { success: true, contexts: [] });
+
+// Only an office member with access can take over a next step. Without the access the catalogs fail to load.
+seedManagerAssignees(world.tables);
+assert.deepEqual(await getMaintenanceCatalogs(), {
+  success: true,
+  catalogs: { templates: [], followUpOwners: ASSIGNABLE_MANAGERS },
+});
+world.failingTables.add('employee_records');
+assert.deepEqual(await getMaintenanceCatalogs(), { success: false, error: 'maintenance_load_failed' });
+world.failingTables.clear();
+// Who lost access while the visit was being saved is refused by the follow-up's own check.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'owner_not_found' } });
+assert.deepEqual(await officeCalls[6][1](), { success: false, error: 'owner_not_found' });
 
 // The write functions refuse foreign ids under their lock because the action
 // passes the caller's organization; one call each.
