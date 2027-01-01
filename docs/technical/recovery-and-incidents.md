@@ -31,7 +31,7 @@ The Vercel Pro checklist is werk-flow/werkflow-planning#216. Point-in-time recov
 2. `backup` takes a full `pg_dump` as the superuser, as the provider's daily backup does, and copies the bytes to a backup bucket, with one upload made after the dump.
 3. `remove-source` drops the source database and deletes its objects key by key.
 4. `restore` loads the dump in one transaction and copies the bytes to a new bucket.
-5. `verify` compares migration history, schema and row counts. Every current and historical document path must have its object, size and bytes, and the late upload must be the only orphan. A deliberately removed object must fail and name its document. A foreign member and an unassigned employee must read exactly as before. Signed access must work, unsigned and tampered access fail. Last, the organization must be deletable.
+5. `verify` compares migration history, schema and row counts. Every current and historical document path must have its object, size and bytes, and the late upload must be the only orphan. A removed object must fail and name its document. A foreign member and an unassigned employee must read exactly as before. Signed access must work, unsigned and tampered access fail. Last, deleting the organization must succeed.
 
 The journal names missing documents and orphan objects by id, never a path, file name or content.
 
