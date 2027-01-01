@@ -64,10 +64,10 @@ function useLeistungWrites(current: boolean, entries: readonly LeistungListEntry
 
   const submitDialog = async (submit: LeistungDialogSubmit): Promise<ActionResult> => {
     if (submit.mode === 'edit') {
-      const input = leistungEditInput(submit.fields, submit.leistungId);
-      const result = await settled(submit.leistungId, () => ownWrites.track(updateLeistung(input)));
+      const input = leistungEditInput(submit.fields, submit.opened);
+      const result = await settled(input.leistungId, () => ownWrites.track(updateLeistung(input)));
       if (result.success)
-        showBanner({ variant: 'success', message: `Leistung „${input.name.trim()}“ gespeichert.` });
+        showBanner({ variant: 'success', message: `Leistung „${submit.fields.name.trim()}“ gespeichert.` });
       return result;
     }
     const fields = leistungFieldsInput(submit.fields);
@@ -216,9 +216,6 @@ function LeistungDialogs({
   onClose: () => void;
 }) {
   const createDialog = usePageAction();
-  const entry = openDialog
-    ? (page?.entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry)
-    : undefined;
   return (
     <>
       {createDialog.open && (
@@ -229,18 +226,18 @@ function LeistungDialogs({
           onSubmit={writes.submitDialog}
         />
       )}
-      {openDialog?.kind === 'edit' && entry && (
+      {openDialog?.kind === 'edit' && (
         <LeistungDialog
           retryStale={retryStale}
-          entry={entry}
+          entry={openDialog.entry}
           onClose={onClose}
           onSubmit={writes.submitDialog}
         />
       )}
-      {openDialog?.kind === 'prices' && entry && (
+      {openDialog?.kind === 'prices' && (
         <LeistungPriceDialog
           retryStale={retryStale}
-          entry={entry}
+          entry={page?.entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry}
           priceDate={page?.priceDate ?? openDialog.priceDate}
           onClose={onClose}
           onAddPrice={writes.addPrice}

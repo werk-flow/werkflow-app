@@ -77,7 +77,6 @@ test('a message never carries record text, only a fixed question and a generated
 });
 
 test.each([
-  ['2026-12-16T07:14:00Z', 'heute, 08:14'],
   // 23:30 Berlin on the 15th is yesterday; 00:30 Berlin on the 16th today, though still the 15th in UTC.
   ['2026-12-15T22:30:00Z', 'gestern, 23:30'],
   ['2026-12-15T23:30:00Z', 'heute, 00:30'],

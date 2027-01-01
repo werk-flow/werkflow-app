@@ -23,7 +23,7 @@ import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { getSettingsRoute } from '@/lib/settings/sections';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';

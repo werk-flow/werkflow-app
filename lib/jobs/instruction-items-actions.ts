@@ -16,6 +16,7 @@ import {
   type CreateJobInstructionItemResult,
   type DeleteJobInstructionItemResult,
   type GetJobInstructionItemsResult,
+  type InstructionListOwner,
   type JobInstructionItemRow,
   type ReorderJobInstructionItemsResult,
   type ToggleJobInstructionItemCompletionResult,
@@ -24,22 +25,18 @@ import {
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import {
-  getHydratedInstructionItems,
-  readInstructionItemRows,
-  type InstructionListQuery,
-} from './instruction-list-read';
+import { getHydratedInstructionItems, type InstructionListQuery } from './instruction-list-read';
 
 // Boundary schemas: every argument is bounded before use. The detail limits
 // mirror update_instruction_item_details, which rejects longer values.
 const MAX_INSTRUCTION_ITEMS = 1000;
 const instructionContentSchema = z.string().max(10_000);
 const instructionItemIdsSchema = z.array(uuidSchema).max(MAX_INSTRUCTION_ITEMS);
-const createProjectItemSchema = z.object({ projectId: uuidSchema, content: instructionContentSchema });
+const createItemSchema = z.object({ content: instructionContentSchema, attemptKey: uuidSchema });
+const createProjectItemSchema = createItemSchema.extend({ projectId: uuidSchema });
 const reorderProjectItemsSchema = z.object({ projectId: uuidSchema, itemIds: instructionItemIdsSchema });
-const createJobItemSchema = z.object({
+const createJobItemSchema = createItemSchema.extend({
   jobId: uuidSchema,
-  content: instructionContentSchema,
   afterItemId: uuidSchema.nullish(),
 });
 const updateItemContentSchema = z.object({ itemId: uuidSchema, content: instructionContentSchema });
@@ -97,12 +94,6 @@ type AuthorizedItemContext =
       isManagerOrAbove: boolean;
     }
   | ActionFailure;
-
-type CreateJobInstructionItemInput = {
-  jobId: string;
-  content: string;
-  afterItemId?: string | null;
-};
 
 type UpdateJobInstructionItemInput = {
   itemId: string;
@@ -202,15 +193,6 @@ async function getAuthorizedItemContext(itemId: string): Promise<AuthorizedItemC
   };
 }
 
-async function readInstructionItemIds(
-  admin: AdminClient,
-  orgId: string,
-  owner: InstructionListQuery,
-): Promise<string[] | null> {
-  const rows = await readInstructionItemRows(admin, orgId, owner);
-  return rows ? rows.map((row) => row.id) : null;
-}
-
 /**
  * Puts the whole list in the given order in one transaction; the function
  * refuses with invalid_reorder unless the ids are exactly the current list.
@@ -278,39 +260,15 @@ export async function getProjectInstructionItems(
   });
 }
 
-export async function createProjectInstructionItem(rawInput: {
-  projectId: string;
-  content: string;
-}): Promise<CreateJobInstructionItemResult> {
+export async function createProjectInstructionItem(
+  rawInput: z.input<typeof createProjectItemSchema>,
+): Promise<CreateJobInstructionItemResult> {
   const parsedInput = createProjectItemSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false as const, error: 'invalid_input' };
   const input = parsedInput.data;
   const context = await getAuthorizedProjectContext(input.projectId);
   if (!context.success) return context;
-  const content = input.content.trim();
-  if (!content) return { success: false as const, error: 'content_required' };
-  const currentIds = await readInstructionItemIds(context.admin, context.orgId, {
-    column: 'project_id',
-    id: input.projectId,
-  });
-  if (!currentIds) return { success: false as const, error: 'create_failed' };
-  const { data: row, error } = await context.admin
-    .from('job_instruction_items')
-    .insert({
-      organization_id: context.orgId,
-      project_id: input.projectId,
-      content,
-      sort_order: currentIds.length,
-      created_by: context.userId,
-    })
-    .select('*')
-    .single();
-  if (error || !row) {
-    logError('Failed to create project instruction item:', error);
-    return { success: false as const, error: 'create_failed' };
-  }
-  revalidateInstructionItemPaths();
-  return readSavedInstructionItem(context.admin, context.orgId, row.id, [context.userId]);
+  return createInstructionItem(context, input, null);
 }
 
 export async function reorderProjectInstructionItems(rawInput: {
@@ -348,7 +306,7 @@ export async function getJobInstructionItems(rawJobId: string): Promise<GetJobIn
 }
 
 export async function createJobInstructionItem(
-  rawInput: CreateJobInstructionItemInput,
+  rawInput: z.input<typeof createJobItemSchema>,
 ): Promise<CreateJobInstructionItemResult> {
   const parsedInput = createJobItemSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
@@ -360,28 +318,43 @@ export async function createJobInstructionItem(
     return { success: false, error: 'not_authorized' };
   }
 
-  const content = input.content.trim();
-  if (!content) {
-    return { success: false, error: 'content_required' };
-  }
+  return createInstructionItem(context, input, input.afterItemId ?? null);
+}
 
-  // One transaction: the insert after the named item and the renumbered list.
+async function createInstructionItem(
+  context: InstructionListOwner & { admin: AdminClient; orgId: string; userId: string },
+  input: z.infer<typeof createItemSchema>,
+  afterItemId: string | null,
+): Promise<CreateJobInstructionItemResult> {
+  const content = input.content.trim();
+  if (!content) return { success: false, error: 'content_required' };
+
   const { data: createdItemId, error } = await context.admin.rpc(
-    'create_job_instruction_item',
-    rpcArgs('create_job_instruction_item', {
+    'create_instruction_item_once',
+    rpcArgs('create_instruction_item_once', {
       p_organization_id: context.orgId,
-      p_job_id: context.jobId,
       p_actor_id: context.userId,
+      p_attempt_key: input.attemptKey,
+      p_job_id: context.jobId ?? null,
+      p_project_id: context.projectId ?? null,
       p_content: content,
-      p_after_item_id: input.afterItemId ?? null,
+      p_after_item_id: afterItemId,
     }),
   );
 
   if (error) {
     return workWriteFailure(
-      'Failed to create instruction item:',
+      context.projectId ? 'Failed to create project instruction item:' : 'Failed to create instruction item:',
       error,
-      ['job_not_found', 'content_required', 'item_not_found'],
+      [
+        'invalid_input',
+        'not_authorized',
+        'attempt_changed',
+        'job_not_found',
+        'project_not_found',
+        'content_required',
+        'item_not_found',
+      ],
       'create_failed',
     );
   }

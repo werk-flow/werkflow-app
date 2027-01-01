@@ -4,14 +4,15 @@ import { resolve } from 'node:path';
 // Run in a child process so replaced framework modules cannot leak into other tests.
 const root = resolve(import.meta.dir, '../../..');
 let committed = false;
-let writes = 0;
+const writes: string[] = [];
 let readsAfterCommit = 0;
 let manager = true;
 let writeFailure = false;
 class Query {
-  private write = false;
   private organization: string | undefined;
-  constructor(private table: string) {}
+  constructor(private table: string) {
+    expect(table).not.toBe('job_material_lines');
+  }
   select(): this {
     return this;
   }
@@ -20,15 +21,6 @@ class Query {
     return this;
   }
   in(): this {
-    return this;
-  }
-  insert(row: { organization_id: string }): this {
-    this.write = true;
-    this.organization = row.organization_id;
-    return this;
-  }
-  update(): this {
-    this.write = true;
     return this;
   }
   async maybeSingle() {
@@ -42,14 +34,9 @@ class Query {
   }
   execute(): { data: Record<string, unknown> | null; error: { message: string } | null } {
     expect(this.organization).toBe('owned-org');
-    if (committed && !this.write) {
+    if (committed) {
       readsAfterCommit += 1;
       return { data: null, error: { message: 'Hydration offline' } };
-    }
-    if (this.write) {
-      if (writeFailure) return { data: null, error: { message: 'Write rejected' } };
-      committed = true;
-      writes += 1;
     }
     return {
       data: {
@@ -78,13 +65,12 @@ mock.module(resolve(root, 'lib/jobs/auth.ts'), () => ({
     context: { orgId: 'owned-org', userId: 'actor', isManagerOrAbove: manager },
   }),
 }));
-// plan_job_material: one write in the caller's organization that returns the line id.
+// Planning or editing makes one write in the caller's organization that returns the line id.
 async function rpc(name: string, args: { p_organization_id: string }) {
-  expect(name).toBe('plan_job_material');
   expect(args.p_organization_id).toBe('owned-org');
   if (writeFailure) return { data: null, error: { message: 'Write rejected' } };
   committed = true;
-  writes += 1;
+  writes.push(name);
   return { data: '00000000-0000-4000-8000-0000000000a1', error: null };
 }
 mock.module(resolve(root, 'lib/supabase/admin.ts'), () => ({
@@ -94,36 +80,50 @@ const { createJobMaterialLine, createProjectMaterialLine, updateJobMaterialLine 
   '../../inventory/actions'
 );
 const actions = [
-  () =>
-    createJobMaterialLine({
-      jobId: '00000000-0000-4000-8000-0000000000a3',
-      itemId: '00000000-0000-4000-8000-0000000000a2',
-      plannedQuantity: 2,
-    }),
-  () =>
-    createProjectMaterialLine({
-      projectId: '00000000-0000-4000-8000-0000000000a4',
-      itemId: '00000000-0000-4000-8000-0000000000a2',
-      plannedQuantity: 2,
-    }),
-  () => updateJobMaterialLine({ lineId: '00000000-0000-4000-8000-0000000000a1', plannedQuantity: 2 }),
-];
-for (const action of actions) {
+  [
+    'plan_job_material',
+    () =>
+      createJobMaterialLine({
+        jobId: '00000000-0000-4000-8000-0000000000a3',
+        itemId: '00000000-0000-4000-8000-0000000000a2',
+        plannedQuantity: 2,
+      }),
+  ],
+  [
+    'plan_job_material',
+    () =>
+      createProjectMaterialLine({
+        projectId: '00000000-0000-4000-8000-0000000000a4',
+        itemId: '00000000-0000-4000-8000-0000000000a2',
+        plannedQuantity: 2,
+      }),
+  ],
+  [
+    'update_job_material_line',
+    () =>
+      updateJobMaterialLine({
+        lineId: '00000000-0000-4000-8000-0000000000a1',
+        plannedQuantity: 2,
+        expected: { plannedQuantity: 1 },
+      }),
+  ],
+] as const;
+for (const [rpcName, action] of actions) {
   committed = false;
-  writes = 0;
+  writes.length = 0;
   readsAfterCommit = 0;
   manager = true;
   writeFailure = false;
   expect(await action()).toEqual({ success: true, lineId: '00000000-0000-4000-8000-0000000000a1' });
-  expect(writes).toBe(1);
+  expect(writes).toEqual([rpcName]);
   expect(readsAfterCommit).toBe(0);
   committed = false;
-  writes = 0;
+  writes.length = 0;
   manager = false;
   expect(await action()).toEqual({ success: false, error: 'not_authorized' });
-  expect(writes).toBe(0);
+  expect(writes).toHaveLength(0);
   manager = true;
   writeFailure = true;
   expect((await action()).success).toBe(false);
-  expect(writes).toBe(0);
+  expect(writes).toHaveLength(0);
 }

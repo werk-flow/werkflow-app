@@ -24190,6 +24190,18 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_instruction_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_after_item_id: string;
+          p_attempt_key: string;
+          p_content: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: string;
+      };
       create_invoice:
         | {
             Args: {
@@ -26131,6 +26143,15 @@ export type Database = {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      insert_sign_out_clock_out: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_timeline_revision: number;
+          p_timestamp: string;
+        };
+        Returns: string;
       };
       issue_final_invoice: {
         Args: {
@@ -31647,6 +31668,15 @@ export type Database = {
           p_requirement_state: string;
         };
         Returns: undefined;
+      };
+      update_job_material_line: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_line_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
       };
       update_job_with_assignments: {
         Args: {

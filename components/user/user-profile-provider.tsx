@@ -1,35 +1,12 @@
 'use client';
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { logError } from '@/lib/logging';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getProfileAvatarUrl } from '@/lib/profile-avatar';
 import type { UserProfile } from '@/lib/profile-reference';
-
-// Types
-export type UserProfileContextValue = {
-  profile: UserProfile | null;
-  isLoading: boolean;
-  /** A new shell read supersedes retries of the previous failure. */
-  shellVersion: number;
-  /** The last read failed. `profile` keeps what an earlier read gave, or null. */
-  readFailed: boolean;
-  /** Never throws: a failed read shows in `readFailed`. */
-  refreshProfile: () => Promise<void>;
-};
-
-// Context
-const UserProfileContext = createContext<UserProfileContextValue | null>(null);
+import { UserProfileContext, type UserProfileContextValue } from './user-profile-context';
 
 // Provider props
 type UserProfileProviderProps = {
@@ -71,6 +48,7 @@ type ProfileRead = {
   request: symbol | null;
 };
 
+// Keeping the provider apart from its readers saves one script on every app route.
 export function UserProfileProvider({ children, initialProfile: result = null }: UserProfileProviderProps) {
   const initialProfile = result && 'failed' in result ? null : result;
   const [read, setRead] = useState<ProfileRead>(() => ({
@@ -134,13 +112,4 @@ export function UserProfileProvider({ children, initialProfile: result = null }:
   );
 
   return <UserProfileContext.Provider value={value}>{children}</UserProfileContext.Provider>;
-}
-
-// Hook
-export function useUserProfile() {
-  const context = useContext(UserProfileContext);
-  if (!context) {
-    throw new Error('useUserProfile must be used within a UserProfileProvider');
-  }
-  return context;
 }

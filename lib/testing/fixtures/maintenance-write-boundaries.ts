@@ -36,8 +36,10 @@ const {
   createMaintenanceCoverage,
   createMaintenancePlan,
   createMaintenanceVisit,
+  linkMaintenanceServiceCase,
   reviseMaintenancePlan,
   scheduleMaintenanceVisit,
+  setMaintenanceDueException,
   transitionMaintenancePlan,
 } = await import('@/lib/maintenance/actions');
 
@@ -157,6 +159,32 @@ assert.deepEqual(
   ['create_maintenance_plan_with_due_work', 'schedule_maintenance_visit'],
 );
 assert.deepEqual(world.tables.planning_occurrences, []);
+
+// A changed retry reaches the dialog with its specific refusal and the same key.
+const dueChange = { dueWorkId, reason: 'Ersatzteil fehlt', idempotencyKey };
+world.rpcCalls.length = 0;
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+for (const write of [
+  () => scheduleMaintenanceVisit(scheduleInput),
+  () => setMaintenanceDueException({ ...dueChange, expectedVersion: 2, toStatus: 'skipped' }),
+  () =>
+    linkMaintenanceServiceCase({
+      ...dueChange,
+      planId,
+      expectedDueVersion: 2,
+      serviceCaseId: '40000000-0000-4000-8000-00000000000c',
+    }),
+]) {
+  assert.deepEqual(await write(), { success: false, error: 'attempt_changed' });
+}
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_idempotency_key]),
+  [
+    ['schedule_maintenance_visit', idempotencyKey],
+    ['set_maintenance_due_exception', idempotencyKey],
+    ['link_maintenance_service_case', idempotencyKey],
+  ],
+);
 
 // Each clean write is one call with the caller's organization, the caller and a server-side horizon.
 world.rpc = () => ({ data: { id: planId, status: 'active', version: 3 }, error: null });

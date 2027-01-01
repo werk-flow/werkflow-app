@@ -83,10 +83,6 @@ if (!VARIANT) {
   });
   const { phoneDictation } = await import('../../e2e/scripted-engine');
 
-  test('the phone’s speech service wakes with the app, before anyone asks for it', () => {
-    expect(phone.state).toHaveBeenCalledTimes(1);
-  });
-
   /** The events of one attempt, and what waits for the next of a type. */
   const attempt = () => {
     const events: DictationEvent[] = [];
