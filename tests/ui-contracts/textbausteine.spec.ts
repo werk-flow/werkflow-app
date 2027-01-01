@@ -67,6 +67,10 @@ for (const width of [375, 1280]) {
     await expect(packageUnconfirmedRows(page)).toHaveCount(0);
     await expect(newRow(page)).toHaveCount(1);
     await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
+    if (width === 375)
+      await expect(
+        catalogRow(page, 'Einleitung Wartung').getByRole('button', { name: 'Aktionen öffnen', exact: true }),
+      ).toBeEnabled();
   });
 }
 
@@ -103,6 +107,14 @@ test('the use narrows the list through the address, and a new Textbaustein start
   await expect(
     page.getByRole('dialog').getByRole('combobox', { name: 'Verwendung', exact: false }),
   ).toHaveText('Schluss');
+});
+
+test('the preview shows every paragraph of a Textbaustein', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openTextBlocks(page);
+  await expect(page.getByRole('complementary').getByText('Wir freuen uns')).toHaveText(
+    'Wir freuen uns auf Ihren Auftrag.\n\nMit freundlichen Grüßen',
+  );
 });
 
 test('the new text preview waits for the saved version before editing again', async ({ page }) => {
