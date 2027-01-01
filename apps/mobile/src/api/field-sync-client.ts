@@ -198,7 +198,8 @@ export function createFieldSyncClient({
   const opened = (binding: Binding): Promise<number | null> => session.opened(() => session.isLive(binding));
 
   function confirm(binding: Binding, me: FieldSyncMe, refusal: symbol | null): void {
-    confirmations += 1;
+    // The session turns down a yes from before a newer refusal of the app. That one confirms nothing.
+    if (!session.refusedSince(refusal)) confirmations += 1;
     session.checked(binding, me, refusal);
   }
 
@@ -302,6 +303,9 @@ export function createFieldSyncClient({
         void checkAccess();
         return isReplaced() ? 'replaced' : 'failed';
       }
+      // The session would not take it, so it must not end anything either. The app is blocked now, and
+      // the next check brings a current list.
+      if (session.refusedSince(refusal)) return isReplaced() ? 'replaced' : 'failed';
       const isOffered = value.organizationId === organizationId;
       // The list counts at once, whatever becomes of the choice: a second question could fail, and the
       // phone would never learn what the person lost.
