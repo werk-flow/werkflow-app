@@ -116,6 +116,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build completes maintenance through it; complete_maintenance_visit replaced it, so drop it in the first migration after the next production release',
   create_organization_with_defaults:
     'the deployed production build creates organizations through it; create_organization_from_subscription replaced it (werk-flow/werkflow-planning#248), so drop it in the first migration after the next production release',
+  create_job_instruction_item:
+    'the deployed production build creates a job step through it, without a retry key. create_instruction_item_once replaced it (werk-flow/werkflow-planning#1545), so drop it in the first migration after the next production release',
   update_instruction_item_details:
     'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   import_inventory_row:
