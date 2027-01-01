@@ -413,6 +413,19 @@ test('a contact email that is not one address marks the field, focuses it and se
   await expectHeldWrite(page, 'update-client-contact');
 });
 
+test('a contact without a site can take one', async ({ page }) => {
+  await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+  await dialog.getByRole('combobox', { name: 'Einsatzort', exact: true }).click();
+  await page.getByRole('option', { name: /Heizungskeller/ }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-contact');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    input: { siteId: 'contract-site', siteRole: 'mieter' },
+  });
+});
+
 test('a contact whose site is gone can be saved without one', async ({ page }) => {
   await page.evaluate(() => {
     const relations = window.uiContractClientRelations;
