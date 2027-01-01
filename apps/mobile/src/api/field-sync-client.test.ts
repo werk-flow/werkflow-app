@@ -128,7 +128,7 @@ describe('the way to the server', () => {
     const { session, client, phone } = await annaWith(() => verdict(403, 'forbidden'));
     expect(phone.file).not.toBeNull();
     await client.checkAccess();
-    expect(session.state()).toEqual(signedOut('forbidden'));
+    expect(session.state()).toEqual(signedOut('no_membership'));
     await settled();
     expect(phone).toEqual({ key: null, file: null, mark: true });
   });
@@ -186,7 +186,7 @@ describe('the way to the server', () => {
     expect(sent.length).toBe(1);
     expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
     await client.checkAccess();
-    expect(session.state()).toEqual(signedOut('forbidden'));
+    expect(session.state()).toEqual(signedOut('no_membership'));
   });
 
   test('an answer about another person confirms nothing', async () => {
@@ -239,7 +239,7 @@ describe('the way to the server', () => {
     session.setForeground(true);
     await Promise.all([left, client.checkAccess()]);
     expect(sent.length).toBe(2);
-    expect(session.state()).toEqual(signedOut('forbidden'));
+    expect(session.state()).toEqual(signedOut('no_membership'));
   });
 
   test('a sign-out ends a check that waits for the return', async () => {
@@ -583,7 +583,7 @@ describe('the choice of an organization', () => {
   test('an answer from before the person left the app chooses nothing: the return asks again', async () => {
     const noSignal = () => Promise.reject(new TypeError('Network request failed'));
     for (const [after, result, state] of [
-      [() => verdict(403, 'forbidden'), 'failed', signedOut('forbidden')],
+      [() => verdict(403, 'forbidden'), 'failed', signedOut('no_membership')],
       [noSignal, 'offline', { status: 'signedIn', check: 'confirmed' }],
     ] as const) {
       const held = Promise.withResolvers<Response>();

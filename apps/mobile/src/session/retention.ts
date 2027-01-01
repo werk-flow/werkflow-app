@@ -1,3 +1,4 @@
+import type { BookingStore } from '@/material/booking-store';
 import type { createReports } from '@/reports/reports';
 import type { AppSession } from '@/session/session';
 import type { OutcomeStore } from '@/visit-outcome/outcome-store';
@@ -7,6 +8,7 @@ export function watchRetention(
   session: AppSession,
   reports: ReturnType<typeof createReports>,
   outcomes: OutcomeStore,
+  material: Pick<BookingStore, 'forgetLost'>,
 ) {
   let lastVisit = 0;
   let lastSignIn: number | undefined;
@@ -18,7 +20,8 @@ export function watchRetention(
     lastSignIn = signIn;
     const now = new Date();
     // A report refresh also notifies visit outcomes and the handover list. Retry a closed store next visit.
-    void Promise.allSettled([reports.forgetLost(now), outcomes.forgetLost(now)]).then((changes) => {
+    const forgotten = [reports.forgetLost(now), outcomes.forgetLost(now), material.forgetLost(now)];
+    void Promise.allSettled(forgotten).then((changes) => {
       if (changes.some((change) => change.status === 'fulfilled' && change.value)) return reports.refresh();
     });
   }
