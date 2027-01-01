@@ -76,6 +76,12 @@ begin
      from (select ($1).*) changes
      where line.organization_id = $2 and line.id = $3', v_assignments
   ) using v_sent, p_organization_id, p_line_id;
+  -- Again after every wait: a scheduled suspension can fall due meanwhile.
+  if not app_private.p1_24_has_effective_access(
+    p_organization_id, p_actor_id, p_at => pg_catalog.clock_timestamp()
+  ) then
+    raise exception 'not_authorized';
+  end if;
   return p_line_id;
 end;
 $$;

@@ -280,9 +280,11 @@ export function preferredMaterialLocation(row: MaterialDialogRow): string | null
   return row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
 }
 
-function materialLineEdit(row: MaterialDialogRow, quantity: number): MaterialEdit | null {
+function materialLineEdit(row: MaterialDialogRow, entered: number): MaterialEdit | null {
   const { opened, lineId } = row;
   if (!opened || !lineId) return null;
+  // The save keeps three decimals and trims the note, so neither difference is a change.
+  const quantity = Math.round(entered * 1000) / 1000;
   const edit: MaterialEdit = { lineId, expected: {} };
   const location = preferredMaterialLocation(row);
   if (row.itemId !== opened.itemId) {
@@ -297,7 +299,8 @@ function materialLineEdit(row: MaterialDialogRow, quantity: number): MaterialEdi
     edit.plannedQuantity = quantity;
     edit.expected.plannedQuantity = opened.plannedQuantity;
   }
-  if (row.notes !== (opened.notes ?? '')) {
+  const openedNotes = opened.notes ?? '';
+  if (row.notes !== openedNotes && row.notes.trim() !== openedNotes) {
     edit.notes = row.notes;
     edit.expected.notes = opened.notes;
   }

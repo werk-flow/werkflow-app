@@ -63,6 +63,19 @@ test('the same quantity, empty note and no Lager leave nothing to book', () => {
   expect(edits({ ...row, quantity: '5,0' })).toHaveLength(0);
 });
 
+test('a fourth decimal and outer blanks the save drops are no change', () => {
+  const row = dialog.buildDialogRow(item, [], 'edit', { ...line, notes: 'Bad' });
+  expect(edits({ ...row, quantity: '5,0004', notes: 'Bad ' })).toHaveLength(0);
+  expect(edits({ ...row, quantity: '5,0004', notes: 'Keller' })).toEqual([
+    { lineId: line.id, notes: 'Keller', expected: { notes: 'Bad' } },
+  ]);
+  const padded = dialog.buildDialogRow(item, [], 'edit', { ...line, notes: ' Bad ' });
+  expect(edits(padded)).toHaveLength(0);
+  expect(edits({ ...padded, notes: 'Bad' })).toEqual([
+    { lineId: line.id, notes: 'Bad', expected: { notes: ' Bad ' } },
+  ]);
+});
+
 test('preselected values compare against the original zero and null', () => {
   const row = dialog.buildDialogRow(
     item,

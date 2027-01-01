@@ -366,6 +366,7 @@ declare
   ordered uuid;
   reserved uuid;
   removed uuid;
+  cancelled uuid;
   foreign_line uuid;
   supplier uuid;
   saved tid;
@@ -394,6 +395,13 @@ begin
     where organization_id = org and job_id = job and taken_quantity > 0;
   removed := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
   perform public.remove_job_material_line(org, admin, removed);
+  cancelled := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
+  perform public.record_inventory_movement(org, admin, pipe, lager, 'job_take', -1, job, null, cancelled);
+  perform public.record_inventory_movement(org, admin, pipe, lager, 'job_return', 1, job, null, cancelled);
+  perform public.remove_job_material_line(org, admin, cancelled);
+  if not exists (select 1 from public.job_material_lines where id = cancelled and status = 'cancelled') then
+    raise exception 'a line with returned material must stay as cancelled';
+  end if;
   reserved := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
   perform public.set_job_material_reservation(org, admin, reserved, pipe, lager, 3);
   insert into public.inventory_suppliers (organization_id, name) values (org, 'Testlieferant') returning id into supplier;
@@ -419,6 +427,7 @@ begin
       (other_org, admin, foreign_line, note, 'not_authorized'),
       (org, admin, foreign_line, note, 'line_not_found'),
       (org, admin, removed, note, 'line_not_found'),
+      (org, admin, cancelled, note, 'line_not_found'),
       (org, admin, taken, swap, 'line_has_movements'),
       (org, admin, edited, swap || '{"item_id":"39000000-0000-4000-8000-000000000022"}', 'item_not_found'),
       (org, admin, edited, '{"preferred_location_id":"39000000-0000-4000-8000-000000000031","_expected":{"preferred_location_id":null}}', 'location_not_found'),
