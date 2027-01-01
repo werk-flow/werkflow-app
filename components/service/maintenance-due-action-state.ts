@@ -1,4 +1,4 @@
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import {
   completeMaintenanceDueWork,
   createMaintenanceVisit,
@@ -25,8 +25,9 @@ const DUE_ACTION_ERROR_MESSAGES: Record<string, string> = {
     'Diese Fälligkeiten können nicht in einem Auftrag zusammengeführt werden.',
   maintenance_due_visit_missed_not_allowed:
     'Diese Fälligkeit hat keinen offenen Wartungsauftrag mehr. Bitte lade die Seite neu.',
-  maintenance_next_action_owner_invalid:
-    'Die gewählte Person ist nicht mehr im Büro oder Admin. Bitte wähle eine andere Person.',
+  maintenance_next_action_owner_invalid: ASSIGNEE_UNAVAILABLE,
+  // The person lost access while the visit was being saved.
+  owner_not_found: ASSIGNEE_UNAVAILABLE,
   maintenance_next_action_date_invalid:
     'Das Zieldatum muss nach dem Abschluss liegen, eine Rückkehr vor der nächsten regulären Fälligkeit.',
   maintenance_return_date_taken:

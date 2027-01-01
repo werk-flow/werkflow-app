@@ -1,5 +1,6 @@
 import type { ClientSiteRole } from '@/lib/clients/site-roles';
 import type { RealtimeChangeEvent } from '@/lib/realtime/events';
+import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
 
 /** The records of others a customer page shows, by the id a change names. */
 export type CustomerRelatedRecords = {
@@ -28,14 +29,16 @@ export function customerRelatedRecords(
 /**
  * Whether a change reaches the customer page: the customer's own rows, a
  * role naming it as holder, a renamed or archived holder, owner or
- * Einsatzort its roles show, a visit of its jobs, and an Anfrage that leaves
- * it. A deletion without its owner refreshes.
+ * Einsatzort its roles show, a visit of its jobs, an Anfrage that leaves it,
+ * and a member's access, which decides who can own a follow-up. A deletion
+ * without its owner refreshes.
  */
 export function isCustomerDetailEvent(
   event: RealtimeChangeEvent,
   clientId: string,
   related: CustomerRelatedRecords,
 ): boolean {
+  if (MEMBER_ACCESS_TABLES.some((table) => table === event.table)) return true;
   const row = event.new ?? event.old;
   if (!row) return false;
   const id = typeof row.id === 'string' ? row.id : null;

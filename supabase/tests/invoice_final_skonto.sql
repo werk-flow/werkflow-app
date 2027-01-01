@@ -425,9 +425,15 @@ begin
     raise exception 'another organization read the Schlussrechnung''s Skonto';
   end if;
   perform public.cancel_invoice('38300000-0000-4000-8000-000000000002', '38300000-0000-4000-8000-000000000010',
-    pg_temp.id('final'), gen_random_uuid(), 'Falscher Rechnungsempfänger', false, pg_temp.next_number('final'),
+    pg_temp.id('final'), gen_random_uuid(), 'Falscher Rechnungsempfänger', true, pg_temp.next_number('final'),
     (now() at time zone 'Europe/Berlin')::date);
   select id into v_storno from public.invoices where cancels_invoice_id = pg_temp.id('final');
+  -- Its correction is the whole work again: the Skonto comes off at the next issue.
+  if (select (line_net_cents, tax_cents, gross_cents)::text from public.invoices
+      where corrects_invoice_id = pg_temp.id('final')) is distinct from '(120000,20400,140400)' then
+    raise exception 'the correction draft of a Schlussrechnung with Skonto stores %',
+      (select to_jsonb(invoice) from public.invoices invoice where corrects_invoice_id = pg_temp.id('final'));
+  end if;
   if (select (invoice_number, series_id) from public.invoices where id = v_storno)
       is distinct from ('SR-042'::text, pg_temp.id('final_series')) then
     raise exception 'the Stornorechnung left the Schlussrechnung''s series';

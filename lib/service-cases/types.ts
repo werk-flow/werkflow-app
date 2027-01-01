@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import type { Database, Json } from '@werkflow/database-types';
 
 export const SERVICE_CASE_STATUSES = [
@@ -183,11 +184,7 @@ export type ServiceCaseDetailWorkspace = {
   /** The case's own customer with its sites, contacts and equipment. */
   client: ServiceCaseClientOption | null;
   evidenceOptions: ServiceCaseEvidenceOption[];
-  followUpOwners: Array<{
-    userId: string;
-    name: string;
-    role: 'admin' | 'buero';
-  }>;
+  followUpOwners: ManagerAssigneeOption[];
 };
 
 export type ServiceCaseCreateInput = {

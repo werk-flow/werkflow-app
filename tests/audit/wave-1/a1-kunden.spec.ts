@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures';
-import { waitForRouteIntercept } from '../support/network';
+import { removeRoute, waitForRouteIntercept } from '../support/network';
 import { expectButtonTextContrast } from '../support/button-contrast';
 import { getJobCountByNumber, getJobProjectNumber } from '../../golden/support/db/work';
 import {
@@ -29,7 +29,6 @@ import { editMetadataTextField } from '../../golden/support/steps/personnel';
 import {
   customerPicker,
   customerPickerSearch,
-  detailActionsButton,
   detailsRegion,
   employeeAssignmentPicker,
   employeeAssignmentSearch,
@@ -70,7 +69,7 @@ import {
   workTransitionSave,
 } from '../../golden/support/steps/work-lifecycle';
 import {
-  projectDeleteMenuItem,
+  projectDeleteAction,
   projectJobAssignmentDialog,
   projectJobPicker,
   projectScheduleIndicators,
@@ -282,7 +281,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(
       createJobDialog.getByRole('combobox').filter({ hasText: renamedCustomerName }),
     ).toBeVisible();
-    await adminPage.unroute(options);
+    await removeRoute(adminPage, options);
     await workCreateTab(createJobDialog, 'job').click();
     await fillJobNumber(workCreateJobNumberField(createJobDialog), inlineJobNumber);
     await createJobDialog.getByLabel(SHARED_COPY.field.title).fill(`A1 Inlineauftrag ${world.runId}`);
@@ -378,7 +377,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await workCreateTab(createDialog, 'job').click();
     const inherited = createDialog.getByRole('combobox').filter({ hasText: customerName });
     await expect(inherited).toBeVisible();
-    await adminPage.unroute(lookups);
+    await removeRoute(adminPage, lookups);
     await inherited.click();
     await adminPage.getByRole('option', { name: SHARED_COPY.picker.noCustomer, exact: true }).click();
 
@@ -520,8 +519,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(visibleText(adminPage, linkedJobNumber)).toBeVisible();
 
     await adminPage.goto(`/auftraege/projekt/${linkedProjectNumber}`);
-    await detailActionsButton(adminPage).click();
-    const deleteProject = projectDeleteMenuItem(adminPage);
+    const deleteProject = await projectDeleteAction(adminPage);
     await expect(deleteProject).toBeInViewport({ timeout: 5_000 });
     await deleteProject.click();
     await adminPage.getByRole('alertdialog').getByRole('button', { name: SHARED_COPY.action.delete }).click();

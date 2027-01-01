@@ -23,7 +23,6 @@ import {
   jobDispatchSection,
 } from '../../../golden/support/steps/dispatch';
 import {
-  detailActionsButton,
   employeeAssignmentButton,
   employeeAssignmentDialog,
   employeeAssignmentSave,
@@ -74,15 +73,15 @@ import {
   projectAssignJobsButton,
   projectCreateJobDialog,
   projectDeleteConfirmation,
-  projectDeleteMenuItem,
+  projectDeleteAction,
   projectEditDialog,
-  projectEditMenuItem,
   projectJobAssignmentDialog,
 } from '../../../golden/support/steps/work-projects';
 import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { auditCheckpoint } from '../checkpoints';
 import { prepareLayoutDetails } from '../layout-fixtures';
+import { removeRoute } from '../network';
 import { seedOrderExtra } from '../../../golden/support/db/order-extras';
 import { confirmed } from '../../../golden/support/steps/shared';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
@@ -247,7 +246,7 @@ export const WORK_OPENERS = {
       const releaseOnDocument = async (request: Request): Promise<void> => {
         if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
         page.off('request', releaseOnDocument);
-        await page.unroute(chunks, holdCreation);
+        await removeRoute(page, chunks, holdCreation);
       };
       page.on('request', releaseOnDocument);
       return workCreateButton(page);
@@ -305,12 +304,9 @@ export const WORK_OPENERS = {
     returnFocus: ({ page }) => jobDetailTrigger(page, 'delete'),
   },
   'work.delete-project': {
-    trigger: async ({ page }) => {
-      await detailActionsButton(page).click();
-      return projectDeleteMenuItem(page);
-    },
+    trigger: ({ page }) => projectDeleteAction(page),
     layer: projectDeleteConfirmation,
-    returnFocus: ({ page }) => detailActionsButton(page),
+    returnFocus: ({ page }) => jobDetailTrigger(page, 'delete'),
   },
   'work.dispatch-challenge': {
     // The card lists the viewer's own dispatches, so the admin is the recipient.
@@ -335,12 +331,9 @@ export const WORK_OPENERS = {
     returnFocus: ({ page }) => jobDetailTrigger(page, 'edit'),
   },
   'work.edit-project': {
-    trigger: async ({ page }) => {
-      await detailActionsButton(page).click();
-      return projectEditMenuItem(page);
-    },
+    trigger: ({ page }) => jobDetailAction(page, 'edit'),
     layer: projectEditDialog,
-    returnFocus: ({ page }) => detailActionsButton(page),
+    returnFocus: ({ page }) => jobDetailTrigger(page, 'edit'),
   },
   'work.filter-sheet': {
     trigger: async ({ page }) => workListFilterToggle(workListSection(page)),

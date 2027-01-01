@@ -98,12 +98,14 @@ export function workLifecycleBlockersSection({
         ) : (
           <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
         )}
-        {!readOnly && (isManager || snapshot.targetType === 'job') && (
-          <Button type="button" size="sm" variant="ghost" flushStart {...add}>
-            <Plus className="size-4" />
-            {record ? 'Hinzufügen' : 'Blocker hinzufügen'}
-          </Button>
-        )}
+        {!(snapshot.targetType === 'project' && snapshot.executionState === 'cancelled') &&
+          !readOnly &&
+          (isManager || snapshot.targetType === 'job') && (
+            <Button type="button" size="sm" variant="ghost" flushStart {...add}>
+              <Plus className="size-4" />
+              {record ? 'Hinzufügen' : 'Blocker hinzufügen'}
+            </Button>
+          )}
       </div>
       {snapshot.blockers.length === 0 ? (
         <EmptyState size="compact" title={NO_BLOCKERS.title} reason={NO_BLOCKERS.reason} done />

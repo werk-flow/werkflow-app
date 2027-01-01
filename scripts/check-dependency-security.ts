@@ -11,6 +11,14 @@ import { carriedDependencyPaths } from '../lib/testing/selection/dependency-chan
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
 
 const root = process.cwd();
+/**
+ * Production's lockfile, whose advisories pass: the release audit names it as an argument, a full run
+ * of main in the environment (.github/workflows/ci.yml). Without it every finding blocks.
+ */
+const productionLock =
+  process.argv[2] === '--release-lock'
+    ? (process.argv[3] ?? '')
+    : process.env.CI_PRODUCTION_LOCK || undefined;
 const reportPath = resolve(
   root,
   '.agent-logs/security/dependencies',
@@ -60,11 +68,10 @@ await withWorkspaceTestLock({ operation: 'dependency security audit' }, async ()
       return;
     }
     const lockfile = readFileSync(resolve(root, 'bun.lock'), 'utf8');
-    const release = process.argv[2] === '--release-lock';
     const result = inspectDependencyAudit({
-      ...(release
-        ? { carriedPaths: carriedDependencyPaths(lockfile, readFileSync(process.argv[3] ?? '', 'utf8')) }
-        : {}),
+      ...(productionLock === undefined
+        ? {}
+        : { carriedPaths: carriedDependencyPaths(lockfile, readFileSync(productionLock, 'utf8')) }),
       stdout: answer.stdout,
       exitCode: answer.exitCode,
       manifest: readFileSync(resolve(root, 'package.json'), 'utf8'),
@@ -75,9 +82,9 @@ await withWorkspaceTestLock({ operation: 'dependency security audit' }, async ()
     const blocked = result.findings.filter((finding) => finding.disposition === 'blocked');
     const carried = result.findings.filter((finding) => finding.disposition === 'carried');
     const { passed, ...evidence } = result;
-    if (release && passed) {
+    if (productionLock !== undefined && passed) {
       for (const finding of carried) {
-        const warning = `${finding.package}@${finding.version} ${finding.advisory} ships because production already has it.`;
+        const warning = `${finding.package}@${finding.version} ${finding.advisory} passes because production already has it.`;
         console.log(`::warning::${warning}`);
         if (process.env.GITHUB_STEP_SUMMARY)
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${warning}\n`);

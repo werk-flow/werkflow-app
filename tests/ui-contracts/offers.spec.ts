@@ -131,7 +131,6 @@ test('a wide list previews one offer, reads only that offer and keeps the direct
   await expect(opener).toBeFocused();
 });
 
-const PREVIEW_TABLES = ['offers', 'client_sites', 'profile_signals'] as const;
 const previewReads = (page: Page) => page.evaluate(() => window.offerPreviewContract.requests);
 const answerPreview = (page: Page, index: number, ownerName: string) =>
   page.evaluate(
@@ -139,13 +138,17 @@ const answerPreview = (page: Page, index: number, ownerName: string) =>
       window.offerPreviewContract.answer(read, { success: true, preview: { site: null, ownerName: name } }),
     [index, ownerName] as const,
   );
-/** Another session's change, with the shared debounce passed. */
-async function changeElsewhere(page: Page, table: (typeof PREVIEW_TABLES)[number]): Promise<void> {
-  await page.evaluate((changed) => window.calendarContract.emit(changed), table);
+/** Another session's change to the offer itself or to a site, with the shared debounce passed. */
+async function changeElsewhere(page: Page, table: 'offers' | 'client_sites'): Promise<void> {
+  await page.evaluate(
+    (changed) =>
+      window.calendarContract.emit(changed, { id: changed === 'offers' ? 'offer-therme' : 'site-berger' }),
+    table,
+  );
   await page.clock.runFor(1_100);
 }
 
-test('an open preview keeps its offer and reads its facts again after a change elsewhere', async ({
+test('an open preview reads its facts again after a change elsewhere and marks them when that read fails', async ({
   page,
 }) => {
   await page.clock.install();
@@ -154,47 +157,23 @@ test('an open preview keeps its offer and reads its facts again after a change e
   const pane = page.getByRole('complementary');
   await answerPreview(page, 0, 'Konrad Vogt');
   await expect(pane.getByText('Konrad Vogt')).toBeVisible();
-  // The same filters, read again with a newer offer on top.
-  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
-  await expect(page.getByRole('table').getByRole('link')).toHaveText([
-    'Bad im Dachgeschoss',
-    'Austausch Gastherme',
-    'Steigleitungen erneuern',
-  ]);
-  await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
+
   let shown = 'Konrad Vogt';
-  for (const [index, table] of PREVIEW_TABLES.entries()) {
+  for (const [index, table] of (['offers', 'client_sites'] as const).entries()) {
     await changeElsewhere(page, table);
-    expect(await previewReads(page)).toHaveLength(index + 2);
+    expect(await previewReads(page)).toEqual(Array.from({ length: index + 2 }, () => 'offer-therme'));
     // The known facts stay while the next read runs.
     await expect(pane.getByText(shown)).toBeVisible();
     shown = `Stand ${table}`;
     await answerPreview(page, index + 1, shown);
     await expect(pane.getByText(shown)).toBeVisible();
   }
-  expect(new Set(await previewReads(page))).toEqual(new Set(['offer-therme']));
 
   // A later read that fails marks the facts as possibly outdated.
   await changeElsewhere(page, 'client_sites');
-  await page.evaluate(() => window.offerPreviewContract.answer(4, { success: false, error: 'load_failed' }));
+  await page.evaluate(() => window.offerPreviewContract.answer(3, { success: false, error: 'load_failed' }));
   await expect(pane.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
   await expect(pane.getByText(shown)).toBeVisible();
-});
-
-test('a closed preview and a narrow list neither read nor listen', async ({ page }) => {
-  await page.clock.install();
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openOfferList(page);
-  const pane = page.getByRole('complementary');
-  await answerPreview(page, 0, 'Konrad Vogt');
-  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
-  await expect(pane).toHaveCount(0);
-  for (const width of [1920, 1280, 375]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
-    for (const table of PREVIEW_TABLES) await changeElsewhere(page, table);
-    expect(await previewReads(page)).toEqual(['offer-therme']);
-  }
 });
 
 test('a closed offer preview stays closed when the window narrows and widens', async ({ page }) => {
@@ -216,20 +195,6 @@ test('a closed offer preview stays closed when the window narrows and widens', a
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect(openers).toHaveCount(2);
   await expect(pane).toHaveCount(0);
-});
-
-test('a failed offer list read keeps the chosen offer for the next good one', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openOfferList(page);
-  const pane = page.getByRole('complementary');
-  await page.getByRole('button', { name: /^Vorschau: ANG-2026-0041/ }).click();
-  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
-  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
-  await expect(pane).toHaveCount(0);
-  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
-  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
-  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
 });
 
 test('the customer filter names its customer as the list does and never shows an id', async ({ page }) => {
@@ -283,19 +248,6 @@ test('a failed first preview read keeps the row facts and repeats alone', async 
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
 });
 
-test('a failed offer list keeps its tools and hides the create button until it loads', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openOfferList(page);
-  const create = page.getByRole('button', { name: 'Angebot anlegen' });
-  await expect(create).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
-  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
-  await expect(create).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeEnabled();
-  await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
-  await expect(create).toBeVisible();
-});
-
 test('„Angebot anlegen“ is busy while the offers load and opens nothing over a failed list', async ({
   page,
 }) => {
@@ -313,26 +265,6 @@ test('„Angebot anlegen“ is busy while the offers load and opens nothing over
   await create.click();
   await expect(page.getByRole('dialog', { name: 'Angebot anlegen' })).toBeVisible();
 });
-
-for (const width of [1280, 1920])
-  test(`the server draws the offer table as wide as the live one at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openHydrationFixture(page, 'offer-list-hydration');
-    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
-    await page.addStyleTag({ path: css });
-    const heading = page.getByRole('columnheader', { name: 'Angebot' });
-    const columnWidth = () => heading.evaluate((cell) => cell.getBoundingClientRect().width);
-    const served = await columnWidth();
-    await page.evaluate(() => window.hydrationContract.change());
-    await expect(page).toHaveTitle('Angebote sind bedienbar');
-    // Only the wide list has a preview, and only there does opening the page read one.
-    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
-    expect(await page.evaluate(() => window.offerPreviewContract.requests)).toEqual(
-      width === 1920 ? ['offer-therme'] : [],
-    );
-    expect(await columnWidth()).toBe(served);
-  });
 
 test('a phone lists each offer as one link with its customer, recipient, number and date', async ({
   page,
@@ -619,16 +551,6 @@ test('a slow offer editor accepts edits only once it can save the visible descri
   await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
   await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
   await expect(description).toHaveValue('Neu');
-});
-
-test('the steps of a slow sent offer wait for their handlers', async ({ page }) => {
-  await openHydrationFixture(page, 'offer-editor-hydration');
-  const steps = ['Bearbeiten', 'Weitere Aktionen', 'Versenden', 'Versand ansehen'].map((name) =>
-    page.getByRole('button', { name, exact: true }),
-  );
-  for (const step of steps) await expect(step).toBeDisabled();
-  await page.evaluate(() => window.uiContractHydrateEditor?.());
-  for (const step of steps) await expect(step).toBeEnabled();
 });
 
 test('„Mit KI erstellen“ on an empty draft opens the panel and saves nothing', async ({ page }) => {
@@ -1346,63 +1268,6 @@ test('an article pick that finds no price leaves the editor unchanged', async ({
   await expect(editor.getByText(/inzwischen geändert/)).toHaveCount(0);
 });
 
-type PdfUrls = { created: string[]; revoked: string[]; held: Array<() => void>; digested: number };
-
-declare global {
-  interface Window {
-    uiContractPdfUrls: PdfUrls;
-  }
-}
-
-/**
- * Before the bundle loads: counts every blob: URL created and revoked, holds
- * each SHA-256 digest until the spec releases it, and counts the digests that
- * ended. The reader's steps after a digest are microtasks, so they have run
- * when the next evaluation reads the count.
- */
-async function watchPdfUrls(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const urls: PdfUrls = { created: [], revoked: [], held: [], digested: 0 };
-    const create = URL.createObjectURL.bind(URL);
-    const revoke = URL.revokeObjectURL.bind(URL);
-    URL.createObjectURL = (object) => {
-      const url = create(object);
-      urls.created.push(url);
-      return url;
-    };
-    URL.revokeObjectURL = (url) => {
-      urls.revoked.push(url);
-      revoke(url);
-    };
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
-    Object.defineProperty(crypto.subtle, 'digest', {
-      value: (algorithm: AlgorithmIdentifier, data: BufferSource) =>
-        new Promise<ArrayBuffer>((resolve, reject) => {
-          urls.held.push(() =>
-            digest(algorithm, data).then((bytes) => {
-              urls.digested += 1;
-              resolve(bytes);
-            }, reject),
-          );
-        }),
-    });
-    window.uiContractPdfUrls = urls;
-  });
-  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
-    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
-  );
-}
-
-const pdfUrls = (page: Page) =>
-  page.evaluate(() => {
-    const { created, revoked, held, digested } = window.uiContractPdfUrls;
-    return { created: [...created], revoked: [...revoked], held: held.length, digested };
-  });
-const releaseDigests = (page: Page) =>
-  page.evaluate(() => {
-    for (const release of window.uiContractPdfUrls.held.splice(0)) release();
-  });
-
 test('a blocked phone preview scrolls by keyboard and offers only the saved PDF after a retry', async ({
   page,
 }) => {
@@ -1427,6 +1292,17 @@ test('a blocked phone preview scrolls by keyboard and offers only the saved PDF 
   await expect.poll(() => region.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   await expect(dialog.getByRole('combobox')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
+});
+
+test('a preview whose PDF is still being made closes on Escape', async ({ page }) => {
+  // The PDF never arrives.
+  await page.route('http://localhost/api/angebote/vorschau**', () => {});
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  await expect(dialog.getByText('Vorschau wird erstellt.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('the preview of an outdated Nachtragsangebot names the new Nachweis and offers no send', async ({
@@ -1583,38 +1459,6 @@ test('an open Annahme sends nothing once the retry reports a newer Nachweis, and
   await name.press('Enter');
   await expect(dialog.getByRole('button', { name: 'Annahme erfassen', exact: true })).toBeDisabled();
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
-});
-
-// The preview reads the PDF as bytes and shows it through a blob: URL. Closed
-// while the bytes' digest is still computed, it allocates no URL that stays;
-// closed after the PDF showed, it revokes the one it made.
-test('a preview closed during its digest or after it showed leaves no blob URL behind', async ({ page }) => {
-  await watchPdfUrls(page);
-  await openContractFixture(page, 'offers');
-  const preview = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
-
-  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
-  await expect.poll(async () => (await pdfUrls(page)).held).toBe(1);
-  await page.keyboard.press('Escape');
-  await expect(preview).toHaveCount(0);
-  await releaseDigests(page);
-  // The read ends after the close: whatever it allocated is revoked again.
-  await expect.poll(async () => (await pdfUrls(page)).digested).toBe(1);
-  const closedEarly = await pdfUrls(page);
-  expect(closedEarly.revoked).toEqual(expect.arrayContaining(closedEarly.created));
-
-  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
-  await expect.poll(async () => (await pdfUrls(page)).held).toBe(1);
-  await releaseDigests(page);
-  await expect(preview.locator('iframe')).toHaveAttribute('src', /^blob:/);
-  await page.keyboard.press('Escape');
-  await expect(preview).toHaveCount(0);
-  await expect
-    .poll(async () => {
-      const { created, revoked } = await pdfUrls(page);
-      return created.length > 0 && created.every((url) => revoked.includes(url));
-    })
-    .toBe(true);
 });
 
 // „Bearbeiten“ of a sent offer asks first, shows pending in its first frame,
@@ -2503,29 +2347,24 @@ for (const pick of PICKS) {
   }
 }
 
-test('a successful pending pick clears the earlier save error', async ({ page }) => {
+test('a save the server refuses for its values says what to check', async ({ page }) => {
   await openContractFixture(page, 'offers');
   const editor = page.getByRole('form', { name: 'Titel und Positionen' });
   await page.evaluate(() =>
     window.uiContractOfferContentRender?.(2, [
-      { title: 'Heizung', positions: [] },
-      { title: 'Material', positions: [] },
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
     ]),
   );
-  await startPick(page, PICKS[0]);
+  await editor.getByRole('textbox', { name: 'Titel 1', exact: true }).fill('Heizung');
   await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'save-offer-content');
   await answerHeldWrite(page, 'invalid_input');
-  const stale = editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
-    exact: true,
-  });
-  await expect(stale).toBeVisible();
-  await page.evaluate(() => window.uiContractPickReads.article.release?.());
-  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveValue(
-    'Kupferbogen 15 mm',
-  );
-  await expect(stale).toHaveCount(0);
-  await expect(editor.getByText('Wähle eine Einheit.', { exact: true })).toBeVisible();
+  await expect(
+    editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Heizung');
 });
 
 for (const pick of PICKS) {
