@@ -41,7 +41,7 @@ function answer(status: number, project: Record<string, unknown>) {
 }
 
 /** Runs the weekly check against the stubbed API and fails the test if the token ever prints. */
-function check() {
+function check(extraEnv: Record<string, string> = {}) {
   const result = spawnSync('bash', [script, 'https://api.vercel.com/v9/projects/prj_test'], {
     encoding: 'utf8',
     env: {
@@ -50,6 +50,7 @@ function check() {
       STUB: stub,
       VERCEL_TOKEN: TOKEN,
       GITHUB_OUTPUT: join(stub, 'output'),
+      ...extraEnv,
     },
   });
   const printed = `${result.stdout}${result.stderr}`;
@@ -97,6 +98,12 @@ describe('the drift check', () => {
     const { status, printed } = check();
     expect(printed).toContain('could not read the project (HTTP 403)');
     expect(printed).not.toContain('forbidden');
+    expect(status).toBe(1);
+  });
+
+  test('fails without a token', () => {
+    const { status, printed } = check({ VERCEL_TOKEN: '' });
+    expect(printed).toContain('VERCEL_TOKEN is not configured');
     expect(status).toBe(1);
   });
 });

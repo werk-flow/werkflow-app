@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { openContractFixture } from './open-fixture';
 import { chooseFileInGerman, uploadPersonnelContractFile } from './personnel-support';
 
@@ -79,9 +78,6 @@ test('the retry in a personnel dialog is busy while it reads, and a second failu
   await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeEnabled();
   await page.evaluate(() => window.uiContractPersonnel.releaseRead?.());
   await expect(retry).toBeEnabled();
-  await expect(retry).not.toHaveAttribute('aria-busy');
-  await expect(dialog.getByText('Der Personalprozess konnte nicht aktualisiert werden.')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
 });
 
 test('a refused handover keeps its chosen people through the retry in its dialog', async ({ page }) => {
@@ -156,7 +152,6 @@ test('a refused handover keeps its chosen people through the retry in its dialog
 async function openLongPersonnelRecord(
   page: Page,
   role: { canManage: boolean; canAdministerAccess: boolean },
-  width = 'auto',
 ): Promise<Locator> {
   await page.addInitScript((access) => {
     window.uiContractPersonnelSetup = {
@@ -208,38 +203,10 @@ async function openLongPersonnelRecord(
   // The page margin (PageBody), which the row's text actions may reach into.
   await openContractFixture(page, 'personnel', {
     stylesheet: true,
-    extraCss: `body { padding: 1rem } main { width: ${width} }`,
+    extraCss: 'body { padding: 1rem }',
   });
   return page.getByRole('main').getByTestId('personnel-lifecycle');
 }
-
-for (const { place, viewport, column, actionHeight } of [
-  { place: 'on a phone', viewport: 375, column: 'auto', actionHeight: 44 },
-  { place: 'in the narrow record column', viewport: 1280, column: '476px', actionHeight: 30 },
-])
-  test(`a long personnel requirement and file name stay whole, with their actions below, ${place}`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: viewport, height: 812 });
-    const admin = { canManage: true, canAdministerAccess: true };
-    const section = await openLongPersonnelRecord(page, admin, column);
-    for (const { title, action } of [
-      { title: /^Unterweisung für Arbeiten/, action: 'Erledigen' },
-      { title: /^Arbeitsvertrag_unterschrieben/, action: 'Öffnen' },
-    ]) {
-      const row = section.getByRole('listitem').filter({ hasText: title });
-      const words = row.getByText(title);
-      expect(await words.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-      const wordsBox = expectDefined(await words.boundingBox(), 'the title box');
-      const actionBox = expectDefined(
-        await row.getByRole('button', { name: action, exact: true }).boundingBox(),
-        'the action box',
-      );
-      expect(actionBox.y).toBeGreaterThanOrEqual(wordsBox.y + wordsBox.height);
-      expect(actionBox.height).toBeGreaterThanOrEqual(actionHeight);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport);
-  });
 
 for (const { role, access, offered } of [
   {

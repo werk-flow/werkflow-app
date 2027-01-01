@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import {
   OrganizationProvider,
-  SwitchTargetScope,
   useOrganization,
   type UserOrg,
 } from '@/components/organization/organization-context';
 import { OrganizationClientScope } from '@/components/organization/organization-client-scope';
-import { RoleName } from '@/components/sidebar/role-name';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,14 +36,6 @@ function Consumer(): React.JSX.Element {
     <>
       <output aria-label="Aktive Organisation">{activeOrgId}</output>
       <output aria-label="Wechselstatus">{isSwitchingOrg ? 'Wird gewechselt' : 'Bereit'}</output>
-      <output aria-label="Startseite">
-        <RoleName href="/dashboard" />
-      </output>
-      <output aria-label="Startseite im Ladebild">
-        <SwitchTargetScope>
-          <RoleName href="/dashboard" />
-        </SwitchTargetScope>
-      </output>
       <Button disabled={isSwitchingOrg} onClick={() => void setActiveOrg('organization-two')}>
         Organisation wechseln
       </Button>

@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatScreenEuroCents as money } from '@/lib/document-rendering/format';
 import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
 import { reverseInvoicePayment } from '@/lib/invoices/reverse-payment-action';
-import type { InvoiceDetail } from '@/lib/invoices/types';
+
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { usePaymentSave } from './open-item-payment';
@@ -33,24 +33,31 @@ const failures = {
 };
 
 type Entry = InvoicePayments['entries'][number];
-type Props = { invoice: InvoiceDetail; entry: Entry; balance: InvoicePayments; onClose: () => void };
+type Props = {
+  invoice: { id: string; invoiceNumber: string | null };
+  supplier?: boolean;
+  entry: Entry;
+  balance: InvoicePayments;
+  onClose: (entryId?: string) => void;
+};
 const amountAndDay = (entry: Entry) => money(entry.amountCents) + ' vom ' + formatGermanDate(entry.day);
 
-function outcome(entry: Entry, balance: InvoicePayments) {
+function outcome(entry: Entry, balance: InvoicePayments, supplier?: boolean) {
+  if (supplier && entry.kind === 'refund') return 'Die Erstattung zählt danach nicht mehr als eingegangen.';
   if (entry.kind === 'refund') return 'Die Erstattung zählt danach nicht mehr als ausgezahlt.';
   if (entry.kind !== 'payment') return 'Der Abzug entfällt.';
   if (balance.creditCents > 0) return 'Die Zahlung zählt danach nicht mehr zum Guthaben.';
   if (balance.owedCents <= 0) return 'Die Zahlung zählt danach nicht mehr als eingegangen.';
   return 'Danach ist der Betrag wieder offen.';
 }
-function explanation({ invoice, entry, balance }: Props) {
+function explanation({ invoice, entry, balance, supplier }: Props) {
   const remaining = balance.entries.filter(
     (other) =>
       other.id !== entry.id && !other.reversal && (other.kind === 'skonto' || other.kind === 'reduction'),
   );
   return [
-    amountAndDay(entry) + ' auf ' + invoice.invoiceNumber + '.',
-    outcome(entry, balance),
+    amountAndDay(entry) + ' auf ' + (invoice.invoiceNumber ?? 'Ohne Nummer') + '.',
+    outcome(entry, balance, supplier),
     articles[entry.kind] + ' bleibt mit deinem Grund in der Liste stehen.',
     ...remaining.map((other) => articles[other.kind] + ' über ' + amountAndDay(other) + ' bleibt bestehen.'),
     remaining.length > 1
@@ -74,8 +81,10 @@ export function ReversePaymentDialog(props: Props) {
   function submit() {
     attempt(true);
     if (focusFirstInvalidField(errors)) return;
+    const side = props.supplier ? { side: 'supplier' as const } : {};
+    const payload = { invoiceId: invoice.id, paymentId: entry.id, reason, day, ...side };
     save(
-      () => reverseInvoicePayment({ invoiceId: invoice.id, paymentId: entry.id, attemptKey, reason, day }),
+      () => reverseInvoicePayment({ ...payload, attemptKey }),
       articles[entry.kind] + ' ist zurückgenommen.',
     );
   }

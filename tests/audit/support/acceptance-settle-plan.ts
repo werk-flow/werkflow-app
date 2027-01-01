@@ -1,5 +1,5 @@
 // When a settled capture of rendered acceptance waits for the app shell. Pure,
-// so lib/testing/spec-support/acceptance-settle-plan.test.ts pins it; the
+// so lib/testing/spec-support/settle-shell.test.ts pins it; the
 // browser callers carry it out through settleShell.
 
 /**

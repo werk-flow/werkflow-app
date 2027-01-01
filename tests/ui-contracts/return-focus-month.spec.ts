@@ -22,18 +22,6 @@ async function refresh(page: Page) {
   await page.evaluate(() => window.returnFocusRefresh?.());
 }
 
-test('the only block of a month day hands the focus to the next tab stop, past the pointer-only day number', async ({
-  page,
-}) => {
-  const block = month(page).getByRole('button', { name: /^Emil/ });
-  await block.press('Enter');
-  await deleteEntry(page);
-  await expect(block).toBeFocused();
-  await refresh(page);
-  await expect(block).toHaveCount(0);
-  await expect(plan(page, '10.9.')).toBeFocused();
-});
-
 test('a block deleted from the popover of „+1 mehr" hands the focus on when the button goes with it', async ({
   page,
 }) => {

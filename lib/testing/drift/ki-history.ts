@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 // Clock and navigation together at 375 × 812 for the three seeded working states.
-export const KI_PHONE_SHELL_HEIGHT = { admin: 116, buero: 159, employee: 179 } as const;
+const KI_PHONE_SHELL_HEIGHT = { admin: 116, buero: 159, employee: 179 } as const;
 
 /** With the taller clock bars the heading must fit. */
 export async function expectKiHistory(page: Page, role: keyof typeof KI_PHONE_SHELL_HEIGHT): Promise<void> {

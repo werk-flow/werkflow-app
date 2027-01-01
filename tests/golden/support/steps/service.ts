@@ -187,7 +187,7 @@ export function serviceEditButton(page: Page): Locator {
   return page.getByRole('button', { name: SHARED_COPY.action.edit });
 }
 
-/** What an edit dialog offers up to its save click, so a test can stand in for it without a browser. */
+/** What an edit dialog offers up to its save click. */
 type EditDialogBeforeSave = {
   getByLabel: (...args: Parameters<Locator['getByLabel']>) => Pick<Locator, 'fill'>;
   locator: (...args: Parameters<Locator['locator']>) => Pick<Locator, 'fill'>;
@@ -396,8 +396,8 @@ export async function updateInstalledEquipmentModel(
   await expect(visibleText(page, model)).toBeVisible();
 }
 
-/** @internal The steps up to the save click, a seam for pre-submit-callbacks.test.ts. */
-export async function saveInstalledEquipmentModelDialog(
+/** The steps up to the save click. */
+async function saveInstalledEquipmentModelDialog(
   dialog: EditDialogBeforeSave,
   model: string,
   reason: string,
@@ -725,8 +725,8 @@ export async function updateServiceCaseViaDialog(
   await expect(dialog).toHaveCount(0);
 }
 
-/** @internal The steps up to the save click, a seam for pre-submit-callbacks.test.ts. */
-export async function saveServiceCaseDialog(
+/** The steps up to the save click. */
+async function saveServiceCaseDialog(
   dialog: EditDialogBeforeSave,
   options: { reason: string; beforeSubmit?: () => void | Promise<void> },
 ): Promise<void> {

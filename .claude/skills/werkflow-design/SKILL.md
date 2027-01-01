@@ -90,7 +90,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - Use at least `text-xs` for sentences. Reserve `text-2xs` for counters, initials, key caps and [week grid place labels](calendar.md). Tokens adapt to phones, so add no phone size variant.
 - A page never names a font. Text is the default, a heading element or `CardTitle` takes the heading font, and a key figure, a running time or a calendar time takes `figureClass(step)` (`components/ui/figure.ts`). Numbers in a table or a sentence stay in the text font with `tabular-nums`.
 - The fonts live in `fonts/`, built by `fonts/build.py`. Both hold every character the interface draws (`lib/conventions/font-characters.test.ts`); add a new one in the script.
-- Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). A font that misses the first paint leaves its stand-in until the next load: keep it as wide and high as its font (`tests/ui-contracts/foundation.spec.ts`).
+- Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). A font that misses the first paint leaves its stand-in until the next load: keep it as wide and high as its font.
 - An image of the app calls `showAppFonts` first (`tests/audit/support/app-fonts.ts`); `document.fonts` can report a stand-in as loaded.
 - Headings come from `PageHeader` (`h1`), `SubpageHeader` (`h2`) and `SectionTitle`.
 - Icons: Lucide only. `app/globals.css` sets the stroke, so pass no `strokeWidth`. An icon-only button is `Button size="icon"` with a German `label`: its name and desktop tooltip. A button takes its height from `size`, never a class.

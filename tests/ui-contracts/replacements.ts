@@ -294,14 +294,6 @@ export const contractReplacements: BunPlugin = {
       if (args.importer.endsWith('employee-inventory-content.tsx'))
         return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
     });
-    // The stock and office loading views read the role and tab from their contract.
-    builder.onResolve(
-      { filter: /^(?:@\/components\/organization\/organization-context|next\/navigation)$/ },
-      (args) => {
-        if (args.importer.endsWith('inventar-page-skeleton.tsx'))
-          return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
-      },
-    );
     // The office's /inventar takes each read from its contract and writes nothing there.
     builder.onResolve(
       {
@@ -471,7 +463,6 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('list-page-frame.tsx') ||
         args.importer.endsWith('invoices-list.tsx') ||
         args.importer.endsWith('list-result-frame.tsx') ||
-        args.importer.endsWith('support-queue.tsx') ||
         args.importer.endsWith('record-rows.tsx') ||
         args.importer.endsWith('entity-link-card.tsx') ||
         args.importer.endsWith('anfragen-content.tsx') ||
@@ -543,8 +534,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
         args.importer.endsWith('/shared/intent-link.tsx') ||
-        args.importer.endsWith('support-filing-form.tsx') ||
-        args.importer.endsWith('support-queue.tsx')
+        args.importer.endsWith('support-filing-form.tsx')
       )
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
@@ -560,7 +550,7 @@ export const contractReplacements: BunPlugin = {
       { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
       (args) => {
         if (
-          !/\/(?:(?:open-items|incoming|accounting-months|month)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+          !/\/(?:(?:open-items|incoming|accounting-months|month|handover)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
             args.importer,
           )
         )
@@ -603,6 +593,11 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
       if (args.importer.endsWith('maintenance-contract-skeleton.tsx'))
         return { path: join(import.meta.dir, 'maintenance-contract-boundaries.tsx') };
+    });
+    // The step dialog saves through its contract's stand-in; the first rule that answers wins.
+    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, (args) => {
+      if (args.importer.endsWith('job-instruction-item-details-dialog.tsx'))
+        return { path: join(import.meta.dir, 'work-step-details-service-boundaries.ts') };
     });
     builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
       path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
@@ -726,6 +721,11 @@ export const contractReplacements: BunPlugin = {
       if (args.importer.includes('/components/auftraege/handover/'))
         return { path: join(import.meta.dir, 'work-handover-service-boundaries.ts') };
     });
+    // „Zurückgeben“: a held return, and a router whose refresh the fixture answers.
+    builder.onResolve({ filter: /^(?:@\/lib\/invoices\/release-actions|next\/navigation)$/ }, (args) => {
+      if (args.importer.endsWith('/invoice-release.tsx') && args.importer.includes('/components/'))
+        return { path: join(import.meta.dir, 'invoice-return-service-boundaries.ts') };
+    });
     // The invoice editor, settings form and „Versand“: held catalog read and settings save, inert
     // issue, release, delivery, router and realtime.
     builder.onResolve(
@@ -735,7 +735,7 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows|invoices-content)\.tsx$/.test(
+          /(?:invoice-(?:editor|catalog-line|issue|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows|invoices-content)\.tsx$/.test(
             args.importer,
           )
         )
@@ -824,9 +824,15 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/accounting\/month-actions$/ }, () => ({
       path: join(import.meta.dir, 'accounting-month-boundaries.ts'),
     }));
-    builder.onResolve({ filter: /^@\/lib\/settings\/(accounting-actions|customer-number-actions)$/ }, () => ({
-      path: join(import.meta.dir, 'accounting-boundaries.ts'),
-    }));
+    builder.onResolve(
+      {
+        filter:
+          /^@\/lib\/(?:settings\/(accounting-actions|customer-number-actions)|accounting\/handover-actions)$/,
+      },
+      () => ({
+        path: join(import.meta.dir, 'accounting-boundaries.ts'),
+      }),
+    );
     builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
       path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
     }));

@@ -4,7 +4,6 @@ import { LocationSelectWithCreate } from '@/components/inventar/location-select-
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,13 +88,7 @@ const OPTIONS = [
   { value: 'cem', label: 'Cem Yılmaz' },
 ];
 
-function SettlementFixture({
-  onRemove,
-  onCancelled,
-}: {
-  onRemove: () => void;
-  onCancelled: () => void;
-}): React.JSX.Element {
+function SettlementFixture(): React.JSX.Element {
   const [version, setVersion] = useState({ revision: 0 });
   const [status, setStatus] = useState('Bereit');
   const settle = useSettleOnChange(version, 1_000);
@@ -110,24 +103,7 @@ function SettlementFixture({
         Auf Aktualisierung warten
       </Button>
       <Button onClick={() => setVersion({ revision: version.revision + 1 })}>Serverdaten übernehmen</Button>
-      <Button
-        onClick={() => {
-          setStatus('Wartet');
-          void settle().then(() => setStatus('Beendet'));
-          setVersion({ revision: version.revision + 1 });
-        }}
-      >
-        Aktualisierung mit Serverantwort
-      </Button>
       <output aria-label="Aktualisierungsstatus">{status}</output>
-      <Button
-        onClick={() => {
-          void settle().then(onCancelled);
-          onRemove();
-        }}
-      >
-        Mit offener Aktualisierung entfernen
-      </Button>
     </>
   );
 }
@@ -137,12 +113,9 @@ function ContractFixture(): React.JSX.Element {
   const [multiple, setMultiple] = useState<string[]>([]);
   const [date, setDate] = useState<Date>();
   const [time, setTime] = useState('08:00');
-  const [duration, setDuration] = useState('1');
   const [created, setCreated] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [action, setAction] = useState('Bereit');
-  const [settlementMounted, setSettlementMounted] = useState(true);
-  const [cancelled, setCancelled] = useState(false);
   return (
     <BannerProvider>
       <main>
@@ -208,15 +181,6 @@ function ContractFixture(): React.JSX.Element {
           >
             <TimeInput value={time} onChange={setTime} />
           </Field>
-          <Field
-            label="Geplante Dauer"
-            htmlFor="duration"
-            description="In Stunden"
-            error="Dauer prüfen"
-            required
-          >
-            <DurationHoursInput value={duration} onChange={setDuration} />
-          </Field>
         </section>
         <section aria-label="Zeilenaktionen">
           <Button>Vor den Aktionen</Button>
@@ -247,15 +211,7 @@ function ContractFixture(): React.JSX.Element {
           </Dialog>
         </section>
         <section aria-label="Aktualisierung">
-          {settlementMounted && (
-            <SettlementFixture
-              onRemove={() => setSettlementMounted(false)}
-              onCancelled={() => setCancelled(true)}
-            />
-          )}
-          <output aria-label="Warten abgebrochen">{cancelled ? 'Ja' : 'Nein'}</output>
-          <Button onClick={() => setSettlementMounted(false)}>Ansicht entfernen</Button>
-          <output aria-label="Ansicht vorhanden">{settlementMounted ? 'Ja' : 'Nein'}</output>
+          <SettlementFixture />
         </section>
       </main>
     </BannerProvider>

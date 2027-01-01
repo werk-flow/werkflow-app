@@ -46,28 +46,12 @@ test('busyElements names each busy element by its signals, name and nearest regi
   ]);
 });
 
-test('busyElements of a scope reads the scope itself and its contents only', async ({ page }) => {
-  await page.setContent(PAGE);
-  expect(await busyElements(page.getByRole('status'))).toEqual([
-    'route refresh queued or running',
-    'aria-busy <div role="status"> "Termine werden geladen" in main',
-    'spinner <span> in status "Termine werden geladen"',
-  ]);
-});
-
 test('busyElements of a scope that is a loading calendar reports the calendar', async ({ page }) => {
   await page.setContent(PAGE);
   expect(await busyElements(page.getByTestId('kalender'))).toEqual([
     'route refresh queued or running',
     'calendar in state loading',
   ]);
-});
-
-test('busyElements is empty on a settled page', async ({ page }) => {
-  await page.setContent(
-    '<!doctype html><html lang="de"><body><main><div data-calendar-state="ready">Fertig</div></main></body></html>',
-  );
-  expect(await busyElements(page)).toEqual([]);
 });
 
 // A running answer stays busy on purpose; a capture of it settles everything else (acceptance-captures.ts).

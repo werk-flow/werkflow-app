@@ -46,23 +46,29 @@ const updateItemContentSchema = z.object({ itemId: uuidSchema, content: instruct
 const itemTargetSchema = z.object({ itemId: uuidSchema });
 const toggleItemSchema = z.object({ itemId: uuidSchema, isCompleted: z.boolean().optional() });
 const reorderJobItemsSchema = z.object({ jobId: uuidSchema, itemIds: instructionItemIdsSchema });
-const itemDetailsSchema = z.object({
-  itemId: uuidSchema,
+const itemEvidenceSchema = z.array(
+  z.object({
+    id: uuidSchema,
+    description: z.string().max(2000),
+    documentCategory: z.string().max(100),
+    sortOrder: z.number().int().min(0).max(MAX_INSTRUCTION_ITEMS),
+  }),
+);
+const itemDetailValuesSchema = z.object({
   itemKind: z.enum(['task', 'checklist']),
   requirementState: z.enum(['required', 'optional']),
   groupLabel: z.string().max(120).nullish(),
   notes: z.string().max(2000).nullish(),
-  evidence: z
-    .array(
-      z.object({
-        id: uuidSchema,
-        description: z.string().max(2000),
-        documentCategory: z.string().max(100),
-        sortOrder: z.number().int().min(0).max(MAX_INSTRUCTION_ITEMS),
-      }),
-    )
-    .max(100),
+  evidence: itemEvidenceSchema.max(100),
   predecessorItemIds: instructionItemIdsSchema,
+});
+const itemDetailsSchema = itemDetailValuesSchema.extend({
+  itemId: uuidSchema,
+  // A template can put this many on one step (workTemplateDraftSchema); such a step can still be reduced.
+  shown: itemDetailValuesSchema.extend({
+    evidence: itemEvidenceSchema.max(500),
+    fulfillmentIds: z.array(uuidSchema).max(500),
+  }),
 });
 
 type AuthorizedJobContext =
@@ -531,15 +537,15 @@ export async function reorderJobInstructionItems(
   return { success: true };
 }
 
-export async function updateInstructionItemDetails(rawInput: {
-  itemId: string;
-  itemKind: 'task' | 'checklist';
-  requirementState: 'required' | 'optional';
-  groupLabel?: string | null;
-  notes?: string | null;
-  evidence: Array<{ id: string; description: string; documentCategory: string; sortOrder: number }>;
-  predecessorItemIds: string[];
-}): Promise<UpdateJobInstructionItemResult> {
+type InstructionItemDetailValues = z.input<typeof itemDetailValuesSchema>;
+
+/** `shown` holds the values the dialog opened with: `instruction_item_details_stale` when the step holds others. */
+export async function updateInstructionItemDetails(
+  rawInput: InstructionItemDetailValues & {
+    itemId: string;
+    shown: InstructionItemDetailValues & { fulfillmentIds: string[] };
+  },
+): Promise<UpdateJobInstructionItemResult> {
   const parsedInput = itemDetailsSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false as const, error: 'instruction_item_details_invalid' };
   const input = parsedInput.data;
@@ -547,11 +553,24 @@ export async function updateInstructionItemDetails(rawInput: {
   if (!context.success) return context;
   if (!context.isManagerOrAbove) return { success: false as const, error: 'not_authorized' };
   const { error } = await context.admin.rpc(
-    'update_instruction_item_details',
-    rpcArgs('update_instruction_item_details', {
+    'update_shown_instruction_item_details',
+    rpcArgs('update_shown_instruction_item_details', {
       p_organization_id: context.orgId,
       p_instruction_item_id: input.itemId,
       p_actor_id: context.userId,
+      p_shown: {
+        item_kind: input.shown.itemKind,
+        requirement_state: input.shown.requirementState,
+        group_label: input.shown.groupLabel ?? null,
+        notes: input.shown.notes ?? null,
+        evidence: input.shown.evidence.map((item) => ({
+          id: item.id,
+          description: item.description,
+          document_category: item.documentCategory,
+        })),
+        predecessor_item_ids: input.shown.predecessorItemIds,
+        fulfillment_ids: input.shown.fulfillmentIds,
+      },
       p_item_kind: input.itemKind,
       p_requirement_state: input.requirementState,
       p_group_label: input.groupLabel ?? null,
@@ -571,6 +590,8 @@ export async function updateInstructionItemDetails(rawInput: {
       'instruction_dependency_self',
       'instruction_dependency_target_invalid',
       'instruction_item_details_invalid',
+      'instruction_item_details_stale',
+      'not_authorized',
     ].find((code) => error.message.includes(code));
     return { success: false as const, error: known ?? 'update_failed' };
   }

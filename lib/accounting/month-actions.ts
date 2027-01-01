@@ -13,6 +13,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isConfirmedWriteRefusal, writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
+import { readFrozenHandover } from './handover-read';
 import { endedAccountingMonth } from './month-preview';
 import { previewForPeriod } from './month-read';
 
@@ -25,9 +26,11 @@ const mapping = z.object({ settings: z.object({ account_length: z.number().int()
 const batch = customerNumberInputSchema.pick({ organizationId: true, attemptKey: true }).extend({
   numbers: z.array(customerNumberInputSchema.pick({ clientId: true, version: true, number: true })).min(1),
 });
-const closing = batch
-  .omit({ numbers: true })
-  .extend({ month: z.string(), fingerprint: z.string().regex(/^[a-f0-9]{64}$/) });
+const closing = batch.omit({ numbers: true }).extend({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  replacesExportId: uuidSchema.optional(),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+});
 const refusal = writeRefusalFor(
   new Set([
     'invalid_input',
@@ -36,6 +39,8 @@ const refusal = writeRefusalFor(
     'stale_version',
     'account_number_taken',
     'accounting_mapping_missing',
+    'accounting_export_not_found',
+    'accounting_export_not_rejected',
     'accounting_export_empty',
     'accounting_export_blocked',
     'accounting_export_changed',
@@ -142,9 +147,9 @@ export async function closeAccountingMonth(
 ): Promise<ActionResult<{ month: string; export_id: string }>> {
   const parsed = closing.safeParse(input);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { organizationId, month, fingerprint, attemptKey } = parsed.data;
-  const period = endedAccountingMonth(month, getBusinessTodayIso());
-  if (!period) return { success: false, error: 'invalid_input' };
+  const { organizationId, month, fingerprint, attemptKey, replacesExportId } = parsed.data;
+  const openPeriod = replacesExportId ? null : endedAccountingMonth(month, getBusinessTodayIso());
+  if (!replacesExportId && !openPeriod) return { success: false, error: 'invalid_input' };
   const auth = await resolveActionContextFor(organizationId);
   if (!auth.success) return auth;
   if (!canDoOfficeWork(auth.context.role)) return { success: false, error: 'not_authorized' };
@@ -165,8 +170,16 @@ export async function closeAccountingMonth(
       return !!prior.data;
     }
     const monthPath = '/rechnungen/buchhaltung/' + month;
+    const period = replacesExportId ? await readFrozenHandover(actor, month, replacesExportId) : openPeriod;
+    if (!period) return { success: false, error: 'invalid_input' };
+    if (typeof period === 'string')
+      return { success: false, error: period === 'invalid' ? 'accounting_export_not_found' : period };
     if (!(await committed())) {
-      const { data, error } = await previewForPeriod(actor, period);
+      if ('state' in period && period.state !== 'rejected') {
+        revalidatePath(monthPath);
+        return { success: false, error: 'accounting_export_not_rejected' };
+      }
+      const { data, error } = await previewForPeriod(actor, period, replacesExportId);
       // The first request may have committed between the lookup and this preview.
       if ((!data || data.closeBlocker || data.fingerprint !== fingerprint) && !(await committed())) {
         const failure: ActionFailure = data
@@ -182,6 +195,7 @@ export async function closeAccountingMonth(
       p_period_from: period.period_from,
       p_period_to: period.period_to,
       p_shown_fingerprint: fingerprint,
+      ...(replacesExportId && { p_replaces_export_id: replacesExportId }),
       p_tax_splits: [],
     });
     if (data || isConfirmedWriteRefusal(error)) revalidatePath(monthPath);

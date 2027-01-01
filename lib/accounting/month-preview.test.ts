@@ -243,3 +243,45 @@ test('a blocked and undated supplier invoice stays visible without a fabricated 
   ]);
   expect(result.documents[0]?.directions).toEqual(['8501 an 70091']);
 });
+
+test('only the requested correction can carry changes and an unchanged file cannot close', () => {
+  const changes = { is_changed: false, unchanged_count: 1, documents: [], partners: [], settings: {} };
+  const correction = { ...preview, replaces_export_id: id, changes };
+  expect(parseMonthPreview(correction, id).closeBlocker).toBe('unchanged');
+  expect(() => parseMonthPreview(correction, partner.client_id.replace(/1$/, '2'))).toThrow();
+  expect(() => parseMonthPreview(preview, id)).toThrow();
+  expect(() => parseMonthPreview({ ...correction, changes: null }, id)).toThrow();
+  const settings = { client_number: { before: 3, after: 4 } };
+  expect(
+    parseMonthPreview({ ...correction, changes: { ...changes, settings, is_changed: true } }, id)
+      .closeBlocker,
+  ).toBeNull();
+});
+
+test('a comparison must count the actual unchanged documents and match each proposed booking', () => {
+  const current = {
+    ...booking,
+    document_number: doc.document_number,
+    document_date: doc.document_date,
+    account_number: partner.account_number,
+  };
+  const before = { ...current, contra_account_number: '8400' };
+  const proposal = (after: typeof current | null, unchanged_count = 0) => ({
+    ...preview,
+    replaces_export_id: id,
+    changes: {
+      is_changed: true,
+      unchanged_count,
+      partners: [],
+      settings: {},
+      documents: [{ ...doc, bookings: [{ ...booking, before, after }] }],
+    },
+  });
+  expect(parseMonthPreview(proposal(current), id).closeBlocker).toBeNull();
+  for (const invalid of [
+    proposal(current, 999),
+    proposal({ ...current, contra_account_number: '9999' }),
+    proposal(null),
+  ])
+    expect(() => parseMonthPreview(invalid, id)).toThrow('accounting_preview_invalid');
+});

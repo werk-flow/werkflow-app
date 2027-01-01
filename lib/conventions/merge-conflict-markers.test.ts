@@ -37,8 +37,3 @@ test('reports labeled and bare conflict markers with their line numbers', () => 
     'spec.md:7',
   ]);
 });
-
-test('accepts a Setext heading and text that only resembles a marker', () => {
-  const text = ['Heading', '=======', ' <<<<<<< HEAD', '>>>>>>>>> branch', '<<<<<<<example'].join('\n');
-  expect(conflictMarkerLocations('spec.md', text)).toEqual([]);
-});

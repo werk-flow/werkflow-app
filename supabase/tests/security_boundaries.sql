@@ -135,7 +135,9 @@ begin
         raise exception 'Missing explicit foundation privilege: service_role % %', relation_name, operation_name;
       end if;
     end loop;
-    if not has_table_privilege('authenticated', 'public.' || relation_name, 'SELECT') then
+    -- The employee read below checks the narrower profiles grant.
+    if relation_name is distinct from 'profiles'
+      and not has_table_privilege('authenticated', 'public.' || relation_name, 'SELECT') then
       raise exception 'Missing explicit foundation privilege: authenticated % SELECT', relation_name;
     end if;
   end loop;
@@ -1054,6 +1056,45 @@ begin
     where organization_id = '51000000-0000-0000-0000-000000000010'
       and user_id = '51000000-0000-0000-0000-000000000002'
   ) then raise exception 'time history vanished despite the denial'; end if;
+end;
+$$;
+
+-- An employee sees a colleague's name and picture. Only the server reads the address.
+savepoint profile_read;
+update public.profiles set avatar_path = 'admin.png' where id = '51000000-0000-0000-0000-000000000001';
+do $$
+begin
+  if (select email from public.profiles where id = '51000000-0000-0000-0000-000000000001')
+      is distinct from 'si-011-admin@example.test' then
+    raise exception 'service_role cannot read the profile email';
+  end if;
+end;
+$$;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"51000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  if not exists (
+    select 1 from public.profiles where id = '51000000-0000-0000-0000-000000000001'
+      and first_name = 'Admin' and last_name = 'SI011' and avatar_path = 'admin.png'
+  ) then raise exception 'employee cannot read a colleague''s name and picture'; end if;
+  begin
+    perform email from public.profiles where id = '51000000-0000-0000-0000-000000000001';
+    raise exception 'employee can read a colleague''s profile email';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$$;
+rollback to savepoint profile_read;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles'
+      and 'id' = any(attnames) and 'organization_id' = any(attnames) and 'email' <> all(attnames)
+  ) then raise exception 'Realtime must publish the profile id and organization filter without email'; end if;
 end;
 $$;
 

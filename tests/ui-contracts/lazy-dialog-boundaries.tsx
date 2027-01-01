@@ -26,7 +26,7 @@ declare global {
       answer: ((loaded: boolean) => void) | null;
       /** Answers the row menu's open download with the module. */
       answerMenu: (() => void) | null;
-      /** Answers the other row menu dialog's open download with the module. */
+      /** Answers the second dialog's open download with the module. */
       answerOtherMenu: (() => void) | null;
       /** Renders the page again, as a live update does. */
       renderPage: (() => void) | null;
@@ -79,7 +79,7 @@ const menuDialog = lazyDialog<ContractDialogProps>(() => {
   });
 });
 
-// A second lazy dialog, as the project rows open their own edit form beside the job rows.
+// A second lazy dialog, which opens from a loaded one.
 const otherMenuDialog = lazyDialog<ContractDialogProps>(() => {
   const state = window.uiContractLazyDialog;
   return new Promise((resolve) => {
@@ -123,16 +123,16 @@ function NestedDialogs(): ReactElement {
 }
 
 /** A list row whose menu opens its edit dialog, as the Aufträge rows do. */
-function ContractRow({ name, dialog }: { name: string; dialog: typeof menuDialog }): ReactElement {
+function ContractRow({ name }: { name: string }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <section aria-label={name}>
       <RowActionsMenu
-        onOpen={dialog.preload}
-        disabled={dialog.useWaiting(open)}
+        onOpen={menuDialog.preload}
+        disabled={menuDialog.useWaiting(open)}
         actions={[{ label: 'Bearbeiten', icon: null, onSelect: () => setOpen(true) }]}
       />
-      <dialog.Dialog open={open} onOpenChange={setOpen} title={`${name} bearbeiten`} />
+      <menuDialog.Dialog open={open} onOpenChange={setOpen} title={`${name} bearbeiten`} />
     </section>
   );
 }
@@ -142,9 +142,8 @@ function PageContent(): ReactElement {
   usePageActionLoader(pageDialog.preload, pageDialog.useWaiting(open));
   return (
     <>
-      <ContractRow name="Erste Zeile" dialog={menuDialog} />
-      <ContractRow name="Zweite Zeile" dialog={menuDialog} />
-      <ContractRow name="Projektzeile" dialog={otherMenuDialog} />
+      <ContractRow name="Erste Zeile" />
+      <ContractRow name="Zweite Zeile" />
       <NestedDialogs />
       <pageDialog.Dialog open={open} onOpenChange={setOpen} title="Geladener Dialog" />
     </>

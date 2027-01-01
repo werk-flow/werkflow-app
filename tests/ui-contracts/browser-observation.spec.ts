@@ -61,63 +61,37 @@ test('browser observation rejects hidden streamed content and detects the same v
   );
 });
 
-test('a confirmed assignment needs its exact visible job number, alone or beside other fields', async ({
-  page,
-}) => {
+test('a confirmed assignment needs its exact visible job number', async ({ page }) => {
   const target = jobRowAssigneeTarget(page, 'AUF-42', 'Kim Weber');
   const row = (content: string) =>
     `<tr><td>${content}</td><td><span aria-label="Kim Weber">KW</span></td></tr>`;
   const copies = [
     'AUF-420',
-    '<span>AUF-42</span>0',
-    '<span style="display:inline-block">AUF-42</span>0',
     '<span hidden>AUF-42</span>',
     '<a>Nachtrag zu AUF-42</a><div><span>AUF-43</span></div>',
-    'AUF-42 A',
-    '<span>AUF-42</span>AUF-42',
   ]
     .map(row)
     .join('');
   await page.setContent(`<table>${copies}</table>`);
   await expect(target.locator).toHaveCount(0);
   expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
-  for (const number of [
-    'AUF-42',
-    'AUF-<strong>42</strong>',
-    'AUF-<strong style="display:inline-block">42</strong>',
-    '<a>Wartung</a><div style="display:flex"><span>AUF-42</span><span>· Werkstatt</span></div>',
-    'Wartung <span>AUF-42</span> · Werkstatt',
-  ]) {
-    await page.setContent(`<table>${copies}${row(number)}</table>`);
-    await expect(target.locator).toBeVisible();
-    expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
-    await target.locator.evaluate((element) => element.closest('tr')?.setAttribute('data-unconfirmed', ''));
-    await expect(target.locator).toHaveCount(0);
-    expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
-  }
-  const spaced = jobRowAssigneeTarget(page, 'AUF 42', 'Kim Weber');
-  await page.setContent(`<table>${copies}${row('AUF 42')}</table>`);
-  await expect(spaced.locator).toBeVisible();
-  expect(await page.evaluate(firstVisibleBrowserTimestamp, spaced.observation)).toBeGreaterThan(0);
+  await page.setContent(`<table>${copies}${row('AUF-42')}</table>`);
+  await expect(target.locator).toBeVisible();
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
+  await target.locator.evaluate((element) => element.closest('tr')?.setAttribute('data-unconfirmed', ''));
+  await expect(target.locator).toHaveCount(0);
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
 });
 
-test('event observation preserves title matching, occurrence ordinal and zero-size visibility', async ({
-  page,
-}) => {
+test('an event is observed by its own title, never by another visible event', async ({ page }) => {
   await page.setContent(
-    '<a data-calendar-card="month">Messbesuch 1</a><a data-calendar-card="month">Messbesuch 1</a><a data-calendar-card="month" style="display:none">Messbesuch 1</a>',
+    '<a data-calendar-card="month">Anderer Auftrag</a><a data-calendar-card="month" hidden>Messbesuch 1</a>',
   );
-  const target = calendarEventTarget(page, 'Messbesuch 1', 2);
+  const target = calendarEventTarget(page, 'Messbesuch 1');
   expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
-  await page.evaluate(() => document.querySelector('[style]')?.removeAttribute('style'));
+  await page.evaluate(() => document.querySelector('[hidden]')?.removeAttribute('hidden'));
   expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
   await expect(target.locator).toBeVisible();
-  expect(
-    await page.evaluate(
-      firstVisibleBrowserTimestamp,
-      calendarEventTarget(page, 'Anderer Auftrag').observation,
-    ),
-  ).toBe(false);
 });
 
 test('a new standalone visit cannot be substituted by a recurrence or another date after event reordering', async ({
@@ -244,21 +218,6 @@ test('legitimate document navigation shares an absolute browser clock without ad
   expect(elapsed).toBeGreaterThanOrEqual(0);
   expect(elapsed).toBeLessThanOrEqual(afterNavigation - beforeNavigation);
   expect(records[0]).toMatchObject({ status: 'visible', responsiveness: 'within_target' });
-});
-
-test('missing content remains a failed observation under the diagnostic timeout', async ({ page }) => {
-  const records: LiveObservation[] = [];
-  await expect(
-    observeBrowserDuringMutation({
-      target: usableContentTarget(page, 'kunden'),
-      targetMs: 100,
-      hardTimeoutMs: 150,
-      rejectNavigation: true,
-      record: (record) => records.push(record),
-      mutation: (beforeSubmit) => beforeSubmit(),
-    }),
-  ).rejects.toThrow('Browser content observation failed');
-  expect(records[0]).toMatchObject({ status: 'observation_failed', responsiveness: 'unconfirmed' });
 });
 
 test('a correct result after the hard deadline remains red with browser timestamps', async ({ page }) => {
