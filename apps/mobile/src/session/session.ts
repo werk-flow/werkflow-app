@@ -273,6 +273,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     isOutdated: (): boolean => refusal !== null,
     /** Which refusal that is, so a request can tell whether another one came after it left. */
     refusal: (): symbol | null => refusal,
+    refusedSince,
     setForeground(value: boolean): void {
       const returned = value && !foreground;
       foreground = value;
