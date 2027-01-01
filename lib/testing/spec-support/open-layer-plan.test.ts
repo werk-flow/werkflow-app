@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DESKTOP, openingPlan } from '../../../tests/audit/support/open-layer-plan';
+import { DESKTOP, measureOnKeyboardOpen, openingPlan } from '../../../tests/audit/support/open-layer-plan';
 
 const PHONE = { width: 375, height: 812 };
 const OPENERS = resolve(import.meta.dir, '../../../tests/audit/support/dialog-openers');
@@ -32,6 +32,26 @@ test('a dialog opens at the audited width unless its opener declares a desktop-o
   expect(openingPlan({ opensOn: 'desktop' }, 1280)).toEqual({ openAt: DESKTOP, narrowTo: null });
   // A phone-only trigger opens at its own viewport.
   expect(openingPlan({ viewport: PHONE }, 1280)).toEqual({ openAt: PHONE, narrowTo: null });
+});
+
+test('only a fresh plain desktop dialog shares its keyboard opening with the measurement', () => {
+  const plain = { opener: 'work.create' } as const;
+  expect(measureOnKeyboardOpen(plain, {}, true)).toBe(true);
+  expect(measureOnKeyboardOpen(plain, {}, false)).toBe(false);
+  expect(measureOnKeyboardOpen({ ...plain, tabs: ['details'] }, {}, true)).toBe(false);
+  expect(measureOnKeyboardOpen(plain, { viewport: PHONE }, true)).toBe(false);
+  expect(measureOnKeyboardOpen(plain, { opensOn: 'desktop' }, true)).toBe(false);
+  expect(measureOnKeyboardOpen(plain, { parents: () => [] }, true)).toBe(false);
+  expect(measureOnKeyboardOpen(plain, { discardParent: async () => {} }, true)).toBe(false);
+  expect(measureOnKeyboardOpen(plain, { prepareLayer: async () => {} }, true)).toBe(false);
+  expect(measureOnKeyboardOpen({ opener: 'work.loading' }, { loading: true }, true)).toBe(false);
+  for (const opener of [
+    'commercial.payment',
+    'commercial.reverse-payment',
+    'customers.contact',
+    'customers.site',
+  ] as const)
+    expect(measureOnKeyboardOpen({ opener }, {}, true)).toBe(false);
 });
 
 test('probe: a trigger off screen at its width fails, with no silent fallback to the desktop', () => {
