@@ -6,7 +6,7 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from '../audit/support/layout-measure';
-import { removeRoute } from '../audit/support/network';
+import { removeRoute, routeFirst } from '../audit/support/network';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
 test('loading geometry catches moved columns and a replaced tab header', async ({ page }) => {
@@ -177,6 +177,17 @@ test('every read that starts while a test removes its own route reaches the serv
   await expectEveryReadAnswered(page, async () => {
     await page.route('**/api/held', (route) => route.continue());
     return () => removeRoute(page, '**/api/held');
+  });
+});
+
+test('every read that starts while a route handles its last match reaches the server', async ({ page }) => {
+  await expectEveryReadAnswered(page, async () => {
+    await routeFirst(page, 1, '**/api/held', (route) => route.fulfill({ status: 204 }));
+    return async () => {
+      const request = () => page.evaluate(async () => (await fetch('/api/held')).status);
+      expect(await request()).toBe(204);
+      expect(await request()).toBe(200);
+    };
   });
 });
 
