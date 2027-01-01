@@ -29,8 +29,7 @@ export const contractReplacements: BunPlugin = {
     }));
     builder.onResolve(
       {
-        filter:
-          /^@\/lib\/(?:work-templates\/actions|inventory\/catalog-actions|qualifications\/actions|data\/background-read-client)$/,
+        filter: /^@\/lib\/(?:work-templates\/actions|qualifications\/actions|data\/background-read-client)$/,
       },
       (args) => {
         if (

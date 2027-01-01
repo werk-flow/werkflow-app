@@ -131,9 +131,6 @@ export async function publishWorkTemplate() {
 export async function createNextWorkTemplateDraft() {
   return { success: false };
 }
-export async function upsertInventoryItem() {
-  return { success: false };
-}
 export async function createCapability() {
   return { success: false };
 }
