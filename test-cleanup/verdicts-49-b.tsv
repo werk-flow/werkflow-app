@@ -1,0 +1,92 @@
+lib/ui/time-correction-berlin-time.test.ts#1	keep	yes	Using device time could shift corrections, discard recorded seconds, or choose the wrong Berlin offset during daylight saving transitions.	-
+lib/ui/time-correction-dialog-facts.test.ts#1	keep	yes	Changing correction kind could carry unsaved job and activity choices into both halves of a split.	-
+lib/ui/time-correction-dialog-facts.test.ts#2	keep	yes	Without a recorded end, defaults could choose the wrong Berlin hour across clock changes or year rollover.	-
+lib/ui/time-correction-dialog-facts.test.ts#3	keep	yes	Text comparison could accept a nonexistent spring time that resolves after the end or reject a valid repeated-hour split.	-
+lib/ui/time-correction-dialog-facts.test.ts#4	keep	yes	A correction could submit incomplete displayed times or block deletion on hidden fields.	-
+lib/ui/time-correction-dialog-facts.test.ts#5	keep	yes	Prefill could use wall-clock arithmetic across a clock change or lose the recorded end across New Year.	-
+lib/ui/time-correction-dialog-facts.test.ts#6	keep	yes	A repeated-hour split could choose the first occurrence of the midpoint or truncate unchanged endpoints when editing one bound.	-
+lib/ui/time-correction-dialog-facts.test.ts#7	keep	yes	Prefill could invent a later end to fit a split where no interior minute exists.	-
+lib/ui/time-correction-dialog-facts.test.ts#8	keep	yes	Ignoring seconds could allow a piece shorter than a minute that job totals silently discard.	-
+lib/ui/time-correction-dialog-facts.test.ts#9	keep	yes	Editing either side of a reclassified break could move only one projection of the shared boundary.	-
+lib/ui/time-correction-dialog-facts.test.ts#10	keep	yes	The dialog could offer activity changes for incomplete applied sessions that the server refuses.	-
+lib/ui/time-correction-dialog-facts.test.ts#11	keep	yes	The history could offer deletion of interior work or remove a midnight break that the merge must preserve.	-
+lib/ui/time-correction-dialog-facts.test.ts#12	keep	yes	Selecting one row of an overnight segment could replace just half and lose recorded time.	-
+lib/ui/time-correction-dialog-facts.test.ts#13	keep	yes	A clipped read could be mistaken for a complete segment and replace time outside the window.	-
+lib/ui/time-correction-dialog-facts.test.ts#14	keep	yes	A split could replace an isolated legacy boundary or overwrite the adjacent break’s recorded boundary.	-
+lib/ui/time-correction-dialog-facts.test.ts#15	keep	yes	Deleting stamped work could reopen a closed shift, end running time, or expose changes the timeline check refuses.	-
+lib/ui/time-correction-dialog-facts.test.ts#16	keep	yes	A synthetic midnight clock-out could enable deletion, splitting or reassignment of a still-running shift.	-
+lib/ui/time-correction-dialog-facts.test.ts#17	keep	yes	A missing clock-out on an earlier day could change deletion or reassignment choices for a later shift.	-
+lib/ui/time-correction-dialog-send.test.ts#1	keep	yes	A replay could falsely confirm unsaved edits after a lost response and retain the old operation ID.	-
+lib/ui/time-correction-dialog-send.test.ts#2	keep	yes	An unchanged retry could duplicate a correction or report failure despite a successful replay.	-
+lib/ui/time-correction-dialog-send.test.ts#3	keep	yes	A refusal between a lost response and replay could erase the original submission and falsely confirm later edits.	-
+lib/ui/time-correction-review-refusal.test.ts#1	keep	yes	Approval failures could hide the timeline reason or falsely guarantee nothing changed after an uncertain batch response.	-
+lib/ui/time-correction-split-prefill.property.test.ts#1	keep	yes	Prefilled live or approved splits could lose seconds, change daily totals or produce a timeline the server rejects.	-
+lib/ui/time-correction-split-prefill.property.test.ts#2	keep	yes	Rounding the midpoint of a long forgotten shift could leave one proposed piece beyond the open-time limit.	-
+lib/ui/time-correction-split-prefill.property.test.ts#3	keep	yes	Splitting either side of an approved overnight break could alter its duration or invalidate the timeline.	-
+lib/ui/time-period-findings.test.tsx#1	keep	yes	Grouping findings could omit affected employees, inflate counts or bury blockers beneath approval requests.	-
+lib/ui/time-period-findings.test.tsx#2	keep	yes	An administrator could lose the settings links or land on the wrong employee’s schedule.	-
+lib/ui/time-period-findings.test.tsx#3	keep	yes	Office staff could receive administrator-only links or lose access to the schedule they can fix.	-
+lib/ui/time-period-findings.test.tsx#4	keep	yes	A delegated approver could be directed into restricted personnel settings to resolve a missing work schedule.	-
+lib/ui/time-period-findings.test.tsx#5	keep	yes	Combining live and stored sessions could hide an employee or misstate when a blocking clock started.	-
+lib/ui/time-period-findings.test.tsx#6	keep	yes	A pending-time blocker could omit affected dates or direct office staff away from approvals.	-
+lib/ui/time-period-findings.test.tsx#7	keep	yes	Unallocated work could lose its exact interval, duration or label association for the approval reason.	-
+lib/ui/time-period-findings.test.tsx#8	keep	yes	Missing or overlapping entries could send non-office approvers into restricted history or omit the office correction link.	-
+lib/ui/time-period-findings.test.tsx#9	keep	yes	A closed month could conceal changed employment, schedule or absence dates behind an empty findings state.	-
+lib/ui/time-period-findings.test.tsx#10	keep	yes	Office staff could be told to reopen a month themselves or administrators could be told they automatically have closing authority.	-
+lib/ui/time-period-findings.test.tsx#11	keep	yes	Absent or empty difference data could imply that a closed month has discrepancies.	-
+lib/ui/time-period-findings.test.tsx#12	keep	yes	Employment exceptions could link to the wrong personnel record or request justification for a blocking entry.	-
+lib/ui/time-period-findings.test.tsx#13	keep	yes	A delegated approver could receive restricted personnel links or lose the reason field needed for a departure decision.	-
+lib/ui/time-period-findings.test.tsx#14	keep	yes	A blocked close could disable the action or hide why the month cannot close before the first press.	-
+lib/ui/time-views-loading-screen.test.tsx#1	keep	yes	An approval URL or the previous organization’s counts could expose an inappropriate loading view during a switch.	-
+lib/ui/two-digit-year-submissions.test.ts#1	keep	yes	Two-digit years could reach correction snapshots or stored closure days in the wrong century.	-
+lib/ui/until-page-leaves.test.ts#1	delete	no	Resolving immediately would re-enable the opening button before navigation. The rendered pending task checks this and recovery after Back.	tests/ui-contracts/wait-line.spec.ts — a press that left the page stays pending until then, and is free again after Back
+lib/ui/url-flash-banner.test.tsx#1	keep	no	Deferring confirmation to an effect could let redirect cleanup erase the success message before it appears.	-
+lib/ui/url-flash-banner.test.tsx#2	keep	no	An unrelated query parameter could falsely confirm a work update that never happened.	-
+lib/ui/use-active-jobs.test.tsx#1	keep	yes	A changed time subscription could ignore a relevant clock transition or malformed event and leave active job indicators stale.	-
+lib/ui/visible-link-preload.test.ts#1	keep	no	Reversing batched visibility reports could cancel a visible link’s preload or retain a hidden one in either Next build.	-
+lib/ui/wait-ladder.test.ts#1	keep	no	A finished action could flash a delayed progress message if its scheduled wait line survives cancellation.	-
+lib/ui/wait-ladder.test.ts#2	keep	no	A slow action could miss the five-second feedback threshold or leave a progress message after completion.	-
+lib/ui/wait-ladder.test.ts#3	move	no	No failure is simulated. Move the second end() and unchanged event assertion into wait-ladder.test.ts#2 to catch duplicate disposal.	lib/ui/wait-ladder.test.ts#2 after adding the second end() before its final assertion
+lib/ui/wait-ladder.test.ts#4	keep	no	Changing the spinner delay to a duration could bypass the one-second threshold under reduced motion.	-
+lib/ui/weekly-figures.test.tsx#1	keep	yes	The dashboard could report the wrong Berlin week, overdue total, release count or rounded self-recorded time share.	-
+lib/ui/weekly-figures.test.tsx#2	keep	no	An empty report and a series of inactive weeks could show misleading figures instead of the empty state.	-
+lib/ui/weekly-figures.test.tsx#3	keep	yes	Checking only the current week could suppress earlier activity or show percentages with zero denominators.	-
+lib/ui/weekly-figures.test.tsx#4	keep	no	The initial read could show false zeros, lose the report link or disagree with the shared loading frame.	-
+lib/ui/weekly-figures.test.tsx#5	keep	no	A failed weekly read could present an empty report and leave the administrator without a retry.	-
+lib/ui/wholesaler-loading-screen.test.tsx#1	keep	yes	The deployment’s available suppliers or password requirements could disagree with the settings placeholders shown to administrators and office staff.	-
+lib/ui/withdraw-submission.test.ts#1	keep	yes	A lost withdrawal response could silently leave stale time in the list without a failure notice or refresh.	-
+lib/ui/withdraw-submission.test.ts#2	keep	yes	An already-decided submission could appear withdrawable after refusal or leave the employee without an explanation.	-
+lib/ui/withdraw-submission.test.ts#3	keep	yes	Successful withdrawal could fail to confirm removal or refresh the employee’s recorded submissions.	-
+lib/ui/work-artifact-field-errors.test.ts#1	keep	yes	A draft save bypassing form submission could accept mistyped pre-1900 dates in a specific evidence field.	-
+lib/ui/work-artifact-field-errors.test.ts#2	keep	yes	A bad measurement date could mask the missing location error or direct focus past the first invalid field.	-
+lib/ui/work-artifact-web-draft.test.ts#1	keep	yes	A newly serialized editor field could make the strict device draft schema reject or lose a worker’s saved evidence.	-
+lib/ui/work-artifacts-hydration.test.tsx#1	keep	no	The empty evidence section could enable creation before hydration and silently lose the worker’s first click.	-
+lib/ui/work-handover-gates.test.ts#1	keep	yes	Review could omit an active clock, required signature or unresolved invoicing check, or show the wrong blocker count.	-
+lib/ui/work-handover-gates.test.ts#2	keep	yes	Malformed counts and unknown codes could appear as real closing blockers or warnings in handover review.	-
+lib/ui/work-orders-adjustments.test.tsx#1	keep	yes	The office order could drop adjustments or reverse a discount’s sign relative to the accepted offer.	-
+lib/ui/work-orders-changes.test.tsx#1	keep	yes	Office users could lose change decisions, agreed rates or the displayed total including released changes.	-
+lib/ui/work-orders-changes.test.tsx#2	keep	yes	A field worker could lose the numbered released change or see currency in the field scope.	-
+lib/ui/work-orders-changes.test.tsx#3	keep	yes	A time-and-material change could display the original order number or currency instead of its released text.	-
+lib/ui/work-orders-changes.test.tsx#4	keep	yes	The office could start a change offer without a customer or baseline, or lose the reason it is unavailable.	-
+lib/ui/work-request-entries.test.tsx#1	keep	no	Collapsing the loading and error branches could show false read failures on every empty or pending request list.	-
+lib/ui/work-request-entries.test.tsx#2	keep	no	An empty cached list could hide a failed refresh and prevent retrying a newly attached request.	-
+lib/ui/work-request-entries.test.tsx#3	keep	no	A failed initial request read could be mistaken for an empty list and suppress the error alert.	-
+lib/ui/work-request-entries.test.tsx#4	keep	yes	The attached request could lose its author or details, or the link could use the entry ID instead of the request ID.	-
+lib/ui/work-templates-loading-screens.test.tsx#1	keep	yes	A switch could expose office-only navigation to field workers or let staff act on the departing organization.	-
+lib/ui/worker-start-rows.test.ts#1	keep	yes	A stale, offline or foreign organization’s clock state could select the wrong visit on Start.	-
+lib/ui/worker-start-rows.test.ts#2	keep	yes	A break, travel or yesterday’s confirmation could be mistaken for current work and show the wrong job.	-
+lib/ui/worker-start-rows.test.ts#3	keep	yes	Ambiguous visits could display one misleading window, or shortcuts could call the wrong contact or route to a missing address.	-
+lib/ui/worker-start-rows.test.ts#4	keep	no	Overnight visit labels could omit the next date and make arrival appear earlier than departure.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#1	keep	yes	A second automatic break threshold could be omitted or its cumulative deduction displayed as an additional amount.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#2	keep	yes	A missing schedule explanation could disappear or repeat, leaving the employee without context for today’s target and overtime.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#3	keep	yes	The daily breakdown could conflate travel and work or display the wrong duration for either.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#4	keep	yes	Including standby in threshold minutes could deduct a break too early or contradict the displayed rule at six hours.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#5	keep	yes	A newly started standby could be omitted from the deduction explanation until its first minute accrues.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#6	keep	yes	The displayed deduction could misstate a single minute, a full hour or a combined hour-and-minute duration.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#7	keep	yes	A closed day could display today’s automatic rule despite having used a manual policy or zero deduction.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#8	keep	yes	A break could replace the original clock-in time or cause one display width to lose the running start.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#9	keep	yes	UTC day comparison could present yesterday’s clock-in as today’s or misdate a start just after Berlin midnight.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#10	keep	yes	Splitting the weekly target across text nodes would break visual normalization of the displayed 40-hour target.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#11	keep	yes	A failed target refresh could leave overtime and the ring looking current or remove the retry.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#12	keep	yes	The dashboard could warn that a target is outdated even though no target has ever loaded.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#13	keep	yes	A target-only failure could go unmarked, or its narrower warning could mask failure of the entire week.	-
