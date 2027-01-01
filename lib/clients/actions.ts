@@ -1,6 +1,6 @@
 'use server';
 
-import { refresh } from 'next/cache';
+import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
@@ -295,10 +295,11 @@ export async function updateClient(
     if (error || !data) {
       const failure = masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
       // Both editors keep their draft while the response refreshes the page behind it.
-      if (failure.error === 'client_changed') refresh();
+      if (failure.error === 'client_changed') revalidatePath('/kunden', 'layout');
       return failure;
     }
 
+    revalidatePath('/kunden', 'layout');
     return { success: true, client: toClient(data) };
   } catch (error) {
     logError('Unexpected error in updateClient:', error);

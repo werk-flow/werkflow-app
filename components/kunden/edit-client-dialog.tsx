@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -76,7 +75,6 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
   const { run: runUpdate, isPending: isLoading } = useServerAction(updateClient);
   const { error, numberConflict, setFailure } = useClientFormError(ERROR_MESSAGES);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
-  const router = useRouter();
   const { showBanner } = useBanner();
 
   // Every opening, and another client while open, refills the form during render, never in an
@@ -113,9 +111,7 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
       }
       onOpenChange(false);
       showBanner({ variant: 'success', message: 'Kunde gespeichert.' });
-      if (!result.success) return;
-      onSaved?.();
-      router.refresh();
+      if (result.success) onSaved?.();
     } catch {
       setFailure('unexpected_error');
     }

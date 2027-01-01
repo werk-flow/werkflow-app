@@ -7,7 +7,6 @@
 // Creating a customer lists only likely duplicates of the caller's own
 // organization and saves nothing while one matches, unless confirmed.
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -41,8 +40,6 @@ const world = installActionWorld({
     },
   ],
 });
-const refresh = mock(() => {});
-mock.module('next/cache', () => ({ refresh }));
 const {
   archiveClient,
   createClient,
@@ -244,6 +241,7 @@ world.rpc = ({ name, args }) => {
 assert.ok((await updateClient(ownClientId, { invoiceEmail: '', invoiceDelivery: 'email' })).success);
 
 // Only the changed fields and their opened values reach the locked comparison.
+world.revalidations.length = 0;
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'client_changed' } });
 assert.deepEqual(
   await updateClient(ownClientId, {
@@ -268,7 +266,7 @@ assert.deepEqual(world.rpcCalls.at(-1), {
     },
   },
 });
-assert.equal(refresh.mock.calls.length, 1);
+assert.deepEqual(world.revalidations, ['/kunden']);
 const unknownField = { name: 'Alpha', expected: { name: 'Beta', organizationId: ORGANIZATION_B } };
 await assertRefused(
   world,
@@ -284,12 +282,14 @@ await assertRefused(
 );
 
 // An emptied optional field is stored as null, never as an empty string.
+world.revalidations.length = 0;
 world.rpc = ({ name, args }) => {
   assert.equal(name, 'update_client_master');
   assert.deepEqual(args.p_changes, { email: null, phone: null, address: null, notes: null });
   return { data: { id: ownClientId, organization_id: ORGANIZATION_A }, error: null };
 };
 assert.ok((await updateClient(ownClientId, { email: '', phone: ' ', address: '', notes: '\n' })).success);
+assert.deepEqual(world.revalidations, ['/kunden']);
 // The name stays required: a blank one writes nothing.
 await assertRefused(
   world,
