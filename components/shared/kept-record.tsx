@@ -70,6 +70,12 @@ export function KeptRecordRegion({ tools = false, children }: { tools?: boolean;
       {children}
     </StaleRegion>
   );
-  // On a phone the path's bar ends in a line, so the notice keeps its distance from it.
-  return tools ? region : <div className={kept.stale ? 'pt-3 md:pt-0' : undefined}>{region}</div>;
+  if (tools) return region;
+  // On a phone the path's bar ends in a line, so the notice keeps its distance from it. The loading page has
+  // no such block: the slot tells the skeleton check to compare what stands in it.
+  return (
+    <div data-slot="kept-record" className={kept.stale ? 'pt-3 md:pt-0' : undefined}>
+      {region}
+    </div>
+  );
 }

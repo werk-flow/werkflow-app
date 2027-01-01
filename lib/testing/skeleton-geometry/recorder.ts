@@ -28,11 +28,22 @@ async function initializeRecorder(page: Page): Promise<void> {
         element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
       );
     };
+    // `KeptRecordRegion` puts plain blocks around a loaded record that its loading page does not have. They are
+    // no region: what stands in them is compared, part by part.
+    const regionsIn = (element: Element): Element[] => {
+      if (!element.matches('[data-slot="kept-record"]')) return [element];
+      let block = element;
+      for (;;) {
+        const [only, second] = Array.from(block.children);
+        if (!only || second) return Array.from(block.children);
+        block = only;
+      }
+    };
     // A list's preview (`ListContentFrame`) is a column only where the width shows it.
     const columnsOf = (element: Element | null): Element[] =>
-      Array.from(element?.children ?? []).filter(
-        (child) => !child.matches('[data-pattern-region="detail"]') || visible(child),
-      );
+      Array.from(element?.children ?? [])
+        .flatMap(regionsIn)
+        .filter((child) => !child.matches('[data-pattern-region="detail"]') || visible(child));
     const boxOf = (element: Element) => {
       const box = element.getBoundingClientRect();
       return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -115,7 +126,7 @@ async function installFrameReader(page: Page): Promise<void> {
         let region = element;
         while (
           region.parentElement &&
-          !detailColumns.has(region) &&
+          !(detailColumns.has(region) || contentRegions.has(region)) &&
           region.parentElement !== body &&
           !region.parentElement.matches('[data-page-header], [data-page-body]')
         )

@@ -236,6 +236,41 @@ test('detail columns key their skeletons by column, so one finishes while the ot
   await stopSkeletonGeometry(page);
 });
 
+test('a kept record is compared part by part with a loading page that has no block around them', async ({
+  page,
+}) => {
+  const header = '<header data-page-header style="height:48px">RE-1</header>';
+  const parts = (
+    summary: string,
+    columns: string,
+  ) => `<section style="width:500px;height:60px">${summary}</section>
+    <article style="height:300px">${columns}</article>`;
+  const open = (content: string) =>
+    page.setContent(`<main><div data-page-body style="width:800px">${header}${content}</div></main>`);
+  const block = '<div data-slot="skeleton" style="width:100px;height:20px"></div>';
+  await open(parts(block, block));
+  await startSkeletonGeometry(page);
+  const loading = await readSkeletonGeometry(page);
+  await stopSkeletonGeometry(page);
+  await open(`<div data-slot="kept-record"><div><div>${parts('Offen', block)}</div></div></div>`);
+  await startSkeletonGeometry(page);
+  const ready = await readSkeletonGeometry(page);
+  expect(frameBreaches(loading, ready)).toEqual([]);
+  expect(Object.keys(ready.skeletons)).toEqual(['content:2']);
+  await page
+    .getByRole('main')
+    .locator('section')
+    .evaluate((element) => {
+      element.style.height = '90px';
+    });
+  expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual([
+    '[data-page-body]:0',
+    'content:1',
+    'content:2',
+  ]);
+  await stopSkeletonGeometry(page);
+});
+
 test('a tab retains its visible header throughout the transition', async ({ page }) => {
   await page.setContent(
     '<main><header data-page-header style="height:48px">Aufträge</header><div data-page-body>Inhalt</div></main>',
