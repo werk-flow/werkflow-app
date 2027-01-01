@@ -233,6 +233,27 @@ const template = jobPlaceholder(
   <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
 );
 
+/** The material of the job or the project, whose heading has the note of the summed articles below it. */
+export function materialPlaceholder(note?: string) {
+  const region = (
+    <div>
+      <div className="mb-2.5">
+        <div className="flex items-center gap-2">
+          {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
+          <ButtonSkeleton variant="ghost" size="sm">
+            <span className="size-4" />
+            Material planen
+          </ButtonSkeleton>
+          <IconButtonSkeleton />
+        </div>
+        {note && workPlaceholder(note, 'w-fit text-action')}
+      </div>
+      {stock}
+    </div>
+  );
+  return { id: 'material', region };
+}
+
 /** The files of the job or the project, with the heading its finished page shows. */
 export function filesPlaceholder(documents: typeof labels.JOB_DOCUMENTS | typeof labels.PROJECT_DOCUMENTS) {
   const region = (
@@ -274,24 +295,7 @@ export const workRecordLoading = {
     },
   ],
   side: {
-    afterMain: [
-      {
-        id: 'material',
-        region: (
-          <div>
-            <div className="mb-2.5 flex items-center gap-2">
-              {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
-              <ButtonSkeleton variant="ghost" size="sm">
-                <span className="size-4" />
-                Material planen
-              </ButtonSkeleton>
-              <IconButtonSkeleton />
-            </div>
-            {stock}
-          </div>
-        ),
-      },
-    ],
+    afterMain: [materialPlaceholder()],
     afterFacts: [filesPlaceholder(labels.JOB_DOCUMENTS)],
   },
   continuation: [
