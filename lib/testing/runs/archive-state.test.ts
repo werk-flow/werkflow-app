@@ -27,6 +27,18 @@ describe('retained state archive ownership', () => {
     // Cleanup deletes the world this returns.
     expect(() => readRetainedWorldState({ runKey: 'retained', world }, path)).toThrow('do not match');
   });
+  test('older retained worlds keep the users of both organizations for cleanup', () => {
+    const path = join(temporaryDirectory('werkflow-archive-'), 'world.json');
+    const archived = {
+      runId: 'owned',
+      orgId: 'primary',
+      users: { admin: { id: 'owner' } },
+      outsider: { orgId: 'other', admin: { id: 'outsider' } },
+    };
+    writeFileSync(path, JSON.stringify(archived));
+    const world = { runId: 'owned', organizationIds: ['primary', 'other'], userIds: ['owner', 'outsider'] };
+    expect(readRetainedWorldState({ runKey: 'older', world }, path)).toEqual(archived);
+  });
   test('removes a retired world file instead of leaving prior-group credentials in its archive', () => {
     const root = temporaryDirectory('werkflow-archive-');
     const active = join(root, 'active');
@@ -50,6 +62,9 @@ describe('retained state archive ownership', () => {
       writeFileSync(join(source, name), '{}');
     restoreRetainedWorkloads(source, target);
     expect(readdirSync(target).sort()).toEqual(workloads);
+    rmSync(join(source, 'planning-benchmark-workload.json'));
+    restoreRetainedWorkloads(source, target);
+    expect(readdirSync(target)).toEqual(['performance-workload.json']);
   });
   test('rejects an archive from a different or already-retired world', () => {
     const world = { runId: 'new-world', orgId: 'primary', outsider: { orgId: 'outsider' } };

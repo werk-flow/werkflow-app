@@ -122,6 +122,17 @@ test('a form post redirected to another host with 301, 302 or 303 never carries 
   }
 });
 
+test('a 303 after a PUT sends a GET with no upload body', async () => {
+  const start = STAGING_ORIGIN + '/upload';
+  const route = fakeRoute(asset(start, 'PUT'), { [start]: { status: 303, location: '/done' } });
+  await route.run();
+  expect(route.sent[1]).toMatchObject({ method: 'GET', postData: Buffer.alloc(0) });
+});
+
+test('a refresh preserves a query parameter that looks like an HTML entity', () => {
+  expect(navigationTo(STAGING_ORIGIN + '/done?a=1&copy;=2')).toContain('?a=1&amp;copy;=2');
+});
+
 test('an empty photo organization id still blocks direct database writes', async () => {
   const url = `https://${DEV}.supabase.co/rest/v1/files`;
   const route = fakeRoute(asset(url, 'POST'), {});
@@ -161,6 +172,14 @@ test('a photo redirect fails with only the origin and never replays credentials 
     expect(route.outcome.aborted).toBe(true);
     expect(route.fatal).toEqual([new URL(location).origin]);
   }
+});
+
+test('photo sign-in opens the dashboard as a fresh navigation without replaying the request', async () => {
+  const start = STAGING_ORIGIN + '/';
+  const route = fakeRoute(page(start), { [start]: { status: 307, location: '/dashboard' } });
+  await route.run('470b20c3-c71e-4936-b88f-0531dcea1206');
+  expect(route.sent).toHaveLength(1);
+  expect(route.outcome.fulfilled).toEqual({ html: navigationTo(STAGING_ORIGIN + '/dashboard') });
 });
 
 test("a signed-out prefetch of the login page's logo link is dropped without failing the photo journey", async () => {

@@ -45,9 +45,9 @@ function zipOf(entries: { name: string; text: string; deflate: boolean }[]): Buf
 }
 
 /** Results of failed tests as Playwright leaves them: a trace each, and a name where its error context has one. */
-function resultsWith(traces: { events: object[]; name?: string }[]): string {
+function resultsWith(traces: { events: object[]; name?: string; deflate?: boolean }[]): string {
   const resultsDirectory = temporaryDirectory('replay-checkpoint-');
-  traces.forEach(({ events, name }, index) => {
+  traces.forEach(({ events, name, deflate = true }, index) => {
     const directory = join(resultsDirectory, `test-${index}`);
     mkdirSync(directory);
     const text = events.map((event) => JSON.stringify(event)).join('\n');
@@ -55,7 +55,7 @@ function resultsWith(traces: { events: object[]; name?: string }[]): string {
       join(directory, 'trace.zip'),
       zipOf([
         { name: 'resources/a.txt', text: 'stored', deflate: false },
-        { name: 'test.trace', text, deflate: true },
+        { name: 'test.trace', text, deflate },
       ]),
     );
     if (name) writeFileSync(join(directory, 'error-context.md'), `# Test info\n\n- Name: ${name}\n`);
@@ -81,6 +81,23 @@ test('a retained trace shows whether the test body started: hooks, their fixture
   expect(retainedStages(...hooks)?.bodyStarted).toBe(false);
   const action = { type: 'before', callId: 'click@4', method: 'click', title: 'Click' };
   expect(retainedStages(...hooks, action)?.bodyStarted).toBe(true);
+});
+
+test('a failed first step counts as a started body', () => {
+  const stages = retainedStages(
+    { type: 'before', callId: 'test.step@5', method: 'test.step', title: 'Kalender-Drag prüfen' },
+    { type: 'after', callId: 'test.step@5', error: { message: 'hit point is covered' } },
+  );
+  expect(stages?.bodyStarted).toBe(true);
+});
+
+test('an unnamed uncompressed trace identifies a hook failure only when one test failed', () => {
+  const hook = { type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' };
+  const resultsDirectory = resultsWith([{ events: [hook], deflate: false }]);
+  const trace = (failedTestIds: string[]) =>
+    retainedTestStages({ resultsDirectory, testId: TEST_ID, failedTestIds });
+  expect(trace([TEST_ID])?.bodyStarted).toBe(false);
+  expect(trace([TEST_ID, 'other'])).toBeNull();
 });
 
 test('of several failed tests each finds its own trace by name, so a failure in the hooks wrote nothing', () => {
@@ -121,6 +138,7 @@ test('a second replay of the same test on the same world is refused with the exa
     runs: [
       replay('first-replay', 'failed'),
       replay('cleaned-replay', 'passed', { cleanedAt: '2026-10-05T02:00:00.000Z' }),
+      replay('other-world', 'failed', { sourceRunKey: 'elsewhere' }),
     ],
   });
   expect(problem).toContain('Diagnostic replay refused: first-replay (failed_retained), cleaned-replay');
