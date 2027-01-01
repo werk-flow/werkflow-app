@@ -131,12 +131,14 @@ if (ownProcess)
     });
 
     test('still reports what is wrong on a day before the opening', async () => {
-      const time = ONE_HOUR_SHORT;
+      const unallocated = liveSession('shift-4', at('08:00', 4 - 6), [
+        { activity: { kind: 'work', allocationKind: 'unallocated', jobId: null }, until: at('18:00', 4 - 6) },
+      ]);
       const { result } = await november(
         {
-          ...time,
-          segments: time.segments.map((segment) =>
-            segment.id === 'shift-4-0' ? { ...segment, allocationKind: 'unallocated', jobId: null } : segment,
+          ...ONE_HOUR_SHORT,
+          segments: ONE_HOUR_SHORT.segments.flatMap((segment) =>
+            segment.sessionId === 'shift-4' ? unallocated : [segment],
           ),
         },
         '2026-11-16',
