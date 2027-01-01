@@ -41,6 +41,7 @@ export function app(phone = newMaterialPhone()) {
     client,
     device,
     files: phone.files,
+    platform: phone.platform,
     outbox,
     outboxStore,
     clock: { retainedTaps: () => [], subscribe: () => () => undefined },
