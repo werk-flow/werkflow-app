@@ -196,27 +196,27 @@ async function confirmWarning(
   return dialog;
 }
 
-test('a planning warning that cannot download leaves the typed value unsaved in its field, and the next save asks', async ({
-  page,
-}) => {
-  await openWarnedJob(page, 'planning');
-  const field = page.getByRole('group', { name: 'Geschätzte Dauer' });
-  await field.getByRole('button', { name: 'Geschätzte Dauer bearbeiten' }).click();
-  await field.getByRole('textbox').fill('2,5');
-  await field.getByRole('button', { name: 'Speichern' }).click();
-  await expect(field.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
-  await expect(field.getByRole('textbox')).toHaveValue('2,5');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-
-  await setDownloads(page, 'work');
-  await field.getByRole('button', { name: 'Speichern' }).click();
-  await confirmWarning(page, PLANNING, 'Mit dem Team abgestimmt');
-  await expect(field.getByRole('textbox')).toHaveCount(0);
-  await expect(field).toContainText('2 Std. 30 Min.');
-  expect(await savedReasons(page)).toEqual([null, null, 'Mit dem Team abgestimmt']);
-});
-
 for (const { warning, ...dialog } of WARNINGS) {
+  test(`a ${warning} warning that cannot download leaves the typed value unsaved in its field, and the next save asks`, async ({
+    page,
+  }) => {
+    await openWarnedJob(page, warning);
+    const field = page.getByRole('group', { name: 'Geschätzte Dauer' });
+    await field.getByRole('button', { name: 'Geschätzte Dauer bearbeiten' }).click();
+    await field.getByRole('textbox').fill('2,5');
+    await field.getByRole('button', { name: 'Speichern' }).click();
+    await expect(field.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
+    await expect(field.getByRole('textbox')).toHaveValue('2,5');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await setDownloads(page, 'work');
+    await field.getByRole('button', { name: 'Speichern' }).click();
+    await confirmWarning(page, dialog, 'Mit dem Team abgestimmt');
+    await expect(field.getByRole('textbox')).toHaveCount(0);
+    await expect(field).toContainText('2 Std. 30 Min.');
+    expect(await savedReasons(page)).toEqual([null, null, 'Mit dem Team abgestimmt']);
+  });
+
   test(`a ${warning} warning that cannot download keeps the chosen crew, and the next save asks`, async ({
     page,
   }) => {

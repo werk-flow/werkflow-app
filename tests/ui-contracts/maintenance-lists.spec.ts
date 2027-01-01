@@ -48,6 +48,10 @@ test('a due row says its state, its overdue mark and its one next step', async (
   await expect(saving.getByRole('button', { name: 'Abschließen', exact: true })).toBeDisabled();
   await expect(saving.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeDisabled();
   await expect(saving.getByRole('status', { name: 'Änderungen werden übernommen' })).toBeVisible();
+
+  // The table draws its own mark.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(overdue.getByRole('cell').getByText('Überfällig', { exact: true })).toBeVisible();
 });
 
 test('a contract leads to its page and one being saved leads nowhere', async ({ page }) => {
@@ -69,6 +73,10 @@ test('a contract leads to its page and one being saved leads nowhere', async ({ 
   await expect(saving).toHaveAttribute('aria-busy', 'true');
   await expect(saving.getByRole('link')).toHaveCount(0);
   await expect(saving.getByRole('button')).toHaveCount(0);
+
+  // The phone row draws its own link.
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(contract.getByRole('link')).toHaveAttribute('href', '/service/wartung/vertraege/WV-2037-1009');
 });
 
 test('a plan offers the steps of its state, and one being saved offers none', async ({ page }) => {

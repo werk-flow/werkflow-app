@@ -34,6 +34,10 @@ function InventoryFilterControls(): React.JSX.Element {
         onChange={(event) => filters.changeSearch(event.target.value)}
       />
       <Button onClick={() => filters.changeType('tool')}>Werkzeug filtern</Button>
+      <Button onClick={filters.resetOrderFilters}>Alle Bestellungen zeigen</Button>
+      <output aria-label="Bestellfilter">
+        {filters.orderStateFilter} {filters.supplierFilter}
+      </output>
       <output aria-label="Suche für die Trefferzahl">{filters.search}</output>
       <output aria-label="Artikeltyp">{filters.typeFilter}</output>
       <output aria-label="Angezeigte Artikelsuche">{searchParams.get('search') ?? ''}</output>

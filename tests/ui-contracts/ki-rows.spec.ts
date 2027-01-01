@@ -407,3 +407,58 @@ test('a refused tap leaves the typed draft alone, shows why, and a second tap se
   expect(calls[1]?.commandId, 'the second tap is the same command').toBe(calls[0]?.commandId);
   await expect(composer(page)).toHaveValue('Meine eigene Notiz');
 });
+
+test('a saved thread says why a read was refused or broke off, and offers no second send after a draft', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'ki-chat');
+  const saved: AiThreadWindow = {
+    messages: [
+      { key: 'r:user', sequence: 1, role: 'user', status: 'complete', text: 'Zeig es mir.', failure: null },
+      { ...toolRow('r', 2, { outcome: 'refused', status: 'failed', hasDetail: false }), sequence: 2 },
+      {
+        key: 'r:assistant',
+        sequence: 3,
+        role: 'assistant',
+        status: 'complete',
+        text: 'Das darfst du nicht sehen.',
+        failure: null,
+      },
+      { key: 'd:user', sequence: 4, role: 'user', status: 'complete', text: 'Leg es an.', failure: null },
+      { ...toolRow('d', 2, { label: 'Anfrage vorbereiten', control: 'draft' }), sequence: 5 },
+      { ...toolRow('d', 2, { key: 'd:tool:2', label: 'Anfragen' }), sequence: 6 },
+      { ...toolRow('d', 1, { key: 'd:tool:3', label: 'Aufträge' }), sequence: 7 },
+      {
+        key: 'd:assistant',
+        sequence: 8,
+        role: 'assistant',
+        status: 'failed',
+        text: '',
+        failure: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
+      },
+    ],
+    hasOlder: false,
+  };
+  await page.evaluate(
+    ([id, value]) => {
+      window.uiContractKiWindows[id] = value;
+    },
+    [THREAD_A, saved] as const,
+  );
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: 'Material für die Heizung' })
+    .click();
+  await expect(workRow(page, TOOL).getByText('Nicht erlaubt', { exact: true })).toBeVisible();
+
+  const stalled = workRow(page, 'Aufträge');
+  await expect(stalled.getByText('Abgebrochen', { exact: true })).toBeVisible();
+  await expect(stalled.locator('[data-slot="marker-disc"].glyph-waiting')).toHaveCount(1);
+  await expect(timeline(page).locator('[aria-busy="true"]')).toHaveCount(0);
+
+  await expect(
+    timeline(page).getByRole('status').filter({ hasText: 'Die Antwort konnte nicht fertig werden' }),
+  ).toBeVisible();
+  // Sent again, the question would make its draft twice.
+  await expect(timeline(page).getByRole('button', { name: 'Erneut senden' })).toHaveCount(0);
+});

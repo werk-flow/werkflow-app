@@ -281,6 +281,30 @@ test('package edit projects before the answer and confirms on the next read', as
   await expect(packageUnconfirmedRows(page)).toHaveCount(0);
 });
 
+test('a phone shows an edited package unconfirmed until the next read, and its menu archives it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openPackages(page);
+  await nameButton(page, 'Wartung').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  const row = nameButton(page, 'Neue Wartung');
+  await expect(row).toBeDisabled();
+  await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
+  await nameButton(page, 'Gespeicherten Stand lesen').click();
+  await expect(row).toBeEnabled();
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+
+  await archiveRow(page, 'Neue Wartung');
+  await expectHeldWrite(page, 'save-package', 'archive-package');
+  await expect(row).toHaveCount(0);
+});
+
 test('a failed refresh closes the open service menu', async ({ page }) => {
   await openLeistungen(page);
   await nameButton(page, 'Liste aktualisieren').click();
@@ -292,6 +316,22 @@ test('a failed refresh closes the open service menu', async ({ page }) => {
   await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
   await expect(archive).toHaveCount(0);
   expect(await savedWrites(page)).toEqual([]);
+});
+
+test('archived price history offers retry inside the dialog after a failed refresh', async ({ page }) => {
+  await openLeistungen(page);
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
+  await nameButton(page, 'Notdienstpauschale').click();
+  const dialog = page.getByRole('dialog', { name: 'Preise von „Notdienstpauschale“' });
+  await page.evaluate(() =>
+    window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert&fehler=1'),
+  );
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
+  await expect(retry).toHaveCount(0);
+  await expect(dialog).toContainText('99,00 €');
+  await expect(dialog.getByRole('button', { name: 'Preis speichern' })).toHaveCount(0);
 });
 
 test('a failed refresh keeps the price draft but waits for fresh data before saving', async ({ page }) => {
@@ -350,6 +390,12 @@ test('from 1536 px the preview lists every line of a package, names what an inse
   await pane.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Leistungspaket bearbeiten' });
   await expect(dialog.getByText('Fassung 3.', { exact: false })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test('a package saves its lines in the order shown and a free description with its line breaks', async ({
@@ -379,45 +425,60 @@ test('a package saves its lines in the order shown and a free description with i
   await expect(dialog).toHaveCount(0);
 });
 
-test('Leistungspakete drops archive undo when the list goes stale', async ({ page }) => {
-  await openPackages(page);
-  await archiveRow(page, 'Wartung');
-  await expectHeldWrite(page, 'archive-package');
-  await answerHeldWrite(page, null);
+for (const [fixture, title, entry] of [
+  ['leistungen-packages', 'Leistungspakete', 'Wartung'],
+  ['textbausteine', 'Textbausteine', 'Schluss Standard'],
+] as const) {
+  test(`${title} drops archive undo when the list goes stale`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await archiveRow(page, entry);
+    await expectHeldWrite(page, fixture === 'leistungen-packages' ? 'archive-package' : 'archive-text-block');
+    await answerHeldWrite(page, null);
+    const undo = nameButton(page, 'Rückgängig');
+    await expect(undo).toBeVisible();
+    await nameButton(page, 'Fehler lesen').dispatchEvent('click');
+    await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
+    await expect(undo).toHaveCount(0);
+    await expect(visibleText(page, `„${entry}“ archiviert.`, true)).toBeVisible();
+  });
+
+  test(`${title} keeps the edit draft and requires a retry after a stale read`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await nameButton(page, entry).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('Neuer Name');
+    await page.getByRole('button', { name: 'Fehler lesen', includeHidden: true }).dispatchEvent('click');
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(retry).toBeFocused();
+    await retry.click();
+    // Another session archived the record before the retry returned.
+    await page
+      .getByRole('button', { name: 'Archivierten Stand lesen', includeHidden: true })
+      .dispatchEvent('click');
+    await expect(name).toHaveValue('Neuer Name');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(retry).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    await retry.click();
+    await page
+      .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
+      .dispatchEvent('click');
+    await expect(retry).toHaveCount(0);
+    await expect(name).toHaveValue('Neuer Name');
+  });
+}
+
+test('Leistungen drops archive undo when the list goes stale', async ({ page }) => {
+  await openLeistungen(page);
+  await archiveRow(page, 'Arbeitszeit Monteur');
   const undo = nameButton(page, 'Rückgängig');
   await expect(undo).toBeVisible();
-  await nameButton(page, 'Fehler lesen').dispatchEvent('click');
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?fehler=1'));
   await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
   await expect(undo).toHaveCount(0);
-  await expect(visibleText(page, '„Wartung“ archiviert.', true)).toBeVisible();
-});
-
-test('Leistungspakete keeps the edit draft and requires a retry after a stale read', async ({ page }) => {
-  await openPackages(page);
-  await nameButton(page, 'Wartung').click();
-  const dialog = page.getByRole('dialog');
-  const name = dialog.getByRole('textbox', { name: 'Name' });
-  await name.fill('Neuer Name');
-  await page.getByRole('button', { name: 'Fehler lesen', includeHidden: true }).dispatchEvent('click');
-  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
-  await expect(retry).toBeVisible();
-  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(retry).toBeFocused();
-  await retry.click();
-  // Another session archived the record before the retry returned.
-  await page
-    .getByRole('button', { name: 'Archivierten Stand lesen', includeHidden: true })
-    .dispatchEvent('click');
-  await expect(name).toHaveValue('Neuer Name');
-  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(retry).toBeFocused();
-  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
-  await retry.click();
-  await page
-    .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
-    .dispatchEvent('click');
-  await expect(retry).toHaveCount(0);
-  await expect(name).toHaveValue('Neuer Name');
 });
 
 test('the package preview waits for the saved version before editing again', async ({ page }) => {
@@ -469,21 +530,27 @@ test('the package is editable when the saved page arrives before the answer', as
   await expect(dialog).toContainText('Fassung 2.');
 });
 
-test('Leistungen keeps the create draft when a new search fails', async ({ page }) => {
-  await openLeistungen(page);
-  await page.getByRole('textbox', { name: 'Leistungen durchsuchen' }).fill('neue');
-  await nameButton(page, 'Leistung anlegen').click();
-  const dialog = page.getByRole('dialog', { name: 'Leistung anlegen' });
-  const name = dialog.getByRole('textbox', { name: 'Name' });
-  await name.fill('Neuer Entwurf');
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
-  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
-  await expect(retry).toBeVisible();
-  await expect(name).toHaveValue('Neuer Entwurf');
-  await dialog.getByRole('button', { name: 'Leistung anlegen', exact: true }).click();
-  await expect(retry).toBeFocused();
-  await retry.click();
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue'));
-  await expect(retry).toHaveCount(0);
-  await expect(name).toHaveValue('Neuer Entwurf');
-});
+for (const [fixture, title, action] of [
+  ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['leistungen-packages', 'Leistungspakete', 'Leistungspaket anlegen'],
+  ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
+] as const) {
+  test(`${title} keeps the create draft when a new search fails`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await page.getByRole('textbox', { name: `${title} durchsuchen` }).fill('neue');
+    await nameButton(page, action).click();
+    const dialog = page.getByRole('dialog', { name: action });
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('Neuer Entwurf');
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await expect(name).toHaveValue('Neuer Entwurf');
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    await expect(retry).toBeFocused();
+    await retry.click();
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue'));
+    await expect(retry).toHaveCount(0);
+    await expect(name).toHaveValue('Neuer Entwurf');
+  });
+}
