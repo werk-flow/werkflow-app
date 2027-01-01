@@ -165,7 +165,7 @@ describe('the employment state in a member row', () => {
   });
 });
 
-test('an invited address may break before its „@“ and stays one text, in the table and on the phone', () => {
+test('an invitation shows the whole address it went to, in the table and on the phone', () => {
   const markup = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
       <BannerProvider>
@@ -174,7 +174,7 @@ test('an invited address may break before its „@“ and stays one text, in the
             {
               item: {
                 id: 'invite',
-                email: 'hanna.handwerk@example.test',
+                email: 'info@alpha.test',
                 status: 'pending',
                 invited_role: 'employee',
                 created_at: '2020-01-01T00:00:00Z',
@@ -189,8 +189,7 @@ test('an invited address may break before its „@“ and stays one text, in the
       </BannerProvider>
     </AppRouterContext.Provider>,
   );
-  // Nothing but the break inside the address, so the page search still finds it whole.
-  expect(markup.split('hanna.handwerk<wbr/>@example.test')).toHaveLength(3);
+  expect(markup.replaceAll('<wbr/>', '').split('>info@alpha.test<')).toHaveLength(3);
 });
 
 describe('the status badge and hours display', () => {

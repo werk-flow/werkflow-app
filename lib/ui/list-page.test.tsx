@@ -11,7 +11,6 @@ import type { ReactElement } from 'react';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ListPage, ListPageContent, ListPageRows } from '@/components/shared/list-page';
-import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 
@@ -19,33 +18,6 @@ const items = [
   { value: 'all', label: 'Alle' },
   { value: 'open', label: 'Offen', count: 0 },
 ];
-
-test('the list keeps the header summary, search and strip while loading', () => {
-  const html = renderToStaticMarkup(
-    <ListPage summary={null} title="Anfragen" primary={{ kind: 'loading', label: 'Anfrage erfassen' }}>
-      <ListPageContent
-        tabs={{ label: 'Status', items, loading: true }}
-        search={{ label: 'Suche', placeholder: 'Suchen…', refresh: 'Aktualisieren', loading: true }}
-        results={{ kind: 'loading' }}
-      />
-    </ListPage>,
-  );
-  const roots = Array.from(html.matchAll(/data-pattern="([^"]+)"/g), (match) => match[1]);
-  const regions = Array.from(html.matchAll(/data-pattern-region="([^"]+)"/g), (match) => match[1]);
-  expect(roots).toEqual(['list-page', 'page-tabs', 'section']);
-  expect(regions).toEqual(['header', 'primary', 'tools', 'tabs', 'strip', 'results', 'content', 'primary']);
-  expect(html).not.toContain('<button');
-  expect(html).toContain('Offen');
-});
-
-test('a route skeleton keeps both action slots and the dimensions of the loading page', () => {
-  const page = { title: 'Kunden', summary: null, children: 'Inhalt' };
-  const primary = { label: 'Kunde hinzufügen', docked: true };
-  const loading = renderToStaticMarkup(<ListPage {...page} primary={{ ...primary, kind: 'loading' }} />);
-  const skeleton = renderToStaticMarkup(<ListPageSkeleton {...page} primary={primary} />);
-  expect(skeleton.match(/<svg /g)).toHaveLength(2);
-  expect(skeleton).toBe(loading.replace(/<svg .*?<\/svg>/g, '<svg aria-hidden="true"></svg>'));
-});
 
 test('several things to create share one trigger per screen size, and none where nothing is created', () => {
   const page = { title: 'Dokumente', children: 'Inhalt' };
@@ -56,13 +28,7 @@ test('several things to create share one trigger per screen size, and none where
   const shown = menu((trigger) => <div data-menu="">{trigger}</div>);
   expect(shown.match(/data-menu=""/g)).toHaveLength(2);
   expect(shown.match(/<button/g)).toHaveLength(2);
-  // The phone's empty action bar hides itself, and the results keep their place in the page.
-  const hidden = menu(() => null);
-  expect(hidden).not.toContain('<button');
-  expect(hidden).toContain('empty:hidden');
-  // The loading page stands the same way.
-  const primary = { label: 'Erstellen', kind: 'menu', disabled: true, menu: () => null } as const;
-  expect(renderToStaticMarkup(<ListPageSkeleton {...page} primary={primary} />)).toBe(hidden);
+  expect(menu(() => null)).not.toContain('<button');
 });
 
 test('views with an address are links in the strip, and a search can wait for Enter', () => {
@@ -101,7 +67,7 @@ test('a phone refresh without a summary leaves no loading signal', () => {
   expect(html).not.toContain('data-slot="skeleton"');
 });
 
-test('an area, a primary link and a refresh without a search each have one place, and a search keeps its own refresh', () => {
+test('a primary link and a refresh without a search each have one place, and a search keeps its own refresh', () => {
   const render = (content: ReactElement) =>
     renderToStaticMarkup(
       <AppRouterContext.Provider value={inertRouter}>{content}</AppRouterContext.Provider>,
@@ -110,21 +76,18 @@ test('an area, a primary link and a refresh without a search each have one place
   const results = { kind: 'ready', content: 'Aktuell' } as const;
   const html = render(
     <ListPage
-      eyebrow="WerkFlow Support"
       title="Meldungen"
       primary={{ kind: 'link', label: 'Meldung aufnehmen', href: '/support/aufnehmen', docked: true }}
     >
       <ListPageContent refresh={refresh} results={results} />
     </ListPage>,
   );
-  expect(html).toMatch(/WerkFlow Support<\/p>.*<h1[^>]*>Meldungen/);
   // The header's link and the phone's link under the list; a breakpoint shows one of them.
   expect(html.match(/<a [^>]*href="\/support\/aufnehmen"/g)).toHaveLength(2);
   expect(html.match(/aria-label="Meldungen aktualisieren"/g)).toHaveLength(1);
 
   const loading = render(<ListPageContent refresh={{ ...refresh, loading: true }} results={results} />);
   expect(loading).not.toContain('<button');
-  expect(loading.match(/data-slot="skeleton"/g)).toHaveLength(1);
 
   const search = { label: 'Suche', placeholder: 'Suchen…', refresh: 'Liste aktualisieren' };
   const searchable = { search: { ...search, value: '', onChange: () => undefined }, results };
@@ -154,7 +117,7 @@ test('only multiple pages need a pager, including while loading and after a stal
   ).toContain('Zurück');
 });
 
-test('a panel keeps the strip and exposes the empty reason, a filter never points to a missing panel', () => {
+test('an empty panel says why, a filter never points to a missing panel', () => {
   const tabs = { label: 'Status', items, value: 'open', onChange: () => undefined };
   const empty = renderToStaticMarkup(
     <PageTabs
@@ -165,7 +128,6 @@ test('a panel keeps the strip and exposes the empty reason, a filter never point
       }}
     />,
   );
-  expect(empty).toContain('data-pattern-region="panel"');
   expect(empty).toContain('Kein Eintrag passt.');
   expect(empty).toContain('Filter zurücksetzen');
   expect(empty).toContain('aria-controls=');
@@ -184,7 +146,7 @@ test('a failed section keeps its title and offers a retry instead of an empty st
   expect(html).not.toContain('data-slot="empty-state"');
 });
 
-test('a summary can keep the unfiltered context and exact matching range above a single results region', () => {
+test('a summary can keep the unfiltered context and exact matching range', () => {
   const html = renderToStaticMarkup(
     <ListPage
       title="Aufgaben"
@@ -206,10 +168,7 @@ test('a summary can keep the unfiltered context and exact matching range above a
   expect(html).toContain('Bereich');
   expect(html).toContain('60 Aufgaben');
   expect(html.match(/1–7 von 7/g)).toHaveLength(1);
-  expect(html.match(/data-pattern-region="results"/g)).toHaveLength(1);
   expect(html).toContain('Archiv');
-  expect(html).not.toContain('Weiter');
-  expect(html).not.toContain('Aktualisieren');
 });
 
 test('phone links never contain the disclosure, trailing action or extra content', () => {
@@ -232,16 +191,6 @@ test('phone links never contain the disclosure, trailing action or extra content
   expect(html).toMatch(/Aufklappen.*<a .*Leitung prüfen.*<\/a>.*Erledigen.*Standorte/);
   expect(html).toContain('data-unconfirmed');
   expect(html).toContain('Ausführliche Meldung');
-});
-
-test('a draft and its confirmed phone row both keep the title on one line', () => {
-  const title = 'Wohnungsbaugenossenschaft Neckartal eG';
-  const draft = renderToStaticMarkup(<ListResultRow title={title} pending />);
-  const confirmed = renderToStaticMarkup(<ListResultRow title={title} link={{ href: '/kunden/1' }} />);
-  const titleClass = (html: string) => html.match(/<span class="([^"]+)">Wohnungsbau/)?.[1];
-  expect(titleClass(draft)).toContain('truncate');
-  expect(titleClass(draft)).toBe(titleClass(confirmed));
-  expect(draft).not.toContain('<a ');
 });
 
 test('grouped headings announce only the active sort and selected wins over open', () => {

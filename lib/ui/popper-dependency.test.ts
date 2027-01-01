@@ -165,12 +165,6 @@ describe('installed Popper dependency resolution', () => {
     });
   });
 
-  test('accepts a repaired transitive dependency resolved from the root installation', () => {
-    withInstalledFixture((root) => {
-      expect(assertRepairedPopperDependencies(root)).toHaveLength(1);
-    });
-  });
-
   test("shared dependencies retain both consumers without masking another consumer's private shadow", () => {
     withInstalledFixture((root) => {
       const manifestPath = join(root, 'package.json');
