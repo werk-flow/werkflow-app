@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { FormPair } from '@/components/shared/form-pair';
-import { useKeptRecordHold } from '@/components/shared/kept-record';
+import { KeptRecordRegion, useKeptRecordHold } from '@/components/shared/kept-record';
 import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import { TextLink } from '@/components/ui/text-link';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -53,23 +53,24 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
   const { run: runDelete } = useServerAction(deleteInvoiceDraft);
   // The server's HTML shows the menu before its handlers are there.
   const hydrated = useHydrated();
-  // The menu stands over the part a failed refresh locks: on old data it waits too, also one already open.
   const held = useKeptRecordHold();
   return (
     <>
-      <RecordToolsMenu
-        disabled={!hydrated || held !== null}
-        menu={[
-          {
-            id: 'delete',
-            label: 'Entwurf löschen',
-            icon: Trash2,
-            danger: true,
-            disabled: held !== null,
-            onClick: () => setOpenedVersion(invoice.version),
-          },
-        ]}
-      />
+      {/* Only the menu: an open confirmation outlives a failed refresh. */}
+      <KeptRecordRegion tools>
+        <RecordToolsMenu
+          disabled={!hydrated}
+          menu={[
+            {
+              id: 'delete',
+              label: 'Entwurf löschen',
+              icon: Trash2,
+              danger: true,
+              onClick: () => setOpenedVersion(invoice.version),
+            },
+          ]}
+        />
+      </KeptRecordRegion>
       {openedVersion !== null && (
         <ConfirmActionDialog
           open

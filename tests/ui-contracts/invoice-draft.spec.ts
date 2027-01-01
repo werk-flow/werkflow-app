@@ -271,20 +271,25 @@ for (const [example, heading] of [
   });
 }
 
-test('a menu of an issued invoice already open when a refresh fails closes, so nothing starts on old data', async ({
-  page,
-}) => {
-  await openDraft(page, 'issued', { heading: 'Rechnung RE-2037-101' });
-  const menu = main(page).getByRole('button', { name: 'Weitere Aktionen' });
-  await menu.click();
-  const item = page.getByRole('menuitem', { name: 'Stornieren' });
-  await expect(item).toBeVisible();
-  await readAgain(page, 'failed');
-  await expect(item).toHaveCount(0);
-  await readAgain(page, 'same');
-  await menu.click();
-  await expect(item).toBeEnabled();
-});
+for (const { example, heading, label } of [
+  { example: 'draft', heading: 'Rechnungsentwurf', label: 'Entwurf löschen' },
+  { example: 'issued', heading: 'Rechnung RE-2037-101', label: 'Stornieren' },
+] as const) {
+  test(`a menu with „${label}“ already open when a refresh fails closes, so nothing starts on old data`, async ({
+    page,
+  }) => {
+    await openDraft(page, example, { heading });
+    const menu = main(page).getByRole('button', { name: 'Weitere Aktionen' });
+    await menu.click();
+    const item = page.getByRole('menuitem', { name: label });
+    await expect(item).toBeVisible();
+    await readAgain(page, 'failed');
+    await expect(item).toHaveCount(0);
+    await readAgain(page, 'same');
+    await menu.click();
+    await expect(item).toBeEnabled();
+  });
+}
 
 for (const width of [375, 1280]) {
   test(`at ${width} px the notice of a record stands between its path and its title, in its margins`, async ({
@@ -376,17 +381,6 @@ test('„Rechnung zurückgeben?“ keeps its note while the last read failed and
   await expect(note).toHaveValue('Leistungszeitraum prüfen');
   await press.click();
   await expectHeldWrite(page, 'returnInvoiceToDraft');
-});
-
-test('a menu already open when a refresh fails offers no deletion until the retry', async ({ page }) => {
-  await openDraft(page, 'draft');
-  await main(page).getByRole('button', { name: 'Weitere Aktionen' }).click();
-  const item = page.getByRole('menuitem', { name: 'Entwurf löschen' });
-  await expect(item).toBeEnabled();
-  await readAgain(page, 'failed');
-  await expect(item).toBeDisabled();
-  await readAgain(page, 'same');
-  await expect(item).toBeEnabled();
 });
 
 // The refusal of a version the office did not see (stale_version), in the open dialog.
