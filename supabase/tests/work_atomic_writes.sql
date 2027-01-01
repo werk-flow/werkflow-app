@@ -45,6 +45,8 @@ insert into public.clients (id, organization_id, name) values
 insert into public.client_sites (id, organization_id, client_id, name) values
 ('26104150-0000-0000-0000-000000000030', '26104150-0000-0000-0000-000000000010',
   '26104150-0000-0000-0000-000000000020', 'Haus'),
+('26104150-0000-0000-0000-000000000032', '26104150-0000-0000-0000-000000000010',
+  '26104150-0000-0000-0000-000000000021', 'Neues Haus'),
 ('26104150-0000-0000-0000-000000000039', '26104150-0000-0000-0000-000000000011',
   '26104150-0000-0000-0000-000000000029', 'Fremdes Haus');
 insert into public.client_contacts (id, organization_id, client_id, name) values
@@ -331,6 +333,10 @@ select pg_temp.expect_refusal('a customer change without the opened site and con
   select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
     "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
 $sql$, 'invalid_input');
+select pg_temp.expect_refusal('a customer change alone without the opened site and contact', $sql$
+  select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
+    "_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'invalid_input');
 select pg_temp.expect_refusal('clearing a stale name before the content check', $sql$
   select pg_temp.edit_project('{"name":"","_expected":{"name":"South"}}')
 $sql$, 'project_changed');
@@ -359,7 +365,7 @@ declare
   v_versions tid[];
   v_name constant jsonb := '{"name":"North","_expected":{"name":"Badsanierung"}}';
   v_customer constant jsonb := '{"client_id":"26104150-0000-0000-0000-000000000021",
-    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
+    "_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
     "site_id":null,"contact_id":"26104150-0000-0000-0000-000000000031"}}';
 begin
   -- A colleague clears the site without sending opening values.
@@ -391,7 +397,8 @@ begin
     raise exception 'a name edit of only outer blanks was mistaken for a repeated save';
   end if;
   v_project := pg_temp.edit_project(v_customer);
-  if v_project.client_id is distinct from '26104150-0000-0000-0000-000000000021' then
+  if v_project.client_id is distinct from '26104150-0000-0000-0000-000000000021'
+    or v_project.site_id is not null or v_project.contact_id is not null then
     raise exception 'the project customer edit with opened values did not save';
   end if;
   v_versions := pg_temp.project_versions();
@@ -401,6 +408,16 @@ begin
   if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
     raise exception 'a repeated customer edit wrote the project or its job';
   end if;
+  -- A colleague chooses a site of the new customer. The repeat keeps it.
+  v_project := pg_temp.edit_project('{"site_id":"26104150-0000-0000-0000-000000000032"}');
+  if pg_temp.edit_project(v_customer) is distinct from v_project then
+    raise exception 'a repeated customer edit removed the site chosen since';
+  end if;
+  -- A colleague restores the previous customer without its contact. The repeat is no longer one.
+  perform pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000020"}');
+  perform pg_temp.expect_refusal('a repeated customer edit after a colleague restored the previous customer',
+    format('select pg_temp.edit_project(%L)', v_customer), 'project_changed');
+  perform pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021"}');
 end;
 $$;
 select pg_temp.expect_refusal('a site edit after the project customer changed', $sql$

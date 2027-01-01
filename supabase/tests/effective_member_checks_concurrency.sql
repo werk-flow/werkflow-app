@@ -148,7 +148,7 @@ $setup$);
 do $$
 declare
   v_first integer := (select pid from dblink('member_race_first', 'select pg_backend_pid()') as first(pid integer));
-  v_second integer := (select pid from member_race_second_pid);
+  v_second integer := (select pid from member_race_writes where session = 'member_race_second');
   v_case record;
   v_error text;
 begin

@@ -27,12 +27,15 @@ begin
   ]) is null then raise exception 'invalid_input'; end if;
   if v_expected is not null then
     if jsonb_typeof(v_expected) <> 'object' then raise exception 'invalid_input'; end if;
-    -- The site and contact also depend on the customer.
-    if not (v_expected ?& array(select jsonb_object_keys(p_changes))) or exists (
-      select 1 from jsonb_object_keys(v_expected) field
-      where not (p_changes ? field)
-        and not (field = 'client_id' and p_changes ?| array['site_id', 'contact_id'])
-    ) then raise exception 'invalid_input'; end if;
+    -- The customer and its site and contact depend on each other.
+    if not (v_expected ?& array(select jsonb_object_keys(p_changes)))
+      or (p_changes ? 'client_id' and not v_expected ?& array['site_id', 'contact_id'])
+      or exists (
+        select 1 from jsonb_object_keys(v_expected) field
+        where not (p_changes ? field)
+          and not (field = 'client_id' and p_changes ?| array['site_id', 'contact_id'])
+          and not (field in ('site_id', 'contact_id') and p_changes ? 'client_id')
+      ) then raise exception 'invalid_input'; end if;
   end if;
 
   select * into v_project from public.projects project
@@ -45,6 +48,10 @@ begin
     if v_expected is not null and not app_private.shows_same_values(
       to_jsonb(v_project), to_jsonb(jsonb_populate_record(v_project, v_expected))
     ) then raise exception 'project_changed'; end if;
+    -- Another customer takes the site and contact away. Decide it under the lock: a repeat keeps the new customer's own.
+    if p_changes ? 'client_id' and (p_changes ->> 'client_id')::uuid is distinct from v_project.client_id then
+      p_changes := '{"site_id":null,"contact_id":null}'::jsonb || p_changes;
+    end if;
     v_project := public.update_project_with_jobs(p_organization_id, p_project_id, p_changes);
   end if;
 

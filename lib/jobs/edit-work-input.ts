@@ -66,8 +66,12 @@ export function editProjectUpdateInput(
     contactId: form.contactId,
   });
   if (Object.keys(changes).length === 0) return null;
-  if (changes.clientId !== undefined) Object.assign(expected, openedProjectCustomer(project));
-  else if (changes.siteId !== undefined || changes.contactId !== undefined)
+  if (changes.clientId !== undefined) {
+    Object.assign(expected, openedProjectCustomer(project));
+    // Another customer clears both anyway. Sent, they would refuse a repeat after a colleague chose new ones.
+    if (!changes.siteId) delete changes.siteId;
+    if (!changes.contactId) delete changes.contactId;
+  } else if (changes.siteId !== undefined || changes.contactId !== undefined)
     expected.clientId = project.clientId;
   return { ...changes, expected };
 }

@@ -12,29 +12,18 @@ import type { updateProjectArgumentsSchema } from './action-schemas';
 type ProjectUpdateChanges = z.output<typeof updateProjectArgumentsSchema>['input'];
 
 /** The project columns the edit changes, as `update_shown_project` takes them. */
-function projectChangeColumns(
-  input: ProjectUpdateChanges,
-  customer: { clientChanged: boolean; resultingSiteId: string | null; resultingContactId: string | null },
-): Record<string, unknown> | null {
+function projectChangeColumns(input: ProjectUpdateChanges): Record<string, unknown> | null {
   const updateData: Record<string, unknown> = {};
   if (input.name !== undefined) updateData.name = input.name.trim();
   if (input.description !== undefined) updateData.description = input.description?.trim() || null;
   if (input.clientId !== undefined) updateData.client_id = input.clientId || null;
-  if (input.siteId !== undefined || customer.clientChanged) updateData.site_id = customer.resultingSiteId;
-  if (input.contactId !== undefined || customer.clientChanged)
-    updateData.contact_id = customer.resultingContactId;
+  if (input.siteId !== undefined) updateData.site_id = input.siteId || null;
+  if (input.contactId !== undefined) updateData.contact_id = input.contactId || null;
   if (input.projectNumber !== undefined) updateData.project_number = input.projectNumber?.trim() || null;
   if (input.plannedStartDate !== undefined) updateData.planned_start_date = input.plannedStartDate || null;
   if (input.plannedEndDate !== undefined) updateData.planned_end_date = input.plannedEndDate || null;
   if (Object.keys(updateData).length === 0) return null;
-  if (input.expected) {
-    // A repeat may find the new customer already stored. Its own site and contact then stay.
-    updateData._expected = openedColumns({
-      ...input.expected,
-      siteId: 'site_id' in updateData ? input.expected.siteId : undefined,
-      contactId: 'contact_id' in updateData ? input.expected.contactId : undefined,
-    });
-  }
+  if (input.expected) updateData._expected = openedColumns(input.expected);
   return updateData;
 }
 
@@ -81,7 +70,7 @@ export async function prepareProjectUpdate(
     if (!client) return { success: false, error: 'client_not_found' };
   }
 
-  // A customer change invalidates the previous customer's site/contact.
+  // A customer change takes the previous customer's site and contact away (update_shown_project).
   const resultingSiteId =
     input.siteId !== undefined ? input.siteId || null : clientChanged ? null : existing.site_id;
   const resultingContactId =
@@ -100,7 +89,7 @@ export async function prepareProjectUpdate(
     }
   }
 
-  const updateData = projectChangeColumns(input, { clientChanged, resultingSiteId, resultingContactId });
+  const updateData = projectChangeColumns(input);
 
   return updateData ? { success: true, changes: updateData } : { success: false, error: 'no_changes' };
 }

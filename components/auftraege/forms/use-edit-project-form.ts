@@ -18,6 +18,9 @@ export const ERROR_MESSAGES = {
   contact_requires_client: CHANGED_MEANWHILE,
   project_not_found: 'Projekt nicht gefunden.',
   client_not_found: 'Kunde nicht gefunden.',
+  site_not_found: CHANGED_MEANWHILE,
+  contact_not_found: CHANGED_MEANWHILE,
+  project_number_taken: 'Diese Projektnummer ist bereits vergeben.',
   no_changes: 'Keine Änderungen vorgenommen.',
   update_failed: 'Fehler beim Aktualisieren des Projekts.',
 } satisfies Record<string, string>;

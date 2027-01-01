@@ -348,8 +348,8 @@ for (const [input, refusal] of [
 assert.deepEqual(world.revalidations, []);
 
 // Changing the customer is one database call for the caller's organization: the
-// project drops the previous customer's site and contact, and the function moves
-// the project's jobs in the same transaction (supabase/tests/work_atomic_writes.sql).
+// function drops the previous customer's site and contact and moves the project's
+// jobs in the same transaction (supabase/tests/work_atomic_writes.sql).
 const savedProject = projectRow(projectId, ORGANIZATION_A, 'P/2026 001', { client_id: secondClientId });
 world.rpc = () => ({ data: savedProject, error: null });
 const updated = await actions.updateProject(projectId, { clientId: secondClientId });
@@ -362,7 +362,7 @@ assert.deepEqual(world.rpcCalls, [
       p_organization_id: ORGANIZATION_A,
       p_actor_id: CALLER_ID,
       p_project_id: projectId,
-      p_changes: { client_id: secondClientId, site_id: null, contact_id: null },
+      p_changes: { client_id: secondClientId },
     },
   },
 ]);
@@ -386,7 +386,7 @@ world.rpc = () => ({ data: savedProject, error: null });
 assert.ok((await actions.updateProject(projectId, rename)).success);
 assert.ok((await actions.updateProject(projectId, changeClient)).success);
 assert.ok((await actions.updateProject(projectId, { siteId: '', expected: { clientId, siteId } })).success);
-// After a lost answer the requested customer is already stored. Its own site and contact stay.
+// A repeat after a lost answer sends the same three opening values, for the function to compare under its lock.
 const repeat = { clientId, expected: { clientId: secondClientId, siteId: null, contactId: null } };
 assert.ok((await actions.updateProject(projectId, repeat)).success);
 assert.deepEqual(
@@ -395,12 +395,10 @@ assert.deepEqual(
     { name: 'North', _expected: rename.expected },
     {
       client_id: secondClientId,
-      site_id: null,
-      contact_id: null,
       _expected: { client_id: clientId, site_id: siteId, contact_id: null },
     },
     { site_id: null, _expected: { client_id: clientId, site_id: siteId } },
-    { client_id: clientId, _expected: { client_id: secondClientId } },
+    { client_id: clientId, _expected: { client_id: secondClientId, site_id: null, contact_id: null } },
   ].map((p_changes) => ({
     name: 'update_shown_project',
     args: { p_organization_id: ORGANIZATION_A, p_actor_id: CALLER_ID, p_project_id: projectId, p_changes },
