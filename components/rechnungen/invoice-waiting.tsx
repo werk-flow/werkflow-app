@@ -4,6 +4,7 @@ import { FileText, Stamp, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { KeptRecordRegion } from '@/components/shared/kept-record';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { section, type RecordStep } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
@@ -14,6 +15,7 @@ import { issuedTerms } from '@/lib/invoices/issued-terms';
 import { hasPrepaymentSkonto } from '@/lib/invoices/prepayment-skonto';
 import type { InvoiceRelease } from '@/lib/invoices/release';
 import { INVOICE_WORK_TABLES, INVOICES_CRUMB, type InvoiceDetail } from '@/lib/invoices/types';
+import { issuedGrossCentsOf } from '@/lib/invoices/unusual';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { invoicePreviewHref, IssueFindings, useIssueConfirmation } from './invoice-issue';
 import { PrepaymentSkontoContent } from './invoice-prepayment-skonto';
@@ -67,6 +69,7 @@ export function InvoiceWaiting({
         variant="standard"
         back={INVOICES_CRUMB}
         fallback={title}
+        region={KeptRecordRegion}
         state={{
           kind: 'ready',
           title,
@@ -81,7 +84,7 @@ export function InvoiceWaiting({
           side: billedTexts(invoice),
           facts: [
             ...billedFacts(invoice),
-            section('zahlung', 'Leistung und Zahlung', <MetadataFacts fields={issuedTerms(invoice)} />),
+            section('zahlung', 'Leistung und Zahlung', <MetadataFacts fields={termsAtIssue(invoice)} />),
           ],
           ...invoiceHistory(invoice),
         }}
@@ -92,12 +95,22 @@ export function InvoiceWaiting({
         title={confirmation.title}
         description={confirmation.description}
         confirmLabel={confirmation.confirmLabel}
+        confirmDisabled={confirmation.confirmDisabled}
         onConfirm={confirmation.onConfirm}
-      />
+      >
+        {confirmation.children}
+      </ConfirmActionDialog>
       {open === 'return' && <ReturnInvoiceDialog invoice={invoice} onClose={() => setOpen(null)} />}
     </>
   );
 }
+
+/**
+ * The terms the invoice will state: what is left to pay after Skonto and deductions decides whether it says
+ * by when. Without that total, with more instalments than one invoice deducts, the saved one decides.
+ */
+const termsAtIssue = (invoice: InvoiceDetail) =>
+  issuedTerms({ ...invoice, grossCents: issuedGrossCentsOf(invoice) ?? invoice.grossCents });
 
 /** Who submitted the invoice and when, with what the Admin does next; Büro only reads it. */
 function waitingStep({

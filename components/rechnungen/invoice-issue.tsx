@@ -72,6 +72,9 @@ export function useIssueConfirmation({
       ? 'Du hast Änderungen, die noch nicht gespeichert sind. Speichere sie zuerst, damit die Rechnung sie enthält.'
       : 'Die Rechnung erhält die nächste Rechnungsnummer und das heutige Rechnungsdatum. Danach lässt sie sich weder ändern noch löschen; ihr Original wird zehn Jahre aufbewahrt.',
     confirmLabel: releasing ? 'Freigeben' : 'Jetzt ausstellen',
+    // On an earlier read of the invoice the confirmation waits and shows the retry.
+    confirmDisabled: held !== null,
+    children: held,
     onConfirm: async () => {
       if (unsaved) return 'Speichere zuerst deine Änderungen.';
       onFindings([]);

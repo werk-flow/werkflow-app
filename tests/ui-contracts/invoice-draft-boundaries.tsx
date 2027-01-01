@@ -108,11 +108,33 @@ const EXAMPLES = {
   },
 } satisfies Record<string, Page>;
 
+/** A Schlussrechnung whose instalment already covers it. */
+const SETTLED: InvoiceDetail = {
+  ...FINAL_DRAFT,
+  discountDays: 7,
+  discountBasisPoints: 200,
+  lineNetCents: 10_000,
+  taxCents: 1900,
+  grossCents: 11_900,
+  lines: FINAL_DRAFT.lines
+    .slice(0, 1)
+    .map((line) => ({ ...line, quantity: '1', unitPriceCents: 10_000, priceQuantity: 1 })),
+  prepaymentSkonto: null,
+  allowances: [],
+  deductions: FINAL_DRAFT.deductions
+    .slice(0, 1)
+    .map((entry) => ({ ...entry, netCents: 10_000, taxCents: 1900 })),
+  deductibleCount: 1,
+};
+
 /** The invoices that wait for their release. */
 const WAITING_EXAMPLES = {
   waiting: WAITING,
   'waiting-buero': { ...WAITING, isAdmin: false },
   'waiting-final': { ...WAITING, invoice: FINAL_DRAFT, title: 'Schlussrechnung' },
+  'waiting-settled': { ...WAITING, invoice: SETTLED, title: 'Schlussrechnung' },
+  /** More instalments than one invoice deducts: what is left to pay stays unknown. */
+  'waiting-unknown': { ...WAITING, invoice: { ...SETTLED, deductibleCount: 101 }, title: 'Schlussrechnung' },
 } satisfies Record<string, WaitingPage>;
 
 export type DraftExample =
@@ -168,10 +190,19 @@ function IssuedInvoice() {
 
 function WaitingRecord({ page }: { page: WaitingPage }) {
   const [isAdmin, setIsAdmin] = useState(page.isAdmin);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     window.uiContractLoseAdmin = () => setIsAdmin(false);
+    window.uiContractDraftRead = (next) => setFailed(next === 'failed');
+    const refresh = () => setFailed(false);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
-  return <InvoiceWaiting {...page} isAdmin={isAdmin} />;
+  return (
+    <KeptRecord recordId={page.invoice.id} failed={failed}>
+      {failed ? <p>Keine Rechnung</p> : <InvoiceWaiting {...page} isAdmin={isAdmin} />}
+    </KeptRecord>
+  );
 }
 
 function DraftPage({ page, issued }: { page: Page; issued: boolean }) {

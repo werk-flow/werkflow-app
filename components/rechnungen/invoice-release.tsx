@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
-import { useKeptRecord, useKeptRecordGuard } from '@/components/shared/kept-record';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';

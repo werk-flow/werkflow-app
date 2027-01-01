@@ -466,6 +466,21 @@ test('a waiting invoice is a record: every figure and sentence to read, no field
   await expect(main(page).getByRole('button', { name: 'Skonto entfernen' })).toHaveCount(0);
 });
 
+test('a waiting Schlussrechnung with nothing left to pay names no term of payment, as its PDF will', async ({
+  page,
+}) => {
+  const terms = () =>
+    main(page)
+      .getByRole('region', { name: 'Leistung und Zahlung' })
+      .getByText(/^(Zahlungsziel|Skonto)$/);
+  await openDraft(page, 'waiting-settled', { heading: 'Schlussrechnung' });
+  await expect(visibleText(page, 'Zu zahlen')).toBeVisible();
+  expect(await mainText(page)).toContain('Zu zahlen0,00 €');
+  await expect(terms()).toHaveCount(0);
+  await openDraft(page, 'waiting-unknown', { heading: 'Schlussrechnung' });
+  await expect(terms()).toHaveText(['Zahlungsziel', 'Skonto']);
+});
+
 test('the Admin releases a waiting invoice as shown, and a refusal says why above the step', async ({
   page,
 }) => {
