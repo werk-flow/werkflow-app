@@ -61,7 +61,10 @@ for (const scenario of ['unchanged', 'changed quantity', 'already listed'] as co
     }
     await save.click();
     await expectHeldWrite(page, 'create-job-material-line', 'create-job-material-line');
+    await expect(lines).toHaveCount({ unchanged: 0, 'changed quantity': 1, 'already listed': 1 }[scenario]);
+    await expect(dialog).toBeVisible({ visible: !changed });
     await answerHeldWrite(page, null);
+    await expect(dialog).toBeHidden();
     await expect(lines.getByRole('status', { name: 'Wird gespeichert', exact: true })).toHaveCount(0);
     expect(await stored()).toEqual(changed ? [1, 2] : [1]);
     await expect(lines).toHaveCount(changed ? 2 : 1);
