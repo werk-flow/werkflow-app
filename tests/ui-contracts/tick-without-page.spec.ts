@@ -147,6 +147,37 @@ test('a list read beside an own rename or move takes neither back', async ({ pag
   await answerHeldWrite(page, null);
 });
 
+test('saved step details show once, beside a colleague’s change and after an older list and page', async ({
+  page,
+}) => {
+  await openJob(page);
+  await readOthersChange(page, 1);
+  await row(page, 'Absperrventil prüfen').getByRole('button', { name: 'Schrittdetails bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Schrittdetails bearbeiten' });
+  await dialog.getByRole('textbox', { name: 'Hinweise' }).fill('Ventil langsam öffnen');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'updateInstructionItemDetails');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  const savedNotes = row(page, 'Absperrventil prüfen').getByText('Ventil langsam öffnen', { exact: true });
+  await expect(savedNotes).toBeVisible();
+  // This list was read before the save.
+  await answerStepRead(page, reworded('Leitung prüfen'));
+  await expect.poll(() => stepReads(page), 'the older list is read again').toBe(2);
+  await expect(savedNotes).toBeVisible();
+  const saved = { 'item-1': { notes: 'Ventil langsam öffnen', updatedAt: '2026-10-04T08:00:03.000Z' } };
+  await answerStepRead(page, { ...reworded('Leitung spülen'), ...saved });
+  await expect(step(page, 'Leitung spülen')).toBeVisible();
+  // Rendered before the save; its last step shows that it has arrived.
+  await renderPage(page, {
+    ...reworded('Leitung spülen'),
+    'item-4': { content: 'Druck prüfen', sortOrder: 3 },
+  });
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(savedNotes).toBeVisible();
+  await expect(step(page, 'Absperrventil prüfen')).toHaveCount(1);
+});
+
 test('a step still being created shows once when a list read already has it', async ({ page }) => {
   await openJob(page);
   const draft = page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });

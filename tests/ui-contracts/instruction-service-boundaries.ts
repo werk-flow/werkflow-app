@@ -105,7 +105,13 @@ export async function reorderJobInstructionItems(input: { jobId: string; itemIds
   return error === null ? { success: true } : { success: false, error };
 }
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
-export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');
+/** An accepted save answers with the row as the database stamped it, after every other change here. */
+export async function updateInstructionItemDetails(input: { itemId: string; notes: string }) {
+  const error = await holdWrite('updateInstructionItemDetails', input);
+  if (error !== null) return { success: false, error };
+  const step = instructionSteps.find(({ id }) => id === input.itemId);
+  return { success: true, item: { ...step, notes: input.notes, updatedAt: '2026-10-04T08:00:03.000Z' } };
+}
 
 window.uiContractInstructionReads = 0;
 

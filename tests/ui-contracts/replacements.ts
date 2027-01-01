@@ -594,11 +594,6 @@ export const contractReplacements: BunPlugin = {
       if (args.importer.endsWith('maintenance-contract-skeleton.tsx'))
         return { path: join(import.meta.dir, 'maintenance-contract-boundaries.tsx') };
     });
-    // The step dialog saves through its contract's stand-in; the first rule that answers wins.
-    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, (args) => {
-      if (args.importer.endsWith('job-instruction-item-details-dialog.tsx'))
-        return { path: join(import.meta.dir, 'work-step-details-service-boundaries.ts') };
-    });
     builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
       path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
     }));
