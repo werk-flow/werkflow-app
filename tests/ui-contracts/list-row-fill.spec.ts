@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { openContractFixture } from './open-fixture';
 
 const CLEAR = 'rgba(0, 0, 0, 0)';
@@ -79,7 +80,7 @@ for (const width of [375, 1280]) {
     expect(await fillAt(page, 2, button.y)).not.toBe(ground);
     // What stands under the line is no part of it.
     for (const words of ['Schritt', 'Weitere Angaben']) {
-      const { x, y } = await middle(page.getByText(words, { exact: true }));
+      const { x, y } = await middle(visibleText(page, words, true));
       expect(await fillAt(page, x, y), words).toBe(ground);
     }
 

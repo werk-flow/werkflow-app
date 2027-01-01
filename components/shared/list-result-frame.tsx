@@ -121,8 +121,8 @@ export function ListResultFrame({
           {loading && leading ? <div className="invisible">{leading}</div> : leading}
           <ListRow
             variant="result"
-            className={cn('min-w-0 flex-1', below && 'pb-2', selected && 'hover:bg-transparent')}
-            interactive={interactive}
+            className={cn('min-w-0 flex-1', below && 'pb-2')}
+            interactive={interactive && 'line'}
             onClick={onToggle}
             skeleton={loading}
             asChild={Boolean(link && !loading)}
