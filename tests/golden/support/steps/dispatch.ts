@@ -1,12 +1,19 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { WORK_BLOCKER_REASON_LABELS, type WorkBlockerReason } from '../../../../lib/work-lifecycle/types';
-import { parkplatzButton } from '../plantafel';
+import {
+  calendarBanner,
+  parkplatzButton,
+  parkplatzScheduleButton,
+  scheduleParkedDialog,
+  submitScheduleParked,
+} from '../plantafel';
 import { showPlanningMonth } from './calendar';
 import {
   confirmed,
   planningWarningDialog,
   selectFromSearchable,
   typeIntoDatePickerById,
+  typeIntoTimeInput,
   planningWarningReason,
   planningWarningSave,
 } from './shared';
@@ -349,6 +356,35 @@ export async function dispatchParkedJobFromParkplatz(
   await dialog.getByRole('heading').click();
   await dispatchSendButton(dialog).click();
   await expect(dialog).toHaveCount(0);
+}
+
+/** Plans a parked job through „Einplanen am …“ of its Parkplatz card, which also takes it out of the Parkplatz. */
+export async function scheduleParkedJobFromParkplatz(
+  page: Page,
+  options: {
+    orgId: string;
+    jobNumber: string;
+    jobTitle: string;
+    date: string;
+    time: string;
+    employeeName: string;
+    overrideReason: string;
+  },
+): Promise<void> {
+  await openParkplatzPanel(page);
+  const card = parkplatzCard(page, options.jobTitle);
+  await parkplatzScheduleButton(card, options.jobTitle).click();
+  const dialog = scheduleParkedDialog(page);
+  await typeIntoDatePickerById(dialog, 'schedule-parked-date', options.date);
+  await typeIntoTimeInput(dialog, 'schedule-parked-time', options.time.replace(':', ''));
+  await selectFromSearchable(page, dialog.locator('#schedule-parked-person'), options.employeeName);
+  await submitScheduleParked(page, dialog, {
+    orgId: options.orgId,
+    jobNumber: options.jobNumber,
+    reason: options.overrideReason,
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(calendarBanner(page, 'scheduled')).toBeVisible();
 }
 
 /** The context dialog that a park by drag opens before anything is persisted. */

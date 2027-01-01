@@ -111,6 +111,7 @@ export type UpdateJobInput = Omit<
 const JOB_UPDATE_REFUSALS = [
   'job_not_found',
   'job_changed',
+  'planning_job_parked',
   'title_or_description_required',
   'project_not_found',
   'job_number_taken',

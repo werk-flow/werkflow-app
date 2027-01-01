@@ -269,11 +269,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['sickness-report-writes', ['sickness_report_writes.sql'], ['personnel']],
   ['vacation-history-writes', ['vacation_history_writes.sql'], ['personnel']],
   ['school-days', ['school_days.sql'], ['personnel', 'time']],
-  [
-    'planning',
-    ['planning_occurrences.sql', 'planning_dispatch.sql', 'planning_operation_assessments.sql'],
-    ['planning', 'work'],
-  ],
+  ['planning', sql.PLANNING_SQL_FILES, ['planning', 'work']],
   ['service', sql.SERVICE_SQL_FILES, ['service', 'customers', 'work']],
   ['service-atomic-writes', ['service_atomic_writes.sql'], ['service', 'planning']],
   ['equipment-replacement', sql.EQUIPMENT_REPLACEMENT_SQL_FILES, ['service']],

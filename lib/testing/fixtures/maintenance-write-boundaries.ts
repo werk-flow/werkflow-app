@@ -160,6 +160,12 @@ assert.deepEqual(
 );
 assert.deepEqual(world.tables.planning_occurrences, []);
 
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'planning_job_parked' } });
+assert.deepEqual(await scheduleMaintenanceVisit(scheduleInput), {
+  success: false,
+  error: 'planning_job_parked',
+});
+
 // A changed retry reaches the dialog with its specific refusal and the same key.
 const dueChange = { dueWorkId, reason: 'Ersatzteil fehlt', idempotencyKey };
 world.rpcCalls.length = 0;

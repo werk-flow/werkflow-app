@@ -48,6 +48,11 @@ begin
   update public.employee_records set exit_date=null where id='75000000-0000-4000-8000-000000000020';
   result := public.search_planning_options(org_id,'employees','Aktuell Profil',0,'{}',array['75000000-0000-4000-8000-000000000002']::uuid[]);
   if result#>>'{selected,0,value}' IS DISTINCT FROM '75000000-0000-4000-8000-000000000020' or result#>>'{options,0,label}' IS DISTINCT FROM 'Aktuell Profil' or jsonb_array_length(result->'selected') IS DISTINCT FROM 1 or jsonb_array_length(result->'options') IS DISTINCT FROM 1 then raise exception 'active default or authoritative name search missing'; end if;
+  update public.jobs set status='geparkt' where id=md5('planning-option-job-1051')::uuid;
+  result := public.search_planning_options(org_id,'jobs','1051',0,array[md5('planning-option-job-1051')::uuid]);
+  if result->'options' is distinct from '[]'::jsonb
+    or result#>>'{selected,0,value}' is distinct from md5('planning-option-job-1051')::uuid::text
+  then raise exception 'parked job offered or selected job lost'; end if;
   update public.jobs set status='fertig' where id=md5('planning-option-job-1051')::uuid;
   result := public.search_planning_options(org_id,'jobs','1051',0,array[md5('planning-option-job-1051')::uuid]);
   if result->'options' IS DISTINCT FROM '[]'::jsonb or jsonb_array_length(result->'selected') IS DISTINCT FROM 1 then raise exception 'closed job eligibility or retained label wrong'; end if;
