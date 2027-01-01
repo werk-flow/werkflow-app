@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { burnRedactions } from '@/lib/problem-reports/redaction';
 import type { loadUiStringCatalog } from '@/lib/problem-reports/screenshot/load-ui-string-catalog';
 import type { redrawPage } from '@/lib/problem-reports/screenshot/redraw-page';
-import type { pageToSvg } from '@/lib/problem-reports/screenshot/rasterize';
+import type { pageToSvg, rasterizeSvg } from '@/lib/problem-reports/screenshot/rasterize';
 import type { redrawScreenshot } from '@/lib/problem-reports/screenshot/redraw-screenshot';
 import { buildRedrawForBrowserTest } from '@/lib/problem-reports/screenshot/browser-test-bundle';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -12,6 +12,7 @@ type RedrawPageModule = { redrawPage: typeof redrawPage };
 type CatalogModule = { loadUiStringCatalog: typeof loadUiStringCatalog };
 type ScreenshotModule = { redrawScreenshot: typeof redrawScreenshot };
 type RasterizeModule = { pageToSvg: typeof pageToSvg };
+type RasterizeSvgModule = { rasterizeSvg: typeof rasterizeSvg };
 type RedactionModule = { burnRedactions: typeof burnRedactions };
 
 // Rule tests of the screenshot redraw (docs/technical/problem-report-scrubbing.md),
@@ -45,6 +46,8 @@ const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
 body{font-family:sans-serif;margin:0;padding:16px} .block{width:40px;height:30px}
 </style>
 <style>.css-record::before{content:"${SEEDED.person}"} .css-image{background-image:url("data:image/png;base64,iVBORw0KGgo=")} .css-var{--seeded:"${SEEDED.street}"} .css-escape{--photo:\\75rl(data:image/gif;base64,R0lGODlhRUNTSEVFVA==);background-image:var(--photo)}</style>
+<style media="print">.print-only{color:rgb(9, 8, 7)}</style>
+<style id="switched-off">.disabled-only{color:rgb(7, 6, 5)}</style>
 <link rel="stylesheet" href="/_next/static/css/app.css"><link rel="stylesheet" href="/dynamic/record.css">
 </head><body><main>
 <h1 class="ui-heading">Aufträge</h1>
@@ -93,12 +96,13 @@ const SERVED: Record<string, { contentType: string; body: string }> = {
     // The app's theme: tokens on the root, flipped for dark mode by a media rule, as app/globals.css does.
     // The probe's own variant nests its media rule in a style rule, as a compiled `dark:` class may.
     body:
-      '.brand{font-family:"Geist Probe"}\n' +
+      '@import url("/_next/static/css/print.css") print;\n.brand{font-family:"Geist Probe"}\n' +
       ':root{--theme-surface:rgb(240, 240, 240)}\n' +
       '@media (prefers-color-scheme: dark){:root{--theme-surface:rgb(20, 20, 30)}}\n' +
       'body{background-color:var(--theme-surface)}\n' +
       '.theme-probe{background-color:rgb(240, 240, 240);@media (prefers-color-scheme: dark){background-color:rgb(20, 20, 30)}}',
   },
+  '/_next/static/css/print.css': { contentType: 'text/css', body: '.imported-print{color:rgb(6, 5, 4)}' },
   '/dynamic/record.css': {
     contentType: 'text/css',
     body: `.linked-record::after{content:"${SEEDED.company}"}`,
@@ -264,6 +268,33 @@ test('style rule: CSS outside the build loses generated text and images, build C
   expect(svg, 'a build style sheet stays verbatim').toContain('font-family: "Geist Probe"');
 });
 
+test('style rule: a disabled sheet and a sheet for other media stay out of the image', async ({ page }) => {
+  await openSyntheticPage(page);
+  const svg = await page.evaluate(async () => {
+    const isPageModule = (value: unknown): value is RedrawPageModule =>
+      typeof value === 'object' && value !== null && 'redrawPage' in value;
+    const isCatalogModule = (value: unknown): value is CatalogModule =>
+      typeof value === 'object' && value !== null && 'loadUiStringCatalog' in value;
+    const isRasterizeModule = (value: unknown): value is RasterizeModule =>
+      typeof value === 'object' && value !== null && 'pageToSvg' in value;
+    const switchedOff = document.getElementById('switched-off');
+    if (!(switchedOff instanceof HTMLStyleElement) || !switchedOff.sheet)
+      throw new Error('The test sheet is missing.');
+    switchedOff.sheet.disabled = true;
+    const paths = ['/redraw/redraw-page.js', '/redraw/load-ui-string-catalog.js', '/redraw/rasterize.js'];
+    const loaded: unknown[] = await Promise.all(paths.map((path) => import(path)));
+    const [pageModule, catalogModule, rasterizeModule] = loaded;
+    if (!isPageModule(pageModule) || !isCatalogModule(catalogModule) || !isRasterizeModule(rasterizeModule))
+      throw new Error('The redraw bundle is incomplete.');
+    const redrawn = pageModule.redrawPage(document, catalogModule.loadUiStringCatalog(), Math.random);
+    return rasterizeModule.pageToSvg(redrawn, document);
+  });
+  expect(svg, 'a print sheet does not style the screenshot').not.toContain('rgb(9, 8, 7)');
+  expect(svg, 'a disabled sheet does not style the screenshot').not.toContain('rgb(7, 6, 5)');
+  expect(svg, 'a build sheet imported for print does not style the screenshot').not.toContain('rgb(6, 5, 4)');
+  expect(svg, 'an applying sheet still does').toContain('font-family: sans-serif');
+});
+
 test('scroll rule: a scrolled container and the scrolled page shift their children in the clone', async ({
   page,
 }) => {
@@ -383,6 +414,63 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const value of Object.values(SEEDED)) expect(markup, value).not.toContain(value);
   });
 }
+
+/** The page's SVG as the redraw builds it, with the page's size. */
+async function redrawnSvg(page: Page): Promise<{ svg: string; width: number; height: number }> {
+  return page.evaluate(async () => {
+    const isPageModule = (value: unknown): value is RedrawPageModule =>
+      typeof value === 'object' && value !== null && 'redrawPage' in value;
+    const isCatalogModule = (value: unknown): value is CatalogModule =>
+      typeof value === 'object' && value !== null && 'loadUiStringCatalog' in value;
+    const isRasterizeModule = (value: unknown): value is RasterizeModule =>
+      typeof value === 'object' && value !== null && 'pageToSvg' in value;
+    const paths = ['/redraw/redraw-page.js', '/redraw/load-ui-string-catalog.js', '/redraw/rasterize.js'];
+    const loaded: unknown[] = await Promise.all(paths.map((path) => import(path)));
+    const [pageModule, catalogModule, rasterizeModule] = loaded;
+    if (!isPageModule(pageModule) || !isCatalogModule(catalogModule) || !isRasterizeModule(rasterizeModule))
+      throw new Error('The redraw bundle is incomplete.');
+    const redrawn = pageModule.redrawPage(document, catalogModule.loadUiStringCatalog(), Math.random);
+    return {
+      svg: await rasterizeModule.pageToSvg(redrawn, document),
+      width: redrawn.width,
+      height: redrawn.height,
+    };
+  });
+}
+
+test('theme rule: the image shows the page’s theme even where the image itself would answer light', async ({
+  page,
+}) => {
+  await switchScheme(page, 'dark');
+  await openSyntheticPage(page);
+  const { svg, width, height } = await redrawnSvg(page);
+  // An SVG image is a document of its own. A browser may answer its media queries otherwise than
+  // the page, as one that draws it light on a page in dark mode: drawn here under a light answer.
+  await switchScheme(page, 'light');
+  const probe = await page.evaluate(
+    async ({ svg, width, height }) => {
+      const isRasterizeModule = (value: unknown): value is RasterizeSvgModule =>
+        typeof value === 'object' && value !== null && 'rasterizeSvg' in value;
+      const path = '/redraw/rasterize.js';
+      const rasterizeModule: unknown = await import(path);
+      if (!isRasterizeModule(rasterizeModule)) throw new Error('The redraw bundle is incomplete.');
+      const blob = await rasterizeModule.rasterizeSvg(
+        svg,
+        { root: document.documentElement, width, height },
+        document,
+      );
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('The test cannot read the image.');
+      context.drawImage(bitmap, 0, 0);
+      return Array.from(context.getImageData(44 * devicePixelRatio, 12 * devicePixelRatio, 1, 1).data);
+    },
+    { svg, width, height },
+  );
+  expect(probe, 'the dark tokens the page used reach the image').toEqual([...SURFACE.dark]);
+  expect(svg, 'no media rule is left for the image to answer').not.toContain('prefers-color-scheme');
+});
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`a reporter's box is burned opaque into the redrawn image, and stands out from the page, in ${colorScheme} mode`, async ({
