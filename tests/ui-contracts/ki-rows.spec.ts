@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
+import { foundLine } from '@/lib/ai/tools/tool-lines';
 import { KI_LIVE_PROTOCOL } from '@/lib/ai/live/events';
 import type { AiQuestionRow, AiThreadWindow, AiTodoRow, AiToolRow } from '@/lib/ai/thread-types';
 import { openContractFixture } from './open-fixture';
@@ -170,6 +171,18 @@ test("a running read waits on its answer's line, then shows as its row, collapse
   await expect(row.getByText('suche: Müller', { exact: true })).toHaveCount(0);
   await opener.press('Enter');
   await expect(opener).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a single search result keeps the query beside the count', async ({ page }) => {
+  const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
+  const result = foundLine(1, 'Kunde', 'Kunden', { suche: 'Müller' });
+  await emit(page, { type: 'row', row: toolRow(command, 2, result) });
+  await emit(page, { type: 'text', delta: 'Einer.' });
+  await emit(page, { type: 'end', status: 'complete' });
+  const name = '1 Kunde gefunden · nach „Müller“ gesucht';
+  const line = timeline(page).getByRole('button', { name, exact: true }).getByText(name, { exact: true });
+  await expect(line).toBeInViewport({ ratio: 1 });
+  expect(await line.evaluate((text) => text.checkVisibility({ opacityProperty: true }))).toBe(true);
 });
 
 test('a saved read with the old verb and number names its button by the result', async ({ page }) => {

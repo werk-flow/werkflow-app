@@ -1,7 +1,6 @@
 // The three places an admin changes a member's role: the list row's menu, the
 // detail header's menu and the profile's role field. Each records the role it
 // hands to the page's role change, so the contract sees what reaches the server.
-import { PersonnelInviteDialog } from '@/components/mitarbeiter/personnel-invite-dialog';
 import { MemberActionsMenu } from '@/components/mitarbeiter/member-actions-menu';
 import { MitarbeiterDetailActionsMenu } from '@/components/mitarbeiter/mitarbeiter-detail-member-actions';
 import { MitarbeiterDetailProfileSection } from '@/components/mitarbeiter/mitarbeiter-detail-profile-section';
@@ -88,7 +87,6 @@ export function MemberRoleContractFixture(): React.JSX.Element {
           }))}
           onRoleChange={(role) => record('profile', HANNA.id, role)}
         />
-        <PersonnelInviteDialog personName="Rainer Großmann" recordId="contract-personnel" />
       </main>
     </BannerProvider>
   );

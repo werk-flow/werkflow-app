@@ -36,7 +36,7 @@ const proposedNote: AiToolRow = {
 };
 
 test('a note proposed to an employee waits in the reopened panel with both its buttons', async ({ page }) => {
-  await openContractFixture(page, 'ki-panel');
+  await openContractFixture(page, 'ki-panel', { stylesheet: true });
   await page.evaluate(
     ([id, row]) => {
       window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
@@ -51,8 +51,13 @@ test('a note proposed to an employee waits in the reopened panel with both its b
   await expect(card.getByText('Ausführliche Antworten, bitte.')).toBeVisible();
   await expect(card.getByText('noch nicht gemerkt')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Merken', exact: true })).toBeEnabled();
-  await expect(card.getByRole('button', { name: 'Ändern', exact: true })).toBeEnabled();
-  await expect(panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' })).toBeEditable();
+  await card.getByRole('button', { name: 'Ändern', exact: true }).click();
+  const input = panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  expect(await input.evaluate((field) => field.checkVisibility({ opacityProperty: true }))).toBe(true);
+  await page.keyboard.type('Nur Stichpunkte.');
+  await expect(input).toHaveValue('Nur Stichpunkte.');
 });
 
 test('the job sheet hides its task while someone types', async ({ page }) => {
@@ -73,7 +78,20 @@ test('the job sheet hides its task while someone types', async ({ page }) => {
   const input = panel
     .locator('[data-pattern-region="composer"]')
     .getByRole('textbox', { name: 'Nachricht an WerkFlow KI' });
-  await expect(panel.getByRole('button', { name: 'Anhängen', exact: true })).toBeVisible();
+  const attach = panel.getByRole('button', { name: 'Anhängen', exact: true });
+  for (const [name, capture] of [
+    ['Datei anhängen', null],
+    ['Foto aufnehmen', 'environment'],
+  ] as const) {
+    await attach.click();
+    const item = page.getByRole('menuitem', { name, exact: true });
+    await expect(item).toBeVisible();
+    const chooser = page.waitForEvent('filechooser');
+    await item.click();
+    const picker = await chooser;
+    expect(await picker.element().getAttribute('capture')).toBe(capture);
+    await picker.setFiles([]);
+  }
   await input.fill('Wo ist die Baustelle?');
   await expect(task).toHaveCount(0);
   await input.clear();

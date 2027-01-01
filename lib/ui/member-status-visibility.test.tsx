@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { directoryTab } from '@/components/mitarbeiter/directory-frame';
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
 import { InvitationsTable } from '@/components/mitarbeiter/invitations-table';
 import {
@@ -164,10 +163,6 @@ describe('the employment state in a member row', () => {
     expect(left.split(`>${EMPLOYMENT_STATE_LABELS.ausgeschieden}<`)).toHaveLength(3);
     expect(left.split('aria-label="Tagesfortschritt: Ausgeschieden"')).toHaveLength(3);
   });
-});
-
-test('a repeated Teams tab opens the members directory', () => {
-  expect(directoryTab(new URLSearchParams('tab=teams&tab=teams').getAll('tab'))).toBe('members');
 });
 
 test('an invitation shows the whole address it went to, in the table and on the phone', () => {

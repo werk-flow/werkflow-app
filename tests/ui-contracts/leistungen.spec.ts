@@ -187,11 +187,17 @@ for (const [fixture, title, action] of [
 
 test('catalog search takes input only once the list loads', async ({ page }) => {
   await openLeistungen(page);
-  const search = page.getByRole('textbox', { name: 'Leistungen durchsuchen' });
+  const tools = page.getByRole('main').locator('[data-pattern-region="tools"]');
   await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?laedt=1'));
-  await expect(search).toHaveCount(0);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(tools).toBeVisible();
+    await expect(tools.locator(':read-write:visible')).toHaveCount(0);
+  }
   await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
-  await expect(search).toBeEditable();
+  const search = tools.getByRole('textbox', { name: 'Leistungen durchsuchen' });
+  await search.fill('Monteur');
+  await expect(search).toHaveValue('Monteur');
 });
 
 test('the filter shows the archive, a chip leads back, and an archived Leistung takes no new price', async ({

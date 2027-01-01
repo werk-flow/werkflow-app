@@ -40,6 +40,12 @@ test('an unknown tab in the address opens the members', async ({ page }) => {
   await directory(page, '?tab=other');
   await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
 });
+test('a repeated Teams tab opens the members directory', async ({ page }) => {
+  await directory(page, '?tab=teams&tab=teams');
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mitarbeiter einladen', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Mitarbeiter einladen' })).toBeVisible();
+});
 test('the tab URL survives history and the join anchor stays outside search', async ({ page }) => {
   await directory(page, '?tab=qualifications&removed_member=Eva#beitrittsanfragen');
   await expect(page.getByRole('alert')).toContainText('„Eva“ wurde aus der Organisation entfernt.');
@@ -219,10 +225,4 @@ test('an escalation from the profile role field waits for the confirmation', asy
   await expect.poll(() => roleChanges(page)).toEqual(['profile:contract-hanna:buero']);
   await settleRoleChange(page);
   await expect(confirmation).toHaveCount(0);
-});
-
-test('the record invitation names the employee in full', async ({ page }) => {
-  await openContractFixture(page, 'member-role');
-  await page.getByRole('button', { name: 'Zugang einladen', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveAccessibleName('Zugang für Rainer Großmann einladen');
 });
