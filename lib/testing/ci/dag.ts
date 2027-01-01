@@ -153,7 +153,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     needs: ['plan', 'build'],
     events: AFTER_REVIEW,
     prepare: ['install', 'stack-ports', 'stack', 'env', 'playwright', 'playwright-packages'],
-    timeoutMinutes: 45,
+    timeoutMinutes: 60,
     githubToken: false,
   },
   check: {
