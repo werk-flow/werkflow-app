@@ -32,17 +32,8 @@ export function textBlockDialogLayer(page: Page): Locator {
 }
 
 /** „Textbaustein einfügen“ beside a field, named by the field it fills. */
-export function textBlockPicker(
-  page: Page,
-  field: 'Einleitung' | 'Schluss' | 'Beschreibung von Position 1.1',
-): Locator {
-  const name =
-    field === 'Einleitung'
-      ? 'Textbaustein in die Einleitung einfügen'
-      : field === 'Schluss'
-        ? 'Textbaustein in den Schluss einfügen'
-        : `Textbaustein in die ${field} einfügen`;
-  return page.getByRole('combobox', { name, exact: true });
+export function textBlockPicker(page: Page, field: 'Einleitung' | 'Beschreibung von Position 1.1'): Locator {
+  return page.getByRole('combobox', { name: `Textbaustein in die ${field} einfügen`, exact: true });
 }
 
 /** The header button „Leistungspaket anlegen“. */

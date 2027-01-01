@@ -153,7 +153,7 @@ test('an open set captures only tabs that its page has', () => {
  * The sets group runs every open set in one browser job. 87 set files that outlived their reviews took
  * it past 25 min and the date look-ahead's shard past its 45 min timeout (werk-flow/werkflow-app#760).
  */
-const MAX_OPEN_SETS = 15;
+const MAX_OPEN_SETS = 8;
 
 test(`at most ${MAX_OPEN_SETS} set files exist, so the sets group stays short`, () => {
   expect(
