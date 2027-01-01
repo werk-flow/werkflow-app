@@ -94,7 +94,9 @@ test('each stock warning stays visible in full between the visit and the materia
   await expect(shortage).toBeInViewport();
 });
 
-test('the job record spells out each different conflict of a check once', async ({ page }) => {
+test('the job record spells out each different conflict once beside a material shortage', async ({
+  page,
+}) => {
   const north = 'Team Nord: Termin überschneidet sich.';
   const south = 'Team Süd: Termin überschneidet sich.';
   const details = [north, south, north];
@@ -102,7 +104,10 @@ test('the job record spells out each different conflict of a check once', async 
     window.uiContractJobRecord = 'ready';
     window.uiContractLifecycleSeed = {
       readiness: {
-        dimensions: [{ key: 'capacity', label: 'Kapazität', state: 'warning', details: warnings }],
+        dimensions: [
+          { key: 'capacity', label: 'Kapazität', state: 'warning', details: warnings },
+          { key: 'material', label: 'Material', state: 'warning', details: ['Kupferrohr: 2 m fehlen.'] },
+        ],
         unplannedReason: null,
         snapshot: [],
       },
@@ -110,6 +115,7 @@ test('the job record spells out each different conflict of a check once', async 
   }, details);
   await openContractFixture(page, 'edit-job');
   const region = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
+  await expect(region.getByRole('link', { name: 'Material', exact: true })).toBeVisible();
   await expect(region.getByText(north, { exact: true })).toBeVisible();
   await expect(region.getByText(south, { exact: true })).toBeVisible();
 });

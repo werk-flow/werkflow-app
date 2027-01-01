@@ -114,7 +114,10 @@ describe('the Plantafel offers its search reset only when no kept visit matches 
   });
 
   test('an empty search never offers the reset', () => {
-    expect(searchHidesVisits({ preferences: { search: '', teamIds: ['t1'] } })).toBe(false);
+    const otherTeamOnly = JOBS.slice(1);
+    expect(searchHidesVisits({ preferences: { search: '', teamIds: ['t1'] }, jobs: otherTeamOnly })).toBe(
+      false,
+    );
     expect(searchHidesVisits({ preferences: { search: '   ' } })).toBe(false);
   });
 
