@@ -3,7 +3,6 @@ import { expect, test } from '../support/fixtures';
 import { getDispatchState } from '../../golden/support/db/dispatch';
 import { getInventoryLedgerState } from '../../golden/support/db/inventory';
 import { getAppliedWorkTemplateState, getWorkLifecycleState } from '../../golden/support/db/work';
-import { createPlannedCalendarEntry } from '../../golden/support/steps/calendar';
 import {
   addContactOnCustomerDetail,
   addSiteOnCustomerDetail,
@@ -16,6 +15,7 @@ import {
   DISPATCH_ACKNOWLEDGE_ACTION,
   dispatchParkedJobFromParkplatz,
   openParkplatzPanel,
+  scheduleParkedJobFromParkplatz,
 } from '../../golden/support/steps/dispatch';
 import {
   planMaterialOnJobPage,
@@ -297,12 +297,13 @@ test.describe('P1-16 exhaustive field work pack flows @AUDIT-W2-P1-16 @AUDIT-W2'
       { number: acknowledgeNumber, title: acknowledgeTitle },
       { number: challengeNumber, title: challengeTitle },
     ]) {
-      await createPlannedCalendarEntry(adminPage, {
-        kind: 'job_visit',
-        jobSearch: job.number,
+      await scheduleParkedJobFromParkplatz(adminPage, {
+        orgId: world.orgId,
+        jobNumber: job.number,
+        jobTitle: job.title,
         date: visitDate,
         time: '06:00',
-        employeeNames: [employeeName],
+        employeeName,
         overrideReason: 'P1-16 reservierter Prüftermin.',
       });
     }

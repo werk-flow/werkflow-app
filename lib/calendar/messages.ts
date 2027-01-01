@@ -64,6 +64,7 @@ type CalendarActionErrorCode =
   | 'past_day_needs_reason'
   | 'period_closed'
   | 'planning_history_exists'
+  | 'planning_job_parked'
   | 'work_history_exists'
   | 'planning_warning'
   | 'project_not_found'
@@ -231,6 +232,7 @@ const CALENDAR_MESSAGES = {
   title_or_description_required: JOB_WRITE,
   job_number_required: JOB_WRITE,
   job_number_taken: 'Diese Auftragsnummer ist bereits vergeben. Öffne den Auftrag und wähle eine andere.',
+  planning_job_parked: 'Der Auftrag ist geparkt. Im Parkplatz legst du mit „Einplanen am …“ den Termin fest.',
   job_not_parked: 'Nur geparkte Aufträge tragen einen Parkplatz-Kontext. Aktualisiere die Ansicht.',
   responsible_not_manager:
     'Die verantwortliche Person muss ein aktives Büro- oder Admin-Mitglied sein. Wähle eine andere Person.',
