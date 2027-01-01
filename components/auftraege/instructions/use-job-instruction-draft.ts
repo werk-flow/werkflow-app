@@ -5,15 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { createJobInstructionItem, createProjectInstructionItem } from '@/lib/jobs/instruction-items-actions';
 import type { InstructionListOwner, JobInstructionActor } from '@/lib/jobs/types';
+import { retryKeyForDraft, type DraftInstructionItem } from './instruction-draft-attempt';
 import { generateDraftId } from './job-instruction-draft-id';
 import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
 import { resizeTextareaElement } from './job-instruction-textarea';
 import type { JobInstructionItemList, RenderedInstructionItem } from './use-job-instruction-item-list';
-
-type DraftInstructionItem = {
-  draftId: string;
-  content: string;
-};
 
 type JobInstructionDraftOptions = {
   owner: InstructionListOwner;
@@ -29,10 +25,10 @@ function emptyDraftFor(isAdminOrManager: boolean): DraftInstructionItem | null {
   return isAdminOrManager ? { draftId: generateDraftId(), content: '' } : null;
 }
 
-function createInstructionItemFor(owner: InstructionListOwner, content: string) {
+function createInstructionItemFor(owner: InstructionListOwner, content: string, attemptKey: string) {
   return owner.projectId !== undefined
-    ? createProjectInstructionItem({ projectId: owner.projectId, content })
-    : createJobInstructionItem({ jobId: owner.jobId, content });
+    ? createProjectInstructionItem({ projectId: owner.projectId, content, attemptKey })
+    : createJobInstructionItem({ jobId: owner.jobId, content, attemptKey });
 }
 
 /** The row shown for a draft while its create is pending. */
@@ -79,13 +75,14 @@ function optimisticInstructionItem({
 
 /** A fresh draft holding the failed create's text, ahead of anything typed meanwhile. */
 function restoredDraft(
-  failedContent: string,
+  failed: DraftInstructionItem,
   currentDraft: DraftInstructionItem | null,
 ): DraftInstructionItem {
   const typedMeanwhile = currentDraft?.content.trim() ? currentDraft.content : '';
   return {
+    ...failed,
     draftId: generateDraftId(),
-    content: typedMeanwhile ? `${failedContent}\n${typedMeanwhile}` : failedContent,
+    content: typedMeanwhile ? `${failed.content}\n${typedMeanwhile}` : failed.content,
   };
 }
 
@@ -137,7 +134,8 @@ export function useJobInstructionDraft({
       return;
     }
 
-    const draftSnapshot = draft;
+    const attempt = { key: retryKeyForDraft(draft) ?? crypto.randomUUID(), sentText: trimmed };
+    const draftSnapshot = { ...draft, attempt };
     const optimisticId = `optimistic-${draftSnapshot.draftId}`;
     appendItem(
       optimisticInstructionItem({
@@ -159,7 +157,7 @@ export function useJobInstructionDraft({
     let errorMessage: string | null = null;
     try {
       const result = await runOnRow(optimisticId, () =>
-        createInstructionItemFor(owner, draftSnapshot.content),
+        createInstructionItemFor(owner, draftSnapshot.content, attempt.key),
       );
       if (result.success) {
         // A sync during the create may already have brought the saved row.
@@ -178,7 +176,7 @@ export function useJobInstructionDraft({
     // Roll the optimistic row back and hand the typed text back to the draft,
     // ahead of anything typed into the new draft while the create was pending.
     setItems((currentItems) => currentItems.filter((item) => item.id !== optimisticId));
-    setDraft((currentDraft) => restoredDraft(draftSnapshot.content, currentDraft));
+    setDraft((currentDraft) => restoredDraft(draftSnapshot, currentDraft));
     showErrorBanner(errorMessage);
     await syncItemsFromServer();
   }

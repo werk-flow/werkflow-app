@@ -24190,6 +24190,18 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_instruction_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_after_item_id: string;
+          p_attempt_key: string;
+          p_content: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: string;
+      };
       create_invoice:
         | {
             Args: {
