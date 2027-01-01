@@ -107,14 +107,12 @@ export function ProjectDetailDialogs({
         }}
       />
 
-      {dialogState.showClientDialog && (
-        <ProjectDetailClientDialog
-          project={liveProject}
-          liveClient={liveClient}
-          setLiveProject={setLiveProject}
-          dialogState={dialogState}
-        />
-      )}
+      <ProjectDetailClientDialog
+        project={liveProject}
+        liveClient={liveClient}
+        setLiveProject={setLiveProject}
+        dialogState={dialogState}
+      />
 
       <ProjectDetailAssignJobsDialog project={project} setLiveJobs={setLiveJobs} dialogState={dialogState} />
 
@@ -134,7 +132,9 @@ function ProjectDetailClientDialog({
   dialogState,
 }: Pick<ProjectDetailDialogsProps, 'project' | 'liveClient' | 'setLiveProject' | 'dialogState'>) {
   const { showClientDialog, setShowClientDialog } = dialogState;
-  const [opened] = useState({ project, liveClient });
+  // A page refresh while the dialog is open does not replace the values its save compares.
+  const [opened, setOpened] = useState({ open: showClientDialog, project, liveClient });
+  if (showClientDialog !== opened.open) setOpened({ open: showClientDialog, project, liveClient });
   const [clientSaveError, setClientSaveError] = useState<string | null>(null);
   const { run: runClientUpdateTask, isPending: isUpdatingClient } = usePendingTask();
 
@@ -162,7 +162,10 @@ function ProjectDetailClientDialog({
   return (
     <ClientAssignmentDialog
       open={showClientDialog}
-      onOpenChange={setShowClientDialog}
+      onOpenChange={(open) => {
+        setShowClientDialog(open);
+        if (!open) setClientSaveError(null);
+      }}
       currentClient={opened.liveClient}
       title="Kunde zum Projekt hinzufügen"
       isSaving={isUpdatingClient}
