@@ -672,15 +672,15 @@
     "reason": "server-only-check"
   },
   "components/inventar/use-inventory-editing.ts::adjustInventoryStock": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/inventar/use-inventory-editing.ts::createInventoryLocation": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/inventar/use-inventory-editing.ts::upsertInventoryItem": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/inventar/use-job-material-mutations.ts::createJobMaterialLine": {
