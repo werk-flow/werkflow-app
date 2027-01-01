@@ -128,18 +128,21 @@ const NO_JOB_DOCUMENTS = 'Noch keine Dokumente vorhanden';
 export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   {
     id: 'admin-start',
+    captureWidths: [1920, 1280, 375],
     role: 'admin',
     route: '/dashboard',
     shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
   },
   {
     id: 'buero-start',
+    captureWidths: [1920, 1280, 375],
     role: 'buero',
     route: '/dashboard',
     shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
   },
   {
     id: 'employee-start',
+    captureWidths: [1920, 1280, 375],
     role: 'employee',
     route: '/dashboard',
     shows: ['Bäckerei & Konditorei Wiesner GmbH'],
@@ -729,6 +732,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/service/wartung/vertraege/[coverageNumber]',
     at: ({ records }) => `/service/wartung/vertraege/${records.id('coverage number', 'nowak')}`,
     shows: ['Termin immer vormittags.'],
+    empty: ['Noch keine Dokumente vorhanden'],
   },
   {
     id: 'admin-bereitschaft',

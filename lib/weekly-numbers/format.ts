@@ -23,7 +23,7 @@ export type WeeklyNumbers = {
 };
 
 /** A cell: the number, and the counts behind a share. */
-export type WeeklyCell = { value: string; detail?: string };
+type WeeklyCell = { value: string; detail?: string };
 
 type WeeklyNumberRow = {
   id: string;
@@ -172,4 +172,23 @@ export function weekLabel(week: Pick<WeeklyNumbers, 'weekStart' | 'lastDay'>): {
     title: `KW ${isoWeekNumber(week.weekStart)}`,
     range: `${dayMonth(week.weekStart)}–${dayMonth(week.lastDay)}`,
   };
+}
+
+/** What the page counts, with its first and its running week; null without a week. */
+export function weeksScope(weeks: readonly Pick<WeeklyNumbers, 'weekStart' | 'lastDay'>[]): string | null {
+  const [first] = weeks;
+  const running = weeks.at(-1);
+  if (!first || !running) return null;
+  return `Die ganze Firma, ${weekLabel(first).title} bis ${weekLabel(running).title} · nie für einzelne Personen`;
+}
+
+/** Whether no number of any week has anything to show yet. */
+export function hasNoNumbers(weeks: readonly WeeklyNumbers[]): boolean {
+  return weeks.every(
+    (week) =>
+      Object.values(week.overdue).every((value) => value === 0) &&
+      week.handover.released === 0 &&
+      week.workReports.finished === 0 &&
+      week.timeCapture.entries === 0,
+  );
 }

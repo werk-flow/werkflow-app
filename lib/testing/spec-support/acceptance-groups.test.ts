@@ -14,6 +14,7 @@ import {
 import { acceptanceSetFiles, acceptanceSets } from '../../../tests/audit/support/acceptance-sets';
 import { sourceImportGraph, UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import { testExecutionClosure } from '../evidence/group-qualification';
+import { PAGE_TAB_SETS, type PageTabSet } from '../selection/page-tab-inventory';
 import { getTestGroups } from '../selection/test-groups';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -134,6 +135,18 @@ test('every open set file holds one set named after it, and the sets group execu
       (GRAPH.get(file) ?? []).filter((dependency) => SET_FILES.includes(dependency)),
       `${file} imports another set`,
     ).toEqual([]);
+});
+
+test('an open set captures only tabs that its page has', () => {
+  // The run of a PR that renames a tab can leave the sets group out, so this fails in that PR instead.
+  const pages: readonly PageTabSet[] = PAGE_TAB_SETS;
+  for (const set of acceptanceSets())
+    for (const { id, route, view } of set.captures)
+      if (view.kind === 'tab')
+        expect(
+          pages.filter((page) => page.route === route).flatMap((page) => page.tabs),
+          `${set.id} ${id}: tabs of ${route}`,
+        ).toContain(view.value);
 });
 
 /**

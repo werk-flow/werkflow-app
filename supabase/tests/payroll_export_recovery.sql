@@ -105,6 +105,8 @@ begin
     '26143000-0000-0000-0000-000000000041');
   v_running := public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id, 'p1-23-v1',
     repeat('4', 64), v_fixture.ready_id, '26143000-0000-0000-0000-000000000042', repeat('5', 64));
+  -- The action has queued and stored the ZIP but stops before finalization.
+  perform public.queue_storage_purge(v_org, array[v_org || '/lohnexporte/2026-06-01/' || v_running || '.zip']);
   if (select state from public.payroll_exports where id = v_running) is distinct from 'generating' then
     raise exception 'the export after a failed successor was not reserved';
   end if;
@@ -135,6 +137,9 @@ declare
   v_fixture record;
   v_abandoned public.payroll_exports;
   v_next uuid;
+  v_path text;
+  v_operation uuid := gen_random_uuid();
+  v_document uuid;
 begin
   select * into v_fixture from pg_temp.export_fixture;
   v_next := public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id, 'p1-23-v1',
@@ -151,6 +156,69 @@ begin
   if (select state from public.payroll_exports where id = v_next) is distinct from 'generating' then
     raise exception 'the fresh export changed state';
   end if;
+
+  v_path := v_org || '/lohnexporte/2026-06-01/' || v_abandoned.id || '.zip';
+  if exists (select 1 from public.documents where organization_id = v_org and storage_path = v_path)
+    or not exists (select 1 from public.storage_purge_queue where organization_id = v_org and storage_path = v_path)
+  then raise exception 'an abandoned ZIP must stay queued without a document'; end if;
+
+  v_path := v_org || '/lohnexporte/2026-06-01/' || v_next || '.zip';
+  perform public.queue_storage_purge(v_org, array[v_path]);
+  -- A duplicate event id refuses the last insert, after the document and ready state.
+  perform pg_temp.expect_refusal('a conflicting ready event',
+    format('select public.finalize_payroll_export(%L, %L, %L, null, repeat(''a'', 64), 12, %L)',
+      v_admin, v_org, v_next, '26143000-0000-0000-0000-000000000032'),
+    '%payroll_export_events_operation_unique%');
+  if (select state from public.payroll_exports where id = v_next) is distinct from 'generating'
+    or (select state from public.payroll_exports where id = v_fixture.ready_id) is distinct from 'ready'
+    or exists (select 1 from public.documents where organization_id = v_org and storage_path = v_path)
+    or not exists (select 1 from public.storage_purge_queue where organization_id = v_org and storage_path = v_path)
+  then raise exception 'a refused finalization must roll back the document, queue release and export states'; end if;
+
+  perform public.finalize_payroll_export(v_admin, v_org, v_next, null, repeat('a', 64), 12, v_operation);
+  select document_id into v_document from public.payroll_exports where id = v_next and state = 'ready';
+  if not exists (
+    select 1 from public.documents where organization_id = v_org and id = v_document and storage_path = v_path
+      and original_file_name = 'Lohnexport-2026-06-01.zip' and display_name = original_file_name
+      and mime_type = 'application/zip' and size_bytes = 12 and uploaded_by = v_admin
+      and metadata = jsonb_build_object('kind', 'payroll_export', 'exportId', v_next, 'sha256', repeat('a', 64))
+  ) or exists (select 1 from public.storage_purge_queue where organization_id = v_org and storage_path = v_path)
+  then raise exception 'a ready export must own its ZIP document and release its purge entry'; end if;
+
+  perform public.finalize_payroll_export(v_admin, v_org, v_next, null, repeat('a', 64), 12, v_operation);
+  if (select document_id from public.payroll_exports where id = v_next) is distinct from v_document
+    or (select count(*) from public.documents where organization_id = v_org and metadata->>'exportId' = v_next::text) <> 1
+    or (select count(*) from public.payroll_export_events where export_id = v_next and event_type = 'ready') <> 1
+  then raise exception 'a repeated finalization must keep the same document and one ready event'; end if;
+end;
+$$;
+
+-- A slow finalization loses to a claim, even before the purge confirms deletion.
+do $$
+declare
+  v_org constant uuid := '26143000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26143000-0000-0000-0000-000000000001';
+  v_fixture record;
+  v_export uuid;
+  v_path text;
+  v_claim uuid;
+  v_finalize text;
+begin
+  select * into v_fixture from pg_temp.export_fixture;
+  v_export := public.reserve_payroll_export(v_admin, v_org, v_fixture.period_id, v_fixture.mapping_id,
+    'p1-23-v2', repeat('4', 64), null, gen_random_uuid(), repeat('5', 64));
+  v_path := v_org || '/lohnexporte/2026-06-01/' || v_export || '.zip';
+  perform public.queue_storage_purge(v_org, array[v_path]);
+  update public.storage_purge_queue set purge_after = '-infinity' where storage_path = v_path;
+  select id into strict v_claim from public.claim_storage_purge(1) where storage_path = v_path;
+  v_finalize := format('select public.finalize_payroll_export(%L, %L, %L, null, repeat(''a'', 64), 12, gen_random_uuid())',
+    v_admin, v_org, v_export);
+  perform pg_temp.expect_refusal('a claimed ZIP', v_finalize, 'export_file_unavailable');
+  perform public.complete_storage_purge(array[v_claim]);
+  perform pg_temp.expect_refusal('a purged ZIP', v_finalize, 'export_file_unavailable');
+  if exists (select 1 from public.documents where organization_id = v_org and storage_path = v_path)
+    or (select state from public.payroll_exports where id = v_export) is distinct from 'generating'
+  then raise exception 'a purge claim must prevent publication of the ZIP'; end if;
 end;
 $$;
 

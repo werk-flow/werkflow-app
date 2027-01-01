@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   UserX,
 } from 'lucide-react';
-import { createContext } from 'react';
+import { createContext, type ReactNode } from 'react';
 import { statusMarkColor, type StatusFamily } from '@/components/auftraege/status-classes';
 import { figureClass } from '@/components/ui/figure';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -124,6 +124,15 @@ function visitSkeleton(week: boolean) {
       </div>
       <Skeleton className={cn('w-3/4', week ? visitPlace(week) : 'my-1 h-2')} />
       <Skeleton className={cn('w-1/2', week ? 'h-3.5 2xl:h-4' : 'h-4')} />
+    </div>
+  );
+}
+
+/** A day without a visit keeps a visit's place and says why it is empty. */
+export function CalendarFreeRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center gap-2 rounded-sm border px-3 text-action text-muted-foreground">
+      {children}
     </div>
   );
 }

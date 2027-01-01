@@ -10,12 +10,14 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown, Plus, Undo2, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { CalendarUndatedSkeleton } from '@/components/kalender/calendar-undated-skeleton';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
 import { PageHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
+import { SectionTitle } from './section-title';
 
 // React moves the independent queue between the live and disabled date strips.
 // While the host is detached the list can shrink enough to clamp scrollTop.
@@ -207,7 +209,7 @@ export function CalendarPage({ embedded, children }: { embedded: boolean; childr
 export function CalendarNotice({ embedded = false, children }: { embedded?: boolean; children: ReactNode }) {
   return (
     <CalendarPage embedded={embedded}>
-      <PageHeader title="Kalender" {...(embedded ? {} : { pattern: 'list-page' })} />
+      {!embedded && <PageHeader title="Kalender" pattern="list-page" />}
       <div
         data-pattern-region={embedded ? undefined : 'results'}
         className="min-h-0 overflow-y-auto px-4 sm:px-6"
@@ -244,6 +246,21 @@ function calendarSubtitle(summary: ReactNode, total: number | undefined) {
   );
 }
 
+/** Start owns the page's title. On the phone its switch already names the pane, and the period stands at the arrows. */
+function EmbeddedTitle({ subtitle, action }: { subtitle: ReactNode; action: ReactNode }) {
+  return (
+    <div className="hidden items-start gap-4 px-4 pt-4 sm:px-6 md:flex md:px-8 2xl:px-10">
+      <div className="min-w-0 flex-1">
+        <SectionTitle as="h2" className="text-foreground">
+          Kalender
+        </SectionTitle>
+        <div className="mt-1 text-action text-muted-foreground">{subtitle}</div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 /** The period belongs to the title. On narrow screens it shares the arrows' line. */
 export function CalendarPageHeader({
   officeWeek,
@@ -258,8 +275,8 @@ export function CalendarPageHeader({
 }: CalendarPageHeaderProps) {
   const embedded = useContext(EmbeddedCalendarContext);
   const slot = useContext(CalendarQueueContext);
-  // Start already has a title bar protecting the shell actions. Standalone
-  // Kalender must keep its own in place while the short toolbar scrolls.
+  // Start has the page's title bar above both panes. Standalone Kalender must
+  // keep its own in place while the short toolbar scrolls.
   const pinTitle = slot?.inert && !embedded;
   const figures = queue && (
     <div
@@ -276,13 +293,17 @@ export function CalendarPageHeader({
       className={cn('@container overflow-y-auto', slot?.inert && 'order-first', pinTitle && 'flex flex-col')}
     >
       <div className={slot?.inert && embedded ? undefined : 'contents'}>
-        <PageHeader
-          {...(embedded ? {} : { pattern: 'list-page' })}
-          title="Kalender"
-          actions={embedded ? action : <div data-pattern-region="primary">{action}</div>}
-          phoneAction={phoneAction}
-          subtitle={calendarSubtitle(summary, slot?.total)}
-        />
+        {embedded ? (
+          <EmbeddedTitle subtitle={calendarSubtitle(summary, slot?.total)} action={action} />
+        ) : (
+          <PageHeader
+            pattern="list-page"
+            title="Kalender"
+            actions={<div data-pattern-region="primary">{action}</div>}
+            phoneAction={<div data-pattern-region="primary">{phoneAction}</div>}
+            subtitle={calendarSubtitle(summary, slot?.total)}
+          />
+        )}
       </div>
       <div
         className={cn(
@@ -304,6 +325,7 @@ export function CalendarPageHeader({
             {/* A long week takes a third line at 320 px. It uses the padding, so the toolbar keeps its height. */}
             <div className="-my-1.5 mr-auto text-action text-muted-foreground md:hidden">{phonePeriod}</div>
             {navigation}
+            {embedded && <div className="ml-1.5 md:hidden">{phoneAction}</div>}
           </div>
           <div
             data-pattern-region={embedded ? undefined : 'filters'}
@@ -318,6 +340,28 @@ export function CalendarPageHeader({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The create action beside the phone's title is an icon alone, so it is larger than one in a button. */
+export function CalendarPhoneActionIcon() {
+  return <Plus className="size-5.5" />;
+}
+
+/** The icon beside a banner's undo action. */
+export function CalendarUndoIcon() {
+  return <Undo2 className="size-3.5" />;
+}
+
+/** The team filter's button and its placeholder. A null count means every member. */
+export function MemberFilterLabel({ count }: { count: number | null }) {
+  return (
+    <>
+      <Users aria-hidden />
+      <span className="hidden font-normal text-muted-foreground sm:inline">Team:</span>
+      <span>{count ?? 'Alle'}</span>
+      <ChevronDown aria-hidden className="hidden @2xl:block" />
+    </>
   );
 }
 

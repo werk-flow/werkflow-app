@@ -5,8 +5,10 @@ import { OnCallWeekSkeleton } from '@/components/loading-states/on-call-skeleton
 import { OnCallWeekContent } from '@/components/on-call/on-call-week-content';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { readOnCallWeek } from '@/lib/on-call/reads';
+import { onCallWeek } from '@/lib/on-call/rules';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -31,6 +33,7 @@ async function OnCallWeek({ searchParams }: { searchParams: SearchParams }) {
     <OnCallWeekContent
       key={`${membership.orgId}:${day ?? 'current'}`}
       organizationId={membership.orgId}
+      monday={onCallWeek(day ?? getBusinessTodayIso()).monday}
       week={result.success ? result.week : null}
     />
   );
