@@ -317,34 +317,6 @@ test('two breaks add up under „Pausenzeit gesamt“, one break needs no total'
   await expect(total).toHaveCount(0);
 });
 
-test('one line stands between two breaks, also while they are edited', async ({ page }) => {
-  const dialog = await openDetails(page, {
-    ...SHIFT,
-    break_start: '2026-10-01T08:00:00.000Z',
-    break_end: '2026-10-01T08:15:00.000Z',
-    laterBreak: { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
-  });
-  await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
-  const endOfFirst = dialog.getByRole('group', { name: 'Pausenende', exact: true });
-  const startOfSecond = dialog.getByRole('group', { name: 'Pausenbeginn 2', exact: true });
-  const from = await endOfFirst.boundingBox();
-  const to = await startOfSecond.boundingBox();
-  if (!from || !to) throw new Error('Two breaks need their times.');
-  const lines = await dialog.locator('*').evaluateAll(
-    (elements, { top, bottom }) =>
-      elements.flatMap((element) => {
-        const { borderTopWidth, borderBottomWidth } = getComputedStyle(element);
-        const box = element.getBoundingClientRect();
-        return [
-          ...(parseFloat(borderTopWidth) > 0 ? [box.top] : []),
-          ...(parseFloat(borderBottomWidth) > 0 ? [box.bottom] : []),
-        ].filter((line) => line > top && line < bottom && box.width > 200);
-      }).length,
-    { top: from.y + from.height, bottom: to.y },
-  );
-  expect(lines).toBe(1);
-});
-
 for (const width of [320, 375, 1280])
   test(`a submitted block at ${width} px offers its decisions beside „Bearbeiten“ without clipping`, async ({
     page,

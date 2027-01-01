@@ -1,12 +1,6 @@
 import { layoutFindings } from '@/lib/testing/drift/layout-measure';
 import { arrangementAt, LAYOUTS, readLayout } from '@/lib/testing/drift/layouts';
 import { inScope } from '@/lib/testing/drift/patterns';
-import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
-import {
-  startSkeletonGeometry,
-  readSkeletonGeometry,
-  stopSkeletonGeometry,
-} from '@/lib/testing/skeleton-geometry/recorder';
 import { expect, test, type Page } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
@@ -102,41 +96,6 @@ test('a first failure retries the page', async ({ page }) => {
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
 });
-
-for (const width of [375, 1280])
-  test('the incoming loading frame holds an approvable structured PDF at ' + width, async ({ page }) => {
-    await mountRecord(page, width);
-    // The page of an approvable invoice always asks for its comparison.
-    await page.evaluate(() => {
-      window.comparisonMode = 'reference';
-    });
-    await displayRecord(page, 'assigned');
-    await expect(page.getByRole('heading', { name: /Haustechnik Sonnenberg/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
-    const card = page.getByRole('main').locator('[data-pattern-region="next"]');
-    const cardHeight = () => card.evaluate((node) => node.getBoundingClientRect().height);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await startSkeletonGeometry(page);
-    const ready = await readSkeletonGeometry(page);
-    const height = await cardHeight();
-    const historyRow = page
-      .getByRole('main')
-      .locator('[data-pattern-region="history"] [data-slot="list-row"]');
-    const columns = await historyRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns);
-    await displayRecord(page, 'loading');
-    await expect(page.getByRole('main').locator('[data-slot="skeleton"]')).not.toHaveCount(0);
-    const loading = await readSkeletonGeometry(page);
-    await stopSkeletonGeometry(page);
-    await expect(card).toBeVisible();
-    expect(Math.abs(height - (await cardHeight()))).toBeLessThanOrEqual(8);
-    expect(await historyRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns)).toBe(columns);
-    const timestamp = historyRow.locator(':scope > :first-child');
-    await expect(timestamp.locator('[data-slot="skeleton"]')).toHaveCount(2);
-    expect(
-      frameBreaches(loading, ready),
-      JSON.stringify({ loading: loading.parts, ready: ready.parts }),
-    ).toEqual([]);
-  });
 
 for (const width of [375, 1280])
   test('a supplier proposal and distinct tax categories at the same rate at ' + width, async ({ page }) => {

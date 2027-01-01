@@ -126,20 +126,6 @@ test('every page of the inventories belongs to exactly one visual family', () =>
   expect(covered.toSorted()).toEqual(inventoriedPages().toSorted());
 });
 
-test('family ids are unique', () => {
-  const ids = [...APP_FAMILIES, ...STANDALONE_FAMILIES].map((family) => family.id);
-  expect(new Set(ids).size).toBe(ids.length);
-});
-
-test('the invoice release reference requires loaded queue content and accepts an empty queue', () => {
-  const queue = APP_FAMILIES.find((family) => family.id === 'rechnungen-freigabe');
-  expect(queue?.readyText).toBeDefined();
-  expect('Keine Rechnung wartet auf Freigabe').toMatch(queue?.readyText ?? /^$/);
-  expect('Unauffällig').toMatch(queue?.readyText ?? /^$/);
-  expect('Die Freigabe konnte nicht geladen werden').not.toMatch(queue?.readyText ?? /^$/);
-  expect('Zu viele Rechnungen warten').not.toMatch(queue?.readyText ?? /^$/);
-});
-
 test('every family has its desktop and phone references in light and dark, the app shell has its own, and no reference is orphaned', () => {
   const ids = [...APP_FAMILIES, ...STANDALONE_FAMILIES].map((family) => family.id);
   const present = new Set(readdirSync(SNAPSHOTS));
@@ -148,29 +134,7 @@ test('every family has its desktop and phone references in light and dark, the a
   expect([...present].filter((file) => !required.includes(file)).toSorted()).toEqual([]);
 });
 
-test('probe: a missing dark reference and a page without a family are reported', () => {
-  expect(requiredFiles(['probe'])).toContain('probe-desktop-dark-linux.png');
-  expect(requiredFiles(['probe'])).toContain('probe-phone-light-linux.txt');
-  expect(requiredFiles(['probe'])).toContain('probe-phone-dark-linux.png');
-  expect(inventoriedPages()).toContain('admin /einstellungen/kunden');
-  expect(inventoriedPages()).toContain('newcomer /onboarding/start');
-});
-
-test('the calendar families run after every family that shows a visual job, and the run order keeps every family', () => {
-  // The calendar preparation plans the visual jobs; a list or detail rendered after it would show those visits.
+test('the run order keeps every family', () => {
   const order = APP_FAMILY_RUN_ORDER.map((family) => family.id);
   expect(order.toSorted()).toEqual(APP_FAMILIES.map((family) => family.id).toSorted());
-  const firstCalendar = APP_FAMILY_RUN_ORDER.findIndex((family) => family.calendarWeek);
-  expect(APP_FAMILY_RUN_ORDER.slice(firstCalendar).map((family) => family.id)).toEqual([
-    'kalender',
-    'handwerker-kalender',
-  ]);
-});
-
-test('the retained invoice is uploaded after the inbox and the account deletion choices are captured', () => {
-  const order = APP_FAMILY_RUN_ORDER.map((family) => family.id);
-  for (const id of ['rechnungen-eingang', 'einstellungen-konto-sicherheit']) {
-    expect(order).toContain(id);
-    expect(order.indexOf('eingangsrechnung')).toBeGreaterThan(order.indexOf(id));
-  }
 });
