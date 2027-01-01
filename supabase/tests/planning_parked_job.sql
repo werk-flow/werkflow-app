@@ -149,9 +149,14 @@ begin
   moved_version := public.update_planning_occurrence(org, actor, scheduled, 1,
     jsonb_build_object('startDate', day + 1, 'endDateExclusive', day + 2),
     '[]', '{}', 'capacity', '{}', 'qualification');
+  perform public.update_job_with_visit_assessment(org, legacy, actor, jsonb_build_object('planned_time', '10:00'),
+    false, '{}', day, '{}', '[]', '{}', 'coverage', null, null, false, null);
+  select version into strict moved_version from public.planning_occurrences
+  where id = scheduled and status = 'scheduled'
+    and start_at = (day + 1 + time '10:00') at time zone 'Europe/Berlin';
   perform public.set_planning_occurrence_status(org, actor, scheduled, moved_version, 'cancelled', 'No longer needed');
   if not exists (select 1 from public.planning_occurrences
-    where id = scheduled and job_id = legacy and start_date = day + 1 and status = 'cancelled')
+    where id = scheduled and job_id = legacy and time_kind = 'timed' and status = 'cancelled')
   then raise exception 'could not move and cancel an old visit'; end if;
 
   perform public.unpark_job_into_schedule_with_visit_assessment(org, actor, target, 1, 'Ready for service',

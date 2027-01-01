@@ -12,6 +12,14 @@ begin
     scheduling := new.status = 'scheduled' and (
       tg_op = 'INSERT' or new.job_id is distinct from old.job_id or new.status is distinct from old.status
     );
+    -- The job form moves its own visit with an upsert, whose insert comes here
+    -- first. A visit that is scheduled already is moved, not added.
+    if scheduling and tg_op = 'INSERT' and new.legacy_source_job_id is not null then
+      scheduling := not exists (
+        select 1 from public.planning_occurrences visit
+        where visit.legacy_source_job_id = new.legacy_source_job_id and visit.status = 'scheduled'
+      );
+    end if;
     if scheduling then
       -- Parking holds the job FOR UPDATE while it cancels its scheduled visits.
       -- Wait for that decision before accepting a new visit.
