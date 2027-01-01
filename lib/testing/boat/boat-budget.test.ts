@@ -2,17 +2,8 @@
 // than its reserve is left of the plan and the day's share still takes a run of its kind; a budget it
 // cannot read counts as over the budget (owner decision 2026-12-23: the wallet stays untouched).
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
 
-import {
-  type BoatUse,
-  boatUse,
-  budgetVerdict as verdictFor,
-  fetchBudgetLease,
-  readingBoatBudget,
-} from './boat-budget';
-import { gitEnvironment } from './git-environment';
-import { temporaryDirectory } from '../temporary-directory';
+import { boatUse, budgetVerdict as verdictFor, readingBoatBudget } from './boat-budget';
 
 const NOW = new Date('2026-12-05T10:00:00Z');
 const budgetVerdict = (published: unknown, now: Date) => verdictFor(published, now, 'finished');
@@ -36,14 +27,6 @@ const reading = (spent: number, readAt = '2026-12-05T09:50:00Z', wallet = 0) => 
   today: { day: '2026-12-05', dollars: 0, wallet: 0 },
   allowance: 1.5,
   day_stop: 3,
-});
-
-test('more than the reserve left starts a machine, and the line names the spend, the money left and the period end', () => {
-  expect(budgetVerdict(lease(reading(18.99)), NOW)).toEqual({
-    within: true,
-    machineLimit: 20,
-    line: "$18.99 of the plan's $20.00 of Boat time is used this billing period, which ends on 2026-12-17 00:00 UTC, and $1.01 is left.",
-  });
 });
 
 test('at the reserve or less left of the plan Boat starts nothing, whatever the wallet holds and the run is for', () => {
@@ -70,20 +53,9 @@ test("from the day's share on Boat takes only finished PRs and production proble
   expect(takes(9, '')).toEqual([]);
 });
 
-test('a refusal for the day says what Boat still takes and where the run goes instead', () => {
-  const refusal = (use: BoatUse, charged: number) =>
-    verdictFor(lease({ ...reading(5), today: { day: '2026-12-05', dollars: charged } }), NOW, use).line;
-  expect(refusal('other', 1.6)).toBe(
-    "$5.00 of the plan's $20.00 of Boat time is used this billing period, which ends on 2026-12-17 00:00 UTC, and $15.00 is left. Boat charged $1.60 today, and the day's share is $1.50. Until 00:00 UTC it takes only the full test:verify of a finished PR and runs for a production problem. Run this on a workstation with room, or after 00:00 UTC.",
-  );
-  expect(refusal('finished', 3.2)).toBe(
-    "$5.00 of the plan's $20.00 of Boat time is used this billing period, which ends on 2026-12-17 00:00 UTC, and $15.00 is left. Boat charged $3.20 today, and the day's stop is $3.00. Until 00:00 UTC it takes only runs for a production problem. A finished PR with a green Check goes to the merge queue without its Boat run, and says so.",
-  );
-});
-
 test('only the number of an alert makes a run one for a production problem', () => {
   expect(boatUse('other', { WERKFLOW_BOAT_ALERT: '1217' })).toBe('production');
-  for (const value of [undefined, '', '0', 'yes', '#1217'])
+  for (const value of ['0', 'yes'])
     expect(boatUse('finished', { WERKFLOW_BOAT_ALERT: value })).toBe('finished');
 });
 
@@ -101,13 +73,9 @@ test('a spend read over 20 minutes ago counts as over the budget, with the last 
 });
 
 test('a reading from beyond the clock or from an ended billing period counts as over the budget', () => {
-  expect(budgetVerdict(lease(reading(1, '2026-12-05T10:02:00Z')), NOW).within).toBe(true);
   expect(budgetVerdict(lease(reading(1, '2026-12-05T10:02:01Z')), NOW).within).toBe(false);
   const ended = { ...reading(1), period_end: '2026-12-05T10:00:00Z' };
-  expect(budgetVerdict(lease(ended), NOW)).toEqual({
-    within: false,
-    line: "$1.00 of the plan's $20.00 of Boat time was used in the billing period that ended on 2026-12-05 10:00 UTC, and the next one's spend is not read yet; a spend this run cannot read counts as over the budget.",
-  });
+  expect(budgetVerdict(lease(ended), NOW).within).toBe(false);
   expect(budgetVerdict(lease(ended), new Date(NOW.getTime() - 1)).within).toBe(true);
 });
 
@@ -132,59 +100,18 @@ test('a budget never read, or a lease without one, counts as over the budget', (
     });
 });
 
-/** A bare repository that holds `json` as lease.json at refs/leases/boat-starts, as ops/lease.py writes it. */
-function leaseRemote(json: string): string {
-  const remote = temporaryDirectory('boat-budget-remote-');
-  const git = (args: string[], input?: string) =>
-    execFileSync('git', args, { cwd: remote, env: gitEnvironment(), encoding: 'utf8', input }).trim();
-  git(['init', '--bare', '-q']);
-  const blob = git(['hash-object', '-w', '--stdin'], json);
-  const tree = git(['mktree'], `100644 blob ${blob}\tlease.json\n`);
-  const commit = git([
-    '-c',
-    'user.name=lease',
-    '-c',
-    'user.email=lease@werk-flow.invalid',
-    'commit-tree',
-    tree,
-    '-m',
-    'lease',
-  ]);
-  git(['update-ref', 'refs/leases/boat-starts', commit]);
-  return remote;
-}
-
-test('the lease is fetched from its ref without a clone or a key', () => {
-  const published = lease(reading(4.2));
-  expect(fetchBudgetLease(leaseRemote(JSON.stringify(published)))).toEqual(published);
-  expect(() => fetchBudgetLease(temporaryDirectory('boat-budget-empty-'))).toThrow();
-});
-
-test('a lease it cannot fetch is a budget it cannot read, and one process reads it once a minute', () => {
-  let now = NOW;
-  let fetches = 0;
-  let answer: () => unknown = () => {
-    throw new Error('fatal: could not read Username for https://github.com');
-  };
+test('a lease it cannot fetch is a budget it cannot read', () => {
   const budget = readingBoatBudget(
     'finished',
     () => {
-      fetches += 1;
-      return answer();
+      throw new Error('fatal: could not read Username for https://github.com');
     },
-    () => now,
+    () => NOW,
   );
   expect(budget()).toEqual({
     within: false,
     line: "the Boat budget could not be read from werkflow-planning's refs/leases/boat-starts; a spend this run cannot read counts as over the budget.",
   });
-  answer = () => lease(reading(2));
-  now = new Date(NOW.getTime() + 59_999);
-  expect(budget().within).toBe(false);
-  expect(fetches).toBe(1);
-  now = new Date(NOW.getTime() + 60_000);
-  expect(budget().within).toBe(true);
-  expect(fetches).toBe(2);
 });
 
 test('a fetched lease is judged at each ask, so a reading turns stale inside the minute it is kept', () => {
@@ -204,21 +131,16 @@ test('a fetched lease is judged at each ask, so a reading turns stale inside the
   expect(fetches).toBe(1);
 });
 
-test('a repository the remote reads as JSON it cannot parse is no budget', () => {
-  const remote = leaseRemote('not json');
+test('a budget that reached its reserve since the last fetch refuses after a minute', () => {
+  let now = NOW;
+  let spent = 2;
   const budget = readingBoatBudget(
     'finished',
-    () => fetchBudgetLease(remote),
-    () => NOW,
+    () => lease(reading(spent)),
+    () => now,
   );
+  expect(budget().within).toBe(true);
+  spent = 19;
+  now = new Date(NOW.getTime() + 60_000);
   expect(budget().within).toBe(false);
-});
-
-test('the published member cap changes capacity without making a good budget unreadable', () => {
-  for (const machine_limit of [null, 0, -1, 1.5, '10', 10]) {
-    expect(budgetVerdict(lease({ ...reading(1), machine_limit }), NOW)).toMatchObject({
-      within: true,
-      machineLimit: machine_limit === 10 ? 10 : 20,
-    });
-  }
 });

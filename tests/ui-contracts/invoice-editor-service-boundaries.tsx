@@ -1,7 +1,7 @@
 // Isolated stand-ins for what the invoice editor, the invoice settings forms
 // and „Versand“ reach on the server: the catalog read, the settings and series
 // saves, a manual record and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
-// release, sending, the router, realtime and links stay inert.
+// release, sending, realtime and links stay inert. Router pushes update the URL.
 import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
@@ -111,7 +111,13 @@ export async function sendInvoiceEmail(
 
 /** Both refuse with the spec's code; no contract needs them accepted. */
 export async function cancelInvoice(input: { invoiceId: string; reason: string; correct: boolean }) {
-  return { success: false as const, error: (await holdWrite('cancelInvoice', input)) ?? 'cancel_failed' };
+  const error = await holdWrite('cancelInvoice', input);
+  if (error === 'lost') throw new Error('The answer was lost.');
+  return {
+    success: false as const,
+    error: error ?? 'cancel_failed',
+    ...(error === 'attempt_changed' && { stornoId: '96000000-0000-4000-8000-000000000102' }),
+  };
 }
 export async function fileInvoiceOriginal(input: { invoiceId: string }) {
   return {
@@ -125,7 +131,14 @@ export const submitInvoiceForRelease = unexpectedWrite;
 export const returnInvoiceToDraft = unexpectedWrite;
 
 export function useRouter() {
-  return { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
+  return {
+    refresh() {},
+    push: (path: string) => window.history.pushState(null, '', path),
+    replace() {},
+    back() {},
+    forward() {},
+    prefetch() {},
+  };
 }
 
 export function useRealtimeRouterRefresh(): void {}

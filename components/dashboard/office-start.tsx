@@ -1,11 +1,19 @@
 'use client';
 
-import { lazy, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  type ComponentProps,
+  type ComponentType,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import dynamic from 'next/dynamic';
 
 import { useLiveAttentionOverview } from '@/components/aufgaben/use-aufgaben-overview';
 import type { CalendarContainerProps } from '@/components/kalender/calendar-container';
 import { EmbeddedCalendarContext } from '@/components/kalender/embedded-calendar-context';
+import { ListPaneFailure } from '@/components/shared/list-panes';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
@@ -13,6 +21,8 @@ import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
 import { SectionError } from '@/components/ui/section-error';
 import { logError } from '@/lib/logging';
 import type { OfficeStartLayoutProps } from './office-start-layout';
+import { useWeeklyFigures } from './use-weekly-figures';
+import type { WeeklyFigures as WeeklyFiguresView } from './weekly-figures';
 import { OfficeStartView } from './office-start-sections';
 import { canAdminister } from '@/lib/org/can-administer';
 
@@ -39,12 +49,12 @@ function AfterHydration({ fallback, children }: { fallback: ReactNode; children:
 /** A start page part whose code cannot load (a chunk a deployment removed, a dropped connection). */
 function StartPartLoadError(): ReactElement {
   return (
-    <div className="p-4 sm:p-6">
+    <ListPaneFailure>
       <SectionError
         title="Deine Startseite konnte nicht geladen werden"
         onRetry={() => window.location.reload()}
       />
-    </div>
+    </ListPaneFailure>
   );
 }
 
@@ -66,8 +76,11 @@ function startPart<Props extends object>(
 const OfficeStartLayout = startPart<OfficeStartLayoutProps>('layout', () =>
   import('./office-start-parts').then((mod) => mod.OfficeStartLayout),
 );
-const LazyCalendarContainer = startPart<CalendarContainerProps>('calendar', () =>
-  import('./office-start-parts').then((mod) => mod.CalendarContainer),
+const StartCalendar = startPart<{ calendar: CalendarContainerProps }>('calendar', () =>
+  import('./office-start-parts').then((mod) => mod.StartCalendar),
+);
+const WeeklyFigures = startPart<ComponentProps<typeof WeeklyFiguresView>>('figures', () =>
+  import('./office-start-parts').then((mod) => mod.WeeklyFigures),
 );
 const OwnerStartView = dynamic(() => import('./owner-start').then((mod) => mod.OwnerStartView), {
   loading: () => <OfficeStartSkeleton />,
@@ -88,7 +101,7 @@ export function OfficeStartCalendar({
   return (
     <EmbeddedCalendarContext value>
       <AfterHydration fallback={fallback}>
-        <LazyCalendarContainer {...calendar} />
+        <StartCalendar calendar={calendar} />
       </AfterHydration>
     </EmbeddedCalendarContext>
   );
@@ -99,23 +112,36 @@ export function OfficeStartCalendar({
  * „Bereitschaft jetzt“ as every role sees it, then what needs them now (the
  * Aufgaben sections without personnel approvals, each with its count and
  * first items). Between the two, Admin sees what needs the owner's decision,
- * from the same read. The tasks read in the browser, because every clock
- * action renders the dashboard's server component again. `fallback` is the
+ * from the same read, and above the calendar the company's figures of the week.
+ * Tasks and figures read in the browser, because every clock action renders
+ * the dashboard's server component again, and a changed record must not read
+ * the calendar with them. `fallback` is the
  * page's skeleton while the layout's code loads.
  */
-export function OfficeStart({ calendar, fallback }: { calendar: ReactNode; fallback: ReactNode }) {
+export function OfficeStart({
+  calendar,
+  figuresIcon,
+  fallback,
+}: {
+  calendar: ReactNode;
+  figuresIcon: ReactNode;
+  fallback: ReactNode;
+}) {
   const { activeOrg } = useOrganization();
+  const isAdmin = activeOrg ? canAdminister(activeOrg.role) : false;
   const attention = useLiveAttentionOverview();
+  const week = useWeeklyFigures(activeOrg, attention.data?.tasks ?? []);
   return (
     <AfterHydration fallback={fallback}>
       <OfficeStartLayout
+        figures={week && <WeeklyFigures read={week} icon={figuresIcon} />}
         calendar={calendar}
         tasks={
-          <div className="mx-auto max-w-3xl space-y-6">
+          <>
             <OnCallNowCard />
-            {(activeOrg ? canAdminister(activeOrg.role) : false) && <OwnerStartView attention={attention} />}
+            {isAdmin && <OwnerStartView attention={attention} />}
             <OfficeStartView attention={attention} />
-          </div>
+          </>
         }
       />
     </AfterHydration>

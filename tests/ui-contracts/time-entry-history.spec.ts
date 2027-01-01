@@ -160,6 +160,7 @@ for (const role of ['admin', 'buero'] as const) {
 test('Büro sees whose time the Admin changed and the deletion of a former member’s entry', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
   await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
   const changes = page.getByRole('region', { name: 'Direkte Änderungen an erfassten Zeiten' });

@@ -1,10 +1,13 @@
 import { Pencil } from 'lucide-react';
+import type { ReactElement } from 'react';
 import type { MetadataField } from '@/components/shared/metadata-section';
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export const COMPACT_FIELDS = 'grid gap-1.5 text-action leading-normal wrap-anywhere';
+
+type FactPlaceholder = { skeleton?: ReactElement };
 
 /** A label the narrow column shortens. Assistive technology reads the full word. */
 function ShortFieldLabel({ label, short }: { label: string; short: string }) {
@@ -25,7 +28,7 @@ export function MetadataValueRow({
   isPending,
   onStartEditing,
 }: {
-  field: MetadataField;
+  field: MetadataField & FactPlaceholder;
   compact: boolean;
   loading: boolean;
   isEditable: boolean;
@@ -48,7 +51,7 @@ export function MetadataValueRow({
       </Term>
       <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
         {loading ? (
-          <Skeleton className="h-3 w-3/4 self-center" />
+          (field.skeleton ?? <Skeleton className="h-3 w-3/4 self-center" />)
         ) : (
           <span className={compact ? 'min-w-0 flex-1' : 'min-w-0 break-words text-sm'}>
             {compact && field.value === '' ? '—' : (field.value ?? '—')}
@@ -86,7 +89,7 @@ export function MetadataFacts({
   fields,
   loading = false,
 }: {
-  fields: readonly { label: string; value: string }[];
+  fields: readonly ({ label: string; value: string } & FactPlaceholder)[];
   loading?: boolean;
 }) {
   return (

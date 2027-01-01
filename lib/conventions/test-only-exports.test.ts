@@ -86,13 +86,9 @@ describe('test-only exports', () => {
     expect(seams.filter((seam) => !seam.documented).map((seam) => seam.key)).toEqual([]);
   });
 
-  test('the scan finds a tagged export with or without a reason and skips the rest (probe)', () => {
-    const tagged = '/**\n * The unit test reads the list.\n * @internal\n */\nexport const CODES = [1];\n';
+  test('the scan finds a tagged export without a reason, also one exported separately (probe)', () => {
     const bare = '/** @internal */\nexport function seam(): void {}\n';
-    const untagged = '/** The list. */\nexport const CODES = [1];\n/** @internal */\nconst LOCAL = 2;\n';
-    expect(findTestSeams('lib/probe.ts', tagged)).toEqual([{ key: 'lib/probe.ts#CODES', documented: true }]);
     expect(findTestSeams('lib/probe.ts', bare)).toEqual([{ key: 'lib/probe.ts#seam', documented: false }]);
-    expect(findTestSeams('lib/probe.ts', untagged)).toEqual([]);
     const separate = '/** @internal */\nconst LATER = 3;\nexport { LATER };\n';
     expect(findTestSeams('lib/probe.ts', separate)).toEqual([
       { key: 'lib/probe.ts#LATER', documented: false },

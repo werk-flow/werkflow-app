@@ -796,7 +796,12 @@ from generate_series(1,2) o, generate_series(1,100) p, generate_series(1,3) l wh
 insert into public.inventory_reservations(organization_id,job_material_line_id,item_id,location_id,quantity)
 select pg_temp.org(o),pg_temp.id('line',o,j*5+3),pg_temp.id('item',o,1+(j*5+3)%200),pg_temp.id('location',o,1),1
 from generate_series(1,2) o, generate_series(1901,2000) j;
+-- The page reads the project of each line without a job by its id. In a table of a few pages, a company's whole
+-- list costs the planner less than that, so the projects of the 500 young companies come first
+-- (werk-flow/werkflow-planning#1580).
+insert into public.projects(id,organization_id,name,project_number,created_by) select id,company,'Projekt','HY'||n,person from young;
 set local session_replication_role = origin;
+analyze public.projects;
 analyze public.job_material_lines;
 analyze public.inventory_items;
 analyze public.inventory_reservations;

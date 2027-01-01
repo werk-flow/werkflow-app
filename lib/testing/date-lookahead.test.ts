@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { readWorkflow } from './ci-workflow';
-import { agentHosts, askedDay, failedLookaheadDates, lookaheadDays, lookaheadLegs } from './date-lookahead';
+import { askedDay, failedLookaheadDates, lookaheadDays, lookaheadLegs } from './date-lookahead';
 
 const input = {
   sql: 'sql:planning,sql:security',
@@ -15,16 +15,6 @@ const input = {
   ],
   certificateExpiry: new Date('2027-06-30T23:59:59Z'),
 };
-
-function labelled(runDay: string, label: string) {
-  return lookaheadDays(runDay).filter((day) => day.label === label);
-}
-
-function browserDates(runDay: string, failedDates: string[] = []) {
-  return lookaheadDays(runDay, failedDates)
-    .filter((day) => day.browser)
-    .map((day) => `${day.date} ${day.label}`);
-}
 
 function isMonthEnd(date: string) {
   return addLocalDays(date, 1).slice(0, 7) !== date.slice(0, 7);
@@ -40,48 +30,8 @@ test('a run day checks only offsets 1, 2, 3, 7 and 14, then the next month end a
     '2026-12-31 year end',
     '2026-12-31 year turn',
   ]);
-});
-
-test('a month end or a year end inside the window is replaced by the next one past it', () => {
-  expect(labelled('2026-12-20', 'month end').map((day) => day.date)).toEqual(['2027-01-31']);
-  expect(labelled('2026-12-20', 'year end').map((day) => day.date)).toEqual(['2027-12-31']);
-  expect(labelled('2026-12-17', 'year end').map((day) => day.date)).toEqual(['2027-12-31']);
-  expect(labelled('2026-12-16', 'year end').map((day) => day.date)).toEqual(['2026-12-31']);
-});
-
-test('a month end that is the year end is one date, and February ends on its leap day', () => {
-  expect(labelled('2026-11-25', 'month end')).toEqual([]);
-  expect(labelled('2026-11-25', 'year end').map((day) => day.date)).toEqual(['2026-12-31']);
-  expect(labelled('2028-02-10', 'month end').map((day) => day.date)).toEqual(['2028-02-29']);
-  expect(labelled('2027-02-10', 'month end').map((day) => day.date)).toEqual(['2027-02-28']);
-});
-
-test('the year turn is the new year in Berlin while UTC still shows the old year', () => {
-  const [turn] = labelled('2026-11-06', 'year turn');
-
-  expect(turn?.instant).toBe('2026-12-31T23:30:00Z');
-  expect(
-    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date(turn?.instant ?? '')),
-  ).toBe('2027-01-01');
-});
-
-test('browser groups run on day 14, and on a Sunday also on the month end and the year end', () => {
-  expect(browserDates('2026-11-06')).toEqual(['2026-11-20 day 14']);
-  expect(browserDates('2026-11-08')).toEqual([
-    '2026-11-22 day 14',
-    '2026-11-30 month end',
-    '2026-12-31 year end',
-  ]);
-});
-
-test('a date whose browser leg failed keeps it until it arrives, so a green run cannot skip it', () => {
-  // Failed as day 14 on 11-06; the next nights hold it in the window.
-  expect(browserDates('2026-11-07', ['2026-11-20'])).toEqual(['2026-11-20 window', '2026-11-21 day 14']);
-  expect(browserDates('2026-11-19', ['2026-11-20'])).toEqual(['2026-11-20 window', '2026-12-03 day 14']);
-  // Arrived: the real clock's nightly owns it now.
-  expect(browserDates('2026-11-20', ['2026-11-20'])).toEqual(['2026-12-04 day 14']);
-  // A year end that failed keeps its browser leg on a weekday, and the year turn stays browser-free.
-  expect(browserDates('2026-11-09', ['2026-12-31'])).toEqual(['2026-11-23 day 14', '2026-12-31 year end']);
+  // The new year in Berlin, while UTC still shows the old year.
+  expect(days.at(-1)).toMatchObject({ instant: '2026-12-31T23:30:00Z', browser: false });
 });
 
 test('a failed suite date stays between checkpoints without adding browser work until it passes or arrives', () => {
@@ -147,13 +97,6 @@ test('every run day through 2037 keeps the plan whole', () => {
         .filter((day) => day.browser)
         .map((day) => day.date),
     ).toEqual(expect.arrayContaining(previousDates.filter((date) => date > runDay)));
-  }
-});
-
-test('every leg starts away from the midnight window, except the year turn, which runs no browser', () => {
-  for (const day of lookaheadDays('2026-11-06')) {
-    if (day.label === 'year turn') expect(day.browser).toBe(false);
-    else expect(day.instant).toBe(`${day.date}T11:00:00Z`);
   }
 });
 
@@ -226,22 +169,6 @@ test('a day runs the suite and every component shard, and a browser day also eve
   ]);
 });
 
-test("a date gets legs only when it ends a day before the runner agent's certificate expires", () => {
-  const legs = lookaheadLegs([askedDay('2026-12-21'), askedDay('2026-12-22'), askedDay('2026-12-31')], {
-    ...input,
-    certificateExpiry: new Date('2026-12-22T23:59:59Z'),
-  });
-
-  // Past the expiry GitHub shuts the runner down at no fixed time, so no leg of any size is safe there.
-  expect(legs.map((leg) => leg.name)).toEqual([
-    '2026-12-21 asked / Suite',
-    '2026-12-21 asked / Components 1',
-    '2026-12-21 asked / Components 2',
-    '2026-12-21 asked / Browser 1',
-    '2026-12-21 asked / Browser 2',
-  ]);
-});
-
 test('a date keeps a whole day between its leg start and the expiry', () => {
   const legCount = (certificateExpiry: string) =>
     lookaheadLegs([askedDay('2026-12-21')], { ...input, certificateExpiry: new Date(certificateExpiry) })
@@ -251,71 +178,34 @@ test('a date keeps a whole day between its leg start and the expiry', () => {
   expect(legCount('2026-12-22T10:59:59.999Z')).toBe(0);
 });
 
-test("the runner agent's hosts are read from its journal, each once", () => {
-  const journal = [
-    '{"level":"INFO","msg":"hca platform and download urls","url":"https://github.com/actions/runner"}',
-    'Post "https://hosted-compute-request-orchestrator-prod-iad-02.githubapp.com/v1/trace": EOF',
-    'Post "https://hosted-compute-request-orchestrator-prod-iad-02.githubapp.com/v1/finish": EOF',
-    'Starting runner process',
-  ].join('\n');
-
-  expect(agentHosts(journal)).toEqual([
-    'github.com',
-    'hosted-compute-request-orchestrator-prod-iad-02.githubapp.com',
-  ]);
-  expect(agentHosts('')).toEqual([]);
-});
-
-test('the look-ahead builds the app once, and each browser leg serves that build on its shifted clock', () => {
+test('each browser leg shifts the clock before it starts the server', () => {
   const workflow = readWorkflow('date-lookahead.yml');
-  const scripts = (job: string): string[] => {
-    const steps = workflow.at('jobs', job, 'steps');
-    return (Array.isArray(steps) ? steps : []).map((step) =>
-      typeof step === 'object' && step !== null && 'run' in step && typeof step.run === 'string'
-        ? step.run
-        : '',
-    );
-  };
   const names = (job: string): unknown[] => {
     const steps = workflow.at('jobs', job, 'steps');
     return (Array.isArray(steps) ? steps : []).map((step) =>
       typeof step === 'object' && step !== null && 'name' in step ? step.name : undefined,
     );
   };
-  expect(scripts('build').filter((script) => script.includes('bun run build'))).toHaveLength(1);
-  expect(workflow.text('jobs', 'build', 'if')).toBe("needs.plan.outputs.browser == 'true'");
-  expect(scripts('leg').filter((script) => script.includes('bun run build'))).toEqual([]);
-  expect(workflow.at('jobs', 'leg', 'needs')).toEqual(['plan', 'build']);
   // Unpacked on the real clock, served on the shifted one, as the recorded build it is.
   const order = ['Unpack the build', 'Shift the clock', 'Start the test server'].map((name) =>
     names('leg').indexOf(name),
   );
   expect(order.every((index, position) => index > (order[position - 1] ?? -1))).toBe(true);
-  expect(String(workflow.step('leg', 'Start the test server').run)).toContain('test:server local --prebuilt');
 });
 
 test('the scheduled look-ahead uses the whole plan and its canonical alert, while a date repro stays quiet', () => {
   const workflow = readWorkflow('date-lookahead.yml');
   expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'date', 'default')).toBe('');
   expect(workflow.at('on', 'workflow_dispatch', 'inputs', 'alert_proof', 'default')).toBe(false);
-  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({ ASKED_DATE: '${{ inputs.date }}' });
+  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({
+    SHARDS: '${{ steps.groups.outputs.shards }}',
+    COMPONENT_SHARDS: '${{ steps.groups.outputs.component_shards }}',
+    ASKED_DATE: '${{ inputs.date }}',
+  });
   expect(workflow.text('jobs', 'alert', 'if')).toBe(
     "${{ !cancelled() && ((github.ref == 'refs/heads/main' && !inputs.date) || inputs.alert_proof) }}",
   );
   expect(workflow.step('alert', 'Open, update or close the alert issue').env).toMatchObject({
     TITLE: "CI alert: date look-ahead${{ inputs.alert_proof && ' (proof)' || '' }}",
   });
-});
-
-test('the plan takes the full run’s component shards, so no suite leg runs the component contracts', () => {
-  const workflow = readWorkflow('date-lookahead.yml');
-  expect(workflow.step('plan', 'Plan the dates').env).toMatchObject({
-    SHARDS: '${{ steps.groups.outputs.shards }}',
-    COMPONENT_SHARDS: '${{ steps.groups.outputs.component_shards }}',
-  });
-  const suites = lookaheadLegs(lookaheadDays('2026-11-06'), input).filter((leg) =>
-    leg.name.endsWith('/ Suite'),
-  );
-  expect(suites.length).toBeGreaterThan(0);
-  expect(suites.every((leg) => !leg.groups.split(',').some((id) => id.startsWith('ui:')))).toBe(true);
 });

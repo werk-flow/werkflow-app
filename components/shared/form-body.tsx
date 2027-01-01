@@ -19,10 +19,12 @@ import { cn } from '@/lib/utils';
 export { FormPair } from './form-pair';
 
 /** The way out of the page: back to its parent, or the routes of its area (`AreaNav`). */
-export type Header = { title: string; description?: string } & (
-  | { back: { label: string; href: string }; nav?: never }
-  | { nav: ReactElement; back?: never }
-);
+export type Header = {
+  title: string;
+  /** The area above the title, on a page outside the app shell. */
+  eyebrow?: string;
+  description?: string;
+} & ({ back: { label: string; href: string }; nav?: never } | { nav: ReactElement; back?: never });
 export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }

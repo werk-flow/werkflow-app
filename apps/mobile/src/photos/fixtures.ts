@@ -118,7 +118,9 @@ function memoryServer() {
       return answer('accepted', 'accepted');
     }
     if (envelope.kind !== DOCUMENT_REGISTER_KIND) return answer('accepted', 'accepted');
-    const { documentId, uploaderId } = documentRegisterPayloadSchema.parse(envelope.payload);
+    const { data: photo } = documentRegisterPayloadSchema.safeParse(envelope.payload);
+    if (!photo) return answer('rejected', 'invalid');
+    const { documentId, uploaderId } = photo;
     if (uploaderId !== bearer) return answer('retry', 'unauthenticated');
     const upload = server.uploads.get(documentId);
     if (upload?.registered) return answer('replayed', 'replayed');

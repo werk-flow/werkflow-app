@@ -53,7 +53,7 @@ Read AGENTS.md first. Judge against it and these owner docs: <docs the diff touc
 Find bugs, broken callers, rule violations and mismatches with the intent. Skip style unless it hides a bug.
 For a changed signature, shared helper behavior or export, use git grep to check every caller, including files outside the diff.
 Judge each new or changed reason in an exception register: whether it is true, and whether the code could be fixed instead.
-Flag code, tests or guards the intent does not need.
+Flag code, tests or guards the intent does not need. Judge each test by docs/technical/testing.md, "Decide whether a test stays": flag one that fails it, and ask for one only with the future regression and why existing checks miss it.
 blocker = the intended case is wrong or a hard rule breaks. should = a real bug callers will hit. nit = the rest.
 Name the concrete input or state and wrong outcome. Without a concrete failing case, report no finding, except for the security exception below.
 A blocker or should counts only with a command and its output, or a failing test, that demonstrates the failure. Otherwise downgrade it to nit.

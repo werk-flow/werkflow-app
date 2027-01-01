@@ -11627,25 +11627,6 @@ export type Database = {
           },
         ];
       };
-      organization_join_attempts: {
-        Row: {
-          attempted_at: string;
-          id: string;
-          user_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          attempted_at?: string;
-          id?: string;
-          user_id: string;
-        };
-        Update: {
-          attempted_at?: string;
-          id?: string;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       organization_join_requests: {
         Row: {
           decided_at: string | null;
@@ -25750,6 +25731,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_supplier_invoice_comparison: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_unit_codes: Json;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26233,6 +26223,16 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      link_supplier_invoice_order: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_order_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       link_work_artifact_document: {
         Args: {
           p_actor_id: string;
@@ -26612,6 +26612,17 @@ export type Database = {
           summary: string;
           urgency: Database["public"]["Enums"]["request_urgency"];
         }[];
+      };
+      list_orders_for_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: Json;
       };
       list_pending_dispatch_recipients: {
         Args: { p_employee_record_id: string; p_organization_id: string };
@@ -29174,6 +29185,24 @@ export type Database = {
           p_model: string;
           p_organization_id: string;
           p_readability: string;
+        };
+        Returns: string;
+      };
+      save_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_base_quantity: number;
+          p_is_preferred: boolean;
+          p_item_id: string;
+          p_organization_id: string;
+          p_pack_quantity: number;
+          p_purchase_unit: string;
+          p_reference_id: string;
+          p_shown_references: Json;
+          p_supplier_article_number: string;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_unit: string;
         };
         Returns: string;
       };

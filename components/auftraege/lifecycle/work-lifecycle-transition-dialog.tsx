@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useBanner } from '@/components/ui/banner';
+import { LifecycleSubmit } from './work-lifecycle-submit';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -159,9 +160,7 @@ export function WorkTransitionDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Abbrechen
             </Button>
-            <Button pending={pending} type="submit" disabled={pending}>
-              Änderung speichern
-            </Button>
+            <LifecycleSubmit pending={pending}>Änderung speichern</LifecycleSubmit>
           </DialogFooter>
         </form>
       </DialogContent>

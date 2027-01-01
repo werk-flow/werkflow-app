@@ -2,44 +2,29 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { OFFICE_START_PANE_LABELS, OfficeStartFrame, type OfficeStartPane } from './office-start-frame';
+import { ListPanes } from '@/components/shared/list-panes';
+import { OFFICE_START_SIDE_LABEL, OfficeStartTabs, type OfficeStartPane } from './office-start-tabs';
 
-function isPane(value: string): value is OfficeStartPane {
-  return value === 'calendar' || value === 'tasks';
-}
-
-/**
- * The office's start page with its pane switch: below `xl` the calendar
- * leads and „Aufgaben“ is one tap away; from `xl` on both stand side by side
- * and the switch is hidden. The pane is session state, like a scroll position.
- */
 export type OfficeStartLayoutProps = {
+  figures?: ReactNode;
   calendar: ReactNode;
   tasks: ReactNode;
 };
 
-export function OfficeStartLayout({ calendar, tasks }: OfficeStartLayoutProps) {
-  const [pane, setPane] = useState<OfficeStartPane>('calendar');
+/**
+ * The office's start page with its pane switch: below `xl` the calendar leads and „Aufgaben“ is one tap away; from
+ * `xl` on both stand side by side and the switch is hidden. The pane is session state, like a scroll position.
+ */
+export function OfficeStartLayout({ figures, calendar, tasks }: OfficeStartLayoutProps) {
+  const [pane, setPane] = useState<OfficeStartPane>('result');
   return (
-    <OfficeStartFrame
-      pane={pane}
-      calendar={calendar}
-      tasks={tasks}
-      switcher={
-        <Tabs
-          panels={false}
-          value={pane}
-          onValueChange={(value) => {
-            if (isPane(value)) setPane(value);
-          }}
-        >
-          <TabsList viewSwitch aria-label="Startseite">
-            <TabsTrigger value="calendar">{OFFICE_START_PANE_LABELS.calendar}</TabsTrigger>
-            <TabsTrigger value="tasks">{OFFICE_START_PANE_LABELS.tasks}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      }
+    <ListPanes
+      figures={figures}
+      shown={pane}
+      result={calendar}
+      side={tasks}
+      sideLabel={OFFICE_START_SIDE_LABEL}
+      tabs={<OfficeStartTabs value={pane} onChange={setPane} />}
     />
   );
 }

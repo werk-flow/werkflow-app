@@ -29,12 +29,10 @@ async function retryPlansWithKeyboard(page: Page): Promise<void> {
   await settled(page);
 }
 
-/** Tab follows reading order; Enter performs a real retry even when the read still fails. */
+/** The plans come first after the way back; Enter performs a real retry even when the read still fails. */
 export async function checkContractRetryKeyboard(page: Page): Promise<void> {
   await settled(page);
-  await page.getByRole('link', { name: 'Zur Wartung', exact: true }).focus();
-  await pressKey(page, 'Tab');
-  await expect(page.getByRole('link', { name: 'Hausverwaltung Lindenhof GmbH', exact: true })).toBeFocused();
+  await page.getByRole('link', { name: 'Wartung', exact: true }).focus();
   await pressKey(page, 'Tab');
   await expect(
     planReadFailure(page).getByRole('button', { name: 'Erneut versuchen', exact: true }),

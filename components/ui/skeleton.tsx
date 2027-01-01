@@ -16,4 +16,13 @@ function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)
   return <div {...skeletonProps(className)} {...props} />;
 }
 
-export { Skeleton };
+/** Unseen words hold the width and the lines they will take. */
+function SkeletonWords({ children }: { children: React.ReactNode }) {
+  return (
+    <Skeleton className="w-fit">
+      <div className="invisible">{children}</div>
+    </Skeleton>
+  );
+}
+
+export { Skeleton, SkeletonWords };

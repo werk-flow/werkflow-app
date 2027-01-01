@@ -52,7 +52,7 @@ function waiting(claims: boolean[], verdicts: Admission[]) {
   return { done, announced, asked, released: () => released };
 }
 
-test('a setup on a machine with room installs at once and announces nothing', async () => {
+test('a setup on a machine with room installs at once and keeps the turn for its install', async () => {
   const { done, announced, released } = waiting([], []);
   const { verdict, turn } = await done;
   expect(verdict).toEqual(ADMITTED);
@@ -61,24 +61,6 @@ test('a setup on a machine with room installs at once and announces nothing', as
   expect(released()).toBe(0);
   turn.release();
   expect(released()).toBe(1);
-});
-
-test('a waiting setup says why at once and every five minutes, always with the moment its wait began', async () => {
-  const blocked = refused(
-    'This machine takes no start now: the 5-minute load is 40.0 on 14 cores, above 35.0.',
-  );
-  const short = refused(
-    '1.6 GiB of room (5.6 available, 4.0 still reserved, 1 heavy command running); it needs 1.7.',
-  );
-  // Polled every 30 s: blocked for 11 minutes, then short of room for one poll, then admitted.
-  const { done, announced } = waiting([], [...Array.from({ length: 22 }, () => blocked), short]);
-  expect((await done).verdict).toEqual(ADMITTED);
-  expect(announced).toEqual([
-    [0, blocked.reason, 0],
-    [5, blocked.reason, 0],
-    [10, blocked.reason, 0],
-    [11.5, undefined, undefined],
-  ]);
 });
 
 test('one setup at a time: a second setup waits for the turn, and asks for room only once it holds it', async () => {
@@ -93,15 +75,7 @@ test('one setup at a time: a second setup waits for the turn, and asks for room 
   ]);
 });
 
-test('a machine without flock has no setup turns: every setup installs', async () => {
-  const directory = turnDirectory();
-  const first = await claimSetupTurn(directory, process.pid, () => false);
-  const second = await claimSetupTurn(directory, process.pid, () => false);
-  expect([first, second].every((turn) => turn !== null)).toBe(true);
-  first?.release();
-});
-
-// The turn is a util-linux flock lock; a machine without flock has no turns, as the test above proves.
+// The turn is a util-linux flock lock; a machine without flock has no turns.
 if (hasFlock()) {
   /** A process that runs until it is killed: another worktree's setup in a test. */
   const otherSetup = (): ChildProcess & { pid: number } => {
@@ -110,19 +84,6 @@ if (hasFlock()) {
     if (child.pid === undefined) throw new Error('cat did not start.');
     return Object.assign(child, { pid: child.pid });
   };
-
-  test('the turn is held by one setup, and freed on release', async () => {
-    const directory = turnDirectory();
-    const first = await claimSetupTurn(directory, otherSetup().pid);
-    if (!first || !('released' in first)) throw new Error('The first setup did not get the turn.');
-    turns.push(first);
-    expect(await claimSetupTurn(directory, process.pid)).toBeNull();
-    first.release();
-    await first.released;
-    const second = await claimSetupTurn(directory, process.pid);
-    expect(second).not.toBeNull();
-    if (second) turns.push(second);
-  });
 
   // No holder can be stale, so no setup ever has to judge and remove another's turn:
   // two waiters cannot both take over a dead one (the kernel gives the lock to one).

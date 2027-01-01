@@ -7,7 +7,7 @@ import { isValidIsoDate } from '@/lib/calendar/date-range';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { putStorageObject, discardStorageObjects, createSignedDownloadUrl } from '@/lib/storage/r2';
+import { putStorageObject, createSignedDownloadUrl } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Constants } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
@@ -590,8 +590,6 @@ export async function savePayrollMapping(
   return { success: true, version };
 }
 
-// Stores the package, records its document, and finalizes the export; any
-// failure removes the document row, discards the stored object, and rethrows.
 async function storePayrollExportPackage(input: {
   admin: ReturnType<typeof createSupabaseAdminClient>;
   context: { orgId: string; userId: string };
@@ -601,63 +599,34 @@ async function storePayrollExportPackage(input: {
 }): Promise<void> {
   const { admin, context, period, exportId, packageResult } = input;
   const storagePath = `${context.orgId}/lohnexporte/${period.period_start_date}/${exportId}.zip`;
-  let stored = false;
-  let documentId: string | null = null;
-  try {
-    await putStorageObject({
-      organizationId: context.orgId,
-      path: storagePath,
-      body: packageResult.bytes,
-      contentType: 'application/zip',
-    });
-    stored = true;
-    const newDocumentId = randomUUID();
-    const fileName = `Lohnexport-${period.period_start_date}.zip`;
-    const { error: documentError } = await admin.from('documents').insert({
-      id: newDocumentId,
-      organization_id: context.orgId,
-      storage_path: storagePath,
-      original_file_name: fileName,
-      display_name: fileName,
-      mime_type: 'application/zip',
-      size_bytes: packageResult.bytes.length,
-      uploaded_by: context.userId,
-      metadata: {
-        kind: 'payroll_export',
-        exportId,
-        sha256: packageResult.sha256,
-      },
-    });
-    if (documentError) throw documentError;
-    documentId = newDocumentId;
-    const { error: finalizeError } = await admin.rpc('finalize_payroll_export', {
-      p_actor_id: context.userId,
-      p_organization_id: context.orgId,
-      p_export_id: exportId,
-      p_document_id: newDocumentId,
-      p_zip_sha256: packageResult.sha256,
-      p_size_bytes: packageResult.bytes.length,
-      p_operation_id: randomUUID(),
-    });
-    if (finalizeError) throw finalizeError;
-  } catch (error) {
-    // Remove the document row first, so no visible document points at a discarded object.
-    if (documentId) {
-      const { error: documentDeleteError } = await admin
-        .from('documents')
-        .delete()
-        .eq('organization_id', context.orgId)
-        .eq('id', documentId);
-      if (documentDeleteError)
-        logError('generatePayrollExport: documents cleanup failed', documentDeleteError);
-    }
-    // discardStorageObjects logs its own failure and never throws.
-    if (stored) await discardStorageObjects({ organizationId: context.orgId, paths: [storagePath] });
-    throw error;
-  }
+  const { error: queueError } = await admin.rpc('queue_storage_purge', {
+    p_organization_id: context.orgId,
+    p_paths: [storagePath],
+  });
+  if (queueError) throw queueError;
+  await putStorageObject({
+    organizationId: context.orgId,
+    path: storagePath,
+    body: packageResult.bytes,
+    contentType: 'application/zip',
+  });
+  const finalizeArgs = rpcArgs('finalize_payroll_export', {
+    p_actor_id: context.userId,
+    p_organization_id: context.orgId,
+    p_export_id: exportId,
+    p_document_id: null,
+    p_zip_sha256: packageResult.sha256,
+    p_size_bytes: packageResult.bytes.length,
+    p_operation_id: randomUUID(),
+  });
+  const { error } = await admin.rpc('finalize_payroll_export', finalizeArgs);
+  if (!error) return;
+  // The export may be ready although its answer was lost. A repeat answers a ready export with its id.
+  const { error: repeatError } = await admin.rpc('finalize_payroll_export', finalizeArgs);
+  if (repeatError) throw repeatError;
 }
 
-// separate-writes: outside-system — reserve_payroll_export reserves the export before its ZIP is stored; after it come the documents row and finalize_payroll_export, which releases the export. When finalizing fails, the action tries to delete the documents row and to mark the export through fail_payroll_export; a failure of either is only logged. An export that stayed reserved is marked failed by a reservation of the same period more than 15 minutes after its last change; its file and documents row stay (werk-flow/werkflow-planning#1514).
+// separate-writes: outside-system — reserve_payroll_export gives the ZIP its key. queue_storage_purge covers the PUT until finalize_payroll_export creates the document and releases the key together. fail_payroll_export records a failure. The next reservation recovers an abandoned export.
 export async function generatePayrollExport(
   formInput: FormData,
 ): Promise<TimeAccountActionResult<'generateExport'>> {
