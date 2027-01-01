@@ -233,6 +233,16 @@ test('Enter on a focused card opens it and arrow keys move between cells', async
   await expect(boardCell(page, 'r2', '2026-09-09')).toBeFocused();
 });
 
+test('a day shows its recorded hours beside the planned ones in both densities', async ({ page }) => {
+  await page.getByRole('button', { name: 'Volle Zeile', exact: true }).click();
+  const cell = boardCell(page, 'r1', '2026-09-08');
+  await expect(cell.getByText('Ist 1 h', { exact: true })).toBeVisible();
+  await expect(cell.getByText('9 h / 8 h', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
+  await expect(cell.getByText('Ist 1 h', { exact: true })).toBeVisible();
+  await expect(cell.getByText('9 h', { exact: true })).toBeVisible();
+});
+
 test('a sticky name cannot receive a drop on the day hidden behind it', async ({ page }) => {
   await boardScroller(page).evaluate((element) => {
     element.style.width = '600px';
@@ -264,6 +274,12 @@ test('a narrow week opens on today and leaves a manual scroll alone', async ({ p
   });
   await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
   await expect(scroller).toHaveJSProperty('scrollLeft', 0);
+});
+
+test('a name says the planned hours of the week', async ({ page }) => {
+  const name = page.getByRole('rowheader', { name: /Alex Test/ });
+  await expect(name).toContainText('2/56 Std.');
+  await expect(name).toContainText('2 von 56 Std. geplant');
 });
 
 test('today’s frame takes no pointer', async ({ page }) => {

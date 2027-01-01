@@ -363,8 +363,8 @@ const boardSickness: SicknessCalendarEntry[] = [
   },
 ];
 
-// werk-flow/werkflow-planning#62: Erik Lindner leaves. In the week after his exit
-// his row is gone and his visits name him as an assignee without a row.
+// werk-flow/werkflow-planning#62: Erik Lindner leaves. In his exit week his row hatches the days after
+// 9.9.; in the week after, his row is gone and his visits name him as an assignee without a row.
 const leaver: CalendarBoardRow = {
   employeeRecordId: 'r-erik',
   userId: 'worker-erik',
@@ -398,7 +398,7 @@ const cardJobs = [
     ['worker'],
   ),
 ];
-type BoardScenario = 'overlap' | 'none' | 'cards' | 'after-exit';
+type BoardScenario = 'overlap' | 'none' | 'cards' | 'exit-week' | 'after-exit';
 const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
   none: boardJobs,
   overlap: [
@@ -445,6 +445,7 @@ const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
     },
   ],
   cards: cardJobs,
+  'exit-week': [...boardJobs, ...leaverJobs],
   'after-exit': [...boardJobs, ...leaverJobs],
 };
 
@@ -472,7 +473,21 @@ function boardForScenario(scenario: BoardScenario): CalendarBoardContext {
       ],
     };
   }
-  return board;
+  if (scenario === 'none') return board;
+  const leaverDays = weekDates.map((date) => {
+    const employed = date <= '2026-09-09';
+    return {
+      employeeRecordId: leaver.employeeRecordId,
+      date,
+      targetMinutes: employed ? 480 : 0,
+      baseTargetMinutes: employed ? 480 : 0,
+      reason: employed ? ('working' as const) : ('no_work_day' as const),
+      label: null,
+      absence: null,
+      pendingVacation: false,
+    };
+  });
+  return { ...board, rows: [...board.rows, leaver], days: [...board.days, ...leaverDays] };
 }
 
 /** The container's absence and people context, built from the harness's board. */
@@ -490,6 +505,7 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   const [scenario, setScenario] = useState<BoardScenario>('none');
   const [compact, setCompact] = useState(false);
   const [search, setSearch] = useState('');
+  const [populated, setPopulated] = useState(false);
   const [absent, setAbsent] = useState(false);
   const [date, setDate] = useState('2026-09-07');
   const [phone, setPhone] = useState(false);
@@ -516,6 +532,9 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
     <Providers>
       <button type="button" onClick={() => setCompact(!compact)}>
         Kompakte Zeilen
+      </button>
+      <button type="button" onClick={() => setPopulated(true)}>
+        Volle Zeile
       </button>
       <button type="button" onClick={() => setAbsent(true)}>
         Abwesenheiten
@@ -545,6 +564,9 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setScenario('overlap')}>
         Gleichzeitige Termine
       </button>
+      <button type="button" onClick={() => setScenario('exit-week')}>
+        Austrittswoche
+      </button>
       <button type="button" onClick={() => setScenario('after-exit')}>
         Woche nach dem Austritt
       </button>
@@ -572,9 +594,19 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
                 horizonWeeks,
                 search,
               }}
-              showActualTime={false}
+              showActualTime={populated}
               board={board}
-              jobs={jobs}
+              jobs={
+                populated
+                  ? [
+                      ...jobs,
+                      {
+                        ...visit('Zweiter Auftrag', 'full-day', '2026-09-08', '10:00', ['r1'], ['worker']),
+                        estimatedDurationMinutes: 480,
+                      },
+                    ]
+                  : jobs
+              }
               entries={
                 scenario === 'overlap'
                   ? entries.slice(0, 1).map((entry) => ({
@@ -770,7 +802,6 @@ const monthJobs = [
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
   const [panel, setPanel] = useState(false);
-  const [overlap, setOverlap] = useState(false);
   const parked = contractJob('Geparkter Auftrag');
   const parkingContexts = new Map([
     [
@@ -795,21 +826,13 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
   const [personal, setPersonal] = useState(false);
   const phone = usePhoneQuery();
   const date = march ? calendarAnchorDate('2026-03-15') : monthAnchor;
-  const school = overlap
-    ? ['A', 'B', 'C'].map((personName) => ({
-        employeeRecordId: personName,
-        personName,
-        startDate: '2026-06-08',
-        endDate: '2026-06-09',
-      }))
-    : crowded
-      ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
-      : [];
+  const school = crowded
+    ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
+    : [];
   const board = boardFor(['2026-06-15', '2026-06-16']);
   return (
     <Providers now={Date.parse('2026-06-15T06:00:00.000Z')}>
       <button onClick={() => setPanel(true)}>Parkplatz öffnen</button>
-      <button onClick={() => setOverlap(true)}>Überschneidung</button>
       <button onClick={() => setLoading('unknown')}>Ohne Datum laden</button>
       <button onClick={() => setLoading('known')}>Monat laden</button>
       <button onClick={() => setLoading(undefined)}>Monat zeigen</button>
@@ -917,6 +940,16 @@ function employeeBoard(date: string): CalendarBoardContext {
     ...board,
     rows: board.rows.slice(0, 1),
     days: board.days.slice(0, 1).map((day) => {
+      if (date === '2026-12-19')
+        return { ...day, targetMinutes: 0, baseTargetMinutes: 0, reason: 'no_work_day' };
+      if (date === '2026-12-26')
+        return {
+          ...day,
+          targetMinutes: 0,
+          reason: 'holiday',
+          label: '2. Weihnachtstag',
+          absence: { type: 'vacation', portion: 'full' },
+        };
       if (date === '2026-12-25')
         return { ...day, targetMinutes: 0, reason: 'holiday', label: '1. Weihnachtstag' };
       return day;

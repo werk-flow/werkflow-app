@@ -44,6 +44,24 @@ for (const [date, label] of days) {
   });
 }
 
+for (const [date, note, holidays] of [
+  ['2026-12-26', 'Urlaub', ['2. Weihnachtstag']],
+  ['2026-12-19', 'Kein Arbeitstag', []],
+] as const) {
+  test(`office phone names the holiday once and keeps personal context on ${date}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(`${date}T09:00:00Z`));
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openContractFixture(page, 'calendar-day-loading', { stylesheet: true, heading: 'Tagesansicht' });
+    await page.getByRole('button', { name: 'Büro' }).click();
+    await page.getByRole('button', { name: 'Einträge zeigen' }).click();
+    const day = page.getByRole('main');
+    const person = day.getByRole('region', { name: 'Alex Test' });
+    await expect(person.getByText(note)).toBeVisible();
+    expect(await day.getByText(/Weihnachtstag/).allTextContents()).toEqual(holidays);
+    await expect(person.locator('[data-slot=empty-state]')).toHaveText('Keine Einträge für diesen Tag.');
+  });
+}
+
 test('the loading day opens at the same hour with the same person rail and lane at 1280', async ({
   page,
 }) => {

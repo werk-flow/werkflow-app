@@ -40,3 +40,13 @@ test('a card taken from „Ohne Zuweisung“ onto a person replaces the leaver',
   const input = await page.evaluate(() => window.calendarWriteContract.calls[0]);
   expect(input?.input).toMatchObject({ selectedEmployeeRecordIds: ['r1'] });
 });
+
+test('a search that hides the leaver’s all-day visit leaves its hatched day overbooked', async ({ page }) => {
+  await page.getByRole('button', { name: 'Austrittswoche', exact: true }).click();
+  const saturday = boardCell(page, 'r-erik', '2026-09-12');
+  await expect(saturday).toHaveAttribute('data-capacity', 'overbooked');
+  await page.getByRole('button', { name: 'Nach Prüfauftrag suchen', exact: true }).click();
+  await expect(boardRowCard(page, 'r-erik', 'Montage Erik ganztägig')).toHaveCount(0);
+  await expect(saturday).toHaveAttribute('data-capacity', 'overbooked');
+  await expect(saturday).toHaveAccessibleName(/Nicht beschäftigt, trotzdem eingeplant$/);
+});

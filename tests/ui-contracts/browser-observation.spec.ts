@@ -60,9 +60,7 @@ test('browser observation rejects hidden streamed content and detects the same v
   );
 });
 
-test('a confirmed assignment needs its exact visible job number, alone or beside other fields', async ({
-  page,
-}) => {
+test('a confirmed assignment needs its exact visible job number', async ({ page }) => {
   const target = jobRowAssigneeTarget(page, 'AUF-42', 'Kim Weber');
   const row = (content: string) =>
     `<tr><td>${content}</td><td><span aria-label="Kim Weber">KW</span></td></tr>`;

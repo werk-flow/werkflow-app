@@ -1,5 +1,4 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { recordRenders } from './render-recorder';
 import {
   card,
   dragGhost,
@@ -20,7 +19,6 @@ import {
 // writes nothing.
 
 test.beforeEach(async ({ page }) => {
-  await recordRenders(page, { name: 'MonthDayCell', prop: 'index' });
   await openCalendarContract(page, 'calendar-month');
   await expect(card(page, 'Monatsauftrag')).toBeVisible();
   await expect(card(page, 'Monatsauftrag')).not.toHaveAttribute('data-locked', '');
@@ -303,4 +301,8 @@ test('a closure with a spanning absence keeps three lanes, and overflow lists th
   const all = monthDayPopover(page, '2026-06-17');
   await expect(all.getByText(/Berufsschule/)).toBeVisible();
   await expect(all.locator('[data-calendar-card]')).toHaveCount(4);
+  await expect(all.getByRole('button', { name: /Vierter Termin.*Konflikt/ })).toHaveAttribute(
+    'data-visit-family',
+    'problem',
+  );
 });
