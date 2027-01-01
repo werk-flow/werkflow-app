@@ -40,14 +40,13 @@ function deploy(failures: string[]) {
 
 const dropped = 'failed to deploy function: TransportError';
 const badGateway = 'unexpected deploy status 502: {"title":"Error 502: Bad gateway","status":502}';
-const rateLimited = 'unexpected deploy status 429: {"message":"Too many requests"}';
 
-test('a deploy that was dropped, met a 5xx or was rate-limited goes out again unchanged', () => {
-  const result = deploy([dropped, badGateway, rateLimited]);
+test('a deploy whose connection dropped or that met a 5xx goes out again unchanged', () => {
+  const result = deploy([dropped, badGateway]);
   expect(result.status, result.output).toBe(0);
-  expect(result.sleeps).toEqual(['10', '30', '60']);
+  expect(result.sleeps).toEqual(['10', '30']);
   expect(result.deploys).toEqual(
-    Array(4).fill('functions deploy health --project-ref project-ref --use-api --no-verify-jwt'),
+    Array(3).fill('functions deploy health --project-ref project-ref --use-api --no-verify-jwt'),
   );
 });
 
@@ -59,10 +58,11 @@ test('an API that stays down fails the step after four attempts and shows its an
   expect(result.output).toContain(badGateway);
 });
 
-test('a refused deploy fails at once', () => {
+test('a refusal, or a rate limit the CLI has already waited out, fails at once', () => {
   for (const refusal of [
     'unexpected deploy status 401: {"message":"Unauthorized"}',
     'unexpected deploy status 400: {"message":"Failed to bundle the function"}',
+    'unexpected deploy status 429: {"message":"Too many requests"}',
   ]) {
     const result = deploy([refusal]);
     expect(result.status).toBe(1);
