@@ -87,6 +87,14 @@ test('a first save offers no examples or selected values and validates right bes
     /Gib 4 bis 8 Ziffern an/,
   );
 });
+test('the business year can begin in December', async ({ page }) => {
+  await open(page, 'empty');
+  const month = page.getByRole('combobox', { name: 'Wirtschaftsjahr beginnt im' });
+  await expect(month).toHaveText('Monat wählen');
+  await month.click();
+  await page.getByRole('option', { name: 'Dezember' }).click();
+  await expect(month).toHaveText('Dezember');
+});
 test('an unavailable mapping leaves only retry, without an editable blank form', async ({ page }) => {
   await open(page, 'failed');
   await expect(page.getByRole('main').getByText('Die Angaben konnten nicht geladen werden')).toBeVisible();
@@ -121,6 +129,9 @@ test('a lost answer reuses the key, a later edit survives the save and a stale s
   await expect(page.getByRole('form')).toContainText(
     'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu.',
   );
+  await expect(client).toHaveValue('12345');
+  await refresh(page);
+  await expect(client).toHaveValue('12345');
 });
 
 async function refresh(page: Page) {
