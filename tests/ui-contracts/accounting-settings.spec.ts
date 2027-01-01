@@ -73,8 +73,17 @@ test('only used or mapped cases stand open and short fields share a 44 px line o
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(last).toBeFocused();
   await last.fill('4321');
+  await card(page, 'Abschlagsrechnungen mit 19 % USt.').getByLabel('Konto').fill('1719');
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expectHeldWrite(page, 'mapping');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    draft: {
+      accounts: expect.arrayContaining([
+        expect.objectContaining({ number: '1719' }),
+        expect.objectContaining({ number: '4321' }),
+      ]),
+    },
+  });
 });
 test('a first save offers no examples or selected values and validates right beside each field', async ({
   page,
@@ -583,6 +592,10 @@ test('DATEV rejects full inputs instead of saving a valid prefix', async ({ page
   const country = dialog.getByLabel('Länderkürzel', { exact: true });
   const save = dialog.getByRole('button', { name: 'Speichern' });
   const address = 'An der alten Genossenschaftsmühle 123';
+  await postal.fill('12B');
+  await postal.press('Tab');
+  await expect(postal).toHaveValue('12B');
+  await expect(postal).toHaveAccessibleDescription(/höchstens 10 Ziffern/);
   await street.fill(address);
   await postal.fill('12345678901');
   await country.pressSequentially('Schweiz');
