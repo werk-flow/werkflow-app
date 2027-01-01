@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { LIVE_TARGET_MS } from '@/lib/testing/responsiveness-tolerance';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The approval list reads its own review once (freshness contract, rule 8): the
@@ -24,6 +25,16 @@ async function emitOwnEcho(page: Page): Promise<void> {
   );
 }
 
+async function changeReviewedEntry(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.calendarContract.emit(
+      'time_entries',
+      { id: 'contract-session-in', status: 'pending', updated_at: '2026-10-02T08:00:00.400000+00:00' },
+      '2026-10-02T08:00:00.410Z',
+    ),
+  );
+}
+
 async function approve(page: Page): Promise<void> {
   await page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true }).click();
   await expectHeldWrite(page, 'review-entries');
@@ -35,6 +46,17 @@ test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'time-approval-echo');
   await expect(page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true })).toBeVisible();
   await sessionReads(page, 1);
+});
+
+test('the own review’s echo before its answer starts no second read', async ({ page }) => {
+  await approve(page);
+  await emitOwnEcho(page);
+  await page.clock.runFor(400);
+  await sessionReads(page, 1);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('alert')).toContainText('Der Zeiteintrag wurde genehmigt.');
+  await page.clock.runFor(1_000);
+  await sessionReads(page, 2);
 });
 
 test('the own review’s echo after its answer starts no second read', async ({ page }) => {
@@ -70,13 +92,41 @@ test('a later change to a reviewed entry is still read', async ({ page }) => {
   await answerHeldWrite(page, null);
   await sessionReads(page, 2);
   await emitOwnEcho(page);
-  await page.evaluate(() =>
-    window.calendarContract.emit(
-      'time_entries',
-      { id: 'contract-session-in', status: 'pending', updated_at: '2026-10-02T08:00:00.400000+00:00' },
-      '2026-10-02T08:00:00.410Z',
-    ),
-  );
+  await changeReviewedEntry(page);
+  await page.clock.runFor(400);
+  await sessionReads(page, 3);
+});
+
+test('a colleague’s change to a reviewed entry before the answer still gets its own read', async ({
+  page,
+}) => {
+  await approve(page);
+  await emitOwnEcho(page);
+  await changeReviewedEntry(page);
+  await answerHeldWrite(page, null);
+  await sessionReads(page, 2);
+  await page.clock.runFor(400);
+  await sessionReads(page, 3);
+});
+
+test('a refusal releases a waiting change and stops holding later changes', async ({ page }) => {
+  await approve(page);
+  await emitOwnEcho(page);
+  await answerHeldWrite(page, 'entry_not_pending');
+  await sessionReads(page, 2);
+  await page.clock.runFor(400);
+  await sessionReads(page, 3);
+  await changeReviewedEntry(page);
+  await page.clock.runFor(400);
+  await sessionReads(page, 4);
+});
+
+test('a lost review answer cannot hold a colleague’s changes past the live target', async ({ page }) => {
+  await approve(page);
+  await changeReviewedEntry(page);
+  await page.clock.runFor(LIVE_TARGET_MS);
+  await sessionReads(page, 2);
+  await emitOwnEcho(page);
   await page.clock.runFor(400);
   await sessionReads(page, 3);
 });

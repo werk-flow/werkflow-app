@@ -24,6 +24,7 @@ import {
 import { logError } from '@/lib/logging';
 import { createLiveReads, type LiveReadRequest, type LiveReads } from '@/lib/realtime/live-reads';
 import { createReadCauses, type ReadCauses } from '@/lib/realtime/read-cause';
+import type { SaveEchoes } from '@/lib/realtime/save-echoes';
 import { isOlderThanOwnTick } from '@/lib/realtime/tick-pages';
 import { createTrailingScheduler, type TrailingScheduler } from '@/lib/realtime/scheduler';
 import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
@@ -108,6 +109,8 @@ export type UseLiveViewOptions<T> = {
    * the filter by design — after a gap, the read must run.
    */
   eventFilter?: (event: RealtimeChangeEvent) => boolean;
+  /** Only this view's refresh after a save can cover its echo. */
+  saveEchoes?: SaveEchoes;
   /**
    * Surface-specific suspension in addition to the shared dialog suspension
    * (for example an inline editor that is not a Dialog). While true, events
@@ -369,6 +372,8 @@ type SubscriptionInputs = {
   tables: readonly RealtimeTable[];
   enabled: boolean;
   serverData: boolean;
+  saveEchoes: SaveEchoes | undefined;
+  resetKey: string | null;
 };
 
 /**
@@ -389,7 +394,14 @@ function useEventReads(
     eventFilterRef,
   } = refs;
   const { runRead, causes, liveRead, clearTimer, suspended } = inputs;
-  const { subscribe, tables, enabled, serverData } = subscription;
+  const { subscribe, tables, enabled, serverData, saveEchoes, resetKey } = subscription;
+  // A held event can outlive its subscription. Never schedule it in a later scope.
+  const scope = useRef(0);
+  useEffect(() => {
+    return () => {
+      scope.current += 1;
+    };
+  }, [enabled, resetKey, saveEchoes]);
 
   const scheduleRead = useCallback(
     (recordInvalidation = true) => {
@@ -433,8 +445,13 @@ function useEventReads(
     serverData,
     onEvent: (event: RealtimeChangeEvent) => {
       if (!shouldScheduleRealtimeRefresh(event, eventFilterRef.current)) return;
-      causes.scheduled(event);
-      scheduleRead();
+      const arrival = scope.current;
+      const judge = () => {
+        if (arrival !== scope.current || saveEchoes?.covers(event)) return;
+        causes.scheduled(event);
+        scheduleRead();
+      };
+      if (!saveEchoes?.heldForSave(event, judge)) judge();
     },
   });
 }
@@ -504,7 +521,7 @@ function useViewState<T>(
 
 export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T> {
   const { tables, read, initialData, eventFilter, enabled = true, suspend = false } = options;
-  const { readKey = '', resetKey = null, visitId } = options;
+  const { readKey = '', resetKey = null, visitId, saveEchoes } = options;
 
   const subscribe = useRealtimeSubscribe();
   const anyDialogOpen = useAnyDialogOpen();
@@ -553,8 +570,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
     clearTimer();
   }, [reads, clearTimer]);
 
-  // A queued event read still runs after a refresh: every event costs its one
-  // read whatever order the echo and the save's answer arrive in.
+  // An uncovered event still needs its queued read even if a save refreshes the view.
   const runRead = useCallback(
     async (kind: LiveReadRequest) => {
       if (!enabledRef.current) return;
@@ -566,7 +582,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
   useEventReads(
     { enabledRef, invalidatedAtRef, suspendedRef, pendingWhileSuspendedRef, schedulerRef, eventFilterRef },
     { runRead, causes, liveRead, clearTimer, suspended },
-    { subscribe, tables, enabled, serverData: initialData !== undefined },
+    { subscribe, tables, enabled, serverData: initialData !== undefined, saveEchoes, resetKey },
   );
 
   // Initial read, reset handling, and enable transitions.

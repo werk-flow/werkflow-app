@@ -1,4 +1,5 @@
 import type { RealtimeChangeEvent } from './events';
+import { createSaveHolds } from './own-writes';
 
 /**
  * The echo of a save that a read after its response already covers
@@ -26,6 +27,14 @@ export type SaveEcho = {
 };
 
 export type SaveEchoes = {
+  /** Hold possible echoes until the save names its transaction or the shared deadline expires. */
+  track: <Result>(
+    table: RealtimeChangeEvent['table'],
+    ids: readonly string[],
+    save: Promise<Result>,
+    identify: (result: Result) => SaveEcho | null,
+  ) => Promise<Result>;
+  heldForSave: ReturnType<typeof createSaveHolds>['heldForSave'];
   /** Call after the save's response, when a read that starts after it is certain to run. */
   expect: (echo: SaveEcho, now?: number) => void;
   /** True for the named echo and for every event of its transaction on a row the save wrote. */
@@ -33,17 +42,38 @@ export type SaveEchoes = {
 };
 
 export function createSaveEchoes(): SaveEchoes {
+  const { begin, heldForSave } = createSaveHolds();
   let expected: Array<SaveEcho & { at: number }> = [];
   let transactions: Array<{ commitTimestamp: string; wrote: SaveEcho['wrote']; at: number }> = [];
   const prune = (now: number): void => {
     expected = expected.filter((echo) => now - echo.at <= SAVE_ECHO_LIFETIME_MS);
     transactions = transactions.filter((transaction) => now - transaction.at <= SAVE_ECHO_LIFETIME_MS);
   };
+  const expectEcho: SaveEchoes['expect'] = (echo, now = Date.now()) => {
+    prune(now);
+    expected.push({ ...echo, at: now });
+  };
   return {
-    expect: (echo, now = Date.now()) => {
-      prune(now);
-      expected.push({ ...echo, at: now });
+    track: async (table, ids, save, identify) => {
+      const rows = new Set(ids);
+      const release = begin(
+        (event) =>
+          event.table === table &&
+          event.commitTimestamp !== undefined &&
+          typeof event.new?.id === 'string' &&
+          rows.has(event.new.id),
+      );
+      try {
+        const result = await save;
+        const echo = identify(result);
+        if (echo) expectEcho(echo);
+        return result;
+      } finally {
+        release();
+      }
     },
+    heldForSave,
+    expect: expectEcho,
     covers: (event, now = Date.now()) => {
       prune(now);
       const { commitTimestamp } = event;
