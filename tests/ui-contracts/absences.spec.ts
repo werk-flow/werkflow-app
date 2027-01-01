@@ -400,6 +400,7 @@ test('a missing last day receives focus and errors clear only when the effective
   await switchTo('Blockunterricht');
   await expect(refusal).toBeVisible();
   await switchTo('Fester Schultag pro Woche');
+  await expect(refusal).toBeVisible();
   await known.uncheck();
   await expect(refusal).toHaveCount(0);
   await submit.click();

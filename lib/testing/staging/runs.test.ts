@@ -179,6 +179,7 @@ describe('retirement', () => {
       'has_time_records has_retained_documents',
       'has_retained_documents has_time_records',
       'has_time_records_soon',
+      'has_time_records has_time_records_soon',
       'HAS_TIME_RECORDS',
     ])
       expect(retireReason(retentionRefusals(attribute)), attribute).toBeNull();

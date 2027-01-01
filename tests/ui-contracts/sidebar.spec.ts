@@ -3,6 +3,7 @@ import { Constants } from '@werkflow/database-types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
+import { getSettingsNavigation } from '@/lib/settings/sections';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
@@ -607,6 +608,10 @@ test('the focus never goes to a settings page that is out of view', async ({ pag
   await expect(trigger).toBeFocused();
 });
 
+function linkTargets(area: Locator): Promise<(string | null)[]> {
+  return area.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+}
+
 for (const [role, links] of [
   ['admin', 15],
   ['buero', 13],
@@ -622,12 +627,15 @@ for (const [role, links] of [
     const main = page.getByRole('main');
     await expect(main.getByText('Einstellungen konnten nicht geladen werden')).toBeVisible();
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
+    const allowed = getSettingsNavigation(role).groups.flatMap(({ items }) => items.map(({ href }) => href));
+    expect(allowed).toHaveLength(links);
     const strip = main.getByRole('navigation', { name: 'Einstellungsbereiche' });
     await expect(strip.getByRole('link')).toHaveCount(links);
+    expect(await linkTargets(strip)).toEqual(allowed);
     await main.getByRole('button', { name: 'Einstellungsbereiche' }).click();
-    await expect(page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link')).toHaveCount(
-      links,
-    );
+    const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+    await expect(sheet.getByRole('link')).toHaveCount(links);
+    expect(await linkTargets(sheet)).toEqual(allowed);
   });
 }
 
