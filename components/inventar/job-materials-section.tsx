@@ -25,6 +25,7 @@ import { fieldMaterialLine } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { jobMaterialsHeader } from './job-materials-header';
 import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
+import { materialLineCount } from './material-line-count';
 import type { officeMaterialLine } from './office-material-line';
 import type { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
 import { useJobMaterialDialog } from './use-job-material-dialog';
@@ -142,9 +143,6 @@ function shopTargetOf(
   return null;
 }
 
-export function materialLineCount(direct: number, groups: ProjectMaterialSummary['jobGroups']) {
-  return groups.reduce((count, group) => count + group.lines.length, direct);
-}
 export function JobMaterialsSection({
   jobId,
   projectId,

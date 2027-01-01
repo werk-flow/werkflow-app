@@ -2,7 +2,7 @@ import { Progress } from '@/components/ui/progress';
 import { progressJobCount, type countProjectJobs, type DerivedProjectStatus } from '@/lib/jobs/types';
 import { CalendarDays, Clock, UserRound, Award, MapPin, Package, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { materialLineCount } from '@/components/inventar/job-materials-section';
+import { materialLineCount } from '@/components/inventar/material-line-count';
 import { TextLink } from '@/components/ui/text-link';
 import { formatGermanDate } from '@/lib/utils';
 import type { ProjectPageProps } from './project-detail-content';
