@@ -1,0 +1,95 @@
+lib/ui/list-pagination-render.test.tsx#1	delete	no	Planted fault: „0 Einträge“ stands under an empty state; true and harmless.	nothing, accepted
+lib/ui/list-pagination-render.test.tsx#2	delete	no	Planted fault: a one-page list shows dead page buttons; the browser run reads the count of one-page lists.	tests/audit/pagination/list-pagination.spec.ts reads pagerRange(1, 1, 1); needless buttons accepted
+lib/ui/list-pagination-render.test.tsx#3	keep	no	Catches a list of several pages losing its buttons, and a page past the end leaving the person without a way back.	-
+lib/ui/list-pagination.test.ts#1	delete	no	Only a hand-edited address reaches this guard; every link in the app writes a valid page number.	nothing, accepted
+lib/ui/list-pagination.test.ts#2	delete	no	One line of rounding up; a wrong last page shows at once in lists with 61 rows or a page past the end.	lib/ui/list-pagination-render.test.tsx#3; tests/audit/pagination/list-pagination.spec.ts
+lib/ui/manifest-tokens.test.ts#1	keep	no	Repository rule over the real files: the installed app keeps the page background of the light theme when the token changes.	-
+lib/ui/manifest-tokens.test.ts#2	keep	no	Catches a renamed or resized icon, which would stop the app from installing; the build does not check it.	-
+lib/ui/manual-entry-berlin-time.test.ts#1	keep	yes	Catches typed times saved in the device's zone, or an hour off on the days the clocks change.	-
+lib/ui/manual-entry-berlin-time.test.ts#2	keep	yes	Catches a wrong day range, so an overlap with recorded time at the edge of the Berlin day goes unseen.	-
+lib/ui/manual-entry-submission.test.ts#1	keep	yes	Catches an untouched form sending a default time as recorded time.	-
+lib/ui/manual-entry-submission.test.ts#2	keep	yes	Catches the office form going on without a person; no other named test covers the missing choice.	-
+lib/ui/manual-entry-submission.test.ts#3	delete	yes	Same isClockTime branch as the empty time in #1; a partly typed time could only throw, never be saved.	lib/ui/manual-entry-submission.test.ts#1
+lib/ui/manual-entry-submission.test.ts#4	keep	yes	Catches a half-typed year being sent as a real day, or crashing the form.	-
+lib/ui/manual-entry-submission.test.ts#5	keep	yes	Catches an end before the start being accepted for today; the audit run covers only the timeline of earlier days.	-
+lib/ui/manual-entry-submission.test.ts#6	delete	yes	Same times, entries and day range as the winter and summer days over three device zones.	lib/ui/manual-entry-berlin-time.test.ts#1 and #2; tests/ui-contracts/time-manual-entry.spec.ts "a second press reads the Berlin day again and saves the Berlin times"
+lib/ui/manual-entry-submission.test.ts#7	keep	yes	Catches „Nur Einstempeln“ sending a clock-out too, or asking for one; the browser case does not read the sent entries.	-
+lib/ui/manual-entry-submission.test.ts#8	keep	yes	Catches own time of an earlier day being filed without the reason the approver reads.	-
+lib/ui/manual-entry-submission.test.ts#9	keep	yes	Catches time of an earlier day going in as plain entries, past the correction and its audit history.	-
+lib/ui/manual-entry-submission.test.ts#10	delete	yes	Early hint only: the server refuses manual entries in a closed period with the same sentence, and the form shows it.	lib/time-tracking/closed-period-writes.test.ts "manual entries, reviews and every entry write answer a closed period with period_closed"; supabase/tests/closed_period_writes.sql
+lib/ui/manual-entry-submission.test.ts#11	delete	yes	Today without a reason and yesterday with one are shown in the form, in two device zones around Berlin midnight.	tests/ui-contracts/time-manual-entry.spec.ts "the form opens on Berlin's today at …, and only a day before it asks for a reason"
+lib/ui/marker.test.tsx#1	delete	no	Checks only that the prop types stay closed; the type check refuses each use, and loosening the type is a visible edit.	the prop types of components/ui/marker.tsx in the type check; a loosened type accepted
+lib/ui/marker.test.tsx#2	delete	no	Checks only that the prop types stay closed; the type check refuses each use, and loosening the type is a visible edit.	the prop types of components/ui/kind-icon.tsx in the type check; a loosened type accepted
+lib/ui/member-daily-target.test.tsx#1	keep	yes	Catches the ring showing overtime for uncounted standby, or hiding real overtime.	-
+lib/ui/member-daily-target.test.tsx#2	keep	yes	Catches a person at work shown as „Nicht eingestempelt“ while the first status read runs.	-
+lib/ui/member-daily-target.test.tsx#3	keep	yes	Catches a night shift's start from yesterday shown as if it were today.	-
+lib/ui/member-daily-target.test.tsx#4	delete	no	#7 asserts the same line „0 Min. / 8 Std. 30 Min. (0%)“ from the same target and component.	lib/ui/member-daily-target.test.tsx#7
+lib/ui/member-daily-target.test.tsx#5	delete	no	Same missing target as #6; the extra fault is a brief failure notice while a rare client read runs.	lib/ui/member-daily-target.test.tsx#6; a brief false notice accepted
+lib/ui/member-daily-target.test.tsx#6	keep	no	Catches a failed target read measured against an invented 8-hour day, or left without a retry.	-
+lib/ui/member-daily-target.test.tsx#7	keep	no	Catches outdated progress shown as current after a failed refresh, without the notice and retry.	-
+lib/ui/member-daily-target.test.tsx#8	delete	no	Planted fault: two stale notices instead of one; both are true and both retry.	nothing, accepted
+lib/ui/member-daily-target.test.tsx#9	keep	no	Catches a failed week read shown as „Keine Daten für diese Woche“ or without a retry.	-
+lib/ui/member-daily-target.test.tsx#10	keep	yes	Catches a school day missing from the week card, so a short day looks unexplained; the only case of this note.	-
+lib/ui/member-daily-target.test.tsx#11	keep	no	Catches the original fault: a member without a loaded target measured against 8 hours.	-
+lib/ui/member-daily-target.test.tsx#12	delete	no	The list is measured against a one-minute plan: eight minutes give 100 %, against 8 hours they would give 2 %.	tests/audit/wave-1/a3-personal.spec.ts "A3-R02: Arbeitszeitmodell steuert Ziel, Fortschritt, Überstunden und Listenwerte zugänglich"
+lib/ui/member-daily-target.test.tsx#13	delete	no	Planted fault: the missing-schedule marker is absent on weekends only; it is back on Monday.	tests/audit/wave-1/a3-personal.spec.ts A3-R02 checks the marker; its absence on a weekend accepted
+lib/ui/member-daily-target.test.tsx#14	delete	no	The row of a person who left asserts the same reason; the extra fault is a needless „Standardziel“ marker.	lib/ui/member-status-visibility.test.tsx#7; a needless marker accepted
+lib/ui/member-status-visibility.test.tsx#1	keep	yes	Role rule: the Admin sees every member's clock status.	-
+lib/ui/member-status-visibility.test.tsx#2	keep	yes	Role rule: Büro never sees the clock status of the Admin or of another Büro member.	-
+lib/ui/member-status-visibility.test.tsx#3	keep	yes	Catches a failed read shown as a status, or as hidden by permission, for the wrong person.	-
+lib/ui/member-status-visibility.test.tsx#4	keep	yes	Catches an unread member list showing people with a login again as personnel without one.	-
+lib/ui/member-status-visibility.test.tsx#5	keep	no	Named by A3-R01 as the cover of the rule that the usual state gets no pill.	-
+lib/ui/member-status-visibility.test.tsx#6	delete	no	The browser run finds the marker in the row of a member without a schedule.	tests/audit/wave-1/a3-personal.spec.ts A3-R02, defaultTargetMarker; the phone layout accepted
+lib/ui/member-status-visibility.test.tsx#7	keep	no	Catches a member who left or has not started looking active in the table or on the phone.	-
+lib/ui/member-status-visibility.test.tsx#8	delete	no	Planted fault: a long address breaks elsewhere on a phone; it stays readable.	nothing, accepted
+lib/ui/member-status-visibility.test.tsx#9	keep	yes	Catches the original fault: a status hidden by role read as „Nicht verfügbar“, without the reason.	-
+lib/ui/member-status-visibility.test.tsx#10	keep	yes	Catches a failed status read shown as „Nicht eingestempelt“ or as a missing permission.	-
+lib/ui/member-status-visibility.test.tsx#11	delete	no	The plain branch of the badge; another case asserts its label for a visible status, and every list shows it.	lib/ui/member-daily-target.test.tsx#2
+lib/ui/memo-equality.test.ts#1	delete	no	The same comparison with real rows: an equal rebuilt job, list and project keep the render.	lib/ui/memo-equality.test.ts#7 and #11
+lib/ui/memo-equality.test.ts#2	delete	no	The same comparison with real rows: a changed plain prop and a refused check render again.	lib/ui/memo-equality.test.ts#8 and #10; a prop on one side only accepted
+lib/ui/memo-equality.test.ts#3	delete	no	Equal and changed fields, added fields and lists are asserted with real jobs and projects.	lib/ui/memo-equality.test.ts#7, #8, #11 and #12
+lib/ui/memo-equality.test.ts#4	delete	no	A missing parent project is compared with a present one in the job row's own case.	lib/ui/memo-equality.test.ts#10
+lib/ui/memo-equality.test.ts#5	delete	no	No row passes a map or a set to this check today; a guard for a future caller.	nothing, accepted
+lib/ui/memo-equality.test.ts#6	delete	no	Equal and changed lists are asserted with real rows; only a changed order of the same items is extra.	lib/ui/memo-equality.test.ts#7, #10, #11 and #12; a changed order accepted
+lib/ui/memo-equality.test.ts#7	keep	no	Catches every job row rendering again after each save, which makes long lists slow.	-
+lib/ui/memo-equality.test.ts#8	keep	no	Catches a job row that stays outdated after one of its fields changed.	-
+lib/ui/memo-equality.test.ts#9	delete	no	The same sameFields check refuses an added parking reason on a project.	lib/ui/memo-equality.test.ts#12
+lib/ui/memo-equality.test.ts#10	keep	no	Catches a row that keeps its old assignees, columns or „Wird aktualisiert“ mark.	-
+lib/ui/memo-equality.test.ts#11	keep	no	Catches every project row rendering again after each save, which makes long lists slow.	-
+lib/ui/memo-equality.test.ts#12	keep	no	Catches a project row that keeps old jobs, customer or assignees.	-
+lib/ui/memo-equality.test.ts#13	keep	no	Catches the parking reason vanishing from the row after the job is edited.	-
+lib/ui/memo-equality.test.ts#14	delete	no	Planted fault: a planned job shows its old parking reason until the next list read replaces the row.	nothing, accepted
+lib/ui/memo-equality.test.ts#15	delete	no	Planted fault: with both columns hidden a screen reader hears „Öffnen“ without the title; a rare column choice.	nothing, accepted
+lib/ui/memo-equality.test.ts#16	delete	no	Both take their columns from the shared auftraegeColumns; a fault shows other columns for a moment while loading.	nothing, accepted
+lib/ui/memo-equality.test.ts#17	delete	no	Planted fault: an empty cell instead of a dash.	nothing, accepted
+lib/ui/memo-equality.test.ts#18	delete	no	The state comes from the shared projectStatusPill, which runs over every case of the SQL test.	lib/ui/project-list-state.test.tsx "reads the same on its page, with …" and "says „Storniert“ in the tone of a cancelled job once every job is cancelled"; the phone's word order accepted
+lib/ui/month-block-drag.test.ts#1	keep	yes	Catches a dragged block whose recorded times shift by an hour over a clock change or on a device abroad.	-
+lib/ui/month-block-drag.test.ts#2	keep	yes	Catches a drop into a closed month, or onto the wrong Berlin date on a device abroad.	-
+lib/ui/month-block-drag.test.ts#3	keep	yes	Catches a drop on the block's own day rewriting recorded time.	-
+lib/ui/month-block-drag.test.ts#4	keep	yes	Catches overlapping recorded time when the neighbour lies in the next cell on a device abroad.	-
+lib/ui/month-block-drag.test.ts#5	keep	yes	Catches wrong instants for times in the skipped or the repeated hour.	-
+lib/ui/month-block-drag.test.ts#6	keep	yes	Catches a drop that leaves a block or its break without length on the day that skips an hour.	-
+lib/ui/month-block-drag.test.ts#7	keep	yes	Catches a drop that puts the end of a block before its start.	-
+lib/ui/month-block-drag.test.ts#8	keep	yes	Catches a valid block with a break at its end being refused.	-
+lib/ui/month-block-drag.test.ts#9	keep	yes	Catches overlapping recorded time across midnight.	-
+lib/ui/month-block-drag.test.ts#10	delete	yes	The first row of #4 does the same on 29.03.2026: a one-hour shift would allow the overlap it refuses.	lib/ui/month-block-drag.test.ts#4
+lib/ui/month-cell-clock-change.test.tsx#1	keep	yes	Catches the month view naming an hour too much or too little on the days the clocks change.	-
+lib/ui/month-cell-clock-change.test.tsx#2	keep	yes	Catches a break over the clock change deducted by its wall times instead of the time that passed.	-
+lib/ui/nav-names.test.ts#1	keep	no	Rule test: one place has one name per role in the whole navigation.	-
+lib/ui/nav-names.test.ts#2	keep	no	Rule test: an unknown role gets a placeholder instead of another role's word.	-
+lib/ui/number-table.test.tsx#1	keep	no	Catches the phone showing a number under the wrong week or dropping one; the browser cases read no values.	-
+lib/ui/number-table.test.tsx#2	delete	no	#1 asserts „Bis jetzt“ on the running week of the phone; the rest is copied hint text.	lib/ui/number-table.test.tsx#1; a missing „bis jetzt“ in the table or a repeated hint accepted
+lib/ui/number-table.test.tsx#3	delete	no	Counts header markup; the browser finds the row headers by role and runs the accessibility rules.	tests/ui-contracts/weekly-numbers.spec.ts "the keyboard scrolls the weeks while the labels stay in view" and "… pass the accessibility rules"
+lib/ui/number-table.test.tsx#4	delete	no	Planted fault: placeholder text shows for a moment while loading; the frame itself is measured in the browser.	tests/ui-contracts/weekly-numbers.spec.ts "nothing moves when the numbers arrive"; briefly visible placeholders accepted
+lib/ui/number-table.test.tsx#5	delete	no	Planted fault: the title is missing for a moment while loading.	nothing, accepted
+lib/ui/optimistic-list-revert.test.tsx#1	keep	no	Catches a refused change that stays on screen as saved, or goes back without a reason; every list uses this hook.	-
+lib/ui/optimistic-list-revert.test.tsx#2	keep	no	Catches only the first of several refused rows going back; approvals, contacts and sites revert several at once.	-
+lib/ui/optimistic-overlay.test.ts#1	keep	no	Catches a saved change flipping back to the old value when an older list arrives.	-
+lib/ui/optimistic-overlay.test.ts#2	keep	no	Catches a saved row staying dimmed, or hiding newer server values, for good.	-
+lib/ui/optimistic-overlay.test.ts#3	keep	no	Catches a new row shown twice after the save, or vanishing before it.	-
+lib/ui/optimistic-overlay.test.ts#4	keep	no	Catches a deleted row coming back with an older list, or one confirmed change dropping the others.	-
+lib/ui/order-record.test.tsx#1	keep	no	Rule test: the order page offers only what its state allows, and a failed receipts read leaves it usable. Starts a child process.	-
+lib/ui/organization-membership-fallback.test.tsx#1	keep	yes	Catches the former organization's day staying on the device, or a late fallback replacing the chosen organization. Starts a child process.	-
+lib/ui/page-error-retry.test.tsx#1	keep	no	Rule test: the retry of a failed app page reads the route again instead of drawing the same failure.	-
+lib/ui/page-error-retry.test.tsx#2	keep	no	Rule test: the same for the error page outside the app area, which has its own wiring.	-
+lib/ui/personnel-own-requirement-list.test.tsx#1	keep	yes	Catches an employee being offered „Bestätigen“ on a requirement only the office may complete.	-
