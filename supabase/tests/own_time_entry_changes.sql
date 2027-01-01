@@ -1,14 +1,10 @@
--- Direct changes of time entries (migrations 20261028140000_audit_own_time_entry_changes.sql
--- and 20271222120019_record_who_changed_recorded_time.sql): a Büro member's own
--- entry is refused by the direct edit and deletion functions, whatever the
--- action passed. The edit function also refuses whoever may not change the
--- entry's person: an employee, Büro for an Admin or another Büro member, a
--- suspended member and a person of another organization. A suspended person's
--- time stays correctable. Every edit or deletion writes an audit event with the actor,
--- the person whose time it is, both personnel records, the time and the entry
--- before and after; an edit that changes nothing writes none. An event and its
--- links outlive the actor's account. The audit table is append-only, for the
--- table owner too, and closed to client roles.
+-- The audit of recorded time (migrations 20261028140000_audit_own_time_entry_changes.sql
+-- and 20271222120019_record_who_changed_recorded_time.sql). save_time_entry_block
+-- writes an event for every edit and deletion, with the actor, the person whose
+-- time it is, both personnel records, the time and the entry before and after; an
+-- edit that changes nothing writes none. An event and its links outlive the actor's
+-- account. The audit table is append-only, for the table owner too, and closed to
+-- client roles. Who may change whose time: time_entry_block_saves.sql.
 begin;
 
 insert into auth.users (
@@ -26,107 +22,39 @@ insert into auth.users (
  '{"first_name":"Employee","last_name":"Own"}', now(), now()),
 ('28100000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'own-entry-leaver@example.test', '', now(), '{}',
- '{"first_name":"Leaver","last_name":"Own"}', now(), now()),
-('28100000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000000',
- 'authenticated', 'authenticated', 'own-entry-stranger@example.test', '', now(), '{}',
- '{"first_name":"Stranger","last_name":"Own"}', now(), now()),
-('28100000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000000',
- 'authenticated', 'authenticated', 'own-entry-suspended@example.test', '', now(), '{}',
- '{"first_name":"Suspended","last_name":"Own"}', now(), now()),
-('28100000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000000',
- 'authenticated', 'authenticated', 'own-entry-paused@example.test', '', now(), '{}',
- '{"first_name":"Paused","last_name":"Own"}', now(), now());
+ '{"first_name":"Leaver","last_name":"Own"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('28100000-0000-0000-0000-000000000010', 'Own entries SQL',
-  '28100000-0000-0000-0000-000000000001', 'OWNENTSQ'),
-('28100000-0000-0000-0000-000000000011', 'Own entries other SQL',
-  '28100000-0000-0000-0000-000000000005', 'OWNENTSO');
+  '28100000-0000-0000-0000-000000000001', 'OWNENTSQ');
 insert into public.organization_members (organization_id, user_id, role) values
 ('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000002', 'buero'),
 ('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000003', 'employee'),
-('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000004', 'buero'),
-('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000006', 'buero'),
-('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000007', 'employee');
--- A suspended Büro member and a suspended employee keep their membership rows and roles.
-insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
-select record.organization_id, record.id, 'suspended', now()
-from public.employee_records record
-where record.organization_id = '28100000-0000-0000-0000-000000000010'
-  and record.user_id in ('28100000-0000-0000-0000-000000000006', '28100000-0000-0000-0000-000000000007');
-
+('28100000-0000-0000-0000-000000000010', '28100000-0000-0000-0000-000000000004', 'buero');
 insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status) values
 ('28100000-0000-0000-0000-000000000021', '28100000-0000-0000-0000-000000000001',
   '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved'),
 ('28100000-0000-0000-0000-000000000022', '28100000-0000-0000-0000-000000000001',
   '28100000-0000-0000-0000-000000000010', 'clock_out', now() - interval '1 hour', true, 'approved'),
-('28100000-0000-0000-0000-000000000023', '28100000-0000-0000-0000-000000000002',
-  '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved'),
 ('28100000-0000-0000-0000-000000000024', '28100000-0000-0000-0000-000000000003',
-  '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved'),
-('28100000-0000-0000-0000-000000000026', '28100000-0000-0000-0000-000000000007',
   '28100000-0000-0000-0000-000000000010', 'clock_in', now() - interval '3 hours', true, 'approved');
 
-create temporary table entries_before on commit drop as
-select * from public.time_entries where organization_id = '28100000-0000-0000-0000-000000000010';
-grant select on table pg_temp.entries_before to service_role;
-create temporary table expected_refusals (label text, statement text, refusal text) on commit drop;
-grant all on table pg_temp.expected_refusals to service_role;
-insert into pg_temp.expected_refusals values
-('Büro edit of an own entry', $sql$
-  select public.update_time_entry('28100000-0000-0000-0000-000000000002', '28100000-0000-0000-0000-000000000010',
-    '28100000-0000-0000-0000-000000000023', jsonb_build_object('timestamp', now() - interval '4 hours'))
-$sql$, 'not_authorized'),
-('Büro deletion of an own entry', $sql$
-  select public.delete_time_entries('28100000-0000-0000-0000-000000000002', '28100000-0000-0000-0000-000000000010',
-    array['28100000-0000-0000-0000-000000000023'::uuid], array['28100000-0000-0000-0000-000000000002'::uuid])
-$sql$, 'not_authorized'),
-('edit of an entry of another organization', $sql$
-  select public.update_time_entry('28100000-0000-0000-0000-000000000005', '28100000-0000-0000-0000-000000000011',
-    '28100000-0000-0000-0000-000000000024', '{"job_id": null}'::jsonb)
-$sql$, 'entry_not_found');
--- The actor, then the entry: 21 an Admin's, 23 a Büro member's, 24 an employee's.
-insert into pg_temp.expected_refusals
-select refused.label, format(
-  'select public.update_time_entry(%L, ''28100000-0000-0000-0000-000000000010'', %L, jsonb_build_object(''timestamp'', now() - interval ''4 hours''))',
-  '28100000-0000-0000-0000-00000000000' || refused.actor, '28100000-0000-0000-0000-0000000000' || refused.entry), 'not_authorized'
-from (values
-  ('an employee''s edit of an Admin''s entry', 3, 21),
-  ('an employee''s edit of an own entry', 3, 24),
-  ('Büro edit of an Admin''s entry', 2, 21),
-  ('Büro edit of another Büro member''s entry', 4, 23),
-  ('a suspended Büro member''s edit of an employee''s entry', 6, 24),
-  ('an edit by an Admin of another organization', 5, 24)
-) refused(label, actor, entry);
-
-set local role service_role;
-
-do $$
-declare
-  v_case record;
-  v_refusal text;
+-- The actor saves one entry as a block of its own: with p_change, or deleted without one.
+create function pg_temp.save(p_actor uuid, p_entry_id uuid, p_change jsonb default null) returns void
+language plpgsql as $$
 begin
-  for v_case in select * from pg_temp.expected_refusals loop
-    v_refusal := null;
-    begin
-      execute v_case.statement;
-    exception when raise_exception then
-      v_refusal := sqlerrm;
-    end;
-    if v_refusal is distinct from v_case.refusal then
-      raise exception '% ended with % instead of %', v_case.label, coalesce(v_refusal, 'acceptance'), v_case.refusal;
-    end if;
-  end loop;
-  if exists (
-      (select * from pg_temp.entries_before)
-      except
-      (select * from public.time_entries where organization_id = '28100000-0000-0000-0000-000000000010')
-    )
-    or exists (select 1 from public.time_entry_audit_events
-      where organization_id = '28100000-0000-0000-0000-000000000010')
-  then raise exception 'a refused change wrote something'; end if;
+  perform public.save_time_entry_block(p_actor, entry.organization_id, entry.user_id, revision.revision,
+    jsonb_build_array(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at)),
+    case when p_change is null then '[]' else jsonb_build_array(p_change || jsonb_build_object('id', entry.id)) end,
+    '[]', case when p_change is null then array[entry.id] else '{}' end)
+  from public.time_entries entry join public.time_timeline_revisions revision using (organization_id)
+  where entry.id = p_entry_id;
+  if not found then raise exception 'the entry % is missing', p_entry_id; end if;
 end;
 $$;
+grant execute on function pg_temp.save(uuid, uuid, jsonb) to service_role;
+
+set local role service_role;
 
 do $$
 declare
@@ -140,7 +68,7 @@ begin
   select timestamp into v_old from public.time_entries where id = '28100000-0000-0000-0000-000000000021';
 
   -- An Admin's own edit applies and is recorded with before and after.
-  perform public.update_time_entry(v_admin, v_org, '28100000-0000-0000-0000-000000000021',
+  perform pg_temp.save(v_admin, '28100000-0000-0000-0000-000000000021',
     jsonb_build_object('timestamp', v_new));
   select * into strict v_event from public.time_entry_audit_events where organization_id = v_org;
   if v_event.action is distinct from 'edit' or v_event.actor_id is distinct from v_admin
@@ -156,11 +84,11 @@ begin
   then raise exception 'an Admin''s own edit did not apply'; end if;
 
   -- An edit that changes nothing records nothing. Büro's edit of an employee's entry is recorded.
-  perform public.update_time_entry(v_admin, v_org, '28100000-0000-0000-0000-000000000021',
+  perform pg_temp.save(v_admin, '28100000-0000-0000-0000-000000000021',
     jsonb_build_object('timestamp', v_new));
-  perform public.update_time_entry(v_admin, v_org, '28100000-0000-0000-0000-000000000024',
+  perform pg_temp.save(v_admin, '28100000-0000-0000-0000-000000000024',
     '{"job_id": null}'::jsonb);
-  perform public.update_time_entry('28100000-0000-0000-0000-000000000002', v_org,
+  perform pg_temp.save('28100000-0000-0000-0000-000000000002',
     '28100000-0000-0000-0000-000000000024', jsonb_build_object('timestamp', v_new));
   if (select count(*) from public.time_entry_audit_events where organization_id = v_org) <> 2
   then raise exception 'an edit without a change was recorded, or the edit of another person''s entry was not'; end if;
@@ -176,9 +104,10 @@ begin
 
   -- An Admin's deletion of an own entry and of another person's records both,
   -- each with its person and its state before.
-  if public.delete_time_entries(v_admin, v_org,
-    array['28100000-0000-0000-0000-000000000022', '28100000-0000-0000-0000-000000000024']::uuid[],
-    array[v_admin, '28100000-0000-0000-0000-000000000003']::uuid[]) is distinct from 2
+  perform pg_temp.save(v_admin, '28100000-0000-0000-0000-000000000022');
+  perform pg_temp.save(v_admin, '28100000-0000-0000-0000-000000000024');
+  if exists (select 1 from public.time_entries
+    where id in ('28100000-0000-0000-0000-000000000022', '28100000-0000-0000-0000-000000000024'))
   then raise exception 'the deletion did not apply'; end if;
   select string_agg(right(event.entry_id::text, 2) || ' of ' || right(event.user_id::text, 1)
       || ' by ' || right(event.actor_id::text, 1) || ' ' || (event.before_entry ->> 'entry_type')
@@ -228,7 +157,7 @@ begin
   insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status) values
   ('28100000-0000-0000-0000-000000000025', '28100000-0000-0000-0000-000000000003', v_org, 'clock_in',
     now() - interval '2 hours', true, 'approved');
-  perform public.update_time_entry(v_leaver, v_org, '28100000-0000-0000-0000-000000000025',
+  perform pg_temp.save(v_leaver, '28100000-0000-0000-0000-000000000025',
     jsonb_build_object('timestamp', now() - interval '90 minutes'));
   select * into strict v_before from public.time_entry_audit_events where organization_id = v_org and actor_id = v_leaver;
   perform public.remove_member_with_time_capture(v_org, v_leaver, '28100000-0000-0000-0000-000000000001', gen_random_uuid());
@@ -244,27 +173,6 @@ begin
     raise exception 'a personnel record an event names was deleted';
   exception when foreign_key_violation then null;
   end;
-end;
-$$;
-
--- Büro changes the time of a suspended employee, and an Admin a Büro member's.
-do $$
-declare
-  v_org constant uuid := '28100000-0000-0000-0000-000000000010';
-  v_events text;
-begin
-  perform public.update_time_entry('28100000-0000-0000-0000-000000000002', v_org,
-    '28100000-0000-0000-0000-000000000026', jsonb_build_object('timestamp', now() - interval '4 hours'));
-  perform public.update_time_entry('28100000-0000-0000-0000-000000000001', v_org,
-    '28100000-0000-0000-0000-000000000023', jsonb_build_object('timestamp', now() - interval '4 hours'));
-  select string_agg(right(event.entry_id::text, 2) || ' of ' || right(event.user_id::text, 1)
-      || ' by ' || right(event.actor_id::text, 1), ', ' order by event.entry_id)
-    into v_events
-  from public.time_entry_audit_events event
-  where event.organization_id = v_org and event.entry_id in
-    ('28100000-0000-0000-0000-000000000023', '28100000-0000-0000-0000-000000000026');
-  if v_events is distinct from '23 of 2 by 1, 26 of 7 by 2'
-  then raise exception 'the permitted edits were recorded as %', v_events; end if;
 end;
 $$;
 
@@ -298,7 +206,7 @@ begin
     if sqlerrm <> 'event_ledger_history_immutable' then raise; end if;
   end;
   if (select count(*) from public.time_entry_audit_events
-      where organization_id = '28100000-0000-0000-0000-000000000010') <> 7
+      where organization_id = '28100000-0000-0000-0000-000000000010') <> 5
   then raise exception 'an audit event changed despite the guard'; end if;
 end;
 $$;
@@ -310,11 +218,8 @@ begin
   foreach v_role in array array['anon', 'authenticated'] loop
     if has_table_privilege(v_role, 'public.time_entry_audit_events', 'select')
       or has_table_privilege(v_role, 'public.time_entry_audit_events', 'insert')
-      or has_function_privilege(v_role, 'public.update_time_entry(uuid, uuid, uuid, jsonb)', 'execute')
     then raise exception '% reaches the own-entry audit', v_role; end if;
   end loop;
-  if not has_function_privilege('service_role', 'public.update_time_entry(uuid, uuid, uuid, jsonb)', 'execute')
-  then raise exception 'update_time_entry lost its service_role grant'; end if;
 end;
 $$;
 

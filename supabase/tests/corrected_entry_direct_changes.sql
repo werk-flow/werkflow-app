@@ -1,11 +1,11 @@
 -- A direct change of a recorded entry that an approved Zeitkorrektur replaced
--- (migration 20271222120020_refuse_a_direct_change_of_corrected_time.sql): a
--- changed entry, a deletion and a block save are refused as stale, and nothing
--- is written or recorded. A block save that names the replaced entry is refused
--- also when it leaves that entry as it is. A correction that still waits for its
--- decision replaces nothing yet, so this rule lets a change pass. A review stays
--- possible: refusing it could leave a pending entry that nobody can decide. Two
--- sessions at once: time_entry_block_saves_concurrency.sql.
+-- (app_private.assert_time_entries_not_corrected, asked by save_time_entry_block):
+-- a changed entry and a deletion are refused as stale, and nothing is written or
+-- recorded. A save that names the replaced entry is refused also when it leaves
+-- that entry as it is. A correction that still waits for its decision replaces
+-- nothing yet, so this rule lets a change pass. A review stays possible: refusing
+-- it could leave a pending entry that nobody can decide. Two sessions at once:
+-- time_entry_block_saves_concurrency.sql.
 begin;
 
 insert into auth.users (
@@ -66,9 +66,10 @@ create function pg_temp.correct(p_actor uuid, p_entry_id uuid) returns text lang
   where entry.id = p_entry_id;
 $$;
 
--- The Admin's three direct changes. p_day names the block, p_entry the one entry
--- that is moved an hour later or deleted.
-create function pg_temp.change(p_kind text, p_day integer, p_entry integer) returns void language plpgsql as $$
+-- The Admin moves one entry an hour later or deletes it. The save names the whole
+-- block of the day, or with p_alone only that entry.
+create function pg_temp.change(p_kind text, p_day integer, p_entry integer, p_alone boolean default false)
+returns void language plpgsql as $$
 declare
   v_admin constant uuid := '11820000-0000-4000-8000-000000000001';
   v_employee constant uuid := '11820000-0000-4000-8000-000000000002';
@@ -76,20 +77,15 @@ declare
   v_id constant uuid := ('11820000-0000-4000-8000-000000000' || p_day || p_entry)::uuid;
   v_later timestamptz := (select entry.timestamp + interval '1 hour' from public.time_entries entry where entry.id = v_id);
 begin
-  case p_kind
-    when 'update' then
-      perform public.update_time_entry(v_admin, v_org, v_id, jsonb_build_object('timestamp', v_later));
-    when 'delete' then
-      perform public.delete_time_entries(v_admin, v_org, array[v_id], array[v_employee]);
-    when 'save' then
-      perform public.save_time_entry_block(v_admin, v_org, v_employee,
-        (select revision from public.time_timeline_revisions where organization_id = v_org),
-        (select jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at))
-          from public.time_entries entry
-          where entry.organization_id = v_org and entry.user_id = v_employee
-            and (entry.timestamp at time zone 'Europe/Berlin')::date = ('2026-07-' || p_day)::date),
-        jsonb_build_array(jsonb_build_object('id', v_id, 'timestamp', v_later)), '[]', '{}');
-  end case;
+  perform public.save_time_entry_block(v_admin, v_org, v_employee,
+    (select revision from public.time_timeline_revisions where organization_id = v_org),
+    (select jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at))
+      from public.time_entries entry
+      where entry.organization_id = v_org and entry.user_id = v_employee
+        and (entry.timestamp at time zone 'Europe/Berlin')::date = ('2026-07-' || p_day)::date
+        and (entry.id = v_id or not p_alone)),
+    case p_kind when 'move' then jsonb_build_array(jsonb_build_object('id', v_id, 'timestamp', v_later)) else '[]' end,
+    '[]', case p_kind when 'delete' then array[v_id] else '{}' end);
 end;
 $$;
 create function pg_temp.recorded() returns jsonb language sql as $$
@@ -120,9 +116,9 @@ begin
   -- The clock-in of 15 July is replaced.
   v_before := pg_temp.recorded();
   for v_case in select * from (values
-    ('a change of a replaced entry', 'update', 1), ('a deletion of a replaced entry', 'delete', 1),
-    ('a block save that moves the replaced entry', 'save', 1),
-    ('a block save beside the replaced entry', 'save', 4)) as cases(label, kind, entry)
+    ('a deletion of a replaced entry', 'delete', 1),
+    ('a block save that moves the replaced entry', 'move', 1),
+    ('a block save beside the replaced entry', 'move', 4)) as cases(label, kind, entry)
   loop
     v_refusal := null;
     begin
@@ -139,8 +135,8 @@ begin
   end loop;
 
   -- An entry no correction replaced, and a block whose correction still waits.
-  perform pg_temp.change('update', 15, 4);
-  perform pg_temp.change('save', 14, 4);
+  perform pg_temp.change('move', 15, 4, true);
+  perform pg_temp.change('move', 14, 4);
   perform pg_temp.change('delete', 14, 2);
   if (select count(*) from public.time_entry_audit_events event
     where event.organization_id = '11820000-0000-4000-8000-000000000010') is distinct from 3

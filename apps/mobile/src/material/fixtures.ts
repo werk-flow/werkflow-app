@@ -91,7 +91,8 @@ export function newMaterialPhone() {
     const envelope = fieldSyncEnvelopeSchema.parse(operations[0]);
     if (envelope.kind !== MATERIAL_BOOKING_KIND) return phone.send(input, init);
     const { operationId } = envelope;
-    const payload = materialBookingPayloadSchema.parse(envelope.payload);
+    const { data: payload } = materialBookingPayloadSchema.safeParse(envelope.payload);
+    if (!payload) return Response.json({ results: [{ operationId, outcome: 'rejected', code: 'invalid' }] });
     const scripted = phone.server.reply('operations');
     if (scripted instanceof Response) return scripted;
     const reply = scripted ?? server.reply(payload);

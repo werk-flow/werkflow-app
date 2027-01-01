@@ -75,6 +75,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'sales',
     [
       'invoice-editor',
+      'invoice-return',
       'invoice-settings',
       'leistungen',
       'offer-delivery',

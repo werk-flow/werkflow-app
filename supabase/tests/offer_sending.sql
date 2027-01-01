@@ -96,15 +96,15 @@ grant execute on function pg_temp.content() to service_role;
 create function pg_temp.send(
   p_offer uuid, p_version integer, p_content_version integer, p_key uuid, p_document uuid,
   p_actor uuid default '38070000-0000-4000-8000-000000000002',
-  p_organization uuid default '38070000-0000-4000-8000-000000000010'
+  p_organization uuid default '38070000-0000-4000-8000-000000000010', p_channel text default 'post'
 ) returns jsonb language sql as $$
-  select public.send_offer(p_actor, p_organization, p_offer, p_version, p_content_version, p_key, 'post',
+  select public.send_offer(p_actor, p_organization, p_offer, p_version, p_content_version, p_key, p_channel,
     (now() at time zone 'Europe/Berlin')::date, 'WEG Lindenstraße 5', 'Lindenstraße 5, 10115 Berlin',
     '{"organizationName": "Haustechnik Sonnenberg Versand", "profile": {}, "files": {}, "site": null}',
     p_document, p_organization::text || '/' || p_document::text || '/Angebot.pdf', 'Angebot.pdf', 2048,
     repeat('a', 64));
 $$;
-grant execute on function pg_temp.send(uuid, integer, integer, uuid, uuid, uuid, uuid) to service_role;
+grant execute on function pg_temp.send(uuid, integer, integer, uuid, uuid, uuid, uuid, text) to service_role;
 
 set local role service_role;
 insert into ids
@@ -213,6 +213,43 @@ begin
     or exists (select 1 from public.documents where organization_id = '38070000-0000-4000-8000-000000000010'
       and id in ('38070000-0000-4000-8000-000000000302', '38070000-0000-4000-8000-000000000303')) then
     raise exception 'a second send of the same draft registered again';
+  end if;
+end;
+$$;
+
+-- A repeat that names another channel is refused under the same key and from
+-- another tab, with a new PDF and without one, and writes nothing. The first
+-- channel still answers the first revision.
+select pg_temp.expect_refusal(label, format(
+  'select pg_temp.send(%L, 1, 2, %L, %L, p_channel => ''email'')', pg_temp.id('first'), key, document),
+  'attempt_changed')
+from (values
+  ('a repeat through another channel', '38070000-0000-4000-8000-000000000101',
+   '38070000-0000-4000-8000-000000000302'),
+  ('a repeat through another channel without a PDF', '38070000-0000-4000-8000-000000000101', null),
+  ('another tab''s send through another channel', '38070000-0000-4000-8000-000000000102',
+   '38070000-0000-4000-8000-000000000303'),
+  ('another tab''s send through another channel without a PDF', '38070000-0000-4000-8000-000000000102', null)
+) as cases(label, key, document);
+do $$
+begin
+  if (select array_agg(event.payload ->> 'channel') from public.offer_events event
+      where event.organization_id = '38070000-0000-4000-8000-000000000010'
+        and event.offer_id = pg_temp.id('first') and event.event_type = 'sent') is distinct from array['post']
+    or (select array_agg(revision.channel) from public.offer_revisions revision
+      where revision.organization_id = '38070000-0000-4000-8000-000000000010'
+        and revision.offer_id = pg_temp.id('first')) is distinct from array['post']
+    or (select status || ':' || version from public.offers
+      where organization_id = '38070000-0000-4000-8000-000000000010' and id = pg_temp.id('first'))
+      is distinct from 'gesendet:2'
+    or exists (select 1 from public.documents where organization_id = '38070000-0000-4000-8000-000000000010'
+      and id in ('38070000-0000-4000-8000-000000000302', '38070000-0000-4000-8000-000000000303')) then
+    raise exception 'a repeat refused for its channel changed the recorded send';
+  end if;
+  if pg_temp.send(pg_temp.id('first'), 1, 2, '38070000-0000-4000-8000-000000000101', null)
+      is distinct from '{"revision": 1, "documentId": "38070000-0000-4000-8000-000000000301",
+      "replay": true}'::jsonb then
+    raise exception 'the first channel no longer answers the first revision after a refused repeat';
   end if;
 end;
 $$;

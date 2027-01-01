@@ -20,6 +20,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
+import { TextLink } from '@/components/ui/text-link';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { loadDocument } from '@/lib/navigation/document-load';
@@ -42,7 +43,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   delete_org_failed:
     'Die Organisation konnte nicht gelöscht werden. Es wurde nichts gelöscht. Versuche es erneut.',
   subscription_end_failed:
-    'Das WerkFlow-Abo der Organisation konnte gerade nicht beendet werden. Es wurde nichts gelöscht. Versuche es erneut.',
+    'Wir konnten nicht bestätigen, dass das WerkFlow-Abo der Organisation beendet ist. Es wurde nichts gelöscht. Versuche es erneut.',
 };
 
 interface DeleteOrgDialogProps {
@@ -138,6 +139,19 @@ function DeletionScopeDescription({ scope }: { scope: OrganizationDeletionScope 
   );
 }
 
+/** Below the reason of a failed deletion: the organization stays, but Stripe already ended its subscription. */
+function SubscriptionEndedNotice({ onLeave }: { onLeave: () => void }) {
+  return (
+    <span className="block not-first:mt-2">
+      Das WerkFlow-Abo der Organisation ist bereits beendet. Wenn du die Organisation weiter nutzen möchtest,
+      schließ das Abo neu ab.{' '}
+      <TextLink href="/einstellungen/abonnement-abrechnung" onNavigate={onLeave}>
+        Abonnement & Abrechnung
+      </TextLink>
+    </span>
+  );
+}
+
 /**
  * The typed name and the delete of a deletion the server allows, below the
  * scope description it receives as children. The content unmounts on close,
@@ -148,12 +162,15 @@ function DeletionConfirmation({
   onDelete,
   onDeleted,
   isLoading,
+  notice,
   children,
 }: {
   orgName: string;
   onDelete: (confirmationName: string) => Promise<DeleteOrgResult>;
   onDeleted: () => void;
   isLoading: boolean;
+  /** What stays true beside the reason of the last failure; null without it. */
+  notice: ReactNode;
   children: ReactNode;
 }) {
   const [confirmationName, setConfirmationName] = useState('');
@@ -212,23 +229,36 @@ function DeletionConfirmation({
           />
         </Field>
       </AlertDialogBody>
-      <DeletionActions error={error} isLoading={isLoading} onConfirm={() => void handleDelete()} />
+      <DeletionActions
+        error={error}
+        notice={notice}
+        isLoading={isLoading}
+        onConfirm={() => void handleDelete()}
+      />
     </>
   );
 }
 
 function DeletionActions({
   error,
+  notice,
   isLoading,
   onConfirm,
 }: {
   error: string | null;
+  notice: ReactNode;
   isLoading: boolean;
   onConfirm: () => void;
 }) {
+  const failure = (
+    <>
+      {error && <span className="block">{error}</span>}
+      {notice}
+    </>
+  );
   return (
     // A failure shows beside the actions, not at the end of the scrolling body.
-    <AlertDialogFooter error={error}>
+    <AlertDialogFooter error={notice ? failure : error}>
       <AlertDialogCancel disabled={isLoading}>Abbrechen</AlertDialogCancel>
       <AlertDialogAction
         // Keep the dialog open until the server confirms; a failure must
@@ -253,12 +283,29 @@ function DeletionActions({
  */
 export function DeleteOrgDialog({ orgName, scope }: DeleteOrgDialogProps) {
   const [open, setOpen] = useState(false);
+  // Kept here, not in the confirmation: it outlives a further attempt and the change into the refusal.
+  const [subscriptionEnded, setSubscriptionEnded] = useState(false);
   const { run: runDelete, isPending: isLoading } = useServerAction(deleteOrganization);
   const refusals = scope?.retentionRefusals ?? [];
   const retained = refusals.length > 0;
+  // Hidden while a further attempt runs: its link would leave the page before the answer.
+  const notice =
+    subscriptionEnded && !isLoading ? <SubscriptionEndedNotice onLeave={() => setOpen(false)} /> : null;
+
+  const handleOpenChange = (next: boolean) => {
+    // A new subscription may run since the dialog was last open.
+    if (next) setSubscriptionEnded(false);
+    setOpen(next);
+  };
+
+  const handleDelete = async (confirmationName: string) => {
+    const result = await runDelete(confirmationName);
+    if (!result.success && 'subscriptionEnded' in result) setSubscriptionEnded(true);
+    return result;
+  };
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen} pending={isLoading}>
+    <AlertDialog open={open} onOpenChange={handleOpenChange} pending={isLoading}>
       <AlertDialogTrigger asChild>
         <Button variant="outline" className={BUTTON_WIDTH['form-submit']} disabled={!scope}>
           <Trash2 className="size-4" />
@@ -279,7 +326,7 @@ export function DeleteOrgDialog({ orgName, scope }: DeleteOrgDialogProps) {
         {retained ? (
           <>
             <AlertDialogBody>{scope ? <RetainedDescription scope={scope} /> : null}</AlertDialogBody>
-            <AlertDialogFooter>
+            <AlertDialogFooter error={notice}>
               <AlertDialogCancel>
                 {refusals.includes('has_time_records') ? 'Abbrechen' : 'Schließen'}
               </AlertDialogCancel>
@@ -293,9 +340,10 @@ export function DeleteOrgDialog({ orgName, scope }: DeleteOrgDialogProps) {
         ) : (
           <DeletionConfirmation
             orgName={orgName}
-            onDelete={runDelete}
+            onDelete={handleDelete}
             onDeleted={() => setOpen(false)}
             isLoading={isLoading}
+            notice={notice}
           >
             {scope ? <DeletionScopeDescription scope={scope} /> : null}
           </DeletionConfirmation>

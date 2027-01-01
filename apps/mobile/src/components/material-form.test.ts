@@ -19,7 +19,7 @@ if (process.env.PHONE_MATERIAL_FORM !== '1') {
   const retries: (() => Promise<void>)[] = [];
   const retryRecent = mock(async () => undefined);
   let recentFailed = true;
-  type Note = { initial: string; editable: boolean; onChange: (text: string) => void };
+  type Note = { initial: string; editable: boolean; error?: string; onChange: (text: string) => void };
   let note: Note | undefined;
   const saveBooking = mock<(draft: unknown, choice: { note: string }) => Promise<string>>();
   mock.module('react-native', () => ({ StyleSheet: { create: Object }, View: view }));
@@ -123,6 +123,37 @@ if (process.env.PHONE_MATERIAL_FORM !== '1') {
     expect(note).toMatchObject({ initial: 'Zwei Meter Rest', editable: false });
     await act(async () => saved.resolve('not_saved'));
     expect(note).toMatchObject({ initial: 'Zwei Meter Rest', editable: true });
+    host.close();
+    buttons.clear();
+  });
+
+  test('the note says why it cannot be kept: a character, or its length', async () => {
+    const { MaterialForm } = await import('./material-form');
+    const { TEXT_INVALID } = await import('../report-messages');
+    const host = textHost();
+    const target: BookingTarget = {
+      action: 'use',
+      jobId: 'site',
+      jobLabel: 'Auftrag 1',
+      lineId: 'line',
+      line: null,
+      known: null,
+      article: { itemId: 'item', name: 'Rohr', unit: 'meter' },
+      replaces: null,
+    };
+    const onSaved = mock(() => undefined);
+    await act(async () => host.root.render(createElement(MaterialForm, { target, offline: true, onSaved })));
+    for (const [text, problem] of [
+      ['Rohr\u0000neu', TEXT_INVALID],
+      ['x'.repeat(2001), 'Höchstens 2000 Zeichen.'],
+    ] as const) {
+      saveBooking.mockImplementationOnce(async () => 'invalid_note');
+      act(() => note?.onChange(text));
+      expect(note?.error).toBeUndefined();
+      await act(async () => tap('Verbrauch buchen'));
+      expect(note?.error).toBe(problem);
+    }
+    expect(onSaved).not.toHaveBeenCalled();
     host.close();
     buttons.clear();
   });
