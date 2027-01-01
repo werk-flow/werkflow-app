@@ -93,6 +93,10 @@ test('an address that leaves the app stays readable as text', () => {
   expect(markup).not.toContain('<a');
 });
 
+test('a numbered list goes on with the number the answer gives', () => {
+  expect(render('1. eins\n2. zwei\n\n3. drei\n4. vier')).toContain('<ol start="3"');
+});
+
 const ANSWER = [
   '# Material für die Heizung',
   '',

@@ -2,12 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ClientContactsSection } from '@/components/kunden/client-contacts-section';
+import { ClientSitesSection } from '@/components/kunden/client-sites-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
 import { clientQuickActions } from '@/components/kunden/client-record-tools';
 import type { ContactRequestHandler } from '@/components/kunden/contact-link';
 import { RecordButton } from '@/components/shared/record-actions';
 import { contactMailtoHref } from '@/lib/clients/contact-email';
-import type { ClientContact } from '@/lib/clients/types';
+import type { ClientContact, ClientSite } from '@/lib/clients/types';
 import type { Client } from '@/lib/jobs/types';
 
 const createdAt = '2026-10-01T08:00:00.000Z';
@@ -141,4 +142,56 @@ test('a main contact still being saved cannot be called, and its number waits fo
   expect(call([contact])).toMatchObject({ disabled: true });
   // Archived in this frame: the call goes to the customer at once.
   expect(call([])).toMatchObject({ disabled: false, accessibleName: 'Familie Pohl anrufen' });
+});
+
+const site: ClientSite = {
+  id: 'site-1',
+  organizationId: 'organization-1',
+  clientId: 'client-1',
+  name: 'Heizungskeller',
+  street: null,
+  postalCode: null,
+  city: null,
+  sourceNumber: null,
+  accessNotes: null,
+  notes: null,
+  primaryContactId: null,
+  isPrimary: true,
+  isActive: true,
+  createdBy: null,
+  createdAt,
+  updatedAt: createdAt,
+};
+
+test('a site without a main contact names its access contact, whose number shows its check', () => {
+  const contact: ClientContact = {
+    ...contactWith('petra.pohl@example.de', '030 555 0100'),
+    siteId: site.id,
+    siteRole: 'zugangskontakt',
+  };
+  const html = renderToStaticMarkup(
+    <ClientSitesSection
+      clientId="client-1"
+      clientAddress={null}
+      roles={[]}
+      contacts={[contact]}
+      activeSites={[site]}
+      inactiveSites={[]}
+      equipment={[]}
+      equipmentLoadFailed={false}
+      stale={false}
+      error={null}
+      isPendingRow={() => false}
+      onRequestContact={() => {}}
+      isCheckingContact={(id) => id === contact.id}
+      onOpenRoles={() => {}}
+      onAddSite={() => {}}
+      onAdoptAddress={() => {}}
+      onEditSite={() => {}}
+      onRestoreSite={() => {}}
+    />,
+  );
+  expect(html).toContain('Petra Pohl');
+  expect(html).toContain('030 555 0100');
+  expect(html).toContain('aria-label="Kontaktvorgaben werden geprüft"');
 });
