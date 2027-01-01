@@ -41,6 +41,7 @@ declare global {
       /** Tells every `onTodaySaved` listener without changing what the device answers. */
       notifySaved: () => void;
       setClock: (clock: ClockView) => void;
+      setActionableCount: (count: number) => void;
       /** The person and organization the tab's client contexts hold. */
       setScope: (scope: Scope) => void;
     };
@@ -55,7 +56,7 @@ let scope: Scope = {
   organizationId: '9b000000-0000-4000-8000-0000000000a1',
   role: 'employee',
 };
-const counts: AttentionCounts = {
+let counts: AttentionCounts = {
   actionableCount: window.workerStartOpenTasks ?? 0,
   approvalsCount: 0,
   unreadNotificationCount: 0,
@@ -76,6 +77,10 @@ window.workerStartContract = {
   },
   setClock(next) {
     clock = next;
+    changed();
+  },
+  setActionableCount(count) {
+    counts = { ...counts, actionableCount: count };
     changed();
   },
   setScope(next) {
@@ -121,7 +126,11 @@ export function useClockState(): ClockView {
 }
 
 export function useAttentionCounts(): AttentionCounts {
-  return counts;
+  return useSyncExternalStore(
+    subscribe,
+    () => counts,
+    () => counts,
+  );
 }
 
 /** E7's refresh of the stored day; the spec saves the day through `window.workerStartContract.save`. */

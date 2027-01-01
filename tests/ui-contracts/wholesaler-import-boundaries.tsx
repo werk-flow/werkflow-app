@@ -28,11 +28,13 @@ import type {
 type WholesalerImportContract = {
   /** The file names the fake reader got, and how many „Meter“ articles it reads. */
   read: string[];
+  readerFails: boolean;
   meterArticles: number;
   opened: OpenWholesalerImportInput[];
   /** Each staging call's lines, in the order they arrived. */
   staged: StageWholesalerImportLinesInput['lines'][];
   stageError: string | null;
+  stageHeld: boolean;
   effects: WholesalerPreviewEffects;
   repeat: WholesalerImportPreview['repeat'];
   previewError: string | null;
@@ -191,10 +193,12 @@ const REPORT: WholesalerReportLine[] = [
 function initializeWholesalerImportBoundary(): void {
   window.uiContractWholesalerImport = {
     read: [],
+    readerFails: false,
     meterArticles: 120,
     opened: [],
     staged: [],
     stageError: null,
+    stageHeld: false,
     effects: EFFECTS,
     repeat: null,
     previewError: null,
@@ -221,6 +225,7 @@ export async function stageWholesalerImportLines(
   const contract = window.uiContractWholesalerImport;
   if (contract.stageError) return { success: false, error: contract.stageError };
   contract.staged.push(input.lines);
+  if (contract.stageHeld) return new Promise(() => undefined);
   return { success: true };
 }
 

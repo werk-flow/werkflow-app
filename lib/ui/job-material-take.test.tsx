@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import type { FC, PropsWithChildren } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
@@ -7,6 +8,8 @@ import {
   type MaterialDialogState,
 } from '@/components/inventar/job-material-dialog-model';
 import { fieldMaterialLine } from '@/components/inventar/job-material-line-row';
+import { MaterialSelectionDialog } from '@/components/inventar/job-material-selection-dialog';
+import * as dialogShell from '@/components/ui/dialog';
 import type { JobMaterialLine } from '@/lib/inventory/types';
 
 function dialogRow(patch: Partial<MaterialDialogRow> = {}): MaterialDialogRow {
@@ -116,5 +119,39 @@ describe('a booked material line', () => {
 
   test('a field worker sees no billing figure', () => {
     expect(renderLine({ ...takenLine, billableQuantity: 2 })).not.toContain('Abrechenbar');
+  });
+});
+
+describe('the material search', () => {
+  function takeDialog(isAdminOrManager: boolean): string {
+    // Render the dialog inline because a server render has no portal target.
+    const shell: { DialogContent: FC<PropsWithChildren> } = dialogShell;
+    const content = spyOn(shell, 'DialogContent').mockImplementation(({ children }) => <>{children}</>);
+    try {
+      return renderToStaticMarkup(
+        <MaterialSelectionDialog
+          dialog={dialog({ mode: 'take' })}
+          setDialog={() => {}}
+          items={[]}
+          locations={[]}
+          catalogFailure={null}
+          isSaving={false}
+          isAdminOrManager={isAdminOrManager}
+          isSearching={false}
+          searchFailed={false}
+          onRetrySearch={() => {}}
+          onSave={() => {}}
+        />,
+      );
+    } finally {
+      content.mockRestore();
+    }
+  }
+
+  test('a field worker is never offered a supplier search', () => {
+    const field = takeDialog(false);
+    expect(field).toContain('Artikel, SKU, Barcode, Lager suchen…');
+    expect(field).not.toContain('Lieferant');
+    expect(takeDialog(true)).toContain('Lieferant');
   });
 });

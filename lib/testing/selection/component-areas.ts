@@ -83,6 +83,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'leistungen',
       'offer-delivery',
       'offer-detail-frame',
+      'offer-pdf',
       'offer-position-layout',
       'offer-work-link',
       'offers',
