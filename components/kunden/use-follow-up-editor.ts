@@ -177,7 +177,6 @@ interface FollowUpEditorState {
   transitionFollowUp: (followUp: ClientFollowUp, status: 'completed' | 'cancelled') => void;
 }
 
-/** The follow-up dialog draft with its validation, save and row transitions. */
 const followUpSaveFailure = (code: string): string =>
   describeFailure(
     code,
@@ -185,6 +184,7 @@ const followUpSaveFailure = (code: string): string =>
     'Die Nachfassaktion konnte nicht gespeichert werden.',
   );
 
+/** The follow-up dialog draft with its validation, save and row transitions. */
 export function useFollowUpEditor({
   clientId,
   currentUserId,
