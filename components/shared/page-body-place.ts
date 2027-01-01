@@ -31,17 +31,20 @@ export function keepPlace(body: HTMLElement, gone: readonly HTMLElement[]): () =
   const remember = (): void => {
     if (body.clientHeight > 0) positions.set(window.location.pathname, body.scrollTop);
   };
+  // Older browsers lack `navigation`, and so do the types the Next build uses.
+  const navigation: unknown = 'navigation' in window ? window.navigation : null;
+  const departures = navigation instanceof EventTarget ? navigation : null;
   // The browser reports a scroll with the next frame. A person who leaves before that would come back to an
   // older place, so a navigation reads it too, while the address and the page are still the old ones. A body
-  // that has just come back is not placed yet. Older browsers lack `navigation`, whatever its type says.
+  // that has just come back is not placed yet.
   const leave = (): void => {
     if (shown) remember();
   };
   body.addEventListener('scroll', remember, { passive: true });
-  window.navigation?.addEventListener('navigate', leave);
+  departures?.addEventListener('navigate', leave);
   return () => {
     observer.disconnect();
     body.removeEventListener('scroll', remember);
-    window.navigation?.removeEventListener('navigate', leave);
+    departures?.removeEventListener('navigate', leave);
   };
 }
