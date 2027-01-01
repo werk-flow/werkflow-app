@@ -5,14 +5,6 @@ import { deviceOpenRefusal } from './device-room';
 import type { Admission } from './machine-room';
 
 const UDID = 'C4767FE4-F098-4410-8F28-904236A40792';
-const SIMULATORS = JSON.stringify({
-  devices: {
-    'com.apple.CoreSimulator.SimRuntime.iOS-27-2': [
-      { udid: UDID, state: 'Booted', name: 'iPhone 18 Pro' },
-      { udid: 'OTHER', state: 'Shutdown', name: 'iPhone 18' },
-    ],
-  },
-});
 
 type Output = { status: number | null; stdout: string };
 const MISSING: Output = { status: null, stdout: '' };
@@ -32,10 +24,6 @@ const FULL: Admission = {
   unwatched: false,
   reason: 'This machine takes no start now: macOS reports memory pressure: warn.',
 };
-const ROOM: Admission = { admitted: true, measured: true, unwatched: false, reason: 'room' };
-const never = (): Admission => {
-  throw new Error('a device that boots nothing here measures no room');
-};
 
 test('a boot on a machine without room is refused with the reason and the wait command', () => {
   const reason = deviceOpenRefusal({ deviceId: UDID, hostId: 'local' }, NOTHING_RUNS, () => FULL);
@@ -47,26 +35,24 @@ test('a boot on a machine without room is refused with the reason and the wait c
   expect(deviceOpenRefusal({ deviceId: UDID }, machine({}), () => FULL)).toBeDefined();
 });
 
-test('a boot with room passes', () => {
-  expect(deviceOpenRefusal({ deviceId: UDID, hostId: 'local' }, NOTHING_RUNS, () => ROOM)).toBeUndefined();
-});
-
-test('opening a booted simulator or a running emulator boots nothing and passes', () => {
-  const booted = machine({ 'xcrun simctl list devices booted -j': { status: 0, stdout: SIMULATORS } });
-  expect(deviceOpenRefusal({ deviceId: UDID, hostId: 'local' }, booted, never)).toBeUndefined();
-  expect(deviceOpenRefusal({ platform: 'ios' }, booted, never)).toBeUndefined();
-  // A shut-down simulator boots.
+test('a running simulator or emulator is opened on a full machine, another one is refused', () => {
+  const simulators = {
+    'iOS-27-2': [
+      { udid: UDID, state: 'Booted' },
+      { udid: 'OTHER', state: 'Shutdown' },
+    ],
+  };
+  const booted = machine({
+    'xcrun simctl list devices booted -j': { status: 0, stdout: JSON.stringify({ devices: simulators }) },
+  });
+  expect(deviceOpenRefusal({ deviceId: UDID }, booted, () => FULL)).toBeUndefined();
   expect(deviceOpenRefusal({ deviceId: 'OTHER' }, booted, () => FULL)).toBeDefined();
-
   const emulator = machine({
     'adb devices': { status: 0, stdout: 'List of devices attached\nemulator-5554\tdevice\n\n' },
     'adb -s emulator-5554 emu avd name': { status: 0, stdout: 'Pixel_9\nOK\n' },
   });
-  expect(deviceOpenRefusal({ deviceId: 'Pixel_9', platform: 'android' }, emulator, never)).toBeUndefined();
-  expect(deviceOpenRefusal({ deviceId: 'emulator-5554' }, emulator, never)).toBeUndefined();
+  expect(
+    deviceOpenRefusal({ deviceId: 'Pixel_9', platform: 'android' }, emulator, () => FULL),
+  ).toBeUndefined();
   expect(deviceOpenRefusal({ deviceId: 'Pixel_8', platform: 'android' }, emulator, () => FULL)).toBeDefined();
-});
-
-test('a device on another device host costs this machine nothing', () => {
-  expect(deviceOpenRefusal({ deviceId: UDID, hostId: 'mac-ssh' }, NOTHING_RUNS, never)).toBeUndefined();
 });

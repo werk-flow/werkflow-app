@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import { History, Plus, Save, Send } from 'lucide-react';
 
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -114,23 +115,30 @@ function WorkTemplateBasicsSection({
   onChange: (draft: WorkTemplateDraft) => void;
 }) {
   return (
-    <section className="space-y-4">
-      <h3 className="font-semibold">Grunddaten</h3>
-      <Field label="Name" htmlFor="template-name" required error={nameError}>
-        <Input
-          value={draft.name}
-          disabled={!editable}
-          onChange={(event) => onChange({ ...draft, name: event.target.value })}
-        />
-      </Field>
-      <Field label="Beschreibung" htmlFor="template-description">
-        <Textarea
-          value={draft.description ?? ''}
-          disabled={!editable}
-          onChange={(event) => onChange({ ...draft, description: event.target.value || null })}
-        />
-      </Field>
-    </section>
+    <Section
+      title="Grunddaten"
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-4">
+            <Field label="Name" htmlFor="template-name" required error={nameError}>
+              <Input
+                value={draft.name}
+                disabled={!editable}
+                onChange={(event) => onChange({ ...draft, name: event.target.value })}
+              />
+            </Field>
+            <Field label="Beschreibung" htmlFor="template-description">
+              <Textarea
+                value={draft.description ?? ''}
+                disabled={!editable}
+                onChange={(event) => onChange({ ...draft, description: event.target.value || null })}
+              />
+            </Field>
+          </div>
+        ),
+      }}
+    />
   );
 }
 
@@ -253,22 +261,29 @@ const HISTORY_EVENT_LABELS: Readonly<Record<string, string>> = {
 
 function WorkTemplateHistorySection({ history }: { history: WorkTemplateDetail['history'] }) {
   return (
-    <section className="space-y-3">
-      <div className="flex items-center gap-2">
-        <History className="size-4" />
-        <h3 className="font-semibold">Verlauf</h3>
-      </div>
-      {history.map((event) => (
-        <div key={event.id} className="flex justify-between gap-3 border-b pb-2 text-sm">
-          <span className="min-w-0 break-words">
-            {HISTORY_EVENT_LABELS[event.eventType] ?? 'Geändert'}{' '}
-            {event.versionNumber ? `· Version ${event.versionNumber}` : ''}
-            {event.targetLabel && <span className="block">{event.targetLabel}</span>}
-            <span className="block text-muted-foreground">{event.actorName}</span>
-          </span>
-          <time className="shrink-0 text-muted-foreground">{formatBerlinDateTime(event.createdAt)}</time>
-        </div>
-      ))}
-    </section>
+    <Section
+      title="Verlauf"
+      icon={History}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-3">
+            {history.map((event) => (
+              <div key={event.id} className="flex justify-between gap-3 border-b pb-2 text-sm">
+                <span className="min-w-0 break-words">
+                  {HISTORY_EVENT_LABELS[event.eventType] ?? 'Geändert'}{' '}
+                  {event.versionNumber ? `· Version ${event.versionNumber}` : ''}
+                  {event.targetLabel && <span className="block">{event.targetLabel}</span>}
+                  <span className="block text-muted-foreground">{event.actorName}</span>
+                </span>
+                <time className="shrink-0 text-muted-foreground">
+                  {formatBerlinDateTime(event.createdAt)}
+                </time>
+              </div>
+            ))}
+          </div>
+        ),
+      }}
+    />
   );
 }

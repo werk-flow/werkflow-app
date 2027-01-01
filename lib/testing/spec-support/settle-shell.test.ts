@@ -2,6 +2,12 @@ import { expect, test } from 'bun:test';
 import { shellSettlePlan } from '../../../tests/audit/support/acceptance-settle-plan';
 import { executeShellSettle } from '../../../tests/audit/support/settle-shell';
 
+test('a screen without a frame and a dialog’s page before it opens wait for network idle', () => {
+  for (const view of ['page', 'tab'] as const) expect(shellSettlePlan(view).whenReady).toBe('network-idle');
+  expect(shellSettlePlan('page', '/rechnungen/eingang').whenReady).toBe('network-idle');
+  expect(shellSettlePlan('dialog').beforeOpen).toBe('network-idle');
+});
+
 for (const view of ['framed-page', 'dialog'] as const) {
   test(`${view} awaits subscription and database readiness before draining catch-up, without network idle`, async () => {
     const calls: string[] = [];

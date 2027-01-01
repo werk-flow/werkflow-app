@@ -404,6 +404,9 @@ for (const payload of [
   { ...missedDay(), organizationId: ORGANIZATION_A },
   { ...missedDay(), operationId: id() },
   missedDay({ reason: '' }),
+  // Text Postgres cannot hold.
+  missedDay({ reason: 'Einstempeln\u0000vergessen' }),
+  missedDay({ reason: 'Einstempeln vergessen \ud83d' }),
   missedDay({ kind: 'edit' }),
 ]) {
   const refused = operation({ payload });
