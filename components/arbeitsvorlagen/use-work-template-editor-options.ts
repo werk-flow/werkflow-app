@@ -113,7 +113,7 @@ function createInventoryItemOption(
       trackQuantity: true,
       initialQuantity: 0,
     }).catch(() => null);
-    if (result) attempt.settle();
+    if (result) attempt.settle(attemptKey);
     if (!result?.success) {
       setCreatedInventoryItems((current) => current.filter((created) => created.id !== tempId));
       resolveOptionId(tempId, '');

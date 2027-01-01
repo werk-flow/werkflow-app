@@ -480,6 +480,7 @@ from (values
   ('another price', 'Pressbogen', 275, 'Großhandel Ost', 'CODE-ONCE', '99100000-0000-4000-8000-000000000020', 5),
   ('another supplier', 'Pressbogen', 250, 'Großhandel West', 'CODE-ONCE', '99100000-0000-4000-8000-000000000020', 5),
   ('another barcode', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-TWICE', '99100000-0000-4000-8000-000000000020', 5),
+  ('another Lager', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-ONCE', '99100000-0000-4000-8000-000000000021', 5),
   ('no Lager and no first count', 'Pressbogen', 250, 'Großhandel Ost', 'CODE-ONCE', null, 0)
 ) changed(label, name, price, supplier, barcode, location, quantity);
 do $$
