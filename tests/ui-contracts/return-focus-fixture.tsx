@@ -78,7 +78,9 @@ function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
       </section>
       <section aria-label="Auftrag">
         <StaleRegion {...read} fill>
-          <StaleRegion {...read}>Noch kein Material</StaleRegion>
+          <StaleRegion {...read} notice="Das Material ist eventuell nicht mehr aktuell.">
+            Noch kein Material
+          </StaleRegion>
           <Button onClick={onOpen}>Im Auftrag öffnen</Button>
         </StaleRegion>
       </section>

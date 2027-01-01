@@ -135,11 +135,12 @@ for (const [name, region] of [
     await read('failed');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    // The region's own retry stands first; one further down belongs to a region inside its inert content.
+    // The region's own notice, not that of a region inside its inert content.
     const retry = record
       .getByRole('region', { name: region })
-      .getByRole('button', { name: 'Erneut versuchen' })
-      .first();
+      .getByRole('status')
+      .filter({ hasText: 'Diese Angaben konnten nicht aktualisiert werden' })
+      .getByRole('button', { name: 'Erneut versuchen' });
     await expect(retry).toBeFocused();
     await page.clock.install();
     await read('good');
