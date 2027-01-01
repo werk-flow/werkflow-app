@@ -107,8 +107,13 @@ function EmploymentConditionFields({ form }: { form: EmploymentConditionForm }) 
   );
 }
 
-export function EmploymentConditionDialog({ recordId, condition, onClose }: EmploymentConditionFormInput) {
-  const form = useEmploymentConditionForm({ recordId, condition, onClose });
+export function EmploymentConditionDialog({
+  recordId,
+  condition,
+  onCorrected,
+  onClose,
+}: EmploymentConditionFormInput) {
+  const form = useEmploymentConditionForm({ recordId, condition, onCorrected, onClose });
   const { isSaving, handleSubmit } = form;
 
   return (

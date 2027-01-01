@@ -350,6 +350,15 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'member-role-service-boundaries.ts') };
       },
     );
+    // The Wochenplan and the Konditionen save through their contract's stand-in.
+    builder.onResolve({ filter: /^@\/lib\/personnel\/actions$/ }, (args) => {
+      if (
+        /\/(?:use-(?:work-schedule|employment-condition)-form|work-schedule-section|employment-conditions-section)\.tsx?$/.test(
+          args.importer,
+        )
+      )
+        return { path: join(import.meta.dir, 'personnel-terms-service-boundaries.ts') };
+    });
     builder.onResolve({ filter: /^@\/lib\/members\/actions$/ }, () => ({
       path: join(import.meta.dir, 'member-role-service-boundaries.ts'),
     }));

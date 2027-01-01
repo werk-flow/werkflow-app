@@ -111,6 +111,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'join-requests',
       'member-role',
       'personnel-lifecycle',
+      'personnel-terms',
       'organization',
       'organization-',
       'personnel-settings',

@@ -31603,6 +31603,20 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      update_shown_employment_condition: {
+        Args: {
+          p_actor_id: string;
+          p_condition_id: string;
+          p_employment_type: string;
+          p_note: string;
+          p_organization_id: string;
+          p_shown: Json;
+          p_vacation_days_per_year: number;
+          p_valid_from: string;
+          p_weekly_hours: number;
+        };
+        Returns: undefined;
+      };
       update_shown_instruction_item_details: {
         Args: {
           p_actor_id: string;
@@ -31615,6 +31629,18 @@ export type Database = {
           p_predecessor_item_ids: string[];
           p_requirement_state: string;
           p_shown: Json;
+        };
+        Returns: undefined;
+      };
+      update_shown_work_schedule: {
+        Args: {
+          p_actor_id: string;
+          p_day_minutes: number[];
+          p_note: string;
+          p_organization_id: string;
+          p_schedule_id: string;
+          p_shown: Json;
+          p_valid_from: string;
         };
         Returns: undefined;
       };
