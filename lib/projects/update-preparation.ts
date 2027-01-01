@@ -14,6 +14,7 @@ type ProjectUpdateChanges = z.output<typeof updateProjectArgumentsSchema>['input
 /** The project columns the edit changes, as `update_shown_project` takes them. */
 function projectChangeColumns(
   input: ProjectUpdateChanges,
+  stored: Readonly<Record<string, unknown>>,
   customer: { clientChanged: boolean; resultingSiteId: string | null; resultingContactId: string | null },
 ): Record<string, unknown> | null {
   const updateData: Record<string, unknown> = {};
@@ -28,6 +29,12 @@ function projectChangeColumns(
   if (input.plannedEndDate !== undefined) updateData.planned_end_date = input.plannedEndDate || null;
   if (Object.keys(updateData).length === 0) return null;
   if (input.expected) updateData._expected = openedColumns(input.expected);
+  else if (customer.clientChanged) {
+    // An edit without opened values still must not clear a site or contact saved after this read.
+    updateData._expected = Object.fromEntries(
+      Object.entries(stored).filter(([column]) => column in updateData),
+    );
+  }
   return updateData;
 }
 
@@ -46,7 +53,9 @@ export async function prepareProjectUpdate(
     'updateProject: stored project read failed',
     admin
       .from('projects')
-      .select('client_id, site_id, contact_id')
+      .select(
+        'client_id, site_id, contact_id, name, description, project_number, planned_start_date, planned_end_date',
+      )
       .eq('id', projectId)
       .eq('organization_id', orgId)
       .maybeSingle(),
@@ -94,7 +103,11 @@ export async function prepareProjectUpdate(
     }
   }
 
-  const updateData = projectChangeColumns(input, { clientChanged, resultingSiteId, resultingContactId });
+  const updateData = projectChangeColumns(input, existing, {
+    clientChanged,
+    resultingSiteId,
+    resultingContactId,
+  });
 
   return updateData ? { success: true, changes: updateData } : { success: false, error: 'no_changes' };
 }

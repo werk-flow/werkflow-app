@@ -348,7 +348,8 @@ for (const [input, refusal] of [
 assert.deepEqual(world.revalidations, []);
 
 // Changing the customer is one database call for the caller's organization: the
-// project drops the previous customer's site and contact, and the function moves
+// project drops the previous customer's site and contact, compared under the lock
+// with what the action read, and the function moves
 // the project's jobs in the same transaction (supabase/tests/work_atomic_writes.sql).
 const savedProject = projectRow(projectId, ORGANIZATION_A, 'P/2026 001', { client_id: secondClientId });
 world.rpc = () => ({ data: savedProject, error: null });
@@ -362,7 +363,12 @@ assert.deepEqual(world.rpcCalls, [
       p_organization_id: ORGANIZATION_A,
       p_actor_id: CALLER_ID,
       p_project_id: projectId,
-      p_changes: { client_id: secondClientId, site_id: null, contact_id: null },
+      p_changes: {
+        client_id: secondClientId,
+        site_id: null,
+        contact_id: null,
+        _expected: { client_id: clientId, site_id: siteId, contact_id: null },
+      },
     },
   },
 ]);
