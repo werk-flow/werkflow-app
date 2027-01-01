@@ -7,7 +7,6 @@
 // refusals, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { isValidElement } from 'react';
 import { CALLER_ID, ORGANIZATION_A, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
@@ -353,7 +352,6 @@ assert.deepEqual(
 
 const { InvoiceDraft } = await import('@/components/rechnungen/invoice-draft');
 const { InvoiceEditor } = await import('@/components/rechnungen/invoice-editor-lazy');
-const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
 assert.ok(Array.isArray(prefilled));
 const depositLines: unknown[] = prefilled;
 for (const [role, stored] of [
@@ -427,10 +425,8 @@ for (const [role, stored] of [
   // check or complete the prefilled line.
   assert.ok(editor);
   const draftPage = await renderTree(() => editor, new Set([InvoiceDraft]));
-  const frame = draftPage.find((element) => element.type === RecordPageFrame);
-  const region = field(frame, 'props', 'state', 'main', '0', 'region');
-  assert.ok(isValidElement(region), `${role}: the draft has no content`);
-  const shownEditor = (await renderTree(() => region)).find((element) => element.type === InvoiceEditor);
+  const shownEditor = draftPage.find((element) => element.type === InvoiceEditor);
+  assert.ok(shownEditor, `${role}: the draft has no editor`);
   assert.deepEqual(field(shownEditor, 'props', 'invoice'), field(editor, 'props', 'invoice'));
   assert.equal(field(shownEditor, 'props', 'invoice', 'kind'), 'anzahlungsrechnung');
   assert.equal(field(shownEditor, 'props', 'action'), 'issue', `${role}: the draft cannot be issued`);
