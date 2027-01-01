@@ -201,7 +201,7 @@ for (const [onPage, inBrowser] of [
   [WRONG, REFUSED],
   [REFUSED, WRONG],
 ] as const) {
-  test(`with ${onPage.code} on the page and ${inBrowser.code} from another tab, the clock is wrong until one retry clears both`, async () => {
+  test(`with ${onPage.code} on the page and ${inBrowser.code} from another tab, the clock is wrong until one committed change clears both`, async () => {
     const start = command('start');
     await capture(WORKER, start);
     spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(full);
