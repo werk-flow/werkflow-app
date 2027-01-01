@@ -1,8 +1,16 @@
 -- A Zeitkonto counts only the days from its opening date since
--- werk-flow/werkflow-planning#1532. Add one part to 20271222120153 so an open
--- month in which an account opens after its first day, prepared under the old
--- rule, needs a fresh calculation. The base already holds the event that every
--- opening and every change of its date writes, so a constant is enough.
+-- werk-flow/werkflow-planning#1532.
+--
+-- 1. compute_p1_23_source_fingerprint: add one part to 20271222120153 so an open
+--    month in which an account opens after its first day, prepared under the old
+--    rule, needs a fresh calculation. The base already holds the event that every
+--    opening and every change of its date writes, so a constant is enough.
+-- 2. prepare_time_period: refuse such a month when the app does not say that it
+--    counted from that day. The previous build would store the old numbers under the
+--    new fingerprint, during a release or after a rollback. The rest of the function is
+--    20271222120037_keep_earlier_employments.sql's.
+--
+-- Same signatures, results and grants.
 create or replace function app_private.compute_p1_23_source_fingerprint(
   p_organization_id uuid,
   p_period_start_date date,
@@ -138,4 +146,101 @@ returns text language sql stable security definer set search_path = '' as $$
       and account.opened_on > p_period_start_date
       and account.opened_on <= p_period_end_date
   ) then '{"balance_from_opening_date": 0}'::jsonb else '{}'::jsonb end)::text, 'sha256'), 'hex');
+$$;
+
+create or replace function public.prepare_time_period(
+  p_actor_id uuid,
+  p_organization_id uuid,
+  p_period_start_date date,
+  p_period_end_date date,
+  p_source_fingerprint text,
+  p_employee_results jsonb,
+  p_daily_results jsonb,
+  p_sources jsonb,
+  p_findings jsonb,
+  p_operation_id uuid,
+  p_request_hash text
+) returns uuid language plpgsql security definer set search_path = '' as $$
+begin
+  if not app_private.is_p1_23_org_manager(p_organization_id, p_actor_id) then
+    raise exception 'forbidden';
+  end if;
+  if jsonb_typeof(p_employee_results) is distinct from 'array'
+     or jsonb_typeof(p_daily_results) is distinct from 'array'
+     or jsonb_typeof(p_sources) is distinct from 'array'
+     or jsonb_typeof(p_findings) is distinct from 'array' then
+    raise exception 'invalid_period_payload';
+  end if;
+  if exists (
+    select employed.employee_record_id
+    from app_private.employee_records_employed_between(
+      p_organization_id, p_period_start_date, p_period_end_date
+    ) employed
+    except
+    select (value->>'employee_record_id')::uuid
+    from jsonb_array_elements(p_employee_results)
+  ) or exists (
+    select (value->>'employee_record_id')::uuid
+    from jsonb_array_elements(p_employee_results)
+    except
+    select employed.employee_record_id
+    from app_private.employee_records_employed_between(
+      p_organization_id, p_period_start_date, p_period_end_date
+    ) employed
+  ) then
+    raise exception 'incomplete_period_population';
+  end if;
+  -- The app says how many earlier employments its targets counted, and the count is
+  -- stored nowhere. A release from before this table sends none: it would give the days
+  -- of an earlier employment no target and no absence, so such a month is refused.
+  if exists (
+    select 1 from jsonb_array_elements(p_employee_results) result
+    where coalesce((result.value ->> 'earlier_employments')::integer, 0) is distinct from (
+      select count(*) from public.employee_earlier_employments earlier
+      where earlier.organization_id = p_organization_id
+        and earlier.employee_record_id = (result.value ->> 'employee_record_id')::uuid
+        and coalesce(earlier.first_day, p_period_start_date) <= p_period_end_date
+        and earlier.last_day >= p_period_start_date
+    )
+  ) then
+    raise exception 'incomplete_period_population';
+  end if;
+  -- The app says from which day it counted a Zeitkonto that opens after the first day, and
+  -- the day is stored nowhere. A release from before this migration sends none: it would count
+  -- the days before the opening too, so such a month is refused.
+  if exists (
+    select 1 from jsonb_array_elements(p_employee_results) result
+    join public.time_accounts account
+      on account.organization_id = p_organization_id
+      and account.employee_record_id = (result.value ->> 'employee_record_id')::uuid
+    where account.opened_on > p_period_start_date
+      and account.opened_on <= p_period_end_date
+      and (result.value ->> 'account_opened_on')::date is distinct from account.opened_on
+  ) then
+    raise exception 'stale_source_fingerprint';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_daily_results) daily
+    where not exists (
+      select 1 from jsonb_array_elements(p_employee_results) result
+      where result->>'id' = daily->>'employee_result_id'
+    )
+  ) or exists (
+    select 1 from jsonb_array_elements(p_sources) source
+    where not exists (
+      select 1 from jsonb_array_elements(p_employee_results) result
+      where result->>'id' = source->>'employee_result_id'
+    )
+  ) then
+    raise exception 'invalid_result_payload_parent';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(
+    p_organization_id::text || ':p1-23-period:' || p_period_start_date::text, 0
+  ));
+  return public.prepare_time_period_p1_23_base(
+    p_actor_id, p_organization_id, p_period_start_date, p_period_end_date,
+    p_source_fingerprint, p_employee_results, p_daily_results, p_sources,
+    p_findings, p_operation_id, p_request_hash
+  );
+end;
 $$;

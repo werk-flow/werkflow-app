@@ -375,6 +375,8 @@ function appendEmployeePeriodResults(
     authoritative_targets: calculation.hasAuthoritativeTargets,
     // Not stored: prepare_time_period refuses a month whose targets missed one of them.
     earlier_employments: earlierEmploymentsBetween(employmentOf(employee), bounds.start, bounds.end).length,
+    // Not stored either: it refuses a month that opens the account and was counted from another day.
+    account_opened_on: account?.opened_on ?? null,
   });
   pushEmployeeFindings({
     employee,

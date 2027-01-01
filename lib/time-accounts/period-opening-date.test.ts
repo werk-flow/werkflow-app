@@ -92,6 +92,8 @@ if (ownProcess)
         period_delta_minutes: OPENING_MINUTES,
         closing_balance_minutes: OPENING_MINUTES,
         overtime_candidate_minutes: 0,
+        // prepare_time_period refuses a month counted from another day.
+        account_opened_on: '2026-11-16',
       });
       expect(overtime).toEqual([]);
     });
