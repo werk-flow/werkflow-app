@@ -39,8 +39,11 @@ for (const role of ['admin', 'employee'] as const) {
       await expect(visit('Wartung 11. spät')).not.toBeInViewport();
       await openAndReturn('A-2', 'Wartung 8. früh');
       const sunday = pane.getByRole('button', { name: 'So 13.9.', exact: true });
+      const sundayVisits = pane.getByRole('region', { name: 'So 13.9.', exact: true });
+      await expect(sundayVisits).not.toBeInViewport();
       await sunday.click();
       await expect(sunday).toBeInViewport({ ratio: 1 });
+      await expect(sundayVisits).toBeInViewport();
       await openAndReturn('A-1', 'Wartung 11. spät');
       await expect(sunday).toHaveAttribute('aria-pressed', 'true');
       await expect(sunday, 'the date strip still shows the chosen day').toBeInViewport({ ratio: 1 });
