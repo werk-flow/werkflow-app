@@ -116,6 +116,7 @@ function calculationFor(drawn: Drawn, intervals: readonly TimeActivityInterval[]
     employeeRecordId: EMPLOYEE.id,
     periodStart: drawn.period.start,
     periodEnd: drawn.period.end,
+    accountOpenedOn: drawn.period.start,
     previousBalanceMinutes: 0,
     // No finding here reads a supplement, and supplements cost most of a calculation.
     policy: { ...drawn.policy, supplementRules: [] },

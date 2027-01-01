@@ -87,6 +87,7 @@ function closeDay(input: {
     employeeRecordId: APPRENTICE.id,
     periodStart: date,
     periodEnd: date,
+    accountOpenedOn: date,
     previousBalanceMinutes: 0,
     policy,
     standbyRules: [],
