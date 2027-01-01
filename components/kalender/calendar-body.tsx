@@ -36,7 +36,8 @@ import type { CalendarMutations } from './mutations/use-calendar-mutations';
 import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
-import type { CalendarOverlays } from './use-calendar-overlays';
+import { useSetDialogs } from './calendar-open-dialogs';
+import type { CalendarPanels } from './use-calendar-panels';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
 import { useTodayJump } from './use-today-jump';
@@ -61,7 +62,7 @@ type CalendarSurfaceProps = {
 };
 
 type CalendarBodyProps = CalendarSurfaceProps & {
-  overlays: CalendarOverlays;
+  panels: CalendarPanels;
   scrollContainerRef: React.RefObject<HTMLDivElement | null>;
   isLoading: boolean;
   isReloading: boolean;
@@ -78,7 +79,7 @@ type CalendarBodyProps = CalendarSurfaceProps & {
  * moved, so every card in it counts as unconfirmed (lib/ui/unconfirmed.ts).
  */
 export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
-  const { overlays, scrollContainerRef, isLoading, isReloading, calendarStale, showUnavailable, ...surface } =
+  const { panels, scrollContainerRef, isLoading, isReloading, calendarStale, showUnavailable, ...surface } =
     props;
   useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
@@ -86,6 +87,7 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
   const { parkingFailed } = surface.data;
   const { inPanel, staleWeek, readError } = useCalendarNotice(props);
   const queue = useContext(CalendarQueueContext);
+  const setDialogs = useSetDialogs();
   const holdWeek = queue?.inert;
   const inert = (isReloading || calendarStale) && !holdWeek;
   return (
@@ -110,25 +112,25 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
             />
           </CalendarPane>
         </CalendarColumn>
-        {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
+        {surface.isAdminOrManager && panels.dispatchPanelOpen && (
           <DispatchPanel
-            onClose={() => overlays.setDispatchPanelOpen(false)}
+            onClose={() => panels.setDispatchPanelOpen(false)}
             onChanged={surface.data.handleSilentRefresh}
           />
         )}
-        {surface.isAdminOrManager && overlays.parkplatzOpen && (
+        {surface.isAdminOrManager && panels.parkplatzOpen && (
           <ParkplatzPanel
             error={inPanel ? readError : null}
             loading={!parkingFailed && surface.data.parkingLoading}
             jobs={surface.viewScope.filteredParkedJobs}
-            onClose={() => overlays.setParkplatzOpen(false)}
+            onClose={() => panels.setParkplatzOpen(false)}
             memberNames={surface.viewScope.memberNameMap}
             parkingContexts={surface.data.parkingContexts}
             onEditContext={(job) => {
               parkFlowRef.current = null;
               setParkingContextJob(job);
             }}
-            onDispatchJob={(job) => overlays.setParkedDispatchJob(job)}
+            onDispatchJob={(job) => setDialogs({ parkedDispatchJob: job })}
             onScheduleJob={(job) => setScheduleParkedJob(job)}
           />
         )}
@@ -142,7 +144,7 @@ function useCalendarNotice({
   calendarStale,
   showUnavailable,
   viewState,
-  overlays,
+  panels,
   data,
   isAdminOrManager,
   scrollContainerRef,
@@ -150,7 +152,7 @@ function useCalendarNotice({
   const queue = useContext(CalendarQueueContext);
   const retry = useServerAction(data.handleManualRefresh);
   // A phone panel covers the calendar. Show the one retry there while it is open.
-  const inPanel = data.parkingFailed && overlays.parkplatzOpen;
+  const inPanel = data.parkingFailed && panels.parkplatzOpen;
   const staleWeek = calendarStale && isAdminOrManager && viewState.view === 'week' && !inPanel;
   const unavailable = showUnavailable ? viewState.view : null;
   const title = calendarReadFailure(calendarStale, data.parkingFailed, unavailable, staleWeek);
