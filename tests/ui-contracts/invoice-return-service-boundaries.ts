@@ -1,9 +1,9 @@
 import type { ReturnInvoiceInput } from '@/lib/invoices/release';
-import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { holdWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
-// What components/rechnungen/invoice-release.tsx reaches on the server: „Zurückgeben“ waits for the
-// spec's answer, and a refresh tells the fixture to render what is saved.
+// What components/rechnungen/invoice-release.tsx reaches on the server: „Zurückgeben“ and
+// „Zur Freigabe vorlegen“ wait for the spec's answer, and a refresh tells the fixture to render what is saved.
 
 /** `answer_lost` throws, as a return whose answer never arrived. */
 export async function returnInvoiceToDraft(
@@ -14,7 +14,7 @@ export async function returnInvoiceToDraft(
   return refusal ? { success: false, error: refusal } : { success: true, version: 4 };
 }
 
-export const submitInvoiceForRelease = unexpectedWrite;
+export { submitInvoiceForRelease } from './invoice-editor-service-boundaries';
 
 export function useRouter(): { refresh: () => void } {
   return { refresh: () => void window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT)) };

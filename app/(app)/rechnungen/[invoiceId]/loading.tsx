@@ -1,5 +1,5 @@
-import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
+import { InvoiceLoading } from '@/components/rechnungen/invoice-draft-skeleton';
 
-export default function InvoiceLoading() {
-  return <InvoicePageSkeleton />;
+export default function InvoicePageLoading() {
+  return <InvoiceLoading />;
 }

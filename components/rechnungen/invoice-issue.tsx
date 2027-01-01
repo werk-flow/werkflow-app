@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { useKeptRecordHold } from '@/components/shared/kept-record';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { RecordRow } from '@/components/shared/record-rows';
 import { useBanner } from '@/components/ui/banner';
@@ -46,6 +47,7 @@ export function IssueInvoiceButton({
   const { showBanner } = useBanner();
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run } = useServerAction(issueInvoice);
+  const held = useKeptRecordHold();
   // The draft's version and a Schlussrechnung's instalments and Skonto as the office saw them when it
   // opened the confirmation, not after a refresh.
   const seen = useRef<{ version: number; deductions: string[]; skonto: number | null }>({
@@ -77,6 +79,7 @@ export function IssueInvoiceButton({
           : 'Die Rechnung erhält die nächste Rechnungsnummer und das heutige Rechnungsdatum. Danach lässt sie sich weder ändern noch löschen; ihr Original wird zehn Jahre aufbewahrt.'
       }
       confirmLabel={releasing ? 'Freigeben' : 'Jetzt ausstellen'}
+      confirmDisabled={held !== null}
       onConfirm={async () => {
         if (unsaved) return 'Speichere zuerst deine Änderungen.';
         onFindings([]);
@@ -107,7 +110,9 @@ export function IssueInvoiceButton({
         router.refresh();
         return null;
       }}
-    />
+    >
+      {held}
+    </ConfirmActionDialog>
   );
 }
 

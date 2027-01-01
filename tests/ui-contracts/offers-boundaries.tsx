@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
-import { KeptOffer, KeptOfferRecord } from '@/components/angebote/kept-offer';
+import { KeptRecord, KeptRecordRegion } from '@/components/shared/kept-record';
 import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
 import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
 import { OfferKi, OfferKiButton } from '@/components/angebote/offer-ki';
@@ -324,7 +324,7 @@ export function OffersContractFixture(): React.JSX.Element {
           }
         >
           <ProfileReady />
-          <KeptOffer offerId={OFFER.id} failed={failed}>
+          <KeptRecord recordId={OFFER.id} failed={failed}>
             {failed ? (
               <p>Kein Angebot</p>
             ) : (
@@ -345,15 +345,15 @@ export function OffersContractFixture(): React.JSX.Element {
                       {draft}
                     </OfferDraftFrame>
                   ) : (
-                    <KeptOfferRecord>
+                    <KeptRecordRegion>
                       {controls}
                       {draft}
-                    </KeptOfferRecord>
+                    </KeptRecordRegion>
                   )}
                 </OfferSteps>
               </OfferUnsavedProvider>
             )}
-          </KeptOffer>
+          </KeptRecord>
         </UserProfileProvider>
       </main>
     </BannerProvider>
