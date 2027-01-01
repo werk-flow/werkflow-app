@@ -47,10 +47,10 @@ export interface CalendarContainerProps {
   isAdminOrManager: boolean;
   members: CalendarMember[];
   organizationSettings: OrganizationTimeTrackingSettings;
-  holidayCalendar?: OrganizationHolidayCalendar;
+  holidayCalendar?: OrganizationHolidayCalendar | undefined;
   /** Server-rendered window with the exact range it was read for (PF-17). */
   initialData?: CalendarInitialData | undefined;
-  initialDate?: string;
+  initialDate?: string | undefined;
   /** The caller's saved preferences (P1-24a, criterion 20). */
   initialPreferences: CalendarPreferences;
   /** The landing view the page resolved from the preferences and the role (D1). */
@@ -99,6 +99,7 @@ function useScopedCalendarReads({
   const todayIso = getBusinessTodayIso();
   const viewState = useCalendarViewState({
     phone,
+    isAdminOrManager,
     organizationId,
     initialPreferences,
     initialView,

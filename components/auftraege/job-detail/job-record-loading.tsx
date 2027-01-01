@@ -6,7 +6,12 @@ import type { RegionState } from '@/components/shared/section';
 import type { ReactElement, ReactNode } from 'react';
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
 import { WorkBillingPartiesSkeleton } from '../shared/work-billing-parties-skeleton';
-import { Link2, Plus, Upload, UserPlus } from 'lucide-react';
+import {
+  CONTEXTUAL_DOCUMENT_LIST_CLASS,
+  ContextualDocumentRowFrame,
+  ContextualDocumentsSkeleton,
+} from '@/components/dokumente/contextual-documents-layout';
+import { Plus, UserPlus } from 'lucide-react';
 import { RecordPageFrame, type StandardRecord } from '@/components/shared/record-page-frame';
 import { JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { RecordRow } from '@/components/shared/record-rows';
@@ -14,12 +19,11 @@ import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skele
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
-import { cn } from '@/lib/utils';
 import * as labels from './job-record-labels';
 
 const stock = Array.from({ length: 4 }, (_, index) => (
   <div key={index} className="border-b pb-2 last:border-b-0">
-    <div className="flex items-center gap-2">
+    <div className="flex min-h-15 items-center gap-2">
       <div className="min-w-0 flex-1">
         <RecordRow kind="quantity" loading title="" quantity="" status="Nicht entnommen" />
       </div>
@@ -32,10 +36,18 @@ const stock = Array.from({ length: 4 }, (_, index) => (
   </div>
 ));
 
-function fileRow(key: number) {
-  return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
-}
-const files = Array.from({ length: 3 }, (_, index) => fileRow(index));
+// A file's facts take two lines in the narrow column and on the phone.
+const files = Array.from({ length: 3 }, (_, index) => (
+  <ContextualDocumentRowFrame key={index} skeleton>
+    <Skeleton className="size-8 shrink-0 rounded-full" />
+    <div className="min-w-0 flex-1">
+      <Skeleton className="h-5 w-2/3" />
+      <Skeleton className="mt-0.5 h-8 w-3/4" />
+    </div>
+    <IconButtonSkeleton />
+  </ContextualDocumentRowFrame>
+));
+const teamRow = <RecordRow kind="file" loading title="" meta=" " icon="document" actions />;
 const history = (
   <div className="divide-y">
     {['70%', '54%', '62%', '48%'].map((width) => (
@@ -92,10 +104,10 @@ export function jobPlaceholder(id: string, title: string, skeleton: ReactElement
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
 }
 
-function jobFactPlaceholder(id: string, title: string, children: ReactNode, project = false) {
+function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
   const region = (
     <div className="space-y-1">
-      {workPlaceholder(title, cn('w-fit font-medium', project ? 'text-xs' : 'text-action'))}
+      {workPlaceholder(title, 'w-fit text-xs font-medium')}
       {children}
     </div>
   );
@@ -128,13 +140,12 @@ function relationPlaceholders(project: boolean) {
     'client',
     'Kunde',
     <>
-      {workPlaceholder('Familie Beispiel', cn('w-fit text-base font-semibold', project && 'leading-5'))}
+      {workPlaceholder('Familie Beispiel', 'h-5 w-fit text-base font-semibold')}
       {workPlaceholder('Privat', 'w-fit text-action')}
       {workPlaceholder('0000 123456', 'w-fit text-action')}
       {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
       {workPlaceholder('0000 234567', 'w-fit text-action')}
     </>,
-    project,
   );
   const site = jobFactPlaceholder(
     'site',
@@ -144,7 +155,6 @@ function relationPlaceholders(project: boolean) {
       {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
       {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
     </>,
-    project,
   );
   if (!project) return [client, site];
   // The project reads its site and contact together, so one stale region holds both facts.
@@ -184,7 +194,7 @@ export function jobLoadingFacts(nested: boolean, project = false) {
         workPlaceholder('Alex Beispiel', 'w-fit text-action')
       ) : (
         <div className="space-y-3">
-          <Skeleton className="h-16" />
+          <Skeleton className="h-15" />
           <ButtonSkeleton variant="outline" size="sm">
             Projektleitung benennen
           </ButtonSkeleton>
@@ -254,7 +264,7 @@ export const workRecordLoading = {
       {
         id: 'material',
         region: (
-          <>
+          <div>
             <div className="mb-2.5 flex items-center gap-2">
               {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
               <ButtonSkeleton variant="ghost" size="sm">
@@ -264,25 +274,29 @@ export const workRecordLoading = {
               <IconButtonSkeleton />
             </div>
             {stock}
-          </>
+          </div>
         ),
       },
     ],
     afterFacts: [
       {
-        ...jobPlaceholder('files', 'Dokumente & Bilder', <>{files}</>),
-        actions: [
-          { label: 'Verknüpfen', icon: Link2, loading: true, outline: true },
-          { label: 'Hochladen', icon: Upload, loading: true, outline: true },
-        ],
-        count: null,
+        id: 'files',
+        region: (
+          <ContextualDocumentsSkeleton
+            {...labels.JOB_DOCUMENTS}
+            bare
+            canUpload
+            canAttach
+            placeholder={<div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>{files}</div>}
+          />
+        ),
       },
     ],
   },
   continuation: [
     jobPlaceholder('dispatch', 'Mein Einsatz', JOB_DISPATCH_CARD_SKELETON),
     {
-      ...jobPlaceholder('team', 'Zugewiesene Mitarbeiter', fileRow(0)),
+      ...jobPlaceholder('team', 'Zugewiesene Mitarbeiter', teamRow),
       count: null,
       action: { label: 'Zuweisen', icon: UserPlus, loading: true },
     },

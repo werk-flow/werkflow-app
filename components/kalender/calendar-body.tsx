@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
+import { useContext, useMemo } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import {
   CalendarGrid,
@@ -8,21 +8,23 @@ import {
   CALENDAR_WEEK_SCROLL_STYLE,
 } from '@/components/shared/calendar-grid';
 import { VisitLegend } from '@/components/shared/calendar-visit';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
+import { scopedEntries, scopedJobs } from '@/lib/calendar/member-scope';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { useCalendarAnnounce } from './surface/live-region';
 import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
-import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
-import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
+import { knownDayLabel } from '@/lib/calendar/header-labels';
+import { calendarAnchorDate } from '@/lib/calendar/navigation';
+import { cn, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
 import { CalendarColumn, CalendarQueueContext } from '@/components/shared/calendar-page';
@@ -36,6 +38,7 @@ import type { CalendarData } from './use-calendar-data';
 import type { CalendarOverlays } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
+import { useTodayJump } from './use-today-jump';
 import type { ParkFlowState } from './use-park-flow';
 
 type CalendarSurfaceProps = {
@@ -195,6 +198,7 @@ function CalendarPlan({
   error: React.ReactNode;
 }) {
   const queue = useContext(CalendarQueueContext);
+  const firstFrame = !useHydrated() && !isLoading;
   const content = showUnavailable ? (
     <FailedSurface {...surface} error={error} />
   ) : isLoading ? (
@@ -202,15 +206,28 @@ function CalendarPlan({
   ) : (
     <CalendarSurface {...surface} />
   );
-  if (!queue?.active) return content;
-  const { viewState, todayIso } = surface;
+  const { viewState, todayIso, isAdminOrManager } = surface;
+  const ownDay = viewState.view === 'day' && !isAdminOrManager;
+  if (viewState.view !== 'week' && !ownDay) return content;
+  // The server cannot know the width, so CSS shows a phone its own layout until hydration.
   // A resolved week chooses its phone preview after Plantafel has applied the saved filters.
-  const firstWeek = queue.firstFrame && !isLoading && showUnavailable;
+  const firstWeek = firstFrame && !ownDay && showUnavailable;
+  const firstDay = firstFrame && ownDay && !showUnavailable;
   return (
     <>
-      {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
+      {firstWeek &&
+        loadingPhoneWeek(
+          weekColumns(viewState, todayIso),
+          isAdminOrManager ? 6 : 1,
+          viewState.phoneSelection.date,
+        )}
+      {firstDay && (
+        <div className="sm:hidden">
+          <LoadingSurface {...surface} />
+        </div>
+      )}
       {/* Detach both parts together so the queue can measure focus before the dates disappear. */}
-      {queue.inert && (
+      {queue?.inert && (
         <div className="contents">
           <PhoneDates
             columns={weekColumns(viewState, todayIso)}
@@ -221,8 +238,10 @@ function CalendarPlan({
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
       <div
-        inert={queue.inert}
-        className={firstWeek ? 'hidden sm:block' : queue.inert ? 'opacity-60' : 'contents'}
+        inert={queue?.inert}
+        className={
+          firstWeek || firstDay ? 'contents max-sm:hidden' : queue?.inert ? 'opacity-60' : 'contents'
+        }
       >
         {content}
       </div>
@@ -284,13 +303,20 @@ function LoadingSurface({
   viewState,
   todayIso,
   isAdminOrManager,
-}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
+  data,
+  currentUserId,
+}: CalendarSurfaceProps): React.JSX.Element {
   const { density } = viewState.preferences;
   return (
     <KalenderContentSkeleton
       view={viewState.view}
       selectedDate={viewState.phoneSelection.date}
       monthAnchor={toLocalDateString(viewState.currentDate)}
+      dayLabel={
+        isAdminOrManager
+          ? undefined
+          : knownDayLabel(data.range, currentUserId, toLocalDateString(viewState.currentDate))
+      }
       isAdminOrManager={isAdminOrManager}
       density={density}
       columns={viewState.view === 'week' ? weekColumns(viewState, todayIso) : undefined}
@@ -338,6 +364,29 @@ function everyViewProps(
   };
 }
 
+/** Keep the phone's member scope, but apply the layer switches after grouping by day and person. */
+function dayContent({
+  phone,
+  viewState,
+  viewScope,
+  data,
+  isAdminOrManager,
+  currentUserId,
+}: CalendarSurfaceProps) {
+  const { filteredJobs, filteredEntries, selectedMemberIds } = viewScope;
+  const scope = { isManager: isAdminOrManager, currentUserId, selectedMemberIds };
+  const hideJobs = phone && !viewState.preferences.showJobs;
+  const hideHours = phone && !viewState.showWorkingHours;
+  return {
+    jobs: hideJobs ? scopedJobs(data.range.jobs, true, { ...scope, view: 'day' }) : filteredJobs,
+    entries: hideHours ? scopedEntries(data.range.entries, true, scope) : filteredEntries,
+    hiddenLayers: {
+      ...(hideJobs && { job: () => viewState.updatePreferences({ showJobs: true }) }),
+      block: hideHours,
+    },
+  };
+}
+
 /** The week board, the day view or the month, fed by the one range owner and the one optimistic owner. */
 function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   const { viewState, viewScope, data, phone, organizationSettings, currentUserId, currentUserRole } = props;
@@ -369,11 +418,11 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
     return (
       <DayView
         {...everyView}
+        {...dayContent(props)}
         phone={phone}
         date={currentDate}
         zoom={viewState.dayZoom}
         onZoomChange={viewState.setDayZoom}
-        entries={viewScope.filteredEntries}
         members={viewScope.filteredMembers}
         board={board}
         organizationSettings={organizationSettings}
@@ -419,41 +468,4 @@ function isolateBoardRow(
       memberUserIds:
         selectedMemberIds?.length === 1 && selectedMemberIds[0] === row.userId ? null : [row.userId],
     });
-}
-
-// A repeated jump in the same week still scrolls. An uncovered window waits
-// for the ready render, when the requested day actually belongs to the board.
-function useTodayJump(
-  ref: React.RefObject<HTMLDivElement | null>,
-  { todayIso, viewState: { todayJump, view } }: CalendarSurfaceProps,
-  ready: boolean,
-) {
-  const last = useRef<Date | null>(null);
-  const announce = useCalendarAnnounce();
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (
-      !root ||
-      !ready ||
-      !todayJump ||
-      todayJump === last.current ||
-      !isCurrentCalendarPeriod(todayJump, 'day', todayIso)
-    )
-      return;
-    last.current = todayJump;
-    const section = root.querySelector<HTMLElement>(
-      `[data-calendar-day="${todayIso}"],[data-month-cell="${todayIso}"]`,
-    );
-    const column = root.querySelector<HTMLElement>(`[data-board-column="${todayIso}"]`);
-    const target = section ?? root;
-    target.focus({ preventScroll: true });
-    if (section) section.scrollIntoView({ block: view === 'month' ? 'center' : 'start', inline: 'nearest' });
-    else {
-      root.scrollTop = 0;
-      // The day timeline owns its hour offset, even on a repeated jump to the same date.
-      if (view === 'week') root.scrollLeft = 0;
-      column?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    }
-    announce(`Heute, ${formatGermanDate(todayIso)}`);
-  }, [ref, ready, todayJump, todayIso, view, announce]);
 }

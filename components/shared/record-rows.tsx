@@ -1,20 +1,10 @@
 import Link from 'next/link';
-import {
-  ChevronRight,
-  FileCheck2,
-  FileText,
-  Image,
-  ReceiptText,
-  Truck,
-  Warehouse,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronRight, FileCheck2, FileText, Image, ReceiptText, type LucideIcon } from 'lucide-react';
 import { Children, type ComponentProps, type ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { ListRow } from '@/components/ui/list-row';
 import { FigureMarker } from '@/components/ui/figure-marker';
-import { Marker } from '@/components/ui/marker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -32,21 +22,6 @@ export type FileKind = keyof typeof FILE_GLYPHS;
 /** The round sign of a file, one glyph for each kind. */
 export function FileIcon({ kind }: { kind: FileKind }) {
   return <KindIcon action={FILE_GLYPHS[kind]} />;
-}
-
-const MATERIAL_SIGNS = {
-  reserved: { family: null, glyph: Warehouse },
-  ordered: { family: 'waiting', glyph: Truck },
-} as const;
-export type MaterialState = keyof typeof MATERIAL_SIGNS;
-
-/** Where a material of the record is. The words are the caller's, as in `Marker`. */
-export function MaterialMarker({ name, children }: { name: MaterialState; children: ReactNode }) {
-  return (
-    <Marker {...MATERIAL_SIGNS[name]} wrap>
-      {children}
-    </Marker>
-  );
 }
 
 /** The checks below the strip carry the details. Only the supplied summary is read aloud. */

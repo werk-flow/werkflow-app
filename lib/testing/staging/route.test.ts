@@ -220,3 +220,37 @@ test('photo sign-in opens the dashboard as a fresh navigation without replaying 
   expect(route.sent).toHaveLength(1);
   expect(route.outcome.fulfilled).toEqual({ html: navigationTo(STAGING_ORIGIN + '/dashboard') });
 });
+
+test("a signed-out prefetch of the login page's logo link is dropped without failing the photo journey", async () => {
+  const org = '470b20c3-c71e-4936-b88f-0531dcea1206';
+  const logo = STAGING_ORIGIN + '/?_rsc=made-up';
+  const run = async (url: string, location: string, prefetch: boolean, method = 'GET') => {
+    const route = fakeRoute(asset(url, method), { [url]: { status: 307, location } });
+    if (prefetch) route.headers['next-router-prefetch'] = '1';
+    await route.run(org);
+    expect(route.sent.map((hop) => hop.url)).toEqual([url]);
+    expect(route.outcome).toEqual({ aborted: true });
+    return { refused: route.refused, fatal: route.fatal };
+  };
+  expect(await run(logo, '/login', true)).toEqual({ refused: [STAGING_ORIGIN], fatal: [] });
+  const fatal = { refused: [], fatal: [STAGING_ORIGIN] };
+  expect(await run(logo, '/login', false)).toEqual(fatal);
+  expect(await run(logo, '/login', true, 'POST')).toEqual(fatal);
+  expect(await run(logo, '/login?token=hidden', true)).toEqual(fatal);
+  expect(await run(STAGING_ORIGIN + '/auftraege', '/login', true)).toEqual(fatal);
+});
+
+test('a prefetch that carries credentials fails the journey on a redirect, in and outside photo mode', async () => {
+  const logo = STAGING_ORIGIN + '/?_rsc=made-up';
+  for (const org of [undefined, '470b20c3-c71e-4936-b88f-0531dcea1206'])
+    for (const header of ['authorization', 'apikey', 'cookie']) {
+      const route = fakeRoute(asset(logo), { [logo]: { status: 307, location: '/login' } });
+      Object.assign(route.headers, { 'next-router-prefetch': '1', [header]: 'made-up' });
+      await route.run(org);
+      expect(route.outcome).toEqual({ aborted: true });
+      expect({ refused: route.refused, fatal: route.fatal }).toEqual({
+        refused: [],
+        fatal: [STAGING_ORIGIN],
+      });
+    }
+});

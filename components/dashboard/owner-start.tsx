@@ -2,11 +2,9 @@ import Link from 'next/link';
 
 import { SECTION_PRESENTATION } from '@/components/aufgaben/aufgaben-task-section';
 import { OfficeStartSkeleton } from '@/components/loading-states/office-start-skeleton';
+import { SideGroup, SideGroups, SideRow } from '@/components/shared/list-panes';
+import { Section, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import { SectionError } from '@/components/ui/section-error';
 import { OWNER_EXCEPTION_THRESHOLDS, groupOwnerExceptions } from '@/lib/attention/owner-exceptions';
 import {
   attentionSectionHref,
@@ -33,67 +31,56 @@ const SECTION_NOTES: Partial<Record<AttentionTaskSectionKey, string>> = {
  * shares the read with the office start below it.
  */
 export function OwnerStartView({ attention }: { attention: OfficeStartRead<OwnerAttention> }) {
-  const sections = attention.data
-    ? groupOwnerExceptions(attention.data.tasks, attention.data.businessDate)
-    : null;
-  const nothingOpen = sections?.length === 0 && !attention.isStale;
   return (
-    <section
-      className="mx-auto max-w-3xl space-y-6"
-      aria-labelledby="owner-start-heading"
-      data-testid="owner-start"
-    >
-      <h2 id="owner-start-heading" className="text-sm font-semibold">
-        Braucht deine Entscheidung
-      </h2>
-      {nothingOpen && (
-        <EmptyState
-          size="compact"
-          title="Keine offenen Entscheidungen."
-          reason="Nichts wartet auf dich; neue Ausnahmen erscheinen hier sofort."
-          done
-        />
-      )}
-      <ExceptionRegion attention={attention} sections={sections} />
-    </section>
+    <div data-testid="owner-start">
+      <Section title="Braucht deine Entscheidung" state={ownerState(attention)} />
+    </div>
   );
 }
 
-function ExceptionRegion({
-  attention,
-  sections,
-}: {
-  attention: OfficeStartRead<OwnerAttention>;
-  sections: AttentionTaskSection[] | null;
-}) {
-  if (attention.isLoading) return <OfficeStartSkeleton />;
-  if (!sections) {
-    return (
-      <SectionError
-        title="Was deine Entscheidung braucht, konnte nicht geladen werden"
-        onRetry={attention.replace}
-      />
-    );
+function ownerState(attention: OfficeStartRead<OwnerAttention>): RegionState {
+  if (attention.isLoading) return { kind: 'loading', skeleton: <OfficeStartSkeleton /> };
+  if (!attention.data) {
+    return {
+      kind: 'failed',
+      message: 'Was deine Entscheidung braucht, konnte nicht geladen werden',
+      retry: attention.replace,
+    };
   }
-  // Hidden while empty: the all-clear above says that nothing waits.
-  if (sections.length === 0 && !attention.isStale) return null;
-  return (
-    <StaleRegion stale={attention.isStale} onRetry={attention.replace} className="space-y-6">
-      {sections.map((section) =>
-        isPersonnelSection(section.key) ? (
-          <ApprovalCountSection key={section.key} section={section} />
-        ) : (
-          <StartTaskSection
-            key={section.key}
-            section={section}
-            testIdPrefix="owner-start"
-            note={SECTION_NOTES[section.key]}
-            partOfAufgaben
-          />
-        ),
-      )}
-    </StaleRegion>
-  );
+  const sections = groupOwnerExceptions(attention.data.tasks, attention.data.businessDate);
+  if (sections.length === 0 && !attention.isStale) {
+    return {
+      kind: 'empty',
+      empty: {
+        size: 'compact',
+        title: 'Keine offenen Entscheidungen.',
+        reason: 'Nichts wartet auf dich; neue Ausnahmen erscheinen hier sofort.',
+        done: true,
+      },
+    };
+  }
+  return {
+    kind: 'ready',
+    content: (
+      <StaleRegion stale={attention.isStale} onRetry={attention.replace}>
+        <SideGroups>
+          {sections.map((section) =>
+            isPersonnelSection(section.key) ? (
+              <ApprovalCountSection key={section.key} section={section} />
+            ) : (
+              <StartTaskSection
+                key={section.key}
+                section={section}
+                testIdPrefix="owner-start"
+                note={SECTION_NOTES[section.key]}
+                partOfAufgaben
+              />
+            ),
+          )}
+        </SideGroups>
+      </StaleRegion>
+    ),
+  };
 }
 
 function approvalCountLabel(key: AttentionTaskSectionKey, count: number): string {
@@ -118,20 +105,13 @@ function ApprovalCountSection({ section }: { section: AttentionTaskSection }) {
   const count = section.tasks.length;
   const label = approvalCountLabel(section.key, count);
   return (
-    <div className="space-y-2" data-testid={`owner-start-${testId}`}>
-      <h3 className="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
-        {icon}
-        {title}
-        <span className="tabular-nums">({count})</span>
-      </h3>
-      <Card className="gap-0 py-0">
-        <ListRow asChild interactive variant="plain">
-          <Link href={attentionSectionHref(section.key)} aria-label={`${label}: in Aufgaben öffnen`}>
-            <p className="text-sm font-medium tabular-nums">{label}</p>
-            <p className="text-xs text-muted-foreground">Du bist zuständig · Namen und Daten in Aufgaben</p>
-          </Link>
-        </ListRow>
-      </Card>
-    </div>
+    <SideGroup testId={`owner-start-${testId}`} icon={icon} title={title} count={count}>
+      <SideRow>
+        <Link href={attentionSectionHref(section.key)} aria-label={`${label}: in Aufgaben öffnen`}>
+          <p className="text-sm font-medium tabular-nums">{label}</p>
+          <p className="text-xs text-muted-foreground">Du bist zuständig · Namen und Daten in Aufgaben</p>
+        </Link>
+      </SideRow>
+    </SideGroup>
   );
 }

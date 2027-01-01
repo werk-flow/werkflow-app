@@ -1,16 +1,15 @@
 import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { RealtimeChangeEvent } from '@/lib/realtime/events';
+import { isUuid } from '@/lib/validation/uuid';
 
 /**
  * Which Realtime events the clock-state provider must re-read for. The
  * state depends on the caller's own time rows and on exactly one job: the
- * running session's, or on a break the one it interrupted. Every other
- * `jobs` change (planning writes touch `jobs` on every occurrence save)
- * would re-read the clock state on every open page and, because one
- * client's Server Actions run one after another, delay the content reads
- * behind it.
+ * running session's, or on a break the one it interrupted.
  */
 export type ClockStateEvent = {
   table: string;
+  eventType?: RealtimeChangeEvent['eventType'];
   new: Record<string, unknown> | null;
   old: Record<string, unknown> | null;
 };
@@ -41,6 +40,23 @@ export function isClockStateEventRelevant(
   clock: ClockJobs | null,
   viewerId: string | null,
 ): boolean {
+  // transition_time_activity starts an employee segment as the person whose clock it is.
+  // A segment update can close work on someone else's behalf, so always read it.
+  if (
+    event.table === 'time_sessions' ||
+    (event.table === 'time_segments' &&
+      event.eventType === 'INSERT' &&
+      event.new?.start_source === 'employee')
+  ) {
+    const person = event.table === 'time_sessions' ? event.new?.user_id : event.new?.started_by;
+    return (
+      !viewerId ||
+      !isUuid(viewerId) ||
+      typeof person !== 'string' ||
+      !isUuid(person) ||
+      person.toLowerCase() === viewerId.toLowerCase()
+    );
+  }
   if (event.table === 'time_correction_requests')
     return isCorrectionEventFor(event, viewerId ? [viewerId] : []);
   if (event.table !== 'jobs') return true;

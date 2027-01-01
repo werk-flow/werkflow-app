@@ -111,7 +111,7 @@ Check each UI surface. List applicable ones in PRs.
 - **Decide, don't ask.** Take the clearly better or planned option and keep working. Record it on the epic issue under "Decided without the owner", outside an epic in the commit body.
 - Only three kinds go to the owner:
   1. Money, paid services, new personal data or analytics, business scope, commercial promises.
-  2. A step only the owner can take: their accounts, credentials and vendor settings, the `approved: list growth` label, the read and merge of a "full stop" PR.
+  2. A step only the owner can take: their accounts, credentials and vendor settings, the read and merge of a "full stop" PR.
   3. A high-risk or hard-to-undo decision without a clearly better option, such as a residual security exposure that touches personal or customer data.
 - An owner item never stops other work. Post it once under "Owner queue", recommendation first, and ask it in [a question thread](.claude/skills/run-epic/SKILL.md#ask-the-owner) in the same turn.
 - Plan kind 3 before the build, for the owner's approval; mid-build is a planning defect.

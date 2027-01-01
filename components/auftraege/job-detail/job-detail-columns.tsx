@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { Building2, FolderOpen } from 'lucide-react';
-import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
+import { JOB_DOCUMENTS, NO_CLIENT, NO_PROJECT } from './job-record-labels';
 import { JobRelations, JobProjectFact } from './job-record-facts';
 
 import { Badge } from '@/components/ui/badge';
@@ -20,8 +20,6 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 // Static here: the office job page is a daily journey, and its own chunk group
 // would cost a request and the section's script on every open (lab.office.job-open).
 import { BareWorkBillingPartiesSection } from '../shared/work-billing-parties-bare-loader';
-import type { TimeEntry } from '@/lib/time-tracking/types';
-import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
 import { resolveChildState } from '@/lib/work-handover/project-state';
 import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
@@ -33,12 +31,9 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 import { JobInstructionItemsCard } from '../instructions/job-instruction-items-card';
 import { JobQualificationSection } from './job-qualification-section';
 import { JobDispatchSection } from './job-dispatch-section';
-import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 import { JobDetailAssigneesCard } from './job-detail-assignees-card';
-import { JobDetailTimeCard } from './job-detail-time-card';
-import type { JobDetailTimeSummary } from './use-job-detail-time-summary';
+import { JobEvidenceSection, JobTimeSection } from './job-recorded-time';
 import type { JobReads } from './use-job-reads';
-import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 type JobDetailMainColumnProps = {
@@ -48,7 +43,6 @@ type JobDetailMainColumnProps = {
   reads: Pick<JobReads, 'instructions' | 'artifacts' | 'documents' | 'documentsFailure' | 'members'>;
   metadataFields: MetadataField[];
   record: boolean;
-  timeEntries: TimeEntry[];
   setShowClientDialog: (open: boolean) => void;
   billingParties: WorkBillingParties | undefined;
   ordersSection: ReactNode;
@@ -57,21 +51,17 @@ type JobDetailMainColumnProps = {
   handleUnassign: (userId: string) => Promise<void>;
 };
 
-type JobDetailMainColumnOptionsInput = Pick<
-  JobDetailMainColumnProps,
-  'liveJob' | 'currentUserId' | 'timeEntries'
-> & {
+type JobDetailMainColumnOptionsInput = Pick<JobDetailMainColumnProps, 'liveJob' | 'currentUserId'> & {
   members: JobReads['members'];
   instructionItems: JobInstructionItemWithDetails[] | null;
 };
 
-/** The acting user and the instruction, evidence and time options the work evidence section offers. */
+/** The acting user and the instruction and evidence options the work evidence section offers. */
 function useJobDetailMainColumnOptions({
   liveJob,
   currentUserId,
   members,
   instructionItems,
-  timeEntries,
 }: JobDetailMainColumnOptionsInput) {
   const currentUserActor = useMemo(() => {
     const currentMember = members.find((member) => member.userId === currentUserId);
@@ -106,21 +96,11 @@ function useJobDetailMainColumnOptions({
     () => (instructionItems ?? []).map((item) => ({ id: item.id, label: item.content })),
     [instructionItems],
   );
-  const artifactTimeEntryOptions = useMemo(
-    () => workArtifactTimeOptions(timeEntries, { jobId: liveJob.id }),
-    [liveJob.id, timeEntries],
-  );
-  const artifactRecordedVisit = useMemo(
-    () => recordedVisitWindow(timeEntries, { jobId: liveJob.id, userId: currentUserId, now: new Date() }),
-    [currentUserId, liveJob.id, timeEntries],
-  );
 
   return {
     currentUserActor,
     artifactEvidenceRequirements,
     artifactInstructionOptions,
-    artifactTimeEntryOptions,
-    artifactRecordedVisit,
   };
 }
 
@@ -182,7 +162,6 @@ export function useJobMainParts({
   currentUserId,
   reads,
   metadataFields,
-  timeEntries,
   setShowClientDialog,
   billingParties,
   ordersSection,
@@ -192,13 +171,8 @@ export function useJobMainParts({
 }: JobDetailMainColumnProps) {
   const { instructions, artifacts, documents, members } = reads;
   const instructionItems = instructions.shown;
-  const {
-    currentUserActor,
-    artifactEvidenceRequirements,
-    artifactInstructionOptions,
-    artifactTimeEntryOptions,
-    artifactRecordedVisit,
-  } = useJobDetailMainColumnOptions({ liveJob, currentUserId, members, instructionItems, timeEntries });
+  const { currentUserActor, artifactEvidenceRequirements, artifactInstructionOptions } =
+    useJobDetailMainColumnOptions({ liveJob, currentUserId, members, instructionItems });
 
   const work = (
     <>
@@ -217,9 +191,8 @@ export function useJobMainParts({
 
       {artifacts.shown ? (
         <StaleRegion {...artifacts.stale}>
-          <WorkArtifactsSection
+          <JobEvidenceSection
             bare={record}
-            targetType="job"
             targetId={liveJob.id}
             initialArtifacts={artifacts.shown}
             isManager={isAdminOrManager}
@@ -229,8 +202,6 @@ export function useJobMainParts({
             evidenceRequirements={artifactEvidenceRequirements}
             instructionOptions={artifactInstructionOptions}
             defaultSiteId={liveJob.site?.id}
-            timeEntryOptions={artifactTimeEntryOptions}
-            recordedVisit={artifactRecordedVisit}
           />
         </StaleRegion>
       ) : (
@@ -296,12 +267,8 @@ type JobDetailSideColumnProps = {
   projectInfo: JobWithDetails['project'];
   record: boolean;
   isAdminOrManager: boolean;
-  reads: Pick<JobReads, 'documents' | 'retryStaleFiles' | 'lines' | 'catalog'>;
+  reads: Pick<JobReads, 'documents' | 'retryStaleFiles' | 'lines' | 'catalog' | 'members'>;
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
-  isLoadingTime: boolean;
-  isTimeStale: boolean;
-  retryTime: () => Promise<void>;
-  timeSummary: JobDetailTimeSummary | null;
   setShowProjectDialog: (open: boolean) => void;
   /** The „Projektleitung“ of a standalone job for Admin and Büro; null elsewhere. */
   workLeadSection: ReactNode;
@@ -320,10 +287,6 @@ export function jobSideParts({
   isAdminOrManager,
   reads,
   waitingIdsBaskets,
-  isLoadingTime,
-  isTimeStale,
-  retryTime,
-  timeSummary,
   setShowProjectDialog,
   workLeadSection,
 }: JobDetailSideColumnProps) {
@@ -384,12 +347,11 @@ export function jobSideParts({
     ),
     files: jobDocuments({ ...reads, liveJob, isAdminOrManager }),
     time: (
-      <JobDetailTimeCard
-        isLoadingTime={isLoadingTime}
-        isTimeStale={isTimeStale}
-        retryTime={retryTime}
+      <JobTimeSection
+        jobId={liveJob.id}
+        assignments={liveJob.assignments}
+        members={reads.members}
         progressTargetMinutes={liveJob.plannedWorkingMinutes}
-        timeSummary={timeSummary}
       />
     ),
   };
@@ -407,9 +369,7 @@ function jobDocuments({
       <ContextualDocumentsSection
         bare
         showCount
-        emphasizeUpload={false}
-        title="Dokumente & Bilder"
-        description="Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente."
+        {...JOB_DOCUMENTS}
         documents={documents.shown}
         documentTarget={{ kind: 'job', jobId: liveJob.id }}
         contextLabel={liveJob.title}

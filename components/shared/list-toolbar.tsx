@@ -138,7 +138,9 @@ function ListViews<Value extends string>({
     <div
       data-pattern-region="tabs"
       className={cn(
-        'flex min-w-0 items-end sm:order-first sm:flex-1',
+        'flex min-w-0 items-end sm:order-first',
+        // A control without tabs takes its own line before the search squeezes it.
+        tabs ? 'sm:flex-1' : 'sm:flex-auto',
         stacked && 'w-full',
         // The search takes its own line before it squeezes the views beside the control.
         tabs && 'links' in tabs && jump && 'xl:basis-96',

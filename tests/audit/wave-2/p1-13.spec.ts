@@ -446,7 +446,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
       .poll(async () => (await getWorkTemplateStateByName(world.orgId, name)).template.archived_at)
       .not.toBeNull();
     await adminPage.goto('/auftraege');
-    await adminPage.getByRole('button', { name: SHARED_COPY.action.create, exact: true }).click();
+    await workCreateButton(adminPage).click();
     await workCreateTab(adminPage, 'job').click();
     await workTemplatePicker(adminPage.getByRole('dialog')).click();
     const templateOptions = adminPage.getByRole('listbox');

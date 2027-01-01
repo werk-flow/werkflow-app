@@ -2,8 +2,13 @@ import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { useEffect, useState } from 'react';
 
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
-import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
+import { JobRouteRetry } from '@/components/auftraege/job-detail/job-route-retry';
+import {
+  JobDetailRefreshGate,
+  useJobDetailRefreshHolds,
+} from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
+import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import {
   JobProjectFact,
   JobRelations,
@@ -19,12 +24,20 @@ import { BannerProvider } from '@/components/ui/banner';
 import type { JobWithDetails } from '@/lib/jobs/types';
 import { customerContractRow } from './customer-boundaries';
 import { job } from './example-job';
+import { firstOpenWorkspace } from './example-handover';
 
 declare global {
   interface Window {
     uiContractJobReadFailed?: boolean;
     uiContractJobMaterialReadiness?: Window['uiContractLifecycle']['snapshot']['readiness'];
-    uiContractJobRecord?: 'loading' | 'ready' | 'project' | 'project-loading' | 'project-failed';
+    uiContractJobRecord?:
+      | 'frame'
+      | 'project-frame'
+      | 'loading'
+      | 'ready'
+      | 'project'
+      | 'project-loading'
+      | 'project-failed';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     uiContractRelationsFailure?: boolean;
@@ -47,7 +60,9 @@ export function EditJobContractFixture(): React.JSX.Element {
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              {window.uiContractJobRecord.endsWith('loading') ? (
+              {window.uiContractJobRecord.endsWith('frame') ? (
+                <RecordLoadingFrame nested={window.uiContractJobRecord === 'project-frame'} />
+              ) : window.uiContractJobRecord.endsWith('loading') ? (
                 <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
               ) : (
                 <OfficeRecordFixture />
@@ -87,19 +102,21 @@ export function EditJobContractFixture(): React.JSX.Element {
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              <JobDetailOverview
-                liveJob={{ ...shownJob, ...window.uiContractVisit }}
-                displayTitle={job.title}
-                parentProject={undefined}
-                editing={editOpen}
-                openEditDialog={() => setEditOpen(true)}
-                isAdminOrManager
-                pageStale={false}
-                lifecycleSnapshot={window.uiContractLifecycle.snapshot}
-                handoverWorkspace="not_reviewer"
-                originRequest={undefined}
-                requestEntries={[]}
-              />
+              <JobRouteRetry>
+                <JobDetailOverview
+                  liveJob={{ ...shownJob, ...window.uiContractVisit }}
+                  displayTitle={job.title}
+                  parentProject={undefined}
+                  editing={editOpen}
+                  openEditDialog={() => setEditOpen(true)}
+                  isAdminOrManager
+                  pageStale={false}
+                  lifecycleSnapshot={window.uiContractLifecycle.snapshot}
+                  handoverWorkspace="not_reviewer"
+                  originRequest={undefined}
+                  requestEntries={[]}
+                />
+              </JobRouteRetry>
             </RealtimeProvider>
           </OrganizationProvider>
         )}
@@ -160,61 +177,64 @@ function OfficeRecordFixture() {
       },
     ],
   };
-  useJobDetailRefreshGate(work, true);
+  const refreshHolds = useJobDetailRefreshHolds();
   const empty = <></>;
   const snapshot = window.uiContractLifecycle.snapshot;
   const route = materialReadiness === undefined ? snapshot : { ...snapshot, readiness: materialReadiness };
   return (
-    <JobDetailOverview
-      liveJob={work}
-      displayTitle={job.title}
-      parentProject={parent}
-      editing={dialogs.showEditDialog}
-      openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
-      isAdminOrManager
-      pageStale={false}
-      lifecycleSnapshot={failed ? null : route}
-      handoverWorkspace="not_reviewer"
-      originRequest={undefined}
-      requestEntries={[]}
-      record={(live) => (
-        <JobRecord
-          {...live}
-          job={work}
-          parentNumber={parent?.projectNumber}
-          title={work.title}
-          active={false}
-          dialogs={dialogs}
-          kiPanel={null}
-          parts={{
-            client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
-            project: (
-              <JobProjectFact project={work.project} onProject={() => dialogs.setShowProjectDialog(true)} />
-            ),
-            details: empty,
-            lead: parent ? (
-              <ProjectLeadFact
-                projectId={parent.id}
-                lead={
-                  failed || window.uiContractJobRecord === 'project-failed'
-                    ? 'failed'
-                    : { name: 'Alex Beispiel' }
-                }
-              />
-            ) : null,
-            billing: empty,
-            stock: empty,
-            files: empty,
-            dispatch: empty,
-            team: empty,
-            qualification: false,
-            work: empty,
-            time: empty,
-            orders: null,
-            template: false,
-          }}
-        />
-      )}
-    />
+    <JobRouteRetry>
+      <JobDetailRefreshGate job={work} isAdminOrManager {...refreshHolds} />
+      <JobDetailOverview
+        liveJob={work}
+        displayTitle={job.title}
+        parentProject={parent}
+        editing={dialogs.showEditDialog}
+        openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
+        isAdminOrManager
+        pageStale={false}
+        lifecycleSnapshot={failed ? null : route}
+        handoverWorkspace={{ ...firstOpenWorkspace(false), executionState: 'not_started' }}
+        originRequest={undefined}
+        requestEntries={[]}
+        record={(live) => (
+          <JobRecord
+            {...live}
+            job={work}
+            parentNumber={parent?.projectNumber}
+            title={work.title}
+            active={false}
+            dialogs={dialogs}
+            kiPanel={null}
+            parts={{
+              client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
+              project: (
+                <JobProjectFact project={work.project} onProject={() => dialogs.setShowProjectDialog(true)} />
+              ),
+              details: empty,
+              lead: parent ? (
+                <ProjectLeadFact
+                  projectId={parent.id}
+                  lead={
+                    failed || window.uiContractJobRecord === 'project-failed'
+                      ? 'failed'
+                      : { name: 'Alex Beispiel' }
+                  }
+                />
+              ) : null,
+              billing: empty,
+              stock: empty,
+              files: empty,
+              dispatch: empty,
+              team: empty,
+              qualification: false,
+              work: empty,
+              time: empty,
+              orders: null,
+              template: false,
+            }}
+          />
+        )}
+      />
+    </JobRouteRetry>
   );
 }

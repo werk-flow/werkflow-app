@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 /**
  * Row-scoped pending state for lists with one action per row: the spinner
@@ -16,27 +16,17 @@ export function useBusyIds<Id extends string = string>(): {
   run: <Result>(id: Id, task: () => Promise<Result>) => Promise<Result>;
 } {
   const [busyIds, setBusyIds] = useState<ReadonlySet<Id>>(() => new Set());
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const run = useCallback(async <Result>(id: Id, task: () => Promise<Result>) => {
     setBusyIds((current) => new Set(current).add(id));
     try {
       return await task();
     } finally {
-      if (mountedRef.current) {
-        setBusyIds((current) => {
-          const next = new Set(current);
-          next.delete(id);
-          return next;
-        });
-      }
+      setBusyIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
     }
   }, []);
 

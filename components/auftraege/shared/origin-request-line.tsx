@@ -3,7 +3,7 @@
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { TextLink } from '@/components/ui/text-link';
-import { useGroupRead } from '@/hooks/use-group-read';
+import { useGroupReadWith, type useRouteRetry } from '@/hooks/use-group-read';
 import { cn } from '@/lib/utils';
 
 /** The Anfrage a job or project came from; 'failed' when its read failed, null when there is none. */
@@ -42,10 +42,17 @@ function OriginRequestLine({
 
 /**
  * The request a job or project came from, or null. After a failed refresh the last one stays, marked as
- * outdated.
+ * outdated. `route` is the page's own retry: a job page that read the router itself would render again on
+ * every navigation (`../job-detail/job-route-retry.tsx`).
  */
-export function useOriginRequest(originRequest: OriginRequestLink | undefined, id: string, className = '') {
-  const { shown, stale } = useGroupRead<Exclude<OriginRequestLink, 'failed' | null> | 'none'>(
+export function useOriginRequest(
+  route: ReturnType<typeof useRouteRetry>,
+  originRequest: OriginRequestLink | undefined,
+  id: string,
+  className = '',
+) {
+  const { shown, stale } = useGroupReadWith<Exclude<OriginRequestLink, 'failed' | null> | 'none'>(
+    route,
     originRequest === 'failed' ? null : (originRequest ?? 'none'),
     id,
   );

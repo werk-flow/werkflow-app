@@ -158,7 +158,7 @@ export async function fillMissedTime(
   await dialog.getByLabel(SHARED_COPY.field.reason).fill(input.reason, bounded);
 }
 
-/** The save button of the correction dialog; it submits the dialog's form by its form attribute. */
+/** The save button of the correction dialog; it submits the form it stands in. */
 export function timeCorrectionSaveButton(dialog: Locator): Locator {
   return dialog.getByRole('button', { name: SHARED_COPY.action.save, exact: true });
 }

@@ -48,6 +48,7 @@ if (process.env.PHONE_CLOCK_SHEET !== '1') {
   mock.module('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
   mock.module('expo-router', () => ({ useNavigation: () => ({}) }));
   mock.module('./embedded-variant', () => ({ EMBEDDED_VARIANT: 'staging' }));
+  mock.module('./components/ui/dictation-row', () => ({ DictationRow: () => null }));
   mock.module('./role-color', () => ({ useRoleColor: () => 'black' }));
   let clock = WORKING;
   let unreadable = false;

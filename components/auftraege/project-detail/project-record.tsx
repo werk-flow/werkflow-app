@@ -6,7 +6,7 @@ import { lazyCreateInvoiceDialog } from '@/components/rechnungen/create-invoice-
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordTitle } from '@/components/shared/record-title';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useGroupRead } from '@/hooks/use-group-read';
+import { useGroupRead, useRouteRetry } from '@/hooks/use-group-read';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatSiteAddress } from '@/lib/clients/types';
 import { phoneHref, routeHref } from '@/lib/ui/contact-links';
@@ -152,7 +152,7 @@ export function ProjectRecord(props: ProjectRecordProps) {
   const { tools, dialog } = useProjectTools(props);
   const { relations, quick, address, place } = useProjectLocation(props);
   const { lead, billing } = projectParties(props);
-  const origin = useOriginRequest(content.originRequest, liveProject.id);
+  const origin = useOriginRequest(useRouteRetry(), content.originRequest, liveProject.id);
   const { material, planning } = projectPlanning(state);
   const progress = (
     <ProjectDetailProgressCard

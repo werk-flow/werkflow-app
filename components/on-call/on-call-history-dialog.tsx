@@ -4,11 +4,13 @@ import { useLayoutEffect, useRef, type ReactElement } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ListPreview } from '@/components/shared/list-rows';
+import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
 import type { OnCallPerson, OnCallShift } from '@/lib/on-call/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 
 import { HISTORY_KIND_LABELS, shiftSpanLabel } from './on-call-labels';
+import { HistoryPaneActions } from './on-call-week-frame';
 
 type HistoryProps = {
   shift: OnCallShift;
@@ -20,13 +22,10 @@ type HistoryProps = {
 function HistoryEntries({ shift, people }: Pick<HistoryProps, 'shift' | 'people'>) {
   const nameOf = new Map(people.map((person) => [person.employeeRecordId, person.name]));
   return (
-    <ol className="divide-y text-action wrap-anywhere">
+    <ol className="divide-y">
       {shift.history.map((entry) => (
-        <li key={`${entry.version}-${entry.kind}`} className="flex gap-2.5 py-3 sm:gap-4">
-          <span className="w-24 shrink-0 text-muted-foreground tabular-nums sm:min-w-28">
-            {formatBerlinDateTime(entry.createdAt)}
-          </span>
-          <div className="min-w-0 flex-1 space-y-0.5">
+        <li key={`${entry.version}-${entry.kind}`}>
+          <RecordRow kind="history" date={formatBerlinDateTime(entry.createdAt)} dateTime={entry.createdAt}>
             <p>
               <span className="font-medium">{HISTORY_KIND_LABELS[entry.kind]}</span>
               <span className="text-muted-foreground"> · {entry.actorName}</span>
@@ -39,7 +38,7 @@ function HistoryEntries({ shift, people }: Pick<HistoryProps, 'shift' | 'people'
             {entry.handoverNote && (
               <p className="whitespace-pre-line text-muted-foreground">{entry.handoverNote}</p>
             )}
-          </div>
+          </RecordRow>
         </li>
       ))}
     </ol>
@@ -53,9 +52,11 @@ export function OnCallHistoryPane({ shift, people, onClose }: HistoryProps) {
     <ListPreview
       title="Verlauf der Bereitschaft"
       heading={
-        <Button variant="outline" size="sm" ref={close} className="ml-auto" onClick={onClose}>
-          Schließen
-        </Button>
+        <HistoryPaneActions>
+          <Button variant="outline" size="sm" ref={close} onClick={onClose}>
+            Schließen
+          </Button>
+        </HistoryPaneActions>
       }
     >
       <HistoryEntries shift={shift} people={people} />

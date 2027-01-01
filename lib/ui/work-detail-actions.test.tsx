@@ -4,7 +4,7 @@ import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.s
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as lifecycle from '@/components/auftraege/lifecycle/work-lifecycle-card-sections';
-import { firstOpenWorkspace } from '../../tests/ui-contracts/work-handover-boundaries';
+import { firstOpenWorkspace } from '../../tests/ui-contracts/example-handover';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';

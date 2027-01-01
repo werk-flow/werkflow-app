@@ -71,14 +71,22 @@ async function readHoldingNames(orgId: string, employeeRecordIds: string[], acto
 export async function readCurrentWorkLeadName(
   orgId: string,
   target: WorkLeadTarget,
+  parentProjectId: string | null = null,
 ): Promise<ActionResult<{ name: string | null }>> {
-  const { data, error } = await createSupabaseAdminClient()
+  const open = createSupabaseAdminClient()
     .from('work_leads')
     .select('employee_record_id')
     .eq('organization_id', orgId)
-    .eq(target.targetType === 'job' ? 'job_id' : 'project_id', target.targetId)
-    .is('ended_at', null)
-    .maybeSingle();
+    .is('ended_at', null);
+  // Only the project holding has a null job_id. A job's own open holding wins.
+  const current =
+    target.targetType === 'job' && parentProjectId
+      ? open
+          .or(`job_id.eq.${target.targetId},project_id.eq.${parentProjectId}`)
+          .order('job_id', { nullsFirst: false })
+          .limit(1)
+      : open.eq(target.targetType === 'job' ? 'job_id' : 'project_id', target.targetId);
+  const { data, error } = await current.maybeSingle();
   if (error) {
     logReadFailure('Work preview lead read failed', error);
     return { success: false, error: 'load_failed' };

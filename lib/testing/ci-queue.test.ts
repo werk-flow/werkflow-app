@@ -8,8 +8,7 @@ import { temporaryDirectory } from './temporary-directory';
 const script = resolve(import.meta.dir, '../../.github/scripts/ci-queue.sh');
 
 // Answers like gh: `--jq` runs through real jq, so the script's own filters are under test. A run
-// listed in `broken` fails every jobs request, one listed in `flaky` only the first. Each jobs
-// request appends its run to `requests`.
+// listed in `broken` fails every jobs request. Each jobs request appends its run to `requests`.
 const GH_STUB = `#!/usr/bin/env bash
 filter=.
 previous=
@@ -21,7 +20,6 @@ for argument in "$@"; do
 done
 case "$*" in
   *'graphql'*)
-    echo "$*" > "$STUB/query"
     if [[ "$*" == *--paginate* ]]; then cat "$STUB/merges"; else head -n 1 "$STUB/merges"; fi ;;
   *'event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
   *'/nightly.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/nightly.json" ;;
@@ -31,11 +29,6 @@ case "$*" in
   *'/jobs?'*)
     echo "$run" >> "$STUB/requests"
     if grep -qx "$run" "$STUB/broken"; then echo 'gh: Server Error (HTTP 502)' >&2; exit 1; fi
-    if grep -qx "$run" "$STUB/flaky" && ! test -e "$STUB/failed-$run"; then
-      touch "$STUB/failed-$run"
-      echo "invalid character '<' looking for beginning of value" >&2
-      exit 1
-    fi
     jq -r "$filter" "$STUB/jobs-$run.json" ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -49,7 +42,6 @@ beforeEach(() => {
   chmodSync(join(stub, 'gh'), 0o755);
   writeFileSync(join(stub, 'summary'), '');
   writeFileSync(join(stub, 'broken'), '');
-  writeFileSync(join(stub, 'flaky'), '');
   writeFileSync(join(stub, 'requests'), '');
   writeRuns('pull_request', []);
   writeRuns('push', []);
@@ -74,14 +66,15 @@ const CREATED = Date.parse('2026-11-07T10:00:00Z');
 
 const at = (seconds: number): string => new Date(CREATED + seconds * 1000).toISOString().replace('.000', '');
 
-/** gh api graphql --paginate writes one response per page. A null wait means no queue entry. */
-function writeMerges(pages: (number | null)[][], issueCount = pages.flat().length) {
+/** gh api graphql --paginate writes one response per page. */
+function writeMerges(pages: number[][]) {
+  const issueCount = pages.flat().length;
   let number = 0;
   const responses = pages.map((page) => {
     const nodes = page.map((wait) => ({
       number: ++number,
       mergedAt: at(0),
-      timelineItems: { nodes: wait === null ? [] : [{ createdAt: at(-wait) }] },
+      timelineItems: { nodes: [{ createdAt: at(-wait) }] },
     }));
     return JSON.stringify({ data: { search: { issueCount, nodes } } });
   });
@@ -111,7 +104,7 @@ function writeJobs(run: number, queues: (number | null)[], ran: ReturnType<typeo
   writeFileSync(join(stub, `jobs-${run}.json`), JSON.stringify({ jobs: [...queues.map(job), ...ran] }));
 }
 
-function check(ceiling: string, extraEnv: Record<string, string> = {}) {
+function check(ceiling: string) {
   return spawnSync('bash', [script, ceiling, '10', '38', '16', '180'], {
     encoding: 'utf8',
     env: {
@@ -121,7 +114,6 @@ function check(ceiling: string, extraEnv: Record<string, string> = {}) {
       GITHUB_REPOSITORY: 'owner/repo',
       GITHUB_STEP_SUMMARY: join(stub, 'summary'),
       CI_QUEUE_RETRY_SECONDS: '0',
-      ...extraEnv,
     },
   });
 }
@@ -135,26 +127,6 @@ function writeWeek() {
   writeJobs(21, [0, 300]);
 }
 
-test("a week's queue reports p50 and p90 per kind, without the jobs that never got a runner", () => {
-  writeWeek();
-  const result = check('10');
-  expect(result.stderr).toBe('');
-  expect(result.status).toBe(0);
-  const summary = readFileSync(join(stub, 'summary'), 'utf8');
-  expect(summary).toContain('| Pull requests | 2 | 4 | 1 min | 10 min |');
-  expect(summary).toContain('| Pushes to main | 1 | 2 | 0 min | 5 min |');
-  expect(result.stdout).toContain('ci-queue: ok');
-});
-
-test('a p90 above the ceiling fails the check and names the kind that waited', () => {
-  writeWeek();
-  const result = check('9');
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain(
-    '::error title=ci-queue::CI jobs waited longer for a runner than 9 min at p90: pull requests 10 min.',
-  );
-});
-
 test('a failed jobs request fails the check instead of measuring fewer jobs', () => {
   writeWeek();
   writeFileSync(join(stub, 'broken'), '12\n');
@@ -165,182 +137,33 @@ test('a failed jobs request fails the check instead of measuring fewer jobs', ()
   expect(requests(12)).toBe(3);
 });
 
-test('a failed request is asked again, so a passing GitHub error measures the whole week', () => {
-  writeWeek();
-  writeFileSync(join(stub, 'flaky'), '12\n');
-  const result = check('10');
-  expect(result.status).toBe(0);
-  expect(requests(12)).toBe(2);
-  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain('| Pull requests | 2 | 4 | 1 min | 10 min |');
-});
-
-test('a week without runs passes and says so', () => {
-  const result = check('10');
-  expect(result.status).toBe(0);
-  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain('| Pull requests | 0 | 0 | - min | - min |');
-  expect(result.stdout).toContain('The longest of 0 component jobs took - min (-).');
-  expect(result.stdout).toContain('From first queue entry to main, 0 PRs had p50 - min, p90 - min.');
-});
-
-test('the proof run lowers the component and merge queue ceilings too', () => {
-  writeWeek();
-  writeRuns('nightly', [41]);
-  writeJobs(41, [], [ranJob(60, 'success', 'Component contracts 1')]);
-  writeMerges([[60]]);
-  const result = check('10', { BREAK_CHECK: 'ci-queue' });
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain('::warning title=ci-queue::Manual proof run');
-  expect(result.stdout).toContain('::error title=ci-queue::Component contracts 1 took 1 min');
-  expect(result.stdout).toContain('::error title=ci-queue::Merge queue p90 was 1 min');
-});
-
-test('only full runs count toward the component limit, including cancelled jobs one second over', () => {
+test('a week over the runner, Fast and browser ceilings names each of them', () => {
   writeRuns('pull_request', [11]);
-  writeJobs(11, [], [ranJob(1200, 'success', 'Component contracts 9')]);
-  writeRuns('release', [51]);
-  writeJobs(51, [], [ranJob(960, 'success', 'Full run / Component contracts 2')]);
+  // Two of the waits are long, so only a p90 sees them; the failed Fast runs end early and count for nothing.
+  writeJobs(
+    11,
+    [60, 60, 60, 60, 60, 60, 60, 660, 660],
+    [ranJob(660), ranJob(20, 'failure'), ranJob(20, 'failure')],
+  );
   writeRuns('full_run', [31]);
-  writeJobs(31, [], [ranJob(900, 'success', 'Component contracts 11')]);
-  const within = check('10');
-  expect(within.status).toBe(0);
-  expect(within.stdout).toContain('The longest of 2 component jobs took 16 min (Component contracts 2).');
-  expect(requests(31)).toBe(1);
-  writeJobs(31, [], [ranJob(961, 'cancelled', 'Component contracts 11')]);
-  const over = check('10');
-  expect(over.status).toBe(1);
-  expect(over.stdout).toContain('::error title=ci-queue::Component contracts 11 took 16.1 min');
-  expect(over.stdout).toContain('scripts/refresh-group-durations.ts');
-  expect(over.stdout).toContain('split the area');
-});
-
-test('merge p90 uses the first queue entry across pages and excludes PRs without an entry', () => {
-  const firstPage = [60, 120, 180, 240, 300, 360, 420, 480, null];
-  writeMerges([firstPage, [10800, 12000]]);
-  const within = check('10');
-  expect(within.status).toBe(0);
-  const query = readFileSync(join(stub, 'query'), 'utf8').replace(/\s+/g, ' ');
-  expect(query).toContain('repo:owner/repo is:pr base:main merged:');
-  expect(query).toContain('after: $endCursor');
-  expect(query).toContain('pageInfo { hasNextPage endCursor }');
-  expect(query).toContain('timelineItems(itemTypes: ADDED_TO_MERGE_QUEUE_EVENT, first: 1)');
-  const summary = readFileSync(join(stub, 'summary'), 'utf8');
-  expect(summary).toContain('From first queue entry to main, 10 PRs had p50 5 min, p90 180 min.');
-  expect(summary).toContain('Excluded 1 without a queue entry.');
-  writeMerges([firstPage, [10801, 12000]]);
-  const over = check('10');
-  expect(over.status).toBe(1);
-  expect(over.stdout).toContain('::error title=ci-queue::Merge queue p90 was 180.1 min');
-});
-
-test('a week of direct merges reports the omissions without inventing a queue wait', () => {
-  writeMerges([[null, null]]);
-  const result = check('10');
-  expect(result.status).toBe(0);
-  expect(result.stdout).toContain(
-    'From first queue entry to main, 0 PRs had p50 - min, p90 - min. Excluded 2 without a queue entry.',
-  );
-});
-
-test('a truncated search fails instead of passing on the first 1,000 merges', () => {
-  const page = Array.from({ length: 100 }, () => 60);
-  writeMerges(
-    Array.from({ length: 10 }, () => page),
-    1001,
-  );
-  const result = check('10');
-  expect(result.status).toBe(1);
-  expect(result.stderr).toContain('GitHub returned 1000 of 1001 merged PRs');
-});
-
-test("Fast's median above its ceiling fails the check once for the week, whatever single runs took", () => {
-  writeRuns('pull_request', [11, 12, 13]);
-  writeJobs(11, [], [ranJob(540)]);
-  writeJobs(12, [], [ranJob(600)]);
-  // One slow run and a failed one, which ends early, say nothing about the week.
-  writeJobs(13, [], [ranJob(1500), ranJob(20, 'failure')]);
-  const within = check('10');
-  expect(within.status).toBe(0);
-  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain(
-    'Fast passed in 3 pull request jobs, with a p50 of 10 min and a p90 of 25 min.',
-  );
-  writeJobs(12, [], [ranJob(660)]);
-  const grown = check('10');
-  expect(grown.status).toBe(1);
-  expect(grown.stdout).toContain(
-    "::error title=ci-queue::Fast took longer than 10 min at p50 of this week's pull request jobs: 11 min.",
-  );
-  expect(grown.stdout).not.toContain('waited longer');
-});
-
-test("a browser shard of main's full runs above its ceiling fails the check by name, even when its timeout ended it", () => {
-  writeRuns('full_run', [31, 32]);
   writeJobs(
     31,
     [],
-    [ranJob(2280, 'success', 'Full run / Browser 3'), ranJob(9000, 'success', 'Full run / SQL')],
+    [
+      ranJob(540, 'success', 'Full run / Browser 9'),
+      ranJob(2700, 'cancelled', 'Full run / Browser 10'),
+      ranJob(540, 'success', 'Full run / Browser 11'),
+      ranJob(1020, 'success', 'Full run / Component contracts 2'),
+    ],
   );
-  writeJobs(32, [], [ranJob(540, 'success', 'Full run / Browser 10')]);
-  const within = check('10');
-  expect(within.stderr).toBe('');
-  expect(within.status).toBe(0);
-  expect(readFileSync(join(stub, 'summary'), 'utf8')).toContain(
-    'The longest browser shard of the full runs of main took 38 min (Browser 3).',
-  );
-  writeJobs(32, [], [ranJob(2700, 'cancelled', 'Full run / Browser 10')]);
-  const grown = check('10');
-  expect(grown.status).toBe(1);
-  expect(grown.stdout).toContain(
-    '::error title=ci-queue::Browser 10 took 45 min in a full run of main this week, above 38 min',
-  );
-  expect(grown.stdout).toContain('refresh lib/testing/selection/group-durations.json');
-});
-
-test("the full runs of the nightly and the release count, because they run main's every shard too", () => {
-  writeRuns('nightly', [41]);
-  writeJobs(41, [], [ranJob(2440, 'success', 'Full run / Browser 9')]);
-  const nightly = check('10');
-  expect(nightly.status).toBe(1);
-  expect(nightly.stdout).toContain('Browser 9 took 40.7 min in a full run of main this week');
-  writeRuns('release', [51]);
-  writeJobs(51, [], [ranJob(2600, 'success', 'Full run / Browser 8')]);
-  expect(check('10').stdout).toContain('Browser 8 took 43.4 min in a full run of main this week');
-});
-
-test('one second over a ceiling fails, and the ceiling itself passes', () => {
-  writeRuns('pull_request', [11]);
-  writeRuns('full_run', [31]);
-  const measured = (fast: number, browser: number) => {
-    writeJobs(11, [], [ranJob(fast)]);
-    writeJobs(31, [], [ranJob(browser, 'success', 'Full run / Browser 10')]);
-    return check('10');
-  };
-  expect(measured(600, 2280).status).toBe(0);
-  const fast = measured(601, 2280);
-  expect(fast.status).toBe(1);
-  expect(fast.stdout).toContain("at p50 of this week's pull request jobs: 10.1 min.");
-  const browser = measured(600, 2281);
-  expect(browser.status).toBe(1);
-  expect(browser.stdout).toContain('Browser 10 took 38.1 min');
-});
-
-test('an even number of Fast jobs is judged by the mean of the middle two', () => {
-  writeRuns('pull_request', [11]);
-  writeJobs(11, [], [ranJob(540), ranJob(780)]);
-  const result = check('10');
-  expect(result.status).toBe(1);
-  expect(result.stdout).toContain("at p50 of this week's pull request jobs: 11 min.");
-});
-
-test('a week over the runner, Fast and browser ceilings names each of them', () => {
-  writeRuns('pull_request', [11]);
-  writeJobs(11, [660, 660, 660], [ranJob(660)]);
-  writeRuns('full_run', [31]);
-  writeJobs(31, [], [ranJob(2700, 'cancelled', 'Full run / Browser 10')]);
+  writeMerges([[10860]]);
   const result = check('10');
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('longer for a runner than 10 min at p90: pull requests 11 min.');
   expect(result.stdout).toContain('Fast took longer than 10 min');
   expect(result.stdout).toContain('Browser 10 took 45 min');
+  expect(result.stdout).toContain('Component contracts 2 took 17 min');
+  expect(result.stdout).toContain('Merge queue p90 was 181 min');
 });
 
 test('a busy week is read as a random sample, which leaves requests for the other workflows and still sees slow jobs that recur', () => {

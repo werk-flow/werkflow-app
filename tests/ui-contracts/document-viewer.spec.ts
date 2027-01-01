@@ -7,6 +7,33 @@ import { switchScheme } from '../../lib/testing/scheme';
 /** Longer than a phone is wide. */
 const FILE_NAME = 'Rechnung 17 für die neue Steigleitung in Haus 3, Strang 5 bis 9.pdf';
 
+test.describe('employee document viewer on touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  for (const name of [FILE_NAME, 'Rechnung.pdf']) {
+    test(`at 844 px a tap near the download edge reaches Herunterladen for ${name}`, async ({ page }) => {
+      await page.addInitScript((file) => {
+        window.uiContractFiles = [file];
+      }, name);
+      await page.route('http://localhost/contract.pdf', (route) => route.fulfill({ body: '' }));
+      await openContractFixture(page, 'document-viewer', { stylesheet: true });
+      await page.getByRole('main').evaluate((main) => main.setAttribute('data-field-worker', ''));
+      await page.getByRole('button', { name: 'Dokument öffnen' }).tap();
+      const dialog = page.getByRole('dialog', { name });
+      const download = dialog.getByRole('button', { name: 'Herunterladen' });
+      await expect(dialog.locator('iframe')).toBeAttached();
+      await download.tap({ trial: true });
+      expect(
+        await download.evaluate((button) => {
+          const { right, top } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(right - 8, top + 4));
+        }),
+        'Herunterladen must receive the tap instead of Schließen',
+      ).toBe(true);
+    });
+  }
+});
+
 test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded viewer', async ({ page }) => {
   const pdf = await PDFDocument.create();
   pdf.addPage();

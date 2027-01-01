@@ -26,7 +26,7 @@ import { repository, run, step, verify } from './run';
 
 // One CI job's body, the same on GitHub Actions (.github/workflows/ci.yml) and on a workstation
 // (docs/technical/testing.md, "CI"). lib/testing/ci/dag.ts holds the jobs, their needs and events.
-// Usage: bun scripts/ci/job.ts <plan|lint|fast|sql|components|invoices|android|browser|check>
+// Usage: bun scripts/ci/job.ts <plan|lint|fast|build|sql|components|invoices|android|browser|check>
 // The job exits 0 when it passed. It reads plain environment variables only:
 //   CI_EVENT        pr | integration | main | full (lib/testing/ci/dag.ts). Required.
 //   CI_RESULTS_DIR  The run's results directory. Required. Each job writes <job>.json there
@@ -43,11 +43,10 @@ import { repository, run, step, verify } from './run';
 //                   process sees it.
 //   CI_RUN_URL      The run's identity and address: check takes only results of this run. The same
 //                   for every job and rerun of one run.
-//   CI_BUILD_TAR    fast packs its build into this file, and a browser shard unpacks it. Optional.
+//   CI_BUILD_TAR    build packs its build into this file, and a browser shard unpacks it. Optional.
 //   CI_NEEDS        check: the scheduler's job results, as ci.yml's `toJSON(needs)`. Optional.
 //   CI_PR_HEAD_SHA  pr: the head commit this run tests, when the checkout is a merge commit on top
 //                   of it. Defaults to the checkout's commit.
-//   SHRINK_ONLY_GROWTH_APPROVED  `true` with the owner's `approved: list growth` label.
 //   CI_MIDNIGHT_PROOF  `true`: every browser shard acts as if it started inside the midnight start
 //                   window (lib/testing/ci/midnight-clock.ts). Plan refuses it on a branch that ships.
 // Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns and never fails a job:
@@ -79,7 +78,6 @@ mkdirSync(ci.directory, { recursive: true });
 
 const git = (...args: string[]): string =>
   execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim();
-const listGrowthApproved = environment.SHRINK_ONLY_GROWTH_APPROVED === 'true';
 // A result proves the commit's tree only when the checkout holds exactly that tree.
 const clean = git('status', '--porcelain') === '';
 if (!clean)
@@ -110,7 +108,6 @@ const result: CiResult = {
   groups: [],
   planReason: '',
   reusedFrom: null,
-  listGrowthApproved,
   producer: clean ? producer : null,
   runUrl: environment.CI_RUN_URL || null,
   startedAt: new Date().toISOString(),
@@ -263,15 +260,16 @@ async function lint(): Promise<boolean> {
 }
 
 async function fast(): Promise<boolean> {
-  // The static gates and Unit overlap (verify.ts --jobs). The build follows, so the type check reads
-  // the checkout without the build's generated types, as the linter does in its own job.
+  // The static gates and Unit overlap (verify.ts --jobs).
   if (verificationGroups().length) recordVerify(await verify(verificationGroups(), ['--jobs', '4']));
   if (result.groups.some((group) => group.id === 'step:text-tests'))
     record([
       await step('step:text-tests', [[process.execPath, ['scripts/ci/text-tests.ts', result.base ?? '']]]),
     ]);
-  // A text-only diff makes no build.
-  if (!result.groups.some((group) => group.id === 'step:build')) return everyGroupPassed();
+  return everyGroupPassed();
+}
+
+async function build(): Promise<boolean> {
   const tar = environment.CI_BUILD_TAR;
   record([
     await step('step:build', [
@@ -404,7 +402,7 @@ async function browser(): Promise<boolean> {
 
 async function browserShard(): Promise<boolean> {
   const started = Date.now();
-  // A shard serves Fast's build when the runner hands it over in the same workspace path, which the
+  // A shard serves the Build job's build when the runner hands it over in the same workspace path, which the
   // build receipt and the site origin bind. Without it, the shard builds in its own checkout.
   const tar = environment.CI_BUILD_TAR;
   const built = tar
@@ -475,6 +473,7 @@ const bodies: Record<CiJob, () => Promise<boolean> | boolean> = {
   plan,
   lint,
   fast,
+  build,
   sql,
   components,
   invoices,

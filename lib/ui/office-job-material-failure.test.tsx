@@ -3,6 +3,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { jobSideParts } from '@/components/auftraege/job-detail/job-detail-columns';
+import { JobRouteRetry } from '@/components/auftraege/job-detail/job-route-retry';
 import { useJobReads, type JobServerReads } from '@/components/auftraege/job-detail/use-job-reads';
 import { BannerProvider } from '@/components/ui/banner';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
@@ -52,10 +53,6 @@ function Material({ reads }: { reads: JobServerReads }): ReactNode {
     projectInfo: null,
     isAdminOrManager: true,
     reads: useJobReads(reads, job.id),
-    isLoadingTime: false,
-    isTimeStale: false,
-    retryTime: async () => {},
-    timeSummary: null,
     setShowProjectDialog: () => {},
     workLeadSection: null,
   }).stock;
@@ -75,7 +72,9 @@ function renderMaterial(failed: Partial<JobServerReads>) {
   return renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
       <BannerProvider>
-        <Material reads={reads} />
+        <JobRouteRetry>
+          <Material reads={reads} />
+        </JobRouteRetry>
       </BannerProvider>
     </AppRouterContext.Provider>,
   );
