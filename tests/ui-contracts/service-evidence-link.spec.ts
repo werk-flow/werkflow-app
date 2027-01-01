@@ -191,6 +191,18 @@ test('a stale Anlage locks links to the old organization until a successful retr
   await expect.poll(locked).toBe(0);
 });
 
+test('an archived Anlage disables editing and offers only restoration in its menu', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractEquipment = { ...window.uiContractEquipment, archivedAt: '2026-10-03T09:00:00.000Z' };
+    window.calendarContract.emit('client_sites');
+  });
+  await expect(visibleText(page, 'Archiviert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Aus Archiv wiederherstellen']);
+});
+
 test('an Anlage is archived only with a reason, and a refusal keeps the reason until the next opening', async ({
   page,
 }) => {
@@ -908,15 +920,54 @@ test('a held Enter answers no overlap question, not even in the moment its butto
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
 });
 
-test('an overlap keeps the focus in a field reached meanwhile', async ({ page }) => {
+test('a Bereitschaft refused for another reason keeps the field, and an overlap keeps a field reached meanwhile', async ({
+  page,
+}) => {
   const dialog = await openReadyShift(page, SHIFT_CHANGE);
   const area = dialog.getByRole('textbox', { name: 'Bereich' });
   await area.press('Enter');
   await expectHeldWrite(page, SHIFT_CHANGE.write);
+  await answerHeldWrite(page, 'save_failed');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(area).toBeFocused();
+
+  await area.press('Enter');
+  await expectHeldWrite(page, SHIFT_CHANGE.write, SHIFT_CHANGE.write);
   await page.keyboard.press('Tab');
   const note = dialog.getByRole('textbox', { name: 'Übergabenotiz' });
   await expect(note).toBeFocused();
   await answerHeldWrite(page, 'on_call_shift_overlaps');
   await expect(dialog.getByRole('button', { name: SHIFT_CHANGE.confirm, exact: true })).toBeEnabled();
   await expect(note).toBeFocused();
+});
+
+test('an evidence link needs a version, names a refused one and keeps an accepted one after the live read', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'service-evidence-link');
+  await page
+    .getByTestId('service-case-evidence')
+    .getByRole('button', { name: 'Verknüpfen', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis verknüpfen', exact: true });
+  const picker = dialog.getByRole('combobox', { name: 'Nachweisversion' });
+  const submit = dialog.getByRole('button', { name: 'Verknüpfen', exact: true });
+  await submit.click();
+  await expect(picker).toHaveAccessibleDescription('Bitte wähle einen Arbeitsnachweis.');
+  await picker.click();
+  await page.getByRole('option', { name: /^Arbeitsbericht Kesseltausch/ }).click();
+  await submit.click();
+  await expectHeldWrite(page, 'link-service-case-evidence');
+  await answerHeldWrite(page, 'service_case_evidence_mismatch');
+  await expect(dialog.getByRole('alert')).toContainText('Arbeitsbericht Kesseltausch');
+
+  await submit.click();
+  await expectHeldWrite(page, 'link-service-case-evidence', 'link-service-case-evidence');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Arbeitsnachweis wurde verknüpft.' })).toBeVisible();
+  const rows = page.getByTestId('service-case-evidence-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Arbeitsbericht Kesseltausch');
+  await expect(rows.getByRole('status', { name: 'Wird verknüpft' })).toHaveCount(0);
 });

@@ -198,6 +198,7 @@ test('the conversion names its customer on every target, while the list loads an
   // An offer goes to the request's own customer, and the choice for work ends there.
   await dialog.getByRole('tab', { name: 'Angebot' }).click();
   await expect(customer).toHaveText('Familie Imhof');
+  await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
 });
 
 test('a Servicefall retried after a lost answer and a refresh is the same case', async ({ page }) => {

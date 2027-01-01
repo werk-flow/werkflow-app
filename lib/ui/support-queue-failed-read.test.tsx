@@ -8,10 +8,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { SupportQueue } from '@/components/support/support-queue';
 import { BannerProvider } from '@/components/ui/banner';
+import type { SupportQueueQuery } from '@/lib/problem-reports/schemas';
 import type { SupportQueuePage } from '@/lib/problem-reports/types';
 
-// Rule test: a queue whose read failed says so. Shown as an empty list it
-// would tell support that every report is done.
+// Rule test: a queue whose read failed or whose page is gone says so. Shown as
+// an empty list it would tell support that no report is left.
 const NOT_LOADED = 'Die Meldungen konnten nicht geladen werden';
 const ALL_DONE = 'Keine offenen Meldungen';
 
@@ -28,13 +29,15 @@ const router = {
   prefetch: unused,
 };
 
-const openReports = (page: SupportQueuePage | null): string =>
+const OPEN_REPORTS: SupportQueueQuery = { status: 'offen', bucket: 'alle', page: 1 };
+
+const queue = (page: SupportQueuePage | null, query = OPEN_REPORTS): string =>
   renderToStaticMarkup(
     <AppRouterContext.Provider value={router}>
       <PathnameContext.Provider value="/support">
         <SearchParamsContext.Provider value={new URLSearchParams()}>
           <BannerProvider>
-            <SupportQueue page={page} query={{ status: 'offen', bucket: 'alle', page: 1 }} />
+            <SupportQueue page={page} query={query} />
           </BannerProvider>
         </SearchParamsContext.Provider>
       </PathnameContext.Provider>
@@ -42,10 +45,17 @@ const openReports = (page: SupportQueuePage | null): string =>
   );
 
 test('a failed read of the support queue never looks like a queue without open reports', () => {
-  const failed = openReports(null);
+  const failed = queue(null);
   expect(failed).toContain(NOT_LOADED);
   expect(failed).not.toContain(ALL_DONE);
-  const empty = openReports({ entries: [], total: 0 });
+  const empty = queue({ entries: [], total: 0 });
   expect(empty).toContain(ALL_DONE);
   expect(empty).not.toContain(NOT_LOADED);
+});
+
+test('a page past the end of the support queue leads to the first page instead of saying that nothing matches', () => {
+  const expired = queue({ entries: [], total: 63 }, { status: 'in_bearbeitung', bucket: 'fehler', page: 9 });
+  expect(expired).toContain('Seite nicht mehr vorhanden');
+  expect(expired).toContain('Zur ersten Seite</button>');
+  expect(expired).not.toContain('Keine Meldungen gefunden');
 });

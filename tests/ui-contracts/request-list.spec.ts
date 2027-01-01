@@ -67,6 +67,10 @@ test('a failed request list read keeps the chosen request for the next good one'
     .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
     .click();
   await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await expect(pane.getByRole('link', { name: 'Öffnen' })).toHaveAttribute(
+    'href',
+    '/anfragen/contract-request-due',
+  );
   await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
   await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
   await expect(pane).toHaveCount(0);

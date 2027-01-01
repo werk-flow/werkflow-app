@@ -229,6 +229,10 @@ test('the office’s job page refreshes for its own customer, site or contact, n
     await page.clock.runFor(1_100);
     expect(await refreshes(), `this job’s row in ${table}`).toBe(index + 1);
   }
+
+  await page.evaluate(() => window.calendarContract.emit('job_material_lines', { id: 'line-1' }));
+  await page.clock.runFor(1_100);
+  expect(await refreshes(), 'a colleague’s change of a material line').toBe(relations.length + 1);
 });
 
 // At 1,650 ms the response wins the tie with the debounce. Register it before
@@ -322,11 +326,12 @@ test('a version conflict releases the other session’s job change immediately',
   );
 });
 
-for (const other of ['another job', 'a reconnect'] as const) {
+for (const other of ['another stamp on the same row', 'another job', 'a reconnect'] as const) {
   test(`a late status answer cannot cancel the refresh for ${other}`, async ({ page }) => {
     const renders = await startJob(page);
-    // These events go straight to the scheduler.
-    await page.clock.runFor(999);
+    // The same row shares the hold. Other events go straight to the scheduler.
+    const before = other === 'another stamp on the same row' ? 0 : 999;
+    await page.clock.runFor(before);
     await page.evaluate((change) => {
       if (change === 'a reconnect') {
         window.calendarContract.status('CHANNEL_ERROR');
@@ -334,12 +339,12 @@ for (const other of ['another job', 'a reconnect'] as const) {
         window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
       } else {
         window.calendarContract.emit('jobs', {
-          id: 'other-job',
+          id: change === 'another job' ? 'other-job' : 'contract-job',
           updated_at: '2026-10-04T08:00:00.123455Z',
         });
       }
     }, other);
-    await page.clock.runFor(101);
+    await page.clock.runFor(1_100 - before);
     await answerHeldWrite(page, null);
     await page.clock.runFor(50);
     expect(await renders()).toEqual(['action-render', 'refresh']);

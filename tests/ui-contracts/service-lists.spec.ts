@@ -127,6 +127,13 @@ test('a failed equipment refresh keeps the last row and its preview inert until 
     '/service/anlagen/ANL-2026-001',
   );
   await expect(textInDom(page, EQUIPMENT_LIST.stale)).toHaveCount(0);
+
+  // The phone draws its own row.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByRole('link', { name: /Gastherme Keller/ })).toHaveAttribute(
+    'href',
+    '/service/anlagen/ANL-2026-001',
+  );
 });
 
 // A create leads the list until its read holds it, and a failed read keeps the rows and says so.
@@ -184,6 +191,7 @@ test('the phone filters service cases in a sheet and removes the filter from its
   const row = page.getByRole('link', { name: /Heizung im Dachgeschoss wird nicht warm/ });
   await expect(row).toContainText('Hausverwaltung Lindenhof · Lindenstraße 4');
   await expect(row).toContainText('SRV-2026-002 · 1 Anlage · Hoch');
+  await expect(row).toHaveAttribute('href', '/service/faelle/SRV-2026-002');
   await page.getByRole('button', { name: 'Filter 1', exact: true }).click();
   await page.getByRole('combobox', { name: 'Servicefälle nach Status filtern', exact: true }).click();
   await page.getByRole('textbox', { name: 'Status suchen' }).fill('Neu');
@@ -261,18 +269,26 @@ test('a failed first read leaves service creation with the dialog instead of a m
   ]);
 });
 
-test('service-case-list returns from an expired page without clearing search or filters', async ({
-  page,
-}) => {
-  await openList(page, 'service-case-list');
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?status=new&q=Wasser&page=2'));
-  await expect(page.getByRole('button', { name: 'Zurück', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
-  await expect(page.getByRole('main').getByRole('textbox')).toHaveValue('Wasser');
-  await expect(page.getByRole('button', { name: 'Status: Neu entfernen', exact: true })).toBeVisible();
-  expect(await commitNavigation(page)).toBe('/ui-contracts?status=new&q=Wasser&page=1');
-  await expect(page.getByRole('row').filter({ hasText: 'Wasserhahn tropft' })).toBeVisible();
-});
+for (const [list, filter, title, chip] of [
+  ['equipment-list', 'category=ventilation&q=L', 'Lüftung Laden', 'Kategorie: Lüftung entfernen'],
+  ['service-case-list', 'status=new&q=Wasser', 'Wasserhahn tropft', 'Status: Neu entfernen'],
+] as const) {
+  test(list + ' returns from an expired page without clearing search or filters', async ({ page }) => {
+    await openList(page, list);
+    await page.evaluate(
+      (params) => window.listNavigationContract.commit('/ui-contracts?' + params + '&page=2'),
+      filter,
+    );
+    await expect(page.getByRole('button', { name: 'Zurück', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
+    await expect(page.getByRole('main').getByRole('textbox')).toHaveValue(
+      new URLSearchParams(filter).get('q') ?? '',
+    );
+    await expect(page.getByRole('button', { name: chip, exact: true })).toBeVisible();
+    expect(await commitNavigation(page)).toBe('/ui-contracts?' + filter + '&page=1');
+    await expect(page.getByRole('row').filter({ hasText: title })).toBeVisible();
+  });
+}
 
 async function showRead(page: Page, loading: Window['serviceListContract']['loading'], failing = false) {
   await page.evaluate(
