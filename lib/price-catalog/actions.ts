@@ -132,18 +132,41 @@ export async function updateLeistung(
     const changes = fields.flatMap(([column, change]) =>
       change && change.value !== change._expected ? [{ column, ...change }] : [],
     );
-    if (changes.length > 0) {
-      const update = admin
+    // Compare text here: a full description is too long for a PostgREST filter URL.
+    // If a write changed the stamp after the read, compare again once against the new row.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { data: current, error: readError } = await admin
+        .from('leistungen')
+        .select('id, updated_at, leistung_number, name, description, kind, tax_rate_basis_points')
+        .eq('organization_id', orgId)
+        .eq('id', input.leistungId)
+        .is('archived_at', null)
+        .maybeSingle();
+      if (readError) {
+        logError('updateLeistung: read failed', readError);
+        return { success: false, error: 'save_failed' };
+      }
+      if (!current) return { success: false, error: 'leistung_not_found' };
+
+      const pending = changes.filter(({ column, value }) => current[column] !== value);
+      if (pending.length === 0) {
+        revalidatePath(LEISTUNGEN_PATH);
+        return { success: true, leistungId: current.id, updatedAt: current.updated_at };
+      }
+      if (pending.some(({ column, _expected }) => current[column] !== _expected))
+        return { success: false, error: 'leistung_changed' };
+
+      const { data, error } = await admin
         .from('leistungen')
         .update({
-          ...Object.fromEntries(changes.map(({ column, value }) => [column, value])),
+          ...Object.fromEntries(pending.map(({ column, value }) => [column, value])),
           updated_by: userId,
         })
         .eq('organization_id', orgId)
         .eq('id', input.leistungId)
-        .is('archived_at', null);
-      for (const { column, _expected } of changes) update.eq(column, _expected);
-      const { data, error } = await update.select('id, updated_at');
+        .is('archived_at', null)
+        .eq('updated_at', current.updated_at)
+        .select('id, updated_at');
       if (error?.code === '23505') return { success: false, error: 'leistung_number_taken' };
       if (error) {
         logError('updateLeistung: update failed', error);
@@ -155,24 +178,7 @@ export async function updateLeistung(
         return { success: true, leistungId: updated.id, updatedAt: updated.updated_at };
       }
     }
-
-    // An unchanged form or a repeat after a lost answer still needs the current list and stamp.
-    const { data: current, error } = await admin
-      .from('leistungen')
-      .select('id, updated_at, leistung_number, name, description, kind, tax_rate_basis_points')
-      .eq('organization_id', orgId)
-      .eq('id', input.leistungId)
-      .is('archived_at', null)
-      .maybeSingle();
-    if (error) {
-      logError('updateLeistung: read failed', error);
-      return { success: false, error: 'save_failed' };
-    }
-    if (!current) return { success: false, error: 'leistung_not_found' };
-    if (changes.some(({ column, value }) => current[column] !== value))
-      return { success: false, error: 'leistung_changed' };
-    revalidatePath(LEISTUNGEN_PATH);
-    return { success: true, leistungId: current.id, updatedAt: current.updated_at };
+    return { success: false, error: 'leistung_changed' };
   } catch (error) {
     logError('updateLeistung: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

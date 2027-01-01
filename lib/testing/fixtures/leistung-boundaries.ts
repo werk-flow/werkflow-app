@@ -13,6 +13,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { createInMemoryAdmin } from './in-memory-admin';
 import { assertRefused } from './operations-boundary-refusals';
 
 const ownLeistungId = '92000000-0000-4000-8000-000000000001';
@@ -20,7 +21,7 @@ const archivedLeistungId = '92000000-0000-4000-8000-000000000002';
 const foreignLeistungId = '92000000-0000-4000-8000-000000000009';
 
 // The stored stamp of every Leistung row; a change and an archive answer it, so the saving tab skips their echo.
-const stamp = '2026-11-01T08:00:00.000000+00:00';
+const stamp = '2026-11-01T08:00:00.000003+00:00';
 
 const leistung = (id: string, organizationId: string, fields: Record<string, unknown> = {}) => ({
   id,
@@ -223,9 +224,25 @@ const current = tableRows(world, 'leistungen').find((row) => row.id === ownLeist
 assert.ok(current);
 const saved = { success: true, leistungId: ownLeistungId, updatedAt: stamp };
 const descriptionEdit = { ...edit, leistungId: ownLeistungId };
-// The other editor changes the rate just before the description write reaches the row.
+
+// Both attempts lose a race. A third would write the description.
+current.updated_at = '2026-11-01T08:00:00.000000+00:00';
 world.beforeNextWrite = () => {
   current.tax_rate_basis_points = 700;
+  current.updated_at = '2026-11-01T08:00:00.000001+00:00';
+  world.beforeNextWrite = () => {
+    current.tax_rate_basis_points = 0;
+    current.updated_at = '2026-11-01T08:00:00.000002+00:00';
+  };
+};
+assert.deepEqual(await updateLeistung(descriptionEdit), { success: false, error: 'leistung_changed' });
+assert.equal(current.tax_rate_basis_points, 0);
+assert.equal(current.description, '');
+
+// One competing write changes the rate. The second attempt still saves the description.
+world.beforeNextWrite = () => {
+  current.tax_rate_basis_points = 700;
+  current.updated_at = stamp;
 };
 assert.deepEqual(await updateLeistung(descriptionEdit), saved);
 assert.equal(
@@ -242,6 +259,17 @@ assert.deepEqual(await updateLeistung(descriptionEdit), saved);
 assert.equal(current.updated_by, null);
 assert.deepEqual(await updateLeistung({ leistungId: ownLeistungId }), saved);
 assert.equal(current.updated_by, null);
+
+// The rate already matches the request. The remaining description change can still go through.
+assert.deepEqual(
+  await updateLeistung({
+    leistungId: ownLeistungId,
+    taxRateBasisPoints: { _expected: 1900, value: 700 },
+    description: { _expected: fields.description, value: 'B' },
+  }),
+  saved,
+);
+assert.equal(current.description, 'B');
 
 // One stale field refuses the whole edit, even when the other field still matches.
 assert.ok(typeof current.name === 'string');
@@ -319,3 +347,30 @@ assert.deepEqual(prices.prices[0], {
   priceVersionId: '93000000-0000-4000-8000-000000000001',
   source: 'leistung',
 });
+
+// PostgREST puts filters in the URL. A valid description can exceed the gateway's URL limit.
+const longText = 'ü'.repeat(4000);
+const longRow = leistung(ownLeistungId, ORGANIZATION_A, { description: longText });
+const admin = createInMemoryAdmin({ leistungen: [longRow] });
+const filters = new Set<string>();
+const from = admin.from;
+admin.from = (table) => {
+  const query = from(table);
+  const eq = query.eq.bind(query);
+  query.eq = (column, value) => {
+    filters.add(column);
+    return eq(column, value);
+  };
+  return query;
+};
+mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => admin }));
+assert.deepEqual(
+  await updateLeistung({ leistungId: ownLeistungId, description: { _expected: longText, value: 'A' } }),
+  saved,
+);
+assert.equal(longRow.description, 'A');
+assert.deepEqual(
+  filters,
+  new Set(['organization_id', 'id', 'updated_at']),
+  'no opened text reaches a filter',
+);
