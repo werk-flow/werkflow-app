@@ -272,14 +272,6 @@ assert.deepEqual(await actions.createProject({ ...validProject, clientId: 'not-a
   error: 'invalid_input',
 });
 assert.deepEqual(await actions.updateProject(projectId, {}), { success: false, error: 'no_changes' });
-assert.deepEqual(await actions.updateProject(projectId, { name: ' ' }), {
-  success: false,
-  error: 'name_or_description_required',
-});
-assert.deepEqual(await actions.updateProject(projectId, { projectNumber: 'P-2026-002' }), {
-  success: false,
-  error: 'project_number_taken',
-});
 assert.deepEqual(await actions.updateProject(projectId, { clientId: foreignClientId }), {
   success: false,
   error: 'client_not_found',
@@ -339,6 +331,22 @@ world.rpc = () => ({ data: null, error: { message: 'wf_refused' } });
 assert.deepEqual(await actions.createProject(validProject), { success: false, error: 'create_failed' });
 world.rpcCalls.length = 0;
 
+// The locked comparison comes before the content and number checks, even for an empty name.
+world.revalidations.length = 0;
+for (const [input, refusal] of [
+  [{ name: '', expected: { name: 'Before' } }, 'project_changed'],
+  [{ projectNumber: 'P-2026-002', expected: { projectNumber: 'Before' } }, 'project_changed'],
+  [{ name: ' ' }, 'name_or_description_required'],
+  [{ projectNumber: 'P-2026-002' }, 'project_number_taken'],
+  [{ name: 'North' }, 'not_authorized'],
+] as const) {
+  world.rpc = () => ({ data: null, error: { message: refusal } });
+  assert.deepEqual(await actions.updateProject(projectId, input), { success: false, error: refusal });
+  assert.equal(world.rpcCalls.length, 1);
+  world.rpcCalls.length = 0;
+}
+assert.deepEqual(world.revalidations, []);
+
 // Changing the customer is one database call for the caller's organization: the
 // project drops the previous customer's site and contact, and the function moves
 // the project's jobs in the same transaction (supabase/tests/work_atomic_writes.sql).
@@ -349,9 +357,10 @@ assert.ok(updated.success);
 assert.equal(updated.project.clientId, secondClientId);
 assert.deepEqual(world.rpcCalls, [
   {
-    name: 'update_project_with_jobs',
+    name: 'update_shown_project',
     args: {
       p_organization_id: ORGANIZATION_A,
+      p_actor_id: CALLER_ID,
       p_project_id: projectId,
       p_changes: { client_id: secondClientId, site_id: null, contact_id: null },
     },
@@ -393,8 +402,8 @@ assert.deepEqual(
     { site_id: null, _expected: { client_id: clientId, site_id: siteId } },
     { client_id: clientId, _expected: { client_id: secondClientId } },
   ].map((p_changes) => ({
-    name: 'update_project_with_jobs',
-    args: { p_organization_id: ORGANIZATION_A, p_project_id: projectId, p_changes },
+    name: 'update_shown_project',
+    args: { p_organization_id: ORGANIZATION_A, p_actor_id: CALLER_ID, p_project_id: projectId, p_changes },
   })),
 );
 world.rpcCalls.length = 0;
@@ -420,14 +429,7 @@ assert.deepEqual(
   { success: false, error: 'project_changed' },
 );
 assert.equal(world.rpcCalls.length, 0);
-world.rpc = () => ({ data: null, error: { message: 'project_changed' } });
-assert.deepEqual(await actions.updateProject(projectId, rename), {
-  success: false,
-  error: 'project_changed',
-});
-assert.equal(world.rpcCalls.length, 1);
 assert.deepEqual(world.revalidations, []);
-world.rpcCalls.length = 0;
 
 // A project whose own or job material was taken or used keeps its material
 // history: the delete is refused with its reason before anything is deleted.

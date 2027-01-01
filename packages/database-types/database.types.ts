@@ -31877,6 +31877,41 @@ export type Database = {
         };
         Returns: undefined;
       };
+      update_shown_project: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: {
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          execution_override_reason: string | null;
+          execution_state_override:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          name: string;
+          organization_id: string;
+          planned_end_date: string | null;
+          planned_start_date: string | null;
+          project_number: string | null;
+          site_id: string | null;
+          status_override: Database["public"]["Enums"]["project_status"] | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "projects";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       update_shown_work_schedule: {
         Args: {
           p_actor_id: string;

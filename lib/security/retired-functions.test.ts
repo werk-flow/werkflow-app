@@ -71,6 +71,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   unlink_installed_equipment_document: 'update_document_links',
   unlink_maintenance_coverage_document: 'update_document_links',
   unlink_service_case_document: 'update_document_links',
+  update_project_with_jobs: 'update_shown_project',
   werkflow_subscription_holds: 'generated columns',
   werkflow_subscription_runs: 'record_werkflow_subscription_state',
   withdraw_work_handover_p1_17_inner: 'withdraw_work_handover',

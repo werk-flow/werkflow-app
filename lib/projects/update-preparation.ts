@@ -11,7 +11,7 @@ import type { updateProjectArgumentsSchema } from './action-schemas';
 /** A project edit after the boundary parse. */
 type ProjectUpdateChanges = z.output<typeof updateProjectArgumentsSchema>['input'];
 
-/** The project columns the edit changes, as `update_project_with_jobs` takes them. */
+/** The project columns the edit changes, as `update_shown_project` takes them. */
 function projectChangeColumns(
   input: ProjectUpdateChanges,
   customer: { clientChanged: boolean; resultingSiteId: string | null; resultingContactId: string | null },
@@ -40,7 +40,7 @@ function projectChangeColumns(
 
 /**
  * Checks a project edit against the stored project and returns the changed
- * columns for `update_project_with_jobs`. It writes nothing. The caller has
+ * columns for `update_shown_project`. It writes nothing. The caller has
  * established the actor's right to edit projects of the organization.
  */
 export async function prepareProjectUpdate(
@@ -53,7 +53,7 @@ export async function prepareProjectUpdate(
     'updateProject: stored project read failed',
     admin
       .from('projects')
-      .select('id, client_id, site_id, contact_id, name, description')
+      .select('client_id, site_id, contact_id')
       .eq('id', projectId)
       .eq('organization_id', orgId)
       .maybeSingle(),
@@ -72,16 +72,6 @@ export async function prepareProjectUpdate(
     return { success: false, error: 'project_changed' };
   }
 
-  const resultingName = input.name !== undefined ? input.name.trim() : existing.name.trim();
-  const resultingDescription =
-    input.description !== undefined
-      ? (input.description?.trim() ?? '')
-      : (existing.description?.trim() ?? '');
-
-  if (!resultingName && !resultingDescription) {
-    return { success: false, error: 'name_or_description_required' };
-  }
-
   if (input.clientId !== undefined && input.clientId) {
     const { data: client, error: clientError } = await loggedRead(
       'updateProject: customer read failed',
@@ -89,24 +79,6 @@ export async function prepareProjectUpdate(
     );
     if (clientError) return { success: false, error: 'load_failed' };
     if (!client) return { success: false, error: 'client_not_found' };
-  }
-
-  if (input.projectNumber !== undefined && input.projectNumber?.trim()) {
-    const { data: numberConflict, error: numberConflictError } = await loggedRead(
-      'updateProject: projects read failed',
-      admin
-        .from('projects')
-        .select('id')
-        .eq('organization_id', orgId)
-        .eq('project_number', input.projectNumber.trim())
-        .neq('id', projectId)
-        .maybeSingle(),
-    );
-    if (numberConflictError) return { success: false, error: 'load_failed' };
-
-    if (numberConflict) {
-      return { success: false, error: 'project_number_taken' };
-    }
   }
 
   // A customer change invalidates the previous customer's site/contact.

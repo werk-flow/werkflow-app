@@ -41,6 +41,7 @@ import { toJson } from '@/lib/supabase/json';
 import { CUSTOMER_REFERENCE_REFUSALS, workWriteFailure } from '@/lib/jobs/write-refusals';
 
 const PROJECT_UPDATE_REFUSALS = [
+  'not_authorized',
   'project_not_found',
   'project_changed',
   'name_or_description_required',
@@ -146,8 +147,9 @@ export async function updateProject(
     // One transaction: the project and, on a customer change, its jobs, which
     // lose the previous customer's site and contact.
     const { data, error } = await admin.rpc(
-      'update_project_with_jobs',
-      rpcArgs('update_project_with_jobs', {
+      'update_shown_project',
+      rpcArgs('update_shown_project', {
+        p_actor_id: auth.context.userId,
         p_organization_id: orgId,
         p_project_id: projectId,
         p_changes: toJson(prepared.changes),

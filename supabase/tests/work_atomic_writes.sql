@@ -21,7 +21,9 @@ insert into auth.users (
  '{"first_name":"Employee","last_name":"Atomic"}', now(), now()),
 ('26104150-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'work-atomic-foreign@example.test', '', now(), '{}',
- '{"first_name":"Foreign","last_name":"Atomic"}', now(), now());
+ '{"first_name":"Foreign","last_name":"Atomic"}', now(), now()),
+('26104150-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'work-atomic-suspended@example.test', '', now(), '{}', '{}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('26104150-0000-0000-0000-000000000010', 'Atomic work SQL',
@@ -29,7 +31,12 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 ('26104150-0000-0000-0000-000000000011', 'Foreign work SQL',
   '26104150-0000-0000-0000-000000000003', 'FOREWORK');
 insert into public.organization_members (organization_id, user_id, role) values
-('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000002', 'employee');
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000002', 'employee'),
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000004', 'buero');
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select organization_id, id, 'suspended', now() from public.employee_records
+where organization_id = '26104150-0000-0000-0000-000000000010'
+  and user_id = '26104150-0000-0000-0000-000000000004';
 
 insert into public.clients (id, organization_id, name) values
 ('26104150-0000-0000-0000-000000000020', '26104150-0000-0000-0000-000000000010', 'Bestandskunde'),
@@ -282,12 +289,29 @@ $sql$, 'item_not_found');
 select pg_temp.assert_work_unchanged('the refused calls');
 
 -- Project edits compare the fields the dialog opened with (20271222120228).
-create function pg_temp.edit_project(p_changes jsonb) returns public.projects
-language sql as $$
-  select public.update_project_with_jobs('26104150-0000-0000-0000-000000000010',
+create function pg_temp.edit_project(p_changes jsonb, p_actor uuid default '26104150-0000-0000-0000-000000000001')
+returns public.projects language sql as $$
+  select public.update_shown_project('26104150-0000-0000-0000-000000000010', p_actor,
     '26104150-0000-0000-0000-000000000040', p_changes)
 $$;
-grant execute on function pg_temp.edit_project(jsonb) to service_role;
+grant execute on function pg_temp.edit_project(jsonb, uuid) to service_role;
+
+select pg_temp.expect_refusal(actor.kind || ' ' || edit.kind,
+  format('select pg_temp.edit_project(%L, %L)', edit.changes, actor.id), 'not_authorized')
+from (values
+  ('employee', '26104150-0000-0000-0000-000000000002'),
+  ('stranger', '26104150-0000-0000-0000-000000000003'),
+  ('suspended office member', '26104150-0000-0000-0000-000000000004')
+) actor(kind, id)
+cross join (values
+  ('project edit', '{"name":"North","_expected":{"name":"Badsanierung"}}'),
+  ('repeated project edit', '{"name":"Badsanierung","_expected":{"name":"South"}}')
+) edit(kind, changes);
+select pg_temp.expect_refusal('an exact repeat for a foreign project', $sql$
+  select public.update_shown_project('26104150-0000-0000-0000-000000000010',
+    '26104150-0000-0000-0000-000000000001', '26104150-0000-0000-0000-000000000049',
+    '{"name":"Fremdes Projekt","_expected":{"name":"South"}}')
+$sql$, 'project_not_found');
 
 -- Even a write of the same values creates a new row version.
 create function pg_temp.project_versions() returns tid[]
@@ -300,6 +324,19 @@ $$;
 grant execute on function pg_temp.project_versions() to service_role;
 
 savepoint project_edit;
+select pg_temp.expect_refusal('a repeated edit of a protected column', $sql$
+  select pg_temp.edit_project('{"id":"26104150-0000-0000-0000-000000000040","_expected":{"id":null}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a customer change without the opened site and contact', $sql$
+  select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('clearing a stale name before the content check', $sql$
+  select pg_temp.edit_project('{"name":"","_expected":{"name":"South"}}')
+$sql$, 'project_changed');
+select pg_temp.expect_refusal('a stale number before the uniqueness check', $sql$
+  select pg_temp.edit_project('{"project_number":"ATOM-P-2","_expected":{"project_number":"P-0"}}')
+$sql$, 'project_changed');
 select pg_temp.expect_refusal('a customer change after a colleague chose a site', $sql$
   select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
     "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
@@ -322,9 +359,10 @@ declare
   v_versions tid[];
   v_name constant jsonb := '{"name":"North","_expected":{"name":"Badsanierung"}}';
   v_customer constant jsonb := '{"client_id":"26104150-0000-0000-0000-000000000021",
-    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}';
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
+    "site_id":null,"contact_id":"26104150-0000-0000-0000-000000000031"}}';
 begin
-  -- A colleague clears the site through the previous build.
+  -- A colleague clears the site without sending opening values.
   perform pg_temp.edit_project('{"site_id":null}');
   v_project := pg_temp.edit_project(v_name);
   if v_project.name is distinct from 'North' or v_project.site_id is not null then
@@ -341,7 +379,8 @@ begin
   perform pg_temp.expect_refusal('a stale name together with a customer change', $sql$
     select pg_temp.edit_project('{"name":"South","client_id":"26104150-0000-0000-0000-000000000021",
       "site_id":null,"contact_id":null,"_expected":{"name":"Badsanierung",
-      "client_id":"26104150-0000-0000-0000-000000000020"}}')
+      "client_id":"26104150-0000-0000-0000-000000000020","site_id":null,
+      "contact_id":"26104150-0000-0000-0000-000000000031"}}')
   $sql$, 'project_changed');
   if pg_temp.project_versions() is distinct from v_versions then
     raise exception 'a stale name changed the project or its job';
@@ -666,6 +705,7 @@ declare
 begin
   foreach v_function in array array[
     'public.update_project_with_jobs(uuid, uuid, jsonb)',
+    'public.update_shown_project(uuid, uuid, uuid, jsonb)',
     'public.update_job_with_assignments(uuid, uuid, uuid, jsonb, boolean, uuid[], date, uuid[], jsonb, jsonb, text, text, uuid, boolean)',
     'public.reorder_instruction_items(uuid, uuid, uuid, uuid[])',
     'public.create_job_instruction_item(uuid, uuid, uuid, text, uuid)',
