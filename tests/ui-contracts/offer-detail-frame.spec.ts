@@ -61,6 +61,32 @@ for (const [extra, note, acceptances] of [
   });
 }
 
+test('after a failed refresh a sent offer says so below its path, holds its steps and keeps the way back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openContractFixture(page, 'offer-list', { stylesheet: true, heading: 'Angebote' });
+  await page.evaluate(() => window.listNavigationContract.commit('/angebote/offer-therme?detail=1'));
+  const main = page.getByRole('main');
+  const usable = main.locator('button:enabled:not([inert] *)');
+  const menu = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+  await expect(menu.and(usable)).toHaveCount(1);
+  await page.evaluate(() => window.listNavigationContract.commit('/angebote/offer-therme?detail=1&fehler=1'));
+  const notice = main.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  await expect(notice).toBeVisible();
+  await expect(usable).toHaveText(['Erneut versuchen']);
+  const path = main.getByRole('navigation', { name: 'Pfad', exact: true });
+  await expect(path.locator('a[href="/angebote"]:not([inert] *)')).toHaveCount(1);
+  const [above, shown, below] = await Promise.all([
+    path.boundingBox(),
+    notice.boundingBox(),
+    main.getByRole('heading', { level: 1, includeHidden: true }).boundingBox(),
+  ]);
+  expect(shown?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? Infinity) + (above?.height ?? 0));
+  expect((shown?.y ?? Infinity) + (shown?.height ?? 0)).toBeLessThanOrEqual(below?.y ?? 0);
+  expect(shown?.x).toBe(below?.x);
+});
+
 test('a long name in the path stays inside the phone bar', async ({ page }) => {
   await openContractFixture(page, 'offer-list', {
     stylesheet: true,

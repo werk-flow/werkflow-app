@@ -486,8 +486,8 @@ assert.ok(corrected.success && corrected.correctionId === correctionId, JSON.str
 // The page „Korrigieren“ leaves for the draft renders again, so Back shows the invoice Storniert.
 assert.deepEqual(revalidatedPaths, [`/rechnungen/${invoiceId}`]);
 
-// Its page keeps the issued invoice after a failed refresh: the region around the record says so and holds it.
-const { KeptRecord, KeptRecordRegion } = await import('@/components/shared/kept-record');
+// Its page keeps the issued invoice after a failed refresh; the contracts draw the record's own notice.
+const { KeptRecord } = await import('@/components/shared/kept-record');
 const { InvoiceRecord } = await import('@/components/rechnungen/invoice-record');
 const { default: InvoicePage } = await import('@/app/(app)/rechnungen/[invoiceId]/page');
 world.rpc = ({ name }) => ({
@@ -501,8 +501,7 @@ world.rpc = ({ name }) => ({
 });
 const page = await InvoicePage({ params: Promise.resolve({ invoiceId }) });
 assert.equal(page.type, KeptRecord);
-assert.equal(field(page, 'props', 'children', 'type'), KeptRecordRegion);
-assert.equal(field(page, 'props', 'children', 'props', 'children', 'type'), InvoiceRecord);
+assert.equal(field(page, 'props', 'children', 'type'), InvoiceRecord);
 
 // A failed read of an address in capitals names the invoice as the database writes it: else the page drops the
 // invoice it already shows, with what was typed.

@@ -1,7 +1,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ComponentProps } from 'react';
 
-import { KeptRecord, KeptRecordRegion } from '@/components/shared/kept-record';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceLoading } from '@/components/rechnungen/invoice-draft-skeleton';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
@@ -141,19 +141,17 @@ function DraftLoading() {
 
 const ISSUED_PAYMENTS = answeredRead(balance(PLAIN, null));
 
-/** An issued invoice as its page shows it: the page test in lib/testing/fixtures proves the region around it. */
+/** An issued invoice as its page shows it. */
 function IssuedInvoice() {
   return (
-    <KeptRecordRegion>
-      <InvoiceRecord
-        invoice={PLAIN}
-        title="Rechnung RE-2037-101"
-        payments={ISSUED_PAYMENTS}
-        phone={null}
-        cancelModes={[]}
-        deliveries={null}
-      />
-    </KeptRecordRegion>
+    <InvoiceRecord
+      invoice={PLAIN}
+      title="Rechnung RE-2037-101"
+      payments={ISSUED_PAYMENTS}
+      phone={null}
+      cancelModes={['correct', 'cancel']}
+      deliveries={null}
+    />
   );
 }
 

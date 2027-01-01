@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 
-import { KeptRecord, KeptRecordRegion } from '@/components/shared/kept-record';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { OfferDraft } from '@/components/angebote/offer-draft';
 import { OfferKi } from '@/components/angebote/offer-ki';
 import { OfferRecord } from '@/components/angebote/offer-record';
@@ -161,17 +161,15 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
         ? await orFailed(readOfferWork(orgId, offer.id), 'angebot.order_read_failed')
         : null;
     content = (
-      <KeptRecordRegion>
-        <OfferRecord
-          offer={offer}
-          revisions={revisions}
-          decisions={decisions}
-          extra={extra}
-          sent={sent}
-          work={work}
-          phone={phoneOfContact(phone, offer.contact)}
-        />
-      </KeptRecordRegion>
+      <OfferRecord
+        offer={offer}
+        revisions={revisions}
+        decisions={decisions}
+        extra={extra}
+        sent={sent}
+        work={work}
+        phone={phoneOfContact(phone, offer.contact)}
+      />
     );
   }
   return (

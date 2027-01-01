@@ -26,12 +26,16 @@ export function useKeptRecordGuard(onWrite: () => void, own?: RetryStale) {
 /** The retry for an open confirmation while the page's last read failed, else null. Its step waits for it. */
 export function useKeptRecordHold() {
   const page = useKeptRecord();
-  return useStaleRecordGuard(page?.stale ? page.onRetry : undefined, () => undefined).feedback;
+  return useStaleRecordGuard(
+    page?.stale ? page.onRetry : undefined,
+    () => undefined,
+    'Du kannst fortfahren, sobald die aktuellen Angaben geladen sind.',
+  ).feedback;
 }
 
 /**
  * One record's page through a refresh that fails: it keeps the record, the typed changes and the open dialog.
- * A form frame's `stale` and the region below say that the data may be out of date and offer the retry. Only
+ * A form frame's `stale` and a record page's `region` say that the data may be out of date and offer the retry. Only
  * a first read without a record shows its failure.
  */
 export function KeptRecord({
@@ -49,12 +53,15 @@ export function KeptRecord({
   return <KeptRecordContext value={stale}>{shown}</KeptRecordContext>;
 }
 
-/** A page without its own `stale`, inert below the notice while its last read failed. */
-export function KeptRecordRegion({ children }: { children: ReactNode }) {
+/**
+ * The `region` of a record page: inert below the notice while its last read failed. `tools` holds the
+ * header's own steps, whose notice stands below them.
+ */
+export function KeptRecordRegion({ tools = false, children }: { tools?: boolean; children: ReactNode }) {
   const kept = useKeptRecord();
   if (!kept) return children;
   return (
-    <StaleRegion {...kept} fill>
+    <StaleRegion {...kept} {...(tools && { notice: null, className: 'flex items-center gap-2' })}>
       {children}
     </StaleRegion>
   );

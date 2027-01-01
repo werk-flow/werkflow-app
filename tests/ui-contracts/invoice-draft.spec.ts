@@ -261,13 +261,30 @@ for (const [example, heading] of [
     // The record is inert and the header's own steps are disabled.
     const usable = main(page).locator('button:enabled:not([inert] *)');
     await expect(usable).toHaveText(['Erneut versuchen']);
-    // A form's path stands outside the inert part, so the way back stays.
+    // The path stands outside the inert part, so the way back stays.
     await expect(
       main(page).locator('a[href="/rechnungen"]:not([inert] *)').filter({ visible: true }),
-    ).toHaveCount(example === 'issued' ? 0 : 1);
+    ).toHaveCount(1);
     await notice.getByRole('button').click();
     await expect(notice).toHaveCount(0);
     await expect(usable).not.toHaveCount(0);
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the notice of a record stands between its path and its title, in its margins`, async ({
+    page,
+  }) => {
+    await openDraft(page, 'issued', { width, heading: 'Rechnung RE-2037-101' });
+    await readAgain(page, 'failed');
+    const notice = await box(main(page).getByRole('status').filter({ hasText: 'nicht aktualisiert' }));
+    const title = await box(page.getByRole('heading', { level: 1, includeHidden: true }));
+    // On a phone the shell's search and report stand at the right end of the path's line.
+    const path = await box(main(page).getByRole('navigation', { name: 'Pfad' }));
+    expect(notice.y).toBeGreaterThanOrEqual(path.y + path.height);
+    expect(notice.y + notice.height).toBeLessThanOrEqual(title.y);
+    expect(Math.abs(notice.x - title.x)).toBeLessThanOrEqual(1);
+    expect(notice.x + notice.width).toBeLessThanOrEqual(width - notice.x + 1);
   });
 }
 
@@ -307,6 +324,7 @@ for (const { example, open, title, confirm, sends } of [
     await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeEnabled();
     const reason = dialog.getByRole('alert');
     await expect(reason).toContainText('Die Angaben konnten nicht aktualisiert werden');
+    await expect(reason).toContainText('Du kannst fortfahren, sobald die aktuellen Angaben geladen sind.');
     await reason.getByRole('button', { name: 'Erneut versuchen' }).click();
     await expect(reason).toHaveCount(0);
     expect(await writes(page)).toEqual([]);
