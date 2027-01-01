@@ -5,6 +5,8 @@ import { programName, startedCommand, unclosedRunReport, type StartedCommand } f
 
 test.each([
   ['/opt/chrome --type=renderer --user=geheim', 'chrome --type=renderer'],
+  // The folder of a known script can name a customer too.
+  ['/usr/bin/node /home/Kunde/scripts/run-playwright.ts', 'node run-playwright.ts'],
   // A process can set its own title.
   ['KundeProbe', '(other program)'],
   ['/opt/Kunde GmbH/helper', '(other program)'],

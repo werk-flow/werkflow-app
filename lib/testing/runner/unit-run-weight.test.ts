@@ -7,6 +7,7 @@ import {
   BROAD_CONVENTION_FILES,
   BROAD_RUN_REFUSAL,
   HEAVY_SLOT_VARIABLE,
+  mayRunBroadly,
   unitRunParts,
 } from './unit-run-weight';
 
@@ -23,6 +24,10 @@ test('the whole suite runs in two processes, each file once and in order, and a 
   ]);
   // An empty part would make Bun run the whole suite.
   expect(unitRunParts(['./lib/testing/a.test.ts'])).toEqual([['./lib/testing/a.test.ts']]);
+});
+
+test('an ordinary shell, which sets no slot variable, may not run broadly', () => {
+  expect(mayRunBroadly({})).toBe(false);
 });
 
 /** A small repository with this one's Bun settings and unit preload, and empty convention tests. */

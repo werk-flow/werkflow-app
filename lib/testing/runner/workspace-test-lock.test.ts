@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +15,24 @@ describe('workspace test operation ownership', () => {
       ),
     ).rejects.toThrow('ownership changed');
     expect(existsSync(path)).toBe(true);
+  });
+  test('a failed run reports its own failure and leaves the lock of another run in place', async () => {
+    const repositoryRoot = temporaryDirectory('werkflow-release-lock-');
+    const path = workspaceTestLockPath(repositoryRoot);
+    const failure = new Error('Original operation failed');
+    const reported = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expect(
+        withWorkspaceTestLock({ operation: 'failed run', repositoryRoot }, async () => {
+          writeFileSync(path, JSON.stringify({ token: 'another run' }));
+          throw failure;
+        }),
+      ).rejects.toBe(failure);
+      expect(reported).toHaveBeenCalled();
+      expect(existsSync(path)).toBe(true);
+    } finally {
+      reported.mockRestore();
+    }
   });
   test('never reacquires missing or corrupt declared inherited ownership', async () => {
     const repositoryRoot = temporaryDirectory('werkflow-inherited-lock-');
