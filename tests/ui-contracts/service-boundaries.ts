@@ -274,7 +274,6 @@ export async function transferInventoryStock(input: unknown) {
   const error = await holdWrite('transfer', input);
   return error ? { success: false, error } : { success: true };
 }
-export const setJobMaterialReservation = unexpectedWrite;
 /** A fixture with a history publishes the id of each visit here, as Next's `bfcacheId`. */
 export const ContractVisit = createContext('_b_0_');
 

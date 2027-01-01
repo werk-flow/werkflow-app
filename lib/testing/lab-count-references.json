@@ -2153,11 +2153,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 5895 bytes that name script files no longer count as this answer's size. Its full size in this run is 41867 bytes, inside the bounds of the old reference 41687."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 15158, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 35972, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 14593, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 29416, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T062407285Z-afb2c1"],
+              "reason": "The office job page's loading skeleton no longer travels in a field worker's save answer; the answer names it by reference."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 15158, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 35972, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 14593, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 29416, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "prefetch:/auftraege": {
@@ -4741,9 +4759,23 @@
               },
               "runKeys": ["2026-12-28T055116116Z-cb5649"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1251,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1149,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-31T145559820Z-076cba"],
+              "reason": null
             }
           ],
-          "reference": 1251,
+          "reference": 1149,
           "tolerance": 31
         }
       },
@@ -4835,10 +4867,28 @@
               },
               "runKeys": ["2026-12-31T112014662Z-f6c749"],
               "reason": "The Übergabe review uses the shared Section, record row and list row instead of its own markup (werk-flow/werkflow-planning#1010). Its script, which the job page's link already prefetches, grows from 12,952 to 17,652 bytes gzip; script requests stay at 1. About 330 of the 5,038 bytes were there before this PR: a branch with the same main measured 14,070."
+            },
+            {
+              "kind": "ceiling-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 18777, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 2, "tolerance": 0 },
+                "encodedBytes": { "reference": 20752, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-31T145559820Z-076cba"],
+              "reason": "The job page's Übergabe link loads that page's code in view, now as two files: the Übergabe review's own code, and the shared record rows and sections, which the office job record uses too. Joined, both are 17703 bytes gzipped; main's one file was 17643 before #2063 added its code, and #2063 measured 19049 bytes for this step. The growth is the second file's header and weaker compression. The step's requests stay at 4."
             }
           ],
-          "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 18777, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 2, "tolerance": 0 },
+          "encodedBytes": { "reference": 20752, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         }
@@ -5280,9 +5330,23 @@
               },
               "runKeys": ["2026-12-28T232814770Z-7d86b8"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 623,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 429,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-31T145559820Z-076cba"],
+              "reason": null
             }
           ],
-          "reference": 623,
+          "reference": 429,
           "tolerance": 15
         }
       },

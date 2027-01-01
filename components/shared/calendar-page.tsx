@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown, Plus, Undo2, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { CalendarUndatedSkeleton } from '@/components/kalender/calendar-undated-skeleton';
@@ -299,7 +300,7 @@ export function CalendarPageHeader({
             pattern="list-page"
             title="Kalender"
             actions={<div data-pattern-region="primary">{action}</div>}
-            phoneAction={phoneAction}
+            phoneAction={<div data-pattern-region="primary">{phoneAction}</div>}
             subtitle={calendarSubtitle(summary, slot?.total)}
           />
         )}
@@ -339,6 +340,28 @@ export function CalendarPageHeader({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The create action beside the phone's title is an icon alone, so it is larger than one in a button. */
+export function CalendarPhoneActionIcon() {
+  return <Plus className="size-5.5" />;
+}
+
+/** The icon beside a banner's undo action. */
+export function CalendarUndoIcon() {
+  return <Undo2 className="size-3.5" />;
+}
+
+/** The team filter's button and its placeholder. A null count means every member. */
+export function MemberFilterLabel({ count }: { count: number | null }) {
+  return (
+    <>
+      <Users aria-hidden />
+      <span className="hidden font-normal text-muted-foreground sm:inline">Team:</span>
+      <span>{count ?? 'Alle'}</span>
+      <ChevronDown aria-hidden className="hidden @2xl:block" />
+    </>
   );
 }
 

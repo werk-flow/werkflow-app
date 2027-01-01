@@ -48,19 +48,12 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/boat/machine-speed.ts',
-    coveredBy: [
-      { module: 'lib/testing/boat/machine-speed.ts', test: 'lib/testing/boat/machine-speed.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
     ],
   },
-  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
-  { path: 'scripts/boat/wipe-machine.sh', tests: ['lib/testing/boat/run-machine.test.ts'] },
+  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/remote-verify.test.ts'] },
   {
     path: 'scripts/boat/result-files.ts',
     coveredBy: [
@@ -348,15 +341,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     path: 'scripts/room.ts',
     coveredBy: [
       { module: 'lib/testing/runner/machine-room.ts', test: 'lib/testing/runner/machine-room.test.ts' },
-    ],
-  },
-  {
-    path: 'scripts/run-coderabbit-review.ts',
-    coveredBy: [
-      {
-        module: 'lib/testing/publication/coderabbit-review-command.ts',
-        test: 'lib/testing/publication/coderabbit-review-command.test.ts',
-      },
     ],
   },
   {

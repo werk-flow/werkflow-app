@@ -15,6 +15,7 @@ import {
 } from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
 import { prepareLayoutDetails } from './layout-fixtures';
+import { giveJobsTheirUsualRows } from './ordinary-job';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { giveMaintenanceItsOrdinaryWork } from './maintenance-fixtures';
@@ -23,6 +24,11 @@ import { accountingWrite, invoiceCases } from '../../../lib/settings/accounting'
 import { shiftIsoDateByDays } from '../../../lib/personnel/types';
 import { expectReady, writeCapture } from './acceptance-captures';
 import { switchScheme } from '../../../lib/testing/scheme';
+
+const OFFICE_JOB_PAGES: readonly string[] = [
+  '/auftraege/[jobNumber]',
+  '/auftraege/projekt/[projectNumber]/[jobNumber]',
+];
 
 /**
  * The billing review writes its job's number beside the step, where the world's long number wraps like no
@@ -138,6 +144,8 @@ export async function captureSkeletonGeometry(
 ): Promise<void> {
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
+  if (OFFICE_JOB_PAGES.includes(capture.route) && capture.role !== 'employee')
+    await giveJobsTheirUsualRows(context.world);
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/service/wartung') await giveMaintenanceItsOrdinaryWork(context);

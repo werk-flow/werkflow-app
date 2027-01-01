@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { calendarActionLabel, formatDateDisplay, calendarStepLabel } from '@/lib/calendar/header-labels';
 import { phoneWeekPeriod } from './board/phone-week-parts';
 import { PageHeaderSlot } from '@/components/shared/page-action';
-import { CalendarPageHeader } from '@/components/shared/calendar-page';
+import { CalendarPageHeader, CalendarPhoneActionIcon } from '@/components/shared/calendar-page';
 import { Button } from '@/components/ui/button';
 import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { CalendarEntryDialog } from './calendar-entry-dialog';
@@ -40,7 +40,7 @@ export function CalendarHeader({
   const [open, setOpen] = useState(false);
   const hydrated = useHydrated();
   const label = calendarActionLabel(isAdminOrManager);
-  const action = { disabled: !hydrated, onClick: () => setOpen(true) };
+  const openCreate = () => setOpen(true);
   return (
     <>
       <CalendarPageHeader
@@ -57,14 +57,14 @@ export function CalendarHeader({
             : formatDateDisplay(currentDate, view, horizonWeeks, true)
         }
         action={
-          <Button {...action}>
+          <Button disabled={!hydrated} onClick={openCreate}>
             <CalendarPlus aria-hidden />
             {label}
           </Button>
         }
         phoneAction={
-          <Button {...action} variant="ghost" size="icon" label={label}>
-            <Plus className="size-5.5" />
+          <Button disabled={!hydrated} onClick={openCreate} variant="ghost" size="icon" label={label}>
+            <CalendarPhoneActionIcon />
           </Button>
         }
         queue={queue}
