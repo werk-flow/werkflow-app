@@ -18,8 +18,11 @@ test('an archive failure preserves ownership and both cleanup errors', async () 
     },
   }).catch((error: unknown) => error);
   expect(retained).toBe(true);
-  expect(result).toBeInstanceOf(AggregateError);
-  expect(result).toMatchObject({ errors: [cleanupFailure, archiveFailure] });
+  const errors: unknown[] = result instanceof AggregateError ? result.errors : [];
+  expect(errors).toHaveLength(2);
+  // By identity: an equality matcher accepts one error twice.
+  expect(errors[0]).toBe(cleanupFailure);
+  expect(errors[1]).toBe(archiveFailure);
 });
 
 test('a failed cleanup journal stops the run without reclaiming a deleted world', async () => {

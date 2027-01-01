@@ -13,11 +13,12 @@ const channel = {
   },
 };
 mock.module('@supabase/supabase-js', () => ({
-  createClient: () => ({
+  createClient: (_url: string, key: string) => ({
     auth: {
       admin: {
         createUser: async () => ({ data: { user: { id: 'owned-probe' } }, error: null }),
         deleteUser: async (id: string) => {
+          if (key !== 'secret') return { error: new Error('User not allowed') };
           deleted.push(id);
           return { error: null };
         },
@@ -33,6 +34,6 @@ mock.module('@supabase/supabase-js', () => ({
 }));
 
 const { probeRealtimeReadiness } = await import('../../../scripts/realtime-probe');
-const input = { url: 'http://unused.local', publishableKey: 'fake', secretKey: 'fake' };
+const input = { url: 'http://unused.local', publishableKey: 'public', secretKey: 'secret' };
 await expect(probeRealtimeReadiness(input)).rejects.toThrow('cleanup failed for user owned-probe');
 expect(deleted).toEqual(['owned-probe']);

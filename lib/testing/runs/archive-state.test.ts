@@ -65,6 +65,9 @@ describe('retained state archive ownership', () => {
     rmSync(join(source, 'planning-benchmark-workload.json'));
     restoreRetainedWorkloads(source, target);
     expect(readdirSync(target)).toEqual(['performance-workload.json']);
+    rmSync(join(source, 'performance-workload.json'));
+    restoreRetainedWorkloads(source, target);
+    expect(readdirSync(target)).toEqual([]);
   });
   test('rejects an archive from a different or already-retired world', () => {
     const world = { runId: 'new-world', orgId: 'primary', outsider: { orgId: 'outsider' } };

@@ -27,9 +27,16 @@ describe('browser run ownership', () => {
 
   test('interrupted recovery reads the active state of the manifest owner', () => {
     const manifest = { runKey: 'requested', artifactLayout: 'run-owned-v1' };
-    expect(manifestActiveStateDirectory('/workspace', manifest)).toBe(
-      browserRunPaths('/workspace', manifest.runKey).activeState,
-    );
+    const previousRunKey = process.env.WERKFLOW_RUN_KEY;
+    try {
+      process.env.WERKFLOW_RUN_KEY = 'inherited';
+      expect(manifestActiveStateDirectory('/workspace', manifest)).toBe(
+        browserRunPaths('/workspace', manifest.runKey).activeState,
+      );
+    } finally {
+      if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
+      else process.env.WERKFLOW_RUN_KEY = previousRunKey;
+    }
   });
 
   // Playwright empties its results folder at a start, and groups run side by side.

@@ -126,11 +126,13 @@ test('a 303 after a PUT sends a GET with no upload body', async () => {
   const start = STAGING_ORIGIN + '/upload';
   const route = fakeRoute(asset(start, 'PUT'), { [start]: { status: 303, location: '/done' } });
   await route.run();
-  expect(route.sent[1]).toMatchObject({ method: 'GET', postData: Buffer.alloc(0) });
+  expect(route.sent[1]?.method).toBe('GET');
+  // On its own: a partial match accepts a body with bytes in it.
+  expect(route.sent[1]?.postData).toEqual(Buffer.alloc(0));
 });
 
 test('a refresh preserves a query parameter that looks like an HTML entity', () => {
-  expect(navigationTo(STAGING_ORIGIN + '/done?a=1&copy;=2')).toContain('?a=1&amp;copy;=2');
+  expect(navigationTo(STAGING_ORIGIN + '/done?a=1&b=2&copy;=3')).toContain('?a=1&amp;b=2&amp;copy;=3');
 });
 
 test('an empty photo organization id still blocks direct database writes', async () => {

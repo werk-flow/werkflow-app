@@ -93,11 +93,16 @@ test('a failed first step counts as a started body', () => {
 
 test('an unnamed uncompressed trace identifies a hook failure only when one test failed', () => {
   const hook = { type: 'before', callId: 'hook@1', method: 'hook', title: 'Before Hooks' };
-  const resultsDirectory = resultsWith([{ events: [hook], deflate: false }]);
-  const trace = (failedTestIds: string[]) =>
-    retainedTestStages({ resultsDirectory, testId: TEST_ID, failedTestIds });
-  expect(trace([TEST_ID])?.bodyStarted).toBe(false);
-  expect(trace([TEST_ID, 'other'])).toBeNull();
+  const click = { type: 'before', callId: 'click@2', method: 'click', title: 'Click' };
+  const trace = (events: object[], failedTestIds: string[]) =>
+    retainedTestStages({
+      resultsDirectory: resultsWith([{ events, deflate: false }]),
+      testId: TEST_ID,
+      failedTestIds,
+    });
+  expect(trace([hook], [TEST_ID])?.bodyStarted).toBe(false);
+  expect(trace([hook, click], [TEST_ID])?.bodyStarted).toBe(true);
+  expect(trace([hook], [TEST_ID, 'other'])).toBeNull();
 });
 
 test('of several failed tests each finds its own trace by name, so a failure in the hooks wrote nothing', () => {
@@ -138,7 +143,7 @@ test('a second replay of the same test on the same world is refused with the exa
     runs: [
       replay('first-replay', 'failed'),
       replay('cleaned-replay', 'passed', { cleanedAt: '2026-10-05T02:00:00.000Z' }),
-      replay('other-world', 'failed', { sourceRunKey: 'elsewhere' }),
+      replay('other-world', 'failed', { sourceRunKey: 'elsewhere', diagnosticWorld: 'retained' }),
     ],
   });
   expect(problem).toContain('Diagnostic replay refused: first-replay (failed_retained), cleaned-replay');
