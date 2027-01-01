@@ -22,6 +22,7 @@ test.each([
   ['text with its build started at once', pull([doc], { entriesAhead: 5 }), 'ordinary'],
   ['code waiting further back', pull([code], { queuePosition: 2 }), 'unchanged'],
   ['code beside text', pull([doc, code]), 'ordinary'],
+  ['stacked text waiting further back', pull([doc], { stacked: true, queuePosition: 7 }), 'unchanged'],
 ])('%s takes the expected queue position', (_name, candidate, kind) => {
   expect(queueDecision(candidate, scans)).toMatchObject({ kind });
 });
@@ -42,6 +43,23 @@ test.each([
       message,
     });
   }
+});
+
+test('an unknown Tailwind scan gives text the ordinary place', () => {
+  expect(queueDecision(pull([doc]), undefined)).toEqual({ kind: 'ordinary' });
+});
+
+test('only a stated reason moves code to the front, and only if it is not first', () => {
+  expect(queueDecision(pull([code]), scans, ' ')).toEqual({ kind: 'ordinary' });
+  expect(queueDecision(pull([code], { queuePosition: 1 }), scans, 'Repairs main')).toMatchObject({
+    kind: 'unchanged',
+  });
+});
+
+test('a reason never costs a stacked PR its place', () => {
+  // The command would take it out of the queue first, and GitHub then refuses the jump.
+  const queued = pull([code], { stacked: true, queuePosition: 3, entriesAhead: 2 });
+  expect(queueDecision(queued, scans, 'Repairs main')).toMatchObject({ kind: 'refuse' });
 });
 
 const NOW = new Date('2026-12-27T03:00:00Z');

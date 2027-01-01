@@ -20,7 +20,7 @@ const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
 // writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
-// $STUB/start.fail.
+// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a connection that holds a stack port.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -41,6 +41,13 @@ esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
+if test "$4" = ss && test -s "$STUB/held"; then
+  head -n 1 "$STUB/held"
+  sed -i.done 1d "$STUB/held"
+fi
+`,
+  sleep: `#!/usr/bin/env bash
+echo "sleep $*" >> "$STUB/calls"
 `,
 };
 
@@ -92,6 +99,18 @@ test("a stack that already runs fails the step, so no job tests another's schema
   expect(refused.output).toContain('A stack of the project runs already');
   expect(read('calls')).not.toContain('supabase stop');
   expect(read('calls')).not.toContain('supabase start');
+});
+
+test('the stack waits for a port a closed connection still holds before it starts', () => {
+  writeFileSync(join(stub, 'held'), 'TIME-WAIT 0 0 127.0.0.1:54322 127.0.0.1:40000\n'.repeat(2));
+  // The wait is over once the start is called, so the start may fail.
+  writeFileSync(join(stub, 'start.fail'), 'The test ends here.\n');
+  prepare('stack', {});
+  expect(read('calls').match(/^(sleep 1|supabase start)/gm)).toEqual([
+    'sleep 1',
+    'sleep 1',
+    'supabase start',
+  ]);
 });
 
 test('a migration that fails ends the step at the first start, with its own error', () => {
