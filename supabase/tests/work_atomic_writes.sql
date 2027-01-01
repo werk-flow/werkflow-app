@@ -530,6 +530,30 @@ begin
 end;
 $$;
 
+-- An edit of the customer or the project also names the other one: both saved at the same moment do not both pass.
+select pg_temp.expect_refusal('a project edit over a customer somebody chose meanwhile', $sql$
+  select pg_temp.edit_job('{"project_id": "26104150-0000-0000-0000-000000000041", "_expected":
+    {"project_id": null, "client_id": "26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'job_changed');
+do $$
+declare
+  v_job public.jobs;
+begin
+  v_job := pg_temp.edit_job('{"client_id": null, "site_id": null, "contact_id": null, "_expected":
+    {"client_id": "26104150-0000-0000-0000-000000000021", "project_id": null}}');
+  if v_job.client_id is not null then raise exception 'the customer stayed on the job: %', v_job; end if;
+  v_job := pg_temp.edit_job('{"project_id": "26104150-0000-0000-0000-000000000041", "_expected":
+    {"project_id": null, "client_id": null}}');
+  if v_job.project_id is distinct from '26104150-0000-0000-0000-000000000041' then
+    raise exception 'the job did not move into the project: %', v_job;
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a customer edit over a project somebody chose meanwhile', $sql$
+  select pg_temp.edit_job('{"client_id": "26104150-0000-0000-0000-000000000020", "_expected":
+    {"client_id": null, "project_id": null}}')
+$sql$, 'job_changed');
+
 select pg_temp.expect_refusal('an edit that names no opened value for a changed field', $sql$
   select pg_temp.edit_job('{"title": "Neu", "location": "Dach", "_expected": {"title": "Therme erneuern"}}')
 $sql$, 'invalid_input');

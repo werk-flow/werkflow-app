@@ -28,7 +28,7 @@ export type EditJobDraft = {
 };
 
 /** The job and the team as the form showed them when it opened. */
-export type OpenedJob = { job: Job; userIds: string[] };
+type OpenedJob = { job: Job; userIds: string[] };
 
 type FieldValue = string | number | string[] | null;
 

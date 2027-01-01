@@ -12,6 +12,8 @@
 -- The server derives a project's customer, an Einsatzort or Ansprechpartner cleared with its
 -- customer, and the status of a parked job that gets a date. These four columns may come
 -- without an opened value; lib/jobs/action-schemas.ts requires one for each edited field.
+-- An edit of the customer may also name the project it was checked against, and the other way
+-- round, so a customer and a project saved at the same moment do not both pass.
 --
 -- Locks: the job row first, as before, then the number lock. Every function that adds people
 -- to a job's team or takes them off locks the job row before it does so, so the compared team
@@ -23,7 +25,8 @@
 -- Proven by supabase/tests/work_atomic_writes.sql.
 --
 -- Refusals: those of 20261004150000, job_changed, and invalid_input for an _expected that
--- leaves out an edited column or the replaced team, or names another one.
+-- leaves out an edited column or the replaced team, or names another one than the customer
+-- or the project.
 
 create or replace function public.update_job_with_assignments(p_organization_id uuid, p_job_id uuid, p_actor_id uuid, p_changes jsonb, p_replace_assignments boolean, p_selected_user_ids uuid[], p_assessed_for_date date, p_selected_employee_record_ids uuid[], p_requirements_snapshot jsonb, p_coverage_snapshot jsonb, p_coverage_fingerprint text, p_override_reason text, p_team_source_id uuid, p_record_assessment boolean)
  RETURNS jobs
@@ -48,7 +51,7 @@ begin
     if jsonb_typeof(v_expected) <> 'object' then raise exception 'invalid_input'; end if;
     p_changes := p_changes - '_expected';
     v_expected := v_expected - 'selected_user_ids';
-    if not (p_changes ?& array(select jsonb_object_keys(v_expected)))
+    if not (p_changes ?& array(select jsonb_object_keys(v_expected - array['project_id', 'client_id'])))
       or not (v_expected ?& array(
         select change_key from jsonb_object_keys(p_changes) change_key
         where change_key <> all (array['client_id', 'site_id', 'contact_id', 'status'])
