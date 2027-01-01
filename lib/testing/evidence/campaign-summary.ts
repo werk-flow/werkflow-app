@@ -46,7 +46,7 @@ export type CampaignSummary = {
 const FALSE_FAILURE_CLASSES = ['harness', 'unclassified'] as const;
 
 /** The false-failure rate in percent, or null without browser groups. */
-export function falseFailureRate(summary: CampaignSummary): number | null {
+function falseFailureRate(summary: CampaignSummary): number | null {
   if (!summary.browserGroupsRun) return null;
   const falseFailures = FALSE_FAILURE_CLASSES.reduce(
     (total, name) => total + (summary.failuresByClassification[name] ?? 0),

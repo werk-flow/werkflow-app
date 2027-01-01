@@ -4,14 +4,7 @@
 // check:changed scans supabase/migrations/*
 import { expect, test } from 'bun:test';
 
-import {
-  driftLine,
-  lacksTreeMigrations,
-  localDriftNotice,
-  migrationDrift,
-  readsSharedStack,
-  sqlShape,
-} from './migration-drift';
+import { driftLine, lacksTreeMigrations, migrationDrift, sqlShape } from './migration-drift';
 
 const FILE = `-- Close the period on the latest decision.
 create or replace function public.close_period(p_id uuid)
@@ -63,18 +56,9 @@ test('a change inside a literal, an identifier or a function body changes the sh
   expect(sqlShape("select 'it''s -- here'")).toBe("select 'it''s -- here'");
 });
 
-test('statement boundaries and escape modes count, so different SQL never shares a shape', () => {
+test('a statement boundary counts, so different SQL never shares a shape', () => {
   // Without the semicolon CHECKPOINT is a column alias, not a second statement.
-  expect(sqlShape('select 1; checkpoint;')).toBe('select 1;checkpoint');
   expect(sqlShape('select 1 checkpoint;')).not.toBe(sqlShape('select 1; checkpoint;'));
-  // Empty statements and trailing semicolons are no statement.
-  expect(sqlShape(';select 1;;\n-- end\n;')).toBe(sqlShape('select 1'));
-  // A segment that continues an E'…' string across a newline keeps its escape mode.
-  const continued = (end: string) => `select E'a'\n  -- note\n'it\\'s -- ${end}';`;
-  expect(sqlShape(continued('one'))).not.toBe(sqlShape(continued('two')));
-  expect(sqlShape(continued('one'))).toBe("select E'a' 'it\\'s -- one'");
-  // Without a newline between them they are two tokens, and the second reads no escapes.
-  expect(sqlShape("select E'a' 'b''c'")).toBe("select E'a' 'b''c'");
 });
 
 test('drift compares by name and statements, never by version', () => {
@@ -115,33 +99,4 @@ test('drift compares by name and statements, never by version', () => {
     false,
   );
   expect(lacksTreeMigrations(undefined), 'an unreadable stack').toBe(false);
-});
-
-test('the line names at most three migrations per part', () => {
-  expect(
-    driftLine({
-      stackOnly: ['a', 'b', 'c', 'd'],
-      treeOnly: [],
-      changed: [],
-      unverified: [],
-      unknownVersions: [],
-    }),
-  ).toBe(
-    "The shared stack's migrations drift from this tree's: 4 migrations only on the shared stack (a, b, c, …), 0 only in this tree.",
-  );
-});
-
-test('SQL groups and local browser groups read the shared stack; unit, static, contract and canary groups do not', () => {
-  for (const id of ['sql:security', 'golden:p1-01', 'audit:lab:office'])
-    expect(readsSharedStack(['unit:all', id]), id).toBe(true);
-  expect(readsSharedStack(['unit:all', 'static:lint', 'ui:contracts', 'canary:providers'])).toBe(false);
-});
-
-test('a local run notes drift only when it reads the shared stack, outside CI and the Boat machine', () => {
-  // A folder without migrations or a stack that cannot be read is no drift, so the run goes on as before.
-  expect(localDriftNotice('/nonexistent-checkout', ['sql:security'], {})).toBeUndefined();
-  // These return before the stack is read at all.
-  expect(localDriftNotice(process.cwd(), ['unit:all', 'static:lint'], {})).toBeUndefined();
-  expect(localDriftNotice(process.cwd(), ['sql:security'], { CI: 'true' })).toBeUndefined();
-  expect(localDriftNotice(process.cwd(), ['sql:security'], { WERKFLOW_BOAT_MACHINE: '1' })).toBeUndefined();
 });

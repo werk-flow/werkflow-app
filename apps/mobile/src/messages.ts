@@ -37,6 +37,7 @@ export const SIGN_IN_FAILURES: Record<SignInFailure, string> = {
 export const END_REASONS: Record<EndReason, string> = {
   expired: SHARED_FAILURE_MESSAGES.not_authenticated,
   forbidden: SHARED_FAILURE_MESSAGES.not_a_member,
+  no_membership: SHARED_FAILURE_MESSAGES.not_a_member,
 };
 
 /** The phone could not delete the ended session. */

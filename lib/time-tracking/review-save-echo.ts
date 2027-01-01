@@ -12,7 +12,7 @@ function microseconds(value: unknown): number | null {
 }
 
 /**
- * The echo of one review (`review_time_entries`): it wrote only the reviewed
+ * The echo of one review (`review_seen_time_entries`): it wrote only the reviewed
  * entries, all in one transaction, so each carries that transaction's
  * `updated_at`, the stamp. Any reviewed entry at the stamp names the echo, as
  * one UPDATE writes its rows in no promised order; any other entry reads,

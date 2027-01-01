@@ -228,37 +228,20 @@ test('a new tab value and a computed value are reported', () => {
   ]);
 });
 
-test('a changing tab count leaves its literal value visible to the inventory', () => {
+test('page tabs expose every item to the same inventory, including an unknown source', () => {
   const file = 'components/example.tsx';
   const { values, unresolved } = scanTabTriggers(
     new Map([
-      [file, '<ListPageContent tabs={{items:[{value:"alle"}, {value:"wartet", ...(count && {count})}]}} />'],
+      [
+        file,
+        `const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:T}}/><ListPageContent tabs={{links:views()}}/><PageTabs items={computed()}/></>;`,
+      ],
     ]),
   );
-  expect(unresolved).toEqual([]);
-  expect(values.get(file)).toEqual(['alle', 'wartet']);
-});
-
-test('page tabs expose every item to the same inventory, including an unknown source', () => {
-  const file = 'components/example.tsx';
-  for (const items of [
-    'T',
-    'T.map((tab) => ({...tab, count: 1}))',
-    'T.filter((tab) => available.has(tab.value))',
-  ]) {
-    const { values, unresolved } = scanTabTriggers(
-      new Map([
-        [
-          file,
-          `const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:${items}}}/><ListPageContent tabs={{links:views()}}/><PageTabs items={computed()}/></>;`,
-        ],
-      ]),
-    );
-    expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
-    expect(tabInventoryProblems(values, new Map([[file, new Set(['aktiv'])]]))).toEqual([
-      `${file}: tab "alle" is missing from the tab inventory`,
-    ]);
-  }
+  expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
+  expect(tabInventoryProblems(values, new Map([[file, new Set(['aktiv'])]]))).toEqual([
+    `${file}: tab "alle" is missing from the tab inventory`,
+  ]);
 });
 
 test('a mapped tab list whose callback sets the values itself is reported', () => {

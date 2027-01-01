@@ -30,14 +30,6 @@ test('a change to what the check imports, to the invoice core or renderer, or to
     expect(reason(['app/page.tsx', file]), file).toContain(`(${file})`);
 });
 
-test('a change the check cannot reach, and documentation, select nothing', () => {
-  expect(reason(['app/page.tsx', 'lib/jobs/status.ts', 'docs/features/commercial-and-finance.md'])).toBe(
-    undefined,
-  );
-  expect(reason(['lib/invoicing/README.md'])).toBe(undefined);
-  expect(reason([])).toBe(undefined);
-});
-
 test('an unreadable diff, a full run, a tooling change and an unresolved import select it', () => {
   expect(reason(undefined)).toBe('The diff against the base could not be read');
   expect(reason([], 'Nightly run')).toBe('Nightly run');

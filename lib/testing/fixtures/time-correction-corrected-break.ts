@@ -12,6 +12,7 @@ import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { ORGANIZATION_A } from './action-boundary-world';
+import { seenRows } from './in-memory-admin';
 import {
   approveLatest,
   as,
@@ -48,18 +49,20 @@ const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
 const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
 
-/** `save_time_entry_block` and `review_time_entries` beside the functions of the shared world. */
+/** `save_time_entry_block` and `review_seen_time_entries` beside the functions of the shared world. */
 const sharedFunctions = world.rpc;
 world.rpc = async (call) => {
-  const { p_changes: changes, p_entry_ids: reviewed } = call.args;
+  const { p_changes: changes, p_versions: reviewed } = call.args;
   if (call.name === 'save_time_entry_block' && Array.isArray(changes))
     changes.forEach((change: Row) => {
       const row = rowsOf('time_entries').find(({ id }) => id === change.id);
       assert.ok(row);
       row.timestamp = change.timestamp;
     });
-  else if (call.name === 'review_time_entries' && Array.isArray(reviewed))
-    for (const row of rowsOf('time_entries').filter(({ id }) => reviewed.includes(id)))
+  else if (call.name === 'review_seen_time_entries' && Array.isArray(reviewed))
+    for (const row of rowsOf('time_entries').filter(({ id }) =>
+      reviewed.some((version) => version.id === id),
+    ))
       row.status = call.args.p_decision;
   else return sharedFunctions(call);
   return { data: 1, error: null };
@@ -418,7 +421,10 @@ async function realBreakInside() {
   recordEntry('12:30', { type: 'break_end', status: 'pending' });
   as('admin');
   const review = await reviewEntries(
-    rowsOf('time_entries').map(({ id }) => text(id)),
+    seenRows(
+      rowsOf('time_entries'),
+      rowsOf('time_entries').map(({ id }) => text(id)),
+    ),
     'approved',
   );
   return {

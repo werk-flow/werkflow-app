@@ -48,16 +48,18 @@ export async function readAccountingMonth(
 export async function previewForPeriod(
   actor: { p_actor_id: string; p_organization_id: string },
   period: { period_from: string; period_to: string },
+  replaces?: string,
 ): Promise<{ data: MonthPreview | null; error: { message: string } | null }> {
   const { data, error } = await createSupabaseAdminClient().rpc('preview_accounting_export', {
     p_actor_id: actor.p_actor_id,
     p_organization_id: actor.p_organization_id,
     p_period_from: period.period_from,
     p_period_to: period.period_to,
+    ...(replaces && { p_replaces_export_id: replaces }),
     p_tax_splits: [],
   });
   if (error) return { data: null, error };
-  const preview = parseMonthPreview(data);
+  const preview = parseMonthPreview(data, replaces);
   if (preview.period_from !== period.period_from || preview.period_to !== period.period_to)
     throw new Error('accounting_period_mismatch');
   return { data: preview, error: null };

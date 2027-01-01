@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Persönlich
 Profil
 Name und Profilbild
@@ -80,4 +50,3 @@ Haustechnik Krämer GmbH
 . Dein Konto lässt sich erst löschen, wenn es die Organisation nicht mehr gibt.
 Lösche zuerst die Organisation. Danach kannst du dein Konto löschen, wenn du in keiner Organisation mehr Mitglied bist.
 Zur Organisation
-Nicht eingestempelt

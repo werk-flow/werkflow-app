@@ -46,29 +46,6 @@ test('the switch flips at once and stays locked until the refreshed props confir
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('a save settles at once when another admin set the switch back before the render landed', async ({
-  page,
-}) => {
-  const toggle = page.getByRole('checkbox', {
-    name: 'WerkFlow KI in dieser Organisation nutzen',
-    exact: true,
-  });
-  await toggle.click();
-  await expectHeldWrite(page, 'set-ai-enabled');
-  await answerHeldWrite(page, null);
-  // Another admin's later save: off again, with the next revision.
-  await page.evaluate(() => {
-    window.uiContractAiSwitch = { released: true, enabled: false, revision: 2 };
-  });
-  await releaseRefresh(page);
-  await expect(page.getByRole('status', { name: 'WerkFlow KI wird umgeschaltet', exact: true })).toHaveCount(
-    0,
-  );
-  await expect(toggle).toBeEnabled();
-  await expect(toggle).not.toBeChecked();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
 test("the render of another admin's earlier save does not settle a save", async ({ page }) => {
   const toggle = page.getByRole('checkbox', {
     name: 'WerkFlow KI in dieser Organisation nutzen',

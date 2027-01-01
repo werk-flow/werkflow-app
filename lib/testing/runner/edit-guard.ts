@@ -129,11 +129,7 @@ export function sourceRewritingCommand(call: GuardedToolCall): string | undefine
 }
 
 /** A path inside the repository as the runner names it, or undefined for a file outside it. */
-export function repositoryPath(
-  file: string,
-  repositoryRoot: string,
-  cwd = repositoryRoot,
-): string | undefined {
+function repositoryPath(file: string, repositoryRoot: string, cwd = repositoryRoot): string | undefined {
   const absolute = isAbsolute(file) ? file : resolve(cwd, file);
   const path = relative(resolve(repositoryRoot), absolute);
   if (!path || path.startsWith('..') || isAbsolute(path)) return undefined;

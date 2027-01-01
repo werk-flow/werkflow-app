@@ -213,6 +213,12 @@ export function outboxIsOnlyNotes({ events }: Pick<TimeOutbox, 'events'>): boole
   return events[0]?.verdict?.code === DEVICE_CLOCK_WRONG;
 }
 
+/** The chain as notes: nobody can tell whether the event that stood in front of it was a time of a wrong clock. */
+export function outboxAsNotes({ clock, events: [head, ...behind] }: TimeOutbox): TimeOutbox {
+  const verdict = { outcome: 'conflict' as const, code: DEVICE_CLOCK_WRONG };
+  return { clock, events: head ? [{ ...head, verdict }, ...behind] : [] };
+}
+
 /**
  * Whether the person may file a correction for a stopped chain (decision record 0010, "a late chain
  * of a session that still runs"). Not while its session runs on the server: the approved addition and
@@ -394,11 +400,11 @@ export function outboxWithRetry(current: TimeOutbox): TimeOutbox | null {
 }
 
 /**
- * The events one correction request covers: the chain's first session, through its end, on the
- * Berlin day it started. The correction form records one clock-in and one clock-out, so a later
- * session or day stays for its own request, and no break between two sessions is filed as work. Of a
- * chain that is only notes a request covers none, and never a record this version cannot read: the form
- * showed no time of it.
+ * The events one correction request covers: the chain's first session, through its end or up to the
+ * next start (two tabs can keep one each), on the Berlin day it started. The correction form records
+ * one clock-in and one clock-out, so a later session or day stays for its own request, and no break
+ * between two sessions is filed as work. Of a chain that is only notes a request covers none, and never
+ * a record this version cannot read: the form showed no time of it.
  */
 export function correctionScope(view: ClockDeviceView): UnsentTimeEvent[] {
   if (chainIsOnlyNotes(view)) return [];
@@ -406,8 +412,10 @@ export function correctionScope(view: ClockDeviceView): UnsentTimeEvent[] {
   const day = events[0] && formatBerlinLocalDate(events[0].capturedAt);
   const nextDay = events.findIndex((event) => formatBerlinLocalDate(event.capturedAt) !== day);
   const sameDay = nextDay === -1 ? events : events.slice(0, nextDay);
-  const end = sameDay.findIndex((event) => event.action === 'end');
-  return end === -1 ? sameDay : sameDay.slice(0, end + 1);
+  const nextStart = sameDay.findIndex((event, index) => index > 0 && event.action === 'start');
+  const session = nextStart === -1 ? sameDay : sameDay.slice(0, nextStart);
+  const end = session.findIndex((event) => event.action === 'end');
+  return end === -1 ? session : session.slice(0, end + 1);
 }
 
 /**

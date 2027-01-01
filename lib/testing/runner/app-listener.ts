@@ -25,7 +25,7 @@ function inspect(command: string, args: readonly string[], what: string): string
 }
 
 /** The values of one lsof field (`-F<field>`): each output line that starts with the field letter. */
-export function lsofField(output: string, field: string): string[] {
+function lsofField(output: string, field: string): string[] {
   return output
     .split('\n')
     .filter((line) => line.startsWith(field))
@@ -33,7 +33,7 @@ export function lsofField(output: string, field: string): string[] {
 }
 
 /** The process ids in `ss -ltnpH` output, one `pid=` per listening socket. */
-export function ssProcessIds(output: string): string[] {
+function ssProcessIds(output: string): string[] {
   return [...output.matchAll(/\bpid=(\d+)\b/g)].flatMap((match) => (match[1] ? [match[1]] : []));
 }
 

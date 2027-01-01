@@ -387,6 +387,24 @@ describe('The rows of a payroll export', () => {
     );
   });
 
+  // A holiday inside a vacation is such a day: the period stores no minutes of absence for it.
+  test('hold no vacation and no sickness for a day the period stored none for', () => {
+    fc.assert(
+      fc.property(exportArbitrary, (drawn) => {
+        const { valueRows } = buildPayrollExportRows(sourcesOf(drawn), periodOf(drawn));
+        for (const [index, { supplementMinutes }] of drawn.dailies.entries()) {
+          const kinds = valueRows
+            .filter((row) => row.rowId.startsWith(`daily-${index}:`))
+            .map((row) => row.valueKind);
+          expect([kinds.includes('sickness'), kinds.includes('vacation')]).toEqual([
+            supplementMinutes[2] !== 0,
+            supplementMinutes[4] !== 0,
+          ]);
+        }
+      }),
+    );
+  });
+
   test('allocate each day’s credited minutes to its sources without losing or adding a minute', () => {
     fc.assert(
       fc.property(exportArbitrary, (drawn) => {

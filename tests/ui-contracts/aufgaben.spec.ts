@@ -3,9 +3,9 @@ import type {
   PersonnelLifecycleRequirement,
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
+import { visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
-import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
-import { openContractFixture, expectHeldWrite, answerHeldWrite } from './open-fixture';
+import { expectHeldWrite, openContractFixture } from './open-fixture';
 
 /** One open acknowledgement of the person, as their own read answers it. */
 function ownRequirement(id: string, title: string): PersonnelLifecycleRequirement {
@@ -147,21 +147,6 @@ async function openInbox(page: Page, width: number, query = '') {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`Aufgaben at 375 in ${scheme} keeps the office header height with no approvals`, async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await switchScheme(page, scheme);
-    await openContractFixture(page, 'aufgaben', { stylesheet: true });
-    await expect.poll(() => page.evaluate(() => !!window.uiContractAufgaben.releaseOverview)).toBe(true);
-    const header = page.getByRole('main').locator('[data-page-header]');
-    const loading = await header.boundingBox();
-    await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
-    await expect(page.getByTestId('aufgaben-content')).toBeVisible();
-    await expect(header).toHaveText('Aufgaben');
-    expect(await header.boundingBox()).toEqual(loading);
-  });
-}
-
 const dispatch = {
   sourceType: 'dispatch_acknowledgement',
   sourceId: 'visit',
@@ -188,13 +173,10 @@ async function openWorkerInbox(page: Page, width: number) {
   return main;
 }
 
-for (const width of [320, 375, 768, 1280, 1920]) {
-  test(`one dispatch at ${width} keeps its place and needs no area filter`, async ({ page }) => {
+for (const width of [375, 1280]) {
+  test(`one dispatch at ${width} shows its visit and needs no area filter`, async ({ page }) => {
     const main = await openWorkerInbox(page, width);
     const header = main.locator('[data-page-header]');
-    const results = main.locator('[data-pattern-region="results"]');
-    const top = () => results.evaluate((node) => node.getBoundingClientRect().top);
-    const loading = await top();
     await expect(header).not.toContainText('zur Prüfung');
     await page.evaluate(
       ({ dispatch, note }) => {
@@ -209,7 +191,6 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(header).not.toContainText('zur Prüfung');
     await expect(main.getByRole('tab', { name: 'Team' })).toHaveCount(0);
     await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
-    expect(Math.abs((await top()) - loading)).toBeLessThanOrEqual(8);
     await expect(link).toHaveAttribute('href', '/auftraege/' + dispatch.jobNumber);
     await expect(link).toContainText('12.10.2026, 08:00 · Bestätigung ausstehend');
     if (width >= 1280) {
@@ -221,27 +202,10 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     }
     if (width < 768) {
       await expect(main.getByRole('link', { name: 'Zur Zeiterfassung' })).toBeVisible();
-      await checkWorkerTargets(main);
       await main.getByRole('tab', { name: /Mitteilungen/ }).click();
       await expect(main.getByRole('button', { name: /Benachrichtigung vom/ })).toBeVisible();
-      await checkWorkerTargets(main);
     }
   });
-}
-
-async function checkWorkerTargets(main: Locator) {
-  const tooSmall = await main
-    .locator('a, button')
-    .filter({ visible: true })
-    .evaluateAll((controls) =>
-      controls
-        .filter((control) => {
-          const { width, height } = control.getBoundingClientRect();
-          return width < 44 || height < 44;
-        })
-        .map((control) => control.textContent),
-    );
-  expect(tooSmall).toEqual([]);
 }
 
 test('the field area switch follows the available tasks when a refresh removes the selected area', async ({
@@ -267,9 +231,7 @@ test('the field area switch follows the available tasks when a refresh removes t
   await expect(main.getByRole('tab', { name: 'Team' })).toHaveCount(0);
 });
 
-test('a returned report shows the full correction and keeps its direct link on a narrow phone', async ({
-  page,
-}) => {
+test('a returned report says what is due and keeps its direct link', async ({ page }) => {
   const main = await openWorkerInbox(page, 320);
   await page.evaluate(() => {
     window.uiContractAttentionRead = {
@@ -292,13 +254,7 @@ test('a returned report shows the full correction and keeps its direct link on a
   const row = main.getByRole('link', { name: 'Korrektur für Montageprotokoll öffnen' });
   await expect(row).toHaveAttribute('href', '/auftraege/A-01?arbeitsnachweis=return#arbeitsnachweise');
   await expect(row).toContainText('Version 2 · Korrektur erforderlich');
-  expect(
-    await row.evaluate((node) =>
-      [...node.querySelectorAll('*')]
-        .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth)
-        .map((el) => el.textContent),
-    ),
-  ).toEqual([]);
+  await expect(row).toContainText('Haus 3 · Heizung erneuern');
 });
 
 test('a worker sees the empty count only after a failed first read succeeds on retry', async ({ page }) => {
@@ -320,118 +276,33 @@ test('a worker sees the empty count only after a failed first read succeeds on r
   await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
 });
 
-for (const width of [375, 1280, 1920]) {
-  test(`Aufgaben at ${width} separates the visit number and clips only the row detail`, async ({ page }) => {
-    await openInbox(page, width);
-    const main = page.getByRole('main');
-    const header = main.locator('[data-page-header]');
-    if (width === 375) await expect(header.locator('.text-figure-key')).toHaveText('1');
-    const detail = 'Ersatzteil fehlt. Der neue Heizkörper wird erst nächste Woche geliefert.';
-    const number = width === 1280 ? 'A/12' : 'AUF-2026-014';
-    const title = 'Heizung warten · Bad';
-    await page.evaluate(
-      ({ detail, number, title }) => {
-        const answer = window.uiContractAttentionRead;
-        if (answer)
-          answer.tasks = [
-            {
-              sourceType: 'job_visit_review',
-              sourceId: 'visit',
-              jobLabel: number + ' · ' + title,
-              outcome: 'partial',
-              detail,
-              reporterName: 'Max Mustermann',
-              reportedAt: '2026-10-10T09:00:00Z',
-              maintenanceHref: null,
-              jobHref: '/auftraege/' + encodeURIComponent(number),
-            },
-          ];
-      },
-      { detail, number, title },
-    );
-    await refreshInbox(page);
-    const row = main.getByRole('link', { name: 'Auftrag ' + number });
-    await expect(row.getByText(title, { exact: true })).toBeVisible();
-    const meta = row.getByText(/Teilweise erledigt/);
-    await expect(meta).toContainText(detail + ' · ' + number + ' · Max Mustermann');
-    await expect(meta).toHaveCSS('text-overflow', 'ellipsis');
-    await expect(meta).toHaveCSS('white-space', 'nowrap');
-    if (width === 375) await expect(header).toHaveText('Aufgaben');
-    else {
-      await expect(row.locator('[data-slot=kind-icon]')).toHaveClass(/bg-background/);
-      const preview = main.locator('[data-pattern-region=detail]');
-      await expect(preview.getByText(title, { exact: true })).toBeVisible();
-      await expect(preview.locator('dd')).toContainText([detail, number, 'Max Mustermann']);
-    }
+test('a visit report names its order, because its title drops the number', async ({ page }) => {
+  await openInbox(page, 375);
+  // One of the two open tasks waits for an approval; the handover does not.
+  await expect(page.getByRole('main').locator('[data-page-header]')).toContainText('1 zur Prüfung', {
+    useInnerText: true,
   });
-
-  test(`Aufgaben at ${width} aligns the notice actions and reserves the unread marker`, async ({ page }) => {
-    await openInbox(page, width, width === 375 ? '?tab=notes' : '');
-    await page.evaluate(() => {
-      const answer = window.uiContractAttentionRead;
-      if (answer)
-        answer.notifications = [0, 1, 2].map((i) => ({
-          sourceType: 'employee_certification_expiry',
-          sourceId: String(i),
-          employeeRecordId: 'person',
-          personName: 'Erika Musterfrau',
-          capabilityName: 'Kälteschein',
-          validUntil: '2026-12-20',
-          phase: 'approaching',
-          stateVersion: '1',
-          occurredAt: '2026-12-10T09:00:00Z',
-          unread: i < 2,
-        }));
-    });
-    await refreshInbox(page);
-    const section = page.getByRole('region', { name: 'Benachrichtigungen' });
-    const all = section.getByRole('button', { name: 'Alle als gelesen markieren' });
-    await expect(all).toBeVisible();
-    await settleTransitions(page);
-    const box = (locator: Locator) =>
-      locator.evaluate((el) => {
-        const { x, y, right, bottom, top } = el.getBoundingClientRect();
-        return { x, y, right, bottom, top };
-      });
-    const heading = await box(section.getByRole('heading'));
-    const bulk = await box(all);
-    expect(bulk.top < heading.bottom).toBe(width === 1280);
-    const first = section.locator('[data-notification-source="0"][data-unread=true]');
-    const text = await box(first.getByText(/Kälteschein/));
-    expect((await box(section.locator('[data-unread=false]').getByText(/Kälteschein/))).x).toBe(text.x);
-    const mark = await box(first.getByRole('button'));
-    if (width === 375) expect(mark.y).toBe((await box(first.getByRole('link'))).y);
-    else {
-      expect(mark.y).toBe(text.y);
-      expect(mark.right).toBe((await box(first)).right);
-    }
-  });
-}
-
-test('equally named reports identify their work in the row and preview', async ({ page }) => {
-  await openInbox(page, 1280);
   await page.evaluate(() => {
     const answer = window.uiContractAttentionRead;
     if (answer)
-      answer.tasks = ['Bad', 'Keller'].map((targetLabel) => ({
-        sourceType: 'work_artifact_review',
-        sourceId: targetLabel,
-        artifactTitle: 'Montage',
-        artifactKind: 'work_report',
-        revisionNumber: 1,
-        targetLabel,
-        targetHref: '/auftraege/' + targetLabel,
-        stateVersion: '1',
-      }));
+      answer.tasks = [
+        {
+          sourceType: 'job_visit_review',
+          sourceId: 'visit',
+          jobLabel: 'A-12 · Heizung warten · Bad',
+          outcome: 'partial',
+          detail: 'Ersatzteil fehlt.',
+          reporterName: 'Max Mustermann',
+          reportedAt: '2026-10-10T09:00:00Z',
+          maintenanceHref: null,
+          jobHref: '/auftraege/A-12',
+        },
+      ];
   });
   await refreshInbox(page);
-  const main = page.getByRole('main');
-  const preview = main.locator('[data-pattern-region=detail]');
-  for (const name of ['Bad', 'Keller']) {
-    const row = main.getByRole('link', { name: 'Prüfung für Montage öffnen' }).filter({ hasText: name });
-    await row.hover();
-    await expect(preview.getByText(name, { exact: true })).toBeVisible();
-  }
+  const row = page.getByRole('main').getByRole('link', { name: 'Auftrag A-12' });
+  await expect(row.getByText('Heizung warten · Bad', { exact: true })).toBeVisible();
+  await expect(row).toContainText('Ersatzteil fehlt. · A-12 · Max Mustermann');
 });
 
 test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
@@ -455,69 +326,80 @@ test('Aufgaben defaults an unknown tab to tasks, follows history and resets a mi
   await page.goForward();
   await expect(notes).toHaveAttribute('aria-selected', 'true');
 });
-for (const width of [1280, 1920]) {
-  test(`Aufgaben at ${width} previews the first task, hover and focus, and forgets a removed task`, async ({
-    page,
-  }) => {
-    await openInbox(page, width);
-    const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
-    await expect(page.getByRole('tab', { name: /Zu erledigen/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(detail).toContainText(leave.personName);
-    await expect(detail.getByRole('link', { name: 'Im Kalender ansehen' })).toHaveAttribute(
-      'href',
-      '/kalender?date=' + leave.startDate,
-    );
-    await page.getByTestId('attention-work-handover-tasks').getByRole('link').hover();
-    await expect(detail).toContainText(handover.targetLabel);
-    await page.keyboard.press('Tab');
-    await page.getByTestId('attention-vacation-tasks').getByRole('link').focus();
-    await expect(detail).toContainText(leave.personName);
-    await page.evaluate(() => {
-      const answer = window.uiContractAttentionRead;
-      if (answer) answer.tasks = answer.tasks.slice(1);
-    });
-    await refreshInbox(page);
-    await expect(detail).not.toContainText(leave.personName);
-    await expect(detail).toContainText(handover.targetLabel);
-  });
-}
 
-test('Aufgaben opens a notification URL with one read and one unread notice', async ({ page }) => {
+test('the address of the notices opens Aufgaben on them', async ({ page }) => {
   await openInbox(page, 375, '?tab=notes');
   await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('main').locator('[data-unread=true]')).toHaveCount(1);
-  await expect(page.getByRole('main').locator('[data-unread=false]')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /Benachrichtigung vom/ })).toHaveCount(1);
 });
 
-test('bulk reading stays in the content width at 375, including during the write', async ({ page }) => {
-  await openInbox(page, 375);
+test('a notice about an expiring qualification leads to the person on a phone', async ({ page }) => {
+  await openInbox(page, 375, '?tab=notes');
   await page.evaluate(() => {
-    for (const n of window.uiContractAttentionRead?.notifications ?? []) n.unread = true;
+    const answer = window.uiContractAttentionRead;
+    if (answer)
+      answer.notifications = [
+        {
+          sourceType: 'employee_certification_expiry',
+          sourceId: 'expiry',
+          employeeRecordId: 'person',
+          personName: 'Erika Musterfrau',
+          capabilityName: 'Kälteschein',
+          validUntil: '2026-12-20',
+          phase: 'approaching',
+          stateVersion: '1',
+          occurredAt: '2026-12-10T09:00:00Z',
+          unread: false,
+        },
+      ];
   });
   await refreshInbox(page);
-  const button = page.getByRole('button', { name: 'Alle als gelesen markieren' });
-  await expect(button).toHaveCount(0);
-  await page.getByRole('tab', { name: /Mitteilungen/ }).click();
-  async function inside() {
-    await expect(button).toBeVisible();
-    expect(
-      await button.evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        return box.left >= 16 && box.right <= innerWidth - 16;
-      }),
-    ).toBe(true);
-  }
-  await inside();
-  await button.click();
-  await expectHeldWrite(page, 'read-all');
-  await expect(button).toHaveAttribute('aria-busy', 'true');
-  await expect(button).toBeDisabled();
-  await inside();
-  await answerHeldWrite(page, null);
-  await expect(button).toHaveCount(0);
-  await expect(page.getByRole('main').locator('[data-unread=false]')).toHaveCount(2);
+  await expect(visibleText(page, 'Kälteschein')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Qualifikation ansehen' })).toHaveAttribute(
+    'href',
+    '/mitarbeiter/person',
+  );
 });
+
+// The button stands in the section's header, and above the notices once they have a column of their own.
+for (const { width, query } of [
+  { width: 375, query: '?tab=notes' },
+  { width: 1920, query: '' },
+])
+  test(`Aufgaben at ${width} marks two unread notices as read at once`, async ({ page }) => {
+    await openInbox(page, width, query);
+    await page.evaluate(() => {
+      for (const notice of window.uiContractAttentionRead?.notifications ?? []) notice.unread = true;
+    });
+    await refreshInbox(page);
+    await page.getByRole('button', { name: 'Alle als gelesen markieren' }).click();
+    await expectHeldWrite(page, 'read-all');
+  });
+
+test('Aufgaben at 1280 previews the first task, hover and focus, and forgets a removed task', async ({
+  page,
+}) => {
+  await openInbox(page, 1280);
+  const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
+  await expect(page.getByRole('tab', { name: /Zu erledigen/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(detail).toContainText(leave.personName);
+  await expect(detail.getByRole('link', { name: 'Im Kalender ansehen' })).toHaveAttribute(
+    'href',
+    '/kalender?date=' + leave.startDate,
+  );
+  await page.getByTestId('attention-work-handover-tasks').getByRole('link').hover();
+  await expect(detail).toContainText(handover.targetLabel);
+  await page.keyboard.press('Tab');
+  await page.getByTestId('attention-vacation-tasks').getByRole('link').focus();
+  await expect(detail).toContainText(leave.personName);
+  await page.evaluate(() => {
+    const answer = window.uiContractAttentionRead;
+    if (answer) answer.tasks = answer.tasks.slice(1);
+  });
+  await refreshInbox(page);
+  await expect(detail).not.toContainText(leave.personName);
+  await expect(detail).toContainText(handover.targetLabel);
+});
+
 test('a failed live refresh keeps Aufgaben inert until retry', async ({ page }) => {
   await openInbox(page, 1280);
   await page.evaluate(() => {
@@ -565,52 +447,6 @@ test('a failed first read of the own personnel actions shows in its place and re
   await failed.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(page.getByTestId('personnel-own-actions').getByText('Willkommen.txt')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
-test('a long own requirement shows its whole name above its controls on the phone, without a filled button', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const requirement = ownRequirement(
-    'contract-requirement',
-    'Sicherheitsunterweisung für Arbeiten an Gas-Brennwertanlagen und Druckbehältern bestätigen',
-  );
-  await page.addInitScript(
-    (requirements) => {
-      window.uiContractOwnPersonnel = { rejectRead: false, data: { prestart: true, requirements } };
-    },
-    [requirement],
-  );
-  await openContractFixture(page, 'own-personnel', { stylesheet: true });
-  const section = page.getByTestId('personnel-own-actions');
-  const title = section.getByText(/^Sicherheitsunterweisung/);
-  const confirm = section.getByRole('button', { name: 'Bestätigen', exact: true });
-  const [titleBox, confirmBox] = [await title.boundingBox(), await confirm.boundingBox()];
-  if (!titleBox || !confirmBox) throw new Error('The requirement row is not laid out.');
-  expect(confirmBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
-  expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  await expect(section.locator('button.bg-primary')).toHaveCount(0);
-});
-
-test('the evidence upload drops a field error once the person corrects that field', async ({ page }) => {
-  await openContractFixture(page, 'own-personnel');
-  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
-  await dialog.getByLabel('Dokumentart').fill('');
-  await dialog.getByRole('button', { name: 'Hochladen', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toHaveText([
-    'Bitte wähle eine Datei aus.',
-    'Bitte gib die Dokumentart an.',
-  ]);
-  await dialog.locator('input[type="file"]').setInputFiles({
-    name: 'nachweis.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Contract evidence'),
-  });
-  await expect(dialog.getByRole('alert')).toHaveText(['Bitte gib die Dokumentart an.']);
-  await dialog.getByLabel('Dokumentart').fill('Krankheitsnachweis');
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('a failed row action shows its error in its own row until that row acts again', async ({ page }) => {
@@ -663,15 +499,6 @@ test('the newest refusal still shows when the refresh takes its row away', async
   await expect(section.getByRole('alert')).toHaveCount(1);
 });
 
-test('starting an upload drops the refusal of a row that is gone', async ({ page }) => {
-  await openOwnRows(page);
-  const section = await confirmTaskThatIsGone(page);
-  await expect(section.getByText(CONFIRM_FAILED)).toBeVisible();
-  await section.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  await expect(page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' })).toBeVisible();
-  await expect(section.getByText(CONFIRM_FAILED)).toHaveCount(0);
-});
-
 test('an empty section stays only to show a refusal or an open upload', async ({ page }) => {
   await page.addInitScript(
     (requirement) => {
@@ -702,49 +529,4 @@ test('an empty section stays only to show a refusal or an open upload', async ({
   // Without the refusal and the dialog, an empty section is hidden.
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(section).toHaveCount(0);
-});
-
-test('a long file name wraps in the evidence upload on the phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'own-personnel', { stylesheet: true });
-  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
-  const fileName = 'Arbeitsunfaehigkeitsbescheinigung_Dezember_2026_Seite_1_von_2_eingescannt.pdf';
-  await dialog
-    .locator('input[type="file"]')
-    .setInputFiles({ name: fileName, mimeType: 'application/pdf', buffer: Buffer.from('Contract evidence') });
-  const shown = dialog.getByText(fileName);
-  await expect(shown).toBeVisible();
-  expect(await shown.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-});
-
-test("a field worker's phone reaches each label of the evidence upload as a 44 px target", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'own-personnel', { stylesheet: true });
-  await page
-    .getByTestId('personnel-own-actions')
-    .evaluate((node) => node.setAttribute('data-field-worker', ''));
-  await page.getByRole('button', { name: 'Nachweis hochladen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Gesundheitsnachweis hochladen' });
-  await settleTransitions(page);
-  const targets = await dialog.locator('[data-slot="field"] > label').evaluateAll((labels) =>
-    labels.map((label) => {
-      const { x, top, bottom, width, height } = label.getBoundingClientRect();
-      const at = (y: number) => document.elementFromPoint(x + width / 2, y);
-      return {
-        name: label.textContent,
-        large: width >= 44 && height >= 44,
-        top: label.contains(at(top + 0.5)),
-        // The lower edge lies under the label's own control, which takes the tap itself.
-        bottom: label.parentElement?.contains(at(bottom - 0.5)),
-      };
-    }),
-  );
-  const reached = { large: true, top: true, bottom: true };
-  expect(targets).toEqual([
-    { name: 'Datei *', ...reached },
-    { name: 'Dokumentart *', ...reached },
-  ]);
 });

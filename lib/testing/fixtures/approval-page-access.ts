@@ -30,6 +30,7 @@ import {
   getDefaultTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
+import { seenRows } from './in-memory-admin';
 import { installRequestWaits } from './request-waits';
 import { field, installPageWorld, renderTree } from './page-render';
 
@@ -220,7 +221,11 @@ async function expectDecision(
 }
 
 const review = (entryIds: string[], expected: string) =>
-  expectDecision(() => reviewEntries(entryIds, 'approved'), 'review_time_entries', expected);
+  expectDecision(
+    () => reviewEntries(seenRows(world.tables.time_entries ?? [], entryIds), 'approved'),
+    'review_seen_time_entries',
+    expected,
+  );
 const decideVacation = (requestId: string, expected: string) =>
   expectDecision(
     () => decideVacationRequest({ requestId, decision: 'reject', comment: 'Betriebsurlaub' }),

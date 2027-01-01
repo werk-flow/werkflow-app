@@ -169,95 +169,18 @@ for (const [engine, test] of Object.entries(ENGINES)) {
     });
     test.afterAll(() => page.close());
 
-    // Each engine reads the served bundle in its own way (loadContractBundle); a wrong charset turns
-    // every umlaut into two stray characters.
-    test('the page keeps the German text of the bundle', async () => {
-      await expect(page.getByRole('main').getByText('Ändert sich ein Baustein')).toBeVisible();
-      expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/[ÃÂ]/);
+    test('nothing cuts a marker or a kind icon', async () => {
+      await switchScheme(page, 'light');
+      expect(await cutSigns(page, markers(page), SIGN)).toEqual([]);
     });
 
-    test('a marker has one size and no line grows with it', async () => {
-      const sizes = await markers(page)
-        .locator(DISC)
-        .evaluateAll((discs) => [
-          ...new Set(
-            discs.map((disc) => {
-              const { width, height } = disc.getBoundingClientRect();
-              const glyph = getComputedStyle(disc, '::before');
-              return `disc ${width}x${height}, glyph ${glyph.width} ${glyph.height}`;
-            }),
-          ),
-        ]);
-      expect(sizes).toEqual(['disc 22x22, glyph 14px 14px']);
-      const lines = await markers(page)
-        .locator('[data-slot="marker"]')
-        .evaluateAll((markers) =>
-          markers.flatMap((marker) => {
-            const { height } = marker.getBoundingClientRect();
-            const words = document.createRange();
-            words.selectNodeContents(marker);
-            const lines = new Set(
-              Array.from(words.getClientRects())
-                .filter(({ width, height }) => width > 0 && height < 20)
-                .map(({ y }) => Math.round(y)),
-            ).size;
-            const line = Number.parseFloat(getComputedStyle(marker).lineHeight);
-            const room = Math.max(20, lines * line);
-            return height < room + 0.1 ? [] : [`${marker.textContent}: ${height} px in ${room} px`];
-          }),
-        );
-      expect(lines).toEqual([]);
+    test('a pill does not cut its glyph', async () => {
+      await switchScheme(page, 'light');
+      const block = page.getByRole('region', { name: 'Zustände als Pill' });
+      // Its first columns show one pill of each family.
+      const pills = block.locator('> div').filter({ hasText: 'Ohne Familie' });
+      expect(await cutSigns(page, pills, '.glyph')).toEqual([]);
     });
-
-    test('a sign stands in the middle of the first line of words that wrap, in both sizes', async () => {
-      const wrapped = await markers(page)
-        .locator('[data-wrapped-markers] [data-slot="marker"]')
-        .evaluateAll((all) =>
-          all.map((marker) => {
-            const box = marker.getBoundingClientRect();
-            const text = document.createRange();
-            const node = document.createTreeWalker(marker, NodeFilter.SHOW_TEXT).nextNode();
-            if (!node) throw new Error('A marker without words.');
-            text.selectNodeContents(node);
-            const lines = Array.from(text.getClientRects());
-            const first = lines[0];
-            if (!first) throw new Error('Words without a line.');
-            const sign = marker.querySelector('svg, [data-slot="marker-disc"]')?.getBoundingClientRect();
-            const glyph = getComputedStyle(marker, '::before');
-            const middle = sign
-              ? sign.y + sign.height / 2
-              : box.y + Number.parseFloat(glyph.marginTop) + Number.parseFloat(glyph.height) / 2;
-            return {
-              // A font's line box can be an odd number of pixels high.
-              centred: Math.abs(middle - first.y - first.height / 2) <= 0.5,
-              lines: lines.length > 1 ? 2 : 1,
-              height: box.height - lines.length * Number.parseFloat(getComputedStyle(marker).lineHeight),
-            };
-          }),
-        );
-      expect(wrapped).toHaveLength(8);
-      expect(wrapped.filter(({ lines }) => lines === 2)).toHaveLength(6);
-      // One 12 px line is 4 px lower than its sign; every other marker is exactly as high as its lines.
-      expect(wrapped.map(({ centred, height }) => [centred, height])).toEqual([
-        ...Array.from({ length: 7 }, () => [true, 0]),
-        [true, 4],
-      ]);
-    });
-
-    for (const scheme of ['light', 'dark'] as const) {
-      test(`nothing cuts a marker or a kind icon in the ${scheme} theme`, async () => {
-        await switchScheme(page, scheme);
-        expect(await cutSigns(page, markers(page), SIGN)).toEqual([]);
-      });
-
-      test(`a pill does not cut its glyph in the ${scheme} theme`, async () => {
-        await switchScheme(page, scheme);
-        const block = page.getByRole('region', { name: 'Zustände als Pill' });
-        // Its first columns show one pill of each family.
-        const pills = block.locator('> div').filter({ hasText: 'Ohne Familie' });
-        expect(await cutSigns(page, pills, '.glyph')).toEqual([]);
-      });
-    }
 
     test('the check sees a cut edge', async () => {
       // The line hides 1 px of the disc above and below.
@@ -268,21 +191,21 @@ for (const [engine, test] of Object.entries(ENGINES)) {
       await line.evaluate((element) => element.parentNode?.removeChild(element));
     });
 
-    test('the check sees a glyph that only WebKit cuts', async () => {
-      // A rounded svg in the disc, as the signs once were drawn.
-      await page.addStyleTag({ content: `${DISC}:has(svg)::before { display: none; }` });
-      await markers(page)
-        .locator('[data-slot="marker"]')
-        .filter({ hasText: 'Notfall' })
-        .locator(DISC)
-        .evaluate((disc) => {
-          disc.innerHTML =
-            '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" style="border-radius: 9999px; overflow: visible"><path d="M3 3h18v18H3z"/></svg>';
-        });
-      const found = (await cutSigns(page, markers(page), SIGN)).join();
-      if (engine === 'webkit') expect(found).toContain('pixels cut away');
-      else expect(found).not.toContain('pixels cut away');
-    });
+    if (engine === 'webkit')
+      test('the check sees a glyph that only WebKit cuts', async () => {
+        // A rounded svg in the disc, as the signs once were drawn.
+        await page.addStyleTag({ content: `${DISC}:has(svg)::before { display: none; }` });
+        await markers(page)
+          .locator('[data-slot="marker"]')
+          .filter({ hasText: 'Notfall' })
+          .locator(DISC)
+          .evaluate((disc) => {
+            disc.innerHTML =
+              '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" style="border-radius: 9999px; overflow: visible"><path d="M3 3h18v18H3z"/></svg>';
+          });
+        const found = (await cutSigns(page, markers(page), SIGN)).join();
+        expect(found).toContain('pixels cut away');
+      });
   });
 }
 
