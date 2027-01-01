@@ -51,7 +51,8 @@ export async function giveProjectItsUsualRows(world: TestWorld): Promise<void> {
   await server
     .from('projects')
     .update({
-      description: 'Die Heizzentrale mit ihrer Regelung erneuern.',
+      // One line on the phone. The field is optional, and an empty one takes one line too.
+      description: 'Die Heizzentrale erneuern.',
       contact_id: contactId,
       planned_start_date: start,
       planned_end_date: end,
@@ -111,7 +112,10 @@ async function planThreeJobs(
   return { start: first.planned_date, end: day, firstJobId: nested.id };
 }
 
-/** The office starts the project by hand, which writes its history, and its first job. */
+/**
+ * The first job is under way and the project follows it, as the loading page expects with „Automatisch
+ * abgeleitet“. The office had started the project by hand before, which wrote its history.
+ */
 async function startWork(
   world: TestWorld,
   { projectId, version, firstJobId }: { projectId: string; version: number; firstJobId: string },
@@ -134,6 +138,14 @@ async function startWork(
       )
       .throwOnError();
   await start('project', projectId, version);
+  await server
+    .rpc('clear_project_execution_override', {
+      ...actor,
+      p_project_id: projectId,
+      p_expected_version: version + 1,
+      p_reason: 'Der Status folgt wieder den Aufträgen.',
+    })
+    .throwOnError();
   const { data: job } = await server
     .from('jobs')
     .select('execution_version')
