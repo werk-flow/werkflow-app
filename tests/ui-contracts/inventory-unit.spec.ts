@@ -31,7 +31,12 @@ test('only an article with a unit outside the list shows „Einheit prüfen“, 
   page,
 }) => {
   await openUnitFixture(page);
-  for (const prefix of ['Karte', 'Zeile']) {
+  // The phone offers the card and the desktop the row.
+  for (const [prefix, width] of [
+    ['Karte', 375],
+    ['Zeile', 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
     await expect(page.getByLabel(`${prefix} ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
     await expect(page.getByLabel(`${prefix} ${LISTED}`).getByText('Einheit prüfen')).toHaveCount(0);
   }

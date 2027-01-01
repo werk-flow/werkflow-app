@@ -66,7 +66,7 @@ test('locally the wait logs its reason and resume time, and the run signal cance
     now: () => new Date(SUMMER_MIDNIGHT - MINUTE_MS),
   });
   controller.abort();
-  await expect(waiting).rejects.toThrow();
+  await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
   expect(lines).toEqual([
     "audit:wave-1:a3: Berlin time is inside the midnight start window (23:40 to 00:10), where a group's business date can change or its day is too young; waiting 11 min until 2026-07-01T22:10:00.000Z (00:10 Berlin).",
   ]);

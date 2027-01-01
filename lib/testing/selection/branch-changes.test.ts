@@ -50,6 +50,7 @@ test('without origin/main it says so and selects from the changes since HEAD', (
   git('add', '.');
   commit('branch');
   writeFileSync(join(repository, 'lib', 'new.ts'), 'export {};\n');
+  git('add', 'lib/new.ts');
   const warned: unknown[] = [];
   const warn = spyOn(console, 'warn').mockImplementation((line: unknown) => {
     warned.push(line);

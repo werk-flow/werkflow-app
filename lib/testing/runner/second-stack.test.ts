@@ -77,6 +77,10 @@ test('the variable in the environment of the agent counts, and the flag wins ove
       SUPABASE_WORKDIR: scratch,
     }),
   ).toBeUndefined();
+  // The flag also wins over an assignment in front of the start.
+  expect(
+    refusal(`SUPABASE_WORKDIR=${worktree} bunx supabase start --workdir ${scratch}`, repositoryRoot),
+  ).toBeDefined();
   // The assignment nearest the start wins over the ones around it.
   expect(
     refusal(
