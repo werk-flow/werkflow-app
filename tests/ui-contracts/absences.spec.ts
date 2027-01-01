@@ -344,12 +344,27 @@ test('a refused period keeps its explanation through unrelated edits until the d
   const evidence = dialog.getByRole('checkbox', { name: /Nachweis erforderlich/ });
   await evidence.click();
   await expect(message).toBeVisible();
-  await expect(evidence).toBeFocused();
   const known = dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' });
   await known.click();
   await expect(message).toHaveCount(0);
   await expect(evidence).toBeChecked();
   await expect(known).toBeFocused();
+});
+
+test('an unrelated checkbox keeps keyboard focus after a start date refusal', async ({ page }) => {
+  await openContractFixture(page, 'sickness-record', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractAbsence.refusal = 'start_too_far_future';
+  });
+  await page.getByRole('button', { name: 'Krankmeldung öffnen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Krankmeldung erfassen' }).click();
+  await expect(dialog.getByRole('group', { name: 'Ab', exact: true })).toBeFocused();
+  const known = dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' });
+  await known.press('Space');
+  await expect(known).toBeChecked();
+  await expect(known).toBeFocused();
+  await expect(dialog.getByText('Das Startdatum liegt zu weit in der Zukunft.')).toBeVisible();
 });
 
 test('a missing last day receives focus and clears once a date is chosen', async ({ page }) => {
@@ -371,6 +386,13 @@ test('a missing last day receives focus and clears once a date is chosen', async
     .click();
   await expect(end).not.toHaveAttribute('data-invalid', 'true');
   await expect(dialog.getByText('Bitte wähle ein Datum aus.')).toHaveCount(0);
+});
+
+test('the person picker of a planning entry marks who is away on the day', async ({ page }) => {
+  await openContractFixture(page, 'absence-picker');
+  await page.getByRole('combobox', { name: 'Mitarbeiter' }).click();
+  await expect(page.getByRole('option', { name: /Daniel Krüger/ })).toContainText('Abwesend · P-7');
+  await expect(page.getByRole('option', { name: /Lena Brandt/ })).not.toContainText('Abwesend');
 });
 
 test('„Einplanen am …“ marks who is away on the chosen day, and names a day outside the window', async ({

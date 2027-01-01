@@ -300,6 +300,7 @@ for (const { fixture, confirm, busy, wrong, spent } of [
     await openContractFixture(page, fixture, { stylesheet: true });
     const code = page.getByRole('textbox', { name: 'Bestätigungscode' });
     const send = page.getByRole('button', { name: confirm });
+    await expect(page.getByRole('button', { name: /^Erneut senden in / })).toBeDisabled();
     await send.click();
     await expectRefusedCode(page, code, INCOMPLETE);
     await code.fill('123456');

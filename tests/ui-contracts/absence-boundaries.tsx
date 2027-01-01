@@ -1,8 +1,9 @@
 // The absence surfaces under contract: the office's sickness dialog with its
-// affected visits, both sickness lists, and the person picker inside the calendar's window of
+// affected visits, both sickness lists, and the person pickers inside the calendar's window of
 // capacity days. Their reads and the save answer from absence-service-boundaries.ts.
 import { useState } from 'react';
 import { BoardAbsencesContext } from '@/components/kalender/board-absences-context';
+import { PlanningEntryAssignmentFields } from '@/components/kalender/planning-entry-fields';
 import { ScheduleParkedDialog } from '@/components/kalender/schedule-parked-dialog';
 import { AddSchoolDayDialog } from '@/components/mitarbeiter/school-day-dialogs';
 import { RecordSicknessDialog } from '@/components/mitarbeiter/sickness-report-record-dialog';
@@ -107,6 +108,41 @@ const WINDOW_ABSENCES = indexBoardAbsences(
   WINDOW_ROWS,
   [],
 );
+
+const NO_OPTIONS = {
+  options: [],
+  onSearchChange: () => undefined,
+  onLoadMore: undefined,
+  loading: false,
+  loadFailure: null,
+};
+
+/** The pickers of a planning entry on the window's day. */
+export function AbsencePickerContractFixture(): React.JSX.Element {
+  return (
+    <BoardAbsencesContext value={WINDOW_ABSENCES}>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <PlanningEntryAssignmentFields
+          date="2026-10-30"
+          employeeSelect={{
+            ...NO_OPTIONS,
+            options: [
+              { value: ABSENT_RECORD_ID, label: 'Daniel Krüger', description: 'P-7', userId: null },
+              { value: PRESENT_RECORD_ID, label: 'Lena Brandt', description: 'P-8', userId: null },
+            ],
+          }}
+          employeeRecordIds={[]}
+          onEmployeeRecordIdsChange={() => undefined}
+          teamSelect={NO_OPTIONS}
+          teamIds={[]}
+          onTeamIdsChange={() => undefined}
+          onConflictsChange={() => undefined}
+        />
+      </main>
+    </BoardAbsencesContext>
+  );
+}
 
 /** „Einplanen am …“ for a parked job, inside the same window. */
 export function ScheduleParkedPickerContractFixture(): React.JSX.Element {

@@ -253,6 +253,7 @@ test('a returned report says what is due and keeps its direct link', async ({ pa
   const row = main.getByRole('link', { name: 'Korrektur für Montageprotokoll öffnen' });
   await expect(row).toHaveAttribute('href', '/auftraege/A-01?arbeitsnachweis=return#arbeitsnachweise');
   await expect(row).toContainText('Version 2 · Korrektur erforderlich');
+  await expect(row).toContainText('Haus 3 · Heizung erneuern');
 });
 
 test('a worker sees the empty count only after a failed first read succeeds on retry', async ({ page }) => {
@@ -272,6 +273,31 @@ test('a worker sees the empty count only after a failed first read succeeds on r
   await expect(main.getByText('Alles erledigt.')).toBeVisible();
   await expect(header).toHaveText('Aufgaben 0 offen', { useInnerText: true });
   await expect(main.getByRole('button', { name: /Bereich/ })).toHaveCount(0);
+});
+
+test('a visit report names its order, because its title drops the number', async ({ page }) => {
+  await openInbox(page, 375);
+  await page.evaluate(() => {
+    const answer = window.uiContractAttentionRead;
+    if (answer)
+      answer.tasks = [
+        {
+          sourceType: 'job_visit_review',
+          sourceId: 'visit',
+          jobLabel: 'A-12 · Heizung warten',
+          outcome: 'partial',
+          detail: 'Ersatzteil fehlt.',
+          reporterName: 'Max Mustermann',
+          reportedAt: '2026-10-10T09:00:00Z',
+          maintenanceHref: null,
+          jobHref: '/auftraege/A-12',
+        },
+      ];
+  });
+  await refreshInbox(page);
+  const row = page.getByRole('main').getByRole('link', { name: 'Auftrag A-12' });
+  await expect(row.getByText('Heizung warten', { exact: true })).toBeVisible();
+  await expect(row).toContainText('Ersatzteil fehlt. · A-12 · Max Mustermann');
 });
 
 test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
@@ -294,6 +320,11 @@ test('Aufgaben defaults an unknown tab to tasks, follows history and resets a mi
   await expect(tasks).toHaveAttribute('aria-selected', 'true');
   await page.goForward();
   await expect(notes).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the address of the notices opens Aufgaben on them', async ({ page }) => {
+  await openInbox(page, 375, '?tab=notes');
+  await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('Aufgaben at 1280 previews the first task, hover and focus, and forgets a removed task', async ({

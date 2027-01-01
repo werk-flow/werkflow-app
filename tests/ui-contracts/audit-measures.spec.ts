@@ -348,7 +348,7 @@ async function recordContractStep(
   }
 }
 
-type RefreshAt = 'slow start mark' | 'slow end mark';
+type RefreshAt = 'start mark' | 'slow start mark' | 'slow end mark';
 
 /**
  * Records a lab step that does nothing and returns its counts. At the named point of the recorder the
@@ -370,6 +370,7 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
       window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
       return counted;
     });
+    if (!point.startsWith('slow')) return;
     await expect.poll(() => gatewayReads(gateway).length).toBe(2);
     // The browser may report the request after the gateway has answered it.
     await expect.poll(() => network.activity()).toBeGreaterThan(activityBefore);
@@ -389,6 +390,7 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
           return gateway.push(label) - 1;
         }
         const line = gateway.push(label) - 1;
+        await reach('start mark');
         await reach('slow start mark');
         return line;
       },
@@ -460,6 +462,8 @@ test('a step that saves ends only after the reads of its own live change, howeve
   page,
 }) => {
   const { counts, diagnosis } = await recordSavingStep(page, await openContractLab(page), (channel) => {
+    // A fresh change of another table is not the step's own.
+    channel.change('INSERT', 'jobs', 0);
     // Committed as the step began.
     setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 400), 500);
   });
@@ -467,20 +471,23 @@ test('a step that saves ends only after the reads of its own live change, howeve
   expect(JSON.parse(diagnosis)).toMatchObject({
     channel: [
       expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
+      expect.stringMatching(/^\d+ jobs INSERT, \d+ ms after its commit$/),
       expect.stringMatching(/^\d{3,} planning_occurrences UPDATE, \d{3,} ms after its commit$/),
     ],
   });
   expect(diagnosis).not.toMatch(/geheim|4711/);
 });
 
-test('a live refresh at the slow start mark of a lab step stays outside the step', async ({ page }) => {
-  expect(await recordIdleStep(page, 'slow start mark')).toEqual({
-    requests: 0,
-    routeRenders: 0,
-    echoRenders: 0,
-    backendRequests: 0,
+for (const refreshAt of ['start mark', 'slow start mark'] as const) {
+  test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
+    expect(await recordIdleStep(page, refreshAt)).toEqual({
+      requests: 0,
+      routeRenders: 0,
+      echoRenders: 0,
+      backendRequests: 0,
+    });
   });
-});
+}
 
 test('a live refresh at the slow end mark of a lab step counts with its request and its gateway read', async ({
   page,
@@ -518,6 +525,8 @@ test('primary actions count each view and each dialog separately and exempt only
   await expect(
     expectPrimaryActions(page, 'admin:/inventar:page::ready:1280:light', testInfo),
   ).rejects.toThrow('keep one filled primary');
+  await show(page, primary + '<a href="#" class="bg-primary">Anlegen</a>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
   await show(
     page,
     primary + '<div data-clock-fab>' + primary + primary + '</div><div role="dialog">' + primary + '</div>',

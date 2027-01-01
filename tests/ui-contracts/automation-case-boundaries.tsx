@@ -133,7 +133,7 @@ const laterAnswer: AnsweredRequest = {
 };
 const plate = { documentId: 'schild', title: 'Typenschild', gone: null, url: PHOTO, reading: null };
 /** A refreshed address can restore the image before the check supplies its reading. */
-function plateCase(url: string, year: string | null): PhotoCaseDetail {
+function plateCase(url: string, year: string | null, note = 'Gut zu erkennen'): PhotoCaseDetail {
   return {
     ...sentCase,
     sent: {
@@ -141,7 +141,7 @@ function plateCase(url: string, year: string | null): PhotoCaseDetail {
       photos: [
         {
           ...plate,
-          note: 'Gut zu erkennen',
+          note,
           reading: year ? [{ label: 'Baujahr', value: year }] : 'Keine Angaben abgelesen',
           url,
         },
@@ -154,6 +154,7 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   'plate-expired': plateCase('data:image/gif,x', null),
   'plate-renewed': plateCase(PHOTO, null),
   'plate-year': plateCase(PHOTO, '2019'),
+  'plate-blurry': plateCase(PHOTO, '2019', 'Unscharf'),
   open,
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },

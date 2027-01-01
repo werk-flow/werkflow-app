@@ -23,7 +23,7 @@ declare global {
       /** The person's own reports, as the next read of them answers; null fails it. */
       ownReports: SicknessReport[] | null;
       closed: boolean | null;
-      refusal?: 'overlap_conflict';
+      refusal?: 'overlap_conflict' | 'start_too_far_future';
       /** The closed months the next save misses, and whether it overlaps approved vacation; null: unread. */
       closedMonths: ClosedMonths;
       vacationOverlap: boolean | null;

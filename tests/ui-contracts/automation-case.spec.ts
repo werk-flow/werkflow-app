@@ -169,6 +169,11 @@ test('a case that became work names it, says why it stays, and links no number n
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '0', exact: true })).toHaveCount(0);
+  // The phone's own actions: the way there without a number to call.
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(
+    page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' }),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
 });
 
