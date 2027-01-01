@@ -82,7 +82,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 
 - **Optimistic by default.** A toggle, reorder, drag, status move or list edit changes the screen at once. Each names its edge cases; the database decides. A revert restores the state and says in German, from the server's error kind, what went wrong and why it flipped back.
 - **Pending-only writes.** Invoices, recorded time, Perioden and payroll wait for the server, pending where the action happened. `lib/conventions/pending-only-writes.json` says why. Its `baseline` entries should be optimistic and only shrink.
-- **A create lands in place.** On submit the dialog closes and a row appears at its final position with what the user typed; only server-computed fields, such as the Auftragsnummer, show a skeleton. On confirm it stays put. `useOptimisticList` requires a `placement`: a key the draft carries, a server timestamp the client clock stands in for, the reader's creation order, or the surface's sort; `lib/conventions/create-placement.test.ts` requires its position case.
+- **A create lands in place.** On submit the dialog closes and a row appears at its final position with what the user typed; only server-computed fields, such as the Auftragsnummer, show a skeleton. `useOptimisticList` requires a `placement`: a key the draft carries, a server timestamp the client clock stands in for, the reader's creation order, or the surface's sort; `lib/conventions/create-placement.test.ts` requires its position case.
 - **No jumps.** One skeleton per region, never one after another. An optimistic result stays where it landed: parking a job does not re-sort the Parkplatz on confirm. Two jumps are allowed: a revert with its message, and another person's change, which never moves what the user drags, types (`lib/ui/interaction-hold.ts`; search fields hold nothing) or reads; scroll anchoring holds and the change is highlighted. The user's own drag or sort change animates.
 - **Granular loading.** A whole-page skeleton shows only for a navigation, a reload or an organization switch. A tab has its own `loading.tsx` or `Suspense` boundary and shows its body skeleton under the unchanged header.
 - **Wait ladder.** The pressed or busy state shows at once; no spinner under about one second (`Spinner`), which only flashes; a spinner up to about five; then a line saying what is happening (`waitLine`); past about ten, progress or steps. A failure shows at once.
@@ -155,7 +155,7 @@ The two live-view hooks implement the contract; a surface never re-implements it
 1. **The provider owns subscriptions.** Components use hooks, never channels. Unsubscribe channels without disconnecting the browser client's socket. Each hook debounces its tables together. The recorded `onAuthStateChange` exception is `app/**/reset-password-form.tsx`, which must react to `PASSWORD_RECOVERY`.
 2. **Focus and visibility catch-up belong to the provider.** A return to the tab after a minimum absence dispatches one coalesced catch-up. A reconnect always catches up.
 3. **Server props are mount-time data for live components.** `initialData` seeds the first paint; after mount the reader is authoritative. A step view that Back mounts again after an own tick reads at once. Key a live component by entity id, or pass `resetKey` where remounting is impossible.
-4. **Mutations refresh route-first, then refetch.** Reversed, a stale payload overwrites the fresh read.
+4. **Mutations refresh route-first, then refetch.** Reversed, a stale payload overwrites the fresh read. The checklist reads a colleague's step beside it; the next page takes no newer step back.
 5. **Reads run in order and keep the last known data.** A same-input read follows the one in flight once; another `readKey` or `replace()` aborts it. A person's refresh or retry control calls `replace()`, a save `refresh()`. A reader writes nothing: `onCommit` applies what it learned. A failed read keeps the data and sets `isStale`, which keeps dependent actions inert.
 6. **Dialogs suspend, then catch up once.** Open dialogs, sheets and dropdown menus suspend reads and route refreshes through `components/ui/open-dialog-context.tsx`; one catch-up fires after close. A held catch-up sets `<html data-live-read-held>`.
 7. **The response renders the saved row.** `ownWrites.track` matches the exact `updated_at` (the execution event's transaction stamp for status) or the new material line's insert. Events wait once for `OWN_SAVE_HOLD_MS` from save start, or from arrival for the named job update, tick or material insert. At debounce expiry, skip only if answers already cover every event. Refusals, mismatches and catch-ups refresh on time. A tick covers only its step and its stamp's `work_leads` UPDATE; other views read its event.
@@ -167,10 +167,10 @@ The provider catches up after database readiness to cover writes between join an
 
 ## Latency targets
 
-- A change in one session is visible in another signed-in session within two seconds (`LIVE_TARGET_MS` in `lib/testing/responsiveness-tolerance.ts`).
-- The time-correction dialog reaches usable form options within five seconds of opening (`TIME_CORRECTION_READY_MS`).
+- A change shows in another signed-in session within two seconds (`LIVE_TARGET_MS` in `lib/testing/responsiveness-tolerance.ts`).
+- The time-correction dialog offers its options within five seconds (`TIME_CORRECTION_READY_MS`).
 
-[Testing](testing.md#deadlines-and-measured-scenarios) owns how these targets are measured.
+[Testing](testing.md#deadlines-and-measured-scenarios) owns the measurement.
 
 ### Shared layout and clock readiness
 

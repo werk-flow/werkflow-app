@@ -217,3 +217,26 @@ test('on a phone held sideways the email step opens at its note, and a refusal k
     });
   }
 });
+
+test('the field’s problem is read with the note about an earlier email, and a step without that note shows its field', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
+  await page.evaluate(() => {
+    window.uiContractDeliveryLong = true;
+  });
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  const note = dialog.getByLabel('Notiz');
+  await expect(note).toBeFocused();
+  await expect(note, 'the focused field lies outside the screen').toBeInViewport({ ratio: 1 });
+
+  await dialog.getByRole('button', { name: 'Zurück' }).click();
+  await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
+  const recipient = dialog.getByLabel('Empfänger');
+  await recipient.fill('hausmeister');
+  await dialog.getByRole('button', { name: 'Senden' }).click();
+  await expect(recipient).toHaveAccessibleDescription(/Gib eine E-Mail-Adresse ein.*ist unklar/);
+});

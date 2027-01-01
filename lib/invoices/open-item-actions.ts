@@ -1,9 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { ActionResult } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import { readSetOffChoices, type SetOffInvoice } from '@/lib/incoming-invoices/payment-read';
+import { readItemBalance, type ItemBalance } from '@/lib/invoices/invoice-payment-read';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -17,7 +18,8 @@ const entry = { attemptKey: uuidSchema, invoiceId: uuidSchema, amountCents: cent
 const offset = z.object({ ...entry, creditNoteId: uuidSchema });
 const paid = { ...entry, side: z.enum(['customer', 'supplier']), day: z.iso.date() };
 const payment = z.union([
-  z.object({ ...paid, kind: z.enum(['payment', 'refund']) }),
+  // The open amount the page showed, negative for a credit.
+  z.object({ ...paid, kind: z.enum(['payment', 'refund']), expectedBalanceCents: z.number().int() }),
   z.object({ ...paid, kind: z.literal('skonto'), expectedOpenCents: cents }),
   z.object({
     ...paid,
@@ -73,7 +75,7 @@ function saved(
 
 export async function recordOpenItemPayment(
   rawInput: z.input<typeof payment>,
-): Promise<ActionResult<{ entryId?: string }>> {
+): Promise<ActionResult<{ entryId?: string }> | (ActionFailure & { balance: ItemBalance })> {
   const parsed = payment.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   try {
@@ -91,38 +93,37 @@ export async function recordOpenItemPayment(
       p_payment_date: input.day,
     };
     const customer = input.side === 'customer';
-    if (input.kind === 'skonto' || input.kind === 'reduction') {
-      return saved(
-        input.side,
-        [input.invoiceId],
-        await admin.rpc(
-          'record_payment_with_rest',
-          rpcArgs('record_payment_with_rest', {
-            ...args,
-            p_invoice_id: customer ? input.invoiceId : null,
-            p_supplier_invoice_id: customer ? null : input.invoiceId,
-            p_rest_kind: input.kind,
-            p_expected_open_cents: input.expectedOpenCents,
-            p_rest_note: input.kind === 'reduction' ? input.reason : null,
-          }),
-        ),
-      );
-    }
-    return saved(
+    const document = {
+      p_invoice_id: customer ? input.invoiceId : null,
+      p_supplier_invoice_id: customer ? null : input.invoiceId,
+    };
+    const result = saved(
       input.side,
       [input.invoiceId],
-      customer
-        ? await admin.rpc('record_invoice_payment', {
-            ...args,
-            p_kind: input.kind,
-            p_invoice_id: input.invoiceId,
-          })
-        : await admin.rpc('record_supplier_invoice_payment', {
-            ...args,
-            p_kind: input.kind,
-            p_supplier_invoice_id: input.invoiceId,
-          }),
+      input.kind === 'skonto' || input.kind === 'reduction'
+        ? await admin.rpc(
+            'record_payment_with_rest',
+            rpcArgs('record_payment_with_rest', {
+              ...args,
+              ...document,
+              p_rest_kind: input.kind,
+              p_expected_open_cents: input.expectedOpenCents,
+              p_rest_note: input.kind === 'reduction' ? input.reason : null,
+            }),
+          )
+        : await admin.rpc(
+            'record_open_item_payment',
+            rpcArgs('record_open_item_payment', {
+              ...args,
+              ...document,
+              p_kind: input.kind,
+              p_expected_balance_cents: input.expectedBalanceCents,
+            }),
+          ),
     );
+    if (result.success || result.error !== 'open_amount_changed') return result;
+    const balance = await readItemBalance(userId, orgId, input.side, input.invoiceId);
+    return balance ? { ...result, balance } : result;
   } catch (error) {
     logError('recordOpenItemPayment failed', error);
     return { success: false, error: 'unexpected_error' };

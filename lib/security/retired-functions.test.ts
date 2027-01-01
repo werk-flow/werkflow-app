@@ -116,8 +116,6 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   import_inventory_row:
     'the deployed production build books CSV rows through it; drop it in the first migration after the release that ships book_inventory_import (werk-flow/werkflow-planning#371)',
-  ensure_inventory_defaults:
-    'the deployed production build calls it when Inventar opens; the trigger organizations_seed_inventory_defaults creates the categories (werk-flow/werkflow-planning#1219), so drop it in the first migration after the next production release',
   list_maintenance_workspace_page:
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:
@@ -128,6 +126,10 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the released app saves a supplier without the shown reference. Drop it after the release that ships save_shown_inventory_item_supplier and move the seed callers to that function',
   remove_inventory_item_supplier:
     'the deployed production build removes a supplier from an article through it; remove_shown_inventory_item_supplier replaced it, so drop it in the first migration after the next production release',
+  record_invoice_payment:
+    'the deployed production build records a payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so move the seed in tests/audit/support/invoice-chain-fixtures.ts to that function and drop it in the first migration after the next production release',
+  record_supplier_invoice_payment:
+    'the deployed production build records a supplier payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so drop it in the first migration after the next production release',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

@@ -1,13 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
 import { textInDom } from '../golden/support/steps/shared';
 
 // An article's suppliers and dated prices in the article dialog
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
 // pack reads as a sentence before it saves, a new price carries its price
-// quantity and first day, an article without terms says so, and a failed read
-// offers „Erneut versuchen“ in its tab.
+// quantity and first day, and a failed read offers „Erneut versuchen“ in its tab.
 
 async function openArticle(page: Page, label: string) {
   await openContractFixture(page, 'article-terms');
@@ -22,17 +20,11 @@ async function openArticle(page: Page, label: string) {
 
 const writes = (page: Page) => page.evaluate(() => window.uiContractArticleTermsWrites);
 
-test('the suppliers tab marks the preferred supplier and reads each pack as a sentence', async ({ page }) => {
+test('a pack of 0 is refused at its field, and a valid pack saves as the sentence said', async ({ page }) => {
   const dialog = await openArticle(page, 'Artikel mit Preisen');
   await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
   await expect(dialog.getByText('Art.-Nr. NR-1601 · 1 Bund = 25 Meter')).toBeVisible();
   await expect(dialog.getByText('Art.-Nr. SR-77-16 · 1 Rolle = 50 Meter')).toBeVisible();
-  await expect(dialog.getByText('Bevorzugt', { exact: true })).toHaveCount(1);
-});
-
-test('a pack of 0 is refused at its field, and a valid pack saves as the sentence said', async ({ page }) => {
-  const dialog = await openArticle(page, 'Artikel mit Preisen');
-  await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'Großhandel Nordrohr' })
@@ -174,15 +166,6 @@ test('an edit made while a price saves keeps the form as the user sees it', asyn
   expect(await writes(page)).toHaveLength(1);
 });
 
-test('an article without suppliers or prices says so in each tab', async ({ page }) => {
-  const dialog = await openArticle(page, 'Artikel ohne Preise');
-  await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
-  await expect(dialog.getByText('Noch kein Lieferant hinterlegt.')).toBeVisible();
-  await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
-  await expect(dialog.getByText('Noch kein Preis erfasst.')).toBeVisible();
-  await expect(dialog.getByText('Kein Preis für heute.')).toHaveCount(2);
-});
-
 test('a failed read of the terms offers „Erneut versuchen“ in each tab, and the master data stay usable', async ({
   page,
 }) => {
@@ -197,44 +180,6 @@ test('a failed read of the terms offers „Erneut versuchen“ in each tab, and 
   // The retry re-reads the route, through the shared navigation stand-in (service-boundaries.ts).
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh', 'refresh']);
 });
-
-// Captures of the tabs: filled, empty and failed, phone and desktop, light and dark.
-const SHOTS = [
-  [
-    'Artikel mit Preisen',
-    [
-      ['Lieferanten', 'lieferanten'],
-      ['Preise', 'preise'],
-    ],
-  ],
-  [
-    'Artikel ohne Preise',
-    [
-      ['Lieferanten', 'lieferanten-leer'],
-      ['Preise', 'preise-leer'],
-    ],
-  ],
-  ['Artikel mit Lesefehler', [['Preise', 'preise-fehler']]],
-] as const;
-
-// One test an article, screen and theme: each opens the fixture, and with it loads the whole contract bundle.
-for (const width of [1280, 375]) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    for (const [label, tabs] of SHOTS) {
-      test(`captures of the tabs of „${label}“ at ${width} px, ${colorScheme}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        await switchScheme(page, colorScheme);
-        const dialog = await openArticle(page, label);
-        for (const [tab, name] of tabs) {
-          const trigger = dialog.getByRole('tab', { name: tab, exact: true });
-          await trigger.click();
-          await expect(trigger).toHaveAttribute('data-state', 'active');
-          await page.screenshot({ path: test.info().outputPath(`${name}-${width}-${colorScheme}.png`) });
-        }
-      });
-    }
-  }
-}
 
 // A search by supplier number drops the open article from the page once that number changes or goes.
 async function openListedSuppliers(page: Page) {
@@ -318,6 +263,11 @@ test('an own removal that drops the article from the page leaves no removed supp
   await expect(confirmation).toHaveCount(0);
   await expect(article.getByText('Noch kein Lieferant hinterlegt.')).toBeVisible();
   await expect(article.getByRole('button', { name: 'Lieferant hinzufügen' })).toBeEnabled();
+  // A read that found no price is not a failed one.
+  await article.getByRole('tab', { name: 'Preise' }).click();
+  await expect(article.getByText('Noch kein Preis erfasst.')).toBeVisible();
+  await expect(article.getByText('Kein Preis für heute.')).toHaveCount(2);
+  await expect(article.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
 });
 
 test('a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable', async ({

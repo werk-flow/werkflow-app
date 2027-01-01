@@ -58,6 +58,8 @@ const FAULTS: Readonly<Record<DriftFault, DriftRule>> = {
   'hairline-fill': 'colour',
   'boxless-text': 'type',
   'opacity-faded-text': 'colour',
+  'opacity-faded-icon': 'colour',
+  'input-value-colour': 'colour',
   'generated-text': 'type',
   'placeholder-colour': 'colour',
   'stray-shadow': 'colour',

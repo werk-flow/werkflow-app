@@ -113,6 +113,7 @@ export type RemoveArticleSupplierInput = z.input<typeof removeArticleSupplierSch
 export type AddArticlePriceInput = z.input<typeof addArticlePriceSchema>;
 
 export const adjustInventoryStockSchema = z.object({
+  operationId: uuidSchema.optional(),
   itemId: uuidSchema,
   locationId: uuidSchema,
   direction: z.enum(['add', 'remove']).optional(),

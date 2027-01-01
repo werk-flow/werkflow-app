@@ -166,6 +166,10 @@ export function itemToForm(item: InventoryOverviewItem): ItemFormState {
   };
 }
 
+/** The same attempt reached the ledger before with other values. */
+export const STOCK_ALREADY_BOOKED_MESSAGE =
+  'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestände.';
+
 export function getInventoryActionErrorMessage(error: string): string {
   const messages: Record<string, string> = {
     name_required: 'Bitte gib einen Namen ein.',
@@ -184,6 +188,7 @@ export function getInventoryActionErrorMessage(error: string): string {
     unit_in_use:
       'Die Einheit lässt sich nicht mehr ändern, weil der Artikel schon Bestand, Bewegungen oder Material in Aufträgen hat. Leg für die andere Einheit einen neuen Artikel an.',
     quantity_required: 'Bitte gib eine Menge größer als 0 ein.',
+    material_idempotency_conflict: STOCK_ALREADY_BOOKED_MESSAGE,
     stock_would_go_negative:
       'Der Bestand in diesem Lager reicht nicht aus. Wähle eine kleinere Menge oder ein anderes Lager.',
     stock_reserved:

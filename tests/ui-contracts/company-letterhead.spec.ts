@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The logo row and the Musterangebot belong to the organization shown
@@ -18,6 +19,55 @@ async function answerSamples(page: Page): Promise<Route[]> {
   });
   return held;
 }
+
+async function removeLogoThenSwitch(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Entfernen' }).click();
+  await expectHeldWrite(page, 'remove-company-file');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    organizationId: 'contract-organization-a',
+    kind: 'logo',
+    expectedStoragePath: 'contract-organization-a/briefpapier/contract-logo/logo',
+    expectedFollowingStoragePath: null,
+    attemptKey: expect.any(String),
+  });
+  await page.getByRole('button', { name: 'Organisation wechseln' }).click();
+  // The other organization has no logo to remove.
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+}
+
+/**
+ * The other organization gets a logo after the late answer. Once its row shows,
+ * anything that answer set has rendered too.
+ */
+async function showLaterRender(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Anderes Logo' }).click();
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toBeVisible();
+}
+
+test('a refused removal answered after a switch shows no error on the other organization', async ({
+  page,
+}) => {
+  await answerSamples(page);
+  await openContractFixture(page, 'company-letterhead');
+  await removeLogoThenSwitch(page);
+  await answerHeldWrite(page, 'file_changed');
+  await showLaterRender(page);
+  // The whole page: a banner stands outside `main`, and may carry the general reason.
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(textInDom(page, 'Jemand hat die Datei inzwischen geändert')).toHaveCount(0);
+});
+
+test('a removal accepted after a switch shows no success on the other organization', async ({ page }) => {
+  // A paused clock keeps any banner from dismissing itself before the check.
+  await page.clock.install({ time: new Date('2026-11-13T09:00:00Z') });
+  await answerSamples(page);
+  await openContractFixture(page, 'company-letterhead');
+  await page.clock.pauseAt(new Date('2026-11-13T09:01:00Z'));
+  await removeLogoThenSwitch(page);
+  await answerHeldWrite(page, null);
+  await showLaterRender(page);
+  await expect(page.getByRole('alert').filter({ hasText: 'Logo wurde entfernt.' })).toHaveCount(0);
+});
 
 test('the other organization renders its own sample instead of showing the one before', async ({ page }) => {
   const held = await answerSamples(page);

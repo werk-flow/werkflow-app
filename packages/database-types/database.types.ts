@@ -25154,10 +25154,6 @@ export type Database = {
         };
         Returns: Json;
       };
-      ensure_inventory_defaults: {
-        Args: { p_actor_id: string; p_org_id: string };
-        Returns: undefined;
-      };
       expect_supplier_credit: {
         Args: {
           p_actor_id: string;
@@ -26996,6 +26992,30 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      move_document_folder: {
+        Args: {
+          p_actor_id: string;
+          p_folder_id: string;
+          p_organization_id: string;
+          p_parent_folder_id: string;
+        };
+        Returns: {
+          created_at: string;
+          created_by: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          organization_id: string;
+          parent_folder_id: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "document_folders";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       name_work_lead: {
         Args: {
           p_actor_id: string;
@@ -27890,6 +27910,20 @@ export type Database = {
           p_organization_id: string;
           p_subject_id: string;
           p_subject_kind: string;
+        };
+        Returns: string;
+      };
+      record_open_item_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_expected_balance_cents: number;
+          p_invoice_id: string;
+          p_kind: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_supplier_invoice_id: string;
         };
         Returns: string;
       };
