@@ -42,6 +42,29 @@ test('the success banner appears only after the server accepted the approval', a
   await expect(affected).toHaveCount(0);
 });
 
+test('approved leave can be cancelled while another request still waits', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.holdApprovalDownloads = [];
+  });
+  await openContractFixture(page, 'approvals');
+  await page.evaluate(() => {
+    const [item] = window.uiContractApprovals.pending;
+    if (!item) throw new Error('The fixture holds one waiting request.');
+    window.uiContractApprovals.approved = [
+      {
+        ...item,
+        personName: 'Mira Muster',
+        request: { ...item.request, id: 'approved', status: 'approved' },
+      },
+    ];
+    for (const release of window.holdApprovalDownloads ?? []) release();
+  });
+  await expect(page.getByRole('button', { name: approveName, exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'Genehmigten Urlaub von Mira Muster stornieren', exact: true }),
+  ).toBeEnabled();
+});
+
 const OFFICE_NOTE_CASES = [
   {
     closedMonths: ['2026-06-01'],

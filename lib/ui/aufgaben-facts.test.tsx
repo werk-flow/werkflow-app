@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { taskFacts, taskHeading, taskLine } from '@/components/aufgaben/aufgaben-facts';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TaskFacts, taskFacts, taskHeading, taskLine } from '@/components/aufgaben/aufgaben-facts';
 import type { AttentionTask } from '@/lib/attention/types';
 
 test('a visit heading separates a job number containing a slash', () => {
@@ -33,6 +34,8 @@ test('equally named reports identify their work in the row and preview', () => {
       stateVersion: '1',
     };
     expect(taskLine(task, null)).toContain(targetLabel);
-    expect(taskFacts(task, null).Bezug).toBe(targetLabel);
+    expect(renderToStaticMarkup(<TaskFacts facts={taskFacts(task, null)} />)).toContain(
+      `>${targetLabel}</dd>`,
+    );
   }
 });

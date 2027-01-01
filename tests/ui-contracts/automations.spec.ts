@@ -51,6 +51,9 @@ for (const width of [375, 1280])
     await stage(page, 'Bereit 3 Kunden').click();
     await answer(page, 'bereit');
     await expect(customers(page)).toHaveCount(3);
+    // The press has ended: the page itself marks the step it lists.
+    await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
+    await expect(stage(page, 'Link gesendet 2 Kunden')).toHaveAttribute('aria-pressed', 'false');
 
     // Seen before: its last rows at once, then the fresh ones.
     await stage(page, 'Link gesendet 2 Kunden').click();
@@ -198,13 +201,22 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await message.textContent());
 });
 
+test('a customer whose photos arrived shows how many, one who sent none says nothing', async ({ page }) => {
+  await open(page, 1280);
+  const sent = page.getByRole('group', { name: 'Familie Oberländer', exact: true });
+  await expect(sent).toBeVisible();
+  await expect(sent).not.toContainText('angekommen');
+  await stage(page, 'KI hat geprüft 1 Kunde').click();
+  await answer(page, 'geprueft');
+  await expect(page.getByRole('group', { name: 'Heinz Brandt', exact: true })).toContainText(
+    '2 Fotos angekommen',
+  );
+});
+
 test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({
   page,
 }) => {
   await open(page, 1280);
-  await expect(page.getByRole('group', { name: 'Familie Oberländer', exact: true })).toContainText(
-    '2 Fotos angekommen',
-  );
   await expect(page.getByRole('button', { name: 'Erinnern', exact: true })).toHaveCount(1);
   await expect(visibleText(page, '0170 5550101 · Link vom 20.12.2026')).toBeVisible();
   await page.getByRole('button', { name: 'Erinnern', exact: true }).click();
