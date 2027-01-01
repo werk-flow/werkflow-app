@@ -233,6 +233,20 @@ const template = jobPlaceholder(
   <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
 );
 
+/** The files of the job or the project, with the heading its finished page shows. */
+export function filesPlaceholder(documents: typeof labels.JOB_DOCUMENTS | typeof labels.PROJECT_DOCUMENTS) {
+  const region = (
+    <ContextualDocumentsSkeleton
+      {...documents}
+      bare
+      canUpload
+      canAttach
+      placeholder={<div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>{files}</div>}
+    />
+  );
+  return { id: 'files', region };
+}
+
 /** Sections that the project's page places in its own order. */
 export const workSectionsLoading = { steps, template, qualification, evidence, time };
 
@@ -278,20 +292,7 @@ export const workRecordLoading = {
         ),
       },
     ],
-    afterFacts: [
-      {
-        id: 'files',
-        region: (
-          <ContextualDocumentsSkeleton
-            {...labels.JOB_DOCUMENTS}
-            bare
-            canUpload
-            canAttach
-            placeholder={<div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>{files}</div>}
-          />
-        ),
-      },
-    ],
+    afterFacts: [filesPlaceholder(labels.JOB_DOCUMENTS)],
   },
   continuation: [
     jobPlaceholder('dispatch', 'Mein Einsatz', JOB_DISPATCH_CARD_SKELETON),

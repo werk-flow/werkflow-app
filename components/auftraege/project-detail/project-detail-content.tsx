@@ -27,6 +27,7 @@ import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
+import { PROJECT_DOCUMENTS } from '../job-detail/job-record-labels';
 import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
 import { LedJobsSection } from './led-project-overview';
 import { ProjectDetailChildJobsCard } from './project-detail-child-jobs-card';
@@ -283,13 +284,12 @@ export function ProjectFiles({
         showCount={office}
         groupPhotos={office}
         bare={office}
-        title="Dokumente"
+        {...PROJECT_DOCUMENTS}
         {...(!office && { description: 'Projektdateien und verknüpfte Auftragsdokumente an einem Ort.' })}
         documents={documents.shown}
         jobDocumentGroups={documentGroups.shown ?? NO_DOCUMENT_GROUPS}
         documentTarget={{ kind: 'project', projectId: liveProject.id }}
         contextLabel={liveProject.name}
-        emphasizeUpload={false}
         canUpload={office}
         canManage={office}
         // An open dialog stands outside the inert region, so it holds its own write back.

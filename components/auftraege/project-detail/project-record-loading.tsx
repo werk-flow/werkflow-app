@@ -8,12 +8,13 @@ import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  filesPlaceholder,
   jobLoadingFacts,
   jobPlaceholder,
   workRecordLoading,
   workSectionsLoading,
 } from '../job-detail/job-record-loading';
-import { JOB_BACK } from '../job-detail/job-record-labels';
+import { JOB_BACK, PROJECT_DOCUMENTS } from '../job-detail/job-record-labels';
 import { PROJECT_READINESS } from '../lifecycle/work-lifecycle-empty';
 import { workPlaceholder } from '../lifecycle/work-lifecycle-loading';
 import { PROJECT_FACTS_GRID } from './project-detail-status';
@@ -115,7 +116,7 @@ export function ProjectRecordLoading() {
         badges: true,
         side: {
           ...workRecordLoading.side,
-          afterFacts: workRecordLoading.side.afterFacts.map((item) => ({ ...item, title: 'Dokumente' })),
+          afterFacts: [filesPlaceholder(PROJECT_DOCUMENTS)],
         },
         main: [
           { id: 'overview', region: next },
