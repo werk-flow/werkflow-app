@@ -5,7 +5,7 @@ import { OfferContentEditor } from '@/components/angebote/editor/offer-content-e
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Section } from '@/components/shared/section';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import type { getManagerAssigneeOptions } from '@/lib/members/profile-name';
+import type { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
 import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import type { OfferDecisions, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
 import { offerExtraBlock, type OfferExtra } from '@/lib/orders/types';

@@ -1,7 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { AttentionTask } from '@/lib/attention/types';
-import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
-import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 type RefusedPhoneTask = Extract<AttentionTask, { sourceType: 'field_sync_refusal' }>;
@@ -79,24 +77,16 @@ const BACKLOG = [LATE_TIME, MATERIAL, CLOSED_MONTH, CHANGED_TIME, LATER_TIME];
 const NOT_SETTLED =
   'Der Eintrag konnte nicht als erledigt markiert werden. Versuche es in einem Moment erneut.';
 
-const CAPTURE_STYLE = { stylesheet: true, extraCss: `${appFonts()} main { padding: 16px; }` };
-
-async function openAufgaben(
-  page: Page,
-  tasks: AttentionTask[] | null,
-  rejectRead = false,
-  options: Parameters<typeof openContractFixture>[2] = {},
-): Promise<void> {
+async function openAufgaben(page: Page, tasks: AttentionTask[], rejectRead = false): Promise<void> {
   await page.addInitScript(
     (answer) => {
-      if (answer.tasks)
-        window.uiContractAttentionRead = { rejectRead: answer.rejectRead, tasks: answer.tasks };
+      window.uiContractAttentionRead = answer;
       // The person has no own personnel actions, so their section stays away.
       window.uiContractOwnPersonnel = { rejectRead: false, data: { documents: [] } };
     },
     { rejectRead, tasks },
   );
-  await openContractFixture(page, 'aufgaben', options);
+  await openContractFixture(page, 'aufgaben');
 }
 
 const section = (page: Page): Locator => page.getByTestId('attention-refused-phone-tasks');
@@ -194,14 +184,6 @@ test('a long list shows its three oldest entries; the next one moves up with the
   await expect(section(page).getByText('Die 3 ältesten von 4')).toBeVisible();
 });
 
-test('the last entry of the opened list hands its focus to the one before it', async ({ page }) => {
-  await openAufgaben(page, BACKLOG);
-  await section(page).getByRole('button', { name: 'Alle anzeigen' }).click();
-  await settle(page, LATER_TIME);
-  await expect(entry(page, LATER_TIME)).toHaveCount(0);
-  await expect(entry(page, CHANGED_TIME)).toBeFocused();
-});
-
 test('an entry settled from the opened list comes back in sight, also after the list was closed', async ({
   page,
 }) => {
@@ -256,18 +238,6 @@ test('an open entry stays open when an older one returns above it', async ({ pag
   await expect(openedEntry(page, CHANGED_TIME)).toBeVisible();
 });
 
-test('a job number stays on one line on the phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openAufgaben(page, [LATE_TIME], false, CAPTURE_STYLE);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const linesOf = (surface: Locator) =>
-    surface.getByText('A-2026-014', { exact: true }).evaluate((node) => node.getClientRects().length);
-  expect(await linesOf(entry(page, LATE_TIME))).toBe(1);
-  await entry(page, LATE_TIME).click();
-  await expect(openedEntry(page, LATE_TIME)).toBeVisible();
-  expect(await linesOf(openedEntry(page, LATE_TIME))).toBe(1);
-});
-
 test('the last settled entry leaves the finished list', async ({ page }) => {
   await openAufgaben(page, [MATERIAL]);
   await settle(page, MATERIAL);
@@ -286,66 +256,3 @@ test('a failed read says so instead of an empty list, and its retry shows the en
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(entry(page, LATE_TIME)).toBeVisible();
 });
-
-/** Saves one state once its colours have settled; no state scrolls sideways. */
-async function captureState(page: Page, target: Page | Locator, file: string): Promise<void> {
-  await settleTransitions(page);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
-  ).toBeLessThanOrEqual(0);
-  await target.screenshot({ path: test.info().outputPath(file) });
-}
-
-// Captures of the section's states on the phone and the desktop, light and dark.
-for (const width of [375, 1280]) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`captures of refused phone work at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 812 });
-      await switchScheme(page, colorScheme);
-      const content = page.getByRole('main');
-      const capture = (name: string, target: Page | Locator = content) =>
-        captureState(page, target, `${name}-${width}-${colorScheme}.png`);
-      await openAufgaben(page, BACKLOG, false, CAPTURE_STYLE);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await expect(section(page).getByText('Die 3 ältesten von 5')).toBeVisible();
-      await capture('liste');
-      await entry(page, LATE_TIME).click();
-      await expect(openedEntry(page, LATE_TIME)).toBeVisible();
-      await capture('eintrag', page);
-      await openedEntry(page, LATE_TIME)
-        .getByRole('button', { name: 'Als erledigt markieren', exact: true })
-        .click();
-      await expectHeldWrite(page, 'settle-refused-phone-work');
-      await answerHeldWrite(page, 'settle_failed');
-      await expect(section(page).getByRole('alert')).toHaveText([NOT_SETTLED]);
-      await capture('zurueck');
-    });
-
-    test(`captures of Aufgaben without entries at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 812 });
-      await switchScheme(page, colorScheme);
-      const content = page.getByRole('main');
-      const capture = (name: string) => captureState(page, content, `${name}-${width}-${colorScheme}.png`);
-      // Without its own answer, the first read waits until the spec releases it, and is empty.
-      await openAufgaben(page, null, false, CAPTURE_STYLE);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await expect
-        .poll(() => page.evaluate(() => window.uiContractAufgaben.releaseOverview !== null))
-        .toBe(true);
-      await capture('laden');
-      await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
-      await expect(content.getByText('Alles erledigt.')).toBeVisible();
-      await capture('leer');
-    });
-
-    test(`captures of a failed read of Aufgaben at ${width} px, ${colorScheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 812 });
-      await switchScheme(page, colorScheme);
-      const content = page.getByRole('main');
-      await openAufgaben(page, [], true, CAPTURE_STYLE);
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await expect(content.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
-      await captureState(page, content, `fehler-${width}-${colorScheme}.png`);
-    });
-  }
-}

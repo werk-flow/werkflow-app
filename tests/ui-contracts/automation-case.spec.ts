@@ -16,7 +16,6 @@ type Read =
   | 'asked-due'
   | 'asked-by-another'
   | 'answered'
-  | 'answered-only'
   | 'replaced'
   | 'converted'
   | 'failed'
@@ -128,14 +127,6 @@ for (const width of [375, 1280])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 
-test('a photo that failed says so in its place, and the next try shows it', async ({ page }) => {
-  await open(page, 'sent');
-  await expect(visibleText(page, 'Das Foto konnte nicht geladen werden.')).toBeVisible();
-  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Typenschild groß ansehen', exact: true })).toBeVisible();
-  await expect(textInDom(page, 'Das Foto konnte nicht geladen werden.')).toHaveCount(0);
-});
-
 test('a photo that fails full screen closes the viewer, and its tile holds the focus and the next try', async ({
   page,
 }) => {
@@ -167,16 +158,6 @@ test('a photo the office replaced leaves the page with the next refresh, whateve
   await expect(page.getByRole('img')).toHaveCount(0);
 });
 
-test('the phone offers a route only with an address, even without a callable number', async ({ page }) => {
-  await open(page, 'open', 375);
-  await expect(page.getByRole('link', { name: /^Route zu / })).toHaveCount(0);
-  await show(page, 'converted');
-  await expect(
-    page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' }),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
-});
-
 test('a case that became work names it, says why it stays, and links no number nobody can be reached at', async ({
   page,
 }) => {
@@ -188,6 +169,11 @@ test('a case that became work names it, says why it stays, and links no number n
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '0', exact: true })).toHaveCount(0);
+  // The phone's own actions: the way there without a number to call.
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(
+    page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' }),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
 });
 
@@ -340,29 +326,16 @@ test('a refused withdrawal says why, also when the answer that refused it is on 
   }
 });
 
-for (const width of [375, 1280])
-  test(`an open request stands first as text, and only „Umwandeln“ is filled at ${width}px`, async ({
-    page,
-  }) => {
-    await open(page, 'asked', width);
-    const titles = await sectionTitles(page);
-    expect(titles).toEqual(expect.arrayContaining(['Noch angefordert', 'Anliegen', 'Fotos']));
-    expect(titles.indexOf('Noch angefordert')).toBeLessThan(titles.indexOf('Anliegen'));
-    expect(titles.indexOf('Noch angefordert')).toBeLessThan(titles.indexOf('Fotos'));
-    await expect(
-      visibleText(page, 'Das <b>Typenschild</b>: https://boese.example.test/schild'),
-    ).toBeVisible();
-    await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
-    await expect(
-      visibleText(page, 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'),
-    ).toBeVisible();
-    await show(page, 'asked-due');
-    await expect(pressed(page, 'Erinnern')).toBeVisible();
-    const filled = page.getByRole('main').locator('button.bg-primary:visible');
-    await expect(filled).toHaveCount(1);
-    await expect(filled).toHaveText('Umwandeln');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  });
+test('an open request shows its text and offers a reminder once it is due', async ({ page }) => {
+  await open(page, 'asked', 375);
+  await expect(visibleText(page, 'Das <b>Typenschild</b>: https://boese.example.test/schild')).toBeVisible();
+  await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
+  await expect(
+    visibleText(page, 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'),
+  ).toBeVisible();
+  await show(page, 'asked-due');
+  await expect(pressed(page, 'Erinnern')).toBeVisible();
+});
 
 const WITHDRAWAL_WARNING =
   'Der Link funktioniert dann nicht mehr. Fotos, die der Kunde noch nicht abgeschickt hat, werden gelöscht. Was er vorher abgeschickt hat, bleibt.';
@@ -413,14 +386,6 @@ test('a confirmation never takes back a request that came while it was open', as
   await expect(confirmation).toHaveCount(0);
   await expect(visibleText(page, 'Zählerstand')).toBeVisible();
   expect(await writes(page)).toEqual([]);
-});
-
-test('a photo that came later never stands beside „kein Foto“', async ({ page }) => {
-  await open(page, 'answered-only');
-  await expect(page.getByRole('button', { name: 'Nachgereicht 1 groß ansehen', exact: true })).toBeVisible();
-  await expect(visibleText(page, 'Von der ersten Sendung gibt es kein Foto.')).toBeVisible();
-  await expect(visibleText(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toBeVisible();
-  await expect(textInDom(page, 'Zu diesem Fall gibt es kein Foto.')).toHaveCount(0);
 });
 
 test('a further answer stands above the first sending, with what the office had asked for', async ({

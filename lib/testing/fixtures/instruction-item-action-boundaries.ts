@@ -183,6 +183,18 @@ assert.equal(world.rpcCalls.length, callsBeforeForeignToggle, 'a foreign item re
 // changes its own row alone and answers with it: the page it was made on is never rendered for it.
 signInAs(world, 'buero');
 const createdId = itemIds[1] ?? '';
+const evidenceId = '90000000-0000-4000-8000-000000000401';
+const shown = {
+  itemKind: 'checklist' as const,
+  requirementState: 'required' as const,
+  groupLabel: 'Bad',
+  notes: null,
+  evidence: [{ id: evidenceId, description: 'Foto ', documentCategory: 'photo', sortOrder: 0 }],
+  predecessorItemIds: [itemIds[0] ?? ''],
+  fulfillmentIds: ['90000000-0000-4000-8000-000000000501'],
+};
+const saveDetails = () =>
+  actions.updateInstructionItemDetails({ ...shown, itemId: createdId, shown, notes: 'Neu', evidence: [] });
 world.rpc = () => ({ data: createdId, error: null });
 const changes = {
   reorderJobInstructionItems: () => actions.reorderJobInstructionItems({ jobId, itemIds: reversed }),
@@ -191,14 +203,7 @@ const changes = {
   createProjectInstructionItem: () => actions.createProjectInstructionItem({ projectId, content: 'Neu' }),
   updateJobInstructionItemContent: () =>
     actions.updateJobInstructionItemContent({ itemId: createdId, content: 'Neu' }),
-  updateInstructionItemDetails: () =>
-    actions.updateInstructionItemDetails({
-      itemId: createdId,
-      itemKind: 'checklist',
-      requirementState: 'required',
-      evidence: [],
-      predecessorItemIds: [],
-    }),
+  updateInstructionItemDetails: saveDetails,
   deleteJobInstructionItem: () => actions.deleteJobInstructionItem({ itemId: createdId }),
 };
 for (const [name, change] of Object.entries(changes)) {
@@ -206,3 +211,56 @@ for (const [name, change] of Object.entries(changes)) {
   await change();
   assert.deepEqual(world.revalidations, ['/auftraege', '/mitarbeiter'], name);
 }
+
+// A save of the details names the values the dialog opened with, exactly as they were shown, and the
+// refusal over other values reaches the caller. A tab from before that sends none and is refused.
+world.rpc = () => ({ data: null, error: { message: 'instruction_item_details_stale' } });
+assert.deepEqual(await saveDetails(), { success: false, error: 'instruction_item_details_stale' });
+assert.deepEqual(world.rpcCalls.at(-1), {
+  name: 'update_shown_instruction_item_details',
+  args: {
+    p_organization_id: ORGANIZATION_A,
+    p_instruction_item_id: createdId,
+    p_actor_id: CALLER_ID,
+    p_shown: {
+      item_kind: 'checklist',
+      requirement_state: 'required',
+      group_label: 'Bad',
+      notes: null,
+      evidence: [{ id: evidenceId, description: 'Foto ', document_category: 'photo' }],
+      predecessor_item_ids: [itemIds[0]],
+      fulfillment_ids: shown.fulfillmentIds,
+    },
+    p_item_kind: 'checklist',
+    p_requirement_state: 'required',
+    p_group_label: 'Bad',
+    p_notes: 'Neu',
+    p_evidence: [],
+    p_predecessor_item_ids: [itemIds[0]],
+  },
+});
+// The function refuses an actor whose access ended after the action's own check.
+world.rpc = () => ({ data: null, error: { message: 'not_authorized' } });
+assert.deepEqual(await saveDetails(), { success: false, error: 'not_authorized' });
+// A template can put 500 pieces of evidence on one step, and the dialog can still take some away.
+const crowded = Array.from({ length: 500 }, (_, sortOrder) => ({
+  id: `90000000-0000-4000-8000-${String(sortOrder).padStart(12, '0')}`,
+  description: 'Foto',
+  documentCategory: 'photo',
+  sortOrder,
+}));
+const callsBeforeReduction = world.rpcCalls.length;
+await actions.updateInstructionItemDetails({
+  ...shown,
+  itemId: createdId,
+  shown: { ...shown, evidence: crowded },
+  evidence: crowded.slice(0, 100),
+});
+assert.equal(world.rpcCalls.length, callsBeforeReduction + 1, 'a crowded step can be reduced');
+const callsBeforeOldTab = world.rpcCalls.length;
+const oldTabInput = { ...shown, itemId: createdId };
+assert.deepEqual(await Reflect.apply(actions.updateInstructionItemDetails, null, [oldTabInput]), {
+  success: false,
+  error: 'instruction_item_details_invalid',
+});
+assert.equal(world.rpcCalls.length, callsBeforeOldTab, 'a save without the opened values writes nothing');

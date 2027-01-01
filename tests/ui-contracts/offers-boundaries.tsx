@@ -250,6 +250,8 @@ export function OffersContractFixture(): React.JSX.Element {
           ...OFFER,
           site: LEGACY_RECIPIENT_OFFER.site,
           contact: { id: '94000000-0000-4000-8000-000000000030', name: 'Erika Musterfrau' },
+          // Without access since, so no longer among the office's members below.
+          owner: { userId: '93000000-0000-4000-8000-000000000002', name: 'Max Ehemalig' },
         }
       : window.uiContractOfferLegacyRecipient === true
         ? LEGACY_RECIPIENT_OFFER

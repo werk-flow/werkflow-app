@@ -56,6 +56,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/record-groups': 'the standard RecordPage example shows its sections folded into columns',
   'shared/record-loading-frame':
     'it is the empty RecordPage while the office code downloads; the job page contract compares it',
+  'shared/record-page-frame': 'the page shows it through RecordPage',
   'shared/record-tools-menu': 'the standard RecordPage example shows it at the top right',
   'shared/route-redirect': `${DRAWS_NOTHING} it opens another route`,
   'shared/unsent-work-host': `${DRAWS_NOTHING} it is the place of the unsent-work question`,

@@ -14,7 +14,7 @@ import { RouteRedirect } from '@/components/shared/route-redirect';
 import { readLatestAiDraftVersion } from '@/lib/ai/drafts';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
-import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
+import { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
 import { offerAiDraftNote, type OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import { phoneOfContact, readOfferPhone } from '@/lib/offers/contact-phone-read';
 import { readSentRevision } from '@/lib/offers/decision-reads';

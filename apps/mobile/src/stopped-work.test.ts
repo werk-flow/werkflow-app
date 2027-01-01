@@ -28,6 +28,7 @@ const booking = {
   capturedAt: new Date(0).toISOString(),
   state: 'refused',
   reason: 'version_conflict',
+  lost: false,
 } as const;
 const outcome = {
   jobId: JOB,

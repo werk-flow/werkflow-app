@@ -3,6 +3,7 @@ import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { OperationAnswer, StoredOperation } from '@/operations/operation-store';
 import type { createPacks } from '@/store/packs';
 import { coalesce, createPasses, ownerOf } from '@/operations/passes';
+import { watchLosses } from '@/session/losses';
 import type { AppSession } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 import type { NewOutcome, OutcomeStore, StoredOutcome } from '@/visit-outcome/outcome-store';
@@ -77,6 +78,7 @@ export function createVisitOutcomes({
   let state = NOTHING;
   const failedAttachments = new Set<string>();
   const listeners = new Set<() => void>();
+  const isLost = watchLosses(session);
   const ownerNow = (): Owner | null => {
     const binding = session.binding();
     return binding && ownerOf(binding);
@@ -245,11 +247,19 @@ export function createVisitOutcomes({
     /** Fixes a report at this moment for the signed-in person; null before the server named their organization. */
     press(report: JobVisitOutcomePayload): NewOutcome | null {
       const owner = ownerNow();
-      return owner && { owner, operationId: createId(), capturedAt: new Date().toISOString(), report };
+      const signIn = session.binding()?.signIn;
+      return (
+        owner && { owner, signIn, operationId: createId(), capturedAt: new Date().toISOString(), report }
+      );
     },
     /** Keeps a report on the phone in place of `replaces`, then sends. After `not_saved` the same one can be saved again. */
     async save(outcome: NewOutcome, replaces: string | null): Promise<OutcomeSaveResult> {
-      if (keyOf(ownerNow()) !== keyOf(outcome.owner) || session.isOutdated()) return 'not_saved';
+      if (
+        keyOf(ownerNow()) !== keyOf(outcome.owner) ||
+        session.isOutdated() ||
+        isLost(outcome.owner, outcome.signIn)
+      )
+        return 'not_saved';
       const held = await change(() => store.save(outcome, replaces));
       if (held !== true) return held === false ? 'decided' : held;
       return 'on_device';

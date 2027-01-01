@@ -254,6 +254,7 @@ test('grouped headings announce only the active sort and selected wins over open
         { column: 'number', label: 'Nummer' },
       ],
     },
+    { id: 'hours', header: 'Stunden', sort: [{ column: 'hours', label: 'Stunden' }] },
   ];
   const html = renderToStaticMarkup(
     <Table list>
@@ -268,9 +269,12 @@ test('grouped headings announce only the active sort and selected wins over open
       </TableBody>
     </Table>,
   );
-  expect(html.match(/<button /g)).toHaveLength(2);
+  expect(html.match(/<button /g)).toHaveLength(3);
   expect(html.match(/<svg /g)).toHaveLength(1);
-  expect(html).toContain('aria-sort="descending"');
+  expect(Array.from(html.matchAll(/aria-sort="([^"]+)"/g), (match) => match[1])).toEqual([
+    'descending',
+    'none',
+  ]);
   expect(html.match(/aria-description=/g)).toHaveLength(1);
   expect(html).toMatch(/<button [^>]*aria-description="Absteigend sortiert"[^>]*>Nummer/);
   expect(html).toContain('data-state="selected"');

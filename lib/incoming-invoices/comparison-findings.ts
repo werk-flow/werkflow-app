@@ -18,6 +18,17 @@ type ComparisonDescription = {
   noOrder: string | null;
 };
 
+/**
+ * A decision raises the record's version and keeps its values, so only a later revision proves that the
+ * comparison describes other values than the ones on screen.
+ */
+export function currentComparison(
+  answer: SupplierInvoiceComparison | null,
+  version: number,
+): SupplierInvoiceComparison | null {
+  return answer?.lines.some((line) => line.invoice_version > version) ? null : answer;
+}
+
 function known<T>(value: T | null): T {
   if (value === null) throw new Error('incomplete_invoice_comparison');
   return value;

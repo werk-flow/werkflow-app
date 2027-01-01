@@ -439,6 +439,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
     '873fb2386b43c37fef98bfcc37fb685388683a2a089ce123af11c01ce15d89a8',
     'b261f56ba38c7bba5c61c04a9139a5bc74f4fe30ed1576c44bc2461e2dc4423b',
     '002c3250c397d31b78635af07aa2e315756dd55d274dc0d36478dacac1be1dfb',
+    '9819f537a136556f71ad2424bc51d5ba51e68728e994cc30abc44ce6820acf85',
   ]);
   expect(golden.records.map(digest)).toEqual([
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
@@ -457,6 +458,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
     'c6f33e178081ca0d64f4d09530f65032d308fb91c40f402a94b0a8d482bf3700',
     '70a9da8c353c079bffe394ccef709c3f857c1f210fb2cd912ee0de8f4a68a1bd',
     'edaf3032e4de28912bfd5d0c3c2a4cb2a365c13fd2d2f1e1fbc7dcbc3cb23c78',
+    '478abdced78f9db7a8c828e9a683c08b65698fcae30dfed451e1ab8a368c9a43',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',

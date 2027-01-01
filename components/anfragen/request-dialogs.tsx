@@ -60,6 +60,7 @@ export function RequestDialogs({
       <EditRequestDialog
         request={request}
         assignees={data.assignees}
+        assigneeName={data.assigneeName}
         open={openDialog === 'edit'}
         onOpenChange={openChange('edit')}
         onSaved={onSaved}

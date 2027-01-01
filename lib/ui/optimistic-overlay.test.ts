@@ -17,11 +17,12 @@ test('an update echo stays while the list does not carry every echoed field', ()
   expect(expireOptimisticOverlay(overlay, [echo], getId).size).toBe(0);
 });
 
-test('a settled update leaves with the next authoritative list although a server-set field differs', () => {
+test('a settled update leaves with the next authoritative list, also when a server-set field differs or its row is gone', () => {
   const overlay = overlayOf([['a', { kind: 'update', item: echo, previous: stored, settled: true }]]);
   expect(expireOptimisticOverlay(overlay, [{ ...echo, updatedAt: '2026-10-01T09:00:00Z' }], getId).size).toBe(
     0,
   );
+  expect(expireOptimisticOverlay(overlay, [], getId).size).toBe(0);
 });
 
 test('a settled insert under a temporary id leaves with the next list, an unsettled one waits for its id', () => {
