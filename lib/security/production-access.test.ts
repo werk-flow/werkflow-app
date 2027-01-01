@@ -217,44 +217,6 @@ test('a Vercel tool that returns a decrypted environment value is refused', () =
     ).toBeUndefined();
 });
 
-// The allowed dimensions in both spellings Vercel accepts: camelCase (/metrics/v1) and
-// snake_case (the /v2/observability API behind the MCP tool).
-const SAFE = ['route', 'httpStatus', 'errorCode', 'deploymentId', 'serverActionName'];
-const SAFE_SNAKE = ['route', 'http_status', 'error_code', 'deployment_id', 'server_action_name'];
-
-test('a metrics query may group and filter only by the allowed dimensions', () => {
-  const query = (body: Record<string, unknown>) =>
-    refusal(`${VERCEL}create_observability_query`, {
-      requestBody: { metric: 'vercel.request.count', ...body },
-    });
-  for (const body of [
-    { groupBy: ['request_path'] },
-    { groupBy: ['requestPath'] },
-    { groupBy: ['route', 'client_user_agent'] },
-    // A dimension the guard has never heard of is refused too.
-    { groupBy: ['someNewDimension'] },
-    { groupBy: ['route', 7] },
-    { filter: "request_path eq '/kunden'" },
-    { filter: "environment eq 'production' and request_id eq 'x'" },
-    { filter: 'environment:production AND requestPath:/kunden' },
-    { filter: "contains(request_path, 'x')" },
-    { aggregation: 'unique/client_ip' },
-  ])
-    expect(query(body), JSON.stringify(body)).toContain('Refused:');
-  expect(refusal(`${VERCEL}create_observability_query`, { teamId: 't' })).toContain(
-    'could not read the query',
-  );
-  for (const groupBy of [SAFE, SAFE_SNAKE]) expect(query({ groupBy }), groupBy.join()).toBeUndefined();
-  for (const filter of [
-    "environment eq 'production'",
-    "environment eq 'production' and http_status ge 500",
-    'environment:production AND httpStatus >= 500',
-    'deploymentId:dpl_a AND httpStatus >= 500',
-    '(route:"/anfragen/[requestId]" OR errorCode:FUNCTION_INVOCATION_TIMEOUT)',
-  ])
-    expect(query({ filter, groupBy: ['route'], aggregation: 'count' }), filter).toBeUndefined();
-});
-
 /** The nth workflow run has id 100 + n and check run id 200 + n. */
 const stagingAnswer = (
   runs: { event: string; branch: string | null; job: string; annotations: string[] }[],

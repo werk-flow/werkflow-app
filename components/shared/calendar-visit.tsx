@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   UserX,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode } from 'react';
 import { statusMarkColor, type StatusFamily } from '@/components/auftraege/status-classes';
 import { figureClass } from '@/components/ui/figure';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -72,10 +72,25 @@ export function SchoolMark() {
 
 const TITLE = 'flex min-w-0 items-center gap-x-1 font-semibold';
 const ICON = 'size-3.5 shrink-0';
-const BOARD = 'px-2 py-1.5 leading-4';
+const VISIT_LAYOUT = {
+  phone: 'min-h-11 w-full justify-center px-3 py-2.5',
+  line: 'h-6 justify-center px-1.5',
+  day: 'px-1.5 py-1 leading-tight',
+  board: 'px-2 py-1.5 leading-4',
+  week: 'gap-px px-2 py-1.5 2xl:px-2.5 2xl:pb-2',
+};
+// Only the week grid sets it. Outside, the personal phone day uses the board placeholder.
+export const WeekVisitContext = createContext(false);
+
+const WEEK_TITLE = 'h-lh leading-tight 2xl:text-action';
+
+export function visitPlace(week: boolean) {
+  return week ? 'h-lh text-2xs leading-tight 2xl:text-xs' : 'h-4';
+}
+
 export function visitFrame(
   family: VisitFamily,
-  layout: 'phone' | 'board' | 'day' | 'line',
+  layout: keyof typeof VISIT_LAYOUT,
   note: boolean,
   inactive: boolean,
 ) {
@@ -86,25 +101,38 @@ export function visitFrame(
       : note
         ? 'border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground'
         : VISITS[family].frame,
-    layout === 'phone'
-      ? 'min-h-11 w-full justify-center px-3 py-2.5'
-      : layout === 'line'
-        ? 'h-6 justify-center px-1.5'
-        : layout === 'day'
-          ? 'px-1.5 py-1 leading-tight'
-          : BOARD,
+    VISIT_LAYOUT[layout],
   );
 }
 
 export function loadingVisit() {
+  return <WeekVisitContext.Consumer>{visitSkeleton}</WeekVisitContext.Consumer>;
+}
+
+function visitSkeleton(week: boolean) {
   return (
-    <div className={cn(BOARD, 'flex h-full flex-col rounded-sm border bg-card')}>
-      <div className={TITLE}>
+    <div
+      data-loading-visit={week ? 'week' : 'day'}
+      className={cn(
+        VISIT_LAYOUT[week ? 'week' : 'board'],
+        'flex h-full flex-col rounded-sm border bg-card text-xs',
+      )}
+    >
+      <div className={cn(TITLE, week && WEEK_TITLE)}>
         <Skeleton className={ICON} />
-        <Skeleton className="h-4 w-2/3" />
+        <Skeleton className={cn('w-2/3', week ? 'h-full' : 'h-4')} />
       </div>
-      <Skeleton className="my-1 h-2 w-3/4" />
-      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className={cn('w-3/4', week ? visitPlace(week) : 'my-1 h-2')} />
+      <Skeleton className={cn('w-1/2', week ? 'h-3.5 2xl:h-4' : 'h-4')} />
+    </div>
+  );
+}
+
+/** A day without a visit keeps a visit's place and says why it is empty. */
+export function CalendarFreeRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center gap-2 rounded-sm border px-3 text-action text-muted-foreground">
+      {children}
     </div>
   );
 }
@@ -118,9 +146,12 @@ type VisitProps = {
   inactive: string | undefined;
   alert: string | undefined;
   day: boolean;
+  week: boolean;
   number: string | null;
   compact: boolean;
 };
+
+export const SERIES_MARK = <Repeat2 className="size-3 shrink-0" role="img" aria-label="Serientermin" />;
 
 export function calendarVisitTitle({
   family,
@@ -131,6 +162,7 @@ export function calendarVisitTitle({
   inactive,
   alert,
   day,
+  week,
   number,
   compact,
 }: VisitProps) {
@@ -144,8 +176,8 @@ export function calendarVisitTitle({
           <title>{alert}</title>
         </Warning>
       )}
-      {locked && <Lock className="ml-auto size-3 shrink-0" aria-hidden />}
-      {series && <Repeat2 className="size-3 shrink-0" role="img" aria-label="Serientermin" />}
+      {locked && <Lock className={cn('size-3 shrink-0', !(week && alert) && 'ml-auto')} aria-hidden />}
+      {series && SERIES_MARK}
       {inactive && (
         <span className="truncate" title={inactive}>
           {inactive}
@@ -154,7 +186,9 @@ export function calendarVisitTitle({
     </>
   );
   const line = (
-    <span className={cn(TITLE, markedDay && 'flex-wrap', number && compact && 'w-20 grow')}>
+    <span
+      className={cn(TITLE, week && WEEK_TITLE, markedDay && 'flex-wrap', number && compact && 'w-20 grow')}
+    >
       <Icon className={cn(ICON, day && 'size-3', !inactive && !note && VISITS[family].ink)} aria-hidden />
       <span
         className={cn('min-w-0 truncate', markedDay && 'w-8 grow', inactive && 'line-through')}
@@ -182,15 +216,25 @@ export function calendarVisitTitle({
   );
 }
 
-export function calendarVisitTime(family: VisitFamily, value: ReactNode, muted: boolean, phone = false) {
+export function calendarVisitTime(
+  family: VisitFamily,
+  value: string,
+  muted: boolean,
+  layout: 'phone' | 'entry' | 'week',
+) {
+  const week = layout === 'week';
   return (
     <span
       className={figureClass(
-        phone ? 'row' : 'entry',
-        cn('shrink-0 truncate', muted ? 'text-muted-foreground' : VISITS[family].ink),
+        layout === 'phone' ? 'row' : layout,
+        cn(
+          'shrink-0',
+          week ? 'wrap-anywhere leading-none' : 'truncate',
+          muted ? 'text-muted-foreground' : VISITS[family].ink,
+        ),
       )}
     >
-      {value}
+      {week ? value.replace('–', '\u202f–\u202f') : value}
     </span>
   );
 }

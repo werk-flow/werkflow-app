@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo } from 'react';
 import { fetchActiveJobIdsForOrg } from '@/lib/time-tracking/state-client';
+import { isActiveJobEventRelevant } from '@/lib/time-tracking/active-jobs';
 import { useOrganization } from '@/components/organization/organization-context';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 
@@ -34,6 +35,7 @@ export function useActiveJobsProvider({
 
   const view = useLiveView<{ jobIds: string[]; projectIds: string[] }>({
     tables: ['time_entries', 'time_sessions', 'time_segments', 'jobs'],
+    eventFilter: isActiveJobEventRelevant,
     read: async ({ signal }): Promise<LiveViewResult<{ jobIds: string[]; projectIds: string[] }>> => {
       if (!activeOrgId) return { ok: true, data: { jobIds: [], projectIds: [] } };
       const result = await fetchActiveJobIdsForOrg(activeOrgId, signal);

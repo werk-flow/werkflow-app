@@ -3,7 +3,7 @@ import type { DatabaseFunction } from './database-functions';
 import { LiveReadDependencies } from './live-read-dependencies';
 import { liveRouteRoot, routeSubscriptions } from './live-route-subscriptions';
 import { liveSubscriptionAt, liveSubscriptionSite } from './live-subscriptions';
-import { liveViewProgram } from './live-view-program';
+import { liveOption, liveViewProgram } from './live-view-program';
 import type { SourceHost } from './module-imports';
 import { withoutInnerGroups } from './route-groups';
 
@@ -18,6 +18,23 @@ function missingLiveSources(sources: ReadonlySet<string>, subscriptions: Readonl
   return [...sources].filter((source) => !subscriptions.has(subscriptionForRead(source))).sort();
 }
 
+function liveViewSources(program: ts.Program): ts.SourceFile[] {
+  return program.getSourceFiles().filter((source) => /^(?:app|components|hooks)\//.test(source.fileName));
+}
+
+/** A tick renders no page, so a live view of the checklist steps names its visit to read the tick on Back. */
+function stepViewsWithoutVisit(program: ts.Program): string[] {
+  const sites: string[] = [];
+  const visit = (node: ts.Node): void => {
+    const view = ts.isCallExpression(node) && liveSubscriptionAt(program.getTypeChecker(), node);
+    if (view && view.hook === 'useLiveView' && view.tables.has('job_instruction_items'))
+      if (!liveOption(node.arguments[0], 'visitId')) sites.push(liveSubscriptionSite(node));
+    ts.forEachChild(node, visit);
+  };
+  liveViewSources(program).forEach(visit);
+  return sites;
+}
+
 /** Tier 2 dependency probe. It reads source only, never the database. */
 export function liveTableProbe(input: {
   files: readonly string[];
@@ -28,6 +45,7 @@ export function liveTableProbe(input: {
   scan: (file: string) => LiveTableFinding[];
   scanRoutes: () => LiveTableFinding[];
   scanAll: () => LiveTableFinding[];
+  stepViewsWithoutVisit: () => string[];
 } {
   const program = liveViewProgram(
     input.files.filter(
@@ -91,10 +109,9 @@ export function liveTableProbe(input: {
   return {
     scan,
     scanRoutes,
+    stepViewsWithoutVisit: () => stepViewsWithoutVisit(program),
     scanAll: () =>
-      program
-        .getSourceFiles()
-        .filter((source) => /^(?:app|components|hooks)\//.test(source.fileName))
+      liveViewSources(program)
         .flatMap((source) => scan(source.fileName))
         .concat(scanRoutes()),
   };

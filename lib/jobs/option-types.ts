@@ -17,6 +17,7 @@ export const pickerOptionSchema = z.object({
     'equipment',
     'service-cases',
     'inventory-items',
+    'supplier-invoice-orders',
     'inventory-suppliers',
     'coverages',
     'leistungen',
@@ -60,11 +61,16 @@ export const pickerOptionSchema = z.object({
 });
 
 export const jobOptionRequestSchema = pickerOptionSchema.extend({
-  kind: pickerOptionSchema.shape.kind.exclude(['inventory-suppliers']),
+  kind: pickerOptionSchema.shape.kind.exclude(['inventory-suppliers', 'supplier-invoice-orders']),
 });
 export const supplierOptionSchema = pickerOptionSchema.extend({ kind: z.literal('inventory-suppliers') });
 
-export type JobOptionRequest = z.input<typeof pickerOptionSchema>;
+export const orderOptionSchema = pickerOptionSchema.extend({
+  kind: z.literal('supplier-invoice-orders'),
+  supplierInvoiceId: uuidSchema,
+});
+
+export type JobOptionRequest = z.input<typeof pickerOptionSchema> & { supplierInvoiceId?: string };
 
 /** A picker choice. The optional fields carry what a form copies from the chosen record. */
 export type JobEntityOption = {

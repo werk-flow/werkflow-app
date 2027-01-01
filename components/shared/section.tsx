@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
+import type { IntentLink } from '@/components/shared/intent-link';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -44,8 +45,11 @@ type SectionAction = {
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   outline?: true;
 } &
-  /** `prefetch: false` where the page refreshes often, and each refresh would read the target again. */
-  (| { href: string; prefetch?: false }
+  /**
+   * `prefetch: false` where the page refreshes often, and each refresh would read the target again. `link` takes
+   * `IntentLink` from the caller: imported here, it joins the first load of every page with a section.
+   */
+  (| { href: string; prefetch?: false; link?: typeof IntentLink }
     | {
         onClick: () => void;
         pending?: boolean;
@@ -67,18 +71,20 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
     </>
   );
   if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
-  if ('href' in action)
+  if ('href' in action) {
+    const ActionLink = action.link ?? Link;
     return (
       <Button {...look} asChild>
-        <Link
+        <ActionLink
           href={action.href}
           aria-label={action.name}
           {...(action.prefetch === false && { prefetch: false })}
         >
           {words}
-        </Link>
+        </ActionLink>
       </Button>
     );
+  }
   return (
     <Button
       {...look}

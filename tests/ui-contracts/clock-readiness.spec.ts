@@ -468,6 +468,21 @@ test('the overview keeps the clock usable while its own time failed to load, and
   expect(await actions.evaluate((element, before) => element === before, mounted)).toBe(true);
 });
 
+test('the overview says once in words that the clock could not be read, and never shows the error code', async ({
+  page,
+}) => {
+  await page.route('**/api/time-tracking-state?**', (route) =>
+    route.fulfill({ status: 503, json: { success: false, error: 'time_state_read_failed' } }),
+  );
+  await mountClock(page, { fixture: 'clock-overview' });
+  const shortcuts = page.getByRole('region', { name: 'Schnellzugriff', exact: true });
+  await expect(shortcuts.getByRole('status')).toHaveText(
+    'Der Zeitstatus konnte nicht sicher geladen werden.',
+  );
+  await expect(shortcuts.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
+  await expect(page.getByRole('main')).not.toContainText('time_state_read_failed');
+});
+
 /** Holds the first clock GET until the test releases it; every later GET answers session version 8. */
 async function holdFirstClockRead(page: Page): Promise<void> {
   await page.addInitScript((runningState) => {

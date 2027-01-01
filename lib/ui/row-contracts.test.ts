@@ -79,6 +79,7 @@ const PAIRS = [
     'components/inventar/inventory-table-columns.tsx',
   ],
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
+  ['components/shared/number-table.tsx'],
   ['components/shared/record-table.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
@@ -106,7 +107,6 @@ const PAIRS = [
     'components/zeiterfassung/time-account-overview-lists.tsx',
     'components/zeiterfassung/time-list-frame.tsx',
   ],
-  ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 
 // The row lists of the Wartung page and their one skeleton. A row is a component of its own, in a table
@@ -135,6 +135,10 @@ const SYNCHRONOUS_TABLES = [
   // payload inside the article dialog; the page's skeleton covers the read,
   // and a failed read shows „Erneut versuchen“ in the tab.
   'components/inventar/article-prices-panel.tsx',
+  // An invoice's deviations from its order. Most invoices show one sentence and no row, so
+  // comparison-skeleton.tsx holds that sentence for the section, and a failed read retries there.
+  // A row opens nothing on click.
+  'components/rechnungen/incoming/comparison.tsx',
 ];
 
 type Opening = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
@@ -290,10 +294,15 @@ const classList = (node: ts.JsxElement): string[] => {
 };
 
 /**
- * The lists on the Wartung page swap at their own width: beside the sidebar a tablet has no room for a
- * table with action buttons. Exactly two children of `@container/maintenance` trade places at 48rem, the
- * width of `md`: the stacked rows show below it, the table from it on, never both and never neither.
+ * Some lists swap later than `md`: beside the sidebar a tablet has no room for a wide table. Exactly two
+ * children of one element trade places at one width: the stacked rows show below it, the table from it on,
+ * never both and never neither. The Wartung lists swap at 48rem of their own width, the time history at `xl`.
  */
+const SWAPS = [
+  { container: '@container/maintenance', from: '@3xl/maintenance' },
+  { container: undefined, from: 'xl' },
+];
+
 function swapsWithStackedRows(table: ts.Node): boolean {
   let frame = table.parent;
   while (frame && !(ts.isJsxElement(frame) && classList(frame).includes('hidden'))) frame = frame.parent;
@@ -306,11 +315,14 @@ function swapsWithStackedRows(table: ts.Node): boolean {
   if (children.length !== 2 || shown !== frame || !stacked || !ts.isJsxElement(stacked)) return false;
   // A class that sets `display` or `visibility` by itself, or at another width, breaks the swap.
   const visibility = (node: ts.JsxElement) =>
-    classList(node).filter((name) => /(^|:)(hidden|invisible|block|flex|grid|table|contents)$/.test(name));
-  return (
-    classList(container).includes('@container/maintenance') &&
-    visibility(stacked).join(' ') === '@3xl/maintenance:hidden' &&
-    visibility(frame).join(' ') === 'hidden @3xl/maintenance:block'
+    classList(node).filter((name) =>
+      /(^|:)(hidden|invisible|inline|(inline-)?(block|flex|grid|table)|contents|flow-root)$/.test(name),
+    );
+  return SWAPS.some(
+    (swap) =>
+      (!swap.container || classList(container).includes(swap.container)) &&
+      visibility(stacked).join(' ') === `${swap.from}:hidden` &&
+      visibility(frame).join(' ') === `hidden ${swap.from}:block`,
   );
 }
 
@@ -506,5 +518,11 @@ describe('row interaction and mobile-table contracts', () => {
     expect(swaps(container, stacked, 'hidden')).toBe(false);
     // Without its container the width never applies.
     expect(swaps('space-y-3', stacked, table)).toBe(false);
+    // The screen's width needs no container, and both sides must still use the same one.
+    expect(swaps('', 'divide-y xl:hidden', 'hidden xl:block')).toBe(true);
+    expect(swaps('', 'divide-y lg:hidden', 'hidden xl:block')).toBe(false);
+    expect(swaps('', 'divide-y', 'hidden xl:block')).toBe(false);
+    // An inline display between the two widths would show both sides at once.
+    expect(swaps('', 'divide-y xl:hidden', 'hidden md:inline-flex xl:block')).toBe(false);
   });
 });

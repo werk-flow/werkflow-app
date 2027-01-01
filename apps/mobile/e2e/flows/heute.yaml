@@ -58,9 +58,11 @@ tags:
 # Pull while the day is still at the top. After Maps, iOS can report the greeting as
 # visible behind the header while the list is still scrolled down.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+# Slow enough for a busy phone, which loses a short pull.
 - swipe:
     start: 50%,25%
     end: 50%,80%
+    duration: 1000
 - assertVisible: Gerade kein Netz
 - assertVisible: Offline · Stand ..:..
 - assertVisible: .*Heizung warten.*
@@ -68,6 +70,7 @@ tags:
 - swipe:
     start: 50%,25%
     end: 50%,80%
+    duration: 1000
 - assertNotVisible: Gerade kein Netz
 - assertNotVisible: Offline · Stand ..:..
 # The ways out of a visit, and back.

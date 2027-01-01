@@ -437,7 +437,6 @@
   "app/(app)/auftraege/[jobNumber]/page.tsx": [
     "client_requests",
     "employee_capabilities",
-    "employee_records",
     "employment_conditions",
     "installed_equipment",
     "inventory_categories",
@@ -462,7 +461,6 @@
     "planning_dispatch_acknowledgements",
     "planning_occurrence_assignments",
     "planning_occurrences",
-    "profiles",
     "school_days",
     "service_cases",
     "sickness_reports",
@@ -513,7 +511,6 @@
   "app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/page.tsx": [
     "client_requests",
     "employee_capabilities",
-    "employee_records",
     "employment_conditions",
     "installed_equipment",
     "inventory_categories",
@@ -538,7 +535,6 @@
     "planning_dispatch_acknowledgements",
     "planning_occurrence_assignments",
     "planning_occurrences",
-    "profiles",
     "school_days",
     "service_cases",
     "sickness_reports",
@@ -900,13 +896,7 @@
     "work_template_versions",
     "work_templates"
   ],
-  "app/(app)/service/wartung/vertraege/[coverageNumber]/page.tsx": [
-    "employee_records",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "work_template_versions"
-  ],
+  "app/(app)/service/wartung/vertraege/[coverageNumber]/page.tsx": ["work_template_versions"],
   "app/(app)/zeiterfassung/einstellungen/page.tsx": [
     "organization_members",
     "organization_responsibility_assignments",

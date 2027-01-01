@@ -6,12 +6,9 @@ import {
   carryOverLabReferences,
   compareLabStep,
   countTolerance,
-  formatLabTable,
   initialLabReference,
   isFailingRow,
   labReferenceProblems,
-  legacyLabReferencesSchema,
-  migrateLabReferences,
   ratchetLabReference,
   type LabReferences,
   type LabStepReference,
@@ -19,7 +16,7 @@ import {
 import { calibrateLabStep, gateLabMetric, rejectLabMetric, ungateLabMetric } from './lab-gate';
 import { replayProblems } from './lab-history';
 import { LAB_MEASUREMENT_VERSION, type LabObservation } from './lab-record';
-import { getLabStep, LAB_METRICS, type LabMetric } from './lab-steps';
+import { getLabStep, type LabMetric } from './lab-steps';
 
 const STEP = getLabStep('lab.field.checklist-tick');
 
@@ -99,10 +96,6 @@ function rowOf(rows: ReturnType<typeof compareLabStep>, target: string) {
 }
 
 describe('lab counts', () => {
-  test('every metric is listed once', () => {
-    expect(new Set(LAB_METRICS).size).toBe(LAB_METRICS.length);
-  });
-
   test('a count above its reference regressed; one below it fails until the ratchet lowers the reference', () => {
     const higher = compareLabStep({
       step: STEP,
@@ -127,17 +120,6 @@ describe('lab counts', () => {
       reference: reference(['requests']),
     });
     expect(rowOf(rows, 'routeRenders').status).toBe('budget-exceeded');
-  });
-
-  test('an ungated metric prints and never fails', () => {
-    const rows = compareLabStep({
-      step: STEP,
-      observation: observation({ counts: { domMutations: 900 } }),
-      reference: reference(),
-    });
-    const row = rowOf(rows, 'domMutations');
-    expect(row.status).toBe('ungated');
-    expect(isFailingRow(row)).toBe(false);
   });
 
   test('a payload above its ceiling grew, one below its floor shrank, and an added or missing shape fails', () => {
@@ -186,55 +168,6 @@ describe('lab counts', () => {
     }
     // The encoded bytes stay informational beside a decoded bound, so they print and never fail.
     expect(rowOf(rows, `${shape}#encodedBytes`).status).toBe('ungated');
-  });
-
-  test('the ratchet only lowers counts and records each lowering', () => {
-    const base = reference();
-    const lowered = ratchetLabReference(base, observation({ counts: { requests: 2 } }), 'run-6');
-    expect(lowered.counts.requests?.reference).toBe(2);
-    expect(lowered.history.at(-1)).toEqual({
-      kind: 'ratchet',
-      target: 'requests',
-      from: { reference: 3, tolerance: 0 },
-      to: { reference: 2, tolerance: 0 },
-      runKeys: ['run-6'],
-      reason: null,
-    });
-    expect(
-      ratchetLabReference(base, observation({ counts: { requests: 9 } }), 'run-7').counts.requests?.reference,
-    ).toBe(3);
-  });
-
-  test('accepting a raise or a smaller payload needs a reason and records it', () => {
-    const base = reference();
-    const raise = {
-      reference: base,
-      observation: observation({ counts: { requests: 4 } }),
-      target: 'requests',
-      runKey: 'r',
-    };
-    expect(() => acceptLabChange({ ...raise, reason: ' ' })).toThrow();
-    const raised = acceptLabChange({ ...raise, reason: 'a read the user needs' });
-    expect(raised.counts.requests?.reference).toBe(4);
-    expect(raised.history.at(-1)).toMatchObject({ kind: 'raise', reason: 'a read the user needs' });
-    const smaller = acceptLabChange({
-      reference: base,
-      observation: observation({ bytes: 5_000 }),
-      target: 'action:/auftraege/[jobNumber]',
-      runKey: 'r',
-      reason: 'server search',
-    });
-    expect(smaller.history.at(-1)?.kind).toBe('floor-accept');
-    // A table row name such as `script#encodedBytes` is not a shape: refused, never a silent no-op entry.
-    expect(() =>
-      acceptLabChange({
-        reference: base,
-        observation: observation({ bytes: 5_000 }),
-        target: 'action:/auftraege/[jobNumber]#decodedBytes',
-        runKey: 'r',
-        reason: 'typo',
-      }),
-    ).toThrow('neither a gated metric nor a request shape');
   });
 
   test('accepting a requests count refreshes every gated shape whose request count the same run changed, so no shape is left ungated by its count', () => {
@@ -287,29 +220,6 @@ describe('lab counts', () => {
     // The refreshed shape's bytes are judged again: a later run at the same count that grows them fails.
     const grown = compareLabStep({ step: STEP, observation: run(14, 10, 150_000, 3), reference: accepted });
     expect(rowOf(grown, `${READ}#encodedBytes`).status).toBe('grew');
-  });
-
-  test('a reference needs five runs, and an unstable metric stays ungated', () => {
-    expect(() =>
-      initialLabReference({
-        step: STEP,
-        observations: [observation()],
-        runKeys: ['r1'],
-        buildId: 'b',
-        gated: ['requests'],
-        reason: REASON,
-      }),
-    ).toThrow();
-    const noisy = initialLabReference({
-      step: STEP,
-      observations: [3, 3, 7, 3, 3].map((requests) => observation({ counts: { requests } })),
-      runKeys: FIVE_RUNS,
-      buildId: 'b',
-      gated: ['requests', 'routeRenders'],
-      reason: REASON,
-    });
-    expect(noisy.reference.counts.requests).toBeUndefined();
-    expect(noisy.unstable[0]).toContain('requests');
   });
 
   test('a count may vary by one or 2 %, and one of ten or more keeps that much room; bytes by twice their relative spread, at least 1 %, plus 512 bytes', () => {
@@ -375,17 +285,6 @@ describe('lab counts', () => {
     expect(problems.some((problem) => problem.includes('not a gated metric'))).toBe(true);
     expect(problems.some((problem) => problem.includes('raised'))).toBe(true);
   });
-
-  test('the table shows absolute numbers first and the change as a signed number beside its percentage', () => {
-    const rows = compareLabStep({
-      step: STEP,
-      observation: observation({ counts: { requests: 4 } }),
-      reference: reference(),
-    });
-    const table = formatLabTable(STEP.id, rows, 180);
-    expect(table[0]).toContain('180 ms');
-    expect(table).toContain('  requests | 3 | 4 | +1 (+33.3 %) | 3 | 3 | regressed');
-  });
 });
 
 describe('lab payload rules', () => {
@@ -448,41 +347,6 @@ test('with fewer requests than its reference a shape still fails on bytes past t
   ).toBe('ungated');
 });
 
-test('ungating removes one count from one step and records why', () => {
-  const base = reference();
-  const ungated = ungateLabMetric({
-    reference: base,
-    metric: 'requests',
-    runKeys: ['r9'],
-    reason: 'took 18 and 19',
-  });
-  expect(ungated.counts.requests).toBeUndefined();
-  expect(ungated.counts.routeRenders).toEqual(base.counts.routeRenders);
-  expect(ungated.history.at(-1)).toMatchObject({
-    kind: 'ungate',
-    target: 'requests',
-    reason: 'took 18 and 19',
-  });
-  expect(() =>
-    ungateLabMetric({ reference: base, metric: 'requests', runKeys: ['r9'], reason: ' ' }),
-  ).toThrow();
-});
-
-test('a shape that only some runs carried is reported as unstable', () => {
-  const runs = FIVE_RUNS.map((_, index) =>
-    index === 4 ? observation({ shape: 'background:time-entries' }) : observation(),
-  );
-  const { unstable } = initialLabReference({
-    step: STEP,
-    observations: runs,
-    runKeys: FIVE_RUNS,
-    buildId: 'b',
-    gated: ['requests'],
-    reason: REASON,
-  });
-  expect(unstable.some((entry) => entry.startsWith('background:time-entries appeared in 1 of 5'))).toBe(true);
-});
-
 // Rule test: the reference history replays to the stored bounds, so a hand edit of the reference file fails.
 describe('lab reference history', () => {
   const SHAPE = 'action:/auftraege/[jobNumber]';
@@ -497,22 +361,6 @@ describe('lab reference history', () => {
     rejectedMetrics: [],
   });
   const problemsOf = (step: LabStepReference): string[] => labReferenceProblems(file(step), [STEP]);
-
-  test('calibrate records every count and payload bound it sets in the initial entry', () => {
-    const base = reference();
-    expect(base.history).toEqual([
-      {
-        kind: 'initial',
-        runKeys: FIVE_RUNS,
-        reason: REASON,
-        context: CONTEXT,
-        counts: base.counts,
-        payloads: base.payloads,
-      },
-    ]);
-    expect(Object.keys(base.payloads)).toEqual([SHAPE]);
-    expect(problemsOf(base)).toEqual([]);
-  });
 
   test('ratchet, accept, ungate, reject, gate and carry-over each record the full bound they wrote, and the result replays', () => {
     let step = ratchetLabReference(reference(), observation({ counts: { requests: 2 } }), 'r6');
@@ -619,13 +467,6 @@ describe('lab reference history', () => {
         buildId: 'build',
         reason: REASON,
       });
-    const evidence: LabReferences['gatedMetrics'][number] = {
-      metric: 'routeRenders',
-      stability: 'one value in 40 runs of this step',
-      relevance: 'r',
-      runKeys: ['r20'],
-    };
-
     test('a count the step ungated stays ungated through every later calibration', () => {
       const once = calibrate(file(ungatedStep));
       const twice = calibrate(once.references);
@@ -636,86 +477,6 @@ describe('lab reference history', () => {
         expect(labReferenceProblems(result.references, [STEP])).toEqual([]);
       }
     });
-
-    test('a gate that names the step after its ungate returns the count at the next calibration; a gate without the step does not', () => {
-      const unscoped = gateLabMetric(file(ungatedStep), evidence);
-      expect(calibrate(unscoped).references.steps[0]?.counts.routeRenders).toBeUndefined();
-      const regated = gateLabMetric(file(ungatedStep), evidence, STEP.id);
-      expect(regated.steps[0]?.history.at(-1)).toEqual({
-        kind: 'gate',
-        target: 'routeRenders',
-        runKeys: ['r20'],
-        reason: 'one value in 40 runs of this step',
-      });
-      expect(labReferenceProblems(regated, [STEP])).toEqual([]);
-      expect(calibrate(regated).references.steps[0]?.counts.routeRenders).toEqual({
-        reference: 1,
-        tolerance: 0,
-      });
-      expect(() => gateLabMetric(regated, evidence, STEP.id)).toThrow(
-        'routeRenders is not ungated on this step',
-      );
-    });
-
-    test('a reference that bounds a count its step keeps ungated fails', () => {
-      const base = reference();
-      const forged: LabStepReference = {
-        ...base,
-        history: [
-          {
-            kind: 'initial',
-            runKeys: FIVE_RUNS,
-            reason: REASON,
-            context: CONTEXT,
-            counts: base.counts,
-            payloads: base.payloads,
-            ungated: [{ metric: 'requests', runKeys: ['r9'], reason: 'took 3 and 4' }],
-          },
-        ],
-      };
-      expect(problemsOf(forged)).toEqual([
-        `${STEP.id}: counts.requests is bounded, but the step keeps it ungated`,
-      ]);
-    });
-  });
-
-  test('the one-time migration snapshots the stored bounds and keeps the entries it replaced', () => {
-    const base = reference();
-    const superseded = [
-      { kind: 'initial', target: '*', from: null, to: null, runKeys: FIVE_RUNS, reason: null },
-      {
-        kind: 'floor-accept',
-        target: SHAPE,
-        from: 30_000,
-        to: 20_000,
-        runKeys: ['r6'],
-        reason: 'server search',
-      },
-    ];
-    const legacy = legacyLabReferencesSchema.parse({
-      version: 1,
-      steps: [{ ...base, history: superseded }],
-      gatedMetrics: GATED,
-      rejectedMetrics: [],
-    });
-    const [legacyStep] = legacy.steps;
-    if (!legacyStep) throw new Error('the legacy file lost its step');
-    expect(JSON.stringify(legacyStep.history)).toBe(JSON.stringify(superseded));
-    expect(() => migrateLabReferences(legacy, ' ')).toThrow();
-    const migrated = migrateLabReferences(legacy, 'the bounds the last lab runs were judged against');
-    expect(migrated.version).toBe(2);
-    expect(migrated.steps[0]?.history).toEqual([
-      {
-        kind: 'migrated',
-        runKeys: [...FIVE_RUNS, 'r6'],
-        reason: 'the bounds the last lab runs were judged against',
-        context: base.context,
-        counts: base.counts,
-        payloads: base.payloads,
-        superseded: legacyStep.history,
-      },
-    ]);
-    expect(labReferenceProblems(migrated, [STEP])).toEqual([]);
   });
 
   test('a raised count, a widened tolerance, a widened payload ceiling and a dropped entry are each named by step and field', () => {

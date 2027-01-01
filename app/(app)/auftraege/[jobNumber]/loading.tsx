@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { OfficeJobLoading } from '@/components/auftraege/job-detail/job-detail-content-intent';
 import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
@@ -6,7 +7,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function StandaloneJobLoading() {
-  return <FieldJobLoading office={<JobDetailLoading />} />;
+  return <FieldJobLoading office={<OfficeJobLoading />} />;
 }
 
 // Every save includes this boundary. The repeated rows can share their
@@ -27,8 +28,12 @@ const employeeRow = (
 const card = <Skeleton className="h-24 w-full rounded-lg" />;
 const icon = <Skeleton className="size-5" />;
 
-// The nested route keeps this exact layout for both roles.
+// The nested route keeps its own field placeholder.
 export function JobDetailLoading() {
+  return <FieldJobLoading office={<OfficeJobLoading nested />} field={<ProjectFieldLoading />} />;
+}
+
+function ProjectFieldLoading() {
   return (
     <PageShell>
       <PageHeader

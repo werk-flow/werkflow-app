@@ -100,6 +100,7 @@ if (process.env.PHONE_DICTATION_TEST !== '1') {
     Pressable: words,
     ScrollView: words,
     StyleSheet: { create: Object },
+    Text: () => null,
     TextInput: ({ ref, onChangeText, ...props }: { ref: Ref<object>; onChangeText: typeof change }) => {
       inputs(props);
       change = onChangeText;

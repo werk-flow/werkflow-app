@@ -38,8 +38,13 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   },
   {
     route: '/auftraege/[jobNumber]',
-    pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
+    pages: ['components/auftraege/job-detail/job-record.tsx'],
+    skeleton: 'components/auftraege/job-detail/job-record-loading.tsx',
+  },
+  {
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
+    pages: ['components/auftraege/job-detail/job-record.tsx'],
+    skeleton: 'components/auftraege/job-detail/job-record-loading.tsx',
   },
   {
     route: '/auftraege/projekt/[projectNumber]',
@@ -105,6 +110,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/loading-states/equipment-detail-skeleton.tsx',
   },
   {
+    route: '/service/wartung/vertraege/[coverageNumber]',
+    pages: ['components/service/maintenance-contract-detail.tsx'],
+    skeleton: 'components/loading-states/maintenance-contract-skeleton.tsx',
+  },
+  {
     route: '/rechnungen/eingang/[supplierInvoiceId]',
     pages: ['components/rechnungen/incoming/record.tsx'],
     skeleton: 'components/rechnungen/incoming/record-skeleton.tsx',
@@ -156,6 +166,17 @@ const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
+  // Both job routes show the office this light frame until the code of its page has arrived.
+  {
+    pages: ['components/auftraege/job-detail/job-record.tsx'],
+    skeleton: 'components/shared/record-loading-frame.tsx',
+  },
+  // Temporary layout check for the two remaining halves templates. Neither route
+  // serves JobDetailContent to employees. Retire this pair with the field layout.
+  {
+    pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
+    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
+  },
   {
     pages: [FIELD_RECORD],
     skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',
@@ -177,10 +198,7 @@ const VARIANT_PAGES: Readonly<Record<string, string>> = {
 
 /** Detail routes without page columns, with the reason. */
 const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTES)[number], string>>> = {
-  '/service/wartung/vertraege/[coverageNumber]':
-    'contract facts precede one full-width, paged list grouped by Einsatzort',
   '/angebote/[offerId]': 'the offer header is one card of facts until its positions come',
-  '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
 };
 
 /** The `DetailColumns` layouts a source renders, in order. */
