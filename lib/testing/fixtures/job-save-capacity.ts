@@ -94,6 +94,7 @@ const world = installActionWorld({
       id: parkedJobId,
       job_number: 'A-2099-104',
       status: 'geparkt',
+      execution_state: 'in_progress',
       planned_date: null,
       planned_time: null,
     },
@@ -371,6 +372,13 @@ assert.equal(world.rpcCalls.length, 0);
 const retitled = await updateJob(jobId, { title: 'Heizungstausch Keller und Bad' });
 assert.equal(retitled.success, true);
 assert.equal(sentVisitAssessment('update_job_with_visit_assessment'), null);
+
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'planning_job_parked' } });
+assert.deepEqual(await updateJob(parkedJobId, { plannedDate: '2099-11-11' }), {
+  success: false,
+  error: 'planning_job_parked',
+});
+assert.deepEqual(world.rpcCalls.at(-1)?.args.p_changes, { planned_date: '2099-11-11' });
 
 // The visit changed after the server assessed it: save again on the new state.
 world.rpcCalls = [];

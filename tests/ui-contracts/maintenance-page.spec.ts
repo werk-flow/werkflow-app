@@ -247,6 +247,56 @@ test('a visit just settled stays away when the office looks at „Erledigt“ an
   refresh.resolve();
 });
 
+/** What the office may do between a lost answer and its repeat. All but the tab mount the lists anew. */
+const LIST_CHANGES: Record<string, (page: Page) => Promise<void>> = {
+  'a search': async (page) => {
+    await page.getByRole('textbox', { name: 'Wartung durchsuchen' }).fill('Lindenhof');
+    expect((await commitNavigation(page)).get('q')).toBe('Lindenhof');
+  },
+  'a filter': async (page) => {
+    await region(page, 'figures')
+      .getByRole('button', { name: /Überfällig/ })
+      .click();
+    expect((await commitNavigation(page)).get('faellig')).toBe('ueberfaellig');
+  },
+  'another tab': async (page) => {
+    await tab(page, 'Abrechnung').click();
+    await expect(page.getByTestId('maintenance-coverage-row')).toHaveCount(0);
+  },
+  'another page': async (page) => {
+    await page.evaluate(() => window.listNavigationContract.commit('?coveragePage=2'));
+    await expect(page.getByTestId('maintenance-coverage-row')).toHaveCount(0);
+    await page.evaluate(() => window.listNavigationContract.commit('?'));
+  },
+};
+
+for (const [change, make] of Object.entries(LIST_CHANGES))
+  test(`a follow-up whose answer was lost stays the same attempt after ${change}`, async ({ page }) => {
+    await openPage(page);
+    const dialog = page.getByRole('dialog', { name: 'Nachfassaktion anlegen' });
+    /** Saves the contract's follow-up with the values it opens with. */
+    const save = async (...kinds: [string, ...string[]]) => {
+      await tab(page, 'Verträge').click();
+      await page
+        .getByTestId('maintenance-coverage-row')
+        .filter({ hasText: 'WV-2037-1010', visible: true })
+        .getByRole('button', { name: 'Wiedervorlage', exact: true })
+        .click();
+      await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+      await expectHeldWrite(page, ...kinds);
+      return page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+    };
+    const lost = await save('create-follow-up');
+    expect(lost).toHaveProperty('attemptKey', expect.any(String));
+    await answerHeldWrite(page, 'lost_answer');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await make(page);
+    expect(await save('create-follow-up', 'create-follow-up')).toEqual(lost);
+  });
+
 /** A return after a long absence reads every live view of the open page again, and its route. */
 async function returnAfterAbsence(page: Page): Promise<void> {
   await page.clock.setFixedTime(new Date('2037-11-20T10:00:00Z'));

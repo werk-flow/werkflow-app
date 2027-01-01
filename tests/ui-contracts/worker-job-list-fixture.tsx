@@ -8,8 +8,10 @@ import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/co
 import { BannerProvider } from '@/components/ui/banner';
 import { jobListHref, jobListQuery } from '@/lib/jobs/list-page';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
+import type { ProjectJobPageResult } from '@/lib/jobs/list-actions';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { ROLE_NAMES } from '@/lib/ui/nav-names';
+import { answerReads } from './background-read-boundaries';
 import { job } from './example-job';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { CREATED_JOB_ID, createdJob } from './worker-job-list-boundaries';
@@ -66,6 +68,15 @@ const project: ProjectWithDetails = {
   inProgressJobCount: 0,
   parkedJobCount: 0,
 };
+/** The list brings no job of the project, so its jobs come from this read alone. */
+const projectJobPage: ProjectJobPageResult = {
+  success: true,
+  jobs: [{ ...job, id: 'child', jobNumber: 'AUF-2026-157', title: 'Kessel tauschen', projectId: project.id }],
+  total: 2,
+  clientMap: {},
+  assignmentMap: {},
+};
+answerReads({ 'project-job-page': async () => projectJobPage });
 const queries = {
   active: jobListQuery({ direction: 'asc' }),
   parked: jobListQuery(),

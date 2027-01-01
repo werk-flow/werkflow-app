@@ -16,7 +16,7 @@ export const INVOICE_DIALOG_INVENTORY = {
   'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
     audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],
   },
-  'components/rechnungen/invoice-header.tsx#DeleteInvoiceDraftButton|{`Entwurf für „${invoice.client.name}“ löschen?`}':
+  'components/rechnungen/invoice-header.tsx#InvoiceDraftMenu|{`Entwurf für „${invoice.client.name}“ löschen?`}':
     {
       audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-delete' }],
     },

@@ -7,6 +7,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import type { LiveViewState } from '@/hooks/use-live-view';
+import type { CreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import type { MaintenanceCatalogs, MaintenancePlanItem, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import type { MaintenanceWorkspaceQuery } from '@/lib/maintenance/workspace-page';
 import { MaintenanceCoverageDialog } from './maintenance-coverage-dialog';
@@ -48,11 +49,13 @@ type MaintenanceDialogTargets = ReturnType<typeof useMaintenanceDialogTargets>;
 
 function MaintenanceWorkspaceDialogs({
   targets,
+  followUpAttempt,
   currentActorId,
   catalogs,
   settleOn,
 }: {
   targets: MaintenanceDialogTargets;
+  followUpAttempt: CreateAttemptKeys;
   currentActorId: MaintenanceWorkspace['currentActorId'];
   catalogs: MaintenanceCatalogs | null;
   settleOn: (id: string) => () => void;
@@ -73,6 +76,7 @@ function MaintenanceWorkspaceDialogs({
       {coverageFollowUp && (
         <MaintenanceCoverageFollowUpDialog
           open
+          attempt={followUpAttempt}
           onOpenChange={(open) => {
             if (!open) setCoverageFollowUp(null);
           }}
@@ -110,6 +114,8 @@ type ResultsProps = {
   /** The rows still follow the filter before the one just chosen. */
   switching: boolean;
   pastEnd: RegionState | null;
+  /** Kept by the page: a search, a filter or another page mounts this component anew. */
+  followUpAttempt: CreateAttemptKeys;
   live: Pick<LiveViewState<MaintenanceWorkspace>, 'replace' | 'refresh' | 'invalidate'>;
   onOpenPlans: () => void;
   onClearSearch: () => void;
@@ -225,6 +231,7 @@ export function MaintenanceResults(props: ResultsProps): ReactElement {
       )}
       <MaintenanceWorkspaceDialogs
         targets={targets}
+        followUpAttempt={props.followUpAttempt}
         currentActorId={workspace.currentActorId}
         catalogs={catalogs}
         settleOn={(id) => () => void settling.run(id, live.refresh)}

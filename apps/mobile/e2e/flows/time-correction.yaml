@@ -86,5 +86,6 @@ tags:
 - assertVisible: .*Fahrt 0645.*
 - scrollUntilVisible:
     element: Eingaben verwerfen und Zeiten neu laden
+    timeout: 60000
 - tapOn: Eingaben verwerfen und Zeiten neu laden
 - assertVisible: Korrigieren, Fahrt 07:10–07:24

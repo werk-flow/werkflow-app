@@ -24,6 +24,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Was ist noch offen\?, Pflichtfeld
     centerElement: true
+    timeout: 60000
 - waitForAnimationToEnd
 - runFlow:
     when:

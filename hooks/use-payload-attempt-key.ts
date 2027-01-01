@@ -32,3 +32,29 @@ export function usePayloadAttemptKey(): PayloadAttemptKey {
       setPressed((current) => (answeredKey && current?.key !== answeredKey ? current : null)),
   };
 }
+
+/** The attempt keys of everything the office tried to create, each until its own answer. */
+export type CreateAttemptKeys = {
+  keyFor: (payload: string) => string;
+  /** The server saved `payload`: pressing the same values again creates another one. */
+  answered: (payload: string) => void;
+};
+
+/**
+ * For a create whose dialog also creates others: a save in between keeps the
+ * key of the one whose answer was lost. Never for a write that sets a value:
+ * setting an earlier value again would look like its repeat and change nothing.
+ */
+export function useCreateAttemptKeys(): CreateAttemptKeys {
+  const [keys, setKeys] = useState<ReadonlyMap<string, string>>(() => new Map());
+  return {
+    keyFor: (payload) => {
+      const pressed = keys.get(payload);
+      if (pressed) return pressed;
+      const key = crypto.randomUUID();
+      setKeys((current) => new Map(current).set(payload, key));
+      return key;
+    },
+    answered: (payload) => setKeys((current) => new Map([...current].filter(([sent]) => sent !== payload))),
+  };
+}

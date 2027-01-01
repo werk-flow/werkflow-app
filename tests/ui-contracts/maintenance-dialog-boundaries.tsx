@@ -3,6 +3,7 @@ import { MaintenanceCoverageFollowUpDialog } from '@/components/service/maintena
 import { MaintenanceDueActionDialog } from '@/components/service/maintenance-due-action-dialog';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { useCreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import type {
   MaintenanceCatalogs,
   MaintenanceCoverageItem,
@@ -127,24 +128,28 @@ export const transitionMaintenancePlan = (input: unknown) => answerDueWrite('tra
 export const setMaintenancePlanArchived = (input: unknown) => answerDueWrite('archive-plan', input);
 
 // `@/lib/customer-relationships/actions`
-export const createCustomerFollowUp = (clientId: string, input: unknown) =>
-  answerDueWrite('create-follow-up', { clientId, input });
+export const createCustomerFollowUp = (clientId: string, input: unknown, attemptKey: string) =>
+  answerDueWrite('create-follow-up', { clientId, input, attemptKey });
 
 export function MaintenanceDialogContractFixture() {
   const [open, setOpen] = useState(false);
+  const followUpAttempt = useCreateAttemptKeys();
   const currentOwners = useSyncExternalStore(subscribeOwners, () => owners);
   return (
     <BannerProvider>
       <h1>Komponentenverträge</h1>
       <Button onClick={() => setOpen(true)}>Dialog öffnen</Button>
       {window.uiContractFixture === 'maintenance-follow-up' ? (
-        <MaintenanceCoverageFollowUpDialog
-          open={open}
-          onOpenChange={setOpen}
-          coverage={coverage}
-          currentActorId={ACTOR_ID}
-          owners={currentOwners}
-        />
+        open && (
+          <MaintenanceCoverageFollowUpDialog
+            open
+            attempt={followUpAttempt}
+            onOpenChange={setOpen}
+            coverage={coverage}
+            currentActorId={ACTOR_ID}
+            owners={currentOwners}
+          />
+        )
       ) : (
         <MaintenanceDueActionDialog
           open={open}

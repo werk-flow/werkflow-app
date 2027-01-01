@@ -70,6 +70,7 @@ function maintenanceFailureCode(error: { message?: string } | null, fallback: st
     'maintenance_due_batch_invalid',
     'maintenance_due_visit_not_allowed',
     'maintenance_due_job_mismatch',
+    'planning_job_parked',
     'maintenance_due_occurrence_mismatch',
     'maintenance_due_exception_not_allowed',
     'maintenance_due_completion_not_allowed',

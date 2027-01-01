@@ -4,6 +4,7 @@ import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
 import { ParkplatzPanel } from '@/components/kalender/parkplatz-panel';
+import { usePressFeedback } from '@/components/ui/press-feedback-controller';
 import { MonthView } from '@/components/kalender/month-view/month-view';
 import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-popover';
 import { CalendarDragProvider } from '@/components/kalender/drag-engine/drag-engine';
@@ -802,6 +803,7 @@ const monthJobs = [
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
+  usePressFeedback();
   const [panel, setPanel] = useState(false);
   const [overlap, setOverlap] = useState(false);
   const parked = contractJob('Geparkter Auftrag');

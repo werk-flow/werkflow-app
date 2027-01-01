@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { FieldSyncToday, FieldSyncTodayAssignment } from '@werkflow/contracts/today';
+import { workerStartClockView } from '@/components/dashboard/worker-start-clock';
 import { RUNNING_CLOCK_STATE } from '@/tests/ui-contracts/clock-state-fixture';
 import {
   currentAssignment,
@@ -110,4 +111,21 @@ test('visit rows and the current summary date both ends across Berlin midnight',
     expect(visitTime(window)).toEqual({ start, end });
     expect(currentVisitDetails({ ...job, visits: [window] }).window).toBe(`${start}–${end}`);
   }
+});
+
+test('a confirmed overnight shift counts only the minutes since Berlin midnight', () => {
+  const overnight = {
+    ...working,
+    clockInTime: '2026-09-11T21:00:00Z',
+    statusStartedAt: '2026-09-11T21:00:00Z',
+    fetchedAt: '2026-09-12T00:15:00Z',
+    todayMinutes: 0,
+    workMinutes: 0,
+  };
+  expect(
+    workerStartClockView({ ...clock, state: overnight, confirmed: overnight }, day.berlinDate),
+  ).toMatchObject({
+    kind: 'ready',
+    workingMinutes: 135,
+  });
 });

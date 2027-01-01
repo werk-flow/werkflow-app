@@ -97,6 +97,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  create_client_follow_up:
+    'The deployed build creates follow-ups without a retry key. After the first release with create_client_follow_up_once, move the seed and SQL tests to it and drop this function (werk-flow/werkflow-planning#1608).',
   copy_document:
     'the deployed production build copies a document through it, without the path of the file it copied; copy_document_file replaced it (werk-flow/werkflow-planning#1527), so move the seed in lib/testing/runs/recovery-rehearsal.ts to that function and drop it in the first migration after the next production release',
   update_work_schedule:

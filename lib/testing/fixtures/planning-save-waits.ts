@@ -450,9 +450,17 @@ for (const change of [{ is_exception: true }, { status: 'cancelled' }]) {
   assert.ok(isJsonRecord(item) && isJsonRecord(item.expectedSource));
   assert.equal(item.expectedSource.id, seriesVisit, 'the extension skips substitutes and cancelled visits');
 }
-const staleExtension = await run(extend, () => {
-  world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
-});
+
+const refuseWrite = (message: string) => () => {
+  world.rpc = () => ({ data: null, error: { message } });
+};
+for (const save of [create, extend, reschedule]) {
+  const { answer } = await run(save, refuseWrite('planning_job_parked'));
+  assert.deepEqual(answer, { success: false, error: 'planning_job_parked' }, save.name);
+}
+
+const staleVisit = refuseWrite('stale_planning_occurrence');
+const staleExtension = await run(extend, staleVisit);
 assert.deepEqual(
   staleExtension.answer,
   { success: false, error: 'stale_series' },
@@ -749,12 +757,7 @@ for (const save of saves) {
 
 // The write refuses a visit that changed after it was read.
 for (const save of saves) {
-  const stale = await run(
-    () => save(),
-    () => {
-      world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
-    },
-  );
+  const stale = await run(() => save(), staleVisit);
   assert.deepEqual(stale.answer, { success: false, error: 'stale_occurrence' });
 }
 
@@ -789,10 +792,5 @@ await savesIn('a series as shown', () => reschedule(untouched), { waits: 6, requ
 // A cancellation compares the version alone: a change of the people does not stop it.
 await refused('a cancelled visit moved meanwhile', () => cancel(visit, 3), 'stale_occurrence', newerVersion);
 await savesIn('a cancellation of the visit as shown', () => cancel(visit, 3), { waits: 3, requests: 3 });
-const staleCancel = await run(
-  () => cancel(visit, 3),
-  () => {
-    world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
-  },
-);
+const staleCancel = await run(() => cancel(visit, 3), staleVisit);
 assert.deepEqual(staleCancel.answer, { success: false, error: 'stale_occurrence' });

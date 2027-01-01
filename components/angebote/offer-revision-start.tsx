@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import { useStaleRecordGuard } from '@/components/dokumente/stale-record-guard';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { useKeptRecordHold } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -11,7 +11,6 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { startOfferRevision } from '@/lib/offers/actions';
 import type { OfferDetail } from '@/lib/offers/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
-import { useKeptOffer } from './kept-offer';
 
 const START_FAILED = 'Die neue Revision konnte nicht angelegt werden. Versuche es erneut.';
 const START_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
@@ -49,8 +48,7 @@ export function StartOfferRevisionDialog({
   const settle = useSettleOnChange(offer.version);
   const start = useServerAction(startOfferRevision);
   // While the page's last read failed, the start waits and the retry stands in the dialog, which holds no input.
-  const page = useKeptOffer();
-  const { feedback } = useStaleRecordGuard(page?.stale ? page.onRetry : undefined, () => undefined);
+  const held = useKeptRecordHold();
   const next = sentRevision + 1;
   return (
     <ConfirmActionDialog
@@ -63,7 +61,7 @@ export function StartOfferRevisionDialog({
         </p>
       }
       confirmLabel={`Revision ${next} bearbeiten`}
-      confirmDisabled={feedback !== null}
+      confirmDisabled={held !== null}
       onConfirm={async () => {
         const since = settle.markChange();
         // Recorded, so this tab skips the Realtime echo of its own start (lib/realtime/own-writes.ts).
@@ -83,7 +81,7 @@ export function StartOfferRevisionDialog({
         return null;
       }}
     >
-      {feedback}
+      {held}
     </ConfirmActionDialog>
   );
 }

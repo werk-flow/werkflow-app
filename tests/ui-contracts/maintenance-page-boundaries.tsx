@@ -40,6 +40,8 @@ declare global {
 }
 window.maintenancePageContract = { failing: false, loading: false, refused: false, visits: false };
 
+const ACTOR_ID = '47400000-0000-4000-8000-000000000001';
+
 function workspace(input: Record<string, string>): MaintenanceWorkspace {
   const { search, overdueOnly, duePage, planPage, coveragePage } = parseMaintenanceWorkspaceQuery(input);
   const page = <Row,>(rows: Row[], number: number) =>
@@ -59,7 +61,7 @@ function workspace(input: Record<string, string>): MaintenanceWorkspace {
       coverages: { total: coverages.length, hasAny: true },
       due: { total: shownDue.length, hasAny: true, overdue: due.filter((item) => item.overdue).length },
     },
-    currentActorId: '47400000-0000-4000-8000-000000000001',
+    currentActorId: ACTOR_ID,
   };
 }
 
@@ -116,7 +118,10 @@ export function MaintenancePageContractFixture() {
                 ) : (
                   <MaintenanceContent
                     initial={failing ? null : workspace(input)}
-                    catalogs={{ templates: [], followUpOwners: [] }}
+                    catalogs={{
+                      templates: [],
+                      followUpOwners: [{ userId: ACTOR_ID, name: 'Erika Musterfrau' }],
+                    }}
                     query={parseMaintenanceWorkspaceQuery(input)}
                   />
                 )}

@@ -11,6 +11,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
+import { useCreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isMaintenanceAccessRefusal } from '@/lib/maintenance/billing-types';
@@ -168,7 +169,7 @@ function tabCounts({ billing }: MaintenanceView, totals: Totals) {
 
 type WorkspaceProps = Pick<
   ComponentProps<typeof MaintenanceResults>,
-  'workspace' | 'catalogs' | 'query' | 'preview' | 'stale' | 'pastEnd' | 'onCreatePlan'
+  'workspace' | 'catalogs' | 'query' | 'preview' | 'stale' | 'pastEnd' | 'followUpAttempt' | 'onCreatePlan'
 > & {
   view: MaintenanceView;
   onCommit: (workspace: MaintenanceWorkspace | null) => void;
@@ -216,6 +217,7 @@ function MaintenanceWorkspaceView({
       stale={props.stale || live.isStale}
       switching={view.tab === 'due' && view.shown.overdueOnly !== query.overdueOnly}
       pastEnd={props.pastEnd}
+      followUpAttempt={props.followUpAttempt}
       onOpenPlans={() => view.setTab('plans')}
       onClearSearch={view.clearSearch}
       onClearDueFilters={view.clearDueFilters}
@@ -233,11 +235,13 @@ function MaintenanceTabResults({
   view,
   workspace,
   ...props
-}: Omit<WorkspaceProps, 'workspace'> & {
+}: Omit<WorkspaceProps, 'workspace' | 'followUpAttempt'> & {
   listKey: string;
   workspace: MaintenanceWorkspace | null;
 }): ReactElement {
   const { tab, billing } = view;
+  // Above the keyed workspace, so a search after a lost answer keeps the attempt.
+  const followUpAttempt = useCreateAttemptKeys();
   return (
     <>
       {tab === 'billing' && (
@@ -253,6 +257,7 @@ function MaintenanceTabResults({
           preview={props.preview}
           stale={props.stale}
           pastEnd={props.pastEnd}
+          followUpAttempt={followUpAttempt}
           onCommit={props.onCommit}
           onRefused={props.onRefused}
           onCreatePlan={props.onCreatePlan}

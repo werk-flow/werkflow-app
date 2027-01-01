@@ -568,14 +568,48 @@ test('a contract follow-up names a failed owner read once, takes its retry and s
   await expect(owner).toContainText('Erika Musterfrau');
   await dialog.getByLabel('Titel').press('Enter');
   await expectHeldWrite(page, 'create-follow-up');
-  await answerHeldWrite(page, 'unexpected_error');
+  await answerHeldWrite(page, 'create_failed');
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog.getByLabel('Titel')).toHaveValue('Wartungsvertrag WV-2037-9 prüfen');
   await save.click();
   await expectHeldWrite(page, 'create-follow-up', 'create-follow-up');
+  const [first, retryInput] = await page.evaluate(() =>
+    window.uiContractWrites.calls.map(({ input }) => input),
+  );
+  if (!first || typeof first !== 'object' || !('attemptKey' in first)) throw new Error('Missing attempt key');
+  const lostKey = first.attemptKey;
+  expect(lostKey).toEqual(expect.any(String));
+  expect(retryInput).toEqual(first);
   await expect(owner).toBeFocused();
+
+  // Closing the dialog after a lost answer keeps the attempt for the same values,
+  // also when another follow-up is saved in between.
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const reopen = page.getByRole('button', { name: 'Dialog öffnen', exact: true });
+  const sent: [string, ...string[]] = ['create-follow-up', 'create-follow-up', 'create-follow-up'];
+  await reopen.click();
+  await dialog.getByLabel('Titel').fill('Anlage vor Ort ansehen');
+  await save.click();
+  await expectHeldWrite(page, ...sent);
   await answerHeldWrite(page, null);
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toHaveCount(0);
+  for (const keepsKey of [true, false]) {
+    await reopen.click();
+    await save.click();
+    sent.push('create-follow-up');
+    await expectHeldWrite(page, ...sent);
+    const repeated = (await sentWrites(page)).at(-1)?.input;
+    if (!repeated || typeof repeated !== 'object' || !('attemptKey' in repeated))
+      throw new Error('Missing attempt key');
+    expect({ ...repeated, attemptKey: lostKey }, 'the repeat changed its values').toEqual(first);
+    if (keepsKey) expect(repeated.attemptKey).toBe(lostKey);
+    else expect(repeated.attemptKey, 'an answered attempt was sent again').not.toBe(lostKey);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test('an untyped action rejection keeps the failed save visible until the next denied refresh clears the rows', async ({

@@ -174,7 +174,7 @@ test('an invitation shows the whole address it went to, in the table and on the 
             {
               item: {
                 id: 'invite',
-                email: 'info@alpha.test',
+                email: 'hanna.handwerk@example.test',
                 status: 'pending',
                 invited_role: 'employee',
                 created_at: '2020-01-01T00:00:00Z',
@@ -189,7 +189,7 @@ test('an invitation shows the whole address it went to, in the table and on the 
       </BannerProvider>
     </AppRouterContext.Provider>,
   );
-  expect(markup.replaceAll('<wbr/>', '').split('>info@alpha.test<')).toHaveLength(3);
+  expect(markup.replaceAll('<wbr/>', '').split('>hanna.handwerk@example.test<')).toHaveLength(3);
 });
 
 describe('the status badge and hours display', () => {

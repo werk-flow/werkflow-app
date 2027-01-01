@@ -25,6 +25,10 @@ for argument in "$@"; do
 done
 case "$*" in
   'issue list'*) cat "$STUB/issues.json" ;;
+  *'/annotations?'*)
+    id="$(basename "$(dirname "$3")")"
+    test -f "$STUB/$id.json" || exit 1
+    jq -r "$filter" "$STUB/$id.json" ;;
   *'/jobs?'*) jq -r "$filter" "$STUB/jobs.json" ;;
 esac
 `;
@@ -101,6 +105,73 @@ test('a red run opens one issue that names the failed job, its step and the run'
   expect(create).toContain(`Run: ${RUN_URL}`);
   expect(create).not.toContain('Full run / Unit');
   expect(create).not.toContain('- Alert');
+});
+
+function nightlyAlert(results: string, { skipped = false, mobile = 'success' } = {}) {
+  const summary = join(stub, 'summary');
+  writeFileSync(summary, '');
+  writeFileSync(join(stub, 'gh.log'), '');
+  const result = readWorkflow('nightly.yml').runStep('alert', 'Open, update or close the alert issue', {
+    cwd: repositoryRoot,
+    env: {
+      PATH: `${stub}:${process.env.PATH}`,
+      STUB: stub,
+      GH_REPO: 'owner/repo',
+      GITHUB_SERVER_URL: 'https://github.test',
+      GITHUB_RUN_ID: '7',
+      GITHUB_STEP_SUMMARY: summary,
+      TITLE,
+      RESULTS: results,
+      MOBILE: mobile,
+      SKIPPED_FULL_RUN: String(skipped),
+    },
+  });
+  expect(result.passed, result.output).toBe(true);
+  return { summary: readFileSync(summary, 'utf8'), calls: readFileSync(join(stub, 'gh.log'), 'utf8') };
+}
+
+const phones = [1, 2].map((part) => ({
+  name: `Phone app / iOS app ${part}`,
+  check_run_url: `https://api.github.test/repos/owner/repo/check-runs/${part}`,
+  conclusion: 'success',
+  steps: [],
+}));
+
+test('the nightly names every iPhone second start even on green and skipped nights, and in a red alert', () => {
+  writeJobs([...phones, { name: 'Full run / Unit', conclusion: 'failure', steps: [] }]);
+  const messages = ['Einsatz outcome without signal', 'Material'].map((name, index) => {
+    const message = `Run 7 started Maestro 2.14.0 again at ${name}.`;
+    writeFileSync(
+      join(stub, `${index + 1}.json`),
+      JSON.stringify([
+        { title: 'Other warning', message: 'unrelated' },
+        { title: 'Maestro second start', message },
+      ]),
+    );
+    return message;
+  });
+  const red = nightlyAlert('failure success');
+  for (const { summary } of [
+    red,
+    nightlyAlert('success'),
+    nightlyAlert('skipped success', { skipped: true }),
+  ]) {
+    for (const message of messages) expect(summary).toContain(message);
+    expect(summary).not.toContain('unrelated');
+  }
+  expect(red.calls).toContain('issue create --title CI alert: nightly');
+  for (const message of messages) expect(red.calls).toContain(message);
+  expect(red.calls).toContain('Full run / Unit');
+  // A job that ran out of time ends as cancelled.
+  const late = nightlyAlert('success cancelled', { mobile: 'cancelled' });
+  for (const message of messages) expect(late.calls).toContain(message);
+});
+
+test('an unreadable iPhone annotation still opens the nightly alert and reports the gap', () => {
+  writeJobs(phones);
+  const { summary, calls } = nightlyAlert('failure');
+  expect(calls).toContain('issue create --title CI alert: nightly');
+  expect(summary).toContain('Could not read');
 });
 
 test('a second red run updates the open issue instead of opening another', () => {
