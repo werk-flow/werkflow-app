@@ -667,3 +667,145 @@ test('roles that could not be read show the failure with a retry and offer no en
   await expect(dialog.getByRole('region', { name: 'Hausverwaltung' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Beenden' })).toBeFocused();
 });
+
+async function lastAttempt(page: Page): Promise<string> {
+  const input = await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+  if (!input || typeof input !== 'object' || !('attemptKey' in input) || typeof input.attemptKey !== 'string')
+    throw new Error('The create did not send its attempt key');
+  return input.attemptKey;
+}
+
+for (const [entity, field, write] of [
+  ['Ansprechpartner', 'Name', 'create-client-contact'],
+  ['Einsatzort', 'Bezeichnung', 'create-client-site'],
+] as const) {
+  async function createRow(page: Page) {
+    const main = page.getByRole('main', { includeHidden: true });
+    const row = main.getByRole('listitem', { includeHidden: true }).filter({ hasText: 'Delta' });
+    const edit = row.getByRole('button', { name: `${entity} bearbeiten` });
+    await main.getByRole('button', { name: `${entity} hinzufügen` }).click();
+    const dialog = page.getByRole('dialog');
+    const name = dialog.getByRole('textbox', { name: field, exact: true });
+    const save = dialog.getByRole('button', { name: 'Speichern' });
+    await name.fill('Delta');
+    await save.click();
+    await expectHeldWrite(page, write);
+    await expect(edit).toBeDisabled();
+    return { row, edit, name, save, dialog };
+  }
+
+  test(`a lost ${entity} answer and an unchanged retry leave one saved row`, async ({ page }) => {
+    const { row, edit, name, save } = await createRow(page);
+    await answerHeldWrite(page, 'transport');
+    await expect(name).toHaveValue('Delta');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    await answerHeldWrite(page, null);
+    await expect(row).toHaveCount(1);
+    await expect(edit).toBeEnabled();
+    const key = await lastAttempt(page);
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      attemptKey: key,
+    });
+  });
+
+  test(`a listed ${entity} closes the unchanged draft without another request`, async ({ page }) => {
+    const { row, edit, save, dialog } = await createRow(page);
+    await answerHeldWrite(page, 'transport');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+    await expect(row).toHaveCount(1);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toHaveCount(1);
+    await expect(edit).toBeEnabled();
+    expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([write]);
+  });
+
+  test(`a changed ${entity} draft gets another key`, async ({ page }) => {
+    const { name, save } = await createRow(page);
+    const key = await lastAttempt(page);
+    await answerHeldWrite(page, 'transport');
+    await name.fill('Echo');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    expect(await lastAttempt(page)).not.toBe(key);
+    await answerHeldWrite(page, null);
+  });
+
+  test(`a list read during a ${entity} retry shows one editable row even if the answer is lost again`, async ({
+    page,
+  }) => {
+    const { row, edit, save, dialog } = await createRow(page);
+    await answerHeldWrite(page, 'transport');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+    await expect(edit).toBeEnabled();
+    await expect(row).toHaveCount(1);
+    await answerHeldWrite(page, 'transport');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(row).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(edit).toBeEnabled();
+  });
+
+  test(`a saved ${entity} accepts an edit before the next list read`, async ({ page }) => {
+    const { row, edit, name, save } = await createRow(page);
+    await page.evaluate(() =>
+      window.addEventListener('ui-contract:route-refresh', (event) => event.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+      }),
+    );
+    await answerHeldWrite(page, null);
+    await edit.click();
+    await name.fill('Echo');
+    await save.click();
+    await expectHeldWrite(page, write, write.replace('create', 'update'));
+    await expect(row).toHaveCount(0);
+    await expect(page.getByRole('main').getByText('Echo', { exact: true })).toBeVisible();
+    await answerHeldWrite(page, null);
+  });
+}
+
+test('the job form keeps the site attempt across a lost reply and reopening the dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 950 });
+  await page.addInitScript(() => {
+    window.uiContractSavedRelations = true;
+    window.officeListContract = true;
+    window.workerListContract = true;
+    window.projectListContract = true;
+  });
+  await openContractFixture(page, 'job-list-filters', {
+    stylesheet: true,
+    heading: 'Aktuelle Aufträge und Projekte',
+  });
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'Heizkörper entlüften' })
+    .getByRole('button', { name: 'Aktionen öffnen' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const open = page
+    .getByRole('dialog', { name: 'Auftrag bearbeiten' })
+    .getByRole('button', { name: 'Einsatzort anlegen' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Einsatzort anlegen' });
+  const city = dialog.getByRole('textbox', { name: 'Ort', exact: true });
+  const save = dialog.getByRole('button', { name: 'Einsatzort anlegen' });
+  await city.fill('Berlin');
+  await save.click();
+  await expectHeldWrite(page, 'create-client-site');
+  const key = await lastAttempt(page);
+  await answerHeldWrite(page, 'transport');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await open.click();
+  await expect(city).toHaveValue('Berlin');
+  await save.click();
+  await expectHeldWrite(page, 'create-client-site', 'create-client-site');
+  expect(await lastAttempt(page)).toBe(key);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});

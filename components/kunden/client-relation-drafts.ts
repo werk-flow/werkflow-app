@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef } from 'react';
+import type { RelationAttempt } from '@/lib/clients/relation-attempt';
+import type { OptimisticListItem } from '@/hooks/use-optimistic-list';
 import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import type { SaveClientContactInput, SaveClientSiteInput } from '@/lib/clients/actions';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
@@ -18,16 +21,22 @@ export function clientRelationErrorMessage(error: string): string {
   return describeFailure(error, ERROR_MESSAGES, 'Speichern fehlgeschlagen. Bitte versuche es erneut.');
 }
 
-const PROVISIONAL_ID_PREFIX = 'pending-';
-
-/** The id of a contact or site shown before the server stored it. */
-export function provisionalRelationId(): string {
-  return `${PROVISIONAL_ID_PREFIX}${crypto.randomUUID()}`;
-}
-
-/** A row the server has not stored yet: nothing may point at it. */
-export function isProvisionalRelationId(id: string): boolean {
-  return id.startsWith(PROVISIONAL_ID_PREFIX);
+// A confirmed insert can be edited before the next list read. A row the
+// server already sent also stays editable while its create is retried.
+export function useRelationRows<Row extends { id: string }>(items: OptimisticListItem<Row>[], stored: Row[]) {
+  const listed = new Set(stored.map(getRelationId));
+  // The reply must not commit or revert a later edit once a read has
+  // replaced the insert with the saved row.
+  const latest = useRef(listed);
+  useLayoutEffect(() => {
+    latest.current = listed;
+  });
+  const pendingIds = new Set(
+    items
+      .filter(({ item, tempId, isOptimistic }) => isOptimistic && (item.id === tempId || listed.has(item.id)))
+      .map(({ item }) => item.id),
+  );
+  return { pendingIds, isListed: (id: string) => latest.current.has(id) };
 }
 
 type ContactDraft = SaveClientContactInput;
@@ -39,6 +48,7 @@ export type ContactDialogState = {
   /** The stored contact the dialog first opened with, also after a refused save; null for a new one. */
   opened: ClientContact | null;
   draft: ContactDraft;
+  attempt?: RelationAttempt<ContactDraft>;
   error: string | null;
   nameError?: string | null;
   emailError?: string | null;
@@ -50,9 +60,18 @@ export type SiteDialogState = {
   /** The stored site the dialog first opened with, also after a refused save; null for a new one. */
   opened: ClientSite | null;
   draft: SiteDraft;
+  attempt?: RelationAttempt<SiteDraft>;
   error: string | null;
   nameError?: string | null;
 };
+
+export function failedRelationDialog<Dialog extends ContactDialogState | SiteDialogState>(
+  dialog: Dialog,
+  key: string,
+  error: string,
+): Dialog {
+  return { ...dialog, error, ...(dialog.opened ? {} : { attempt: { key, draft: dialog.draft } }) };
+}
 
 /** A value as its field shows it, null when blank. Leaving a phone or postal code field rewrites its text, which is no edit. */
 function fieldText(key: PropertyKey, value: unknown): unknown {

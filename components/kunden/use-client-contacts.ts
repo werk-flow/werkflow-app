@@ -8,6 +8,7 @@ import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientContact, updateClientContact } from '@/lib/clients/actions';
 import { contactEmailError } from '@/lib/clients/contact-email';
+import { previousRelationKey } from '@/lib/clients/relation-attempt';
 import { buildContactEcho, demotePrimaryHolders } from '@/lib/clients/relation-echo';
 import type { ClientContact } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -17,7 +18,8 @@ import {
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
-  provisionalRelationId,
+  useRelationRows,
+  failedRelationDialog,
   relationEdit,
   type ContactDialogState,
 } from './client-relation-drafts';
@@ -28,7 +30,7 @@ import type { RelationRowTasks } from './use-relation-row-tasks';
 interface ClientContactsState {
   activeContacts: ClientContact[];
   inactiveContacts: ClientContact[];
-  isOptimistic: (id: string) => boolean;
+  pendingIds: Set<string>;
   contactDialog: ContactDialogState | null;
   setContactDialog: (next: ContactDialogState | null) => void;
   openNewContact: () => void;
@@ -81,13 +83,23 @@ function withFieldErrors(dialog: ContactDialogState): ContactDialogState | null 
 
 /** The row a save shows until the server confirms it, and the edit it sends; no edit for a new or unchanged contact. */
 function contactSave(
-  { opened, draft }: ContactDialogState,
+  { opened, draft, attempt }: ContactDialogState,
   clientId: string,
   contacts: ClientContact[],
 ): { edit: ReturnType<typeof relationEdit<ClientContact>>; echo: ClientContact } {
-  const edited = buildContactEcho(opened ?? { id: provisionalRelationId(), clientId }, draft);
+  const edited = buildContactEcho(
+    opened ?? { id: previousRelationKey(draft, attempt) ?? crypto.randomUUID(), clientId },
+    draft,
+  );
   const edit = opened && relationEdit(opened, edited, ['siteId', 'siteRole'], contacts);
   return { edit, echo: edit?.echo ?? edited };
+}
+
+interface ClientContactsInput {
+  clientId: string;
+  contacts: ClientContact[];
+  rowTasks: RelationRowTasks;
+  setSectionError: (error: string | null) => void;
 }
 
 /** The optimistic contact list of one customer with its dialog and row actions. */
@@ -96,20 +108,17 @@ export function useClientContacts({
   contacts,
   rowTasks,
   setSectionError,
-}: {
-  clientId: string;
-  contacts: ClientContact[];
-  rowTasks: RelationRowTasks;
-  setSectionError: (error: string | null) => void;
-}): ClientContactsState {
+}: ClientContactsInput): ClientContactsState {
   const router = useRouter();
   const contactList = useOptimisticList({
     items: contacts,
     getId: getRelationId,
     placement: CONTACT_PLACEMENT,
   });
+  const { pendingIds, isListed } = useRelationRows(contactList.items, contacts);
   const waitForContacts = useSettleOnChange(contacts);
   const { showBanner } = useBanner();
+  const showSaved = () => showBanner({ variant: 'success', message: 'Ansprechpartner gespeichert.' });
   const [contactDialog, setContactDialog] = useState<ContactDialogState | null>(null);
 
   const { active: activeContacts, inactive: inactiveContacts } = splitByActive(contactList.items);
@@ -124,6 +133,11 @@ export function useClientContacts({
     const { contactId, opened, draft } = contactDialog;
     const { edit, echo } = contactSave(contactDialog, clientId, contacts);
     if (opened && !edit) return setContactDialog(null);
+    if (!opened && isListed(echo.id)) {
+      setContactDialog(null);
+      showSaved();
+      return;
+    }
     const demoted = demotePrimaryHolders(contactList, echo);
     // The opened id decides, never the list: a contact missing from it must not become a second one.
     if (contactId) contactList.update(echo.id, echo);
@@ -131,19 +145,23 @@ export function useClientContacts({
     setContactDialog(null);
     void (async () => {
       const result = await (
-        contactId && edit ? updateClientContact(contactId, edit.input) : createClientContact(clientId, draft)
+        contactId && edit
+          ? updateClientContact(contactId, edit.input)
+          : createClientContact(clientId, draft, echo.id)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
         // The dialog returns with the entered values and the reason.
-        const reopen = (error: string) => setContactDialog({ contactId, opened, draft, error });
-        contactList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
+        const reopen = (error: string) =>
+          setContactDialog(failedRelationDialog(contactDialog, echo.id, error));
+        const ids = !opened && isListed(echo.id) ? demoted : [echo.id, ...demoted];
+        contactList.revert(ids, clientRelationErrorMessage(result.error), reopen);
         return;
       }
-      showBanner({ variant: 'success', message: 'Ansprechpartner gespeichert.' });
+      showSaved();
       for (const id of demoted) contactList.settle(id);
       if (contactId) return rowTasks.settleRow(contactList, echo.id, waitForContacts);
-      contactList.commit(echo.id, result.contact);
+      if (!isListed(echo.id)) contactList.commit(echo.id, result.contact);
       router.refresh();
     })();
   }
@@ -158,21 +176,17 @@ export function useClientContacts({
     });
   }
 
+  const id = contactDialog?.contactId;
   return {
     activeContacts,
     inactiveContacts,
-    isOptimistic: contactList.isOptimistic,
+    pendingIds,
     contactDialog,
     setContactDialog,
     openNewContact,
     openContactEditor,
     saveContact,
     toggleContactActive,
-    archiveContact: archiveOpenedRelation(
-      activeContacts,
-      contactDialog?.contactId,
-      setContactDialog,
-      toggleContactActive,
-    ),
+    archiveContact: archiveOpenedRelation(activeContacts, id, setContactDialog, toggleContactActive),
   };
 }

@@ -17,6 +17,7 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -42,6 +43,7 @@ function useCreateSiteForm(
   onCreated: (site: ClientSite) => void,
 ) {
   const { showBanner } = useBanner();
+  const attempt = usePayloadAttemptKey();
   const { draft, edit, saved } = useFormDraft<SiteDraft>(() => FIRST_SITE);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -58,8 +60,10 @@ function useCreateSiteForm(
     if (focusFirstInvalidField({ 'create-site-name': nameMessage })) return;
     setError(null);
     const sent = draft;
+    const input = { ...sent, isPrimary: true };
+    const key = attempt.keyFor(JSON.stringify({ clientId, input }));
     void (async () => {
-      const result = await runCreateSite(clientId, { ...sent, isPrimary: true }).catch(() => null);
+      const result = await runCreateSite(clientId, input, key).catch(() => null);
       if (!result?.success) {
         setError(
           describeFailure(
@@ -70,6 +74,7 @@ function useCreateSiteForm(
         );
         return;
       }
+      attempt.settle();
       onCreatedRef.current(result.site);
       saved(sent, FIRST_SITE);
       onOpenChange(false);

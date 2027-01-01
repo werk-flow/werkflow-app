@@ -6,7 +6,9 @@
 // changed fields with the values its form opened with, and a stale one is
 // refused with its own code.
 import assert from 'node:assert/strict';
+import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import {
+  CALLER_ID,
   ORGANIZATION_A,
   ORGANIZATION_B,
   installActionWorld,
@@ -55,30 +57,38 @@ const siteRow = (id: string, organizationId: string, owner: string): Record<stri
   updated_at: now,
 });
 
-const world = installActionWorld(
-  {
-    clients: [
-      { id: clientId, organization_id: ORGANIZATION_A, name: 'Kunde' },
-      { id: foreignClientId, organization_id: ORGANIZATION_B, name: 'Fremder Kunde' },
-    ],
-    client_contacts: [
-      contactRow(primaryContactId, ORGANIZATION_A, clientId),
-      contactRow(foreignContactId, ORGANIZATION_B, foreignClientId),
-    ],
-    client_sites: [
-      siteRow(primarySiteId, ORGANIZATION_A, clientId),
-      siteRow(foreignSiteId, ORGANIZATION_B, foreignClientId),
-    ],
-  },
-  {
-    client_contacts: () => ({ is_active: true, created_at: now, updated_at: now }),
-    client_sites: () => ({ is_active: true, created_at: now, updated_at: now }),
-  },
-);
+const world = installActionWorld({
+  clients: [
+    { id: clientId, organization_id: ORGANIZATION_A, name: 'Kunde' },
+    { id: foreignClientId, organization_id: ORGANIZATION_B, name: 'Fremder Kunde' },
+  ],
+  client_contacts: [
+    contactRow(primaryContactId, ORGANIZATION_A, clientId),
+    contactRow(foreignContactId, ORGANIZATION_B, foreignClientId),
+  ],
+  client_sites: [
+    siteRow(primarySiteId, ORGANIZATION_A, clientId),
+    siteRow(foreignSiteId, ORGANIZATION_B, foreignClientId),
+  ],
+});
 // update_client_contact and update_client_site as
 // supabase/tests/client_archive_history.sql proves them, reduced to the
 // organization scope: a row of another organization is not found and stays.
 world.rpc = ({ name, args }) => {
+  if (name === 'create_client_contact_once' || name === 'create_client_site_once') {
+    const row = {
+      id: args.p_attempt_key,
+      client_id: args.p_client_id,
+      organization_id: args.p_organization_id,
+      created_by: args.p_actor_id,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+      ...jsonRecordOrEmpty(args.p_values),
+    };
+    tableRows(world, name === 'create_client_contact_once' ? 'client_contacts' : 'client_sites').push(row);
+    return { data: row, error: null };
+  }
   const target =
     name === 'update_client_contact'
       ? { table: 'client_contacts', id: args.p_contact_id, missing: 'contact_not_found' }
@@ -104,9 +114,9 @@ const everyAction = (
   contactId: string,
   siteId: string,
 ): Array<Promise<{ success: boolean; error?: string }>> => [
-  actions.createClientContact(owner, { name: 'Neu', isPrimary: true }),
+  actions.createClientContact(owner, { name: 'Neu', isPrimary: true }, crypto.randomUUID()),
   actions.updateClientContact(contactId, { isPrimary: true }),
-  actions.createClientSite(owner, { name: 'Neu', isPrimary: true }),
+  actions.createClientSite(owner, { name: 'Neu', isPrimary: true }, crypto.randomUUID()),
   actions.updateClientSite(siteId, { isPrimary: true }),
 ];
 
@@ -141,7 +151,7 @@ for (const email of [
     [foreignClientId, foreignContactId],
   ] as const) {
     assert.deepEqual(
-      await actions.createClientContact(owner, { name: 'Neu', email }),
+      await actions.createClientContact(owner, { name: 'Neu', email }, crypto.randomUUID()),
       { success: false, error: 'invalid_input' },
       `create refuses ${email}`,
     );
@@ -166,11 +176,66 @@ assert.equal(databaseSnapshot(), initialDatabase, 'no refused email may write');
 
 // A new primary contact and site are one insert each; the action itself never
 // rewrites the previous primary row.
-const contact = await actions.createClientContact(clientId, { name: 'Neue Hauptperson', isPrimary: true });
+for (const create of [actions.createClientContact, actions.createClientSite]) {
+  const values = { name: 'Delta' };
+  const invalid = { success: false, error: 'invalid_input' };
+  assert.deepEqual(await Reflect.apply(create, null, [clientId, values]), invalid);
+  assert.deepEqual(await create(clientId, values, 'broken'), invalid);
+}
+const contactKey = crypto.randomUUID();
+const siteKey = crypto.randomUUID();
+world.rpcCalls.length = 0;
+const contact = await actions.createClientContact(
+  clientId,
+  { name: ' Neue Hauptperson ', isPrimary: true, siteId: primarySiteId, siteRole: 'mieter' },
+  contactKey,
+);
 assert.ok(contact.success);
 assert.deepEqual([contact.contact.organizationId, contact.contact.isPrimary], [ORGANIZATION_A, true]);
-const site = await actions.createClientSite(clientId, { name: 'Neuer Hauptort', isPrimary: true });
+const site = await actions.createClientSite(
+  clientId,
+  { name: ' Neuer Hauptort ', isPrimary: true, sourceNumber: ' X1 ', primaryContactId },
+  siteKey,
+);
 assert.ok(site.success);
+const ownerArgs = { p_actor_id: CALLER_ID, p_organization_id: ORGANIZATION_A, p_client_id: clientId };
+assert.deepEqual(world.rpcCalls, [
+  {
+    name: 'create_client_contact_once',
+    args: {
+      ...ownerArgs,
+      p_attempt_key: contactKey,
+      p_values: {
+        name: 'Neue Hauptperson',
+        role: null,
+        email: null,
+        phone: null,
+        notes: null,
+        is_primary: true,
+        site_id: primarySiteId,
+        site_role: 'mieter',
+      },
+    },
+  },
+  {
+    name: 'create_client_site_once',
+    args: {
+      ...ownerArgs,
+      p_attempt_key: siteKey,
+      p_values: {
+        name: 'Neuer Hauptort',
+        street: null,
+        postal_code: null,
+        city: null,
+        access_notes: null,
+        source_number: 'X1',
+        notes: null,
+        is_primary: true,
+        primary_contact_id: primaryContactId,
+      },
+    },
+  },
+]);
 assert.deepEqual([site.site.organizationId, site.site.isPrimary], [ORGANIZATION_A, true]);
 assert.deepEqual(
   tableRows(world, 'client_contacts').find((row) => row.id === primaryContactId),
@@ -202,10 +267,14 @@ assert.deepEqual(
 );
 
 // A well-formed email is saved trimmed, and a blank one clears it.
-const withEmail = await actions.createClientContact(clientId, {
-  name: 'Mit E-Mail',
-  email: ' kunde@example.de ',
-});
+const withEmail = await actions.createClientContact(
+  clientId,
+  {
+    name: 'Mit E-Mail',
+    email: ' kunde@example.de ',
+  },
+  crypto.randomUUID(),
+);
 assert.ok(withEmail.success);
 assert.equal(withEmail.contact.email, 'kunde@example.de');
 const cleared = await actions.updateClientContact(withEmail.contact.id, { email: '  ' });
@@ -218,11 +287,15 @@ assert.equal(cleared.contact.email, null);
 // before the database.
 const contactsBeforeSiteLinks = JSON.stringify(tableRows(world, 'client_contacts'));
 assert.deepEqual(
-  await actions.createClientContact(clientId, {
-    name: 'Max Mieter',
-    siteId: foreignSiteId,
-    siteRole: 'mieter',
-  }),
+  await actions.createClientContact(
+    clientId,
+    {
+      name: 'Max Mieter',
+      siteId: foreignSiteId,
+      siteRole: 'mieter',
+    },
+    crypto.randomUUID(),
+  ),
   { success: false, error: 'site_not_found' },
 );
 assert.deepEqual(
@@ -230,10 +303,17 @@ assert.deepEqual(
   { success: false, error: 'site_not_found' },
 );
 const requestsBeforeHalfLinks = world.adminClientRequests;
-assert.deepEqual(await actions.createClientContact(clientId, { name: 'Ohne Rolle', siteId: primarySiteId }), {
-  success: false,
-  error: 'invalid_input',
-});
+assert.deepEqual(
+  await actions.createClientContact(
+    clientId,
+    { name: 'Ohne Rolle', siteId: primarySiteId },
+    crypto.randomUUID(),
+  ),
+  {
+    success: false,
+    error: 'invalid_input',
+  },
+);
 assert.deepEqual(await actions.updateClientContact(primaryContactId, { siteRole: 'zugangskontakt' }), {
   success: false,
   error: 'invalid_input',
@@ -244,11 +324,15 @@ assert.equal(
   'a half link is refused before the database',
 );
 assert.equal(JSON.stringify(tableRows(world, 'client_contacts')), contactsBeforeSiteLinks);
-const tenant = await actions.createClientContact(clientId, {
-  name: 'Max Mieter',
-  siteId: primarySiteId,
-  siteRole: 'mieter',
-});
+const tenant = await actions.createClientContact(
+  clientId,
+  {
+    name: 'Max Mieter',
+    siteId: primarySiteId,
+    siteRole: 'mieter',
+  },
+  crypto.randomUUID(),
+);
 assert.ok(tenant.success);
 assert.deepEqual([tenant.contact.siteId, tenant.contact.siteRole], [primarySiteId, 'mieter']);
 
@@ -314,3 +398,20 @@ assert.deepEqual(
   { success: false, error: 'invalid_input' },
 );
 assert.deepEqual(world.rpcCalls, []);
+
+for (const message of ['attempt_changed', 'not_authorized', 'client_not_found']) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message } });
+  assert.deepEqual(await actions.createClientContact(clientId, { name: 'Delta' }, contactKey), {
+    success: false,
+    error: message,
+  });
+  assert.deepEqual(await actions.createClientSite(clientId, { name: 'Delta' }, siteKey), {
+    success: false,
+    error: message,
+  });
+}
+world.rpc = () => ({ data: null, error: { code: '23505', message: 'client_sites_source_number_per_org' } });
+assert.deepEqual(await actions.createClientSite(clientId, { name: 'Delta', sourceNumber: 'X1' }, siteKey), {
+  success: false,
+  error: 'source_number_taken',
+});
