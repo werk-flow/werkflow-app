@@ -797,6 +797,24 @@ describe('the choice of an organization', () => {
     }
   });
 
+  test('a replaced choice that hears after a confirmation that no membership is left asks once more', async () => {
+    const held = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith((request, count) => {
+      if (count === 2) return held.promise;
+      return count === 4 ? verdict(403, 'forbidden') : me(request);
+    });
+    await client.checkAccess();
+    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+    await settled();
+    await client.checkAccess();
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    held.resolve(verdict(403, 'forbidden'));
+    expect(await choice).toBe('replaced');
+    await settled();
+    expect(sent).toHaveLength(4);
+    expect(session.state()).toEqual(signedOut('no_membership'));
+  });
+
   test.each(['before the return', 'in the background', 'after the return'])(
     'a choice repeated %s with a new token can move the session only in the visit that sent it',
     async (when) => {
