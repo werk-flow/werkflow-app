@@ -454,9 +454,6 @@
     "work_template_versions"
   ],
   "app/(app)/auftraege/[jobNumber]/uebergabe/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -531,9 +528,6 @@
     "work_template_versions"
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -587,9 +581,6 @@
     "work_schedules"
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/uebergabe/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -607,9 +598,6 @@
     "time_sessions"
   ],
   "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",

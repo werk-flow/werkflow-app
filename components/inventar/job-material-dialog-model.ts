@@ -2,6 +2,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { openMaterialQuantity, proposedMaterialQuantity } from '@werkflow/domain/material-line';
 import type { updateJobMaterialLine } from '@/lib/inventory/actions';
 import { applyMaterialLinePlan } from '@/lib/inventory/material-line-echo';
+import { toStoredQuantity } from '@/lib/inventory/stock-facts';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import { formatInventoryQuantity, INVENTORY_ITEM_TYPE_LABELS } from '@/lib/inventory/types';
 import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
@@ -11,12 +12,18 @@ export { openMaterialQuantity };
 
 export type MaterialDialogMode = 'plan' | 'take' | 'use' | 'return' | 'edit';
 
+type MaterialLineValues = Pick<
+  JobMaterialLine,
+  'itemId' | 'preferredLocationId' | 'plannedQuantity' | 'notes'
+>;
+
 export type MaterialDialogRow = {
   key: string;
-  /** Names this position's take, use or return; every press of one dialog opening sends it, so a retry books once. */
+  /** A retry keeps this id unless the office changed the plan. */
   operationId: string;
   lineId: string | null;
-  opened?: Pick<JobMaterialLine, 'itemId' | 'preferredLocationId' | 'plannedQuantity' | 'notes'>;
+  opened?: MaterialLineValues;
+  lastPlan?: MaterialLineValues;
   itemId: string;
   locationId: string;
   quantity: string;
@@ -280,6 +287,29 @@ export function preferredMaterialLocation(row: MaterialDialogRow): string | null
   return row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
 }
 
+// A repeated source returns the original line even if its values differ.
+function prepareMaterialPlan(
+  row: MaterialDialogRow,
+  entered: number,
+  replacementId: string,
+): ValidatedMaterialRow {
+  const previous = row.lastPlan;
+  const quantity = toStoredQuantity(entered);
+  const lastPlan = {
+    itemId: row.itemId,
+    preferredLocationId: preferredMaterialLocation(row),
+    plannedQuantity: quantity,
+    notes: row.notes.trim() || null,
+  };
+  const changed =
+    previous &&
+    (previous.itemId !== lastPlan.itemId ||
+      previous.preferredLocationId !== lastPlan.preferredLocationId ||
+      previous.plannedQuantity !== lastPlan.plannedQuantity ||
+      previous.notes !== lastPlan.notes);
+  return { row: { ...row, lastPlan, operationId: changed ? replacementId : row.operationId }, quantity };
+}
+
 function materialLineEdit(row: MaterialDialogRow, entered: number): MaterialEdit | null {
   const { opened, lineId } = row;
   if (!opened || !lineId) return null;
@@ -353,6 +383,10 @@ export function validateDialogRows(
       const edit = materialLineEdit(row, quantity);
       if (!edit) return { ok: false, error: 'line_not_found' };
       if (Object.keys(edit.expected).length) validatedRows.push({ row, quantity, edit });
+    } else if (dialog.mode === 'plan') {
+      validatedRows.push(
+        prepareMaterialPlan(row, quantity, row.lastPlan ? crypto.randomUUID() : row.operationId),
+      );
     } else {
       validatedRows.push({ row, quantity });
     }

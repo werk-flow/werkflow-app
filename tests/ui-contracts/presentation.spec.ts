@@ -142,6 +142,23 @@ test(
   },
 );
 
+test(
+  'the arrow keys keep the focus on the status tabs when a tab has no results, and lead back',
+  { annotation: { type: 'fixture', description: 'interaction-registry' } },
+  async ({ page }) => {
+    const list = page.getByRole('region', { name: 'Anfragenliste' });
+    const open = list.getByRole('tab', { name: /Offen/ });
+    const closed = list.getByRole('tab', { name: /Erledigt/ });
+    await open.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(list.getByText('Noch keine erledigten Aufgaben')).toBeVisible();
+    await expect(closed).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(list.getByRole('heading', { name: 'Heute' })).toBeVisible();
+    await expect(open).toBeFocused();
+  },
+);
+
 test('replacements animate with only one live actionable banner; stale dismissal cannot remove the new one', async ({
   page,
 }) => {
@@ -199,6 +216,10 @@ test('the shared confirm-and-action dialog stays open while its request runs and
   await page.getByRole('button', { name: 'Team auflösen' }).click();
   const confirmation = page.getByRole('alertdialog', { name: 'Team „Probe“ auflösen?' });
   const confirm = confirmation.getByRole('button', { name: 'Team auflösen' });
+  // The dialog opens on „Abbrechen“; the keyboard reaches the action from there.
+  await expect(confirmation.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
   await confirm.click();
   // Running: busy, and neither Escape nor Abbrechen closes it.
   await expect(confirm).toHaveAttribute('aria-busy', 'true');

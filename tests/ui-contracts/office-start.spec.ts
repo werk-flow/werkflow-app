@@ -339,15 +339,27 @@ test("every task can be scrolled fully into view under Admin's figures on a low 
   await expect(figures.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
   await page.getByRole('tab', { name: 'Aufgaben' }).click();
   const tasks = page.getByRole('main').getByRole('complementary', { name: 'Was ansteht' });
+  const rows = tasks.getByRole('link', { name: /^(Auftrag|Wartung) / });
   // The shell's bars take about 120 px of a 568 px high phone, and 80 px of a window 400 px high.
   for (const size of [
+    { width: 1920, height: 320 },
     { width: 320, height: 448 },
     { width: 768, height: 320 },
     { width: 1280, height: 320 },
   ]) {
     await page.setViewportSize(size);
-    const rows = tasks.getByRole('link', { name: /^(Auftrag|Wartung) / });
     await expect(rows, `rows at ${size.width} px`).toHaveCount(6);
+    if (size.width === 1920) {
+      // The first wheel scrolls the task list, the next scrolls the page around it.
+      await tasks.getByRole('link', { name: /^Auftrag A-2026-001 / }).hover();
+      await page.mouse.wheel(0, size.height);
+      await expect(tasks.getByRole('link', { name: /^Auftrag A-2026-003 / })).toBeInViewport({ ratio: 1 });
+      await page.mouse.wheel(0, size.height);
+      const lastTask = tasks.getByRole('link', {
+        name: /^Wartung Enthärtungsanlage in Heizzentrale Lindenhof/,
+      });
+      await expect(lastTask).toBeInViewport({ ratio: 1 });
+    }
     for (const row of await rows.all()) {
       await row.scrollIntoViewIfNeeded();
       await expect(row, `at ${size.width} px`).toBeInViewport({ ratio: 1 });

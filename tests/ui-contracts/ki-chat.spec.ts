@@ -980,16 +980,19 @@ test('a double click on Senden sends once and leaves the new answer running', as
   expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
 });
 
-for (const input of ['mouse', 'Space'] as const) {
-  test(`releasing Stopp with ${input} keeps the draft unsent`, async ({ page }) => {
+for (const { input, key } of [{ input: 'mouse' }, { input: 'Space' }, { input: 'mouse', key: 'Enter' }]) {
+  test(`releasing Stopp with ${input}${key ? ' after ' + key : ''} keeps the draft unsent`, async ({
+    page,
+  }) => {
     await openContractFixture(page, 'ki-chat', { stylesheet: true });
-    await sendInThreadA(page, 'Erklär mir die Wartung.');
+    const commandId = await sendInThreadA(page, 'Erklär mir die Wartung.');
     await emit(page, started);
     await composer(page).fill('Und danach?');
     const stop = stopButton(page);
     if (input === 'mouse') {
       await stop.hover();
       await page.mouse.down();
+      if (key) await page.keyboard.press(key);
     } else {
       await stop.focus();
       await page.keyboard.down('Space');
@@ -1001,7 +1004,9 @@ for (const input of ['mouse', 'Space'] as const) {
     else await page.keyboard.up('Space');
     await expect(composer(page)).toHaveValue('Und danach?');
     expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toHaveLength(1);
-    expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
+    expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual(
+      key ? [{ threadId: THREAD_A, commandId }] : [],
+    );
   });
 }
 

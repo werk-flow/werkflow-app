@@ -221,7 +221,12 @@ function overlayWithCommitted<Item>(
   for (const [id, entry] of current) {
     if (id !== tempId) next.set(id, entry);
     // Keep the confirmed row visible until the server list carries it.
-    else if (!serverCarries) next.set(confirmedId, { kind: 'insert', item: confirmed, tempId });
+    else if (!serverCarries)
+      next.set(confirmedId, {
+        kind: 'insert',
+        item: confirmed,
+        tempId: confirmedId === tempId ? null : tempId,
+      });
   }
   return next;
 }

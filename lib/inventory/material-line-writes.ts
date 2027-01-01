@@ -40,6 +40,7 @@ export async function planMaterialLine(
   }: {
     target: { jobId: string; projectId: null } | { jobId: null; projectId: string };
     input: {
+      operationId: string;
       itemId: string;
       preferredLocationId?: string | null | undefined;
       plannedQuantity: number;
@@ -62,8 +63,8 @@ export async function planMaterialLine(
       p_planned_quantity: plannedQuantity,
       p_preferred_location_id: cleanText(input.preferredLocationId),
       p_notes: cleanText(input.notes),
-      p_source_kind: null,
-      p_source_id: null,
+      p_source_kind: 'material_dialog_row',
+      p_source_id: input.operationId,
     }),
   );
 

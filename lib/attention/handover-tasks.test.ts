@@ -65,6 +65,12 @@ test('a numbered job whose project has no number opens its handover by id', () =
   expect(task).toMatchObject({ targetNumber: 'A-j-1', targetHref: '/auftraege/uebergaben/auftrag/j-1' });
 });
 
+test('a numbered job missing its parent project row opens its handover by id', () => {
+  const child = { ...job('j-1', '2026-10-01T08:00:00Z'), project_id: 'p-1' };
+  const [task] = toWorkHandoverTasks([child], [], [], [], []);
+  expect(task).toMatchObject({ targetHref: '/auftraege/uebergaben/auftrag/j-1' });
+});
+
 test('a handover waits since the Berlin day its execution completed', () => {
   const tasks = toWorkHandoverTasks(
     [

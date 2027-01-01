@@ -491,29 +491,34 @@ type SiteFields = Pick<
 export async function createClientContact(
   rawClientId: string,
   rawInput: SaveClientContactInput,
+  rawAttemptKey: string,
 ): Promise<ClientContactResult> {
-  const parsed = createContactArgumentsSchema.safeParse({ clientId: rawClientId, input: rawInput });
+  const parsed = createContactArgumentsSchema.safeParse({
+    clientId: rawClientId,
+    input: rawInput,
+    attemptKey: rawAttemptKey,
+  });
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { clientId, input } = parsed.data;
+  const { clientId, input, attemptKey } = parsed.data;
   try {
     const auth = await requireManagerAndClient(clientId);
     if (!auth.success) return auth;
-    const { orgId, userId } = auth.context;
+    const { orgId, userId, admin } = auth.context;
 
     if (!input.name.trim()) {
       return { success: false, error: 'name_required' };
     }
 
-    const admin = createSupabaseAdminClient();
     if (input.siteId) {
       const site = await findOwnSite(admin, orgId, input.siteId, clientId);
       if (!site.success) return site;
     }
-    const { data, error } = await admin
-      .from('client_contacts')
-      .insert({
-        organization_id: orgId,
-        client_id: clientId,
+    const { data, error } = await admin.rpc('create_client_contact_once', {
+      p_organization_id: orgId,
+      p_actor_id: userId,
+      p_attempt_key: attemptKey,
+      p_client_id: clientId,
+      p_values: {
         name: input.name.trim(),
         role: input.role?.trim() || null,
         email: input.email ?? null,
@@ -522,15 +527,9 @@ export async function createClientContact(
         site_id: input.siteId ?? null,
         site_role: input.siteRole ?? null,
         is_primary: input.isPrimary ?? false,
-        created_by: userId,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      logError('Error creating client contact:', error);
-      return { success: false, error: 'create_failed' };
-    }
+      },
+    });
+    if (error || !data) return masterWriteRefusal(error, 'create_failed', 'Error creating client contact:');
 
     return { success: true, contact: toClientContact(data) };
   } catch (error) {
@@ -602,25 +601,30 @@ export async function updateClientContact(
 export async function createClientSite(
   rawClientId: string,
   rawInput: SaveClientSiteInput,
+  rawAttemptKey: string,
 ): Promise<ClientSiteResult> {
-  const parsed = createSiteArgumentsSchema.safeParse({ clientId: rawClientId, input: rawInput });
+  const parsed = createSiteArgumentsSchema.safeParse({
+    clientId: rawClientId,
+    input: rawInput,
+    attemptKey: rawAttemptKey,
+  });
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { clientId, input } = parsed.data;
+  const { clientId, input, attemptKey } = parsed.data;
   try {
     const auth = await requireManagerAndClient(clientId);
     if (!auth.success) return auth;
-    const { orgId, userId } = auth.context;
+    const { orgId, userId, admin } = auth.context;
 
     if (!input.name.trim()) {
       return { success: false, error: 'name_required' };
     }
 
-    const admin = createSupabaseAdminClient();
-    const { data, error } = await admin
-      .from('client_sites')
-      .insert({
-        organization_id: orgId,
-        client_id: clientId,
+    const { data, error } = await admin.rpc('create_client_site_once', {
+      p_organization_id: orgId,
+      p_actor_id: userId,
+      p_attempt_key: attemptKey,
+      p_client_id: clientId,
+      p_values: {
         name: input.name.trim(),
         street: input.street?.trim() || null,
         postal_code: input.postalCode?.trim() || null,
@@ -630,16 +634,10 @@ export async function createClientSite(
         notes: input.notes?.trim() || null,
         primary_contact_id: input.primaryContactId || null,
         is_primary: input.isPrimary ?? false,
-        created_by: userId,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
-      logError('Error creating client site:', error);
-      return { success: false, error: 'create_failed' };
-    }
+      },
+    });
+    if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
+    if (error || !data) return masterWriteRefusal(error, 'create_failed', 'Error creating client site:');
 
     return { success: true, site: toClientSite(data) };
   } catch (error) {

@@ -132,8 +132,10 @@ function JobInstructionItemEditor({
 
         event.preventDefault();
         if (event.shiftKey) return;
+        const field = event.currentTarget;
         const didSave = await handleSaveExistingItem(item);
-        if (didSave) {
+        // Whoever went on to another field meanwhile keeps it.
+        if (didSave && document.activeElement === field) {
           focusDraft();
         }
       }}

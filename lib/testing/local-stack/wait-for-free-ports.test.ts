@@ -49,3 +49,8 @@ test('a holder is named with its process, never with its peer: the log is public
   expect(output).toContain('ESTAB 127.0.0.1:54322 users:(("some tool",pid=7,fd=4))');
   expect(output).not.toContain('203.0.113.7');
 });
+
+test('a socket on a private interface stays out of the public log', () => {
+  const unrelated = 'ESTAB 0 0 10.1.0.4:54326 203.0.113.8:443 users:(("other",pid=8,fd=5))\n';
+  expect(runWait([unrelated], 0).output).toBe('');
+});

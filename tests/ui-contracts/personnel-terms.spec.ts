@@ -154,3 +154,12 @@ for (const { form, kind, edit, dialog: title, field, outdated, opened, own, othe
     await expect(third.note).toHaveValue('');
   });
 }
+
+test('the record invitation names the employee in full', async ({ page }) => {
+  await openContractFixture(page, 'personnel-terms', { stylesheet: true });
+  await land(page, { record: { userId: null, firstName: 'Rainer', lastName: 'Großmann' } });
+  await page.getByRole('button', { name: 'Zugang einladen', exact: true }).click();
+  const title = 'Zugang für Rainer Großmann einladen';
+  const dialog = page.getByRole('dialog', { name: title, exact: true });
+  await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
+});

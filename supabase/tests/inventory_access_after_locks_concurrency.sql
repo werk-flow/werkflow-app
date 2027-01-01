@@ -45,6 +45,12 @@ begin
   values (v_org, 'Haustechnik Sonnenberg Zugang', v_admin, 'ACCRACE');
   insert into public.organization_members (organization_id, user_id, role)
   values (v_org, '84600000-0000-4000-8000-000000000002', 'buero');
+  insert into public.clients (id, organization_id, name)
+  values ('84600000-0000-4000-8000-000000000070', v_org, 'Delta');
+  perform public.create_client_contact_once(v_org, '84600000-0000-4000-8000-000000000002',
+    '84600000-0000-4000-8000-000000000071', '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}');
+  perform public.create_client_site_once(v_org, '84600000-0000-4000-8000-000000000002',
+    '84600000-0000-4000-8000-000000000072', '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}');
   insert into public.inventory_suppliers (id, organization_id, name)
   values ('84600000-0000-4000-8000-000000000060', v_org, 'Großhandel Nordrohr');
   insert into public.inventory_items (id, organization_id, name, item_type, unit)
@@ -85,6 +91,23 @@ from dblink('access_setup', $read$
   where purchase_order.operation_id = '84600000-0000-4000-8000-0000000000a1'
 $read$) as ids(line_id uuid, order_id uuid, order_line_id uuid)
 cross join (values
+  -- A first save waits on the former primary, a repeat on its saved row.
+  ('create_client_contact_once',
+    'select id from public.client_contacts where id = ''84600000-0000-4000-8000-000000000071'' for update',
+    $call$select public.create_client_contact_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000073',
+      '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}')$call$),
+  ('create_client_contact_once repeated',
+    'select id from public.client_contacts where id = ''84600000-0000-4000-8000-000000000071'' for update',
+    $call$select public.create_client_contact_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000071',
+      '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}')$call$),
+  ('create_client_site_once',
+    'select id from public.client_sites where id = ''84600000-0000-4000-8000-000000000072'' for update',
+    $call$select public.create_client_site_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000074',
+      '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}')$call$),
+  ('create_client_site_once repeated',
+    'select id from public.client_sites where id = ''84600000-0000-4000-8000-000000000072'' for update',
+    $call$select public.create_client_site_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000072',
+      '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}')$call$),
   ('create_instruction_item_once',
     'select id from public.jobs where id = ''84600000-0000-4000-8000-000000000050'' for update',
     $call$select public.create_instruction_item_once(%1$L, %2$L, '84600000-0000-4000-8000-0000000000c1',

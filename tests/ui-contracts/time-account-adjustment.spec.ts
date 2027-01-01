@@ -106,6 +106,7 @@ test.describe('the dialog of one account', () => {
     await expect(hours(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(reason(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(dialog(page)).toContainText('Gib einen Grund für die Korrektur an.');
+    await expect(reason(page)).toHaveAccessibleDescription(/Gib einen Grund für die Korrektur an/);
     expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 
     // Valid hours with the reason still blank move the focus to the reason.
@@ -125,6 +126,7 @@ test.describe('the dialog of one account', () => {
     await expect(hours(page)).toBeFocused();
     await expect(hours(page)).toHaveAttribute('aria-invalid', 'true');
     await expect(dialog(page)).toContainText('Gib die Stunden als Std:Min an, etwa +12:30 oder -3:15.');
+    await expect(hours(page)).toHaveAccessibleDescription(/Gib die Stunden als Std:Min an/);
     await expect(kind(page, 'Korrektur')).toBeEnabled();
     expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 
