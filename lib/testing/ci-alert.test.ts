@@ -107,7 +107,7 @@ test('a red run opens one issue that names the failed job, its step and the run'
   expect(create).not.toContain('- Alert');
 });
 
-function nightlyAlert(results: string, skipped = false) {
+function nightlyAlert(results: string, { skipped = false, mobile = 'success' } = {}) {
   const summary = join(stub, 'summary');
   writeFileSync(summary, '');
   writeFileSync(join(stub, 'gh.log'), '');
@@ -122,7 +122,7 @@ function nightlyAlert(results: string, skipped = false) {
       GITHUB_STEP_SUMMARY: summary,
       TITLE,
       RESULTS: results,
-      MOBILE: 'success',
+      MOBILE: mobile,
       SKIPPED_FULL_RUN: String(skipped),
     },
   });
@@ -151,13 +151,20 @@ test('the nightly names every iPhone second start even on green and skipped nigh
     return message;
   });
   const red = nightlyAlert('failure success');
-  for (const { summary } of [red, nightlyAlert('success'), nightlyAlert('skipped success', true)]) {
+  for (const { summary } of [
+    red,
+    nightlyAlert('success'),
+    nightlyAlert('skipped success', { skipped: true }),
+  ]) {
     for (const message of messages) expect(summary).toContain(message);
     expect(summary).not.toContain('unrelated');
   }
   expect(red.calls).toContain('issue create --title CI alert: nightly');
   for (const message of messages) expect(red.calls).toContain(message);
   expect(red.calls).toContain('Full run / Unit');
+  // A job that ran out of time ends as cancelled.
+  const late = nightlyAlert('success cancelled', { mobile: 'cancelled' });
+  for (const message of messages) expect(late.calls).toContain(message);
 });
 
 test('an unreadable iPhone annotation still opens the nightly alert and reports the gap', () => {

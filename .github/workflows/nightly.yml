@@ -212,7 +212,7 @@ jobs:
               fi
             done
           }
-          if test "$MOBILE" = success || test "$MOBILE" = failure; then
+          if test "$MOBILE" != skipped; then
             ALERT_DETAIL="$(second_starts)"
             export ALERT_DETAIL
             test -z "$ALERT_DETAIL" || echo "$ALERT_DETAIL" >> "$GITHUB_STEP_SUMMARY"
