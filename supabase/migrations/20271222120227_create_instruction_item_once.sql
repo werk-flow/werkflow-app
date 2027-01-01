@@ -25,11 +25,19 @@ begin
   -- Lock access and the claim before taking the same owner and item locks
   -- as create_job_instruction_item, reorder_instruction_items and delete_instruction_item.
   perform app_private.lock_request_manager(p_organization_id, p_actor_id);
-  if app_private.claim_write_attempt_step(
+  if not app_private.claim_write_attempt_step(
     p_organization_id, p_actor_id, p_attempt_key, 'create_instruction_item_once',
     jsonb_build_object('job_id', p_job_id, 'project_id', p_project_id,
       'content', p_content, 'after_item_id', p_after_item_id)
   ) then
+    if not exists (
+      select 1 from public.job_instruction_items item
+      where item.organization_id = p_organization_id and item.id = p_attempt_key
+        and (item.job_id = p_job_id or item.project_id = p_project_id)
+    ) then
+      raise exception 'item_not_found';
+    end if;
+  else
     v_current_ids := app_private.lock_instruction_list(p_organization_id, p_job_id, p_project_id);
     if coalesce(btrim(p_content), '') = '' then raise exception 'content_required'; end if;
     v_position := cardinality(v_current_ids);
@@ -44,12 +52,6 @@ begin
       p_organization_id,
       v_current_ids[1:v_position] || p_attempt_key || v_current_ids[v_position + 1:]
     );
-  elsif not exists (
-    select 1 from public.job_instruction_items item
-    where item.organization_id = p_organization_id and item.id = p_attempt_key
-      and (item.job_id = p_job_id or item.project_id = p_project_id)
-  ) then
-    raise exception 'item_not_found';
   end if;
 
   -- Again after every wait: a scheduled suspension can fall due meanwhile.
