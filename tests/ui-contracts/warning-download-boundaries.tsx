@@ -18,7 +18,7 @@ import type { CreateJobInput, updateJobAssignments as serverUpdateJobAssignments
 import type { CreateJobResult, UpdateJobAssignmentsResult, UpdateJobResult } from '@/lib/jobs/types';
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import { job } from './example-job';
-import { unexpectedWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
@@ -139,7 +139,11 @@ export async function updateJobAssignments(
 
 /** The job page's other writes, which this contract never reaches. */
 export const deleteJob = unexpectedWrite;
-export const updateProject = unexpectedWrite;
+export async function updateProject(projectId: string, input: unknown) {
+  if (!window.uiContractOfficeProject) return unexpectedWrite();
+  const refusal = await holdWrite('update-project', { projectId, input });
+  return { success: false, error: refusal ?? 'update_failed' };
+}
 
 export const useOrganization = () => ({ activeOrgId: job.organizationId });
 

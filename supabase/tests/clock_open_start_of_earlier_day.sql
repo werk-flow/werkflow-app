@@ -11,6 +11,7 @@ set local role postgres;
 --    person's other organization refuses a start.
 -- 3. A clock left open since yesterday neither goes on from yesterday's start nor ends it.
 -- 4. A start captured without signal compares with the day it was captured on.
+-- 5. Only entries up to now count, in the same order as the person's clock.
 
 insert into auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -19,14 +20,14 @@ insert into auth.users (
 select ('13930000-0000-4000-8000-0000000000' || n)::uuid, '00000000-0000-0000-0000-000000000000',
   'authenticated', 'authenticated', 'earlier-start-' || n || '@example.test', '', now(),
   '{}'::jsonb, '{"first_name":"Erika","last_name":"Beispiel"}'::jsonb, now(), now()
-from generate_series(10, 21) n;
+from generate_series(10, 32) n;
 insert into public.organizations (id, name, admin_id, unique_code) values
   ('13930000-0000-4000-8000-000000000001', 'Beispiel Haustechnik', '13930000-0000-4000-8000-000000000010', 'EARLIERST1'),
   ('13930000-0000-4000-8000-000000000002', 'Andere Haustechnik', '13930000-0000-4000-8000-000000000010', 'EARLIERST2');
 insert into public.organization_members (organization_id, user_id, role)
 select ('13930000-0000-4000-8000-00000000000' || organization)::uuid,
   ('13930000-0000-4000-8000-0000000000' || n)::uuid, 'employee'
-from generate_series(1, 2) organization, generate_series(11, 21) n;
+from generate_series(1, 2) organization, generate_series(11, 32) n;
 
 create function pg_temp.day_start(p_at timestamptz) returns timestamptz language sql as $$
   select date_trunc('day', p_at at time zone 'Europe/Berlin') at time zone 'Europe/Berlin';
@@ -150,6 +151,54 @@ begin
     select (started_at = v_captured)::text from public.time_sessions
     where user_id = '13930000-0000-4000-8000-000000000021'
   ), 'true');
+end;
+$$;
+
+-- 5. The clock starts in organization 1. Run each pair of entries there and in organization 2.
+-- The start is at Berlin midnight, the past end at transaction start, and the future end at
+-- the last microsecond before the next Berlin midnight, even on a day the clocks change.
+do $$
+declare
+  v_start timestamptz := pg_temp.day_start(now());
+  v_later timestamptz := ((v_start at time zone 'Europe/Berlin' + interval '1 day') at time zone 'Europe/Berlin')
+    - interval '1 microsecond';
+  v_worker integer := 21;
+  v_open text;
+  v_pair record;
+  v_actual text;
+begin
+  for org in 1..2 loop
+    v_open := case org when 1 then 'time_transition_legacy_open' else 'time_transition_working_other_org' end;
+    for v_pair in select * from (values
+      ('future end', 'clock_out', v_later, 'clock_in', v_start, true),
+      ('past end', 'clock_out', now(), 'clock_in', v_start, false),
+      ('break end saved last', 'break_end', now(), 'clock_out', now(), false),
+      ('clock-out saved last', 'clock_out', now(), 'break_end', now(), false),
+      ('restart at clock-out', 'clock_out', now(), 'clock_in', now(), true)
+    ) as pairs(label, saved_last, last_at, saved_first, first_at, still_open) loop
+      v_worker := v_worker + 1;
+      insert into public.time_entries (organization_id, user_id, entry_type, timestamp, created_at, is_manual, status)
+      select ('13930000-0000-4000-8000-00000000000' || org)::uuid,
+        ('13930000-0000-4000-8000-0000000000' || v_worker)::uuid, kind, at_time, saved, true, 'approved'
+      from (values
+        (v_pair.saved_first, v_pair.first_at, now() - interval '1 second'),
+        (v_pair.saved_last, v_pair.last_at, now())
+      ) as entries(kind, at_time, saved);
+      begin
+        v_actual := pg_temp.clock(v_worker, 'start', 'work') ->> 'outcome';
+      exception when raise_exception then
+        v_actual := sqlerrm;
+      end;
+      perform pg_temp.expect(v_pair.label || ' in organization ' || org, v_actual,
+        case when v_pair.still_open then v_open else 'active' end);
+    end loop;
+  end loop;
+
+  -- A delayed tap still compares with every later entry, including one after receipt.
+  perform pg_temp.open_start(32, v_later);
+  perform pg_temp.expect('a captured start before a future entry',
+    pg_temp.refusal($call$select pg_temp.clock(32, 'start', 'work', now())$call$),
+    'time_transition_captured_out_of_order');
 end;
 $$;
 

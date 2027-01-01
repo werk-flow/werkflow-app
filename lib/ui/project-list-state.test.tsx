@@ -157,7 +157,9 @@ describe('a project in the list of Aufträge', () => {
     const cancelled: Job = { ...job, projectId: null, status: 'geparkt', executionState: 'cancelled' };
     const entries = buildUnifiedList([cancelled], []);
     expect(splitEntries(entries).archived).toEqual(entries);
-    expect(renderToStaticMarkup(rowState(cancelled).pill)).not.toContain('Geparkt');
+    const pill = renderToStaticMarkup(rowState(cancelled).pill);
+    expect(pill).not.toContain('Geparkt');
+    expect(pill).toContain(WORK_EXECUTION_LABELS.cancelled);
   });
 
   test.each(cases)('with $label', (example) => {

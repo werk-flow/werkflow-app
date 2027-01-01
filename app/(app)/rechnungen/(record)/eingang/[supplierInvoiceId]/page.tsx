@@ -6,6 +6,7 @@ import { readInvoiceComparison } from '@/lib/incoming-invoices/comparison-server
 import { invoiceCreditReads } from '@/lib/incoming-invoices/credit-reads';
 import { readSupplierPayments } from '@/lib/incoming-invoices/payment-read';
 import { readIncomingRecord } from '@/lib/incoming-invoices/record-read';
+import { readInvoiceReversals } from '@/lib/incoming-invoices/reversal-read';
 import { logError } from '@/lib/logging';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { resolvePageMembership } from '@/lib/org/page-context';
@@ -34,6 +35,7 @@ async function InvoiceDetailRead({ params }: Props) {
               ...read,
               ...(compare && { comparison: readInvoiceComparison(read.record.id) }),
               ...invoiceCreditReads(membership.orgId, read.record),
+              ...(values && { reversals: readInvoiceReversals(read.record.id) }),
               ...(read.record.state === 'approved' && { payments: readSupplierPayments(read.record.id) }),
             }
           : read

@@ -1,4 +1,4 @@
-import { Suspense, use, useEffect, useState } from 'react';
+import { Suspense, use, useState } from 'react';
 import { CheckCheck, ReceiptText } from 'lucide-react';
 import { RecordNextStep, type RecordStep } from '@/components/shared/record-groups';
 import type { RecordAction } from '@/components/shared/record-actions';
@@ -12,13 +12,11 @@ import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { formatGermanDate } from '@/lib/utils';
 import type { ComparisonRead } from './comparison';
 import { CreditDialog, useCreditOpening } from './credit-dialogs';
-import { ExpectedCredits } from './expected-credits';
 import { approvedVersion, useCreditSettlement } from './use-credit-settlement';
 
 export type CreditSource = {
   comparison?: ComparisonRead;
   credits?: CreditRead;
-  canReopen?: Promise<boolean>;
 };
 type Match = NoteMatches['expected_credits'][number];
 type Reviewed = { match: Match; credit: number; gross: number; version: number };
@@ -36,21 +34,6 @@ const requiresReview = [
   'expected_credit_not_found',
   'stale_version',
 ];
-/** Offers no reopening before the credits are known: the database refuses it while one is expected or assigned. */
-export function useReopening(record: InvoiceRecord, source: CreditSource['canReopen']) {
-  const [settled, setSettled] = useState<{ source: typeof source; allowed: boolean } | null>(null);
-  useEffect(() => {
-    let current = true;
-    void source?.then((allowed) => {
-      if (current) setSettled({ source, allowed });
-    });
-    return () => {
-      current = false;
-    };
-  }, [source]);
-  if (record.state === 'approved') return settled?.source === source && !!settled?.allowed;
-  return record.state !== 'to_check';
-}
 export function useInvoiceCredits(
   record: InvoiceRecord,
   organizationId: string,
@@ -221,9 +204,4 @@ export function CreditStep(props: Props) {
       <ProposedStep {...props} />
     </Suspense>
   );
-}
-export function creditSection(source: CreditSource, control: Controller, locked: boolean) {
-  return source.credits
-    ? { id: 'credits', region: <ExpectedCredits read={source.credits} control={control} locked={locked} /> }
-    : null;
 }

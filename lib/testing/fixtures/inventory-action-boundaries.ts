@@ -116,7 +116,8 @@ const {
   getInventoryOverview,
   getInventoryMovementHistory,
   getInventoryLocationOptions,
-  upsertInventoryItem,
+  createInventoryItem,
+  updateInventoryItem,
 } = await import('@/lib/inventory/catalog-actions');
 const {
   getInventoryPickerPage,
@@ -140,16 +141,21 @@ const use = { operationId, quantity: 1, note: null };
 
 const booking = { operationId, locationId: foreignLocationId, quantity: 1 };
 const take = { ...booking, itemId: foreignItemId };
-const upsert = [
-  'upsertInventoryItem',
+const createArticle = [
+  'createInventoryItem',
   () =>
-    upsertInventoryItem({
-      id: foreignItemId,
+    createInventoryItem({
+      initialLocationId: foreignLocationId,
+      initialQuantity: 3,
       name: 'Kupferrohr',
       itemType: 'material',
       unit: 'm',
       isBillable: true,
     }),
+] as const;
+const updateArticle = [
+  'updateInventoryItem',
+  () => updateInventoryItem({ id: foreignItemId, name: 'Kupferrohr', expected: { name: 'Rohr' } }),
 ] as const;
 const adjust = [
   'adjustInventoryStock',
@@ -170,7 +176,7 @@ const officeOnly = [
     'createInventoryLocation',
     () => createInventoryLocation({ name: 'Lager 2', parentLocationId: foreignLocationId }),
   ],
-  upsert,
+  updateArticle,
   adjust,
   [
     'createJobMaterialLine',
@@ -185,6 +191,7 @@ const officeOnly = [
   ['getInventoryMovementHistory', () => getInventoryMovementHistory({ tab: 'movements' })],
   changeForeignLine,
   deleteForeignLine,
+  createArticle,
 ] as const;
 
 // Field workers are refused the catalog and its writes before the service-role client exists.
@@ -382,8 +389,11 @@ await assertRefused(
 
 // The stock write functions refuse another organization's item because the
 // action passes the caller's organization; one call each.
+refuseForeignIds(world, new Map([[foreignLocationId, 'location_not_found']]));
+await assertRefused(world, [createArticle], { success: false, error: 'location_not_found' }, 'one-call');
+assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 refuseForeignIds(world, new Map([[foreignItemId, 'item_not_found']]));
-await assertRefused(world, [upsert], { success: false, error: 'item_not_found' }, 'one-call');
+await assertRefused(world, [updateArticle], { success: false, error: 'item_not_found' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 await assertRefused(world, [adjust], { success: false, error: 'movement_failed' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);

@@ -1,3 +1,4 @@
+import { changedFields } from '@/lib/jobs/edit-work-input';
 import type { UpdateJobInput } from '@/lib/jobs/actions';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import type { OpenedJobValues } from '@/lib/jobs/action-schemas';
@@ -29,29 +30,6 @@ export type EditJobDraft = {
 
 /** The job and the team as the form showed them when it opened. */
 type OpenedJob = { job: Job; userIds: string[] };
-
-type FieldValue = string | number | string[] | null;
-
-/** A value as its field shows it: blank counts as empty, and a team has no order. */
-function comparedValue(value: FieldValue): FieldValue {
-  if (Array.isArray(value)) return value.toSorted().join();
-  return (typeof value === 'string' ? value.trim() : value) || null;
-}
-
-/** The fields the edit shows differently, and the value each of them opened with. */
-function changedFields<
-  Opened extends Record<keyof Opened, FieldValue>,
-  Edited extends Record<keyof Opened, FieldValue>,
->(opened: Opened, edited: Edited): { changes: Partial<Edited>; expected: Partial<Opened> } {
-  const changes: Partial<Edited> = { ...edited };
-  const expected: Partial<Opened> = { ...opened };
-  for (const field in opened) {
-    if (comparedValue(opened[field]) !== comparedValue(edited[field])) continue;
-    delete changes[field];
-    delete expected[field];
-  }
-  return { changes, expected };
-}
 
 /**
  * The update a saved edit sends: only the fields that differ from the job as

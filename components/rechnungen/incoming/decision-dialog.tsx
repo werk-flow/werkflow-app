@@ -3,7 +3,7 @@ import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { useFormDraft } from '@/hooks/use-form-draft';
-import { invoiceRefusalText } from '@/lib/incoming-invoices/write-refusals';
+import { invoiceRefusalText, isReopeningRefusal } from '@/lib/incoming-invoices/write-refusals';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export const invoiceReasons = {
@@ -32,6 +32,7 @@ export function InvoiceDecisionDialog({
   initialReason,
   pending,
   error,
+  step,
   close,
   review,
   submit,
@@ -40,6 +41,8 @@ export function InvoiceDecisionDialog({
   initialReason: string;
   pending: boolean;
   error: string | null;
+  /** Names what to do first, where the refusal alone only states a fact. */
+  step: string | null;
   close: () => void;
   review: (reason: string) => void;
   submit: (reason: string) => void;
@@ -49,7 +52,8 @@ export function InvoiceDecisionDialog({
   const [checked, setChecked] = useState(false);
   const invalid = reason.trim() ? undefined : invoiceRefusalText('reason_required');
   const copy = invoiceReasons[decision];
-  const stale = error === 'stale_version';
+  // The page shows what changed, or the step to take first. The reason stays for the next try.
+  const stale = !!error && (error === 'stale_version' || isReopeningRefusal(error));
   function confirm() {
     if (stale) return review(reason);
     setChecked(true);
@@ -74,7 +78,7 @@ export function InvoiceDecisionDialog({
           kind: 'ready',
           onSubmit: confirm,
           submit: { label: stale ? 'Rechnung prüfen' : copy.label, pending },
-          error: error && invoiceRefusalText(error),
+          error: error && (step ?? invoiceRefusalText(error)),
           sections: [
             {
               fields: (

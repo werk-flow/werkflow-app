@@ -4,10 +4,10 @@ import { useContext } from 'react';
 import { StaleWorkList } from '../shared/stale-work-list';
 import { useBanner, type BannerVariant } from '@/components/ui/banner';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { updateProject, type UpdateProjectInput } from '@/lib/projects/actions';
+import { updateProject } from '@/lib/projects/actions';
 import { updateJob } from '@/lib/jobs/actions';
 import type { Project, ProjectWithDetails } from '@/lib/jobs/types';
-import { toLocalDateString } from '@/lib/utils';
+import { editProjectUpdateInput } from '@/lib/jobs/edit-work-input';
 import { ERROR_MESSAGES, type EditProjectForm } from './use-edit-project-form';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -48,9 +48,10 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
 
     await runSubmit(async () => {
       try {
-        const result = await updateProject(project.id, editProjectUpdateInput(project, form));
+        const input = editProjectUpdateInput(form.opened, form);
+        const result = input ? await updateProject(project.id, input) : null;
 
-        if (!result.success && result.error !== 'no_changes') {
+        if (result && !result.success && result.error !== 'no_changes') {
           const message = describeFailure(result.error, ERROR_MESSAGES, 'Unbekannter Fehler');
           if (result.error === 'name_or_description_required') {
             setContentError(message);
@@ -70,8 +71,9 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
         // A partially failed assignment sync must stay visible (no-silent-failure
         // rule); the project itself is already saved at this point.
         showBanner(projectSavedBanner(failedAssignmentCount));
-        // updateProject's and updateJob's responses render the route; 'no_changes' changed nothing.
-        const savedProject = result.success ? result.project : project;
+        // The list waits for a new render after a write. No change means no response to wait for.
+        if (!result?.success && failedAssignmentCount === toLink.length + toUnlink.length) return;
+        const savedProject = result?.success ? result.project : project;
         await onSuccess?.(jobsKnown ? { project: savedProject, selectedJobIds } : { project: savedProject });
       } catch {
         setError('Ein unerwarteter Fehler ist aufgetreten.');
@@ -80,34 +82,6 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
   };
 
   return { readOnly: stale, handleSubmit };
-}
-
-/**
- * The update of the draft against the project. A field is sent when it
- * differs from the project, an empty string included: the action stores ''
- * as null, so clearing a description, customer, number or date is an update,
- * not an omission.
- */
-function editProjectUpdateInput(project: ProjectWithDetails, form: EditProjectForm): UpdateProjectInput {
-  const { name, description, clientId, siteId, contactId, projectNumber, plannedStartDate, plannedEndDate } =
-    form;
-  const nextDescription = description.trim();
-  const nextClientId = clientId && clientId !== 'none' ? clientId : '';
-  const nextProjectNumber = projectNumber.trim();
-  const nextPlannedStartDate = plannedStartDate ? toLocalDateString(plannedStartDate) : '';
-  const nextPlannedEndDate = plannedEndDate ? toLocalDateString(plannedEndDate) : '';
-  return {
-    name: name.trim(),
-    siteId,
-    contactId,
-    ...(nextDescription !== (project.description ?? '') ? { description: nextDescription } : {}),
-    ...(nextClientId !== (project.clientId ?? '') ? { clientId: nextClientId } : {}),
-    ...(nextProjectNumber !== (project.projectNumber ?? '') ? { projectNumber: nextProjectNumber } : {}),
-    ...(nextPlannedStartDate !== (project.plannedStartDate ?? '')
-      ? { plannedStartDate: nextPlannedStartDate }
-      : {}),
-    ...(nextPlannedEndDate !== (project.plannedEndDate ?? '') ? { plannedEndDate: nextPlannedEndDate } : {}),
-  };
 }
 
 /** Links and unlinks the jobs whose selection changed; resolves to the number of failed updates. */

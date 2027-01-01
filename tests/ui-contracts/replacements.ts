@@ -11,13 +11,15 @@ export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
   setup(builder) {
     builder.onResolve(
-      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit)-actions$/ },
+      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit|reversal)-actions$/ },
       (args) => ({
         path: join(
           import.meta.dir,
           args.path.endsWith('/credit-actions')
             ? 'incoming-credit-boundaries.ts'
-            : 'incoming-record-boundaries.tsx',
+            : args.path.endsWith('/reversal-actions')
+              ? 'incoming-reversal-boundaries.ts'
+              : 'incoming-record-boundaries.tsx',
         ),
       }),
     );

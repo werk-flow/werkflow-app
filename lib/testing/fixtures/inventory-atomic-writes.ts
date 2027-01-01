@@ -2,7 +2,7 @@ import { expect, mock } from 'bun:test';
 import { resolve } from 'node:path';
 
 // Run in a child process so replaced framework modules cannot leak into other tests.
-// Drives the real upsertInventoryItem, takeJobMaterial, takeProjectMaterial,
+// Drives the real createInventoryItem, updateInventoryItem, takeJobMaterial, takeProjectMaterial,
 // returnJobMaterial and recordJobMaterialUse against a fake service-role
 // client: each save or booking is one database function call with the
 // server-resolved organization and actor and the caller's operation id, no
@@ -63,7 +63,11 @@ class Query {
 }
 
 mock.module('server-only', () => ({}));
-mock.module('next/cache', () => ({ revalidatePath: () => {}, updateTag: () => {} }));
+const revalidated: string[] = [];
+mock.module('next/cache', () => ({
+  revalidatePath: (path: string) => revalidated.push(path),
+  updateTag: () => {},
+}));
 mock.module(resolve(root, 'lib/data/cached.ts'), () => ({
   CACHE_TAGS: { inventory: () => 'inventory', jobs: () => 'jobs', projects: () => 'projects' },
 }));
@@ -95,7 +99,7 @@ console.error = (...args: unknown[]) => logged.push(args);
 
 const { returnJobMaterial, takeJobMaterial, takeProjectMaterial } = await import('../../inventory/actions');
 const { recordJobMaterialUse } = await import('../../inventory/material-use-actions');
-const { upsertInventoryItem } = await import('../../inventory/catalog-actions');
+const { createInventoryItem, updateInventoryItem } = await import('../../inventory/catalog-actions');
 
 function reset(result: RpcResult, { isManager = true }: { isManager?: boolean } = {}) {
   tables = {
@@ -108,6 +112,7 @@ function reset(result: RpcResult, { isManager = true }: { isManager?: boolean } 
   rpcResult = result;
   manager = isManager;
   logged.length = 0;
+  revalidated.length = 0;
 }
 
 const savedRow = {
@@ -138,7 +143,7 @@ const createInput = {
 //    from the server, the item payload carries neither, and the barcode and
 //    the first count travel in the same call. No table write follows.
 reset({ data: savedRow, error: null });
-const created = await upsertInventoryItem(createInput);
+const created = await createInventoryItem(createInput);
 expect(created).toMatchObject({ success: true, item: { id: ITEM, name: 'Kupferrohr' } });
 expect(rpcCalls).toHaveLength(1);
 expect(rpcCalls[0]).toMatchObject({
@@ -157,17 +162,57 @@ expect(rpcCalls[0]?.args.p_item).not.toHaveProperty('organization_id');
 expect(rpcCalls[0]?.args.p_item).not.toHaveProperty('created_by');
 expect(tableWrites).toBe(0);
 
-// 2. An edit never books a first count.
+// 2. Only changed fields reach the write. Only their new values are cleaned.
+const openedName = ' Rohr '.repeat(60);
+const edit = {
+  id: ITEM,
+  name: ' Kupferrohr ',
+  globalMinimumStock: 7.1254,
+  primaryBarcode: ' CODE-B ',
+  expected: { name: openedName, globalMinimumStock: 5, primaryBarcode: null },
+};
 reset({ data: savedRow, error: null });
-expect(
-  (await upsertInventoryItem({ ...createInput, id: ITEM, initialLocationId: null, initialQuantity: 0 }))
-    .success,
-).toBe(true);
-expect(rpcCalls[0]?.args).toMatchObject({
-  p_item_id: ITEM,
-  p_initial_location_id: null,
-  p_initial_quantity: 0,
+expect(await updateInventoryItem(edit)).toMatchObject({ success: true, item: { id: ITEM } });
+expect(rpcCalls).toEqual([
+  {
+    name: 'save_inventory_item',
+    args: {
+      p_organization_id: ORG,
+      p_actor_id: ACTOR,
+      p_item_id: ITEM,
+      p_item: {
+        name: 'Kupferrohr',
+        global_minimum_stock: 7.125,
+        _expected: { name: openedName, global_minimum_stock: 5, primary_barcode: null },
+      },
+      p_barcode: 'CODE-B',
+      p_supplier_name: null,
+      p_initial_location_id: null,
+      p_initial_quantity: 0,
+    },
+  },
+]);
+expect(tableWrites).toBe(0);
+expect(revalidated).toEqual(['/inventar']);
+
+reset(refusal('item_changed'));
+expect(await updateInventoryItem({ id: ITEM, notes: '', expected: { notes: 'Old' } })).toEqual({
+  success: false,
+  error: 'item_changed',
 });
+expect(rpcCalls[0]?.args.p_item).toEqual({ notes: null, _expected: { notes: 'Old' } });
+expect(rpcCalls[0]?.args.p_barcode).toBeNull();
+expect(revalidated).toEqual(['/inventar']);
+expect(logged).toEqual([]);
+
+reset({ data: savedRow, error: null });
+const unexpected = { ...edit, expected: { ...edit.expected, supplierId: null } };
+expect(await updateInventoryItem(unexpected)).toEqual({ success: false, error: 'invalid_input' });
+expect(await updateInventoryItem({ id: ITEM, expected: {} })).toEqual({
+  success: false,
+  error: 'no_changes',
+});
+expect(rpcCalls).toEqual([]);
 
 // 3. The function's refusals reach the caller as their code, unlogged; the
 //    ledger's refusals keep their existing codes; anything else is save_failed
@@ -182,25 +227,25 @@ for (const [result, expected] of [
   [{ data: null, error: { code: '23505', message: 'duplicate key Artikel 4711' } }, 'save_failed'],
 ] as const) {
   reset(result);
-  expect(await upsertInventoryItem(createInput)).toEqual({ success: false, error: expected });
+  expect(await createInventoryItem(createInput)).toEqual({ success: false, error: expected });
   expect(tableWrites).toBe(0);
   expect(JSON.stringify(logged)).not.toContain('4711');
 }
-expect(logged).toEqual([['upsertInventoryItem: save_inventory_item failed', { code: '23505' }]]);
+expect(logged).toEqual([['createInventoryItem: save_inventory_item failed', { code: '23505' }]]);
 
 // 4. An employee never reaches the function.
 reset({ data: savedRow, error: null }, { isManager: false });
-expect(await upsertInventoryItem(createInput)).toEqual({ success: false, error: 'not_authorized' });
+expect(await createInventoryItem(createInput)).toEqual({ success: false, error: 'not_authorized' });
 expect(rpcCalls).toEqual([]);
 
 // 4b. A create that carries its dialog's key is one create_inventory_item_once
-//     call with the same values. An edit ignores the key, a malformed one never
+//     call with the same values. An edit rejects the key, a malformed one never
 //     reaches the database, and a changed repeat is refused by its code.
 reset({ data: savedRow, error: null });
-await upsertInventoryItem(createInput);
+await createInventoryItem(createInput);
 const keyless = rpcCalls[0]?.args;
 reset({ data: savedRow, error: null });
-expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toMatchObject({
+expect(await createInventoryItem({ ...createInput, attemptKey: OPERATION })).toMatchObject({
   success: true,
   item: { id: ITEM, name: 'Kupferrohr' },
 });
@@ -212,32 +257,28 @@ expect(rpcCalls[0]?.args).not.toHaveProperty('p_item_id');
 expect(tableWrites).toBe(0);
 
 reset({ data: savedRow, error: null });
-await upsertInventoryItem({
-  ...createInput,
-  id: ITEM,
-  initialLocationId: null,
-  initialQuantity: 0,
-  attemptKey: OPERATION,
-});
-expect(rpcCalls.map(({ name }) => name)).toEqual(['save_inventory_item']);
-expect(rpcCalls[0]?.args).not.toHaveProperty('p_attempt_key');
+const keyedEdit = { ...edit, attemptKey: OPERATION };
+expect(await updateInventoryItem(keyedEdit)).toEqual({ success: false, error: 'invalid_input' });
+const createWithId = { ...createInput, id: ITEM };
+expect(await createInventoryItem(createWithId)).toEqual({ success: false, error: 'invalid_input' });
+expect(rpcCalls).toEqual([]);
 
 reset({ data: savedRow, error: null });
-expect(await upsertInventoryItem({ ...createInput, attemptKey: 'no-uuid' })).toEqual({
+expect(await createInventoryItem({ ...createInput, attemptKey: 'no-uuid' })).toEqual({
   success: false,
   error: 'invalid_input',
 });
 expect(rpcCalls).toEqual([]);
 
 reset(refusal('attempt_changed'));
-expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
+expect(await createInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
   success: false,
   error: 'attempt_changed',
 });
 expect(logged).toEqual([]);
 
 reset({ data: savedRow, error: null }, { isManager: false });
-expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
+expect(await createInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
   success: false,
   error: 'not_authorized',
 });

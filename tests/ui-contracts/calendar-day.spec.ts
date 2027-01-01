@@ -173,6 +173,12 @@ test('every day card names a person who left, on the timeline, in the all-day tr
   // The icon's <title> is its only text.
   const icon = short.locator('svg').filter({ hasText: left });
   await expect(icon).toBeVisible();
+  expect(
+    await icon.evaluate((svg) => {
+      const box = svg.getBoundingClientRect();
+      return svg.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }),
+  ).toBe(true);
 
   await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
   await expect(card(page, 'Heizung zu zweit am Tag')).toContainText(left);

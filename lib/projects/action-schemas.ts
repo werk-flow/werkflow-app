@@ -20,7 +20,36 @@ const projectFieldsSchema = z.object({
 export const createProjectInputSchema = projectFieldsSchema.extend({
   templateVersionId: blankableUuidSchema.optional(),
 });
+
+// Stored values may predate today's length limits.
+const openedProjectSchema = z
+  .strictObject({
+    name: z.string(),
+    description: z.string().nullable(),
+    clientId: uuidSchema.nullable(),
+    projectNumber: z.string().nullable(),
+    plannedStartDate: z.string().date().nullable(),
+    plannedEndDate: z.string().date().nullable(),
+    siteId: uuidSchema.nullable(),
+    contactId: uuidSchema.nullable(),
+  })
+  .partial();
+export type OpenedProjectValues = z.input<typeof openedProjectSchema>;
+
+const projectEditSchema = projectFieldsSchema.partial().extend({ expected: openedProjectSchema.optional() });
+
+function hasOpenedProjectValues({ expected, ...edit }: z.output<typeof projectEditSchema>): boolean {
+  if (!expected) return true;
+  return openedProjectSchema.keyof().options.every((field) => {
+    const required =
+      edit[field] !== undefined ||
+      (field === 'clientId' && (edit.siteId !== undefined || edit.contactId !== undefined)) ||
+      (edit.clientId !== undefined && (field === 'siteId' || field === 'contactId'));
+    return required === (expected[field] !== undefined);
+  });
+}
+
 export const updateProjectArgumentsSchema = z.object({
   projectId: uuidSchema,
-  input: projectFieldsSchema.partial(),
+  input: projectEditSchema.refine(hasOpenedProjectValues),
 });
