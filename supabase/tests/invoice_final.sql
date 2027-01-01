@@ -41,7 +41,11 @@ insert into public.jobs (id, organization_id, title, job_number, client_id, stat
 ('38100000-0000-4000-8000-000000000051', '38100000-0000-4000-8000-000000000010', 'Wartung Altbau',
  'K-51', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002'),
 ('38100000-0000-4000-8000-000000000052', '38100000-0000-4000-8000-000000000010', 'Wohnpark Großbaustelle',
- 'K-52', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002');
+ 'K-52', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002'),
+('38100000-0000-4000-8000-000000000053', '38100000-0000-4000-8000-000000000010', 'Bad erneuern',
+ 'K-53', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002'),
+('38100000-0000-4000-8000-000000000054', '38100000-0000-4000-8000-000000000010', 'Küche anschließen',
+ 'K-54', '38100000-0000-4000-8000-000000000020', 'nicht_bearbeitet', '38100000-0000-4000-8000-000000000002');
 insert into public.projects (id, organization_id, name, project_number, client_id, created_by) values
 ('38100000-0000-4000-8000-000000000060', '38100000-0000-4000-8000-000000000010', 'Wohnanlage Lindenhof',
  'KP-60', '38100000-0000-4000-8000-000000000020', '38100000-0000-4000-8000-000000000002');
@@ -425,6 +429,159 @@ begin
   end if;
 end;
 $$;
+
+-- „Korrigieren“ on a Schlussrechnung opens a draft with the totals of its lines, the whole work, never with
+-- what the instalments left (migration 20271222120166_total_a_correction_draft_from_its_lines.sql).
+create function pg_temp.draft(p_name text, p_job uuid, p_kind text, p_lines jsonb, p_totals jsonb) returns void
+language plpgsql as $$
+begin
+  insert into ids values (p_name, public.create_invoice('38100000-0000-4000-8000-000000000002',
+    '38100000-0000-4000-8000-000000000010', gen_random_uuid(), '38100000-0000-4000-8000-000000000020', 'job', p_job,
+    p_kind));
+  perform pg_temp.fill(p_name, p_lines, p_totals);
+end;
+$$;
+create function pg_temp.correct(p_name text, p_correction text) returns void language plpgsql as $$
+begin
+  insert into ids values (p_correction, (public.cancel_invoice('38100000-0000-4000-8000-000000000002',
+    '38100000-0000-4000-8000-000000000010', pg_temp.id(p_name), gen_random_uuid(), 'Falsche Menge', true,
+    public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (clock_timestamp() at time zone 'Europe/Berlin')::date) ->> 'correctionId')::uuid);
+  -- What the commit checks of the cancel's history entry and the rows it names.
+  set constraints invoice_history_kept immediate;
+  set constraints invoice_history_kept deferred;
+end;
+$$;
+create function pg_temp.totals(p_name text) returns text language sql as $$
+  select (status, line_net_cents, tax_cents, gross_cents)::text from public.invoices where id = pg_temp.id(p_name)
+$$;
+-- Two lines and a discount at 19 %, whose VAT rounds to another cent per line, one line at 7 % and one at 0 %.
+create function pg_temp.mixed_lines() returns jsonb language sql as $$
+  select jsonb_build_array(pg_temp.line(50003, 1900), pg_temp.line(50003, 1900),
+    pg_temp.line(10000, 1900) || '{"name":"Nachlass","quantity":"-1","netCents":-10000}', pg_temp.line(20005, 700),
+    pg_temp.line(5000, 0) || '{"taxCategory":"Z"}')
+$$;
+do $$
+declare
+  v_kind text;
+begin
+  -- 1.190,00 € of work, 238,00 € billed before, 952,00 € left.
+  perform pg_temp.draft('bath_deposit', '38100000-0000-4000-8000-000000000053', 'anzahlungsrechnung',
+    jsonb_build_array(pg_temp.line(20000, 1900)), '{"lineNetCents":20000,"taxCents":3800,"grossCents":23800}');
+  perform pg_temp.issue('bath_deposit');
+  perform pg_temp.draft('bath', '38100000-0000-4000-8000-000000000053', 'schlussrechnung',
+    jsonb_build_array(pg_temp.line(100000, 1900)), '{"lineNetCents":100000,"taxCents":19000,"grossCents":119000}');
+  perform pg_temp.issue_final('bath', jsonb_build_array(pg_temp.deduction('bath_deposit', 1900, 20000, 3800)),
+    '{"lineNetCents":80000,"taxCents":15200,"grossCents":95200}');
+  perform pg_temp.correct('bath', 'bath_correction');
+  if pg_temp.totals('bath_correction') is distinct from '(entwurf,100000,19000,119000)' then
+    raise exception 'the correction draft of a Schlussrechnung stores % instead of its lines'' totals',
+      pg_temp.totals('bath_correction');
+  end if;
+  if pg_temp.totals('bath') is distinct from '(storniert,80000,15200,95200)'
+    or (select (line_net_cents, tax_cents, gross_cents)::text from public.invoices
+        where cancels_invoice_id = pg_temp.id('bath')) is distinct from '(-80000,-15200,-95200)' then
+    raise exception 'the correction moved the cancelled Schlussrechnung or its Stornorechnung';
+  end if;
+
+  -- Issued without a save, the correction asks for the same rest.
+  perform public.issue_final_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+    pg_temp.id('bath_correction'), 1, gen_random_uuid(), pg_temp.snapshot(),
+    public.get_invoice_settings('38100000-0000-4000-8000-000000000010') ->> 'nextInvoiceNumber',
+    (clock_timestamp() at time zone 'Europe/Berlin')::date,
+    jsonb_build_array(pg_temp.deduction('bath_deposit', 1900, 20000, 3800)),
+    '{"lineNetCents":80000,"taxCents":15200,"grossCents":95200}');
+  if pg_temp.totals('bath_correction') is distinct from '(ausgestellt,80000,15200,95200)' then
+    raise exception 'the unsaved correction was issued as %', pg_temp.totals('bath_correction');
+  end if;
+
+  perform pg_temp.draft('kitchen_deposit', '38100000-0000-4000-8000-000000000054', 'abschlagsrechnung',
+    jsonb_build_array(pg_temp.line(20001, 1900), pg_temp.line(5001, 700)),
+    '{"lineNetCents":25002,"taxCents":4150,"grossCents":29152}');
+  perform pg_temp.issue('kitchen_deposit');
+  perform pg_temp.draft('kitchen', '38100000-0000-4000-8000-000000000054', 'schlussrechnung', pg_temp.mixed_lines(),
+    '{"lineNetCents":115011,"taxCents":18501,"grossCents":133512}');
+  perform pg_temp.issue_final('kitchen', jsonb_build_array(pg_temp.deduction('kitchen_deposit', 1900, 20001, 3800),
+    pg_temp.deduction('kitchen_deposit', 700, 5001, 350)),
+    '{"lineNetCents":90009,"taxCents":14351,"grossCents":104360}');
+  perform pg_temp.correct('kitchen', 'kitchen_correction');
+  if pg_temp.totals('kitchen_correction') is distinct from '(entwurf,115011,18501,133512)' then
+    raise exception 'the correction draft with several VAT rates stores %', pg_temp.totals('kitchen_correction');
+  end if;
+
+  -- Every other kind stores its lines' totals at issue too, so its correction keeps the original's.
+  foreach v_kind in array array['rechnung', 'anzahlungsrechnung', 'abschlagsrechnung'] loop
+    perform pg_temp.draft(v_kind, '38100000-0000-4000-8000-000000000054', v_kind, pg_temp.mixed_lines(),
+      '{"lineNetCents":115011,"taxCents":18501,"grossCents":133512}');
+    perform pg_temp.issue(v_kind);
+    perform pg_temp.correct(v_kind, v_kind || '_correction');
+    if pg_temp.totals(v_kind || '_correction') is distinct from '(entwurf,115011,18501,133512)' then
+      raise exception 'the correction draft of a % stores %', v_kind, pg_temp.totals(v_kind || '_correction');
+    end if;
+  end loop;
+end;
+$$;
+
+-- The migration's repair, as it ran: only an unsaved correction draft of a Schlussrechnung with what was left
+-- takes its lines' totals. Every other row stays, and so do that draft's version and its open page's save.
+create function pg_temp.repair_correction_drafts() returns void language plpgsql as $$
+declare
+  v_draft record;
+begin
+  for v_draft in
+    select draft.id, draft.organization_id from public.invoices draft
+    where draft.status = 'entwurf' and draft.kind = 'schlussrechnung'
+      and draft.corrects_invoice_id is not null and draft.submitted_at is null
+      and draft.organization_id = '38100000-0000-4000-8000-000000000010'
+    order by draft.id
+    for update
+  loop
+    update public.invoices draft set
+      line_net_cents = totals.line_net_cents, tax_cents = totals.tax_cents, gross_cents = totals.gross_cents
+    from app_private.invoice_line_totals(v_draft.organization_id, v_draft.id) totals
+    where draft.id = v_draft.id and draft.organization_id = v_draft.organization_id
+      and (draft.line_net_cents, draft.tax_cents, draft.gross_cents)
+        is distinct from (totals.line_net_cents, totals.tax_cents, totals.gross_cents);
+  end loop;
+end;
+$$;
+select pg_temp.correct('bath_correction', 'bath_waiting');
+select pg_temp.draft('by_hand', '38100000-0000-4000-8000-000000000054', 'schlussrechnung', pg_temp.mixed_lines(),
+  '{"lineNetCents":115011,"taxCents":18501,"grossCents":133512}');
+-- The totals drafts took before: what was left. Two rows the repair must not reach hold them too.
+update public.invoices set line_net_cents = 80000, tax_cents = 15200, gross_cents = 95200
+where id = pg_temp.id('bath_waiting');
+update public.invoices set line_net_cents = 90009, tax_cents = 14351, gross_cents = 104360
+where id in (pg_temp.id('kitchen_correction'), pg_temp.id('by_hand'), pg_temp.id('rechnung_correction'));
+select public.set_invoice_release_required('38100000-0000-4000-8000-000000000001',
+  '38100000-0000-4000-8000-000000000010', true);
+select public.submit_invoice('38100000-0000-4000-8000-000000000002', '38100000-0000-4000-8000-000000000010',
+  pg_temp.id('bath_waiting'), 1, gen_random_uuid());
+reset role;
+create temp table before_repair on commit drop as
+select invoice.id, to_jsonb(invoice) as stored from public.invoices invoice
+where invoice.organization_id = '38100000-0000-4000-8000-000000000010';
+select pg_temp.repair_correction_drafts();
+do $$
+declare
+  v_changed jsonb := (select jsonb_agg(before_repair.id) from before_repair
+    join public.invoices invoice on invoice.id = before_repair.id
+    where to_jsonb(invoice) is distinct from before_repair.stored);
+begin
+  if v_changed is distinct from jsonb_build_array(pg_temp.id('kitchen_correction'))
+    or (select to_jsonb(invoice) from public.invoices invoice where invoice.id = pg_temp.id('kitchen_correction'))
+      is distinct from (select stored || '{"line_net_cents":115011,"tax_cents":18501,"gross_cents":133512}'
+        from before_repair where id = pg_temp.id('kitchen_correction')) then
+    raise exception 'the repair changed %, the unsaved correction reads %', v_changed,
+      pg_temp.totals('kitchen_correction');
+  end if;
+end;
+$$;
+set local role service_role;
+select pg_temp.fill('kitchen_correction', pg_temp.mixed_lines(),
+  '{"lineNetCents":115011,"taxCents":18501,"grossCents":133512}');
+select public.set_invoice_release_required('38100000-0000-4000-8000-000000000001',
+  '38100000-0000-4000-8000-000000000010', false);
 
 -- A Stornorechnung of the Abschlag drafted by a direct write before the Schlussrechnung stands; it may not
 -- issue once the Schlussrechnung deducts the Abschlag.
