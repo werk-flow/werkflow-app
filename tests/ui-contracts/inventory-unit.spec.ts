@@ -3,9 +3,11 @@ import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
 
 // The unit list in the catalog (docs/features/inventory.md, "Units"): an
-// article saved before the list with a unit outside it marks the unit in its
-// form and refuses the save until a unit from the list is chosen.
+// article saved before the list with a unit outside it shows „Einheit
+// prüfen“, and its form marks the unit and refuses the save until a unit
+// from the list is chosen.
 
+const LEGACY = 'Bogen 90° 15 mm';
 const LISTED = 'Kupferrohr 15 mm';
 const UNIT_ERROR = '„Bogen“ ist keine Einheit aus der Liste. Bitte wähle eine Einheit aus.';
 
@@ -24,6 +26,16 @@ async function submitLegacyArticle(page: Page) {
 }
 
 const saves = (page: Page) => page.evaluate(() => window.uiContractInventorySaves);
+
+test('only an article with a unit outside the list shows „Einheit prüfen“, on its card and its row', async ({
+  page,
+}) => {
+  await openUnitFixture(page);
+  for (const prefix of ['Karte', 'Zeile']) {
+    await expect(page.getByLabel(`${prefix} ${LEGACY}`).getByText('Einheit prüfen')).toBeVisible();
+    await expect(page.getByLabel(`${prefix} ${LISTED}`).getByText('Einheit prüfen')).toHaveCount(0);
+  }
+});
 
 test('a failed refresh keeps the open article dialog with its entries and the last list', async ({
   page,
