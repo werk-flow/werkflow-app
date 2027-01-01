@@ -79,15 +79,13 @@ function readProcesses(): ProcessLine[] {
  * The processes under this runner as a tree. After them every other process of the command's group or
  * with its output open, because a process whose launcher ended is no longer under the runner.
  */
-export function unclosedRunReport(
-  command: StartedCommand,
-  processes = readProcesses(),
-  look = openFiles,
-): string {
+export function unclosedRunReport(command: StartedCommand): string {
   const { outputs } = command;
+  const processes = readProcesses();
   // One look at each process: a second one could contradict the first.
   const holders = processes.filter(
-    ({ pid }) => outputs.length && pid !== process.pid && look(pid).some((file) => outputs.includes(file)),
+    ({ pid }) =>
+      outputs.length && pid !== process.pid && openFiles(pid).some((file) => outputs.includes(file)),
   );
   const lines: string[] = [];
   const seen = new Set<number>();

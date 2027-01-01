@@ -75,7 +75,9 @@ end $$;
 -- One case per person and day of June 2026: what the preparation stored at the
 -- close as [target, vacation, sickness], the absences that count now, and
 -- whether the month is named. lib/time-accounts/absence-closed-months.test.ts
--- reads this table and runs it through the preparation.
+-- reads this table and runs it through the preparation. A month closed before
+-- werk-flow/werkflow-planning#1535 holds the planned minutes of an absence on a
+-- closure day; one closed after it holds none.
 create temporary table month_cases on commit drop as
 select value as item from jsonb_array_elements($cases$
 [
@@ -97,12 +99,15 @@ select value as item from jsonb_array_elements($cases$
   {"id": "a full day becomes half a day", "person": "paid", "day": 16, "base": 480, "atClose": {"sickness": "full"}, "now": {"sickness": "half_day"}, "stored": [0, 0, 480], "named": true},
   {"id": "half a day of sickness beside half a day of vacation", "person": "paid", "day": 17, "base": 480, "atClose": {"vacation": "half_day"}, "now": {"vacation": "half_day", "sickness": "half_day"}, "stored": [240, 240, 0], "named": false},
   {"id": "a day off", "person": "paid", "day": 18, "base": 0, "atClose": {}, "now": {"sickness": "full"}, "stored": [0, 0, 0], "named": false},
-  {"id": "counted sickness cancelled on a closure day", "person": "paid", "day": 19, "base": 480, "closure": true, "atClose": {"sickness": "full"}, "now": {}, "stored": [0, 0, 480], "named": true},
+  {"id": "counted sickness cancelled on a closure day", "person": "paid", "day": 19, "base": 480, "closure": true, "closedBefore1535": true, "atClose": {"sickness": "full"}, "now": {}, "stored": [0, 0, 480], "named": true},
   {"id": "half a day of vacation on a school day: the school day keeps it", "person": "paid", "day": 20, "base": 480, "school": true, "atClose": {"vacation": "half_day"}, "now": {"vacation": "half_day"}, "stored": [0, 0, 0], "named": false},
   {"id": "counted vacation cancelled on a school day", "person": "paid", "day": 21, "base": 480, "school": true, "atClose": {"vacation": "full"}, "now": {}, "stored": [0, 480, 0], "named": true},
-  {"id": "sickness reported for a closure day", "person": "paid", "day": 22, "base": 480, "closure": true, "differsFromPreparation": "the stored day looks like a day off", "atClose": {}, "now": {"sickness": "full"}, "stored": [0, 0, 0], "named": false},
+  {"id": "sickness reported for a closure day", "person": "paid", "day": 22, "base": 480, "closure": true, "atClose": {}, "now": {"sickness": "full"}, "stored": [0, 0, 0], "named": false},
   {"id": "sickness reported for a school day", "person": "paid", "day": 23, "base": 480, "school": true, "differsFromPreparation": "the stored day looks like a day off", "atClose": {}, "now": {"sickness": "full"}, "stored": [0, 0, 0], "named": false},
-  {"id": "counted half day of sickness on a closure day", "person": "paid", "day": 24, "base": 480, "closure": true, "differsFromPreparation": "the stored day looks like a full day", "atClose": {"sickness": "half_day"}, "now": {"sickness": "half_day"}, "stored": [0, 0, 480], "named": true},
+  {"id": "counted half day of sickness on a closure day", "person": "paid", "day": 24, "base": 480, "closure": true, "closedBefore1535": true, "differsFromPreparation": "the stored day looks like a full day", "atClose": {"sickness": "half_day"}, "now": {"sickness": "half_day"}, "stored": [0, 0, 480], "named": true},
+  {"id": "counted vacation kept on a closure day", "person": "paid", "day": 25, "base": 480, "closure": true, "closedBefore1535": true, "atClose": {"vacation": "full"}, "now": {"vacation": "full"}, "stored": [0, 480, 0], "named": false},
+  {"id": "vacation without minutes cancelled on a closure day", "person": "paid", "day": 26, "base": 480, "closure": true, "atClose": {"vacation": "full"}, "now": {}, "stored": [0, 0, 0], "named": false},
+  {"id": "half a day of sickness without minutes on a closure day", "person": "paid", "day": 27, "base": 480, "closure": true, "atClose": {"sickness": "half_day"}, "now": {"sickness": "half_day"}, "stored": [0, 0, 0], "named": false},
   {"id": "informational vacation the month counts", "person": "informational", "day": 1, "base": 480, "informational": true, "atClose": {"vacation": "full"}, "now": {"vacation": "full"}, "stored": [480, 480, 0], "named": false},
   {"id": "informational half day the month counts", "person": "informational", "day": 2, "base": 480, "informational": true, "atClose": {"vacation": "half_day"}, "now": {"vacation": "half_day"}, "stored": [480, 240, 0], "named": false},
   {"id": "informational full day becomes half a day", "person": "informational", "day": 3, "base": 480, "informational": true, "atClose": {"vacation": "full"}, "now": {"vacation": "half_day"}, "stored": [480, 480, 0], "named": true},
@@ -200,12 +205,12 @@ begin
   end if;
 
   -- Reopened, prepared and closed again with the absences that count now, the month stores what
-  -- it stored before where nothing changed. The days the function cannot tell apart stay named,
+  -- it stored before where neither the absence nor the rule for days off changed. The days the function cannot tell apart stay named,
   -- so a lasting hint asks the absence history too (lib/time-accounts/closed-months-missing-absences.ts).
   perform public.reopen_time_period(v_admin, v_org,
     (select id from public.time_periods where organization_id = v_org and period_start_date = '2026-06-01'),
     'Abwesenheiten nachtragen', gen_random_uuid(), repeat('b', 64));
-  delete from month_cases where item -> 'atClose' <> item -> 'now';
+  delete from month_cases where item -> 'atClose' <> item -> 'now' or item ? 'closedBefore1535';
   perform pg_temp.close_month(v_org, '2026-06-01', (select jsonb_agg(item) from month_cases),
     jsonb_build_object(v_people ->> 'informational', v_versions[1],
       v_people ->> 'assignment_changed', v_versions[1], v_people ->> 'policy_changed', v_versions[2]));

@@ -485,7 +485,7 @@ do $$ declare
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
   probe_noise constant integer := 10;
-  job_query constant jsonb := '{"workStates":true,"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
+  job_query constant jsonb := '{"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"datum","direction":"desc","enabled":true}';
   -- The first read of Aufgaben for the worker, %s: whether they do office work.
   first_sets constant text := $q$select public.read_attention_first_sets(%%1$L,%%3$L,%s,(now() at time zone 'Europe/Berlin')::date,
     now()-interval '60 days',now()+interval '90 days',10000)$q$;
@@ -517,8 +517,6 @@ do $$ declare
     'aufgaben-worker-sets', jsonb_build_array('{sickness_reports,work_artifacts}', format(first_sets, 'false')),
     -- Aufträge: the first page of active and of parked work for a manager and an employee
     -- (lib/jobs/list-server.ts). The page also counts the archive, which grows with it by design.
-    'auftraege-manager-legacy', jsonb_build_array('{jobs,projects}',
-      format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query - 'workStates')),
     'auftraege-manager', jsonb_build_array('{jobs,projects}',
       format('select public.list_job_entries_page(%%1$L,%%2$L,true,jsonb_build_object(''active'',%1$L::jsonb,''parked'',%1$L::jsonb))', job_query)),
     'auftraege-search', jsonb_build_array('{jobs,projects,clients}',
@@ -796,7 +794,12 @@ from generate_series(1,2) o, generate_series(1,100) p, generate_series(1,3) l wh
 insert into public.inventory_reservations(organization_id,job_material_line_id,item_id,location_id,quantity)
 select pg_temp.org(o),pg_temp.id('line',o,j*5+3),pg_temp.id('item',o,1+(j*5+3)%200),pg_temp.id('location',o,1),1
 from generate_series(1,2) o, generate_series(1901,2000) j;
+-- The page reads the project of each line without a job by its id. In a table of a few pages, a company's whole
+-- list costs the planner less than that, so the projects of the 500 young companies come first
+-- (werk-flow/werkflow-planning#1580).
+insert into public.projects(id,organization_id,name,project_number,created_by) select id,company,'Projekt','HY'||n,person from young;
 set local session_replication_role = origin;
+analyze public.projects;
 analyze public.job_material_lines;
 analyze public.inventory_items;
 analyze public.inventory_reservations;

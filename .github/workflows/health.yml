@@ -155,7 +155,8 @@ jobs:
   # before werk-flow/werkflow-planning#291 (pull requests 11.9 min, main 9.5 min), so it fires on a
   # rise above that level; #291 lowers it once a comparable week after the change is measured.
   # Fast's ceiling is the target for a pull request's Check (werk-flow/werkflow-planning#1228). A
-  # browser shard's leaves 7 minutes to its job timeout in ci.yml. A component job gets the
+  # browser shard's sits just above the slowest healthy shard, so it reports a shard that grew long
+  # before its job timeout in ci.yml does. A component job gets the
   # plan's 600 seconds times the slowest runner's 1.6 factor, 4 minutes short of its timeout.
   # The last ceiling is the target from first queue entry to merge (werk-flow/werkflow-planning#1274).
   ci-queue:

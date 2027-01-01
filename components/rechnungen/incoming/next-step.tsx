@@ -93,6 +93,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const [opened, setOpened] = useState<OpenReason | null>(null);
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<{ version: number; body: string; key: string }[]>([]);
   const [saved, setSaved] = useState<Saved | null>(null);
   // A hidden Activity can receive the answer before or after Back reveals it.
   const visit = useRef(0);
@@ -110,17 +111,20 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
       const started = visit.current;
       setError(null);
       const payload = { organizationId, invoiceId: snapshot.id, version: snapshot.version, decision, reason };
+      const body = JSON.stringify(payload);
+      const attemptKey = unconfirmed.find((item) => item.body === body)?.key ?? attempt.keyFor(body);
       const since = settle.markChange();
-      const result = await decideIncomingInvoice({
-        ...payload,
-        attemptKey: attempt.keyFor(JSON.stringify(payload)),
-      }).catch(() => null);
+      const result = await decideIncomingInvoice({ ...payload, attemptKey }).catch(() => null);
       if (!result?.success) {
         const code = result?.error ?? 'unconfirmed';
+        const remaining = unconfirmed.filter((a) => a.version === snapshot.version && a.body !== body);
+        if (code === 'unconfirmed') remaining.push({ version: snapshot.version, body, key: attemptKey });
+        setUnconfirmed(remaining);
         if (opened) setError(code);
         else showBanner({ variant: 'error', message: invoiceRefusalText(code) });
         return;
       }
+      setUnconfirmed([]);
       attempt.settle();
       setOpened(null);
       setDraft(null);
@@ -144,6 +148,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
     saved,
     locked,
     approve: () => decide('approve', record),
+    unconfirmed: unconfirmed.some((item) => item.version === record.version),
     approving: isPending && !opened,
     dialog: opened && (
       <InvoiceDecisionDialog
@@ -189,6 +194,7 @@ export function useInvoiceDecision(
   organizationId: string,
   stale: ReturnType<typeof useGroupRead>['stale'],
   savingDay: boolean,
+  linking: boolean,
 ) {
   const { record } = shown;
   const {
@@ -196,9 +202,10 @@ export function useInvoiceDecision(
     saved,
     locked,
     approving,
+    unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(record, organizationId, savingDay);
+  } = useInvoiceWrite(record, organizationId, savingDay || linking);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
   function command(decision: InvoiceReason): RecordAction {
@@ -245,6 +252,7 @@ export function useInvoiceDecision(
     },
     dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
+    canLinkOrder: !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.assignment,
     canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
 }

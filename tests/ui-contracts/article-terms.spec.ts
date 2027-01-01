@@ -58,6 +58,18 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
         itemId: 'filled',
         unit: 'meter',
         referenceId: 'ref-nord',
+        shownReferences: [
+          {
+            id: 'ref-nord',
+            supplierId: 'nordrohr',
+            supplierArticleNumber: 'NR-1601',
+            purchaseUnit: 'bundle',
+            packQuantity: 1,
+            baseQuantity: 25,
+            isPreferred: true,
+          },
+          expect.objectContaining({ id: 'ref-sued' }),
+        ],
         supplierId: 'nordrohr',
         supplierName: null,
         supplierArticleNumber: 'NR-1601',
@@ -225,7 +237,7 @@ for (const width of [1280, 375]) {
 }
 
 // A search by supplier number drops the open article from the page once that number changes or goes.
-async function confirmRemoval(page: Page) {
+async function openListedSuppliers(page: Page) {
   await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
   const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
     page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
@@ -237,12 +249,44 @@ async function confirmRemoval(page: Page) {
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
   const article = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
   await article.getByRole('tab', { name: 'Lieferanten' }).click();
+  const settle = (refusal: string | null) =>
+    page.evaluate((code) => window.uiContractWrites.answer?.(code), refusal);
+  return { answer, article, settle };
+}
+
+test('a refused supplier save keeps the draft and the opening number while the list refreshes', async ({
+  page,
+}) => {
+  const { answer, article, settle } = await openListedSuppliers(page);
+  await article.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Lieferant bearbeiten' });
+  const number = editor.getByRole('textbox', { name: 'Artikelnummer des Lieferanten' });
+  await number.fill('NR-3');
+  const save = editor.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
+  await answer('supplier-dropped');
+  await settle('supplier_reference_changed');
+  await expect(editor.getByText(/inzwischen geändert/)).toBeVisible();
+  await expect(number).toHaveValue('NR-3');
+  await save.click();
+  const edit = {
+    kind: 'save-supplier',
+    input: { shownReferences: [{ supplierArticleNumber: 'NR-1' }], supplierArticleNumber: 'NR-3' },
+  };
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls)).toMatchObject([edit, edit]);
+  await settle('supplier_reference_changed');
+  await editor.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(article.getByText(/Art\.-Nr\. NR-2/)).toBeVisible();
+});
+
+async function confirmRemoval(page: Page) {
+  const { answer, article, settle } = await openListedSuppliers(page);
   await article.getByRole('button', { name: 'Entfernen' }).click();
   const confirmation = page.getByRole('alertdialog');
   await confirmation.getByRole('button', { name: 'Entfernen' }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
-  const settle = (refusal: string | null) =>
-    page.evaluate((code) => window.uiContractWrites.answer?.(code), refusal);
   return { answer, article, confirmation, settle };
 }
 
@@ -311,7 +355,7 @@ test('the supplier from before a failed read stays hidden while the next read ru
   await expect(article.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
 });
 
-test('an open supplier form follows the last list that was read when a refresh fails', async ({ page }) => {
+test('an open form for the first supplier keeps it preferred while the list refreshes', async ({ page }) => {
   const { answer, article, settle } = await confirmRemoval(page);
   await page.evaluate(() => (window.uiContractArticleNumber = null));
   await settle(null);
@@ -319,12 +363,12 @@ test('an open supplier form follows the last list that was read when a refresh f
   await article.getByRole('button', { name: 'Lieferant hinzufügen' }).click();
   const preferred = page.getByRole('checkbox', { name: 'Bevorzugter Lieferant' });
   await expect(preferred).toBeDisabled();
-  // Another person adds the first supplier, then a refresh fails: the choice stays open.
+  // Another person adds the first supplier, then a refresh fails: the save would be refused, so nothing opens.
   await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
   await answer('supplier-dropped');
-  await expect(preferred).toBeEnabled();
+  await expect(preferred).toBeDisabled();
   await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
   await answer('supplier-dropped');
   await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
-  await expect(preferred).toBeEnabled();
+  await expect(preferred).toBeDisabled();
 });

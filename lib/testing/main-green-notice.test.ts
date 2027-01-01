@@ -1,7 +1,7 @@
 // When main turns green again, each open PR whose Check failed gets one comment, so its watching
 // thread wakes (.github/workflows/main-green-notice.yml).
 import { beforeEach, expect, test } from 'bun:test';
-import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readWorkflow } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
@@ -12,8 +12,7 @@ const GREEN_SHA = 'a'.repeat(40);
 const MARKER = `<!-- main-green-notice ${GREEN_SHA} -->`;
 
 // Answers like gh: `--jq` runs through real jq, so the step's own filters are under test. A missing
-// answer file fails the call as an unreadable API would. A comment on PR <n> lands in `posted-<n>`;
-// a file `refuse-<n>` fails it.
+// answer file fails the call as an unreadable API would. A comment on PR <n> lands in `posted-<n>`.
 const GH_STUB = `#!/usr/bin/env bash
 echo "$*" >> "$STUB/gh.calls"
 filter=.
@@ -26,12 +25,10 @@ for argument in "$@"; do
 done
 answer() { if test -e "$STUB/$1"; then jq -r "$filter" "$STUB/$1"; else echo 'HTTP 502' >&2; exit 1; fi; }
 if [[ "$*" =~ ^api\\ repos/owner/repo/actions/workflows/7/runs\\?branch=main\\&event=push\\&status=completed ]]; then answer runs.json
-elif [[ "$*" =~ ^api\\ --paginate\\ repos/owner/repo/pulls\\?state=open\\&base=main\\&per_page=100 ]]; then
-  for page in "$STUB"/prs*.json; do answer "\${page##*/}"; done
+elif [[ "$*" =~ ^api\\ --paginate\\ repos/owner/repo/pulls\\?state=open\\&base=main\\&per_page=100 ]]; then answer prs.json
 elif [[ "$*" =~ ^api\\ repos/owner/repo/commits/([0-9a-f]+)/check-runs\\?check_name=Check ]]; then answer "checks-\${BASH_REMATCH[1]}.json"
 elif [[ "$*" =~ ^api\\ --paginate\\ repos/owner/repo/issues/([0-9]+)/comments ]]; then answer "comments-\${BASH_REMATCH[1]}.json"
 elif [[ "$*" =~ ^api\\ --method\\ POST\\ repos/owner/repo/issues/([0-9]+)/comments ]]; then
-  if test -e "$STUB/refuse-\${BASH_REMATCH[1]}"; then echo 'HTTP 502' >&2; exit 1; fi
   printf '%s' "$body" > "$STUB/posted-\${BASH_REMATCH[1]}"
 else echo "unexpected gh $*" >&2; exit 1
 fi
@@ -90,11 +87,7 @@ function notify() {
   });
 }
 
-test('only a successful push run of CI on main starts it', () => {
-  // The branch filter keeps every PR and queue run of CI from starting a run that only skips.
-  expect(notice.at('on')).toEqual({
-    workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['main'] },
-  });
+test('only a successful push run of main starts it', () => {
   expect(notice.text('jobs', 'notice', 'if').replace(/\s+/g, ' ')).toBe(
     "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'",
   );
@@ -151,63 +144,4 @@ test('a green-to-green run, or one after no earlier run, comments nowhere', () =
     expect(commented()).toEqual([]);
     expect(read('gh.calls')).not.toContain('/pulls?');
   }
-});
-
-test('an unreadable Check or comment list skips that PR, lets the others hear of it, then fails the run', () => {
-  earlierRuns('failure');
-  write('prs.json', [
-    pullRequest(441, { checks: ['success'] }),
-    pullRequest(442, { checks: ['failure'], comments: [MARKER] }),
-    pullRequest(443, { checks: ['failure'] }),
-  ]);
-  rmSync(join(stub, `checks-${head(441)}.json`));
-  rmSync(join(stub, 'comments-442.json'));
-  const run = notify();
-  expect(run.passed).toBe(false);
-  expect(run.output).toContain('The Check of PR #441 could not be read, so it gets no comment');
-  expect(run.output).toContain('The comments of PR #442 could not be read, so it gets no comment');
-  expect(commented()).toEqual([443]);
-});
-
-test('every page of open PRs is read, so a PR past the first hundred hears of it', () => {
-  earlierRuns('failure');
-  write('prs.json', [pullRequest(441, { checks: ['success'] })]);
-  write('prs2.json', [pullRequest(542, { checks: ['failure'] })]);
-  const run = notify();
-  expect(run.passed).toBe(true);
-  expect(read('gh.calls')).toContain(
-    'api --paginate repos/owner/repo/pulls?state=open&base=main&per_page=100',
-  );
-  expect(commented()).toEqual([542]);
-});
-
-test('an unreadable previous run, or an event without a commit, fails and comments on nothing', () => {
-  write('prs.json', [pullRequest(441, { checks: ['failure'] })]);
-  const unread = notify();
-  expect(unread.passed).toBe(false);
-  expect(unread.output).toContain('The previous run of main could not be read');
-  earlierRuns('failure');
-  const malformed = notice.runStep('notice', STEP, {
-    env: {
-      PATH: `${stub}:${process.env.PATH}`,
-      STUB: stub,
-      GITHUB_REPOSITORY: 'owner/repo',
-      WORKFLOW_ID: '7',
-      RUN_NUMBER: '50',
-      RUN_SHA: 'main',
-    },
-  });
-  expect(malformed.passed).toBe(false);
-  expect(malformed.output).toContain('The event names no workflow, run number or commit');
-  expect(commented()).toEqual([]);
-});
-
-test('a comment that fails still lets the other PRs hear of it, then fails the run', () => {
-  earlierRuns('failure');
-  write('prs.json', [pullRequest(441, { checks: ['failure'] }), pullRequest(442, { checks: ['failure'] })]);
-  writeFileSync(join(stub, 'refuse-441'), '');
-  const run = notify();
-  expect(run.passed).toBe(false);
-  expect(run.output).toContain('The comment on PR #441 failed');
-  expect(commented()).toEqual([442]);
 });

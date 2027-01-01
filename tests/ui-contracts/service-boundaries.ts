@@ -45,6 +45,13 @@ function initializeServiceBoundaries(): void {
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
       if (
+        window.handoverView &&
+        typeof input === 'string' &&
+        input.startsWith('/api/buchhaltung?stapel=') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
+      if (
         window.uiContractFixture === 'incoming-invoices' &&
         input === '/api/eingangsrechnungen' &&
         init?.method === 'POST'
@@ -273,7 +280,6 @@ export async function transferInventoryStock(input: unknown) {
   const error = await holdWrite('transfer', input);
   return error ? { success: false, error } : { success: true };
 }
-export const setJobMaterialReservation = unexpectedWrite;
 /** A fixture with a history publishes the id of each visit here, as Next's `bfcacheId`. */
 export const ContractVisit = createContext('_b_0_');
 

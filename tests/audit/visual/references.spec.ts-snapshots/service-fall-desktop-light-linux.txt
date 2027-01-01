@@ -66,7 +66,8 @@ Verknüpfen
 Duplikate und Folgefälle bleiben als eigene Vorgänge erhalten.
 Noch keine verwandten Servicefälle.
 Dieser Fall steht für sich. Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“.
-Dokumente & Bilder (0)
+Dokumente & Bilder
+0
 Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie.
 Verknüpfen
 Hochladen

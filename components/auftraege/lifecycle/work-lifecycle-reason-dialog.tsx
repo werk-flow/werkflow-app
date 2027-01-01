@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { usePendingTask } from '@/hooks/use-server-action';
 import type { ActionResult } from '@/lib/action-result';
+import { LifecycleSubmit } from './work-lifecycle-submit';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -81,9 +82,7 @@ export function ReasonDialog({ title, description, submitLabel, onClose, onSubmi
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Abbrechen
             </Button>
-            <Button pending={pending} type="submit" disabled={pending}>
-              {submitLabel}
-            </Button>
+            <LifecycleSubmit pending={pending}>{submitLabel}</LifecycleSubmit>
           </DialogFooter>
         </form>
       </DialogContent>

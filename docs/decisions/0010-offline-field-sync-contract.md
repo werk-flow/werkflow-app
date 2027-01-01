@@ -765,3 +765,10 @@ Decided for werk-flow/werkflow-planning#1548. The text above stays as written; w
 ## Amendment 2026-12-31: a blocker and the end of a break
 
 Decided for werk-flow/werkflow-planning#1548. It limits the last sentence of the **Blocked job** point above to a job that is still in progress: there a worker can end a break despite an open blocker. When the job was interrupted during the break, a break end from after the interruption would resume it, so an open blocker or start dependency refuses it.
+
+## Amendment 2026-12-31: a booking, a correction and a photo refuse text the database cannot hold
+
+Decided for werk-flow/werkflow-planning#1551. It extends the "Text" rule of [the report draft's amendment](#amendment-2026-12-22-a-report-draft-the-server-cannot-store-as-sent-is-refused) to the note of a `material.booking`, the `reason` of a `time.correction_request` and the `fileName` of a `document.register`. Each answers `rejected` with `invalid`, and the operations behind it go on. No outcome code is new.
+
+- **Kept operations.** The phone reads a stored booking or photo by its own looser format, never by the payload's contract. One that an earlier app version kept with such a text stays readable, is sent and comes back refused. Its person books anew or takes the photo again.
+- **File names.** The person does not type a photo's name, so the phone never asks about it: a name the database cannot hold becomes the name of a photo without one.

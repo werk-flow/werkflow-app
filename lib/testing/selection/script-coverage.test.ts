@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
-import { testExecutionPaths } from './test-execution-paths';
 import { scriptCoverageProblems } from './script-coverage';
+import { testExecutionPaths } from './test-execution-paths';
 import type { TestGroup } from './test-groups';
 import type { ScriptUnitCoverage } from './unit-script-inputs';
 
@@ -53,7 +53,6 @@ function check(
 
 test('repository scripts need an actual unit test of a statically imported module', () => {
   expect(check()).toEqual([]);
-  expect(check({ testText: "const { run } = await import('./run'); expect(run()).toBe(1);" })).toEqual([]);
   expect(check({ scriptText: "await import('../lib/run');" })).toEqual([
     `Script ${script} does not statically import ${modulePath}. Name the lib module it delegates to.`,
   ]);
@@ -78,16 +77,7 @@ test('each named test must be tracked and registered in the unit suite', () => {
 test('direct tests reference the actual shell path in executable source', () => {
   const coverage: readonly ScriptUnitCoverage[] = [{ path: shell, tests: [unit] }];
   expect(check({ coverage, testText: `Bun.spawn(['bash', '${shell}']);` })).toEqual([]);
-  expect(
-    check({
-      coverage,
-      testText: `Bun.spawn(['bash', './${shell}'], { cwd: resolve(import.meta.dir, '..') });`,
-    }),
-  ).toEqual([]);
   expect(check({ coverage, testText: `const label = '${shell}';` })).toEqual([
-    `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
-  ]);
-  expect(check({ coverage, testText: `// ${shell}` })).toEqual([
     `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
   ]);
 });

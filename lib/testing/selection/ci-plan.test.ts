@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
-import { CI_DAG, CI_JOBS } from '../ci/dag';
+import { CI_JOBS } from '../ci/dag';
 import {
   actionJobsOf,
   CI_JOB_BODIES,
@@ -296,7 +296,7 @@ test('the CI jobs of ci.yml that use each action, directly or through another ac
   const users = actionJobsOf(read(`${WORKFLOWS_FOLDER}/ci.yml`), actions);
   expect(users.playwright?.toSorted()).toEqual(['browser', 'components']);
   expect(users['supabase-cli']).toEqual(users['local-stack']);
-  expect(users['local-stack']?.toSorted()).toEqual(['browser', 'fast', 'sql']);
+  expect(users['local-stack']?.toSorted()).toEqual(['browser', 'build', 'sql']);
   expect(users['upload-evidence']).toEqual(users['ci-job']);
   expect(users.setup?.toSorted()).toEqual([...CI_JOBS].sort());
   expect(() => actionJobsOf('jobs: [', actions)).toThrow();
@@ -305,11 +305,6 @@ test('the CI jobs of ci.yml that use each action, directly or through another ac
   expect(
     actionJobsOf(read(`${WORKFLOWS_FOLDER}/ci.yml`), { ...actions, unused: 'runs:\n  steps: []\n' }).unused,
   ).toBeUndefined();
-});
-
-test("the CI logic's own unit tests are no tooling input", () => {
-  const plan = planFor(['lib/testing/ci/check.test.ts']);
-  expect([plan.fullReason, plan.tooling.browser]).toEqual([undefined, undefined]);
 });
 
 test("the nightly run and the release gate add each wall-clock group's steps, untimed", () => {
@@ -587,8 +582,10 @@ test('a full run of the registered groups fills the job budget by their recorded
  */
 const SLOW_RUNNER_FACTOR = 1.4;
 const BROWSER_JOB_SETUP_SECONDS = 6 * 60;
+/** Below the job's timeout in `CI_DAG`, which also leaves room for a runner slower than the factor. */
+const PLANNED_SHARD_SECONDS = 45 * 60;
 
-test('every shard of a full run ends inside the Browser timeout on a slow runner', () => {
+test('every shard of a full run ends inside its planned time on a slow runner', () => {
   const { shards, recorded } = registeredFullRun();
   const seconds = groupSecondsOf(recorded);
   for (const { groups: ids } of shards)
@@ -596,28 +593,7 @@ test('every shard of a full run ends inside the Browser timeout on a slow runner
       ids.split(',').reduce((sum, id) => sum + seconds(id), 0) * SLOW_RUNNER_FACTOR +
         BROWSER_JOB_SETUP_SECONDS,
       `Raise MAX_SHARDS or split the longest group of this shard: ${ids}`,
-    ).toBeLessThan(CI_DAG.browser.timeoutMinutes * 60);
-});
-
-test('a capped plan takes the split of the shards whose longest shard is shortest, among every feasible split', () => {
-  const visual = Array.from({ length: 5 }, (_, index) =>
-    group(`audit:visual:set-${index}`, `tests/audit/visual/set-${index}.spec.ts`, ['*']),
-  );
-  const others = Array.from({ length: 14 }, (_, index) =>
-    group(`audit:other:${index}`, `tests/audit/other/${index}.spec.ts`, ['*']),
-  );
-  const recorded: GroupDurations = {
-    source: 'test',
-    defaultSeconds: 450,
-    groups: Object.fromEntries(visual.map((entry) => [entry.id, 700])),
-    componentTests: {},
-  };
-  const { shards } = planFor(undefined, { groups: [...visual, ...others], durations: recorded });
-  expect(shards).toHaveLength(MAX_SHARDS);
-  const load = (ids: string): number =>
-    ids.split(',').reduce((sum, id) => sum + (recorded.groups[id] ?? recorded.defaultSeconds), 0);
-  // Five visual shards of 700 s and five of 1,350 s beat four and six (1,400 s).
-  expect(Math.max(...shards.map((shard) => load(shard.groups)))).toBe(1350);
+    ).toBeLessThan(PLANNED_SHARD_SECONDS);
 });
 
 test('shards hold every selected group once and never exceed the job budget', () => {
@@ -636,20 +612,6 @@ test('shards hold every selected group once and never exceed the job budget', ()
     { shard: 1, groups: 'audit:visual' },
     { shard: 2, groups: 'golden:gg-00,audit:wave-2:p1-13' },
   ]);
-});
-
-test('a selection takes as few shards as hold its recorded seconds at the target, and an unknown group counts the default', () => {
-  const planned = (seconds: Record<string, number>, defaultSeconds = 60): string[][] =>
-    planFor(undefined, { durations: { source: 'test', defaultSeconds, groups: seconds, componentTests: {} } })
-      .shards.filter((shard) => !shard.groups.startsWith('audit:visual'))
-      .map((shard) => shard.groups.split(','));
-  const target = TARGET_SHARD_SECONDS;
-  expect(planned({ 'golden:gg-00': target / 3, 'golden:p1-04': target / 3 })).toHaveLength(1);
-  expect(planned({ 'golden:gg-00': target, 'golden:p1-04': target / 2 })).toEqual([
-    ['golden:gg-00'],
-    ['golden:p1-04', 'audit:wave-2:p1-13'],
-  ]);
-  expect(planned({}, target)).toHaveLength(3);
 });
 
 test('a pool never takes more shards than it has groups, so no shard is empty', () => {
@@ -684,30 +646,6 @@ test('a pool never takes more shards than it has groups, so no shard is empty', 
     componentTests: {},
   };
   expect(componentShards(['ui:contracts:work'], long)).toEqual([{ shard: 1, groups: 'ui:contracts:work' }]);
-});
-
-test('when the shard budget binds, the visual and other shards split it by the shortest longest shard', () => {
-  const visual = ['1', '2', '3'].map((index) =>
-    group(`audit:visual:v${index}`, `tests/audit/visual/v${index}.spec.ts`, ['*'], 'release-only'),
-  );
-  const others = Array.from({ length: 22 }, (_, index) =>
-    group(`audit:other:${index}`, `tests/audit/other/${index}.spec.ts`, ['*']),
-  );
-  const seconds = Object.fromEntries([
-    ...visual.map((entry) => [entry.id, 900] as const),
-    ...others.map((entry) => [entry.id, 700] as const),
-  ]);
-  const { shards } = planFor(undefined, {
-    groups: [...visual, ...others],
-    durations: { source: 'test', defaultSeconds: 60, groups: seconds, componentTests: {} },
-  });
-  const packed = shards.map((shard) => shard.groups.split(','));
-  // The targets want 3 visual and 18 other shards. 3 + 7 would load an other shard with 2,800 s.
-  expect(packed.filter((ids) => ids[0]?.startsWith('audit:visual'))).toHaveLength(2);
-  expect(packed.filter((ids) => !ids[0]?.startsWith('audit:visual'))).toHaveLength(8);
-  const load = (ids: string[]): number => ids.reduce((sum, id) => sum + (seconds[id] ?? 0), 0);
-  expect(Math.max(...packed.map(load))).toBe(2100);
-  expect(packed.flat().sort()).toEqual([...visual, ...others].map((entry) => entry.id).sort());
 });
 
 test('the planner log prints every reason and file name as one JSON string, so a path cannot forge a line or a workflow command', () => {

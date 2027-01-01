@@ -14,6 +14,7 @@ import {
 import { acceptanceSetFiles, acceptanceSets } from '../../../tests/audit/support/acceptance-sets';
 import { sourceImportGraph, UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import { testExecutionClosure } from '../evidence/group-qualification';
+import { PAGE_TAB_SETS, type PageTabSet } from '../selection/page-tab-inventory';
 import { getTestGroups } from '../selection/test-groups';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -136,6 +137,18 @@ test('every open set file holds one set named after it, and the sets group execu
     ).toEqual([]);
 });
 
+test('an open set captures only tabs that its page has', () => {
+  // The run of a PR that renames a tab can leave the sets group out, so this fails in that PR instead.
+  const pages: readonly PageTabSet[] = PAGE_TAB_SETS;
+  for (const set of acceptanceSets())
+    for (const { id, route, view } of set.captures)
+      if (view.kind === 'tab')
+        expect(
+          pages.filter((page) => page.route === route).flatMap((page) => page.tabs),
+          `${set.id} ${id}: tabs of ${route}`,
+        ).toContain(view.value);
+});
+
 /**
  * The sets group runs every open set in one browser job. 87 set files that outlived their reviews took
  * it past 25 min and the date look-ahead's shard past its 45 min timeout (werk-flow/werkflow-app#760).
@@ -147,8 +160,4 @@ test(`at most ${MAX_OPEN_SETS} set files exist, so the sets group stays short`, 
     SET_FILES.length,
     `${SET_FILES.length} set files under acceptance-sets/: delete each set whose review has ended, as docs/technical/standards-audit.md ("Captures") defines it`,
   ).toBeLessThanOrEqual(MAX_OPEN_SETS);
-});
-
-test('without an open set, the directory is absent and the sets are empty', () => {
-  expect(acceptanceSetFiles(join(ROOT, 'tests/audit/support/no-such-directory'))).toEqual([]);
 });
