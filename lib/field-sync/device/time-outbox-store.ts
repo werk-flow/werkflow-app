@@ -10,6 +10,7 @@ import {
   type TimeOutbox,
 } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
+import { withTimeStops } from './time-stop';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
@@ -95,7 +96,12 @@ function withContents(
       else if (concerns(record)) return transaction.abort();
     }
     contents.events.sort((left, right) => left.sequence - right.sequence);
-    handle(contents);
+    try {
+      handle(contents);
+    } catch {
+      // A refused localStorage read or a synchronous write failure must abort the whole change.
+      transaction.abort();
+    }
   };
 }
 
@@ -124,18 +130,27 @@ async function transact<Result>(
   }
 }
 
-function outboxOf(contents: OutboxContents, holder: OutboxHolder): TimeOutbox {
+function outboxOf(contents: OutboxContents, holder: OutboxHolder, afterCommit?: (() => void)[]): TimeOutbox {
+  const stored = contents.events.filter(
+    (event) => event.userId === holder.userId && event.organizationId === holder.organizationId,
+  );
   return {
     clock: contents.clocks.find((clock) => clock.holder === todayHolderKey(holder)) ?? null,
-    events: contents.events.filter(
-      (event) => event.userId === holder.userId && event.organizationId === holder.organizationId,
-    ),
+    events: withTimeStops(stored, afterCommit),
   };
 }
 
 /** The holder's unsent events and clock. Throws when the device storage fails or holds an unreadable record. */
-export function readTimeOutbox(holder: OutboxHolder): Promise<TimeOutbox> {
-  return transact('readonly', readerFor(holder.userId), (contents) => outboxOf(contents, holder));
+export async function readTimeOutbox(holder: OutboxHolder): Promise<TimeOutbox> {
+  return (await readTimeOutboxState(holder)).outbox;
+}
+
+/** Read the same result a change returns, even when the device cannot commit a write. */
+export function readTimeOutboxState(holder: OutboxHolder): ReturnType<typeof changeTimeOutbox> {
+  return transact('readonly', readerFor(holder.userId), (contents) => ({
+    outbox: outboxOf(contents, holder),
+    deviceHoldsEvents: contents.events.length + contents.othersUnreadable > 0,
+  }));
 }
 
 /**
@@ -144,17 +159,18 @@ export function readTimeOutbox(holder: OutboxHolder): Promise<TimeOutbox> {
  * all, and another tab's change is never overwritten by a stale read. Answers the outbox after the
  * change and whether any person's event is left on the device.
  */
-export function changeTimeOutbox(
+export async function changeTimeOutbox(
   holder: OutboxHolder,
   change: (current: TimeOutbox) => TimeOutbox | null,
 ): Promise<{ outbox: TimeOutbox; deviceHoldsEvents: boolean }> {
-  return transact('readwrite', readerFor(holder.userId), (contents, transaction) => {
-    const current = outboxOf(contents, holder);
+  const afterCommit: (() => void)[] = [];
+  const result = await transact('readwrite', readerFor(holder.userId), (contents, transaction) => {
+    const current = outboxOf(contents, holder, afterCommit);
     const next = change(current) ?? current;
     const events = transaction.objectStore(EVENTS);
     const kept = new Set(next.events.map((event) => event.operationId));
     for (const event of current.events) if (!kept.has(event.operationId)) events.delete(event.operationId);
-    for (const event of next.events) if (!current.events.includes(event)) events.put(event);
+    for (const event of next.events) if (!contents.events.includes(event)) events.put(event);
     const clocks = transaction.objectStore(CLOCKS);
     if (next.clock && next.clock !== current.clock)
       clocks.put({ ...next.clock, base: next.clock.base && storedClockFacts(next.clock.base) });
@@ -162,6 +178,8 @@ export function changeTimeOutbox(
     const others = contents.events.length - current.events.length + contents.othersUnreadable;
     return { outbox: next, deviceHoldsEvents: others + next.events.length > 0 };
   });
+  for (const clear of afterCommit) clear();
+  return result;
 }
 
 /**
@@ -171,5 +189,8 @@ export function changeTimeOutbox(
 export function readWholeTimeOutbox(
   userId?: string,
 ): Promise<{ clocks: StoredClock[]; events: StoredTimeEvent[]; othersUnreadable: number }> {
-  return transact('readonly', userId ? readerFor(userId) : EVERYONE, (contents) => contents);
+  return transact('readonly', userId ? readerFor(userId) : EVERYONE, (contents) => ({
+    ...contents,
+    events: withTimeStops(contents.events),
+  }));
 }

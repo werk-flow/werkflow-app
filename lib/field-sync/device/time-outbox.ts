@@ -11,7 +11,8 @@ import {
   type TimeEventCapture,
 } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder, TimeOutbox } from '@werkflow/domain/time-outbox-record';
-import { changeTimeOutbox } from './time-outbox-store';
+import { changeTimeOutbox, readTimeOutboxState } from './time-outbox-store';
+import { keepTimeStop } from './time-stop';
 import { mayKeepUnder } from './today-wipe';
 
 // For the components only: both go once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
@@ -63,14 +64,22 @@ export function captureTimeEvent(
  * one, the clock keeps that expectation for an action a page kept meanwhile and the outbox takes in
  * later (`after`). A stopped event stays with the server's answer.
  */
-export function settleFirstTimeEvent(
+export async function settleFirstTimeEvent(
   holder: OutboxHolder,
   operationId: string,
   answer: HeadAnswer,
   /** When the device applied the answer: a page that read the server before it expects `after`. */
   at: Date,
 ): ReturnType<typeof changeTimeOutbox> {
-  return changeTimeOutbox(holder, (current) => outboxAfterAnswer(current, holder, operationId, answer, at));
+  try {
+    return await changeTimeOutbox(holder, (current) =>
+      outboxAfterAnswer(current, holder, operationId, answer, at),
+    );
+  } catch (error) {
+    if (answer.kind === 'recorded') throw error;
+    keepTimeStop(holder, operationId, answer.verdict);
+    return readTimeOutboxState(holder);
+  }
 }
 
 /** Lets a refused first event be sent again, unchanged, after the person asked for it. */
