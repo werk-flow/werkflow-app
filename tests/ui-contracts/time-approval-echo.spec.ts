@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LIVE_TARGET_MS } from '@/lib/testing/responsiveness-tolerance';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { addSecondSession } from './time-approval-support';
 
 // The approval list reads its own review once (freshness contract, rule 8): the
 // read after the review covers the review's echo, the two reviewed entries in one
@@ -36,7 +37,10 @@ async function changeReviewedEntry(page: Page): Promise<void> {
 }
 
 async function approve(page: Page): Promise<void> {
-  await page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true }).click();
+  await page
+    .getByTestId('pending-session-contract-session-in')
+    .getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true })
+    .click();
   await expectHeldWrite(page, 'review-entries');
 }
 
@@ -121,12 +125,22 @@ test('a refusal releases a waiting change and stops holding later changes', asyn
   await sessionReads(page, 4);
 });
 
-test('a lost review answer cannot hold a colleague’s changes past the live target', async ({ page }) => {
+test('a second approval preserves a colleague’s queued read even if neither answer arrives', async ({
+  page,
+}) => {
+  await addSecondSession(page);
+  await sessionReads(page, 2);
   await approve(page);
   await changeReviewedEntry(page);
-  await page.clock.runFor(LIVE_TARGET_MS);
+  // The hold expires before the second press, but the shared debounce has not fired yet.
+  const secondPress = 1_050;
+  await page.clock.runFor(secondPress);
   await sessionReads(page, 2);
+  await page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true }).click();
+  await expectHeldWrite(page, 'review-entries', 'review-entries');
+  await page.clock.runFor(LIVE_TARGET_MS - secondPress);
+  await sessionReads(page, 3);
   await emitOwnEcho(page);
   await page.clock.runFor(400);
-  await sessionReads(page, 3);
+  await sessionReads(page, 4);
 });

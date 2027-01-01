@@ -613,6 +613,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   return useViewState(
     { data, enabled, hasSettled, isRefreshing, isStale, error },
-    { refresh, replace, invalidate: discard, setDataExternally },
+    // A new save invalidates stale results, but only teardown cancels an uncovered echo's queued read.
+    { refresh, replace, invalidate: saveEchoes ? reads.discard : discard, setDataExternally },
   );
 }
