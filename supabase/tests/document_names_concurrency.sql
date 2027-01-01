@@ -7,9 +7,10 @@
 -- repeats it after a lost answer (werk-flow/werkflow-planning#1213). The second
 -- call waits for the document's lock and answers with the first one's document.
 --
--- Finally a move into a child while its parent goes to the trash,
--- two managers moving folders into each other, and an office member who is
--- suspended while they write (werk-flow/werkflow-planning#1527).
+-- Finally a move into a child while its parent goes to the trash, a copy and
+-- a new subfolder in a folder that goes there, two managers moving folders into
+-- each other, and an office member who is suspended while they write
+-- (werk-flow/werkflow-planning#1527).
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -175,6 +176,59 @@ begin
     where d.organization_id = v_org and d.id = v_document and f.id = v_child
       and d.deleted_at is not null and f.deleted_at is not null
   ) then raise exception 'folder deletion missed the document moved into its child'; end if;
+end $$;
+
+-- A copy and a new subfolder hold only their foreign key's lock on the folder.
+-- Its deletion waits for them too: it trashes the copy, and it is refused
+-- for a subfolder it could not lock.
+do $$
+declare
+  v_admin constant uuid := '13031000-0000-4000-8000-000000000001';
+  v_org constant uuid := '13031000-0000-4000-8000-000000000010';
+  v_source constant uuid := '13031000-0000-4000-8000-000000000042';
+  v_copy constant uuid := '13031000-0000-4000-8000-000000000044';
+  v_copied_into constant uuid := '13031000-0000-4000-8000-000000000064';
+  v_extended constant uuid := '13031000-0000-4000-8000-000000000065';
+  v_deleted integer;
+  v_error text;
+begin
+  perform dblink_exec('name_race_setup', format($sql$
+    insert into public.document_folders (id, organization_id, name, created_by)
+    values (%1$L, %3$L, 'Kopien', %4$L), (%2$L, %3$L, 'Aufmaß', %4$L)
+  $sql$, v_copied_into, v_extended, v_org, v_admin));
+
+  perform dblink_exec('name_race_first', 'begin');
+  perform * from dblink('name_race_first', format(
+    'select (public.copy_document(%L, %L, %L, %L, %L, %L, %L)).id', v_admin, v_org, v_source, v_copy,
+    v_copied_into, v_org || '/' || v_copy || '/image.jpg', 'image.jpg'
+  )) as copied(id uuid);
+  perform dblink_send_query('name_race_second', format(
+    'select public.delete_document_folder(%L, %L, %L)', v_admin, v_org, v_copied_into
+  ));
+  perform pg_temp.await_second_session(true);
+  perform dblink_exec('name_race_first', 'commit');
+  select n into v_deleted from dblink_get_result('name_race_second') as deletion(n integer);
+  perform * from dblink_get_result('name_race_second') as deletion(n integer);
+  if v_deleted is distinct from 1 or not exists (
+    select 1 from public.documents where id = v_copy and deleted_at is not null
+  ) then raise exception 'folder deletion missed the document copied into it'; end if;
+
+  perform dblink_exec('name_race_first', 'begin');
+  perform dblink_exec('name_race_first', format(
+    'insert into public.document_folders (organization_id, parent_folder_id, name, created_by) values (%L, %L, %L, %L)',
+    v_org, v_extended, 'Skizzen', v_admin
+  ));
+  perform dblink_send_query('name_race_second', format(
+    'select public.delete_document_folder(%L, %L, %L)', v_admin, v_org, v_extended
+  ));
+  perform pg_temp.await_second_session(true);
+  perform dblink_exec('name_race_first', 'commit');
+  perform * from dblink_get_result('name_race_second', false) as deletion(n integer);
+  v_error := split_part(dblink_error_message('name_race_second'), chr(10), 1);
+  perform * from dblink_get_result('name_race_second', false) as deletion(n integer);
+  if v_error is distinct from 'ERROR:  delete_failed' or not exists (
+    select 1 from public.document_folders where id = v_extended and deleted_at is null
+  ) then raise exception 'folder deletion missed the subfolder created in it: %', v_error; end if;
 end $$;
 
 -- Both destinations are roots before either move. The second move must
