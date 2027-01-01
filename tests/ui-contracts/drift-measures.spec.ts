@@ -87,6 +87,22 @@ test('a hand-built page has no page part as its root, a converted one has its ow
   expect(await measure(page)).toEqual([]);
 });
 
+test('only a route retained by React is excluded from the page patterns', async ({ page }) => {
+  await page.setContent(`<style>.hidden { display: none }</style>
+    <main>
+      <div data-pattern="chat-page"></div>
+      <div style="display: none !important"><section><div data-pattern="page-tabs"></div></section></div>
+      <div data-pattern="record-page" style="display: none !important"></div>
+      <div class="hidden"><div data-pattern="list-page"></div></div>
+      <div style="display: none"><div data-pattern="form"></div></div>
+    </main>`);
+  expect(await inScope(page, 'main', () => outermostPatterns(page))).toEqual([
+    'chat-page',
+    'list-page',
+    'form',
+  ]);
+});
+
 test('the field record counts a filled clock action below the fold', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => {

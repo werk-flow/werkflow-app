@@ -113,8 +113,8 @@ async function passToPhotos(page: Page): Promise<void> {
   await expect(photoStep(page, 1)).toBeVisible();
 }
 
-async function openPhotos(page: Page, answer: string | null = null, width?: number): Promise<void> {
-  await openLink(page, answer, width);
+async function openPhotos(page: Page, answer: string | null = null): Promise<void> {
+  await openLink(page, answer);
   await passToPhotos(page);
 }
 
@@ -595,8 +595,8 @@ const answerPhoto = (page: Page, id: string, error: string | null) =>
   });
 
 /** Leads to the last step while both photos of a leak upload, and gives back their ids. */
-async function uploadTwo(page: Page): Promise<[string, string]> {
-  await openLink(page, null, 375, { step: 'photos', topic: 'wasser', ...CONTACT });
+async function uploadTwo(page: Page, contact: object = CONTACT): Promise<[string, string]> {
+  await openLink(page, null, 375, { step: 'photos', topic: 'wasser', ...contact });
   await choosePhoto(page, 200);
   await expectHeldWrite(page, 'open', 'storePhoto');
   await press(page, 'Weiter');
@@ -672,6 +672,28 @@ for (const [outcome, ...answers] of [
     await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
   });
 
+test('a photo lost before or after „Trotzdem senden“ moves no button at 375 px', async ({ page }) => {
+  const [first, second] = await uploadTwo(page, {});
+  await press(page, 'Absenden');
+  await expect(photoLine(page, 'Nasse Stelle', UPLOADING)).toBeVisible();
+  await nothingSent(page);
+  const before = await placesOf(page);
+  await answerPhoto(page, first, 'unavailable');
+  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
+  expect(await placesOf(page)).toEqual(before);
+  // The first one was named, the second one is still waited for.
+  await sendAnyway(page);
+  await expect(waitingLine(page)).toBeVisible();
+  const waiting = await placesOf(page);
+  await answerPhoto(page, second, 'unavailable');
+  await expect(photoLine(page, 'Umgebung', LOST)).toBeVisible();
+  await unlocked(page);
+  expect(await placesOf(page)).toEqual(waiting);
+  expect(await inputs(page)).toHaveLength(3);
+  await sendAnyway(page);
+  await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
+});
+
 for (const width of [375, 320]) {
   test(`a photo that is still removed is named, and no button moves at ${width} px`, async ({ page }) => {
     await openLink(page, 'photo', width, {
@@ -732,25 +754,41 @@ test('taps that go on while the buttons unlock leave no photo behind that was lo
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
 });
 
-test('a photo that a reload interrupted is left behind only after its line stood there for a second', async ({
+test('a photo lost before the last step is left behind only after its line stood there for a second', async ({
   page,
 }) => {
-  // The line is the only word about it: no upload failed on this page.
-  const unsettled = [{ id: 'interrupted', topic: 'wasser', slot: 'stelle', wanted: true }];
-  await openLink(page, null, 375, { step: 'contact', topic: 'wasser', ...CONTACT, unsettled });
-  await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
-  await press(page, 'Absenden');
-  await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
-  await page.clock.runFor(200);
-  await press(page, 'Trotzdem senden');
-  await nothingSent(page);
-  expect(await inputs(page)).toHaveLength(1);
-  // Another press keeps the line and its time.
-  await page.clock.runFor(700);
-  await press(page, 'Absenden');
-  await page.clock.runFor(100);
-  await press(page, 'Trotzdem senden');
-  await expect.poll(async () => (await inputs(page)).length).toBe(2);
+  const lostEarlier = [
+    // A reload interrupted the upload: the line is the only word about it.
+    async () => {
+      const unsettled = [{ id: 'interrupted', topic: 'wasser', slot: 'stelle', wanted: true }];
+      await openLink(page, null, 375, { step: 'contact', topic: 'wasser', ...CONTACT, unsettled });
+      return 1;
+    },
+    // It failed in its own step, long before.
+    async () => {
+      const [first, second] = await uploadTwo(page);
+      await answerPhoto(page, second, null);
+      await answerPhoto(page, first, 'unavailable');
+      return 3;
+    },
+  ];
+  for (const lose of lostEarlier) {
+    const calls = await lose();
+    await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
+    await press(page, 'Absenden');
+    await expect(photoLine(page, 'Nasse Stelle', LOST)).toBeVisible();
+    await page.clock.runFor(200);
+    await press(page, 'Trotzdem senden');
+    await nothingSent(page);
+    expect(await inputs(page)).toHaveLength(calls);
+    // Another press keeps the line and its time.
+    await page.clock.runFor(700);
+    await press(page, 'Absenden');
+    await page.clock.runFor(100);
+    await press(page, 'Trotzdem senden');
+    await expect.poll(async () => (await inputs(page)).length).toBe(calls + 1);
+    await page.evaluate(() => window.sessionStorage.clear());
+  }
 });
 
 test('the second tap of a double tap on „Absenden“ never lands on another button', async ({ page }) => {

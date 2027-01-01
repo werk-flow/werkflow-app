@@ -38,8 +38,8 @@ async function commitRead(page: Page, q: string, read: 'ja' | 'nein'): Promise<v
   await expect(page.getByLabel('Angezeigte Suche')).toHaveText(q);
 }
 
-async function openLinkedDocument(page: Page, read: 'ja' | 'nein'): Promise<void> {
-  await page.goto(`http://localhost${linkedDocument('eins', read)}`);
+async function openLinkedDocument(page: Page): Promise<void> {
+  await page.goto(`http://localhost${linkedDocument('eins', 'ja')}`);
   await page.evaluate(() => {
     window.uiContractFixture = 'document-search';
   });
@@ -79,6 +79,31 @@ test('a search submitted while a filter change loads keeps that filter change', 
   await expect(page.getByRole('button', { name: 'Verknüpfung: Alle', exact: true })).toBeVisible();
 });
 
+test('another view keeps the search and shows in the first frame', async ({ page }) => {
+  const views = page.getByRole('navigation', { name: 'Dokumente anzeigen' });
+  const folders = views.getByRole('link', { name: 'Dokumente', exact: true });
+  await expect(folders).toHaveAttribute('href', '/dokumente?view=folders&q=alt');
+  // The view changes in the first frame, before its files arrive.
+  await folders.click();
+  await expect(folders).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByLabel('Bibliotheksstatus')).toHaveText('Wird geladen');
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests))
+    .toEqual(['/dokumente?view=folders&q=alt']);
+});
+
+test('on the phone one sheet holds both filters, and a chip takes one away', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('button', { name: /^Filter\s*1$/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  await expect(sheet.getByRole('combobox')).toHaveCount(2);
+  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  await page.getByRole('button', { name: 'Verknüpfung: Mitarbeiter entfernen' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests))
+    .toEqual(['/dokumente?view=all&q=alt']);
+});
+
 test('a changed query in the URL replaces the field text', async ({ page }) => {
   await searchField(page).fill('ungesendet');
   await page.evaluate(() => window.listNavigationContract.commit('/dokumente?view=all&q=extern', true));
@@ -86,7 +111,7 @@ test('a changed query in the URL replaces the field text', async ({ page }) => {
 });
 
 test('a failed refresh keeps an open document, and never reopens a closed one', async ({ page }) => {
-  await openLinkedDocument(page, 'ja');
+  await openLinkedDocument(page);
   const viewer = page.getByRole('dialog', { name: 'Vertrag.pdf' });
   await expect(viewer).toBeVisible();
   await commitRead(page, 'zwei', 'nein');

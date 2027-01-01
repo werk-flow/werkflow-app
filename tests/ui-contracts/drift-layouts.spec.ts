@@ -615,6 +615,22 @@ test('a group that failed to refresh blocks only itself and keeps its draft for 
   await expect(group.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
 });
 
+test('a refresh that fails later keeps what stands in the fields of its group', async ({ page }) => {
+  await openGroups(page, 1280);
+  const group = page.getByRole('main').locator('#betriebsruhe');
+  // The field keeps its own text, so a form built anew would lose it.
+  const label = group.getByLabel('Bezeichnung (optional)');
+  await label.fill('Betriebsruhe');
+  await label.press('Enter');
+  await expectHeldWrite(page, 'addDay');
+  await answerHeldWrite(page, 'unread');
+  await expect(group.locator('[inert] input')).toHaveCount(2);
+  await expect(label).toHaveValue('Betriebsruhe');
+  await group.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(group.locator('[inert]')).toHaveCount(0);
+  await expect(label).toHaveValue('Betriebsruhe');
+});
+
 test('one failed refresh behind two groups shows one notice, holds both, keeps the draft and leaves the rest usable', async ({
   page,
 }) => {
@@ -822,6 +838,19 @@ test.describe('a list of an area, without tabs', () => {
     await expect(chip).toHaveCount(0);
     await expect(filter).toHaveText('Filter1');
   });
+});
+
+test('a table that outgrows its column later scrolls by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openContractFixture(page, 'list-page', { stylesheet: true, heading: 'Aufgaben' });
+  const body = page.getByRole('main').locator('[data-page-body]');
+  const region = body.locator('[data-scroll-region="table"]');
+  await expect(region).toHaveCSS('overflow-x', 'visible');
+  await page.addStyleTag({ content: 'table { min-width: 100vw; }' });
+  await expect(region).toHaveCSS('overflow-x', 'auto');
+  expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await region.press('ArrowRight');
+  await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 });
 
 test('comparison keeps the original in place in form mode at 1280 px', async ({ page }) => {
