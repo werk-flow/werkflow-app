@@ -170,6 +170,104 @@ test('saved step details show once, beside a colleague’s change and after an o
 
 const CREATE = 'createJobInstructionItem';
 const draftRow = (page: Page) => page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+const EDIT = 'updateJobInstructionItemContent';
+const original = 'Absperrventil prüfen';
+const firstEdit = 'Check valve';
+const secondEdit = 'Check both valves';
+const edits = (page: Page) =>
+  page.evaluate(
+    (kind) => window.uiContractWrites.calls.filter((call) => call.kind === kind).map((call) => call.input),
+    EDIT,
+  );
+
+async function holdFirstEdit(page: Page) {
+  await openJob(page);
+  const field = editor(page, original);
+  await field.fill(firstEdit);
+  await field.press('Enter');
+  await expectHeldWrite(page, EDIT);
+  return field;
+}
+
+async function leaveWhileBusy(page: Page, write: string, name: string, content: string) {
+  const field = editor(page, name);
+  await field.fill(content);
+  await field.blur();
+  await expectHeldWrite(page, write);
+  await expect(field).toHaveValue(content);
+}
+
+async function expectNextEdit(page: Page, after: string, content: string, itemId = 'item-1') {
+  await expectHeldWrite(page, after, EDIT);
+  expect((await edits(page)).at(-1)).toEqual({ itemId, content });
+}
+
+test('a step edited during a tick saves once when the tick finishes', async ({ page }) => {
+  await openJob(page);
+  await valve(page).click();
+  await expectHeldWrite(page, TICK);
+  await leaveWhileBusy(page, TICK, original, firstEdit);
+  await answerHeldWrite(page, null);
+  await expectNextEdit(page, TICK, firstEdit);
+  await expect(editor(page, original)).toHaveValue(firstEdit);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, firstEdit)).toHaveValue(firstEdit);
+  expect(await edits(page)).toHaveLength(1);
+});
+
+for (const content of [secondEdit, original]) {
+  test(`leaving a step with "${content}" during a save sends that text once afterwards`, async ({ page }) => {
+    await holdFirstEdit(page);
+    await leaveWhileBusy(page, EDIT, original, content);
+    await answerHeldWrite(page, null);
+    await expectNextEdit(page, EDIT, content);
+    await expect(editor(page, firstEdit)).toHaveValue(content);
+    await answerHeldWrite(page, null);
+    await expect(editor(page, content)).toHaveValue(content);
+    expect(await edits(page)).toHaveLength(2);
+  });
+}
+
+test('Enter and the following blur save a step only once', async ({ page }) => {
+  const field = await holdFirstEdit(page);
+  await field.blur();
+  await expectHeldWrite(page, EDIT);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, firstEdit)).toHaveValue(firstEdit);
+  expect(await edits(page)).toHaveLength(1);
+});
+
+for (const refusal of [null, 'update_failed']) {
+  test(`a ${refusal ? 'refused' : 'successful'} save leaves newer typing in the step until blur`, async ({
+    page,
+  }) => {
+    const field = await holdFirstEdit(page);
+    await field.fill(secondEdit);
+    await answerHeldWrite(page, refusal);
+    if (refusal) {
+      await expect.poll(() => stepReads(page)).toBe(1);
+      await answerStepRead(page);
+    }
+    const current = editor(page, refusal ? original : firstEdit);
+    await expect(current).toHaveValue(secondEdit);
+    await expect(current).toBeFocused();
+    expect(await edits(page)).toHaveLength(1);
+    await current.blur();
+    await expectNextEdit(page, EDIT, secondEdit);
+  });
+}
+
+test('editing a step during its first create saves once under the created id', async ({ page }) => {
+  await openJob(page);
+  await draftRow(page).fill(firstEdit);
+  await draftRow(page).press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await leaveWhileBusy(page, CREATE, firstEdit, secondEdit);
+  await answerHeldWrite(page, null);
+  await expectNextEdit(page, CREATE, secondEdit, key);
+  await expect(editor(page, firstEdit)).toHaveValue(secondEdit);
+});
 
 async function sentKey(page: Page) {
   const input = await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
