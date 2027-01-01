@@ -4,7 +4,7 @@ import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
-import { TIME_ENTRY_TYPES } from '@werkflow/domain/time-entries';
+import { compareTimeEntries, TIME_ENTRY_TYPES, type TimeEntryType } from '@werkflow/domain/time-entries';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import { closesDayBefore } from './work-sessions';
 
@@ -30,7 +30,7 @@ export async function getOpenSessionOrgsForUserOnDay(
       // tenant-scope: cross-organization-by-design — one person works in one organization at a time, so the open-session guard reads that person's entries in every organization and returns only organization names.
       admin
         .from('time_entries')
-        .select('organization_id, entry_type, timestamp, status')
+        .select('id, organization_id, entry_type, timestamp, status, created_at')
         .eq('user_id', userId)
         .gte('timestamp', start.toISOString())
         .lte('timestamp', effectiveEnd)
@@ -47,20 +47,21 @@ export async function getOpenSessionOrgsForUserOnDay(
     return null;
   }
 
-  const seenOrgs = new Set<string>();
-  const openOrgIds = new Set<string>();
-
+  // The day's order, not only its instants: a break and the day can end in the same minute.
+  const latestByOrg = new Map<
+    string,
+    { id: string; entryType: TimeEntryType; timestamp: string; createdAt: string }
+  >();
   for (const row of rows || []) {
-    const orgId = row.organization_id;
-    if (!orgId || seenOrgs.has(orgId)) continue;
     const entryType = constrainedValue(TIME_ENTRY_TYPES, row.entry_type, 'time_entries.entry_type');
-    if (closesDayBefore({ entryType, timestamp: row.timestamp })) continue;
-    seenOrgs.add(orgId);
-
-    if (entryType !== 'clock_out') {
-      openOrgIds.add(orgId);
-    }
+    const entry = { id: row.id, entryType, timestamp: row.timestamp, createdAt: row.created_at };
+    if (closesDayBefore(entry)) continue;
+    const latest = latestByOrg.get(row.organization_id);
+    if (!latest || compareTimeEntries(entry, latest) > 0) latestByOrg.set(row.organization_id, entry);
   }
+  const openOrgIds = new Set(
+    [...latestByOrg].flatMap(([orgId, { entryType }]) => (entryType === 'clock_out' ? [] : [orgId])),
+  );
 
   if (scope === 'all') {
     const sessions = await readCompleteRows(
