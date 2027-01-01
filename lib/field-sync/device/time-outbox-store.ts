@@ -11,7 +11,7 @@ import {
   type TimeOutbox,
 } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
-import { readTimeStops } from './time-stop';
+import { readTimeStops, stopVerdict } from './time-stop';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
@@ -131,25 +131,10 @@ async function transact<Result>(
   }
 }
 
-const stopSchema = storedTimeEventSchema.shape.verdict.unwrap().extend({
-  userId: storedTimeEventSchema.shape.userId,
-  organizationId: storedTimeEventSchema.shape.organizationId,
-});
-
-function verdictFor(event: StoredTimeEvent, value: string): StoredTimeEvent['verdict'] {
-  try {
-    const { userId, organizationId, outcome, code } = stopSchema.parse(JSON.parse(value));
-    return userId === event.userId && organizationId === event.organizationId ? { outcome, code } : null;
-  } catch {
-    // The operation has a stop we cannot read. Nothing may use its time.
-    return { outcome: 'conflict', code: DEVICE_CLOCK_WRONG };
-  }
-}
-
 function withTimeStops(stored: StoredTimeEvent[], afterCommit?: (() => void)[]): StoredTimeEvent[] {
   return stored.map((event) => {
     const verdicts = readTimeStops(event.operationId).flatMap(({ value, clear }) => {
-      const verdict = verdictFor(event, value);
+      const verdict = stopVerdict(event, value);
       if (verdict) afterCommit?.push(clear);
       return verdict ?? [];
     });

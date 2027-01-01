@@ -221,6 +221,20 @@ for (const [onPage, inBrowser] of [
   });
 }
 
+for (const [first, next] of [
+  [WRONG, REFUSED],
+  [REFUSED, WRONG],
+] as const) {
+  test(`when no write fits, ${next.code} after ${first.code} leaves the clock wrong`, async () => {
+    const start = command('start');
+    await capture(WORKER, start);
+    spyOn(IDBObjectStore.prototype, 'put').mockImplementation(full);
+    for (const verdict of [first, next])
+      await settleFirstTimeEvent(WORKER, start.operationId, { kind: 'stopped', verdict }, RIGHT_TIME);
+    expect((await readTimeOutbox(WORKER)).events[0]?.verdict).toEqual(WRONG);
+  });
+}
+
 test('when localStorage cannot be read, no event leaves and no change commits', async () => {
   await capture(WORKER, command('start'));
   const { received, options } = accepting();

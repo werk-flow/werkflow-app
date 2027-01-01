@@ -1,16 +1,50 @@
 'use client';
 
+import { DEVICE_CLOCK_WRONG } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder, StoredTimeEvent } from '@werkflow/domain/time-outbox-record';
+import { storedTimeEventSchema } from '@werkflow/domain/time-outbox-schema';
 
 const PREFIX = 'werkflow:time-stop:';
 const onThisPage = new Map<string, string>();
 
-/** Keep only the holder and verdict when IndexedDB could not save the answer. */
+const stopSchema = storedTimeEventSchema.shape.verdict.unwrap().extend({
+  userId: storedTimeEventSchema.shape.userId,
+  organizationId: storedTimeEventSchema.shape.organizationId,
+});
+
+/** What a stored stop says to `holder`: null when it belongs to someone else. */
+export function stopVerdict(holder: OutboxHolder, value: string): StoredTimeEvent['verdict'] {
+  try {
+    const { userId, organizationId, outcome, code } = stopSchema.parse(JSON.parse(value));
+    return userId === holder.userId && organizationId === holder.organizationId ? { outcome, code } : null;
+  } catch {
+    // The operation has a stop we cannot read. Nothing may use its time.
+    return { outcome: 'conflict', code: DEVICE_CLOCK_WRONG };
+  }
+}
+
+function clockIsWrong(holder: OutboxHolder, operationId: string): boolean {
+  try {
+    return readTimeStops(operationId).some(
+      ({ value }) => stopVerdict(holder, value)?.code === DEVICE_CLOCK_WRONG,
+    );
+  } catch {
+    // No stop can be read, so the answer at hand is the only one to keep.
+    return false;
+  }
+}
+
+/**
+ * Keep only the holder and verdict when IndexedDB could not save the answer. A later answer never
+ * replaces a wrong clock: the event stays a note that nobody can retry.
+ */
 export function keepTimeStop(
-  { userId, organizationId }: OutboxHolder,
+  holder: OutboxHolder,
   operationId: string,
   { outcome, code }: NonNullable<StoredTimeEvent['verdict']>,
 ): void {
+  if (clockIsWrong(holder, operationId)) return;
+  const { userId, organizationId } = holder;
   const key = PREFIX + operationId;
   const value = JSON.stringify({ userId, organizationId, outcome, code });
   try {
