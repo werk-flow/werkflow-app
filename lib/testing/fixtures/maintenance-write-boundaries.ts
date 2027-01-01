@@ -251,6 +251,7 @@ await assertLoggedFailure('maintenance_plans', 'plan and revision');
 await assertLoggedFailure('maintenance_plan_revisions', 'plan and revision');
 world.tables.maintenance_due_work_events.push({
   ...inOrganization,
+  actor_id: CALLER_ID,
   idempotency_key: idempotencyKey,
   request_operation: `due_visit_link:${dueWorkId}`,
   maintenance_due_work_id: dueWorkId,
@@ -269,9 +270,19 @@ for (const change of [{ reason: 'Neuer Grund' }, { dueWorkIds: [foreignDueWorkId
     error: 'attempt_changed',
   });
 }
+const [replayEvent] = world.tables.maintenance_due_work_events;
+assert.ok(replayEvent);
+replayEvent.actor_id = foreignDueWorkId;
+assert.deepEqual(
+  await createMaintenanceVisit(visitInput),
+  { success: false, error: 'attempt_changed' },
+  "another manager's request is no replay",
+);
+replayEvent.actor_id = CALLER_ID;
 const otherDueId = '40000000-0000-4000-8000-00000000000a';
 world.tables.maintenance_due_work_events.push({
   ...inOrganization,
+  actor_id: CALLER_ID,
   idempotency_key: idempotencyKey,
   request_operation: `due_visit_link:${otherDueId}`,
   maintenance_due_work_id: otherDueId,

@@ -9,12 +9,12 @@ import { readInBatches } from '@/lib/supabase/query-batches';
 
 type ReplayEvent = Pick<
   Tables<'maintenance_due_work_events'>,
-  'maintenance_due_work_id' | 'request_payload' | 'reason'
+  'actor_id' | 'maintenance_due_work_id' | 'request_payload' | 'reason'
 >;
 
 /**
  * The job of an earlier visit request with the same idempotency key. It is a
- * replay only for the same due items and reason. The action trims the reason.
+ * replay only for the same person, due items and reason. The action trims the reason.
  */
 export async function readReplayedVisitJobNumber(
   context: ServiceManagerContext,
@@ -25,7 +25,12 @@ export async function readReplayedVisitJobNumber(
   if (
     requested.size !== dueWorkIds.length ||
     replayEvents.length !== requested.size ||
-    replayEvents.some((event) => !requested.has(event.maintenance_due_work_id) || event.reason !== reason)
+    replayEvents.some(
+      (event) =>
+        event.actor_id !== context.actorId ||
+        !requested.has(event.maintenance_due_work_id) ||
+        event.reason !== reason,
+    )
   ) {
     return { success: false, error: 'attempt_changed' };
   }

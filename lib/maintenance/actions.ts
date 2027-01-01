@@ -319,7 +319,7 @@ export async function createMaintenanceVisit(input: {
     // unpaged-read: capped — one row per due item of the visit this key created, and maintenanceVisitSchema takes at most 20.
     context.admin
       .from('maintenance_due_work_events')
-      .select('maintenance_due_work_id, request_payload, reason')
+      .select('actor_id, maintenance_due_work_id, request_payload, reason')
       .eq('organization_id', context.organizationId)
       .eq('idempotency_key', parsed.data.idempotencyKey)
       .like('request_operation', 'due_visit_link:%'),
