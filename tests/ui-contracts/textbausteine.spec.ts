@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { catalogRow, packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectReadable } from './readable';
 
 // „Textbaustein anlegen“ (docs/features/commercial-and-finance.md): the new
 // Textbaustein shows as a pending row while its save runs, stays marked until
@@ -84,6 +85,28 @@ test('a refused new Textbaustein takes its pending row back and keeps the typed 
   await expect(dialog.getByRole('textbox', { name: 'Name', exact: false })).toHaveValue('Einleitung Wartung');
   await expect(newRow(page)).toHaveCount(0);
   await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+});
+
+test('an empty new Textbaustein names both missing fields and saves nothing until they are filled', async ({
+  page,
+}) => {
+  await openTextBlocks(page);
+  await page.getByRole('button', { name: 'Textbaustein anlegen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: false });
+  const text = dialog.getByRole('textbox', { name: 'Text', exact: false });
+  const save = dialog.getByRole('button', { name: 'Textbaustein anlegen', exact: true });
+  await save.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Gib dem Textbaustein einen Namen.');
+  await expect(text).toHaveAccessibleDescription('Schreib den Text, den der Baustein einfügt.');
+  await expectReadable(dialog.getByText('Gib dem Textbaustein einen Namen.'));
+  await expectReadable(dialog.getByText('Schreib den Text, den der Baustein einfügt.'));
+  await name.fill('Einleitung Wartung');
+  await text.fill('Vielen Dank für Ihre Anfrage.');
+  await save.click();
+  // The whole call history: the empty press wrote nothing.
+  await expectHeldWrite(page, 'save-text-block');
 });
 
 test('the use narrows the list through the address, and a new Textbaustein starts with it', async ({

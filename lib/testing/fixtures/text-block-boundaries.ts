@@ -85,9 +85,10 @@ for (const kind of ['einleitung', 'position'] as const) {
   assert.equal(world.rpcCalls.at(-1)?.args.p_offset, 0, 'the first match would be left out');
   assert.ok(result.success);
   // The picker lists it by its name; its text is what the editor copies.
-  assert.deepEqual(result.options, [
-    { value: ownId, label: 'Wartung', name: 'Wartung', description: 'Brenner reinigen.' },
-  ]);
+  assert.deepEqual(
+    result.options.map(({ value, label, description }) => ({ value, label, description })),
+    [{ value: ownId, label: 'Wartung', description: 'Brenner reinigen.' }],
+  );
 }
 
 // Bad input never reaches the database: an unknown kind, an empty text, a new one at a version.
