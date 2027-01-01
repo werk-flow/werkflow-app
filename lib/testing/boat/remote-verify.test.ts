@@ -6,16 +6,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
+// A reworded line must fail here. A slice without its end would run the whole setup on this machine.
+function at(source: string, line: string) {
+  const index = source.indexOf(line);
+  expect(index).toBeGreaterThan(0);
+  return index;
+}
+
 function runInstall(command: string, exit: 90 | 91) {
   const home = temporaryDirectory('boat-install-');
   writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${command}\n`, { mode: 0o755 });
   // Run the real install with its setup functions, without checking out a repository or starting Docker.
   const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
-  const functions = source.slice(0, source.indexOf('phase "checking out'));
-  const install = source.slice(
-    source.indexOf('phase "installing'),
-    source.indexOf('bun scripts/boat/check-tree'),
-  );
+  const functions = source.slice(0, at(source, 'phase "checking out'));
+  const install = source.slice(at(source, 'phase "installing'), at(source, 'bun scripts/boat/check-tree'));
   const script = `${functions}\nexport setup_pid=$$\ninstall_limit=1\nkill_after=0.1\n${install}`;
   const result = spawnSync('bash', ['-c', script, 'bash', home, 'head', 'main'], {
     cwd: home,
@@ -61,17 +65,18 @@ test.each([1, 137])('an early install failure with exit %i keeps the original di
 // Linux only, as every Boat machine: the check reads /proc. It asks timeout to end it, as its limit does
 // through the same signal, so nothing here races a clock, and waits on a pipe nobody writes to. It ignores
 // TERM and asks once more, which kills it. Without timeout as its parent, or where no kill would follow,
-// it ends as exit 9 instead of staying behind.
+// or with a limit that is none, it ends as exit 9 instead of staying behind.
 test.skipIf(process.platform !== 'linux')(
   'the check before the checkout hangs and ignores TERM: the run goes on',
   () => {
     const home = temporaryDirectory('boat-early-');
     const check = `[ "$(cat /proc/$PPID/comm)" = timeout ] || exit 9
+      for limit in "$early_limit" "$early_grace"; do [ "$limit" -gt 0 ] && [ "$limit" -le 20 ] || exit 9; done
       trap 'grep -q kill-after /proc/$PPID/cmdline || exit 9; kill -ALRM $PPID' TERM
       mkfifo never; kill -ALRM $PPID; read -r _ < never; read -r _ < never`;
     writeFileSync(join(home, 'bun'), `#!/usr/bin/env bash\n${check}\n`, { mode: 0o755 });
     const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
-    const script = source.slice(0, source.indexOf("# The checkout takes the workstation's form"));
+    const script = `set -a\n${source.slice(0, at(source, "# The checkout takes the workstation's form"))}`;
     const { stdout } = spawnSync(
       'bash',
       ['-c', `${script}\necho "the checkout begins after exit $early_code"`, 'bash', home, 'head', 'main'],
@@ -88,7 +93,7 @@ test.skipIf(process.platform !== 'linux')(
 test('a run whose results cannot be packed fails, whatever its groups did', () => {
   const home = temporaryDirectory('boat-pack-');
   const source = readFileSync(join(import.meta.dir, '../../../scripts/boat/remote-verify.sh'), 'utf8');
-  const pack = source.slice(source.indexOf('if ! tar --create'));
+  const pack = source.slice(at(source, 'if ! tar --create'));
   const packed = (list: string) => {
     writeFileSync(join(home, 'results.list'), list);
     return spawnSync('bash', ['-c', `code=0\n${pack}`], {
