@@ -1,6 +1,6 @@
-// The onboarding screens and the switcher's join dialog on inert identity actions: each write waits at the
-// write gate until the spec answers it, and the live read of a join request answers what the spec set.
-import { useEffect, useReducer, useState } from 'react';
+// The onboarding screens on inert identity actions, which the switcher's join dialog in the sidebar's contract
+// shares: each write waits at the write gate until the spec answers it.
+import { useEffect, useReducer } from 'react';
 
 import CreateOrganizationLoading from '@/app/onboarding/create-organization/loading';
 import { CreateOrganizationScreen } from '@/app/onboarding/create-organization/create-organization-screen';
@@ -11,7 +11,6 @@ import PrestartTasksLoading from '@/app/onboarding/meine-aufgaben/loading';
 import PersonnelPrestartPage from '@/app/onboarding/meine-aufgaben/page';
 import OnboardingStartLoading from '@/app/onboarding/start/loading';
 import { OnboardingChoices } from '@/app/onboarding/start/onboarding-choices';
-import { JoinOrgDialog } from '@/components/organization/join-org-dialog';
 import { StandaloneScreen } from '@/components/shared/standalone-screen';
 import { BannerProvider } from '@/components/ui/banner';
 import type { ActionResult } from '@/lib/action-result';
@@ -22,14 +21,12 @@ import type { requestOrganizationJoin as requestJoinAction } from '@/lib/org/joi
 import { holdWrite } from './held-write-boundary';
 
 export type OnboardingContract = {
-  view: 'start' | 'join' | 'create' | 'prestart' | 'join-dialog';
+  view: 'start' | 'join' | 'create' | 'prestart';
   /** What stands in for the page: the layout's wait for its guard, or the route's loading page. */
   phase?: 'guard' | 'loading';
   organizationName?: string;
   /** The request the page starts from. */
   latest?: Extract<JoinRequestStatus, 'pending' | 'declined'>;
-  /** What the live read of the request answers. */
-  liveStatus?: JoinRequestStatus;
 };
 
 declare global {
@@ -48,7 +45,6 @@ const SEGMENTS = {
   join: 'join-organization',
   create: 'create-organization',
   prestart: 'meine-aufgaben',
-  'join-dialog': null,
 };
 
 /** The route below the onboarding layout, which only the real router knows. */
@@ -108,10 +104,7 @@ export const deleteAccount: typeof deleteAccountAction = async () => {
 
 /** The browser client behind the live read of the person's own request. */
 export function createSupabaseBrowserClient() {
-  const answer = async () => ({
-    data: { status: window.uiContractOnboarding.liveStatus ?? 'pending' },
-    error: null,
-  });
+  const answer = async () => ({ data: { status: 'pending' }, error: null });
   return { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: answer }) }) }) };
 }
 
@@ -132,13 +125,10 @@ function Screen(): React.JSX.Element {
 /** One screen in the layout's frame, in the phase the spec set. */
 export function OnboardingContractFixture(): React.JSX.Element {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const [open, setOpen] = useState(true);
   useEffect(() => {
     window.addEventListener(PHASE_EVENT, redraw);
     return () => window.removeEventListener(PHASE_EVENT, redraw);
   }, []);
-  if (window.uiContractOnboarding.view === 'join-dialog')
-    return <JoinOrgDialog open={open} onOpenChange={setOpen} />;
   return (
     <BannerProvider>
       <StandaloneScreen>

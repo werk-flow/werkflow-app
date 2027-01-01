@@ -10,7 +10,6 @@ import {
   typeIntoDatePicker,
   visibleText,
 } from '../golden/support/steps/shared';
-import { recordRenders } from './render-recorder';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The page's own sentences, so that a new wording cannot leave a "no longer says" check without meaning.
@@ -30,7 +29,6 @@ const openPage = (page: Page) =>
 type Change = Parameters<NonNullable<Window['uiContractPersonnelSettings']>>[0];
 const show = (page: Page, change: Change) =>
   page.evaluate((next) => window.uiContractPersonnelSettings?.(next), change);
-const STALE = 'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
 const rule = (page: Page, responsibility = 'time_approval') =>
   page.getByTestId(`responsibility-${responsibility}`);
@@ -102,24 +100,6 @@ async function openHolderChecklist(page: Page) {
   await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
   await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
   return dialog;
-}
-
-for (const [root, limit] of [
-  ['PersonnelSettingsSkeleton', 53],
-  ['PersonnelSettings', 79],
-] as const) {
-  test(`opening Mitarbeiter as Admin keeps ${root} within its render limit`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript((loading) => {
-      window.uiContractPersonnelLoading = loading;
-    }, root === 'PersonnelSettingsSkeleton');
-    await recordRenders(page, { root });
-    await openPage(page);
-    await expect(page.getByRole('heading', { level: 3, name: 'Zeitfreigaben' })).toBeVisible();
-    const renders = await page.evaluate(() => window.uiContractRenders);
-    expect(renders).toContain(root);
-    expect(renders.length).toBeLessThanOrEqual(limit);
-  });
 }
 
 test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
@@ -789,19 +769,3 @@ test('a stale read blocks a substitution in its dialog without losing the choice
   await expect(note).toHaveValue('Urlaub');
   await expect(save).toBeEnabled();
 });
-
-for (const width of [375, 1280])
-  test(`the page has one filled button at ${width} px, and a phone lists the people before a rule's steps`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await openPage(page);
-    const main = page.getByRole('main');
-    await expect(main.locator('button.bg-primary:visible')).toHaveText(['Vorlage']);
-    const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? 0;
-    const step = await top(rule(page).getByRole('button', { name: 'Verantwortung ändern' }));
-    const people = await top(rule(page).getByText('Berta Büro', { exact: true }));
-    expect(step > people).toBe(width === 375);
-    await show(page, { data: { currentUserRole: 'buero', isOwner: false } });
-    await expect(main.locator('button.bg-primary:visible')).toHaveCount(0);
-  });

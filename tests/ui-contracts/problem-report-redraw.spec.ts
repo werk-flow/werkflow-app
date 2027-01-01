@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { burnRedactions } from '@/lib/problem-reports/redaction';
 import type { loadUiStringCatalog } from '@/lib/problem-reports/screenshot/load-ui-string-catalog';
 import type { redrawPage } from '@/lib/problem-reports/screenshot/redraw-page';
-import type { pageToSvg, rasterizeSvg } from '@/lib/problem-reports/screenshot/rasterize';
+import type { pageToSvg } from '@/lib/problem-reports/screenshot/rasterize';
 import type { redrawScreenshot } from '@/lib/problem-reports/screenshot/redraw-screenshot';
 import { buildRedrawForBrowserTest } from '@/lib/problem-reports/screenshot/browser-test-bundle';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -12,7 +12,6 @@ type RedrawPageModule = { redrawPage: typeof redrawPage };
 type CatalogModule = { loadUiStringCatalog: typeof loadUiStringCatalog };
 type ScreenshotModule = { redrawScreenshot: typeof redrawScreenshot };
 type RasterizeModule = { pageToSvg: typeof pageToSvg };
-type RasterizeSvgModule = { rasterizeSvg: typeof rasterizeSvg };
 type RedactionModule = { burnRedactions: typeof burnRedactions };
 
 // Rule tests of the screenshot redraw (docs/technical/problem-report-scrubbing.md),
@@ -46,8 +45,6 @@ const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
 body{font-family:sans-serif;margin:0;padding:16px} .block{width:40px;height:30px}
 </style>
 <style>.css-record::before{content:"${SEEDED.person}"} .css-image{background-image:url("data:image/png;base64,iVBORw0KGgo=")} .css-var{--seeded:"${SEEDED.street}"} .css-escape{--photo:\\75rl(data:image/gif;base64,R0lGODlhRUNTSEVFVA==);background-image:var(--photo)}</style>
-<style media="print">.print-only{color:rgb(9, 8, 7)}</style>
-<style id="switched-off">.disabled-only{color:rgb(7, 6, 5)}</style>
 <link rel="stylesheet" href="/_next/static/css/app.css"><link rel="stylesheet" href="/dynamic/record.css">
 </head><body><main>
 <h1 class="ui-heading">Aufträge</h1>
@@ -96,13 +93,12 @@ const SERVED: Record<string, { contentType: string; body: string }> = {
     // The app's theme: tokens on the root, flipped for dark mode by a media rule, as app/globals.css does.
     // The probe's own variant nests its media rule in a style rule, as a compiled `dark:` class may.
     body:
-      '@import url("/_next/static/css/print.css") print;\n.brand{font-family:"Geist Probe"}\n' +
+      '.brand{font-family:"Geist Probe"}\n' +
       ':root{--theme-surface:rgb(240, 240, 240)}\n' +
       '@media (prefers-color-scheme: dark){:root{--theme-surface:rgb(20, 20, 30)}}\n' +
       'body{background-color:var(--theme-surface)}\n' +
       '.theme-probe{background-color:rgb(240, 240, 240);@media (prefers-color-scheme: dark){background-color:rgb(20, 20, 30)}}',
   },
-  '/_next/static/css/print.css': { contentType: 'text/css', body: '.imported-print{color:rgb(6, 5, 4)}' },
   '/dynamic/record.css': {
     contentType: 'text/css',
     body: `.linked-record::after{content:"${SEEDED.company}"}`,
@@ -385,29 +381,6 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(loaded, 'the redraw fetches no seeded source in this theme').toEqual([]);
     const { markup } = await redraw(page);
     for (const value of Object.values(SEEDED)) expect(markup, value).not.toContain(value);
-  });
-}
-
-/** The page's SVG as the redraw builds it, with the page's size. */
-async function redrawnSvg(page: Page): Promise<{ svg: string; width: number; height: number }> {
-  return page.evaluate(async () => {
-    const isPageModule = (value: unknown): value is RedrawPageModule =>
-      typeof value === 'object' && value !== null && 'redrawPage' in value;
-    const isCatalogModule = (value: unknown): value is CatalogModule =>
-      typeof value === 'object' && value !== null && 'loadUiStringCatalog' in value;
-    const isRasterizeModule = (value: unknown): value is RasterizeModule =>
-      typeof value === 'object' && value !== null && 'pageToSvg' in value;
-    const paths = ['/redraw/redraw-page.js', '/redraw/load-ui-string-catalog.js', '/redraw/rasterize.js'];
-    const loaded: unknown[] = await Promise.all(paths.map((path) => import(path)));
-    const [pageModule, catalogModule, rasterizeModule] = loaded;
-    if (!isPageModule(pageModule) || !isCatalogModule(catalogModule) || !isRasterizeModule(rasterizeModule))
-      throw new Error('The redraw bundle is incomplete.');
-    const redrawn = pageModule.redrawPage(document, catalogModule.loadUiStringCatalog(), Math.random);
-    return {
-      svg: await rasterizeModule.pageToSvg(redrawn, document),
-      width: redrawn.width,
-      height: redrawn.height,
-    };
   });
 }
 

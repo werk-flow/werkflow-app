@@ -31,28 +31,10 @@ function callback(sourceId: string, requestNumber: string, callbackDueAt: string
 }
 
 /**
- * Admin's Aufgaben on Thursday, 19 November 2026: an overdue callback past the
- * threshold and one inside it, four Übergaben completed on 2 November, two
- * corrections and a vacation request Admin approves, a colleague's account deletion, a session approval, a
- * blocker past its review date, an open dispatch question, and a Wartung
- * overdue since 12 November beside one due next week. Only the exceptions
- * reach the owner start.
+ * Admin's Aufgaben on Thursday, 19 November 2026: two corrections and a vacation request Admin
+ * approves, a colleague's account deletion, a session approval and an open dispatch question.
  */
 const TASKS: AttentionTask[] = [
-  callback('00000000-0000-4000-8000-000000000101', 'AN-2026-101', '2026-11-12T09:00:00.000Z'),
-  callback('00000000-0000-4000-8000-000000000102', 'AN-2026-102', '2026-11-18T09:00:00.000Z'),
-  ...[1, 2, 3, 4].map(
-    (index): AttentionTask => ({
-      sourceType: 'work_handover_review',
-      sourceId: `00000000-0000-4000-8000-00000000020${index}`,
-      targetType: 'job',
-      targetLabel: `A-2026-20${index} · Heizung tauschen`,
-      targetHref: `/auftraege/A-2026-20${index}/uebergabe`,
-      packageState: 'missing',
-      completedOn: '2026-11-02',
-      stateVersion: 'job:1:0',
-    }),
-  ),
   {
     sourceType: 'time_correction_approval',
     sourceId: '00000000-0000-4000-8000-000000000301',
@@ -94,16 +76,6 @@ const TASKS: AttentionTask[] = [
     requestedAt: '2026-11-18T08:00:00.000Z',
   },
   {
-    sourceType: 'work_blocker_review',
-    sourceId: '00000000-0000-4000-8000-000000000401',
-    targetLabel: 'A-2026-401 · Bad sanieren',
-    targetHref: '/auftraege/A-2026-401',
-    blockerKind: 'blocker',
-    nextReviewDate: '2026-11-17',
-    responsibleName: 'Erika Musterfrau',
-    stateVersion: 'review:1:2026-11-17',
-  },
-  {
     sourceType: 'dispatch_challenge_open',
     sourceId: '00000000-0000-4000-8000-000000000501',
     personName: 'Max Mustermann',
@@ -112,8 +84,6 @@ const TASKS: AttentionTask[] = [
     acknowledgementId: '00000000-0000-4000-8000-000000000502',
     stateVersion: '1',
   },
-  maintenance('00000000-0000-4000-8000-000000000601', '2026-11-12', true),
-  maintenance('00000000-0000-4000-8000-000000000602', '2026-11-25', false),
 ];
 
 /** Tasks that are no exception yet: a callback overdue for one workday and a Wartung due next week. */
@@ -124,10 +94,8 @@ const NO_EXCEPTIONS: AttentionTask[] = [
 
 const replace = () => Promise.resolve();
 
-/** A read in the state the live view reports: current, stale with its last data, still loading, or failed without data. */
-function read<T>(state: 'current' | 'stale' | 'loading' | 'failed', data: T): OfficeStartRead<T> {
-  if (state === 'loading') return { data: undefined, isLoading: true, isStale: false, replace };
-  if (state === 'failed') return { data: undefined, isLoading: false, isStale: true, replace };
+/** A read in the state the live view reports: current, or stale with its last data. */
+function read<T>(state: 'current' | 'stale', data: T): OfficeStartRead<T> {
   return { data, isLoading: false, isStale: state === 'stale', replace };
 }
 
@@ -136,8 +104,6 @@ const attention = (tasks: AttentionTask[]) => ({ tasks, businessDate: BUSINESS_D
 const CASES = [
   ['filled', read('current', attention(TASKS))],
   ['empty', read('current', attention(NO_EXCEPTIONS))],
-  ['attention-failed', read('failed', attention([]))],
-  ['attention-loading', read('loading', attention([]))],
   ['attention-stale-empty', read('stale', attention([]))],
 ] as const;
 

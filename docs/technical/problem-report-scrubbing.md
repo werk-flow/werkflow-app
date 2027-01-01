@@ -18,7 +18,7 @@ A report screenshot is never a picture of the page. The device redraws the visib
 
 ### Rules
 
-Each rule has a test that fails without it: `tests/ui-contracts/problem-report-redraw.spec.ts`, on a synthetic page of a made-up company.
+Each rule, except rule 7's sheet and media choice, has a test that fails without it: `tests/ui-contracts/problem-report-redraw.spec.ts`, on a synthetic page of a made-up company.
 
 1. **Clone only.** The redraw reads the live page and builds the clone in a separate document. The live page never changes.
 2. **Text.** A text node keeps its text only when the whole text is a catalog entry. Every other text becomes a fake of the same shape: each letter a made-up letter of the same case, each digit another digit; punctuation and spacing stay, so the layout holds. Fakes are random per redraw, so they cannot be mapped back.

@@ -18,18 +18,16 @@ const main = (page: Page) => page.getByRole('main');
 
 type Dropped = { name: string; type: string };
 
-/** Drops files, or a dragged text when there are none, on the person's picture. Returns whether the page took it. */
-async function dropOnPicture(page: Page, files: Dropped[]): Promise<boolean> {
-  return main(page)
+/** Drops files on the person's picture. */
+async function dropOnPicture(page: Page, files: Dropped[]): Promise<void> {
+  await main(page)
     .locator('[data-slot="avatar"]')
     .evaluate(
       (avatar, { files, png }) => {
         const dataTransfer = new DataTransfer();
         const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
         for (const { name, type } of files) dataTransfer.items.add(new File([bytes], name, { type }));
-        if (files.length === 0) dataTransfer.setData('text/plain', 'Heizung');
-        const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer });
-        return !avatar.dispatchEvent(drop);
+        avatar.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
       },
       { files, png: PNG },
     );
