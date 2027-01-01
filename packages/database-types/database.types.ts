@@ -15060,7 +15060,6 @@ export type Database = {
           id: string;
           last_name: string | null;
           login_deleted_at: string | null;
-          organization_id: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -15072,7 +15071,6 @@ export type Database = {
           id: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
-          organization_id?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -15083,7 +15081,6 @@ export type Database = {
           id?: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
-          organization_id?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
