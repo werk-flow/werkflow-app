@@ -1,0 +1,92 @@
+tests/ui-contracts/article-terms.spec.ts#1	keep	yes	The list could pair one supplier number with another supplier’s pack size or omit the preferred marker.	-
+tests/ui-contracts/article-terms.spec.ts#2	keep	yes	The editor could send a zero conversion or save a different decimal quantity from the pack preview.	-
+tests/ui-contracts/article-terms.spec.ts#3	keep	yes	Switching tabs could discard either draft, or closing the price panel could submit unsaved changes.	-
+tests/ui-contracts/article-terms.spec.ts#4	keep	yes	The panel could show a future price as current or save a price per hundred as a unit price.	-
+tests/ui-contracts/article-terms.spec.ts#5	keep	yes	A late success could clear a newer amount or reset its basis from a hundred units to one.	-
+tests/ui-contracts/article-terms.spec.ts#6	keep	yes	An article without terms could show missing purchase or sale prices as current instead of identifying both gaps and the empty history.	-
+tests/ui-contracts/article-terms.spec.ts#7	keep	yes	Failed terms could disable master data or leave either supplier or price errors without a working retry.	-
+tests/ui-contracts/article-terms.spec.ts#8	delete	no	The twelve variants only activate tabs and save screenshots without comparing them or checking their contents.	nothing, accepted
+tests/ui-contracts/article-terms.spec.ts#9	keep	yes	A refused edit could lose the draft or retry against a newer supplier number, overwriting a concurrent change.	-
+tests/ui-contracts/article-terms.spec.ts#10	keep	yes	A failed removal could lose its refusal or show stale numbers when the article leaves and rejoins the list.	-
+tests/ui-contracts/article-terms.spec.ts#11	keep	yes	A successful removal could leave the old supplier visible when the article no longer matches the search.	-
+tests/ui-contracts/article-terms.spec.ts#12	keep	yes	A failed lookup after removal refusal could hide the conflict, block master data or strand the office without a working retry.	-
+tests/ui-contracts/article-terms.spec.ts#13	keep	yes	A pending reread after failure could restore the removed supplier and offer removal again.	-
+tests/ui-contracts/article-terms.spec.ts#14	keep	yes	A refresh could unlock the first supplier’s preferred setting in an open draft even when the new list fails to load.	-
+tests/ui-contracts/calendar-filter.spec.ts#1	keep	no	Clearing a saved filter by keyboard could lose focus or leave an incorrect accessible count, and touch users could lose the panel.	-
+tests/ui-contracts/calendar-layout.spec.ts#1	keep	no	An initial week failure could bury retry, disable the separate unscheduled queue or leave the plan empty after retry.	-
+tests/ui-contracts/calendar-layout.spec.ts#2	delete	no	The ready employee week only checks registered region placement and component slots. Rearrangement alone warrants no interruption.	nothing, accepted
+tests/ui-contracts/calendar-layout.spec.ts#3	keep	no	On a short Start screen a stale plan could push retry outside the visible area while the unscheduled queue remains current.	-
+tests/ui-contracts/incoming-invoices.spec.ts#1	keep	yes	Today’s discount could disappear early, a missing discount could mask overdue debt, or the disputed filter could request the wrong invoices.	-
+tests/ui-contracts/incoming-invoices.spec.ts#2	keep	yes	Approved or rejected invoices could raise overdue warnings, or rejected invoices could still advertise a discount date.	-
+tests/ui-contracts/incoming-invoices.spec.ts#3	keep	yes	A failed refresh could leave stale invoices interactive, leak them into another filter or prevent uploading during recovery.	-
+tests/ui-contracts/incoming-invoices.spec.ts#4	keep	yes	The inbox could report all work finished despite disputed invoices or confuse a failed read with a search returning no matches.	-
+tests/ui-contracts/incoming-invoices.spec.ts#5	keep	yes	Retry could upload files twice, resubmit unresolved duplicates or register an override without every matching invoice ID and a reason.	-
+tests/ui-contracts/incoming-invoices.spec.ts#6	keep	yes	After an organization switch the second file could receive an upload ticket for the wrong organization.	-
+tests/ui-contracts/incoming-invoices.spec.ts#7	keep	yes	Closing could silently lose an unresolved duplicate decision or allow an override when too many invoices match.	-
+tests/ui-contracts/incoming-invoices.spec.ts#8	keep	yes	A duplicate discovered during cancellation could be discarded under an earlier confirmation that only warned about pending transfers.	-
+tests/ui-contracts/incoming-record.spec.ts#1	keep	yes	A failed refresh could erase invoice facts, or a later scan or missing record could retain the previous invoice’s lines or amount.	-
+tests/ui-contracts/incoming-record.spec.ts#2	keep	yes	A failed signature could strand the PDF preview, or switching originals could leave the wrong preview or lose XML facts after failure.	-
+tests/ui-contracts/incoming-record.spec.ts#3	keep	yes	An initial invoice read failure could leave the office without a working page retry to recover the line items.	-
+tests/ui-contracts/incoming-record.spec.ts#4	keep	yes	An approvable structured invoice could lose its release action or shift the decision card and history as the loading frame resolves.	-
+tests/ui-contracts/incoming-record.spec.ts#5	keep	yes	A proposed supplier could appear confirmed, or zero-rated and exempt amounts could collapse into one tax category.	-
+tests/ui-contracts/incoming-record.spec.ts#6	keep	yes	An image transfer failure after successful signing could leave the receipt unreadable even after retry.	-
+tests/ui-contracts/incoming-values.spec.ts#1	keep	yes	A scan could allow rejection or resubmission before refreshed values arrive, lose a stale draft on return or change a replayed request.	-
+tests/ui-contracts/incoming-values.spec.ts#2	keep	yes	Correcting an order could require a missing imported invoice number, write an unintended replacement or accept whitespace as a new number.	-
+tests/ui-contracts/incoming-values.spec.ts#3	keep	yes	Tabbing past a blank number on a new scan could leave keyboard users without an accessible required-field error.	-
+tests/ui-contracts/incoming-values.spec.ts#4	keep	yes	Clearing an existing invoice number could leave it apparently valid until submission or leave an error after correction.	-
+tests/ui-contracts/incoming-values.spec.ts#5	keep	yes	An edited retry could overwrite the draft during conflict resolution or write again when opening an already displayed revision.	-
+tests/ui-contracts/incoming-values.spec.ts#6	keep	yes	An intermediate revision could unlock approval or restart the refresh deadline, leaving the intended revision unreachable without another write.	-
+tests/ui-contracts/incoming-values.spec.ts#7	keep	yes	A resize or concurrent refresh could lose edits, change the original version or attempt key on retry, or allow competing actions while saving.	-
+tests/ui-contracts/incoming-values.spec.ts#8	keep	yes	Dismissing the supplier dialog after a conflict or replay could unlock decisions before the target revision or strand keyboard users without focused retry.	-
+tests/ui-contracts/incoming-values.spec.ts#9	keep	yes	Supplier assignment could omit a duplicate, lose the override reason on cancelled dismissal or send an incomplete set of matching IDs.	-
+tests/ui-contracts/incoming-values.spec.ts#10	keep	yes	Discarding a scan could retain entered values or save them before rejecting the invoice.	-
+tests/ui-contracts/invoice-editor.spec.ts#1	keep	yes	A late catalog price could append a draft line after another session issued the invoice, changing what the displayed record says.	-
+tests/ui-contracts/invoice-editor.spec.ts#2	keep	yes	The draft could accept and lose input before hydration or omit the customer order reference typed after hydration from the save.	-
+tests/ui-contracts/invoice-editor.spec.ts#3	keep	yes	Switching to an instalment could clear a valid preset job or fetch it for the wrong customer.	-
+tests/ui-contracts/invoice-editor.spec.ts#4	keep	yes	A series edited across New Year could save last year’s next number over the reset sequence.	-
+tests/ui-contracts/invoice-editor.spec.ts#5	keep	yes	Refreshing after a series addition could discard or silently save a pending assignment for an invoice kind.	-
+tests/ui-contracts/invoice-editor.spec.ts#6	keep	yes	Issued records could become editable, drop tax breakdowns, reverse deductions incorrectly or demand payment on a cancellation or credit.	-
+tests/ui-contracts/invoice-editor.spec.ts#7	keep	yes	The record could offer correction after the job disappears or allow another action on a cancelled unsent invoice.	-
+tests/ui-contracts/invoice-editor.spec.ts#8	keep	yes	Changing cancellation mode after a lost response could create another cancellation or hide the link to the original result.	-
+tests/ui-contracts/invoice-editor.spec.ts#9	keep	yes	An unsent invoice could promote payment first or hide the failed delivery proposal outside the next step.	-
+tests/ui-contracts/invoice-editor.spec.ts#10	keep	yes	The first send could promise email despite a postal preference or an unreadable channel, misleading the office about delivery.	-
+tests/ui-contracts/invoice-editor.spec.ts#11	keep	yes	Existing or unreadable delivery history could be treated as an unsent invoice, prompting another first send.	-
+tests/ui-contracts/invoice-editor.spec.ts#12	keep	yes	After a manual first send removes its opener, a delayed refresh could lose keyboard focus instead of moving it to delivery history.	-
+tests/ui-contracts/invoice-editor.spec.ts#13	keep	yes	A failed delivery refresh around a lost answer could reset the subject or attempt key and send the invoice twice.	-
+tests/ui-contracts/invoice-editor.spec.ts#14	keep	yes	A delivery read failure could erase the manual note or generate another attempt key, duplicating the delivery record.	-
+tests/ui-contracts/invoice-editor.spec.ts#15	keep	yes	A failed refresh could discard a correction draft, or a revoked correction mode could leave the dialog open or reopen it later.	-
+tests/ui-contracts/invoice-editor.spec.ts#16	keep	no	Keyboard users could skip the customer or work link or lose the visible focus indicator when tabbing between them.	-
+tests/ui-contracts/invoice-editor.spec.ts#17	keep	yes	Cancellation in another session could leave the manual send dialog open on an invoice that can no longer be sent.	-
+tests/ui-contracts/invoice-editor.spec.ts#18	keep	yes	An unfiled correction could omit the action to create its original or hide a filing refusal away from that action.	-
+tests/ui-contracts/invoice-editor.spec.ts#19	delete	no	The settings card checks exact height and button placeholders. Small height changes affect neither series assignment nor numbering.	nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#20	keep	yes	A cancelled invoice could lose its delivery history or still allow email, manual recording or retry.	-
+tests/ui-contracts/invoice-editor.spec.ts#21	keep	yes	An issued invoice with delivery history could lose the controls for manual recording, a fresh email or retrying a failed attempt.	-
+tests/ui-contracts/invoice-editor.spec.ts#22	keep	yes	A failed retry could mask an unanswered earlier attempt, leading staff to send an invoice that may already have arrived.	-
+tests/ui-contracts/invoice-editor.spec.ts#23	keep	yes	Retry feedback could show the old failure, drop delivery uncertainty or duplicate the new outcome once the refreshed attempt arrives.	-
+tests/ui-contracts/invoice-editor.spec.ts#24	keep	yes	An expired retry could encourage a fresh email without warning that an earlier attempt may already have reached the customer.	-
+tests/ui-contracts/invoice-editor.spec.ts#25	keep	yes	A stale delivery row could override the server’s newly reported uncertainty and falsely imply that every attempt failed.	-
+tests/ui-contracts/invoice-editor.spec.ts#26	keep	yes	Different server and browser clocks could break hydration or leave an unanswered delivery without its newly available retry.	-
+tests/ui-contracts/invoice-editor.spec.ts#27	keep	yes	A postal preference could open email by default, block explicit email selection or allow an invalid recipient without focused feedback.	-
+tests/ui-contracts/invoice-editor.spec.ts#28	keep	yes	Failed delivery defaults could strand a repeat send without a working retry in delivery history.	-
+tests/ui-contracts/invoice-editor.spec.ts#29	keep	yes	Explicit manual recording on a phone could depend on an unnecessary email read or hide that no email will be sent.	-
+tests/ui-contracts/invoice-editor.spec.ts#30	delete	no	Only row counts and exact phone heights are compared. A different placeholder height changes no amount or release decision.	nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#31	keep	yes	Refreshing the queue could change confirmed invoices or retry keys, allow release during read failure or erase partial failures and unfiled originals.	-
+tests/ui-contracts/invoice-editor.spec.ts#32	keep	yes	Batch release could include flagged invoices, remain available on an empty queue or misstate the twenty-invoice limit and remaining count.	-
+tests/ui-contracts/invoice-editor.spec.ts#33	keep	yes	A long invoice number could overlap the gross amount on a phone, making the amount unreadable.	-
+tests/ui-contracts/invoice-editor.spec.ts#34	delete	no	The desktop check fixes column coordinates after adding long numbers. A column can move while every number and amount remains readable.	nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#35	keep	yes	Keyboard filtering could lose a pending search, retain the previous page or fail to restore focus when clearing the release filter.	-
+tests/ui-contracts/invoice-editor.spec.ts#36	keep	yes	A linked release filter could focus the wrong radio, causing the next arrow press to select an unintended invoice status.	-
+tests/ui-contracts/invoice-editor.spec.ts#37	keep	yes	Browser history could restore the wrong invoice query, or resetting an empty result could leave a hidden status or search active.	-
+tests/ui-contracts/invoice-editor.spec.ts#38	keep	yes	Payment could be promoted before confirmed delivery or withheld after a manual or older successful send when a later attempt failed.	-
+tests/ui-contracts/invoice-editor.spec.ts#39	keep	yes	A paid but unsent invoice could prompt another payment and hide the outstanding delivery.	-
+tests/ui-contracts/invoice-editor.spec.ts#40	keep	yes	A failed refresh could expose payment actions against an outdated balance, erase history or leave conflicting retry controls.	-
+tests/ui-contracts/invoice-editor.spec.ts#41	keep	yes	A concurrent receipt could silently change the balance used for a discount, or a double click could submit two payments.	-
+tests/ui-contracts/invoice-editor.spec.ts#42	keep	yes	A negative invoice could be described as overpaid or submit a receipt instead of refunding the credit amount.	-
+tests/ui-contracts/invoice-editor.spec.ts#43	delete	no	Only two section heights are compared against placeholders. A height difference alone changes no balance, payment history or action.	nothing, accepted
+tests/ui-contracts/invoice-editor.spec.ts#44	keep	yes	A reversal could omit its reason, target another payment on retry, duplicate the reversal or hide the discounts that remain.	-
+tests/ui-contracts/invoice-editor.spec.ts#45	keep	yes	Payment and reversal dialogs could lose keyboard focus, return it to the wrong control or introduce accessibility violations in either theme.	-
+tests/ui-contracts/invoice-editor.spec.ts#46	keep	yes	After a reversal the form could suggest an already used discount again or silently classify an extra cent as agreed.	-
+tests/ui-contracts/invoice-editor.spec.ts#47	keep	yes	Provider rejection could leave the first send locked, preventing either a corrected email or a manual delivery record.	-
+tests/ui-contracts/invoice-editor.spec.ts#48	keep	yes	An expired unanswered attempt could still offer retry or allow a new send without warning that the invoice may have arrived.	-
+tests/ui-contracts/invoice-editor.spec.ts#49	keep	yes	A phone lookup failure could block payment entry or leave the contact region without a retry.	-
+tests/ui-contracts/invoice-editor.spec.ts#50	keep	yes	An unanswered email outside the newest fifty deliveries could disappear from both warnings, leading to an accidental duplicate send.	-
