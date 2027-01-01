@@ -219,7 +219,6 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = inventoryRead(answer);
-      window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
       // Let the contract measure the first render before a lazy tab's import resolves.
       else flushSync(() => setRead(next));

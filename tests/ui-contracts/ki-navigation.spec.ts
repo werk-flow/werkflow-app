@@ -435,6 +435,18 @@ async function openShortThreadHeld(page: Page): Promise<void> {
   ]);
 }
 
+test('older history that lands before the latest read leaves the thread unconfirmed until that read answers', async ({
+  page,
+}) => {
+  await presetShortThread(page);
+  await openShortThreadHeld(page);
+  await page.evaluate(() => window.uiContractKiHeldReads?.splice(1, 1)[0]?.release());
+  await expect.poll(() => heldReads(page)).toBe(1);
+  await expect(timeline(page)).toHaveAttribute('data-unconfirmed', '');
+  await releaseFirst(page);
+  await expect(timeline(page)).not.toHaveAttribute('data-unconfirmed');
+});
+
 test('older history that lands after the latest read failed keeps its retry', async ({ page }) => {
   await presetShortThread(page);
   await openShortThreadHeld(page);

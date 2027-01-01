@@ -797,6 +797,38 @@ test('a turn of another tab streams into the thread on screen, and only the show
   expect(await page.evaluate(() => window.uiContractKiLive.joins)).toEqual([THREAD_A, THREAD_B]);
 });
 
+test('text after a gap waits until the partial save covers it, then the page reads from the cursor and streams on', async ({
+  page,
+}) => {
+  await openChat(page);
+  const writing = (text: string): AiThreadWindow => ({
+    messages: [
+      savedMessage('w:user', 3, 'user', 'Wie entlüfte ich?'),
+      { ...savedMessage('w:assistant', 4, 'assistant', text), status: 'streaming' },
+    ],
+    hasOlder: false,
+  });
+  await showThreadA(page, writing('Erst '));
+  await expect(timeline(page).getByText('Erst', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractKiReadInputs = [];
+  });
+  const v = KI_LIVE_PROTOCOL;
+  // The partial save holds less than the gap: a read could not fill it, so none goes out.
+  await liveEmit(page, { v, type: 'text', command: 'w', at: 16, delta: 'öffnen.', saved: 10 });
+  await page.evaluate(
+    ([id, value]) => {
+      window.uiContractKiWindows[id] = value;
+    },
+    [THREAD_A, writing('Erst das Ventil ')] as const,
+  );
+  await liveEmit(page, { v, type: 'text', command: 'w', at: 23, delta: ' Fertig.', saved: 16 });
+  await expect(timeline(page).getByText('Erst das Ventil öffnen. Fertig.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractKiReadInputs)).toEqual([
+    expect.objectContaining({ threadId: THREAD_A, afterSequence: 4 }),
+  ]);
+});
+
 test('a join or an end that comes while a read is on its way reads once more, so the answer does not stay open', async ({
   page,
 }) => {
@@ -1098,16 +1130,16 @@ test('an answer that completed before the stop landed shows whole, with no stop'
 // An answer the page did not start, after a reload or in another tab: its thread shows it running, and
 // „Stopp“ stops it by its command (the server stops only the caller's own: lib/ai/turn-route.test.ts).
 const FOUND = '00000000-0000-4000-8000-0000000000f1';
-const foundRunning = (status: 'streaming' | 'cancelled', text: string): AiThreadWindow => ({
+const foundRunning = (text: string): AiThreadWindow => ({
   hasOlder: false,
   messages: [
     savedMessage(`${FOUND}:user`, 1, 'user', 'Was steht im Auftrag noch aus?'),
-    { ...savedMessage(`${FOUND}:assistant`, 2, 'assistant', text), status },
+    { ...savedMessage(`${FOUND}:assistant`, 2, 'assistant', text), status: 'streaming' },
     {
       key: `${FOUND}:tool:1`,
       sequence: 3,
       role: 'tool',
-      status: status === 'streaming' ? 'streaming' : 'complete',
+      status: 'streaming',
       revision: 1,
       label: 'Auftrag',
       control: 'read',
@@ -1126,7 +1158,7 @@ test('an answer the page found running shows one busy line and the composer stop
   page,
 }) => {
   await openChat(page);
-  await showThreadA(page, foundRunning('streaming', ''));
+  await showThreadA(page, foundRunning(''));
   const busy = timeline(page).locator('[aria-busy="true"]');
   await expect(busy.getByRole('status')).toHaveText('Liest Auftrag AUF-2026-104 …');
   await expect(busy).toHaveCount(1);
@@ -1161,7 +1193,7 @@ test('a found answer whose stop is refused after a message elsewhere runs on whe
   page,
 }) => {
   await openChat(page);
-  await showThreadA(page, foundRunning('streaming', 'Offen sind'));
+  await showThreadA(page, foundRunning('Offen sind'));
   await page.evaluate(() => {
     window.uiContractKiHeldStops = [];
   });

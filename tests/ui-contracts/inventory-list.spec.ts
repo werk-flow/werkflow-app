@@ -58,7 +58,9 @@ test('failed orders and baskets keep the first order in place while its code loa
   const loading = await main.evaluate(firstOrder, true);
   expect(loading.loading).toBe(true);
   expect(loading.retryTops, 'both retries before the import resolves').toHaveLength(2);
-  await expect(main.getByRole('link', { name: /GM-20413/ })).toBeVisible();
+  const order = main.getByRole('link', { name: /GM-20413/ });
+  await expect(order).toBeVisible();
+  await expect(order).toHaveAttribute('href', '/inventar/bestellungen/order');
   const ready = await main.evaluate(firstOrder);
   expect(ready.loading).toBe(false);
   expect(Math.abs(loading.top - ready.top), 'first order displacement').toBeLessThanOrEqual(8);

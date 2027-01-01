@@ -52,7 +52,7 @@ async function expectFocusPaint(target: Locator, expected: Partial<ReturnType<ty
   await expect.poll(() => target.evaluate(focusPaint)).toMatchObject(expected);
 }
 
-function keyboardIndicator(element: HTMLElement | SVGElement, bannerFill = false) {
+function keyboardIndicator(element: HTMLElement | SVGElement) {
   const style = getComputedStyle(element);
   const color = (value: string) => {
     const probe = document.createElement('span');
@@ -71,11 +71,7 @@ function keyboardIndicator(element: HTMLElement | SVGElement, bannerFill = false
   };
   const foreground = color(style.outlineColor);
   const background = color(
-    bannerFill
-      ? element.parentElement
-        ? getComputedStyle(element.parentElement).backgroundColor
-        : 'transparent'
-      : style.getPropertyValue('--background'),
+    element.parentElement ? getComputedStyle(element.parentElement).backgroundColor : 'transparent',
   );
   return {
     opacity: Number(style.opacity),
@@ -136,7 +132,7 @@ for (const colorScheme of ['light', 'dark'] satisfies ('light' | 'dark')[]) {
       await page.keyboard.press('Tab');
       await expect(close).toBeFocused();
       await expectFocusPaint(close, { opacity: 1, outline: 'solid' });
-      const indicator = await close.evaluate(keyboardIndicator, true);
+      const indicator = await close.evaluate(keyboardIndicator);
       expect(indicator.opacity).toBe(1);
       expect(indicator.style).toBe('solid');
       expect(indicator.width).toBeGreaterThanOrEqual(2);

@@ -34,7 +34,7 @@ test('an organization without movements says so and offers no reset; a search wi
   ]);
 });
 
-test('resetting the period in the phone sheet keeps the search, and closing it returns focus to the filter button', async ({
+test('the phone sheet shows the saved period, resetting it keeps the search, and closing it returns focus to the filter button', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -42,6 +42,8 @@ test('resetting the period in the phone sheet keeps the search, and closing it r
   const filters = page.getByRole('region', { name: 'Bewegungen ohne Treffer' });
   await filters.getByRole('button', { name: /^Filter 1$/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Filter' });
+  await expect(sheet.getByRole('group', { name: 'Bewegungen ab' })).toContainText('01.01.2026');
+  await expect(sheet.getByRole('group', { name: 'Bewegungen bis' })).toContainText('31.12.2026');
   await sheet.getByRole('button', { name: 'Zeitraum zurücksetzen' }).click();
   expect(await page.evaluate(() => window.uiContractStockPageChanges)).toEqual([
     { from: '', to: '', page: 1 },

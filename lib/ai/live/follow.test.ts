@@ -230,6 +230,20 @@ test('a catch-up keeps every message the page holds and adds the newer ones', ()
   expect(mergeNewer(earlier, { hasOlder: false, messages: [] }).messages).toEqual(earlier.messages);
 });
 
+test('a catch-up shows a stopped answer as saved, even when the page holds more of it', () => {
+  const key = `${command}:assistant`;
+  const writing: AiThreadWindow = {
+    hasOlder: false,
+    messages: [message(key, 4, { status: 'streaming', text: 'Erst das Ventil öffnen' })],
+  };
+  const stopped = message(key, 4, {
+    status: 'cancelled',
+    text: 'Erst das Ventil',
+    failure: 'Du hast die Antwort angehalten.',
+  });
+  expect(mergeNewer(writing, { hasOlder: false, messages: [stopped] }).messages).toEqual([stopped]);
+});
+
 test('a gap is read only once the partial save covers it, and an end is read at once', () => {
   expect(kiLiveGapFillable([])).toBe(false);
   expect(

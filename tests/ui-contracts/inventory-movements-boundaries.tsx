@@ -15,7 +15,6 @@ import type { InventoryLocation, InventoryMovementHistoryEntry } from '@/lib/inv
 
 declare global {
   interface Window {
-    uiContractInventoryTab?: string;
     uiContractStockPageChanges: Record<string, string | number | null>[];
     uiContractAnswerStockRead: (answer: 'loaded' | 'failed' | 'other-page-failed') => void;
   }
@@ -93,11 +92,6 @@ export function EmployeeStockContractFixture(): React.JSX.Element {
       <EmployeeInventoryContent readKey={readKey} stock={stock} failure={FAILED_STOCK} />
     </main>
   );
-}
-
-/** The loading view takes the role of the stock or office fixture. */
-export function useOrganization(): { activeOrg: { role: 'employee' | 'buero' } } {
-  return { activeOrg: { role: window.uiContractFixture === 'inventory-refresh' ? 'buero' : 'employee' } };
 }
 
 function EmptyHistory({ filtered }: { filtered: boolean }): React.JSX.Element {
@@ -258,10 +252,6 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
       </section>
     </main>
   );
-}
-
-export function useSearchParams() {
-  return new URLSearchParams({ tab: window.uiContractInventoryTab ?? 'all' });
 }
 
 initializeInventoryMovementsBoundary();
