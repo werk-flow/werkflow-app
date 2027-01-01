@@ -9,8 +9,8 @@
 -- account events and correction applications locks the period rows of its
 -- day (migration 20261028130000_keep_period_close_consistent_with_concurrent_writes.sql).
 -- Batched review and deletion of entries apply completely or not at all
--- (migration 20261003110000_apply_time_entry_batches_atomically.sql), and a review
--- refuses an entry that changed after the approver saw it
+-- (review_time_entries and save_time_entry_block), and a review refuses an entry
+-- that changed after the approver saw it
 -- (migration 20271222120151_review_the_times_the_approver_saw.sql).
 begin;
 
@@ -266,6 +266,18 @@ create function pg_temp.seen(p_ids uuid[]) returns jsonb language sql as $$
 $$;
 grant execute on function pg_temp.seen(uuid[]) to service_role;
 
+-- The Admin deletes these entries of the employee.
+create function pg_temp.delete_entries(p_ids uuid[]) returns void language sql as $$
+  select public.save_time_entry_block('26100000-0000-0000-0000-000000000001', '26100000-0000-0000-0000-000000000010',
+    '26100000-0000-0000-0000-000000000002',
+    (select revision from public.time_timeline_revisions
+      where organization_id = '26100000-0000-0000-0000-000000000010'),
+    (select jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at))
+      from public.time_entries entry where entry.id = any(p_ids)),
+    '[]', '[]', p_ids);
+$$;
+grant execute on function pg_temp.delete_entries(uuid[]) to service_role;
+
 set local role service_role;
 
 select pg_temp.expect_period_closed('service insert in June', $sql$
@@ -336,7 +348,7 @@ begin
 end;
 $$;
 
--- Batched review and deletion (migration 20261003110000) apply to every named
+-- Batched review and deletion apply to every named
 -- entry or to none. 150 pending July entries span two id batches of 100, and
 -- the refused entry comes last: the pending June entry 034 of the closed
 -- period, the approved July entry 032, an entry of another organization.
@@ -423,20 +435,12 @@ select pg_temp.expect_batch_refusal('review of a seen entry without responsibili
     (select pg_temp.seen(ids) from pg_temp.batch_ids), 'approved',
     null)
 $sql$, 'not_responsible');
-select pg_temp.expect_batch_refusal('delete with a closed-period entry last', $sql$
-  select public.delete_time_entries('26100000-0000-0000-0000-000000000001', '26100000-0000-0000-0000-000000000010',
-    (select ids from pg_temp.batch_ids) || '26100000-0000-0000-0000-000000000034'::uuid,
-    array['26100000-0000-0000-0000-000000000002'::uuid])
+select pg_temp.expect_batch_refusal('deletion with a closed-period entry last', $sql$
+  select pg_temp.delete_entries((select ids from pg_temp.batch_ids) || '26100000-0000-0000-0000-000000000034'::uuid)
 $sql$, 'period_closed');
-select pg_temp.expect_batch_refusal('delete with a foreign entry last', $sql$
-  select public.delete_time_entries('26100000-0000-0000-0000-000000000001', '26100000-0000-0000-0000-000000000010',
-    (select ids from pg_temp.batch_ids) || '26100000-0000-0000-0002-000000000001'::uuid,
-    array['26100000-0000-0000-0000-000000000001'::uuid, '26100000-0000-0000-0000-000000000002'::uuid])
+select pg_temp.expect_batch_refusal('deletion with a foreign entry last', $sql$
+  select pg_temp.delete_entries((select ids from pg_temp.batch_ids) || '26100000-0000-0000-0002-000000000001'::uuid)
 $sql$, 'entry_not_found');
-select pg_temp.expect_batch_refusal('delete of a person the actor may not manage', $sql$
-  select public.delete_time_entries('26100000-0000-0000-0000-000000000001', '26100000-0000-0000-0000-000000000010',
-    (select ids from pg_temp.batch_ids), array[]::uuid[])
-$sql$, 'not_authorized');
 
 do $$
 declare
@@ -464,9 +468,8 @@ begin
       and reviewed_by = '26100000-0000-0000-0000-000000000001' and reviewed_at is not null
   ) <> 150 then raise exception 'a clean review did not apply to every entry'; end if;
 
-  v_result := public.delete_time_entries('26100000-0000-0000-0000-000000000001',
-    '26100000-0000-0000-0000-000000000010', v_ids, array['26100000-0000-0000-0000-000000000002'::uuid]);
-  if v_result is distinct from 150 or exists (select 1 from public.time_entries where id = any(v_ids)) then
+  perform pg_temp.delete_entries(v_ids);
+  if exists (select 1 from public.time_entries where id = any(v_ids)) then
     raise exception 'a clean deletion did not apply to every entry';
   end if;
   -- Other sessions learn of each deletion through its notice.
@@ -486,8 +489,7 @@ declare
 begin
   foreach v_function in array array[
     'public.review_time_entries(uuid, uuid, uuid[], text, uuid[])',
-    'public.review_seen_time_entries(uuid, uuid, jsonb, text, uuid[])',
-    'public.delete_time_entries(uuid, uuid, uuid[], uuid[])'
+    'public.review_seen_time_entries(uuid, uuid, jsonb, text, uuid[])'
   ] loop
     if not has_function_privilege('service_role', v_function, 'execute') then
       raise exception '% lost its service_role grant', v_function;

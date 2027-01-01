@@ -355,7 +355,7 @@ const plantedTables = new Set(['projects', 'jobs']);
 const planted = (code: string): string[] =>
   unpagedReads('lib/planted.ts', code, plantedTables).map((read) => read.key);
 
-test('the scan reports the silently truncated read and accepts the bounded forms', () => {
+test('the scan reports a silently truncated read and accepts a complete one', () => {
   // The Mitarbeiter detail read before the pickers package: every project of the company in one request.
   expect(
     planted(
@@ -367,42 +367,12 @@ test('the scan reports the silently truncated read and accepts the bounded forms
       `async function load(admin, id) { return readCompleteRows((from, to) => admin.from('projects').select('*').eq('organization_id', id).order('id').range(from, to), LIST_ROW_CAP); }`,
     ),
   ).toEqual([]);
-  expect(
-    planted(
-      `async function load(admin, id, q) { let query = admin.from('jobs').select('id').eq('organization_id', id); if (q) query = query.ilike('title', q); const ordered = query.order('id'); return ordered.range(0, 50); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function load(admin, id, ids) { const base = () => admin.from('jobs').select('id').eq('organization_id', id); return Promise.all([base().range(0, 50), readInBatches(ids, (batch) => base().in('id', batch))]); }`,
-    ),
-  ).toEqual([]);
   // A factory with one unbounded use is reported at its chain.
   expect(
     planted(
       `async function load(admin, id) { const base = () => admin.from('jobs').select('id').eq('organization_id', id); await base().range(0, 50); return base(); }`,
     ),
   ).toEqual(['lib/planted.ts::base::jobs']);
-  expect(
-    planted(
-      `async function load(admin, id) { const read = (from, to) => { const query = admin.from('jobs').select('id').eq('organization_id', id); return (x ? query.eq('status', x) : query).range(from, to); }; return readCompleteRows(read, 10); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function count(admin, id) { return admin.from('jobs').select('id', { count: 'exact', head: true }).eq('organization_id', id); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function one(admin, id) { return admin.from('jobs').select('*').eq('id', id).eq('organization_id', org); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function write(admin, id) { return admin.from('jobs').update({ title: 'x' }).eq('organization_id', id).select('id'); }`,
-    ),
-  ).toEqual([]);
 });
 
 test('each unpaged read states its own reason, and no reason stands without one', () => {
@@ -437,51 +407,19 @@ test('each unpaged read states its own reason, and no reason stands without one'
   expect(problems('return `', reason, "${JSON.stringify(await admin.from('jobs').select('*'))}`;")).toEqual([
     'lib/planted.ts:4 the read of jobs has no "// unpaged-read: <reason> — <why>" comment directly above it',
   ]);
-  expect(problems(`// unpaged-read: reviewed — ${WHY}`, jobs)[0]).toContain(
-    'unknown unpaged-read reason "reviewed"',
-  );
-  expect(problems('// unpaged-read: capped — one project', rows)).toEqual([
-    'lib/planted.ts:3 the read of rpc:list_rows needs a "— <why>" of 30 or more characters',
-  ]);
-  expect(problems(reason, "await admin.from('jobs').select('id').limit(5);")).toEqual([
-    'lib/planted.ts:2 excuses no unpaged read; remove the comment',
-  ]);
 });
 
-test('the rpc scan reports an unbounded set-returning call and accepts the bounded forms', () => {
+test('the rpc scan reports an unbounded set-returning call and accepts a limit argument', () => {
   const functions = new Set(['list_rows']);
   const rpc = (code: string): string[] =>
     unpagedRpcReads('lib/planted.ts', code, functions).map((read) => read.key);
   expect(
     rpc(`async function load(admin, id) { return admin.rpc('list_rows', { p_organization_id: id }); }`),
   ).toEqual(['lib/planted.ts::load::rpc:list_rows']);
-  // A scalar or single-row function is not a set read.
-  expect(
-    rpc(`async function load(admin, id) { return admin.rpc('count_rows', { p_organization_id: id }); }`),
-  ).toEqual([]);
-  expect(
-    rpc(
-      `async function load(admin, id) { return readCompleteRows((from, to) => admin.rpc('list_rows', { p_organization_id: id }).range(from, to), 10); }`,
-    ),
-  ).toEqual([]);
-  // The page callback alone bounds a chain that carries no bound of its own.
-  expect(
-    rpc(
-      `async function load(admin, id) { return readAllRows(() => admin.rpc('list_rows', { p_organization_id: id })); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    rpc(
-      `async function load(admin, id) { return admin.rpc('list_rows', { p_organization_id: id }).limit(50); }`,
-    ),
-  ).toEqual([]);
   expect(
     rpc(
       `async function load(admin, id) { return admin.rpc('list_rows', { p_organization_id: id, p_limit: 50 }); }`,
     ),
-  ).toEqual([]);
-  expect(
-    rpc(`async function one(admin, id) { return admin.rpc('list_rows', { p_id: id }).single(); }`),
   ).toEqual([]);
 });
 

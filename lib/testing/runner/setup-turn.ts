@@ -23,12 +23,8 @@ type SetupTurn = Pick<HeldLock, 'release'>;
  * (heavy-slot.ts), which a killed setup frees by itself. A machine without
  * `flock` has no turns: every setup gets one.
  */
-export function claimSetupTurn(
-  directory: string,
-  pid: number,
-  flockAvailable: () => boolean = hasFlock,
-): Promise<SetupTurn | null> {
-  if (!flockAvailable()) return Promise.resolve({ release: () => undefined });
+export function claimSetupTurn(directory: string, pid: number): Promise<SetupTurn | null> {
+  if (!hasFlock()) return Promise.resolve({ release: () => undefined });
   return tryFlock(join(directory, 'setup-turn'), pid);
 }
 

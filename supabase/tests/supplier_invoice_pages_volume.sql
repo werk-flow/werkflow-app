@@ -178,7 +178,7 @@ begin
   end if;
 
   if (select concat_ws(' ', count(*), count(distinct r ->> 'id'), min((page ->> 'total')::integer)) from generate_series(1, 11) n
-      cross join lateral app_private.list_orders_for_supplier_invoice(actor, org, '13281000-0000-4000-8000-100000005000', '',
+      cross join lateral public.list_orders_for_supplier_invoice(actor, org, '13281000-0000-4000-8000-100000005000', '',
         n, 100) page
       cross join lateral jsonb_array_elements(page -> 'rows') r) is distinct from '1001 1001 1001' then
     raise exception 'eleven pages must hold all 1001 orders once';

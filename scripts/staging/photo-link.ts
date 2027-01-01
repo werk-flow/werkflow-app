@@ -18,9 +18,6 @@ import {
   openPhotoCase,
   photoCaseSection,
   photoCaseStage,
-  photoLinkAddress,
-  photoLinkDialog,
-  photoLinkMessageButton,
   viewCasePhoto,
 } from '../../tests/golden/support/steps/automations';
 import {
@@ -41,7 +38,7 @@ import {
   inlineCustomerCreateButton,
 } from '../../tests/golden/support/steps/customers';
 import { documentOpenButton } from '../../tests/golden/support/steps/documents';
-import { dismissDialog, hydrated, hydratedAndSettled } from '../../tests/golden/support/steps/interaction';
+import { hydrated } from '../../tests/golden/support/steps/interaction';
 import {
   convertedJobLink,
   convertToJobSubmit,
@@ -53,13 +50,11 @@ import {
   readDev,
   readPhotoAttempts,
   runPhotoJourney,
-  signIn,
-  waitFor,
   withStagingBrowser,
   type Actor,
   type RunOrganization,
 } from './kit';
-import { onboardAdmin } from './onboarding';
+import { choosePicture, issuedLink, onboardReleasedAdmin, openAutomations } from './photo-steps';
 
 const kit = loadKit();
 const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
@@ -68,41 +63,10 @@ const details = 'Seit heute früh bleibt das Wasser kalt.';
 const motifs = PHOTO_MOTIFS.heizung;
 const network = { timeout: 30_000 };
 
-async function prepare(actor: Actor): Promise<RunOrganization> {
-  const org = await withStagingBrowser(kit, (page) => onboardAdmin(kit, page, actor, 'card'));
-  await waitFor(
-    'automation release after signup (check the scheduled build and provisionPhotoJourneyRelease logs)',
-    async () => {
-      const [row] = await readDev(kit, org, { table: 'automation_releases', columns: ['organization_id'] });
-      return row?.organization_id === org.id ? row : null;
-    },
-    network.timeout,
-  );
-  kit.log('automation release verified', { organization: org.id });
-  return org;
-}
-
 async function linkForCustomer(page: Page, actor: Actor): Promise<string> {
-  await signIn(page, actor);
-  await expect(page).toHaveURL(/\/dashboard/);
-  await hydrated(page);
-  await page.getByRole('link', { name: 'Automationen', exact: true }).click();
-  await expect(page).toHaveURL(`${STAGING_ORIGIN}/automationen`);
-  await hydratedAndSettled(page);
+  await openAutomations(page, actor);
   await createPhotoLink(page, customer);
-  return issuedLink(page);
-}
-
-async function issuedLink(page: Page): Promise<string> {
-  const dialog = photoLinkDialog(page, customer);
-  const message = await photoLinkMessageButton(dialog, 'E-Mail').getAttribute('href');
-  const link = new URL(photoLinkAddress(message), STAGING_ORIGIN);
-  kit.secrets.push(link.hash.slice(1));
-  // The golden step returns only the path. Check the actual host before handing the link on.
-  if (!new URL(message ?? '').searchParams.get('body')?.split('\n').includes(link.href))
-    throw new StagingFailure('The customer link does not lead to staging.');
-  await dismissDialog(dialog);
-  return link.href;
+  return issuedLink(kit, page, customer);
 }
 
 function watchChart(office: Page) {
@@ -124,61 +88,18 @@ function watchChart(office: Page) {
 
 type Observe = ReturnType<typeof watchChart>;
 
-async function chooseJpeg(phone: Page, motif: PhotoMotif): Promise<void> {
-  const jpeg = await phone.evaluate((slot) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 800;
-    const pen = canvas.getContext('2d');
-    if (!pen) throw new Error('No canvas.');
-    // The first exposure is completely dark.
-    pen.fillStyle = '#080808';
-    pen.fillRect(0, 0, canvas.width, canvas.height);
-    if (slot === 'typenschild') {
-      pen.fillStyle = 'white';
-      pen.fillRect(20, 20, 1160, 760);
-      pen.fillStyle = 'black';
-      pen.font = 'bold 62px sans-serif';
-      [
-        'HEIZKESSEL',
-        'Hersteller: Musterfunke',
-        'Modell: Nebel 42',
-        'Baujahr: 2019',
-        'Seriennummer: MF-123',
-      ].forEach((line, index) => pen.fillText(line, 70, 145 + 125 * index));
-    } else if (slot === 'anzeige') {
-      pen.fillStyle = '#a4f5c2';
-      pen.fillRect(80, 120, 1040, 560);
-      pen.fillStyle = 'black';
-      pen.font = 'bold 90px monospace';
-      pen.fillText('Störung', 160, 300);
-      pen.font = 'bold 200px monospace';
-      pen.fillText('E 42', 160, 555);
-    }
-    return canvas.toDataURL('image/jpeg').split(',')[1];
-  }, motif.slot);
-  if (!jpeg) throw new StagingFailure('Could not draw the JPEG.');
-  const [picker] = await Promise.all([
-    phone.waitForEvent('filechooser', network),
-    phone.getByRole('button', { name: 'Foto aufnehmen oder auswählen' }).click(),
-  ]);
-  await picker.setFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') });
-}
-
 async function unreadablePhoto(phone: Page, motif: PhotoMotif, observe: Observe): Promise<string> {
   // Let the office see the upload before a fast check can supersede it. The original request still
-  // goes through the kit's route, with the same body, and the server gives the real answer.
+  // goes through the kit's route, with the same body, and the server gives the real answer. The gate
+  // stays registered: a one-time route (`times`) also sends the request past the kit, without the bypass.
   const gate = Promise.withResolvers<void>();
-  await phone.route(
-    '**/api/fotos/foto-pruefen',
-    async (route) => {
-      await gate.promise;
-      await route.fallback();
-    },
-    { times: 1 },
-  );
+  await phone.route('**/api/fotos/foto-pruefen', async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
   try {
-    await chooseJpeg(phone, motif);
+    // The first exposure is completely dark.
+    await choosePicture(phone, 'dunkel');
     await observe('fotos');
   } finally {
     gate.resolve();
@@ -208,7 +129,7 @@ async function sendCase(phone: Page, link: string, observe: Observe) {
       if (index === 0)
         checks.push({ title: motif.title, note: await unreadablePhoto(phone, motif, observe) });
       else {
-        await chooseJpeg(phone, motif);
+        await choosePicture(phone, motif.slot === 'typenschild' ? 'typenschild' : 'anzeige');
         await expect(arrivedPhoto(phone)).toBeVisible(network);
         checks.push({ title: motif.title, note: photoCheckWords('lesbar', motif.wanted) });
       }
@@ -251,7 +172,7 @@ async function followUp(office: Page, org: RunOrganization, request: string): Pr
   const wanted = 'Bitte schicken Sie ein Foto der Rohre unter der Heizung.';
   const words = 'Die Rohre sind trocken.';
   await askCustomer(office, customer, wanted);
-  const link = await issuedLink(office);
+  const link = await issuedLink(kit, office, customer);
   await expect(photoCaseSection(office, 'Noch angefordert')).toContainText(wanted);
   const progress = await readDev(kit, org, {
     table: 'photo_case_progress',
@@ -330,7 +251,7 @@ async function createJob(page: Page, request: string): Promise<void> {
 }
 
 async function journey(actor: Actor): Promise<void> {
-  const org = await namedStep('onboarding', () => prepare(actor));
+  const org = await namedStep('onboarding', () => onboardReleasedAdmin(kit, actor));
   await withStagingBrowser(
     kit,
     async (office) => {

@@ -24978,15 +24978,6 @@ export type Database = {
         };
         Returns: undefined;
       };
-      delete_time_entries: {
-        Args: {
-          p_actor_id: string;
-          p_authorized_user_ids: string[];
-          p_entry_ids: string[];
-          p_organization_id: string;
-        };
-        Returns: number;
-      };
       delete_unlinked_client: {
         Args: {
           p_actor_id: string;
@@ -25731,6 +25722,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_supplier_invoice_comparison: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_unit_codes: Json;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26214,6 +26214,16 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      link_supplier_invoice_order: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_order_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       link_work_artifact_document: {
         Args: {
           p_actor_id: string;
@@ -26593,6 +26603,17 @@ export type Database = {
           summary: string;
           urgency: Database["public"]["Enums"]["request_urgency"];
         }[];
+      };
+      list_orders_for_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: Json;
       };
       list_pending_dispatch_recipients: {
         Args: { p_employee_record_id: string; p_organization_id: string };
@@ -29168,6 +29189,24 @@ export type Database = {
         };
         Returns: string;
       };
+      save_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_base_quantity: number;
+          p_is_preferred: boolean;
+          p_item_id: string;
+          p_organization_id: string;
+          p_pack_quantity: number;
+          p_purchase_unit: string;
+          p_reference_id: string;
+          p_shown_references: Json;
+          p_supplier_article_number: string;
+          p_supplier_id: string;
+          p_supplier_name: string;
+          p_unit: string;
+        };
+        Returns: string;
+      };
       save_standby_allowance_rule: {
         Args: {
           p_actor_id: string;
@@ -31449,39 +31488,6 @@ export type Database = {
           p_team_id: string;
         };
         Returns: undefined;
-      };
-      update_time_entry: {
-        Args: {
-          p_actor_id: string;
-          p_changes: Json;
-          p_entry_id: string;
-          p_organization_id: string;
-        };
-        Returns: {
-          capture_source:
-            | Database["public"]["Enums"]["time_capture_source"]
-            | null;
-          created_at: string;
-          entry_type: string;
-          id: string;
-          is_manual: boolean;
-          job_id: string | null;
-          operation_id: string | null;
-          organization_id: string;
-          recovery_reason: string | null;
-          reviewed_at: string | null;
-          reviewed_by: string | null;
-          status: Database["public"]["Enums"]["time_entry_status"];
-          timestamp: string;
-          updated_at: string;
-          user_id: string;
-        };
-        SetofOptions: {
-          from: "*";
-          to: "time_entries";
-          isOneToOne: true;
-          isSetofReturn: false;
-        };
       };
       update_time_tracking_settings:
         | {

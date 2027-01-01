@@ -34,7 +34,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'Du bist Admin einer Organisation. Lösche zuerst die Organisation, danach kannst du dein Konto löschen.',
   delete_failed: 'Das Löschen des Kontos ist fehlgeschlagen. Bitte versuche es erneut.',
   subscription_end_failed:
-    'Dein WerkFlow-Abo konnte gerade nicht beendet werden. Dein Konto ist nicht gelöscht. Versuche es erneut.',
+    'Wir konnten nicht bestätigen, dass dein WerkFlow-Abo beendet ist. Dein Konto wurde nicht gelöscht. Versuche es erneut.',
 };
 
 export function DeleteAccountButton() {
