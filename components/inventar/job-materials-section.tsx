@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { JOB_MATERIAL_LINE_PLACEMENT } from './list-placements';
@@ -20,24 +21,39 @@ import type {
   JobMaterialLine,
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
-import { lazyMaterialReservationDialog, materialLineRow } from './job-material-line-row';
+import { fieldMaterialLine } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { jobMaterialsHeader } from './job-materials-header';
-import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
+import { lazyMaterialReservationDialog } from './lazy-material-reservation-dialog';
+import type { officeMaterialLine } from './office-material-line';
+import type { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
 import { useJobMaterialDialog } from './use-job-material-dialog';
 import { useJobMaterialMutations } from './use-job-material-mutations';
 
-type JobMaterialsSectionProps = {
+/** What only the office's section renders. */
+type OfficeMaterialParts = {
+  materialLine: typeof officeMaterialLine;
+  JobGroups: typeof InheritedJobMaterialGroups;
+  ProjectTotals: typeof ProjectMaterialTotals;
+};
+
+export type JobMaterialsSectionProps = {
   jobId?: string;
   projectId?: string;
   initialLines: JobMaterialLine[];
   inventoryItems: InventoryPickerOption[];
   locations: InventoryLocation[];
-  isAdminOrManager: boolean;
+  /** The office's catalog read failed; the dialogs that pick from it say so and retry. */
+  catalogFailure?: ReadFailure | null;
+  /**
+   * Passed by `OfficeMaterialsSection` alone. Its parts come from outside, so a field worker's page, which
+   * imports this section, does not download them (`lab.field.cold-start`).
+   */
+  office?: OfficeMaterialParts;
   inheritedJobGroups?: ProjectMaterialSummary['jobGroups'];
   totals?: ProjectMaterialSummary['totals'];
   readOnly?: boolean;
-  /** Cancelled work takes no order, so the shop shortcut stays away. */
+  /** Cancelled work takes no order. A project may still release its own holds. */
   workCancelled?: boolean;
   /** Received IDS baskets for this work, waiting for the office's takeover. */
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
@@ -132,19 +148,25 @@ export function JobMaterialsSection({
   initialLines,
   inventoryItems,
   locations,
-  isAdminOrManager,
+  catalogFailure = null,
+  office,
   inheritedJobGroups = [],
   totals = [],
   readOnly = false,
   workCancelled = false,
   waitingIdsBaskets,
 }: JobMaterialsSectionProps): ReactElement {
-  const materialDialog = useJobMaterialDialog({ jobId, isAdminOrManager, inventoryItems, locations });
+  const isAdminOrManager = office !== undefined;
+  const materialDialog = useJobMaterialDialog({
+    jobId,
+    isAdminOrManager,
+    inventoryItems,
+    locations,
+    catalogFailed: catalogFailure !== null,
+  });
   const isProjectContext = Boolean(projectId && !jobId);
   const { fieldView, lines, busyLines, handleDialogSave, handleDelete, reserve, isSaving, isSettling } =
     useJobMaterialLines({ jobId, projectId, initialLines, isAdminOrManager, materialDialog });
-
-  const hasInheritedLines = inheritedJobGroups.length > 0;
 
   return (
     <section aria-label="Material" className="min-w-0">
@@ -157,7 +179,7 @@ export function JobMaterialsSection({
         isAdminOrManager,
         readOnly,
         isPickerLoading: materialDialog.isPickerLoading,
-        inventoryItemCount: inventoryItems.length,
+        hasPickerItems: inventoryItems.length > 0 || catalogFailure !== null,
         onPlan: () => void materialDialog.openDialog('plan'),
         onTake: () => void materialDialog.openDialog('take'),
       })}
@@ -171,107 +193,134 @@ export function JobMaterialsSection({
           lines={lines}
           busyLines={busyLines}
           isProjectContext={isProjectContext}
-          isAdminOrManager={isAdminOrManager}
+          materialLine={office?.materialLine ?? fieldMaterialLine}
           locations={materialDialog.pickerLocations}
+          catalogFailure={catalogFailure}
           readOnly={readOnly}
           openDialog={materialDialog.openDialog}
           onDelete={handleDelete}
           reserve={reserve}
+          workCancelled={workCancelled}
         />
       </StaleRegion>
 
-      {hasInheritedLines && (
-        <InheritedJobMaterialGroups
-          groups={inheritedJobGroups}
-          locations={locations}
-          isAdminOrManager={isAdminOrManager}
-        />
+      {office && inheritedJobGroups.length > 0 && (
+        <office.JobGroups groups={inheritedJobGroups} locations={locations} />
       )}
 
-      {isProjectContext && totals.length > 0 && (
-        <ProjectMaterialTotals totals={totals} isAdminOrManager={isAdminOrManager} />
-      )}
+      {office && isProjectContext && totals.length > 0 && <office.ProjectTotals totals={totals} />}
 
       <ErrorText className="mt-3">{materialDialog.sectionError}</ErrorText>
 
-      <MaterialSelectionDialog
-        dialog={materialDialog.dialog}
-        setDialog={materialDialog.setDialog}
-        items={materialDialog.pickerItems}
-        locations={materialDialog.pickerLocations}
+      <SectionMaterialDialog
+        materialDialog={materialDialog}
+        catalogFailure={catalogFailure}
         isSaving={isSaving}
         isAdminOrManager={isAdminOrManager}
-        isSearching={materialDialog.isPickerLoading}
-        searchFailed={materialDialog.searchFailed}
-        onRetrySearch={materialDialog.retrySearch}
-        supplierCatalog={materialDialog.supplierCatalog}
         onSave={handleDialogSave}
       />
     </section>
   );
 }
 
+/** The dialog that plans, takes, returns or edits, on the section's own picker. */
+function SectionMaterialDialog({
+  materialDialog,
+  ...props
+}: { materialDialog: ReturnType<typeof useJobMaterialDialog> } & Pick<
+  ComponentProps<typeof MaterialSelectionDialog>,
+  'catalogFailure' | 'isSaving' | 'isAdminOrManager' | 'onSave'
+>) {
+  return (
+    <MaterialSelectionDialog
+      dialog={materialDialog.dialog}
+      setDialog={materialDialog.setDialog}
+      items={materialDialog.pickerItems}
+      locations={materialDialog.pickerLocations}
+      isSearching={materialDialog.isPickerLoading}
+      searchFailed={materialDialog.searchFailed}
+      onRetrySearch={materialDialog.retrySearch}
+      supplierCatalog={materialDialog.supplierCatalog}
+      {...props}
+    />
+  );
+}
+
 type JobMaterialLines = ReturnType<typeof useJobMaterialLines>;
+
+function NoMaterialLines({ isProjectContext, readOnly }: { isProjectContext: boolean; readOnly: boolean }) {
+  return (
+    <EmptyState
+      size="compact"
+      title={isProjectContext ? 'Noch kein direktes Projektmaterial erfasst.' : 'Noch kein Material erfasst.'}
+      reason="Hier ist noch kein Material geplant oder entnommen."
+      nextStep={
+        readOnly
+          ? 'Geplantes und entnommenes Material erscheint hier.'
+          : 'Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.'
+      }
+    />
+  );
+}
 
 /** The section's own lines; take, return and edit open the dialog while the line shows busy. */
 function JobMaterialLineList({
   lines,
   busyLines,
   isProjectContext,
-  isAdminOrManager,
+  materialLine,
   locations,
+  catalogFailure,
   readOnly,
   openDialog,
   onDelete,
+  workCancelled,
   reserve,
 }: Pick<JobMaterialLines, 'lines' | 'busyLines' | 'reserve'> & {
   isProjectContext: boolean;
-  isAdminOrManager: boolean;
+  workCancelled: boolean;
+  materialLine: OfficeMaterialParts['materialLine'];
   locations: InventoryLocation[];
+  catalogFailure: ReadFailure | null;
   readOnly: boolean;
   openDialog: ReturnType<typeof useJobMaterialDialog>['openDialog'];
   onDelete: (lineId: string) => void;
 }) {
   const [reservingLineId, setReservingLineId] = useState<string | null>(null);
   const reservingLine = lines.items.find(({ item }) => item.id === reservingLineId)?.item;
-  if (lines.items.length === 0) {
-    return (
-      <EmptyState
-        size="compact"
-        title={
-          isProjectContext ? 'Noch kein direktes Projektmaterial erfasst.' : 'Noch kein Material erfasst.'
-        }
-        reason="Hier ist noch kein Material geplant oder entnommen."
-        nextStep={
-          readOnly
-            ? 'Geplantes und entnommenes Material erscheint hier.'
-            : 'Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.'
-        }
-      />
-    );
-  }
+  const loadingReservation = lazyMaterialReservationDialog.useWaiting(!!reservingLine);
+  if (lines.items.length === 0)
+    return <NoMaterialLines isProjectContext={isProjectContext} readOnly={readOnly} />;
   return (
     <div>
       {lines.items.map(({ item: line, isOptimistic }) =>
-        materialLineRow({
+        materialLine({
           line,
-          isAdminOrManager,
-          pending: isOptimistic || busyLines.isBusy(line.id) ? <InlinePending active /> : null,
+          pending:
+            isOptimistic || busyLines.isBusy(line.id) || (loadingReservation && reservingLine === line) ? (
+              <InlinePending active />
+            ) : null,
           locations,
+          locationsUnknown: catalogFailure !== null,
           readOnly,
           onTake: () => void busyLines.run(line.id, () => openDialog('take', line)),
           onUse: () => void busyLines.run(line.id, () => openDialog('use', line)),
           onReturn: () => void busyLines.run(line.id, () => openDialog('return', line)),
           onEdit: () => void busyLines.run(line.id, () => openDialog('edit', line)),
           onDelete: () => onDelete(line.id),
-          onReserve: () => setReservingLineId(line.id),
+          onReserve:
+            workCancelled && (!isProjectContext || !line.reservations.length)
+              ? undefined
+              : () => setReservingLineId(line.id),
         }),
       )}
       {reservingLine && (
         <lazyMaterialReservationDialog.Dialog
           open
           line={reservingLine}
+          workCancelled={workCancelled}
           locations={locations}
+          catalogFailure={catalogFailure}
           onOpenChange={(open) => {
             if (!open) setReservingLineId(null);
           }}

@@ -24,7 +24,11 @@ import type { ArticleSupplierReference } from '@/lib/inventory/article-price-ter
 import { ARTICLE_TERMS_FAILURE_MESSAGES, ArticleSupplierDialog } from './article-supplier-dialog';
 import { describePack } from '@/lib/inventory/article-terms-format';
 
-type EditedReference = { reference: ArticleSupplierReference | null };
+type EditedReference = {
+  reference: ArticleSupplierReference | null;
+  references: ArticleSupplierReference[];
+  baseUnit: string;
+};
 
 /**
  * The supplier references of one article in the article dialog: each with its
@@ -50,9 +54,6 @@ export function ArticleSuppliersPanel({
   onRemove: (shown: ArticleSupplierReference) => Promise<ActionResult | null>;
 }) {
   const [edited, setEdited] = useState<EditedReference | null>(null);
-  // The last list that was read decides, so a failed refresh changes nothing in an open form.
-  const [isFirst, setIsFirst] = useState(references?.length === 0);
-  if (references && isFirst !== (references.length === 0)) setIsFirst(references.length === 0);
   const [removing, setRemoving] = useState<ArticleSupplierReference | null>(null);
   const supplierName = (id: string) =>
     suppliers.find((supplier) => supplier.id === id)?.name ?? 'Unbekannter Lieferant';
@@ -74,12 +75,16 @@ export function ArticleSuppliersPanel({
           references={references}
           baseUnit={baseUnit}
           supplierName={supplierName}
-          onEdit={(reference) => setEdited({ reference })}
+          onEdit={(reference) => setEdited({ reference, references, baseUnit })}
           onRemove={setRemoving}
         />
       )}
       {references ? (
-        <Button type="button" variant="outline" onClick={() => setEdited({ reference: null })}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setEdited({ reference: null, references, baseUnit })}
+        >
           Lieferant hinzufügen
         </Button>
       ) : null}
@@ -87,9 +92,9 @@ export function ArticleSuppliersPanel({
       {edited ? (
         <ArticleSupplierDialog
           itemId={itemId}
-          baseUnit={baseUnit}
+          baseUnit={edited.baseUnit}
           reference={edited.reference}
-          isFirst={isFirst}
+          references={edited.references}
           orphanArticleNumber={orphanArticleNumber}
           suppliers={suppliers}
           onClose={() => setEdited(null)}

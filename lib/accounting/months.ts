@@ -1,6 +1,10 @@
 import { formatBerlin } from '@/lib/utils';
 import type { AccountingMonth, AccountingMonths } from './months-read';
 
+export function accountingMonthHref(month: string, exportId?: string): string {
+  return `/rechnungen/buchhaltung/${month.slice(0, 7)}${exportId ? '?stapel=' + exportId : ''}`;
+}
+
 export const ACCOUNTING_HANDOVER_LABELS: Record<AccountingMonth['state'], string> = {
   open: 'Offen',
   draft: 'Bereit zur Übergabe',

@@ -316,7 +316,7 @@ const SHARD_KINDS: readonly { kind: string; holds: (group: CiGroup) => boolean }
   { kind: 'critical', holds: (group) => group.trigger === 'critical' },
 ];
 
-/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint and Check run in every run. */
+/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint, Build and Check run in every run. */
 const FAST_KINDS_OF_JOB: Readonly<Partial<Record<CiJob, readonly FastKind[]>>> = {
   fast: ['static'],
   sql: ['sql'],

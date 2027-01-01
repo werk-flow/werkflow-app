@@ -16,10 +16,18 @@ import type { OrganizationSubscription } from '@/lib/subscription/helpers';
 // subscription that still lands afterwards is refunded and cancelled by the
 // backstop (record_werkflow_subscription_state, lib/subscription/record.ts).
 
-export type EndSubscriptionsOutcome = { ok: true } | { ok: false; code: 'subscription_end_failed' };
+/**
+ * `hadSubscription` comes from the row, not from what this call cancelled: a
+ * repeat after a lost answer finds nothing left to cancel. The failure can
+ * also follow a cancellation whose read or recording failed, so it never says
+ * that the subscription still runs.
+ */
+export type EndSubscriptionsOutcome =
+  | { ok: true; hadSubscription: boolean }
+  | { ok: false; code: 'subscription_end_failed' };
 
 async function endSubscriptionsOf(row: OrganizationSubscription | null): Promise<EndSubscriptionsOutcome> {
-  if (!row) return { ok: true };
+  if (!row) return { ok: true, hadSubscription: false };
   const stripe = resolveStripeGateway();
   if (!stripe.ok) {
     logError('endSubscriptions: Stripe configuration refused', stripe.code);
@@ -34,7 +42,7 @@ async function endSubscriptionsOf(row: OrganizationSubscription | null): Promise
         await subscriptions.readSubscription(row.stripeSubscriptionId),
       );
     }
-    return { ok: true };
+    return { ok: true, hadSubscription: row.stripeSubscriptionId !== null };
   } catch (failure) {
     logError('endSubscriptions: ending the subscription failed', failure);
     return { ok: false, code: 'subscription_end_failed' };

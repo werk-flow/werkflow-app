@@ -25,7 +25,7 @@ import {
   MORE,
   NO_PLACE,
   NOTE,
-  NOTE_TOO_LONG,
+  noteProblem,
   PLACE,
   PLACE_REQUIRED,
   placeLabel,
@@ -213,7 +213,7 @@ export function MaterialForm({
         editable={!saving}
         optional
         initial={shownNote}
-        error={failure === 'invalid_note' ? NOTE_TOO_LONG : undefined}
+        error={failure === 'invalid_note' ? noteProblem(shownNote) : undefined}
         onChange={(text) => {
           note.current = text;
           if (failure === 'invalid_note') setFailure(null);

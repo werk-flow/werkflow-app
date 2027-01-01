@@ -1,5 +1,6 @@
 'use client';
 
+import { LifecycleSubmit } from './work-lifecycle-submit';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -200,9 +201,7 @@ export function WorkDependencyDialog(props: WorkDependencyDialogProps) {
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Abbrechen
             </Button>
-            <Button pending={pending} type="submit" disabled={pending}>
-              Hinzufügen
-            </Button>
+            <LifecycleSubmit pending={pending}>Hinzufügen</LifecycleSubmit>
           </DialogFooter>
         </form>
       </DialogContent>

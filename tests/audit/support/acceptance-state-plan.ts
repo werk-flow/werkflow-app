@@ -2,9 +2,10 @@ import { classifyRouteRequest, type RequestHeaders } from '../../../lib/testing/
 
 // The state captures of rendered acceptance (docs/technical/standards-audit.md,
 // "Rendered design acceptance"): the plan that makes a loading or an error
-// state appear on purpose, and the requests it intercepts. Pure, so
-// lib/testing/spec-support/acceptance-state-plan.test.ts pins it; the fixture
-// in acceptance-captures.ts carries it out in the browser.
+// state appear on purpose, and the requests it intercepts. Pure:
+// lib/testing/spec-support/acceptance-state-plan.test.ts pins which requests
+// are a prefetch or a route load, and the fixture in acceptance-captures.ts
+// carries the plan out in the browser.
 //
 // What the browser can produce: a route's `loading.tsx` (its navigation held),
 // a client region's skeleton (its read held) and a client region's failure

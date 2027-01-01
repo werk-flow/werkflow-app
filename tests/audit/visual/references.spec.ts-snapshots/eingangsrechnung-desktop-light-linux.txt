@@ -40,6 +40,8 @@ Ablehnen
 Prüfung
 Die Prüfung der E-Rechnung hat keinen Fehler ergeben. Vergleiche die Angaben mit dem Original.
 Ob es die Rechnung schon gibt, prüft WerkFlow, sobald der Lieferant zugeordnet ist.
+Bestellung und Lieferung
+Ordne zuerst den Lieferanten zu. Danach kannst du eine Bestellung zuordnen.
 Rechnungsdaten
 Lieferant
 Noch nicht zugeordnet

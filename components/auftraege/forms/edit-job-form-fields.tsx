@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { SectionError } from '@/components/ui/section-error';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { EmployeeMultiSelect, type OrgMemberOption } from '../shared/employee-multi-select';
 
 import { ClientSelectWithCreate, type ClientSelectItem } from '../shared/client-select-with-create';
@@ -166,9 +167,10 @@ export function EditJobAssignmentFields({ form, selectedClient }: EditJobAssignm
 type EditJobPlanningFieldsProps = {
   form: EditJobForm;
   members: OrgMemberOption[];
+  membersFailure?: ReadFailure | null;
 };
 
-export function EditJobPlanningFields({ form, members }: EditJobPlanningFieldsProps) {
+export function EditJobPlanningFields({ form, members, membersFailure = null }: EditJobPlanningFieldsProps) {
   return (
     <>
       <Separator />
@@ -178,7 +180,7 @@ export function EditJobPlanningFields({ form, members }: EditJobPlanningFieldsPr
 
       <EditJobSiteFields form={form} />
 
-      <EditJobTeamFields form={form} members={members} />
+      <EditJobTeamFields form={form} members={members} membersFailure={membersFailure} />
     </>
   );
 }
@@ -219,7 +221,7 @@ function EditJobSiteFields({ form }: { form: EditJobForm }) {
   );
 }
 
-function EditJobTeamFields({ form, members }: EditJobPlanningFieldsProps) {
+function EditJobTeamFields({ form, members, membersFailure = null }: EditJobPlanningFieldsProps) {
   const {
     plannedDate,
     isLoadingAssignments,
@@ -244,6 +246,7 @@ function EditJobTeamFields({ form, members }: EditJobPlanningFieldsProps) {
       >
         <EmployeeMultiSelect
           members={members}
+          loadFailure={membersFailure}
           selectedIds={selectedEmployees}
           onSelectionChange={handleSelectedEmployeesChange}
           assessedForDate={plannedDate ? toLocalDateString(plannedDate) : null}

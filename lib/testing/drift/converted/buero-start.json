@@ -1,0 +1,30 @@
+{
+  "screens": ["buero-start"],
+  "files": [
+    "app/(app)/dashboard/page.tsx",
+    "app/(app)/dashboard/loading.tsx",
+    "components/dashboard/office-start.tsx",
+    "components/dashboard/office-start-layout.tsx",
+    "components/dashboard/office-start-parts.tsx",
+    "components/dashboard/office-start-tabs.tsx",
+    "components/dashboard/office-start-sections.tsx",
+    "components/loading-states/dashboard-page-skeleton.tsx",
+    "components/loading-states/office-start-page-skeleton.tsx",
+    "components/loading-states/office-start-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tabs", "results"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["results", "detail"]]
+    },
+    "1920": {
+      "rows": ["header", ["results", "detail"]]
+    }
+  }
+}

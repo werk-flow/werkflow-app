@@ -1,7 +1,9 @@
 'use client';
 
+import { NO_BLOCKERS, pointHeader } from './work-lifecycle-empty';
 import { Plus } from 'lucide-react';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -15,6 +17,7 @@ import {
 import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
 
 type WorkLifecycleBlockersSectionProps = {
+  record?: boolean;
   snapshot: WorkLifecycleSnapshot;
   isManager: boolean;
   readOnly: boolean;
@@ -76,6 +79,7 @@ function BlockerRowActions({
 }
 
 export function workLifecycleBlockersSection({
+  record,
   snapshot,
   isManager,
   readOnly,
@@ -85,24 +89,24 @@ export function workLifecycleBlockersSection({
   rowBusy,
   openDialog,
 }: WorkLifecycleBlockersSectionProps) {
+  const add = { 'aria-label': 'Blocker hinzufügen', ...openDialog({ type: 'blocker' }) };
   return (
     <section>
-      <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
-        <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
+      <div className={pointHeader(record)}>
+        {record ? (
+          <SectionTitle className="text-foreground">Blocker & Parkplatz</SectionTitle>
+        ) : (
+          <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
+        )}
         {!readOnly && (isManager || snapshot.targetType === 'job') && (
-          <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'blocker' })}>
+          <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />
-            Blocker hinzufügen
+            {record ? 'Hinzufügen' : 'Blocker hinzufügen'}
           </Button>
         )}
       </div>
       {snapshot.blockers.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Keine offenen Blocker."
-          reason="Nichts hält diese Arbeit gerade auf."
-          done
-        />
+        <EmptyState size="compact" title={NO_BLOCKERS.title} reason={NO_BLOCKERS.reason} done />
       ) : (
         snapshot.blockers.map((blocker) => (
           <div key={blocker.id} className="border-t py-3 text-sm">

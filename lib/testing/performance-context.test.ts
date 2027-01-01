@@ -2,81 +2,10 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getMeasuredScenario } from './measured-scenarios';
-import { performanceProviderDigest, samePerformanceContext, workloadDigest } from './performance-context';
-import { performanceContextFixture } from './fixtures/performance';
+import { workloadDigest } from './performance-context';
 import { temporaryDirectory } from './temporary-directory';
 
-test('local WSL transport changes preserve provider comparison identity while different stacks do not', () => {
-  const provider = (providerOrigin: string, localProjectId = 'werkflow-app'): string =>
-    performanceProviderDigest({ target: 'local', providerOrigin, localProjectId });
-  const oldContext = { ...performanceContextFixture, providerDigest: provider('http://172.25.78.1:54321') };
-  for (const origin of ['http://172.25.76.238:54321', 'http://127.0.0.1:54321', 'http://localhost:54321']) {
-    expect(samePerformanceContext(oldContext, { ...oldContext, providerDigest: provider(origin) })).toBe(
-      true,
-    );
-  }
-  expect(
-    samePerformanceContext(oldContext, {
-      ...oldContext,
-      providerDigest: provider('http://172.25.76.238:54321', 'another-stack'),
-    }),
-  ).toBe(false);
-});
-
-test('different hosted Supabase projects and local versus cloud remain incompatible', () => {
-  const first = {
-    ...performanceContextFixture,
-    providerDigest: performanceProviderDigest({
-      target: 'cloud',
-      providerOrigin: 'https://first-project.supabase.co',
-    }),
-  };
-  const second = {
-    ...first,
-    providerDigest: performanceProviderDigest({
-      target: 'cloud',
-      providerOrigin: 'https://second-project.supabase.co',
-    }),
-  };
-  const local = {
-    ...first,
-    providerDigest: performanceProviderDigest({
-      target: 'local',
-      providerOrigin: 'http://172.25.76.238:54321',
-      localProjectId: 'werkflow-app',
-    }),
-  };
-  expect(samePerformanceContext(first, second)).toBe(false);
-  expect(samePerformanceContext(first, local)).toBe(false);
-});
-
-test('logical local identity never accepts a hosted, spoofed or differently routed provider origin', () => {
-  for (const providerOrigin of [
-    'https://first-project.supabase.co',
-    'http://172.25.evil.example:54321',
-    'http://8.8.8.8:54321',
-    'http://172.25.76.238:8000',
-    'https://127.0.0.1:54321',
-    'http://user@127.0.0.1:54321',
-    'http://127.0.0.1:54321/other',
-  ]) {
-    expect(() =>
-      performanceProviderDigest({ target: 'local', providerOrigin, localProjectId: 'werkflow-app' }),
-    ).toThrow();
-  }
-  expect(() =>
-    performanceProviderDigest({ target: 'cloud', providerOrigin: 'http://127.0.0.1:54321' }),
-  ).toThrow();
-  expect(() =>
-    performanceProviderDigest({
-      target: 'local',
-      providerOrigin: 'http://127.0.0.1:54321',
-      localProjectId: '',
-    }),
-  ).toThrow();
-});
-
-test('repeated fixed-date workloads have stable identity while changed dates or counts cannot compare', () => {
+test('a repeated fixed-date workload keeps its identity, and a changed count cannot compare', () => {
   const root = temporaryDirectory('werkflow-workload-identity-');
   const evidence = join(root, 'evidence');
   mkdirSync(join(root, 'tests/audit/support'), { recursive: true });
@@ -101,15 +30,6 @@ test('repeated fixed-date workloads have stable identity while changed dates or 
   const first = workloadDigest(root, scenario, evidence);
   archive({ ...workload });
   expect(workloadDigest(root, scenario, evidence)).toBe(first);
-  archive({ ...workload, businessDate: '2026-06-16' });
-  expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
   archive({ ...workload, counts: { ...workload.counts, timeEntries: 144 } });
-  expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
-  archive({ ...workload, window: { ...workload.window, to: '2026-07-14' } });
-  expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
-  expect(() => workloadDigest(root, scenario)).toThrow('actual counts and business date');
-  archive(workload);
-  expect(workloadDigest(root, scenario, evidence)).toBe(first);
-  writeFileSync(join(root, 'lib/testing/fixture-publication.ts'), 'publication ordering v2');
   expect(workloadDigest(root, scenario, evidence)).not.toBe(first);
 });

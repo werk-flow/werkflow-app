@@ -21,7 +21,11 @@ import {
   entryDialogTab,
 } from '../../golden/support/steps/calendar';
 import { dismissDialog, hydratedAndSettled, pressKey } from '../../golden/support/steps/interaction';
-import { materialRowNotes, materialRowQuantity } from '../../golden/support/steps/inventory';
+import {
+  materialRowNotes,
+  materialRowQuantity,
+  openMaterialLineCommand,
+} from '../../golden/support/steps/inventory';
 import { openSeededCustomerDetail } from '../../golden/support/steps/customers';
 import {
   convertRequestToJobViaDialog,
@@ -398,7 +402,12 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
       }),
     ]);
 
-    await adminPage.getByRole('button', { name: TEMPLATE_AUDIT_COPY.jobPlanning.editMaterial }).click();
+    const editMaterial = await openMaterialLineCommand(
+      adminPage,
+      world.inventory.itemName,
+      TEMPLATE_AUDIT_COPY.jobPlanning.editMaterial,
+    );
+    await editMaterial.click();
     const materialDialog = materialPositionDialog(adminPage);
     await materialRowQuantity(materialDialog).fill('4');
     await materialRowNotes(materialDialog).fill('Am Auftrag angepasst.');

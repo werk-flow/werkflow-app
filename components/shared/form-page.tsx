@@ -14,6 +14,7 @@ function FormPage({ header, children }: { header: Header; children: ReactNode })
         // Without a way back the title starts the line, as on a list.
         pattern={header.back ? 'form' : 'list-page'}
         {...(header.back ? { breadcrumbs: [header.back] } : { nav: header.nav })}
+        {...(header.eyebrow && { eyebrow: header.eyebrow })}
         title={header.title}
         subtitle={header.description}
       />

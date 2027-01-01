@@ -1,14 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
+import { IntentLink } from '@/components/shared/intent-link';
 import { figureClass } from '@/components/ui/figure';
 import { FigureMarker } from '@/components/ui/figure-marker';
 import { PlainButton, plainButtonClassName } from '@/components/ui/plain-button';
-import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -23,21 +22,6 @@ type Figure = {
 
 const CELL =
   'flex min-w-0 flex-1 flex-col items-start bg-panel px-3.5 py-3 text-left text-action leading-normal md:px-4 wrap-anywhere';
-
-/** Holds the router alone: `useRouter` draws its component again on every navigation. */
-function IntentLink({ href, className, children }: { href: string; className: string; children: ReactNode }) {
-  const router = useRouter();
-  return (
-    <Link
-      className={className}
-      href={href}
-      prefetch={false}
-      {...rowIntentPrefetch(() => router.prefetch(href))}
-    >
-      {children}
-    </Link>
-  );
-}
 
 /** `memo` leaves the other cells still while one figure changes, as long as their `action` keeps its identity. */
 const FigureCell = memo(function FigureCell({

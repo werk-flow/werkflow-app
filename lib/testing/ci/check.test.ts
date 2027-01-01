@@ -48,7 +48,7 @@ const EMPTY_OUTPUTS = {
   text_only: 'false',
 };
 const RUN_PLAN: RunPlan = {
-  jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check'],
+  jobs: ['plan', 'lint', 'fast', 'build', 'sql', 'components', 'browser', 'check'],
   skips: {
     invoices: 'The plan selects no e-invoice check.',
     android: 'The plan selects no device job.',
@@ -93,6 +93,7 @@ const passed = (job: CiJob, shard: number | null = null): CiResult =>
 const passing = [
   passed('fast'),
   passed('lint'),
+  passed('build'),
   passed('sql'),
   passed('components', 1),
   passed('components', 2),
@@ -226,10 +227,9 @@ test('a push whose tree already passed checks only its plan, and says which run 
     plan: {
       jobs: ['plan', 'check'],
       skips: Object.fromEntries(
-        (['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'browser'] as const).map((job) => [
-          job,
-          'Tree passed.',
-        ]),
+        (['lint', 'fast', 'build', 'sql', 'components', 'invoices', 'android', 'browser'] as const).map(
+          (job) => [job, 'Tree passed.'],
+        ),
       ),
       shards: [],
       outputs: EMPTY_OUTPUTS,

@@ -128,18 +128,21 @@ const NO_JOB_DOCUMENTS = 'Noch keine Dokumente vorhanden';
 export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   {
     id: 'admin-start',
+    captureWidths: [1920, 1280, 375],
     role: 'admin',
     route: '/dashboard',
     shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
   },
   {
     id: 'buero-start',
+    captureWidths: [1920, 1280, 375],
     role: 'buero',
     route: '/dashboard',
     shows: ['Luft-Wasser-Wärmepumpen aufstellen und hydraulisch anbinden'],
   },
   {
     id: 'employee-start',
+    captureWidths: [1920, 1280, 375],
     role: 'employee',
     route: '/dashboard',
     shows: ['Bäckerei & Konditorei Wiesner GmbH'],
@@ -729,6 +732,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/service/wartung/vertraege/[coverageNumber]',
     at: ({ records }) => `/service/wartung/vertraege/${records.id('coverage number', 'nowak')}`,
     shows: ['Termin immer vormittags.'],
+    empty: ['Noch keine Dokumente vorhanden'],
   },
   {
     id: 'admin-bereitschaft',
@@ -858,6 +862,13 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: ({ records }) => `/support/meldungen/${records.id('report', 'kim')}`,
     shows: ['Beim Aufmaß springt die Seite nach dem Speichern wieder ganz nach oben.'],
   },
+  {
+    id: 'support-aufnehmen',
+    role: 'support',
+    route: '/support/aufnehmen',
+    at: ({ records }) => `/support/aufnehmen?organisation=${records.id('organization', 'company')}`,
+    shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
+  },
 ];
 
 const NO_OPTIONS = 'The section has no options yet, so it holds nothing a company could fill.';
@@ -896,7 +907,6 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
     'Its visitor may not enter the company yet. The group `audit:visual:acceptance:standalone` opens it for a new member with an open task.',
   '/upgrade': NO_COMPANY,
   '/upgrade/abgebrochen': NO_COMPANY,
-  '/support/aufnehmen': 'It is an empty form by nature: support files a new report in it.',
 };
 
 const savedRecords = z.record(z.string(), z.string());

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
 import { ParkConfirmationDialog } from './park-confirmation-dialog';
@@ -34,6 +35,8 @@ interface EditJobDialogProps {
   /** The job's customer as the page shows it, labelled before the server answers. */
   selectedClient: ClientSelectItem | null;
   members: OrgMemberOption[];
+  /** The member read failed; only the person choice shows it. */
+  membersFailure?: ReadFailure | null;
   /** The job's project as the page shows it. */
   knownProject: JobEntityOption | undefined;
   onSuccess?: ((payload: { job: Job; selectedEmployeeIds?: string[] }) => void | Promise<void>) | undefined;
@@ -59,9 +62,9 @@ export function EditJobDialog({
   open,
   onOpenChange,
   selectedClient,
-  members,
   knownProject,
   onSuccess,
+  ...team
 }: EditJobDialogProps) {
   const form = useEditJobForm({ job, open, knownProject });
   const { submitChanges, readOnly, handleSubmit, planningWarningDialog } = useEditJobSubmit({
@@ -98,7 +101,7 @@ export function EditJobDialog({
 
               <EditJobAssignmentFields form={form} selectedClient={selectedClient} />
 
-              <EditJobPlanningFields form={form} members={members} />
+              <EditJobPlanningFields form={form} {...team} />
 
               <ErrorText>{error}</ErrorText>
               <WorkEditRetry />

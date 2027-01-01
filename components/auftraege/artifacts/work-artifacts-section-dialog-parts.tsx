@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { WorkArtifactTimeSourceOption } from '@/lib/work-artifacts/types';
 import type { WorkArtifactCustomerActions } from './use-work-artifact-customer-actions';
@@ -93,6 +94,7 @@ export function WorkArtifactDialogActions({
   isManager,
   currentUserId,
   documents,
+  documentsFailure = null,
   timeEntryOptions,
   evidenceRequirements,
 }: {
@@ -104,6 +106,7 @@ export function WorkArtifactDialogActions({
   isManager: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
+  documentsFailure?: ReadFailure | null;
   timeEntryOptions: WorkArtifactTimeSourceOption[];
   evidenceRequirements: WorkArtifactEvidenceRequirement[];
 }) {
@@ -125,6 +128,7 @@ export function WorkArtifactDialogActions({
             isManager={isManager}
             currentUserId={currentUserId}
             documents={documents}
+            documentsFailure={documentsFailure}
             timeEntryOptions={timeEntryOptions}
             evidenceRequirements={evidenceRequirements}
           />

@@ -33,7 +33,7 @@ export const performanceContextSchema = z
 export type PerformanceContext = z.infer<typeof performanceContextSchema>;
 
 /** Logical comparison identity only. Build/preflight qualification still uses the actual routed origin. */
-export function performanceProviderDigest(
+function performanceProviderDigest(
   input:
     | { target: 'local'; providerOrigin: string; localProjectId: string }
     | { target: 'cloud'; providerOrigin: string },

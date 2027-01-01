@@ -1,5 +1,4 @@
 Meldungen
-Meldung aufnehmen
 WerkFlow Support
 Meldung aufnehmen
 Für jemanden, der angerufen hat. Die Person sieht die Meldung danach in „Meine Meldungen“.
