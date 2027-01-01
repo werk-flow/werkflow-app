@@ -155,23 +155,26 @@ export function useClientSites({
     if (siteId) siteList.update(echo.id, echo);
     else siteList.insert(echo.id, echo);
     setSiteDialog(null);
-    void (async () => {
+    const save = async (): Promise<void> => {
       const result = await (
         siteId && edit ? updateClientSite(siteId, edit.input) : createClientSite(clientId, draft, echo.id)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
-      if (!result.success) {
+      // A listed create was saved, also when the answer to its retry got lost.
+      const isStored = !opened && isListed(echo.id);
+      if (!result.success && !isStored) {
         const reopen = (error: string) => setSiteDialog(failedRelationDialog(siteDialog, echo.id, error));
-        const ids = !opened && isListed(echo.id) ? demoted : [echo.id, ...demoted];
-        siteList.revert(ids, clientRelationErrorMessage(result.error), reopen);
+        siteList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showSaved();
       for (const id of demoted) siteList.settle(id);
       if (siteId) return rowTasks.settleRow(siteList, echo.id, waitForSites);
-      if (!isListed(echo.id)) siteList.commit(echo.id, result.site);
+      if (result.success && !isStored) siteList.commit(echo.id, result.site);
       router.refresh();
-    })();
+    };
+    // A created row the list does not carry yet waits for its edit as well.
+    void (siteId ? rowTasks.runRowTask(siteId, save) : save());
   }
 
   function toggleSiteActive(site: ClientSite): void {

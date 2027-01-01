@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
-import { textInDom } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Archiving a contact or a work site from its dialog moves the row in the
@@ -733,21 +733,27 @@ for (const [entity, field, write] of [
     await answerHeldWrite(page, null);
   });
 
-  test(`a list read during a ${entity} retry shows one editable row even if the answer is lost again`, async ({
+  test(`a listed ${entity} stays open for its edit when the answer to its retry is lost`, async ({
     page,
   }) => {
-    const { row, edit, save, dialog } = await createRow(page);
+    const { row, edit, name, save, dialog } = await createRow(page);
     await answerHeldWrite(page, 'transport');
     await save.click();
     await expectHeldWrite(page, write, write);
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     await expect(edit).toBeEnabled();
     await expect(row).toHaveCount(1);
+    await edit.click();
+    await name.fill('Echo');
     await answerHeldWrite(page, 'transport');
-    await expect(dialog.getByRole('alert')).toBeVisible();
-    await expect(row).toHaveCount(1);
-    await page.keyboard.press('Escape');
-    await expect(edit).toBeEnabled();
+    await expect(visibleText(page, `${entity} gespeichert.`)).toBeVisible();
+    await expect(name).toHaveValue('Echo');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await save.click();
+    await expectHeldWrite(page, write, write, write.replace('create', 'update'));
+    await answerHeldWrite(page, null);
+    await expect(page.getByRole('main').getByText('Echo', { exact: true })).toBeVisible();
+    await expect(row).toHaveCount(0);
   });
 
   test(`a saved ${entity} accepts an edit before the next list read`, async ({ page }) => {
@@ -764,8 +770,11 @@ for (const [entity, field, write] of [
     await save.click();
     await expectHeldWrite(page, write, write.replace('create', 'update'));
     await expect(row).toHaveCount(0);
-    await expect(page.getByRole('main').getByText('Echo', { exact: true })).toBeVisible();
+    const edited = page.getByRole('listitem').filter({ hasText: 'Echo' });
+    await expect(edited).toHaveCount(1);
+    await expect(edited.getByRole('button', { name: `${entity} bearbeiten` })).toBeDisabled();
     await answerHeldWrite(page, null);
+    await expect(edited.getByRole('button', { name: `${entity} bearbeiten` })).toBeEnabled();
   });
 }
 

@@ -143,27 +143,30 @@ export function useClientContacts({
     if (contactId) contactList.update(echo.id, echo);
     else contactList.insert(echo.id, echo);
     setContactDialog(null);
-    void (async () => {
+    const save = async (): Promise<void> => {
       const result = await (
         contactId && edit
           ? updateClientContact(contactId, edit.input)
           : createClientContact(clientId, draft, echo.id)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
-      if (!result.success) {
+      // A listed create was saved, also when the answer to its retry got lost.
+      const isStored = !opened && isListed(echo.id);
+      if (!result.success && !isStored) {
         // The dialog returns with the entered values and the reason.
         const reopen = (error: string) =>
           setContactDialog(failedRelationDialog(contactDialog, echo.id, error));
-        const ids = !opened && isListed(echo.id) ? demoted : [echo.id, ...demoted];
-        contactList.revert(ids, clientRelationErrorMessage(result.error), reopen);
+        contactList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showSaved();
       for (const id of demoted) contactList.settle(id);
       if (contactId) return rowTasks.settleRow(contactList, echo.id, waitForContacts);
-      if (!isListed(echo.id)) contactList.commit(echo.id, result.contact);
+      if (result.success && !isStored) contactList.commit(echo.id, result.contact);
       router.refresh();
-    })();
+    };
+    // A created row the list does not carry yet waits for its edit as well.
+    void (contactId ? rowTasks.runRowTask(contactId, save) : save());
   }
 
   function toggleContactActive(contact: ClientContact): void {
