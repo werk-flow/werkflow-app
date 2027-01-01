@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
 import { LocationSelectWithCreate } from '@/components/inventar/location-select-with-create';
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -86,36 +87,32 @@ export function MaterialsEditor({
     });
   }
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-semibold">Geplantes Material</h3>
-          <p className="text-sm text-muted-foreground">
-            Mengen werden geplant, nicht reserviert oder ausgebucht.
-          </p>
-        </div>
-        {editable && (
-          <Button type="button" size="sm" variant="outline" onClick={add}>
-            <Plus className="size-4" />
-            Material
-          </Button>
-        )}
-      </div>
-      {draft.materials.map((line) => (
-        <WorkTemplateMaterialLine
-          key={line.id}
-          line={line}
-          pending={isItemPending(line.itemId)}
-          draft={draft}
-          editable={editable}
-          onChange={onChange}
-          onPatch={onPatch}
-          createdItems={createdItems}
-          inventoryLocations={inventoryLocations}
-          onCreateItem={onCreateItem}
-        />
-      ))}
-    </section>
+    <Section
+      title="Geplantes Material"
+      note="Mengen werden geplant, nicht reserviert oder ausgebucht."
+      {...(editable && { action: { label: 'Material', icon: Plus, outline: true, onClick: add } })}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-3">
+            {draft.materials.map((line) => (
+              <WorkTemplateMaterialLine
+                key={line.id}
+                line={line}
+                pending={isItemPending(line.itemId)}
+                draft={draft}
+                editable={editable}
+                onChange={onChange}
+                onPatch={onPatch}
+                createdItems={createdItems}
+                inventoryLocations={inventoryLocations}
+                onCreateItem={onCreateItem}
+              />
+            ))}
+          </div>
+        ),
+      }}
+    />
   );
 }
 
