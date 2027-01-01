@@ -1,0 +1,69 @@
+tests/ui-contracts/request-attach.spec.ts#1	keep	yes	Filtering out the selected job or failing a search could hide the permanent attachment target or submit another job.	-
+tests/ui-contracts/request-attach.spec.ts#2	keep	yes	Generating a key on every submit breaks attachment retries, while retaining it across openings confuses distinct attempts.	-
+tests/ui-contracts/request-attach.spec.ts#3	keep	yes	Changing targets during an outstanding attachment could misrepresent the saved work. A lost response must unlock selection and surface a conflicting attachment.	-
+tests/ui-contracts/request-attach.spec.ts#4	keep	yes	Refilling the conversion after a failed then successful refresh could change the job details or retry key.	-
+tests/ui-contracts/request-attach.spec.ts#5	keep	yes	A conflicting conversion retry could erase the edited title or renew the key before the original input is retried.	-
+tests/ui-contracts/request-attach.spec.ts#6	keep	yes	Switching targets could submit a job number for a project or discard the delayed project number after validation fails.	-
+tests/ui-contracts/request-attach.spec.ts#7	keep	yes	Failed picker reads could hide the chosen customer, or switching to an offer could retain the wrong recipient.	-
+tests/ui-contracts/request-attach.spec.ts#8	keep	yes	Remounting the service dialog after a failed refresh could generate a second case ID or retry key.	-
+tests/ui-contracts/request-attach.spec.ts#9	keep	yes	Resetting the close form on a lost response would discard the chosen reason and typed note.	-
+tests/ui-contracts/work-step-details.spec.ts#1	keep	yes	Using refreshed step values as the original snapshot could overwrite a colleague’s changes. A refusal must preserve the draft.	-
+tests/ui-contracts/work-step-details.spec.ts#2	keep	yes	Using the remaining list length for new evidence duplicates a retained position. Lost permission must be reported without discarding the replacement.	-
+tests/ui-contracts/document-office-job-files.spec.ts#1	keep	no	Collapsing office photos could hide the plan and its actions, or removing one image could strand the remaining photo.	-
+tests/ui-contracts/document-office-job-files.spec.ts#2	delete	no	Changing the default to group photos would reorder this fixture. The project page explicitly sets grouping by role, so users would see no change.	nothing, accepted
+tests/ui-contracts/lifecycle-office-step.spec.ts#1	keep	no	Routing a single unstaffed all-day visit to team editing or an undated board leaves today’s visit unstaffed.	-
+tests/ui-contracts/lifecycle-office-step.spec.ts#2	keep	no	Promoting Start could duplicate the transition or leave cancellation inaccessible after the start dialog is dismissed.	-
+tests/ui-contracts/lifecycle-office-step.spec.ts#3	rows	no	Check status text without requiring sr-only. Drop the redundant tools sentence and absent history link checks. Keep totals, distinct warnings and visible history.	nothing, accepted
+tests/ui-contracts/lifecycle-office-step.spec.ts#4	keep	no	A failed overall readiness assessment could recommend starting work and leave the office without a retry.	-
+tests/ui-contracts/lifecycle-office-step.spec.ts#5	keep	no	A failed site lookup could suppress manual start entirely or keep the recommendation blocked after retry confirms a missing site.	-
+tests/ui-contracts/lifecycle-office-step.spec.ts#6	keep	yes	A live required step could leave completion promoted, send focus to the wrong check or hide the manager’s exception control.	-
+tests/ui-contracts/lifecycle-office-step.spec.ts#7	keep	yes	Replacing the history link with a transition could reopen cancelled work merely by inspecting its history.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#1	keep	no	Reusing the dated first-visit link for staffing multiple visits would direct planners to a past visit.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#2	rows	no	Drop font weights and the exact offset, gap, height and width checks. Keep date, time, visit type and loading comparisons to catch moving actions.	nothing, accepted
+tests/ui-contracts/lifecycle-job-record.spec.ts#3	rows	no	Drop exact title width equality for both visit counts. Keep frame comparisons and title clearance because schedule wrapping can push the action down.	nothing, accepted
+tests/ui-contracts/lifecycle-job-record.spec.ts#4	keep	no	Changing the lightweight fallback independently of the full skeleton could shift entire columns or the page ending when office code arrives.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#5	keep	no	A scrollbar alongside the tablet sidebar could wrap the loaded summary differently from its placeholder and displace the next action.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#6	rows	no	Drop the dark iteration and exact width and top equalities. Keep sidebar clearance and loading comparisons. Theme changes neither sizing nor placement.	nothing, accepted
+tests/ui-contracts/lifecycle-job-record.spec.ts#7	keep	yes	Responsive tools could strand keyboard users without invoice creation or editing, duplicate menu actions or lose focus on dismissal.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#8	rows	no	Drop the dark iteration. The same overflow measurement and keyboard handler govern both themes. Keep the narrow label expansion and movement checks.	nothing, accepted
+tests/ui-contracts/lifecycle-job-record.spec.ts#9	keep	yes	A failed read after starting could revert the accepted status or repeat the transition on retry. Mobile invoice access could disappear.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#10	keep	no	Recovery from a missing snapshot could leave the first failed live update unmarked and controls usable on stale facts.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#11	keep	yes	A route failure could erase the cancellation reason or allow cancellation against stale state before recovery.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#12	keep	yes	Displaying a legacy completion as a recorded execution state could falsely imply a documented handover stage.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#13	delete	no	Changing placeholder description length could shift the loading details height beyond an old median without obscuring any information or moving a measured live control.	nothing, accepted
+tests/ui-contracts/lifecycle-job-record.spec.ts#14	keep	yes	The job page could expose lead editing meant for the parent project or lose parent navigation and the dated board link.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#15	keep	no	An initial lead failure could hide the parent link or leave the office unable to retry that read.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#16	keep	no	Removing any subscription to lead assignments, profiles or employee names would leave the project job showing the previous lead until manual refresh.	-
+tests/ui-contracts/lifecycle-job-record.spec.ts#17	rows	no	Keep the compact button’s accessible name. Drop both hint and visible wording checks and the plain card row. Only the compact label needs disambiguation.	tests/ui-contracts/lifecycle-dependency-dialog.spec.ts#1 (plain card accessible name), nothing, accepted (wording)
+tests/ui-contracts/lifecycle-job-record.spec.ts#18	keep	no	A failed refresh could discard the last known lead, present it as current or leave it marked stale after recovery.	-
+tests/ui-contracts/material-plan.spec.ts#1	keep	yes	A refused plan could leave a phantom line or lose the entered quantity instead of reopening the dialog with the refusal.	-
+tests/ui-contracts/material-plan.spec.ts#2	keep	yes	A pending plan could allow premature bookings, or a confirmed unbooked line could expose consumption and return actions or lose reservation access.	-
+tests/ui-contracts/material-plan.spec.ts#3	keep	yes	A cancelled project could raise a hold, release the wrong stock or send the wrong quantity when reducing or clearing its reservation.	-
+tests/ui-contracts/material-use.spec.ts#1	keep	yes	Refused consumption could leave an inflated used quantity or lose the amount the user needs to correct.	-
+tests/ui-contracts/material-use.spec.ts#2	keep	yes	Renewing operation IDs on retry risks duplicate consumption, while reusing them across openings could suppress a new booking.	-
+tests/ui-contracts/material-use.spec.ts#3	keep	yes	Replacing optimistic values with the refreshed line could double the recorded use or restore the original open quantity.	-
+tests/ui-contracts/material-use.spec.ts#4	keep	yes	Using a line-derived article without fetching its stock could leave the next take without a warehouse or allow deletion after consumption.	-
+tests/ui-contracts/material-use.spec.ts#5	keep	yes	The phone menu could lose return or edit actions, offer a reservation against fully taken demand or fail to restore keyboard focus.	-
+tests/ui-contracts/material-use.spec.ts#6	keep	yes	Treating free and on-hand stock alike could permit reservations against others’ stock or block a valid take.	-
+tests/ui-contracts/office-project-page.spec.ts#1	keep	no	A wrapping progress or material heading could shift jobs, the next action or the first material row as the project loads.	-
+tests/ui-contracts/office-project-page.spec.ts#2	keep	no	Long project names could push actions offscreen, or a job row could duplicate its link or navigate outside its parent project.	-
+tests/ui-contracts/office-project-page.spec.ts#3	keep	no	A missing date could be mistaken for an all-day appointment, or a scheduled row could lose its start time or second team member.	-
+tests/ui-contracts/office-project-page.spec.ts#4	keep	no	Ignoring live job events could leave the office prompted to complete a project that another session already finished.	-
+tests/ui-contracts/office-project-page.spec.ts#5	keep	yes	Failed section reads could leave obsolete instructions, reports, files or stock editable, or a single retry could leave some sections locked.	-
+tests/ui-contracts/office-project-page.spec.ts#6	keep	yes	Reusing cached rows across projects could expose another project’s files, reports, steps and materials when the new reads fail.	-
+tests/ui-contracts/office-project-page.spec.ts#7	keep	yes	A whole-page failure could permit stale completion or expose the previous project’s rows after navigation to a different project.	-
+tests/ui-contracts/office-project-page.spec.ts#8	keep	no	A failed lifecycle read during execution could keep recommending completion or leave history and checks looking current until retry.	-
+tests/ui-contracts/office-project-page.spec.ts#9	keep	no	A failed handover refresh could promote the cached review link or discard the draft summary and its retry.	-
+tests/ui-contracts/office-project-page.spec.ts#10	keep	no	A fresh handover draft could incorrectly promote review when the lifecycle read failed and completion is uncertain.	-
+tests/ui-contracts/office-project-page.spec.ts#11	keep	no	A released handover could still prompt action or lose its only viewing link.	-
+tests/ui-contracts/office-project-page.spec.ts#12	keep	no	Treating a failed handover read like the previous non-reviewer result could hide the error and the only retry.	-
+tests/ui-contracts/office-project-page.spec.ts#13	keep	no	A failed origin read could erase the source request link or leave it looking current without a retry.	-
+tests/ui-contracts/office-project-page.spec.ts#14	keep	yes	Ignoring a matching customer update could leave the call shortcut dialing an obsolete number and reaching the wrong person.	-
+tests/ui-contracts/office-project-page.spec.ts#15	keep	yes	An open confirmation outside the page could still delete a file after either the file list or the entire project became stale.	-
+tests/ui-contracts/office-project-page.spec.ts#16	keep	no	After a team refresh fails, cached members could keep first-job creation available or the office could lose assignment as its fallback.	-
+tests/ui-contracts/office-project-page.spec.ts#17	keep	no	Missing names and members on first load could hide existing jobs or leave creation blocked after retrying the assignments read.	-
+tests/ui-contracts/office-project-page.spec.ts#18	keep	no	A failed inventory read could leave the project material picker empty with no way to retrieve articles inside the dialog.	-
+tests/ui-contracts/office-project-page.spec.ts#19	keep	no	Treating unread documents as an empty list could remove the report’s linking action or strand the picker after retry.	-
+tests/ui-contracts/office-project-page.spec.ts#20	keep	no	Grouping a project’s own photos could hide its plan, mix in child photos or leave the employee view with office disclosures.	-
+tests/ui-contracts/office-project-page.spec.ts#21	keep	yes	Cancelled projects could still offer an order or execution transition, or lose the permitted warehouse action.	-
+tests/ui-contracts/office-project-page.spec.ts#22	keep	yes	The employee view could expose office editing or assignment actions or fail to show the assigned job.	-
