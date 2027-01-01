@@ -110,6 +110,14 @@ assert.deepEqual(await actions.approveOrganizationJoinRequest(ownRequestId), {
   error: 'request_not_pending',
 });
 
+// A requester reaches no open request of another person.
+signInAs(world, null);
+assert.deepEqual(await actions.withdrawOrganizationJoinRequest(foreignRequestId), {
+  success: false,
+  error: 'request_not_pending',
+});
+assert.equal(statusOf(foreignRequestId), 'pending');
+
 // Admin of organization B declines there, with the decision recorded.
 signInAs(world, 'admin', ORGANIZATION_B);
 assert.deepEqual(await actions.declineOrganizationJoinRequest(foreignRequestId), { success: true });
@@ -118,13 +126,8 @@ assert.equal(declined?.status, 'declined');
 assert.equal(declined?.decided_by, CALLER_ID);
 assert.equal(typeof declined?.decided_at, 'string');
 
-// A requester withdraws only their own open request.
+// A requester withdraws their own open request, and only once.
 signInAs(world, null);
-assert.deepEqual(await actions.withdrawOrganizationJoinRequest(foreignRequestId), {
-  success: false,
-  error: 'request_not_pending',
-});
-assert.equal(statusOf(foreignRequestId), 'declined');
 assert.deepEqual(await actions.withdrawOrganizationJoinRequest(callerRequestId), { success: true });
 assert.equal(statusOf(callerRequestId), 'withdrawn');
 assert.deepEqual(await actions.withdrawOrganizationJoinRequest(callerRequestId), {

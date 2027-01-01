@@ -17,7 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
-import { assertRefused } from './operations-boundary-refusals';
+import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownFolderId = '8f000000-0000-4000-8000-000000000001';
 const childFolderId = '8f000000-0000-4000-8000-000000000013';
@@ -148,11 +148,18 @@ const {
   unlinkDocument,
   updateDocumentLinks,
 } = await import('@/lib/documents/actions');
-const { getDocumentFolderOptions, createDocumentFolder, moveDocumentFolder, copyDocumentFolder } =
-  await import('@/lib/documents/folder-actions');
+const {
+  getDocumentFolderOptions,
+  createDocumentFolder,
+  renameDocumentFolder,
+  moveDocumentFolder,
+  copyDocumentFolder,
+  deleteDocumentFolder,
+} = await import('@/lib/documents/folder-actions');
 const {
   copyDocument,
   deleteDocument,
+  getDocumentLibrary,
   moveDocument,
   renameDocument,
   restoreDocument,
@@ -178,6 +185,7 @@ const recordReads = [
     'maintenance_coverage_not_found',
   ],
   ['getEmployeeDocuments', () => getEmployeeDocuments(foreignMemberId), 'employee_not_found'],
+  ['getDocumentLibrary', () => getDocumentLibrary({ folderId: foreignFolderId }), 'folder_not_found'],
 ] as const;
 const libraryWrites = [
   [
@@ -213,6 +221,11 @@ const libraryWrites = [
     'folder_not_found',
   ],
   ['copyDocumentFolder', () => copyDocumentFolder({ folderId: foreignFolderId }), 'folder_not_found'],
+  [
+    'renameDocumentFolder',
+    () => renameDocumentFolder({ folderId: foreignFolderId, name: 'Angebote' }),
+    'update_failed',
+  ],
   ['copyDocument', () => copyDocument({ documentId: foreignDocumentId }), 'document_not_found'],
   ['restoreDocument', () => restoreDocument(foreignDeletedDocumentId), 'document_not_found'],
   [
@@ -243,6 +256,7 @@ const libraryWrites = [
     'document_not_found',
   ],
 ] as const;
+const deleteForeignFolder = ['deleteDocumentFolder', () => deleteDocumentFolder(foreignFolderId)] as const;
 const optionReads = [
   ['getDocumentFolderOptions', () => getDocumentFolderOptions()],
   ['getDocumentLinkEmployees', () => getDocumentLinkEmployees()],
@@ -253,7 +267,7 @@ const asCall = ([name, call]: readonly [string, () => Promise<unknown>, string?]
 signInAs(world, 'employee');
 await assertRefused(
   world,
-  [...optionReads, ...recordReads.map(asCall), ...libraryWrites.map(asCall)],
+  [...optionReads, ...recordReads.map(asCall), ...libraryWrites.map(asCall), deleteForeignFolder],
   { success: false, error: 'not_authorized' },
   'reads',
 );
@@ -264,6 +278,11 @@ signInAs(world, 'buero');
 for (const [name, call, error] of [...recordReads, ...libraryWrites]) {
   await assertRefused(world, [[name, call]], { success: false, error }, 'reads');
 }
+// The one call that deletes a folder names the caller's organization, so it finds no foreign folder.
+const answerNothing = world.rpc;
+refuseForeignIds(world, new Map([[foreignFolderId, 'folder_not_found']]));
+await assertRefused(world, [deleteForeignFolder], { success: false, error: 'folder_not_found' }, 'one-call');
+world.rpc = answerNothing;
 const options = await getDocumentFolderOptions();
 assert.ok(options.success, 'the folder options failed');
 assert.deepEqual(

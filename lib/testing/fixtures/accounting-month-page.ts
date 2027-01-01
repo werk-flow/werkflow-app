@@ -126,6 +126,15 @@ for (const role of ['employee', null, 'admin'] as const) {
     assert.equal((await action()).success, false);
   }
 }
+for (const [role, organizationId, error] of [
+  ['employee', ORGANIZATION_A, 'not_authorized'],
+  ['admin', ORGANIZATION_B, 'not_a_member'],
+] as const) {
+  signInAs(world, role);
+  const refused = { success: false, error };
+  assert.deepEqual(await readMonthPartners({ organizationId, clientIds: [clientId] }), refused);
+  assert.deepEqual(await saveMonthNumbers({ ...inputs, organizationId }), refused);
+}
 for (const invalid of ['2026-12', '2027-01', '2026-1', '2026-13', '1999-12']) {
   assert.deepEqual(await closeAccountingMonth({ ...close, month: invalid }), {
     success: false,

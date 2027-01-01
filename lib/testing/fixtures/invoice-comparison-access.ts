@@ -134,6 +134,10 @@ const denied = [null, null, false, false, false, false, false];
 signInAs(world, 'employee');
 world.adminClientRequests = 0;
 assert.deepEqual(await creditCalls(), denied);
+const notAuthorized = { success: false, error: 'not_authorized' };
+const expected = { organizationId: ORGANIZATION_A, expectedId: orderId };
+assert.deepEqual(await readApprovedNotes(expected), notAuthorized);
+assert.deepEqual(await writeInvoiceCredit(assign), notAuthorized);
 world.memberships = [];
 assert.deepEqual(await creditCalls(), denied);
 assert.equal(world.adminClientRequests, 0);
@@ -160,6 +164,9 @@ for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   assert.deepEqual(await creditCalls(invoiceId, ORGANIZATION_B), denied);
   assert.deepEqual(await creditCalls(ORGANIZATION_B), denied);
+  const notFound = { success: false, error: 'expected_credit_not_found' };
+  assert.deepEqual(await readApprovedNotes({ ...expected, expectedId: ORGANIZATION_B }), notFound);
+  assert.deepEqual(await writeInvoiceCredit({ ...assign, expectedId: ORGANIZATION_B }), notFound);
   assert.deepEqual(await creditCalls(), [
     [],
     { credit_cents: 100, unassigned_cents: 100, expected_credits: [] },
