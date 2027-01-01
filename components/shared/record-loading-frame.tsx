@@ -28,7 +28,7 @@ export function RecordLoadingFrame({ nested = false }: { nested?: boolean }) {
           </div>
           <DetailColumns layout="standard">
             <div data-pattern-region="main" className="record-stack record-split relative">
-              <Skeleton className="h-262.5 md:h-203.5 @4xl/detail:h-174.5 @6xl/detail:h-164.5" />
+              <Skeleton className="h-254 md:h-193 @4xl/detail:h-164 @6xl/detail:h-154" />
             </div>
             <div className="record-sides record-stack contents self-stretch">
               <div data-pattern-region="side" className="record-fold record-stack contents">
@@ -36,7 +36,7 @@ export function RecordLoadingFrame({ nested = false }: { nested?: boolean }) {
               </div>
               <div className="record-track record-stack contents">
                 <div data-pattern-region="facts" className="record-facts record-stack self-start">
-                  <Skeleton className={nested ? 'h-278 md:h-250' : 'h-302 md:h-268.5'} />
+                  <Skeleton className={nested ? 'h-276.5 md:h-248.5' : 'h-300.5 md:h-267'} />
                 </div>
               </div>
             </div>

@@ -63,7 +63,7 @@ type DatedRow = Summary & {
   visit?: boolean;
   date: string | null;
   /** The date without its weekday, for the phone's narrow column. */
-  shortDate?: string | undefined;
+  phoneLabel?: string | undefined;
   /** A formatted visit in place of the plain date, or false for a hidden date column. */
   dateContent?: ReactNode;
   /** A work row's menu stands outside its link. */
@@ -172,8 +172,14 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
             <LoadingBar className="h-3.5 w-3/4" />
           ) : (
             <div className={date ? undefined : 'text-muted-foreground'}>
-              {item.shortDate && <span className="sm:hidden">{item.shortDate}</span>}
-              <span className={item.shortDate && 'hidden sm:inline'}>{date ?? 'Noch offen'}</span>
+              {item.phoneLabel ? (
+                <>
+                  <span className="sm:hidden">{item.phoneLabel}</span>
+                  <span className="hidden sm:inline">{date}</span>
+                </>
+              ) : (
+                (date ?? 'Noch offen')
+              )}
             </div>
           )}
           {item.time && (

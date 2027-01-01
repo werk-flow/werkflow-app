@@ -126,7 +126,7 @@ function visits(job: JobWithDetails) {
             kind="dated"
             visit
             date={shown?.label ?? null}
-            shortDate={shown?.short}
+            phoneLabel={shown?.short}
             time={date ? (job.plannedTime?.slice(0, 5) ?? 'Ganztägig') : undefined}
             title={date ? schedule : 'Kein Termin geplant'}
             status={null}
