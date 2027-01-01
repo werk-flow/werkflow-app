@@ -560,7 +560,7 @@ export const contractReplacements: BunPlugin = {
       { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
       (args) => {
         if (
-          !/\/(?:(?:open-items|incoming|accounting-months|month)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+          !/\/(?:(?:open-items|incoming|accounting-months|month|handover)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
             args.importer,
           )
         )
@@ -829,9 +829,15 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/accounting\/month-actions$/ }, () => ({
       path: join(import.meta.dir, 'accounting-month-boundaries.ts'),
     }));
-    builder.onResolve({ filter: /^@\/lib\/settings\/(accounting-actions|customer-number-actions)$/ }, () => ({
-      path: join(import.meta.dir, 'accounting-boundaries.ts'),
-    }));
+    builder.onResolve(
+      {
+        filter:
+          /^@\/lib\/(?:settings\/(accounting-actions|customer-number-actions)|accounting\/handover-actions)$/,
+      },
+      () => ({
+        path: join(import.meta.dir, 'accounting-boundaries.ts'),
+      }),
+    );
     builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
       path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
     }));
