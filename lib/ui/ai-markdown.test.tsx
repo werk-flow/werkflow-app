@@ -114,6 +114,17 @@ const ANSWER = [
   '> Hinweis',
 ].join('\n');
 
+test('every word of an answer stays readable, without the signs that mark it up', () => {
+  const words = render([ANSWER, '', '1. *Absperren*', '2. `DN 15` lösen'].join('\n'))
+    .replace(/<[^>]+>/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .join(' ');
+  expect(words).toBe(
+    'Material für die Heizung Du brauchst: 2 × Kugelhahn 1 × Pumpe Kupferrohr 15 mm Pressfitting Danach prüfen . Hinweis Absperren DN 15 lösen',
+  );
+});
+
 test('a finished block never changes while the answer grows', () => {
   const whole = splitAnswerBlocks(ANSWER);
   for (let end = 0; end <= ANSWER.length; end += 1) {
