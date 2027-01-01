@@ -5,7 +5,7 @@ import { getNameInitials } from '@/lib/members/profile-name';
 import { Plus } from 'lucide-react';
 import { PlainButton } from '@/components/ui/plain-button';
 import { isStartedOccurrence } from '@/lib/calendar/board';
-import { DAY_TRAY_HEIGHT, travelGaps } from '@/lib/calendar/day-layout';
+import { travelGaps } from '@/lib/calendar/day-layout';
 import { dayRowLabel, isDayRowOff } from '@/lib/calendar/day-row-status';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import type { OrgRole } from '@/lib/roles';
@@ -117,7 +117,7 @@ function travelGapLabel(
 export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React.JSX.Element {
   const { row, dateIso, hourWidth, headerLabel, canCreate, createDrag } = props;
   const { model, boardDay, lanes, laneCount, untimed } = row;
-  const trayHeight = untimed.length > 0 ? DAY_TRAY_HEIGHT : 0;
+  const hasTray = untimed.length > 0;
   const off = isDayRowOff(boardDay);
   const label = dayRowLabel(boardDay);
   const gaps = travelGaps(lanes.filter(({ item }) => item.kind === 'job').map(({ item }) => item));
@@ -127,7 +127,7 @@ export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React
       data-day-row={model.key}
       data-day-row-user={model.userId ?? undefined}
       aria-label={model.name}
-      {...timelineRowProps(laneCount, trayHeight)}
+      {...timelineRowProps(laneCount, hasTray)}
     >
       {dayRowHeader(props, label === headerLabel ? null : label)}
       <div
@@ -158,10 +158,10 @@ export function DayTimelineRow(props: DayTimelineProps & { row: DayRow }): React
             CALENDAR_LAYER_CLASS.overlay,
           )}
         />
-        {untimed.length > 0 && <DayUntimedTray {...props} />}
+        {hasTray && <DayUntimedTray {...props} />}
         {gaps.map((gap) => travelGapLabel(gap, hourWidth))}
         {lanes.map(({ item, lane }) =>
-          dayLaneItem({ ...props, item, ...timelineLane(lane, laneCount, trayHeight) }),
+          dayLaneItem({ ...props, item, ...timelineLane(lane, laneCount, hasTray) }),
         )}
       </div>
     </div>

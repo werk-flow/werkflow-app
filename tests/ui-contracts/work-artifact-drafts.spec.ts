@@ -881,8 +881,10 @@ test('text typed but never saved is on the device: a restart without signal open
     )
     .toBe(true);
 
-  await openContractFixture(page, 'work-artifact-report');
-  await draftRow(page, 'Wartung Heizung').getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await openContractFixture(page, 'work-artifact-report', { stylesheet: true });
+  const edit = draftRow(page, 'Wartung Heizung').getByRole('button', { name: 'Bearbeiten', exact: true });
+  await expect(edit).toBeVisible();
+  await edit.click();
   const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true });
   await expect(dialog.getByRole('textbox', { name: 'Ausgeführte Arbeiten', exact: true })).toHaveValue(
     'Brenner gereinigt',

@@ -32,11 +32,24 @@ function callback(sourceId: string, requestNumber: string, callbackDueAt: string
 
 /**
  * Admin's Aufgaben on Thursday, 19 November 2026: an overdue callback past the
- * threshold and a blocker past its review date, both of a colleague, two corrections and a vacation
- * request Admin approves, a colleague's account deletion, a session approval and an open dispatch question.
+ * threshold and a blocker past its review date, both of a colleague, four Übergaben completed on
+ * 2 November, two corrections and a vacation request Admin approves, a colleague's account deletion, a
+ * session approval and an open dispatch question.
  */
 const TASKS: AttentionTask[] = [
   callback('00000000-0000-4000-8000-000000000101', 'AN-2026-101', '2026-11-12T09:00:00.000Z'),
+  ...[1, 2, 3, 4].map(
+    (index): AttentionTask => ({
+      sourceType: 'work_handover_review',
+      sourceId: `00000000-0000-4000-8000-00000000020${index}`,
+      targetType: 'job',
+      targetLabel: `A-2026-20${index} · Heizung tauschen`,
+      targetHref: `/auftraege/A-2026-20${index}/uebergabe`,
+      packageState: 'missing',
+      completedOn: '2026-11-02',
+      stateVersion: 'job:1:0',
+    }),
+  ),
   {
     sourceType: 'work_blocker_review',
     sourceId: '00000000-0000-4000-8000-000000000401',

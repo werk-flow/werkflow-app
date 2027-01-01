@@ -54,6 +54,9 @@ test('a change inside a literal, an identifier or a function body changes the sh
   expect(sqlShape('select "A  b"')).not.toBe(sqlShape('select "A b"'));
   expect(sqlShape("select E'it\\'s -- here'")).toBe("select E'it\\'s -- here'");
   expect(sqlShape("select 'it''s -- here'")).toBe("select 'it''s -- here'");
+  // A line comment between segments preserves escape mode, so the second -- is literal text.
+  const continued = (end: string) => `select E'a'\n  -- note\n'it\\'s -- ${end}';`;
+  expect(sqlShape(continued('one'))).not.toBe(sqlShape(continued('two')));
 });
 
 test('a statement boundary counts, so different SQL never shares a shape', () => {

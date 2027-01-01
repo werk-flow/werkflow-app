@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 const root = resolve(import.meta.dir, '../../..');
 let committed = false;
 const writes: string[] = [];
+const operationId = '00000000-0000-4000-8000-0000000000a5';
 let readsAfterCommit = 0;
 let manager = true;
 let writeFailure = false;
@@ -68,6 +69,9 @@ mock.module(resolve(root, 'lib/jobs/auth.ts'), () => ({
 // Planning or editing makes one write in the caller's organization that returns the line id.
 async function rpc(name: string, args: { p_organization_id: string }) {
   expect(args.p_organization_id).toBe('owned-org');
+  if (name === 'plan_job_material') {
+    expect(args).toMatchObject({ p_source_kind: 'material_dialog_row', p_source_id: operationId });
+  }
   if (writeFailure) return { data: null, error: { message: 'Write rejected' } };
   committed = true;
   writes.push(name);
@@ -84,6 +88,7 @@ const actions = [
     'plan_job_material',
     () =>
       createJobMaterialLine({
+        operationId,
         jobId: '00000000-0000-4000-8000-0000000000a3',
         itemId: '00000000-0000-4000-8000-0000000000a2',
         plannedQuantity: 2,
@@ -93,6 +98,7 @@ const actions = [
     'plan_job_material',
     () =>
       createProjectMaterialLine({
+        operationId,
         projectId: '00000000-0000-4000-8000-0000000000a4',
         itemId: '00000000-0000-4000-8000-0000000000a2',
         plannedQuantity: 2,

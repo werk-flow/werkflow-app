@@ -5,6 +5,7 @@ import { appFonts } from './app-fonts';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectReadable } from './readable';
 
 const office = { heading: 'Inventar', stylesheet: true, extraCss: appFonts() };
 
@@ -73,6 +74,9 @@ test('failed orders and baskets keep the first order in place while its code loa
   const orders = main.getByRole('status').filter({ hasText: 'Bestellungen' });
   await expect(orders.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeFocused();
   expect(ready.baskets).toContain('Bestellung unklar');
+  const baskets = main.getByRole('status').filter({ hasText: 'Warenkörbe' });
+  await expectReadable(baskets.getByRole('paragraph').filter({ hasText: 'Die empfangenen Warenkörbe' }));
+  await expect(baskets.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
 });
 
 test('a failed history refresh keeps the last movements inert until a successful retry', async ({ page }) => {

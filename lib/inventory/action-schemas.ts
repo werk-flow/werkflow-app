@@ -152,8 +152,12 @@ const materialLineFields = {
   notes: nullableBoundedText(2000),
 };
 
-export const createJobMaterialLineSchema = z.object({ ...materialLineFields, jobId: uuidSchema });
-export const createProjectMaterialLineSchema = z.object({ ...materialLineFields, projectId: uuidSchema });
+const materialPlanFields = { ...materialLineFields, operationId: uuidSchema };
+export const createJobMaterialLineSchema = z.strictObject({ ...materialPlanFields, jobId: uuidSchema });
+export const createProjectMaterialLineSchema = z.strictObject({
+  ...materialPlanFields,
+  projectId: uuidSchema,
+});
 
 const materialEditFields = z.strictObject(materialLineFields).partial();
 

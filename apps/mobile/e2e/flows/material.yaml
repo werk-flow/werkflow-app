@@ -105,10 +105,16 @@ tags:
     file: ../steps/open-visit.yaml
     env:
       JOB: c0000000-0000-4000-8000-000000000001
+# Find the offline notice first. From the top of the Einsatz a slow iPhone can run out of
+# time centring the first booking behind the bottom bar.
+- scrollUntilVisible:
+    element: Auf diesem Gerät gespeichert\. Es wird übertragen, sobald du die App mit Netz geöffnet hast\.
+    timeout: 60000
 - scrollUntilVisible:
     element: 2 Stück entnommen · Hauptlager
     centerElement: true
     timeout: 60000
+- assertVisible: 3 Stück verbraucht
 - scrollUntilVisible:
     element: 1 Stück entnommen · Hauptlager
     centerElement: true

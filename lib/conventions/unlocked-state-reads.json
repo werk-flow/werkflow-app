@@ -6,7 +6,6 @@
   "app_private.guard_issued_invoice()::invoices": "20270502090000: every issue and cancellation first locks the organization's invoice_settings row, and cancel_invoice locks the original.",
   "app_private.guard_work_artifact_manager_action()::work_artifacts": "20261201150000: each writer that fires it, the revision, action and void RPCs, locks the artifact first.",
   "app_private.keep_projects_with_ordered_job_material()::inventory_purchase_orders": "20271020140001: an order holds the project for key share, so the delete waits for it and then reads it.",
-  "app_private.park_work_target_base(uuid, uuid, text, uuid, bigint, work_blocker_reason, text, uuid, date)::work_blockers": "20271222120034: target job or project is locked in its branch before checking its parking blockers.",
   "app_private.retarget_dispatch_on_occurrence_insert()::planning_occurrences": "20260813210725: the occurrence is the trigger statement's own newly inserted row.",
   "app_private.sync_job_status_from_planning_occurrences()::planning_occurrences": "20261006100000: a hint only. Every RPC that cancels a visit projects afterwards through project_plan_onto_job, which locks the job before it reads the visits; parking and the job form already hold the job row.",
   "app_private.sync_planning_dispatch_for_occurrence(uuid)::planning_occurrences": "20260813210725: every change of a visit queues its own deferred sync, which waits for the dispatch row and then reads the visit again.",

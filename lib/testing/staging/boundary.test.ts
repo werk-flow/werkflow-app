@@ -44,6 +44,7 @@ describe('origin refusal', () => {
     expect(verdict(page('https://checkout.stripe.com/g/pay/cs_test_a1B2c3'))).toBe('elsewhere');
     expect(verdict(page('https://checkout.stripe.com/c/pay/cs_live_a1B2c3'))).toBe('refused');
     expect(verdict(page('https://checkout.stripe.com/'))).toBe('refused');
+    expect(verdict(page('https://stripe.com/'))).toBe('refused');
     expect(verdict(page('https://dashboard.stripe.com/test/payments'))).toBe('refused');
   });
 

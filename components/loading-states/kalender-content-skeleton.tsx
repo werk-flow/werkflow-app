@@ -164,7 +164,7 @@ function DaySkeleton({ rows, ownLabel }: { rows: number; ownLabel: string | unde
         <TimelineHeader />
         <div role="rowgroup" className={DAY_ROWS_CLASS}>
           {people.map((row) => (
-            <div key={row} role="row" {...timelineRowProps(1, 0)}>
+            <div key={row} role="row" {...timelineRowProps(1, false)}>
               <div role="rowheader" {...timelineNameProps}>
                 <div className="flex items-center gap-2">
                   <Skeleton className="size-6.5 shrink-0 rounded-full" />

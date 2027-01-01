@@ -643,6 +643,9 @@ test('client read failures stay reachable on first failure, refresh and retry', 
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data',
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',
   ]);
+  expect(
+    scan(base.replace('PLACEHOLDER', '').replace('read.failure &&', '!data && read.failure &&')),
+  ).toContain('components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry');
   expect(scan(base.replace('PLACEHOLDER', 'if (read.loading) return <Skeleton />;'))).toEqual([
     'components/probe.tsx::Options::read.data: failure/retry hidden without last data during retry',
     'components/probe.tsx::Options::read.data: failure/retry hidden with last data during retry',

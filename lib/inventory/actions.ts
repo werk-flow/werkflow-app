@@ -219,7 +219,7 @@ export async function adjustInventoryStock(
 }
 
 export async function createJobMaterialLine(
-  rawInput: CreateJobMaterialLineInput,
+  rawInput: CreateJobMaterialLineInput & { operationId: string },
 ): Promise<ActionResult<{ lineId: string }>> {
   const parsedInput = createJobMaterialLineSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
@@ -239,7 +239,7 @@ export async function createJobMaterialLine(
 }
 
 export async function createProjectMaterialLine(
-  rawInput: CreateProjectMaterialLineInput,
+  rawInput: CreateProjectMaterialLineInput & { operationId: string },
 ): Promise<ActionResult<{ lineId: string }>> {
   const parsedInput = createProjectMaterialLineSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };

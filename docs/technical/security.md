@@ -20,12 +20,12 @@ Wrong turn: a policy checking membership but not role lets every member read man
 
 1. Put the action in its domain's `'use server'` module and export only actions. A helper that needs the admin client or a trusted user id lives in a `server-only` module. A module a Bun script imports (`lib/storage/r2.ts`) skips `server-only`, which throws outside Next.
 2. Parse every parameter with a schema before its first use. An id goes through `uuidSchema`.
-3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or a loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it.
+3. Establish the caller through `lib/org/action-context.ts`: `resolveActionContext` for the active organization, `resolveActionContextFor` for an organization from a parsed argument or loaded row. Use `lib/org/self-service-context.ts` for a person's own records. Call it unconditionally and check its failure before the first admin call or write. Take user, organization and role from it.
 4. Check the role with its predicate (`lib/ui/role-prechecks.ts`). Load the target in the caller's organization; check object permission and lifecycle.
 5. An operation that sends mail, redeems a capability or activates billing calls `consumeRateLimit` from `lib/security/rate-limit.ts` first and checks its verdict.
 6. Write. Rows that change together change in one database function call ([write related rows](code-quality.md#write-related-rows)). Return `ActionResult` with a stable code. Log a failure through `logError`.
 7. A route handler gets its entry in `lib/security/route-inventory.test.ts`. A handler that sets cookies or redeems a capability from a request body calls `verifySameOriginJsonRequest` first. A GET handler redeems nothing from a query string.
-8. Write the boundary test: copy `lib/testing/fixtures/join-request-boundaries.ts`, which runs the real actions on `action-boundary-world.ts`. Expect a refusal for a foreign organization's id and for a lower role.
+8. Write the boundary test: copy `lib/testing/fixtures/join-request-boundaries.ts`, which runs the real actions on `action-boundary-world.ts`. Expect a refusal for a foreign organization's id and a lower role.
 9. Run `bun run test:unit lib/security lib/conventions/server-action-input.test.ts` and the new boundary test.
 
 Wrong turn: trusting an id because the UI offered it. Every export is a public POST endpoint.
@@ -56,7 +56,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 
 ### Requests
 
-- **Server Actions.** Every exported action and [agent tool](../features/ai-automations.md#add-an-agent-tool) has a boundary test for a foreign id or a lower role, unless it is self-scoped and takes no id.
+- **Server Actions.** Every exported action and [agent tool](../features/ai-automations.md#add-an-agent-tool) has a boundary test for a foreign id or lower role, unless it is self-scoped and takes no id.
 - **Route handlers.** `lib/security/route-inventory.test.ts` names how each handler authenticates its caller. The cross-site IDS basket return (`/api/ids/warenkorb/<token>`) takes only its one-time token, never a cookie; `/api/ids/shop` only same-origin form posts. No response or redirect carries error details.
 - **Auth links.** No browser client reads a URL session (`auth-url-session.spec.ts`). A GET redeems an invite only after a code exchange in that request; a reset hash waits in an httpOnly cookie for the reset page's click (`lib/auth/recovery-link.ts`).
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from its page's httpOnly cookie (`lib/auth/address-cookies.ts`), the invite row, or the session.
@@ -65,7 +65,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Phone.** Keychain or Keystore protects token and [day](phone-store.md) keys. Sign-out deletes tokens and day. A [damaged store](../decisions/0013-native-mobile-app.md#amendment-2026-12-25-leaving-with-unsent-time) keeps the encrypted day and key until manual reset. Requests bind person, organization and sign-in without redirects. Only Auth or server refusal ends access. [Offline or expired-token sign-out](architecture.md#sign-in-and-session) leaves Auth's session.
 - **Redirects.** A return destination goes through `resolveSafeReturnPath` (same-origin path), after sign-in (`?next=`) through `readReturnPath`. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
-- **Joining.** Join codes are cryptographically random and create only a join request; Admin or Büro approval there creates the membership in one database function.
+- **Joining.** Join codes are cryptographically random and create only a join request; Admin or Büro approval creates the membership in one database function.
 - **Cross-organization writes.** Check organization and applicable person against the caller. Validated same-organization operations with mismatched `actorUserId` write nothing (`retry` `unauthenticated`).
 - **Abuse limits.** Each action of `lib/security/rate-limit.ts` passes a limit per subject. A limiter that cannot decide refuses; the health check proceeds. A subject reaches the database only as a keyed hash.
 
@@ -111,16 +111,16 @@ Releases, full runs and dependency changes audit dependencies. Nightly and look-
 
 ## Never
 
-- Restrict an operation only in the UI.
-- Trust an id, an organization or a role that the client sent.
+- Restrict only in the UI.
+- Trust an id, organization or role the client sent.
 - Export a helper from a `'use server'` module.
 - Grant to `anon`, or leave a table without RLS or a client grant without a policy.
 - Call `signOut()` without an explicit scope.
 - Write the production project ref outside `scripts/`.
 - Render a string as HTML or evaluate it as code.
-- Log personal data, codes, provider bodies or a raw error object. Log through `logError`, never `console`.
+- Log personal data, codes, provider bodies or a raw error object; use `logError`, never `console`.
 - Cache a permission fact across requests, or an authenticated response at the CDN.
-- Add a retry or a cookie fallback that turns a failed identity check into access.
+- Add a retry or cookie fallback that turns a failed identity check into access.
 - Write to PROD outside the `release` and `rollback` workflows.
 - Pass a secret as a program argument in a script: other local users read it in `/proc` (`curl-headers.sh`).
 - Read PROD data in an agent session: results reach the model provider ([which tool reaches what](environments.md#which-tool-reaches-what)).
@@ -130,7 +130,7 @@ Releases, full runs and dependency changes audit dependencies. Nightly and look-
 ## Verify your work
 
 1. `Check` is green.
-2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
+2. For a migration, policy or privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
 3. For a dependency change: `bun run security:dependencies`.
 4. `staging.yml` checks staging's grants, publication and deletion triggers per merge. Failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
@@ -141,6 +141,7 @@ Owner-accepted, until closed.
 
 - The script policy allows `'unsafe-inline'`, so injected inline scripts run: `cacheComponents` rules out a per-request nonce. `htmlSinkSelectors` lint keeps product code free of injection points.
 - No edge rate limit covers every request (owner's Vercel plan decision); app and Supabase Auth limit only their own operations.
+- Six-digit Supabase Auth codes, recovery included, can be guessed within `rate_limit_verify`'s per-IP allowance.
 - The deletion transport gives current members a deleted row's identity, never its content.
 - The code step's httpOnly `/verify` cookie keeps the address up to one hour.
 - The `health` edge function has no rate limit; a constant-time 64-hex token bounds it.
@@ -186,7 +187,7 @@ Before importing client data, the owner keeps the providers' data-processing agr
 
 One GET request may share its identity and membership reads through `lib/data/read-request-cache.ts`.
 
-- Never wrap a Server Action or a mutation. Never pass caller-supplied authorization context into a `'use server'` export.
+- Never wrap a Server Action or mutation. Never pass caller-supplied authorization context into a `'use server'` export.
 - A requested organization must equal the resolved active one.
 - The privileged profile lookup always reads through the caller's RLS.
 - A new consumer extends `lib/data/read-request-cache.test.ts`. Job-access facts share one read per render or GET scope (`lib/jobs/job-access-reads.ts`) and read fresh in a Server Action.

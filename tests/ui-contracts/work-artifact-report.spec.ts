@@ -72,6 +72,17 @@ test('a draft refuses each date before 1900 at its field and sends nothing', asy
   expect((await saves()).map((save) => formatBerlinLocalDate(save.capturedAt))).toEqual(['2026-11-15']);
 });
 
+test('a refused Aufmaß draft marks the missing Aufmaßort', async ({ page }) => {
+  const dialog = await openNewReport(page);
+  await dialog.getByRole('combobox', { name: 'Art des Arbeitsnachweises', exact: true }).click();
+  await page.getByRole('option', { name: 'Aufmaß', exact: true }).click();
+  await page.getByRole('button', { name: 'Als Entwurf speichern', exact: true }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Aufmaßort', exact: true })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+});
+
 test("Beginn and Ende come from today's recorded time and show on the submitted report", async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractRecordedVisit = {

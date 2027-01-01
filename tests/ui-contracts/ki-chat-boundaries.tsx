@@ -58,6 +58,8 @@ declare global {
     uiContractKiPlannedDate?: string;
     uiContractKiJobStatus?: 'fertig' | 'nicht_bearbeitet';
     uiContractKiRole?: OrgRole;
+    /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
+    uiContractKiShowChat: (shown: boolean) => void;
     /** Set by the spec before the fixture mounts (`page.addInitScript`): the threads the list shows. */
     uiContractKiListedThreads?: AiThreadSummary[];
     /** Set by the spec: the person's chats in all, when the list loaded only the newest of them. */
@@ -202,31 +204,37 @@ const PROFILE: UserProfile = {
 };
 
 export function KiChatContractFixture(): React.JSX.Element {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    window.uiContractKiShowChat = setShown;
+  }, []);
   return (
     <BannerProvider>
       <UserProfileProvider initialProfile={PROFILE}>
         <main className="flex h-dvh flex-col">
           <h1>Komponentenverträge</h1>
-          <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000a1">
-            <KiChat
-              organizationId="00000000-0000-4000-8000-0000000000a1"
-              userId="00000000-0000-4000-8000-0000000000b1"
-              role={window.uiContractKiRole ?? 'buero'}
-              initialThreadId={window.uiContractKiOpenThreadId ?? null}
-              initialThreads={{
-                threads: listedThreads(),
-                hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
-                total: window.uiContractKiThreadTotal ?? listedThreads().length,
-              }}
-              initialWindow={window.uiContractKiWindows[window.uiContractKiOpenThreadId ?? ''] ?? null}
-              initialThread={window.uiContractKiOpenThread ?? null}
-              renderedAt="2026-11-26T10:00:00.000Z"
-              starters={{
-                starters: window.uiContractKiStarters ?? [],
-                failed: window.uiContractKiStartersFailed ?? false,
-              }}
-            />
-          </CalendarOrganizationContext.Provider>
+          {shown && (
+            <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000a1">
+              <KiChat
+                organizationId="00000000-0000-4000-8000-0000000000a1"
+                userId="00000000-0000-4000-8000-0000000000b1"
+                role={window.uiContractKiRole ?? 'buero'}
+                initialThreadId={window.uiContractKiOpenThreadId ?? null}
+                initialThreads={{
+                  threads: listedThreads(),
+                  hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
+                  total: window.uiContractKiThreadTotal ?? listedThreads().length,
+                }}
+                initialWindow={window.uiContractKiWindows[window.uiContractKiOpenThreadId ?? ''] ?? null}
+                initialThread={window.uiContractKiOpenThread ?? null}
+                renderedAt="2026-11-26T10:00:00.000Z"
+                starters={{
+                  starters: window.uiContractKiStarters ?? [],
+                  failed: window.uiContractKiStartersFailed ?? false,
+                }}
+              />
+            </CalendarOrganizationContext.Provider>
+          )}
         </main>
       </UserProfileProvider>
     </BannerProvider>

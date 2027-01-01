@@ -173,6 +173,25 @@ test('each part shows its state and offers only the step that state allows', asy
   await answerHeldWrite(page, null);
 });
 
+test('a refused download stands at its own part and not at another ready one', async ({ page }) => {
+  await renderRead(page, [
+    {
+      ...EXPORT,
+      parts: [
+        { ...PARTS.data, ...READY },
+        { ...PARTS.files, ...READY },
+      ],
+    },
+  ]);
+  const rows = page.getByTestId('organization-export').getByRole('listitem');
+  const first = rows.filter({ hasText: 'Teil 1:' });
+  await first.getByRole('button', { name: 'Herunterladen' }).click();
+  await expect(first.getByRole('alert')).toHaveText(
+    'Der Download konnte nicht vorbereitet werden. Versuche es erneut.',
+  );
+  await expect(rows.filter({ hasText: 'Teil 2:' }).getByRole('alert')).toHaveCount(0);
+});
+
 test('a stale read keeps the history visible and blocks both downloads and new exports until retry', async ({
   page,
 }) => {

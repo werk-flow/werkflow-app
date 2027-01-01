@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { browserRunPaths } from './run-paths';
+import { browserRunPaths, manifestActiveStateDirectory } from './run-paths';
 import { worldFilePath } from '../../../tests/golden/support/world';
 
 describe('browser run ownership', () => {
@@ -13,10 +13,26 @@ describe('browser run ownership', () => {
   test('two runs keep their worlds in files of their own', () => {
     const previousRunKey = process.env.WERKFLOW_RUN_KEY;
     try {
+      delete process.env.WERKFLOW_RUN_KEY;
+      expect(() => worldFilePath()).toThrow('WERKFLOW_RUN_KEY');
       process.env.WERKFLOW_RUN_KEY = 'first-owner';
       const firstWorld = worldFilePath();
       process.env.WERKFLOW_RUN_KEY = 'second-owner';
       expect(worldFilePath()).not.toBe(firstWorld);
+    } finally {
+      if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
+      else process.env.WERKFLOW_RUN_KEY = previousRunKey;
+    }
+  });
+
+  test('interrupted recovery reads the active state of the manifest owner', () => {
+    const manifest = { runKey: 'requested', artifactLayout: 'run-owned-v1' };
+    const previousRunKey = process.env.WERKFLOW_RUN_KEY;
+    try {
+      process.env.WERKFLOW_RUN_KEY = 'inherited';
+      expect(manifestActiveStateDirectory('/workspace', manifest)).toBe(
+        '/workspace/.agent-logs/playwright-runs/requested/active',
+      );
     } finally {
       if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
       else process.env.WERKFLOW_RUN_KEY = previousRunKey;
