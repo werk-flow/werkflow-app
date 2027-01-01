@@ -8,7 +8,7 @@ import type { OfferAiDraftNote } from '@/lib/offers/ai-draft';
  */
 export function OfferAiDraftLabel({ note }: { note: OfferAiDraftNote }) {
   return (
-    <div className="space-y-2 rounded-lg border bg-card p-4 text-sm wrap-anywhere">
+    <div className="space-y-2 text-sm wrap-anywhere">
       <StatusPill domain="aiDraft" state="draft">
         KI-Entwurf
       </StatusPill>

@@ -136,7 +136,7 @@ export async function createOfferInDialog(page: Page, title: string, customer: s
   await dialog.getByRole('button', { name: OFFER_COPY.create, exact: true }).click();
   await expect(page).toHaveURL(/\/angebote\/[0-9a-f-]{36}$/);
   await expect(
-    page.getByRole('main').getByRole('heading', { level: 2, name: title, exact: true }),
+    page.getByRole('main').getByRole('heading', { level: 1, name: title, exact: true }),
   ).toBeVisible();
 }
 
@@ -310,5 +310,5 @@ export function acceptOfferButton(page: Page): Locator {
 
 /** The offer header's customer, which follows the customer's current name. */
 export function offerHeaderCustomer(page: Page, name: string): Locator {
-  return page.getByRole('main').getByText(new RegExp(`· ${escapeRegExp(OFFER_COPY.forCustomer(name))}$`));
+  return page.getByRole('main').getByText(OFFER_COPY.forCustomer(name), { exact: true });
 }

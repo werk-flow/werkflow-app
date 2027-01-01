@@ -1,0 +1,26 @@
+{
+  "screens": ["admin-angebot-versendet"],
+  "files": [
+    "app/(app)/angebote/[offerId]/page.tsx",
+    "app/(app)/angebote/[offerId]/loading.tsx",
+    "components/angebote/offer-record.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "quick", "main", "facts"],
+      "inside": { "main": ["next"] },
+      "components": { "quick": ["button"], "next": ["button"] }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": { "main": ["next"] },
+      "components": { "next": ["button"] }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "inside": { "main": ["next"] },
+      "components": { "next": ["button"] }
+    }
+  }
+}
