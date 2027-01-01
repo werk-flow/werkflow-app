@@ -9,7 +9,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // the first preview saves the selection as the draft by itself.
 
 test('the first preview saves the selection as the draft, then previews that draft', async ({ page }) => {
-  await openContractFixture(page, 'work-handover');
+  await openContractFixture(page, 'work-handover', { stylesheet: true });
   const main = page.getByRole('main');
   await expect(main.getByRole('button', { name: 'Freigeben und übergeben' })).toBeVisible();
   await main.getByLabel('Arbeitsbericht Thermostat').check();

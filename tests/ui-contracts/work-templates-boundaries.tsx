@@ -6,7 +6,7 @@ import { WorkTemplatesContentSkeleton } from '@/components/loading-states/work-t
 import { ListPage } from '@/components/shared/list-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
-import type { WorkTemplateSummary } from '@/lib/work-templates/types';
+import type { WorkTemplateDetail, WorkTemplateSummary } from '@/lib/work-templates/types';
 import { ContractPathname } from './service-boundaries';
 
 const published: WorkTemplateSummary = {
@@ -42,6 +42,8 @@ declare global {
     templateArchived?: boolean;
     templateReads: number;
     templateOpens: string[];
+    /** The detail read answers with the archived template; otherwise it fails. */
+    templateDetailAnswers?: boolean;
     templateArchives: [string, boolean][];
   }
 }
@@ -87,7 +89,8 @@ window.templateArchives = [];
 export async function readInBackground(kind: string, input: { templateId: string }) {
   if (kind === 'work-template-detail') {
     window.templateOpens.push(input.templateId);
-    return { success: false };
+    if (!window.templateDetailAnswers) return { success: false };
+    return { success: true, data: { ...published, archivedAt: '2026-12-03' } };
   }
   window.templateReads++;
   if (window.templateFailure) return { success: false };
@@ -103,7 +106,6 @@ export async function setWorkTemplateArchived(id: string, archived: boolean) {
 export async function createWorkTemplate() {
   return { success: false };
 }
-export function TemplateEditorDialog({ detail }: { detail: unknown }) {
-  if (detail) throw new Error('The detail read in this contract always fails.');
-  return null;
+export function TemplateEditorDialog({ detail }: { detail: WorkTemplateDetail | null }) {
+  return detail && <div role="dialog" aria-label={`Editor: ${detail.name}`} />;
 }

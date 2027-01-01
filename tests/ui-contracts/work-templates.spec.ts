@@ -169,7 +169,11 @@ test('route recovery keeps outdated rows inert until the live reader confirms th
   await expect(job).toBeEnabled();
   const archived = page.getByRole('row').filter({ has: job });
   await expect(archived.getByText('Archiviert', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.templateDetailAnswers = true;
+  });
   await archived.getByRole('button', { name: 'Öffnen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.templateOpens)).toEqual(['job']);
+  await expect(page.getByRole('dialog', { name: 'Editor: Wartung' })).toBeAttached();
   expect(await page.evaluate(() => window.templateArchives)).toEqual([]);
 });

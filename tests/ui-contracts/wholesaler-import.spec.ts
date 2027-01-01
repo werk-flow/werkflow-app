@@ -88,9 +88,14 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
 test('„Andere Dateien wählen“ leads back to the files and confirms nothing', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   const dialog = await openPreview(page);
-  await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toBeInViewport({
-    ratio: 1,
-  });
+  const note = dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.');
+  await expect(note).toBeInViewport({ ratio: 1 });
+  // A truncated note keeps its text and its box.
+  const hidden = await note.evaluate((element) => ({
+    below: element.scrollHeight - element.clientHeight,
+    beside: element.scrollWidth - element.clientWidth,
+  }));
+  expect(hidden).toEqual({ below: 0, beside: 0 });
   await dialog.getByRole('button', { name: 'Andere Dateien wählen', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true })).toBeVisible();
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
@@ -339,6 +344,10 @@ test('closing the preview drops it on the server', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
+  // The dropped preview must not come back: its „Übernehmen“ would name an import the server no longer has.
+  const again = await openDialog(page);
+  await expect(again.getByRole('button', { name: 'Vorschau anzeigen', exact: true })).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Übernehmen', exact: true })).toHaveCount(0);
 });
 
 test('a delivery the browser cannot read says why and sends nothing', async ({ page }) => {

@@ -100,6 +100,7 @@ for (const [width, view] of [
       await expect(toggle).toBeVisible();
       await toggle.click();
       await expect(main.getByRole('button', { name: 'Projekt zuklappen', exact: true })).toBeVisible();
+      await expect(main.getByRole('link', { name: 'Kessel tauschen', exact: true })).toBeVisible();
     }
   });
 }
