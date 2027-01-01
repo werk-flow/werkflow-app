@@ -11,14 +11,7 @@ export async function openComparison(page: Page, width: number, example: Compari
   }, example);
   await openContractFixture(page, 'comparison', {
     stylesheet: true,
-    heading:
-      example === 'request'
-        ? 'Heizkörper im Dachgeschoss bleiben kalt und die Heizung im Treppenhaus verliert über Nacht immer wieder Druck'
-        : example === 'loading'
-          ? 'Prüfung'
-          : example === 'empty' || example === 'failed'
-            ? 'RE-42'
-            : 'Musterhandel Nord',
+    heading: 'Musterhandel Nord',
     extraCss: appFonts(),
   });
   await showAppFonts(page);

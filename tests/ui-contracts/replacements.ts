@@ -464,7 +464,6 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('list-page-frame.tsx') ||
         args.importer.endsWith('invoices-list.tsx') ||
         args.importer.endsWith('list-result-frame.tsx') ||
-        args.importer.endsWith('support-queue.tsx') ||
         args.importer.endsWith('record-rows.tsx') ||
         args.importer.endsWith('entity-link-card.tsx') ||
         args.importer.endsWith('anfragen-content.tsx') ||
@@ -536,8 +535,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
         args.importer.endsWith('/shared/intent-link.tsx') ||
-        args.importer.endsWith('support-filing-form.tsx') ||
-        args.importer.endsWith('support-queue.tsx')
+        args.importer.endsWith('support-filing-form.tsx')
       )
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
@@ -596,6 +594,11 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
       if (args.importer.endsWith('maintenance-contract-skeleton.tsx'))
         return { path: join(import.meta.dir, 'maintenance-contract-boundaries.tsx') };
+    });
+    // The step dialog saves through its contract's stand-in; the first rule that answers wins.
+    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, (args) => {
+      if (args.importer.endsWith('job-instruction-item-details-dialog.tsx'))
+        return { path: join(import.meta.dir, 'work-step-details-service-boundaries.ts') };
     });
     builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
       path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
