@@ -9,7 +9,11 @@ begin
     where client.id = new.client_id
       and client.organization_id = new.organization_id
   ) then raise exception 'follow-up customer organization mismatch'; end if;
-  if (tg_op = 'INSERT' or new.owner_user_id is distinct from old.owner_user_id)
+  if (
+      tg_op = 'INSERT'
+      or new.owner_user_id is distinct from old.owner_user_id
+      or new.organization_id is distinct from old.organization_id
+    )
     and coalesce(
       app_private.effective_member_role(new.organization_id, new.owner_user_id) not in ('admin', 'buero'), true
     )

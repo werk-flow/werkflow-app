@@ -330,6 +330,8 @@ grant execute on function pg_temp.owned_follow_up, pg_temp.move_follow_up, pg_te
   pg_temp.expect_no_takeover to service_role;
 create temporary table follow_up_owner (of_office uuid not null, of_admin uuid not null);
 grant select, insert on follow_up_owner to service_role;
+insert into public.clients (id, organization_id, name) values
+('10100000-0000-0000-0000-000000000026', '10100000-0000-0000-0000-000000000011', 'SQL Kunde der anderen Organisation');
 
 set local role service_role;
 do $$
@@ -349,6 +351,13 @@ begin
   perform pg_temp.expect_no_takeover('a field worker', '10100000-0000-0000-0000-000000000003', v_of_admin);
   perform pg_temp.expect_no_takeover('another organization''s admin',
     '10100000-0000-0000-0000-000000000004', v_of_admin);
+  -- The owner stays the same, but the other organization does not know them.
+  if pg_temp.exception_refusal(format(
+    'update public.client_follow_ups set organization_id = %L, client_id = %L where id = %L',
+    '10100000-0000-0000-0000-000000000011', '10100000-0000-0000-0000-000000000026', v_of_admin))
+    is distinct from 'owner_not_found' then
+    raise exception 'a follow-up moved to another organization kept an owner who does not belong to it';
+  end if;
 end;
 $$;
 reset role;
