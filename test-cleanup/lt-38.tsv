@@ -1,0 +1,43 @@
+tests/ui-contracts/offers.spec.ts#1	14	21	1	a create without title or customer marks both fields, focuses the first and sends nothing
+tests/ui-contracts/offers.spec.ts#2	49	38	1	the offer list filters by status and customer, and a chip clears one of them
+tests/ui-contracts/offers.spec.ts#3	88	45	1	a wide list previews one offer, reads only that offer and keeps the direct link
+tests/ui-contracts/offers.spec.ts#4	148	35	1	an open preview keeps its offer and reads its facts again after a change elsewhere
+tests/ui-contracts/offers.spec.ts#5	184	15	1	a closed preview and a narrow list neither read nor listen
+tests/ui-contracts/offers.spec.ts#6	200	20	1	a closed offer preview stays closed when the window narrows and widens
+tests/ui-contracts/offers.spec.ts#7	221	13	1	a failed offer list read keeps the chosen offer for the next good one
+tests/ui-contracts/offers.spec.ts#8	235	29	1	the customer filter names its customer as the list does and never shows an id
+tests/ui-contracts/offers.spec.ts#9	265	20	1	a failed first preview read keeps the row facts and repeats alone
+tests/ui-contracts/offers.spec.ts#10	286	12	1	a failed offer list keeps its tools and hides the create button until it loads
+tests/ui-contracts/offers.spec.ts#11	299	17	1	„Angebot anlegen“ is busy while the offers load and opens nothing over a failed list
+tests/ui-contracts/offers.spec.ts#12	318	18	1	`the server draws the offer table as wide as the live one at ${width} px`
+tests/ui-contracts/offers.spec.ts#13	337	16	1	a phone lists each offer as one link with its customer, recipient, number and date
+tests/ui-contracts/offers.spec.ts#14	354	31	1	the area links keep keyboard focus and scroll between the list and a catalog
+tests/ui-contracts/offers.spec.ts#15	390	29	1	a header save without title sends nothing, and a refused save keeps the input
+tests/ui-contracts/offers.spec.ts#16	421	64	1	`at ${width} px the offer header pairs related fields and keeps the remaining tier after a lost save`
+tests/ui-contracts/offers.spec.ts#17	486	36	1	`at ${width} px the offer keeps the customer and the submit action on a failed save`
+tests/ui-contracts/offers.spec.ts#18	528	24	1	a retried header save the page already shows confirms at once
+tests/ui-contracts/offers.spec.ts#19	557	26	1	an untouched recorded default recipient saves as none, and „Der Kunde selbst“ names the customer
+tests/ui-contracts/offers.spec.ts#20	584	39	1	a slow offer editor accepts edits only once it can save the visible description
+tests/ui-contracts/offers.spec.ts#21	624	9	1	the steps of a slow sent offer wait for their handlers
+tests/ui-contracts/offers.spec.ts#22	634	12	1	„Mit KI erstellen“ on an empty draft opens the panel and saves nothing
+tests/ui-contracts/offers.spec.ts#23	652	32	1	a refresh that fails keeps the draft’s typed positions and its way back, and the retry brings the editor back
+tests/ui-contracts/offers.spec.ts#24	685	16	1	a refresh that fails locks the steps of a sent offer until the retry lands
+tests/ui-contracts/offers.spec.ts#25	702	22	1	a refresh that fails only for the office’s members keeps the open header, and its own retry frees the save
+tests/ui-contracts/offers.spec.ts#26	781	22	1	`„${title}“ keeps its values through a failed refresh of the offer and recovers in place`
+tests/ui-contracts/offers.spec.ts#27	810	47	1	a content save marks a Titel without a name, then sends the whole content against its version
+tests/ui-contracts/offers.spec.ts#28	858	16	1	Enter in a field of a Position saves the content once and stays on the page
+tests/ui-contracts/offers.spec.ts#29	878	30	1	a content save confirms with the rendered content, before or after its answer
+tests/ui-contracts/offers.spec.ts#30	913	23	1	a retried content save whose version the page has passed confirms at once
+tests/ui-contracts/offers.spec.ts#31	939	13	1	a refused save of untouched content names the newer content it now shows
+tests/ui-contracts/offers.spec.ts#32	956	47	1	a Position from an article with an unknown unit asks for a unit before it saves
+tests/ui-contracts/offers.spec.ts#33	1008	67	1	a Leistung brings its cost, a markup sets the price, and the calculation shows the margin
+tests/ui-contracts/offers.spec.ts#34	1080	47	1	`a Position whose article arrives during a save stays after the save (${order})`
+tests/ui-contracts/offers.spec.ts#35	1132	40	1	an article lands under its Titel when another session reorders them during the read
+tests/ui-contracts/offers.spec.ts#36	1175	32	1	an article read that ends after „Neu laden“ adds no Position
+tests/ui-contracts/offers.spec.ts#37	1211	54	1	an Alternativposition names its Position and difference, stays out of the sums and needs a Normalposition
+tests/ui-contracts/offers.spec.ts#38	1269	48	1	a Nachlass of a Titel lowers its sum and the margin, and a save stops at an unreadable percentage
+tests/ui-contracts/offers.spec.ts#39	1321	27	1	an article pick that finds no price leaves the editor unchanged
+tests/ui-contracts/offers.spec.ts#40	1406	25	1	a blocked phone preview scrolls by keyboard and offers only the saved PDF after a retry
+tests/ui-contracts/offers.spec.ts#41	1432	16	1	the preview of an outdated Nachtragsangebot names the new Nachweis and offers no send
+tests/ui-contracts/offers.spec.ts#42	1449	33	1	a failed read of the Nachtrag blocks the send until the retry in the preview lands
+tests/ui-contracts/offers.spec.ts#43	1485	27	1	an offer sent elsewhere takes the send out of its open preview and keeps the PDF
