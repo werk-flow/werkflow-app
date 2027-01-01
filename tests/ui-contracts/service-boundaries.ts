@@ -8,7 +8,11 @@ import {
   reviewEntriesContract,
   saveEntryBlockContract,
 } from './time-approval-boundaries';
-import { createJobMaterialLineContract, recordJobMaterialUseContract } from './material-boundaries';
+import {
+  createJobMaterialLineContract,
+  recordJobMaterialUseContract,
+  takeJobMaterialContract,
+} from './material-boundaries';
 import { CLOCK_USER_ID } from './clock-state-fixture';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
@@ -44,6 +48,13 @@ function initializeServiceBoundaries(): void {
   };
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      if (
+        window.handoverView &&
+        typeof input === 'string' &&
+        input.startsWith('/api/buchhaltung?stapel=') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
       if (
         window.uiContractFixture === 'incoming-invoices' &&
         input === '/api/eingangsrechnungen' &&
@@ -259,13 +270,13 @@ export const acknowledgeDispatch = unexpectedWrite;
 export const challengeDispatch = unexpectedWrite;
 export const addManualEntry = unexpectedWrite;
 
-// Inventory actions: the job material section plans one line and records a use; other writes fail closed.
+// Inventory actions: the job material section plans one line, takes for it and records a use; other writes fail closed.
 export const createJobMaterialLine = createJobMaterialLineContract;
 export const recordJobMaterialUse = recordJobMaterialUseContract;
 export const createProjectMaterialLine = unexpectedWrite;
 export const updateJobMaterialLine = unexpectedWrite;
 export const deleteJobMaterialLine = unexpectedWrite;
-export const takeJobMaterial = unexpectedWrite;
+export const takeJobMaterial = takeJobMaterialContract;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
 export async function transferInventoryStock(input: unknown) {
@@ -273,7 +284,6 @@ export async function transferInventoryStock(input: unknown) {
   const error = await holdWrite('transfer', input);
   return error ? { success: false, error } : { success: true };
 }
-export const setJobMaterialReservation = unexpectedWrite;
 /** A fixture with a history publishes the id of each visit here, as Next's `bfcacheId`. */
 export const ContractVisit = createContext('_b_0_');
 

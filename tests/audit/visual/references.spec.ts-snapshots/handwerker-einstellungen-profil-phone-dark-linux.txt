@@ -16,8 +16,3 @@ Nachname
 *
 Pflichtfeld
 Profil speichern
-Heute
-Kalender
-Aufgaben
-Mehr
-Nicht eingestempelt

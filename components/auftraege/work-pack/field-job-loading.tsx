@@ -4,8 +4,14 @@ import { DETAIL_CONTAINER, detailGridClass } from '@/components/shared/detail-co
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Skeleton } from '@/components/ui/skeleton';
 
-export default function FieldJobLoading({ office }: { office: ReactNode }) {
-  return <RoleLoading office={office} field={<JobFieldPlaceholder />} />;
+export default function FieldJobLoading({
+  office,
+  field = <JobFieldPlaceholder />,
+}: {
+  office: ReactNode;
+  field?: ReactNode;
+}) {
+  return <RoleLoading office={office} field={field} />;
 }
 
 // The response to every checklist tick includes the loading boundary. Reserve

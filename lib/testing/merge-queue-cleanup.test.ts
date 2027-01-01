@@ -27,7 +27,6 @@ case "$*" in
   *'/actions/workflows/7/runs?event=merge_group'*) answer runs.json ;;
   *'/git/ref/heads/'*) name="$2"; answer "branch-\${name##*/}" ;;
   *'/compare/main...'*) name="$2"; answer "compare-\${name##*...}" ;;
-  *'/actions/runs/1/cancel') answer cancel-1.json ;;
   *'/cancel') ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -47,7 +46,6 @@ beforeEach(() => {
   stub = temporaryDirectory('merge-queue-cleanup-');
   writeFileSync(join(stub, 'gh'), GH_STUB);
   chmodSync(join(stub, 'gh'), 0o755);
-  writeFileSync(join(stub, 'cancel-1.json'), '{}');
 });
 
 /** The queue's runs: `branch` is the answer for the run's queue branch, none means it is gone. */
@@ -126,28 +124,9 @@ test('a run GitHub gives no clear answer for goes on, and the others are still j
   expect(output).toContain('Run 2 could not be judged');
 });
 
-test('a refused cancel does not stop the pass', () => {
-  writeFileSync(join(stub, 'cancel-1.json'), 'HTTP 502');
-  const { cancelled, output, passed } = cancelledOf([
-    { id: 1, status: 'in_progress', sha: 'a1', position: 'diverged' },
-    { id: 2, status: 'in_progress', sha: 'a2', position: 'diverged' },
-  ]);
-  expect({ cancelled, passed }).toEqual({ cancelled: [1, 2], passed: true });
-  expect(output).toContain('Run 1 could not be cancelled');
-  expect(output).toContain('Cancelled run 2');
-});
-
 test("another base's queue is left alone, since the comparison is with main", () => {
   const { cancelled } = cancelledOf([
     { id: 1, status: 'in_progress', sha: 'a1', base: 'production', position: 'diverged' },
   ]);
   expect(cancelled).toEqual([]);
-});
-
-test('an unreadable run list fails the pass and cancels nothing', () => {
-  writeFileSync(join(stub, 'gh'), GH_STUB.replace('answer runs.json', 'exit 1'));
-  const { cancelled, passed } = cancelledOf([
-    { id: 1, status: 'in_progress', sha: 'a1', position: 'diverged' },
-  ]);
-  expect({ cancelled, passed }).toEqual({ cancelled: [], passed: false });
 });

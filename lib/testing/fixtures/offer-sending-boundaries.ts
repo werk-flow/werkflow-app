@@ -379,6 +379,13 @@ sendAnswer = () => ({ data: null, error: { code: 'P0001', message: 'offer_expire
 assert.deepEqual(await send(), { success: false, error: 'offer_expired' });
 assert.deepEqual(discarded.slice(1), [stored[2]?.path]);
 
+// A repeat that names another channel reaches the function with it, and the office reads the refusal.
+sendAnswer = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+world.rpcCalls.length = 0;
+assert.deepEqual(await send({ channel: 'email' }), { success: false, error: 'attempt_changed' });
+assert.equal(world.rpcCalls.find((call) => call.name === 'send_offer')?.args.p_channel, 'email');
+assert.deepEqual(discarded.slice(2), [stored[3]?.path]);
+
 // Another tab's send of the same draft commits between this request's reads: this one renders the
 // next revision, which differs from its preview, and still answers the first revision, storing nothing.
 sentElsewhere = true;
@@ -387,7 +394,7 @@ sendAnswer = () => ({ data: { revision: 1, documentId: sentDocumentId, replay: t
 world.rpcCalls.length = 0;
 assert.deepEqual(await send(), { success: true, offerId, revision: 1, documentId: sentDocumentId });
 assert.equal(world.rpcCalls.find((call) => call.name === 'send_offer')?.args.p_document_id, undefined);
-assert.equal(stored.length, 3);
+assert.equal(stored.length, 4);
 
 // The same, and a third tab opened revision 2 before the reread: the draft at newer versions still
 // lets the one call answer the recorded revision 1, never preview_outdated.
@@ -396,7 +403,7 @@ offerReads = 0;
 world.rpcCalls.length = 0;
 assert.deepEqual(await send(), { success: true, offerId, revision: 1, documentId: sentDocumentId });
 assert.equal(world.rpcCalls.find((call) => call.name === 'send_offer')?.args.p_document_id, undefined);
-assert.equal(stored.length, 3);
+assert.equal(stored.length, 4);
 sentElsewhere = false;
 revisedElsewhere = false;
 
@@ -404,7 +411,7 @@ revisedElsewhere = false;
 sendAnswer = () => ({ data: null, error: { code: 'P0001', message: 'offer_changed' } });
 world.rpcCalls.length = 0;
 assert.deepEqual(await send({ expectedContentVersion: 3 }), { success: false, error: 'offer_changed' });
-assert.equal(stored.length, 3);
+assert.equal(stored.length, 4);
 assert.equal(world.rpcCalls.find((call) => call.name === 'send_offer')?.args.p_document_id, undefined);
 
 // A press repeated after its send committed and another tab opened revision 2 as a draft: the draft is
@@ -416,7 +423,13 @@ assert.deepEqual(await send({ expectedVersion: 2, expectedContentVersion: 3 }), 
   revision: 1,
   documentId: sentDocumentId,
 });
-assert.equal(stored.length, 3);
+// The same press with another channel takes the same way and is refused, also without a rendering.
+sendAnswer = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+assert.deepEqual(await send({ expectedVersion: 2, expectedContentVersion: 3, channel: 'email' }), {
+  success: false,
+  error: 'attempt_changed',
+});
+assert.equal(stored.length, 4);
 
 // The field worker on a job of the same customer gets no signed URL for the sent PDF;
 // the office does.

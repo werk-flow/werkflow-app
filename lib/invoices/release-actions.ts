@@ -100,7 +100,10 @@ export async function submitInvoiceForRelease(
   }
 }
 
-/** „Zurückgeben“: the Admin turns a submitted invoice back into a draft for Büro, with an optional note. */
+/**
+ * „Zurückgeben“: the Admin turns a submitted invoice back into a draft for Büro, with an optional note. A
+ * repeat under the same key answers the first return; one with another note is refused with `attempt_changed`.
+ */
 export async function returnInvoiceToDraft(
   rawInput: ReturnInvoiceInput,
 ): Promise<ActionResult<{ version: number }>> {

@@ -181,9 +181,20 @@ create function pg_temp.correct(invoice uuid, n integer, net bigint, changed jso
   select pg_temp.decide(invoice, 'approve');
 $$;
 create function pg_temp.mark(batch uuid, state text, reason text default null) returns void language sql as $$
-  select app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000002',
+  select public.record_accounting_export_state('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', batch, gen_random_uuid(), state, reason);
 $$;
+create function pg_temp.refuse_other_steps(batch uuid, allowed text[]) returns void language plpgsql as $$
+declare
+  step text;
+begin
+  foreach step in array array['draft', 'handed_over', 'accepted', 'rejected', 'replaced', 'unknown'] loop
+    if not (step = any(allowed)) then
+      perform pg_temp.refused((pg_temp.batch(batch) ->> 'state') || ' to ' || step,
+        format('select pg_temp.mark(%L, %L, %L)', batch, step, 'Fehler'), 'state_not_allowed');
+    end if;
+  end loop;
+end $$;
 -- What the kinds of one side add to the open items over every batch that stands, and what WerkFlow shows as open.
 create function pg_temp.expect_open_items(label text) returns void language plpgsql as $$
 declare
@@ -388,10 +399,19 @@ begin
     'accounting_export_not_rejected');
   perform pg_temp.refused('accepted before it was handed over', format('select pg_temp.mark(%L, ''accepted'')', batch),
     'state_not_allowed');
-  perform pg_temp.mark(batch, 'handed_over');
+  perform pg_temp.refuse_other_steps(batch, array['handed_over', 'rejected']);
+  perform public.record_accounting_export_state(office, org, batch, pg_temp.id(901), 'handed_over');
+  perform pg_temp.refuse_other_steps(batch, array['accepted', 'rejected']);
   perform pg_temp.mark(batch, 'accepted');
+  perform pg_temp.refuse_other_steps(batch, array['rejected']);
+  perform public.record_accounting_export_state(office, org, batch, pg_temp.id(901), 'handed_over');
+  perform pg_temp.refused('same key with a different answer',
+    format('select public.record_accounting_export_state(%L,%L,%L,%L,%L,%L)',office,org,batch,pg_temp.id(901),'rejected','Fehler'),
+    'attempt_changed');
+  perform pg_temp.refused('a blank rejection', format('select pg_temp.mark(%L,%L,%L)',batch,'rejected',E' \t'), 'reason_required');
   perform pg_temp.refused('a rejection without a reason', format('select pg_temp.mark(%L, ''rejected'')', batch), 'reason_required');
   perform pg_temp.mark(batch, 'rejected', 'Beraternummer falsch');
+  perform pg_temp.refuse_other_steps(batch, '{}');
   perform pg_temp.correct(second, 202, 30000, '{"issue_date":null}');
   perform pg_temp.expect('a correction without a date', pg_temp.problems(batch, splits), 'supplier_invoice date_missing');
   perform pg_temp.correct(second, 202, 30000);
@@ -407,6 +427,10 @@ begin
   perform pg_temp.pay(pg_temp.id(103), 'payment', 35700);
 
   replacement := pg_temp.close(batch, splits);
+  perform pg_temp.refuse_other_steps(batch, '{}');
+  if jsonb_array_length(pg_temp.batch(batch) -> 'events') is distinct from 5 then
+    raise exception 'replacement must retain all answers, including the acceptance before rejection';
+  end if;
   perform pg_temp.expect('the corrected mapping', pg_temp.batch(replacement) #>> '{mapping,adviser_number}', '7654321');
   perform pg_temp.expect('the same facts', pg_temp.bookings(replacement, 'customer_payment'),
     '10002 8731 credit 62, 10002 8736 credit 138');
@@ -704,7 +728,7 @@ begin
     $q$select public.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '')$q$,
     $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '',
       null, null)$q$,
-    $q$select app_private.record_accounting_export_state(%1$L, %2$L, %3$L, gen_random_uuid(), 'handed_over')$q$,
+    $q$select public.record_accounting_export_state(%1$L, %2$L, %3$L, gen_random_uuid(), 'handed_over')$q$,
     $q$select app_private.write_accounting_export_state(%1$L, %2$L, %3$L, 'handed_over', null)$q$,
     $q$select public.get_accounting_export(%1$L, %2$L, %3$L)$q$
   ] loop
@@ -714,7 +738,7 @@ begin
   end loop;
   perform pg_temp.refused('a foreign batch', format('select public.get_accounting_export(%L, %L, %L)', other_admin,
     other, batch), 'accounting_export_not_found');
-  perform pg_temp.refused('a foreign state', format('select app_private.record_accounting_export_state(%L, %L, %L,
+  perform pg_temp.refused('a foreign state', format('select public.record_accounting_export_state(%L, %L, %L,
     gen_random_uuid(), ''handed_over'')', other_admin, other, batch), 'accounting_export_not_found');
   perform pg_temp.refused('a foreign customer', format('select public.save_accounting_partner_account(%L, %L, %L, null, 0,
     gen_random_uuid(), ''{"account_number":"10001","holder_kind":"company"}'')', other_admin, other, pg_temp.id(20)), 'invalid_input');
@@ -873,7 +897,7 @@ begin
         and not exists (select 1 from public.accounting_exports later where later.replaces_export_id = e.id)
       group by e.id order by bookings desc
     loop
-      perform app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
+      perform public.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
         '10670000-0000-4000-8000-000000000012', rejected.id, gen_random_uuid(), 'rejected', 'Konto falsch');
       again := pg_temp.cost(rejected.bookings, rejected.id);
       if again > many * 3 then

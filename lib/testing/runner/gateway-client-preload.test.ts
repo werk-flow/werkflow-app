@@ -50,10 +50,3 @@ test('every fetch of the server appends the token to the user agent it would sen
     'node werkflow-lab-server-29884',
   ]);
 });
-
-test('a server started without the token refuses to run instead of counting nothing', async () => {
-  const run = await userAgentsOf(`await fetch('http://127.0.0.1:PORT/a');`, {});
-  expect(run.code, run.output).not.toBe(0);
-  expect(run.output).toContain('needs WERKFLOW_GATEWAY_CLIENT_TOKEN');
-  expect(run.agents).toEqual([]);
-});

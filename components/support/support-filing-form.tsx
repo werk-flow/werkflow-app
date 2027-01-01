@@ -1,13 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { AttachmentsField } from '@/components/problem-reports/attachments-field';
 import { useReportFiles, type ChosenAttachment } from '@/components/problem-reports/use-report-files';
+import { FormLayout, FormPair } from '@/components/shared/form-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,6 +26,7 @@ import {
   type SupportFilingOptions,
 } from '@/lib/problem-reports/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { FILING_PAGE } from './report-labels';
 
 // A report support files for a member who phoned. The member is the
 // reporter and sees it in „Meine Meldungen“; support is the filer and adds
@@ -170,8 +170,14 @@ function CallerFields({
 }: CallerFieldsProps) {
   const navigation = useListNavigation();
   return (
-    <>
-      <Field label="Organisation" htmlFor={ORGANIZATION_ID} required error={errors[ORGANIZATION_ID]}>
+    <FormPair>
+      <Field
+        density="form"
+        label={FILING_PAGE.organization}
+        htmlFor={ORGANIZATION_ID}
+        required
+        error={errors[ORGANIZATION_ID]}
+      >
         <SearchableSelect
           id={ORGANIZATION_ID}
           value={organizationId ?? ''}
@@ -191,10 +197,11 @@ function CallerFields({
         />
       </Field>
       <Field
-        label="Wer hat angerufen?"
+        density="form"
+        label={FILING_PAGE.member}
         htmlFor={MEMBER_ID}
         required
-        description={organizationId ? undefined : 'Wähle zuerst die Organisation aus.'}
+        description={organizationId ? undefined : FILING_PAGE.memberHint}
         error={errors[MEMBER_ID]}
       >
         <SearchableSelect
@@ -204,11 +211,11 @@ function CallerFields({
           options={options.members.map((member) => ({ value: member.userId, label: member.name }))}
           placeholder="Person auswählen"
           searchPlaceholder="Person suchen"
-          emptyMessage={organizationId ? 'Keine Person gefunden' : 'Wähle zuerst die Organisation aus.'}
+          emptyMessage={organizationId ? 'Keine Person gefunden' : FILING_PAGE.memberHint}
           disabled={disabled || navigation.busy}
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -224,7 +231,7 @@ type SupportFilingFormProps = {
  * form, and the next visit files a new report. A filing that completes while
  * the page is already out of view starts the fresh form at once.
  */
-export function SupportFilingForm(props: SupportFilingFormProps) {
+export function SupportFilingForm({ options, organizationId }: SupportFilingFormProps) {
   const [generation, setGeneration] = useState(0);
   // Refs, not state: a completion and the hide can land in one render, and
   // the reset must not wait for an effect that a hidden page never mounts.
@@ -244,7 +251,14 @@ export function SupportFilingForm(props: SupportFilingFormProps) {
     if (inView.current) completed.current = true;
     else setGeneration((current) => current + 1);
   };
-  return <FilingForm key={generation} {...props} onCompleted={onCompleted} />;
+  return (
+    <FilingForm
+      key={generation}
+      options={options}
+      organizationId={organizationId}
+      onCompleted={onCompleted}
+    />
+  );
 }
 
 /** A member chosen for one organization; another organization shows no member. */
@@ -265,8 +279,7 @@ function FilingForm({
   const [attachments, setAttachments] = useState<ChosenAttachment[]>([]);
   const [errors, setErrors] = useState<Errors>({});
 
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const submit = (): void => {
     const text = description.trim();
     const found = filingErrors({ organizationId, memberId, description: text });
     setErrors(found);
@@ -274,8 +287,9 @@ function FilingForm({
     filing.send({ organizationId, memberId, description: text }, attachments);
   };
 
-  return (
-    <form onSubmit={submit} className="space-y-4">
+  const fields = (
+    <>
+      <p className="text-sm text-muted-foreground">{FILING_PAGE.intro}</p>
       <CallerFields
         options={options}
         organizationId={organizationId}
@@ -285,10 +299,11 @@ function FilingForm({
         disabled={filing.isPending || filing.frozen}
       />
       <Field
-        label="Was hat die Person gemeldet?"
+        density="form"
+        label={FILING_PAGE.description}
         htmlFor={DESCRIPTION_ID}
         required
-        description="So genau, wie sie es am Telefon gesagt hat: was sie tun wollte und was stattdessen passiert ist."
+        description={FILING_PAGE.descriptionHint}
         error={errors[DESCRIPTION_ID]}
       >
         <Textarea
@@ -298,15 +313,26 @@ function FilingForm({
         />
       </Field>
       <AttachmentsField
+        density="form"
         attachments={attachments}
         onAttachmentsChange={(update) => setAttachments(update)}
         frozenFiles={filing.frozenFiles}
         disabled={filing.isPending}
       />
-      <ErrorText>{filing.error}</ErrorText>
-      <Button type="submit" pending={filing.isPending} disabled={filing.isPending}>
-        Meldung aufnehmen
-      </Button>
-    </form>
+    </>
+  );
+  return (
+    <FormLayout
+      header={FILING_PAGE.header}
+      // The page keeps what was typed when support leaves it, so no button promises to discard it.
+      cancel={false}
+      state={{
+        kind: 'ready',
+        sections: [{ fields }],
+        onSubmit: submit,
+        submit: { label: FILING_PAGE.submit, pending: filing.isPending },
+        error: filing.error,
+      }}
+    />
   );
 }

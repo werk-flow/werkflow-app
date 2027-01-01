@@ -224,7 +224,7 @@ declare
   org constant uuid := '13332000-0000-4000-8000-000000000010';
   choices jsonb;
   read constant text := format($q$select coalesce(jsonb_agg(jsonb_build_array(c.invoice_number, c.open_cents, c.is_linked)),
-    '[]') from app_private.list_set_off_invoices(%L, %L, $1) c$q$, office, org);
+    '[]') from public.list_set_off_invoices(%L, %L, $1) c$q$, office, org);
 begin
   execute read into choices using pg_temp.bill(204);
   perform pg_temp.expect('the open invoices of the supplier', choices,
@@ -302,13 +302,13 @@ begin
   end if;
 
   payment := pg_temp.pay_with_rest(null, pg_temp.bill(202), 23000, 23800, 'reduction', 'Kratzer');
-  detail := app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(202));
+  detail := public.get_supplier_invoice_payments(office, org, pg_temp.bill(202));
   if detail @> '{"paid_cents":23000,"reduction_cents":800,"open_cents":0,"agreed_skonto":null}' is not true
     or detail #>> '{facts,1,note}' is distinct from 'Kratzer' then
     raise exception 'a payment to a supplier must keep the reason of its reduction: %', detail;
   end if;
   perform pg_temp.pay_with_rest(null, pg_temp.bill(206), 11000, 11900, 'skonto');
-  if app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(206)) @> '{"held_cents":0,"skonto_cents":900}' is not true then
+  if public.get_supplier_invoice_payments(office, org, pg_temp.bill(206)) @> '{"held_cents":0,"skonto_cents":900}' is not true then
     raise exception 'a disputed invoice must take a payment with its rest too';
   end if;
   perform pg_temp.refused('an invoice to check', format('select pg_temp.pay_with_rest(null, %L, 11000, 11900, ''skonto'')',
@@ -320,7 +320,7 @@ begin
   perform public.reverse_invoice_payment(admin_id, org, payment, gen_random_uuid(), pg_temp.today(), 'Falsche Rechnung');
   perform pg_temp.expect('the reduction remains after reversing just the payment',
     pg_temp.item(pg_temp.page('supplier', 0), pg_temp.bill(202)) -> 'reducible_cents', '23000');
-  if app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(202)) -> 'facts' @> jsonb_build_array(
+  if public.get_supplier_invoice_payments(office, org, pg_temp.bill(202)) -> 'facts' @> jsonb_build_array(
       jsonb_build_object('id', payment, 'recorded_by_name', 'Erika Musterfrau'),
       jsonb_build_object('reverses_payment_id', payment, 'recorded_by_name', 'Max Mustermann')) is not true
     or public.get_invoice_payments(office, org, invoice) #>> '{facts,0,recorded_by_name}' is distinct from 'Erika Musterfrau' then
@@ -344,7 +344,7 @@ begin
     -> 'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 5, 'basis_points', 200, 'amount_cents', 239));
   perform pg_temp.expect('no Skonto on a cancelled invoice', public.get_invoice_payments(office, org, pg_temp.id(104))
     -> 'agreed_skonto', 'null');
-  perform pg_temp.expect('a supplier''s Skonto', app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(201))
+  perform pg_temp.expect('a supplier''s Skonto', public.get_supplier_invoice_payments(office, org, pg_temp.bill(201))
     -> 'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 7, 'basis_points', null, 'amount_cents', null));
 end $$;
 
@@ -358,7 +358,7 @@ declare
 begin
   foreach step in array array['public.list_open_item_page(%L, %L, ''customer'')',
     'public.list_open_item_page(%L, %L, ''supplier'', true)', 'public.get_open_item_figures(%L, %L)',
-    format('app_private.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
+    format('public.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
     format('public.record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101))] loop
     foreach person in array array['13332000-0000-4000-8000-000000000003', foreign_admin] loop
       perform pg_temp.refused(step, format('select * from ' || step, person, org), 'not_authorized');
@@ -371,7 +371,7 @@ begin
   end loop;
   perform pg_temp.expect('a foreign page', public.list_open_item_page(foreign_admin,
     '13332000-0000-4000-8000-000000000011', 'customer'), '{"total":0,"has_any":false,"rows":[]}');
-  if exists (select 1 from app_private.list_set_off_invoices(foreign_admin, '13332000-0000-4000-8000-000000000011',
+  if exists (select 1 from public.list_set_off_invoices(foreign_admin, '13332000-0000-4000-8000-000000000011',
     pg_temp.bill(204))) then
     raise exception 'a foreign credit note must offer no invoice';
   end if;
@@ -403,9 +403,10 @@ begin
   if (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
       and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
         'record_payment_with_rest', 'record_invoice_payment', 'record_supplier_invoice_payment', 'set_off_supplier_credit',
-        'reverse_supplier_credit_set_off', 'reverse_invoice_payment', 'get_invoice_payments') and has_function_privilege('service_role', oid, 'EXECUTE'))
-    is distinct from array['get_invoice_payments', 'get_open_item_figures', 'list_open_item_page', 'record_invoice_payment',
-      'record_payment_with_rest', 'record_supplier_invoice_payment', 'reverse_invoice_payment'] then
+        'reverse_supplier_credit_set_off', 'reverse_invoice_payment', 'get_invoice_payments', 'get_supplier_invoice_payments') and has_function_privilege('service_role', oid, 'EXECUTE'))
+    is distinct from array['get_invoice_payments', 'get_open_item_figures', 'get_supplier_invoice_payments',
+      'list_open_item_page', 'list_set_off_invoices', 'record_invoice_payment',
+      'record_payment_with_rest', 'record_supplier_invoice_payment', 'reverse_invoice_payment', 'set_off_supplier_credit'] then
     raise exception 'the server must reach exactly the functions the page calls';
   end if;
 end $$;
@@ -424,7 +425,7 @@ begin
     case step
       when 'payment' then perform public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(),
         'payment', 100, pg_temp.today());
-      when 'set-off' then perform app_private.set_off_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(204),
+      when 'set-off' then perform public.set_off_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(204),
         pg_temp.bill(201), 100);
       when 'decision' then perform pg_temp.decide(205, 'approve');
       when 'expected credit' then perform app_private.expect_supplier_credit(office, org, gen_random_uuid(),

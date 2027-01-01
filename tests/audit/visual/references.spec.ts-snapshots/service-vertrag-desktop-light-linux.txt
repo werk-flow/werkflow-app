@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Wartung
 WDV-2026-001
 Wartungsvertrag WDV-2026-001
@@ -58,7 +28,8 @@ Beschreibung
 Nicht erfasst
 Interne Notiz
 Zugang zum Technikraum mit der Hausverwaltung abstimmen.
-Dokumente & Bilder (0)
+Dokumente & Bilder
+0
 Bestätigte Vertrags- und Fristunterlagen dieses Wartungsvertrags.
 Verknüpfen
 Hochladen
@@ -83,4 +54,3 @@ Verlängerung
 Nicht festgelegt
 Interne Wiedervorlage
 Nicht festgelegt
-Nicht eingestempelt

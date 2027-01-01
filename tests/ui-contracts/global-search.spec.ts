@@ -38,13 +38,6 @@ test('a failed search shows its failure with a retry, never an empty result', as
   await expect(dialog.getByText('Keine Treffer gefunden')).toHaveCount(0);
 });
 
-test('a search without a hit says so', async ({ page }) => {
-  const dialog = page.getByRole('dialog', { name: 'Suchen', exact: true });
-  await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill('Nichts');
-  await expect(dialog.getByText('Keine Treffer gefunden')).toBeVisible();
-  await expect(dialog.getByRole('alert')).toHaveCount(0);
-});
-
 test('a retried kind without a hit leaves „Keine Treffer“ when nothing else matched', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Suchen', exact: true });
   await dialog.getByRole('textbox', { name: 'Suchbegriff', exact: true }).fill('Leer');

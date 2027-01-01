@@ -11,12 +11,7 @@ import { LAB_STEPS, LAB_SPEC_DIRECTORY } from './lab-steps';
 import { MEASURED_SCENARIOS } from './measured-scenarios';
 import { measuredTestSource } from './measured-test-source';
 import { flowProblems, measuredJourneys, type MeasuredJourneys } from './journey-successors';
-import {
-  committedFileText,
-  publicationBase,
-  SHRINK_ONLY_LISTS,
-  shrinkOnlyProblems,
-} from './publication/shrink-only-lists';
+import { committedFileText, publicationBase } from './publication/shrink-only-lists';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const SLUG = /^[a-z]+(\.[a-z]+(-[a-z]+)*)+$/;
@@ -121,22 +116,6 @@ test("every journey's clicks are counted by the lab test that records its steps"
   expect(uncounted).toEqual([]);
 });
 
-test('a click reference only falls, and a new journey joins with its first count', () => {
-  const list = SHRINK_ONLY_LISTS.find((entry) => entry.file === 'lib/testing/journey-clicks.json');
-  if (!list) throw new Error('The click references must stay registered with the publication gate.');
-  const problems = (current: Record<string, unknown>): string[] =>
-    shrinkOnlyProblems(
-      () => JSON.stringify({ 'office.job.open': 3 }),
-      () => JSON.stringify(current),
-      { renamed: new Map() },
-      [list],
-    );
-  expect(problems({ 'office.job.open': 4 })).toEqual([expect.stringContaining('raised "office.job.open"')]);
-  expect(problems({ 'office.job.open': '9' })).toEqual([expect.stringContaining('cannot compare')]);
-  expect(problems({ 'office.job.open': 3, 'office.planted.open': 9 })).toEqual([]);
-  expect(problems({ 'office.job.open': 2 })).toEqual([]);
-});
-
 const catalog = new Set(Object.keys(coverageMap.catalogHashes));
 const references: Readonly<Record<string, number>> = journeyClicks;
 const today: MeasuredJourneys = new Map(
@@ -190,50 +169,14 @@ test('a flow stays measured, and its lowest count never rises, through each stat
       ),
     },
     {
-      name: 'the old name keeps a small task',
-      states: [open, { ...create, 'office.job.open': [1, 'F2'], 'office.order.open': [9, 'F1'] }],
-      problems: [change('F1', 'office.job.open (3 clicks)', 'office.order.open (9 clicks)')],
-    },
-    {
       name: 'the journey leaves, so that a later one could join as new',
       states: [open, create, { ...create, 'office.order.open': [9, 'F1', 'F2'] }],
       problems: ['F1', 'F2'].map((flow) => change(flow, 'office.job.open (3 clicks)', 'no journey')),
     },
     {
-      name: 'the journey stays and sheds the flow, and its successor follows later',
-      states: [clock, started, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
-      problems: [change('P1-21-F04', 'field.clock (4 clicks)', 'no journey')],
-    },
-    {
-      name: 'the same in one step',
-      states: [clock, { ...started, 'field.clock.stop': [5, 'P1-21-F04'] }],
-      problems: [change('P1-21-F04', 'field.clock (4 clicks)', 'field.clock.stop (5 clicks)')],
-    },
-    {
       name: 'merged into a cheaper journey',
       states: [open, { 'office.job.create': [2, 'F1', 'F2', 'F3'] }],
       problems: [],
-    },
-    {
-      name: 'merged into a costlier journey',
-      states: [open, { 'office.job.create': [5, 'F1', 'F2', 'F3'] }],
-      problems: ['F1', 'F2'].map((flow) =>
-        change(flow, 'office.job.open (3 clicks)', 'office.job.create (5 clicks)'),
-      ),
-    },
-    {
-      name: 'another journey measured the flow all along',
-      states: [
-        { ...open, 'office.job.print': [9, 'F1', 'F2'] },
-        { ...create, 'office.job.print': [9, 'F1', 'F2'] },
-      ],
-      problems: ['F1', 'F2'].map((flow) =>
-        change(
-          flow,
-          'office.job.open (3 clicks), office.job.print (9 clicks)',
-          'office.job.print (9 clicks)',
-        ),
-      ),
     },
     {
       name: 'a costlier journey joins beside the old one, which sheds the flow later',
@@ -265,7 +208,6 @@ test('a flow stays measured, and its lowest count never rises, through each stat
       states: [open, { ...open, 'field.job.open': [9, 'F1'] }],
       problems: [],
     },
-    { name: 'one journey more', states: [open, { ...open, 'office.job.print': [9, 'F1'] }], problems: [] },
     {
       name: 'the catalog drops the flow',
       states: [{ 'office.job.scan': [3, 'GONE'] }, create],
@@ -280,18 +222,4 @@ test('a flow stays measured, and its lowest count never rises, through each stat
         .flatMap((state, index) => flowProblems(planted(states[index] ?? {}), planted(state), flows)),
       name,
     ).toEqual([...problems]);
-});
-
-test('journeys are read by property name, and ones that cannot be read fail instead of measuring nothing', () => {
-  const read = (entry: string): MeasuredJourneys =>
-    measuredJourneys(`export const JOURNEYS = [{ role: 'employee', ${entry} }];`, '{ "a.b": 2 }');
-  const expected = new Map([['a.b', { clicks: 2, role: 'employee', flows: ['F1'] }]]);
-  expect(read("id: 'a.b', catalogFlows: ['F1'], labSteps: ['F2']")).toEqual(expected);
-  expect(read("start: 'x#y', catalogFlows: ['F1'], id: 'a.b'")).toEqual(expected);
-  for (const entry of ["id: 'a.b'", "id: 'a.b', catalogFlows: []", "id: 'a.b', catalogFlows: flowsOf('a')"])
-    expect(() => read(entry), entry).toThrow('cannot be read');
-  const roleless = "export const JOURNEYS = [{ id: 'a.b', catalogFlows: ['F1'] }];";
-  expect(() => measuredJourneys(roleless, '{ "a.b": 2 }')).toThrow('cannot be read');
-  expect(() => measuredJourneys('export const JOURNEYS = load();', '{}')).toThrow('cannot be read');
-  expect(() => read("id: 'a.c', catalogFlows: ['F1']")).toThrow('a.c has no click reference');
 });

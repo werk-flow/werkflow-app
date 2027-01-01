@@ -9,6 +9,7 @@ import {
   CheckCheck,
   BookCheck,
   CircleDashed,
+  CircleCheck,
   ClipboardCheck,
   Clock,
   Coffee,
@@ -24,6 +25,7 @@ import {
   FileText,
   FileType,
   Folder,
+  Hammer,
   HelpCircle,
   House,
   KeyRound,
@@ -41,6 +43,7 @@ import {
   Send,
   Shield,
   ShieldCheck,
+  ShoppingCart,
   Smartphone,
   Thermometer,
   TriangleAlert,
@@ -51,7 +54,8 @@ import {
 } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
-import { FileIcon, MaterialMarker, type FileKind, type MaterialState } from '@/components/shared/record-rows';
+import { MaterialMarker, type MaterialState } from '@/components/shared/material-marker';
+import { FileIcon, type FileKind } from '@/components/shared/record-rows';
 import { FailureIcon, KindIcon, type KindName } from '@/components/ui/kind-icon';
 import { LiveDot } from '@/components/ui/live-dot';
 import { Marker, type MarkerName } from '@/components/ui/marker';
@@ -106,6 +110,10 @@ const TASKS: readonly (readonly [LucideIcon, string])[] = [
   [Euro, 'Nachtrag'],
   [KeyRound, 'Zugang prüfen'],
   [CheckCheck, 'Alle gelesen'],
+  [Play, 'Ausführung starten'],
+  [ShoppingCart, 'Im Shop bestellen'],
+  [CircleCheck, 'Entnahme buchen'],
+  [Hammer, 'Verbraucht'],
 ];
 
 /** The signs on the buttons of the time views. */

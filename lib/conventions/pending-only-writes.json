@@ -1111,6 +1111,14 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/handover-answer.tsx::recordAccountingAnswer": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/incoming/order-choice.tsx::linkSupplierInvoiceOrder": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/incoming/next-step.tsx::decideIncomingInvoice": {
     "pending": "dialog",
     "reason": "money"
@@ -1180,6 +1188,10 @@
     "reason": "money"
   },
   "components/rechnungen/month-partner.tsx::saveCustomerNumber": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/open-item-offset.tsx::setOffCredit": {
     "pending": "dialog",
     "reason": "money"
   },

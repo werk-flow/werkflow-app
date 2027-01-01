@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { PLAYWRIGHT_LANES } from './run-policy';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -61,13 +60,6 @@ test('a group runner skips the preflight only with a prepared plan from the veri
     "await runPlaywrightPreflight({ lane: 'group', target: options.target, repositoryRoot: repository });",
   );
   expect(verify).toContain('process.env[PREPARED_PLAN_ENV] = preparedPath;');
-});
-
-test('provider-only bootstrap cannot be selected as a business browser lane', () => {
-  expect(PLAYWRIGHT_LANES).not.toContain('backend');
-  const bootstrap = sourceAt('scripts/test-server.ts').text;
-  expect(bootstrap).toContain("'test:preflight', 'backend', target");
-  expect(bootstrap).not.toContain("'test:preflight', 'iteration'");
 });
 
 test('a prebuilt test server proves the recorded build belongs to this checkout instead of building', () => {

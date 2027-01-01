@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { weekLabel, WEEKLY_NUMBER_SECTIONS, type WeeklyNumbers } from './format';
+import { weekLabel, weeksScope, WEEKLY_NUMBER_SECTIONS, type WeeklyNumbers } from './format';
 
 const rows = WEEKLY_NUMBER_SECTIONS.flatMap((section) => section.rows);
 const cellOf = (id: string, week: WeeklyNumbers) => rows.find((row) => row.id === id)?.cell(week);
@@ -38,6 +38,16 @@ describe('weekly numbers', () => {
       range: '23.02.–01.03.',
     });
     expect(weekLabel({ weekStart: '2026-11-09', lastDay: '2026-11-11' }).range).toBe('09.11.–11.11.');
+  });
+
+  test('the scope names the first and the running week across a year end, and nothing without a week', () => {
+    expect(
+      weeksScope([
+        { weekStart: '2026-10-19', lastDay: '2026-10-25' },
+        { weekStart: '2027-01-04', lastDay: '2027-01-06' },
+      ]),
+    ).toBe('Die ganze Firma, KW 43 bis KW 1 · nie für einzelne Personen');
+    expect(weeksScope([])).toBeNull();
   });
 
   test('a share shows its percent with the counts, and a dash for a week with nothing to share', () => {

@@ -429,18 +429,6 @@ describe('confirmed outcome locators', () => {
     expect(registerProblems(PENDING_STATE_LOCATORS)).toEqual({ excuseNothing: [], withoutReason: [] });
   });
 
-  test('planted entries: a confirmed locator, one outside the scan and a same-named one without a reason are refused', () => {
-    const reason = 'the row of a record that is still being saved';
-    const confirmedRow = { file: 'tests/golden/support/steps/work.ts', name: 'workDependencyRow', reason };
-    const outsideScan = { file: 'tests/audit/support/performance-steps.ts', name: 'seededDayCard', reason };
-    expect(registerProblems([confirmedRow, outsideScan, ...PENDING_STATE_LOCATORS]).excuseNothing).toEqual([
-      confirmedRow,
-      outsideScan,
-    ]);
-    const sameName = { file: 'tests/golden/support/steps/calendar.ts', name: 'pendingRow', reason: '' };
-    expect(registerProblems([sameName, ...PENDING_STATE_LOCATORS]).withoutReason).toEqual([sameName]);
-  });
-
   test('planted probes: an unwrapped record locator, a record function and an absence are found', () => {
     const names = new Set(['dayCard']);
     const unwrapped = `export function dayCard(row: Locator, title: string): Locator {

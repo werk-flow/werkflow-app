@@ -5,7 +5,7 @@ import {
   readPhotoAttempts,
   runPhotoJourney,
   withStagingBrowser,
-  type Kit,
+  type JourneyKit,
 } from '../../../scripts/staging/kit';
 import { factLine, runActorsQuery, runMemberEmail, runOrganizationName } from './runs';
 
@@ -14,7 +14,7 @@ const adminEmail = `delivered+agent-admin-${run}@resend.dev`;
 const actor = 'df60dd17-eb18-4f90-b2e1-4e16c80f4d15';
 const organization = '847bb7bc-2a3a-48d0-81d1-eccac99ce962';
 
-function fakeKit(lines: string[]): Kit {
+function fakeKit(lines: string[]): JourneyKit {
   const keys = {
     SUPABASE_DEV_ACCESS_TOKEN: 'made-up-access',
     SUPABASE_DEV_SECRET_KEY: 'made-up-secret',
@@ -24,6 +24,7 @@ function fakeKit(lines: string[]): Kit {
   const secrets = Object.values(keys);
   return {
     devRef: 'madeup',
+    journey: 'photo-link',
     keys,
     secrets,
     log: (step, facts) => lines.push(factLine(step, facts, secrets)),
@@ -49,6 +50,7 @@ async function failedCreation(
   const lines: string[] = [];
   const kit = fakeKit(lines);
   const calls: string[] = [];
+  const traceable: string[] = [];
   const queries: string[] = [];
   let issuance: string | undefined;
   let journey: string | undefined;
@@ -56,6 +58,7 @@ async function failedCreation(
   const answer = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = String(input);
     calls.push(`${init?.redirect} ${init?.method ?? 'GET'} ${url}`);
+    if (!init || !('verbose' in init) || init.verbose !== false) traceable.push(url);
     if (url === sql && typeof init?.body === 'string') {
       queries.push(init.body);
       if (init.body.includes('select 1 from auth.users'))
@@ -113,6 +116,8 @@ async function failedCreation(
     browser.mockRestore();
     network.mockRestore();
   }
+  // Bun's fetch tracing (BUN_CONFIG_VERBOSE_FETCH) would print these requests' keys.
+  expect(traceable).toEqual([]);
   if (reply !== 'occupied') {
     expect(createdEmail).toBe(adminEmail);
     expect(journey).toBe('photo-link');

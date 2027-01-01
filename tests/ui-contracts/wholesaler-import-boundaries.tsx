@@ -26,16 +26,13 @@ import type {
 // any rebate the dialog sends.
 
 type WholesalerImportContract = {
-  /** The file names the fake reader got, and whether it fails or how many „Meter“ articles it reads. */
+  /** The file names the fake reader got, and how many „Meter“ articles it reads. */
   read: string[];
-  readerFails: boolean;
   meterArticles: number;
   opened: OpenWholesalerImportInput[];
   /** Each staging call's lines, in the order they arrived. */
   staged: StageWholesalerImportLinesInput['lines'][];
   stageError: string | null;
-  /** Keeps every staging call waiting, so the dialog stays on its sending line. */
-  stageHeld: boolean;
   effects: WholesalerPreviewEffects;
   repeat: WholesalerImportPreview['repeat'];
   previewError: string | null;
@@ -194,12 +191,10 @@ const REPORT: WholesalerReportLine[] = [
 function initializeWholesalerImportBoundary(): void {
   window.uiContractWholesalerImport = {
     read: [],
-    readerFails: false,
     meterArticles: 120,
     opened: [],
     staged: [],
     stageError: null,
-    stageHeld: false,
     effects: EFFECTS,
     repeat: null,
     previewError: null,
@@ -224,7 +219,6 @@ export async function stageWholesalerImportLines(
   input: StageWholesalerImportLinesInput,
 ): Promise<{ success: true } | { success: false; error: string }> {
   const contract = window.uiContractWholesalerImport;
-  if (contract.stageHeld) return new Promise(() => undefined);
   if (contract.stageError) return { success: false, error: contract.stageError };
   contract.staged.push(input.lines);
   return { success: true };

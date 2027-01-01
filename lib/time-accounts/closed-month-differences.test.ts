@@ -291,7 +291,7 @@ if (ownProcess) {
     });
   });
 
-  // Such a day owes nothing, so the month stored it without a target, like a day off.
+  // Such a day owes nothing, so the month stored it without a target.
   describe.each<[string, () => void]>([
     [
       'a holiday',
@@ -317,11 +317,12 @@ if (ownProcess) {
     const late = changed('absence', days(DAY));
     beforeEach(set);
 
-    test('is named when the month would count other minutes of absence now', async () => {
+    test('is named only where the month would count other minutes of absence now', async () => {
       sickness = [span('sickness', DAY)];
-      expect(await differences([late], [stored(JUNE, { [DAY]: {} })])).toEqual({
-        [JUNE.start]: [`worker: absence ${DAY}`],
-      });
+      expect(await differences([late], [stored(JUNE, { [DAY]: {} })])).toEqual(
+        // On a day off an absence takes no minutes; a school day credits the planned ones.
+        kind === 'a school day' ? { [JUNE.start]: [`worker: absence ${DAY}`] } : {},
+      );
     });
 
     test('is not named when every minute is the same', async () => {
@@ -338,6 +339,72 @@ if (ownProcess) {
       if (kind !== 'a school day') return;
       sickness = [span('sickness', DAY, DAY, 'half_day')];
       expect(await differences([late], [stored(JUNE, { [DAY]: {} })])).toEqual({});
+    });
+  });
+
+  // A month closed before werk-flow/werkflow-planning#1535 stored the planned minutes of an absence
+  // on a day off, also of half a day.
+  describe.each<[string, () => void]>([
+    ['a holiday', () => (calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' })],
+    [
+      'a closure day',
+      () => {
+        calendar = { ...EMPTY_HOLIDAY_CALENDAR, closureDays: [{ closureDate: '2026-06-04', label: null }] };
+      },
+    ],
+  ])('a month that still counts an absence on %s', (_day, set) => {
+    const DAY = '2026-06-04';
+    const late = changed('absence', days(DAY));
+    const counted = stored(JUNE, { [DAY]: { vacation: 480 } });
+    const named = { [JUNE.start]: [`worker: absence ${DAY}`] };
+    beforeEach(set);
+
+    test('is not named while the day keeps that absence', async () => {
+      // A sickness reported inside the vacation: the vacation keeps the day.
+      vacations = [span('vacation', DAY)];
+      sickness = [span('sickness', DAY)];
+      expect(await differences([late], [counted])).toEqual({});
+      // Half a day became a full one; the month stored both alike.
+      sickness = [];
+      const half = { ...days(DAY), day_portion: 'half_day' };
+      const portion = changed('absence', { before: half, after: { ...half, day_portion: 'full' } });
+      expect(await differences([portion], [counted])).toEqual({});
+      vacations = [span('vacation', DAY, DAY, 'half_day')];
+      expect(await differences([late], [counted])).toEqual({});
+    });
+
+    test('is named once the absence is cancelled or another one takes the day', async () => {
+      expect(await differences([late], [counted])).toEqual(named);
+      sickness = [span('sickness', DAY)];
+      expect(await differences([late], [counted])).toEqual(named);
+    });
+
+    test('is named for a Wochenplan or an exit that takes the planned minutes away', async () => {
+      vacations = [span('vacation', '2026-06-01', '2026-06-30')];
+      const month = stored(
+        JUNE,
+        Object.fromEntries(datesOf(JUNE).map((date) => [date, { vacation: isWeekend(date) ? 0 : 480 }])),
+      );
+      const shorter = changed(
+        'schedule',
+        corrected(planId('2020-01-01'), ['2020-01-01', 480], ['2020-01-01', 360]),
+      );
+      expect(
+        await differences([shorter], [month], { people: [{ id: WORKER, plans: [['2020-01-01', 360]] }] }),
+      ).toEqual({ [JUNE.start]: ['worker: schedule 2026-06-01..2026-06-30'] });
+      const left = changed('employment', days('2026-06-04', null));
+      expect(await differences([left], [month], { people: [{ id: WORKER, exit: '2026-06-03' }] })).toEqual({
+        [JUNE.start]: ['worker: employment 2026-06-04..2026-06-30'],
+      });
+    });
+  });
+
+  test('a late absence over a holiday names one range', async () => {
+    calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' };
+    sickness = [span('sickness', '2026-06-03', '2026-06-05')];
+    const late = changed('absence', days('2026-06-03', '2026-06-05'));
+    expect(await differences([late], [stored(JUNE, { '2026-06-04': {} })])).toEqual({
+      [JUNE.start]: ['worker: absence 2026-06-03..2026-06-05'],
     });
   });
 
@@ -421,14 +488,22 @@ if (ownProcess) {
         });
       });
 
-      test.each<[string, () => void]>([
-        ['holiday', () => (calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' })],
-        ['school day', () => (school = [span('school', '2026-06-04')])],
-      ])('leaves a late sickness on a %s to the absence', async (_day, set) => {
+      test.each<[string, number, () => void]>([
+        // The sickness is cancelled; the month closed before days off stored no minutes of one.
+        ['holiday', 480, () => (calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' })],
+        [
+          'school day',
+          0,
+          () => {
+            school = [span('school', '2026-06-04')];
+            sickness = [span('sickness', '2026-06-04')];
+          },
+        ],
+      ])('leaves a sickness that changed late on a %s to the absence', async (_day, counted, set) => {
         set();
-        sickness = [span('sickness', '2026-06-04')];
         const late = [changed('schedule', change), changed('absence', days('2026-06-04'))];
-        expect(await differences(late, [stored(JUNE, { '2026-06-04': {} })], { people })).toEqual({
+        const month = stored(JUNE, { '2026-06-04': { sickness: counted } });
+        expect(await differences(late, [month], { people })).toEqual({
           [JUNE.start]: [`worker: absence 2026-06-04; schedule ${mondays}`],
         });
       });
@@ -556,8 +631,8 @@ if (ownProcess) {
         });
       });
 
-      test('because it was a holiday', async () => {
-        calendar = { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'NW' };
+      test('because it was a school day', async () => {
+        school = [span('school', '2026-06-04')];
         sickness = [span('sickness', '2026-06-04')];
         const late = changed('absence', days('2026-06-04'));
         expect(await differences([withdrawn, late], [stored(JUNE, { '2026-06-04': {} })])).toEqual({

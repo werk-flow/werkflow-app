@@ -42,9 +42,21 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'script',
+    id: 'scripts/boat/machine-speed.ts',
+    owner: 'Boat verification maintainer',
+    reason: 'Measures how fast a Boat machine was, for a report that no run depends on.',
+  },
+  {
+    kind: 'script',
     id: 'scripts/boat/prepare-snapshot.sh',
     owner: 'Boat verification maintainer',
     reason: 'Provisions the snapshot on a fresh machine and edits that machine’s Docker and home state.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/boat/wipe-machine.sh',
+    owner: 'Boat verification maintainer',
+    reason: 'Answers older branches that still fetch it, with an exit code and no other effect.',
   },
   {
     kind: 'script',
@@ -52,6 +64,13 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
     owner: 'Document storage maintainer',
     reason:
       'Tests the configured bucket endpoint and credentials by writing, reading and deleting a probe object.',
+  },
+  {
+    kind: 'script',
+    id: 'scripts/run-coderabbit-review.ts',
+    owner: 'Review tooling maintainer',
+    reason:
+      'Starts the CodeRabbit CLI installed in the developer’s account, which sends the diff for review.',
   },
   {
     kind: 'script',
@@ -73,6 +92,12 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'script',
+    id: 'scripts/ci-cost.ts',
+    owner: 'CI maintainer',
+    reason: 'Prints what CI cost per merged pull request, on demand. No gate reads the figures.',
+  },
+  {
+    kind: 'script',
     id: 'scripts/recovery/invoice-original-queue-entries.sql',
     owner: 'Document storage maintainer',
     reason:
@@ -80,8 +105,40 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'source',
+    id: 'lib/testing/boat/machine-speed.ts',
+    reason: 'Measures how fast a Boat machine was, for a report that no run depends on.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/publication/coderabbit-review-command.ts',
+    reason: 'Builds the arguments of the CodeRabbit CLI for scripts/run-coderabbit-review.ts alone.',
+  },
+  {
+    kind: 'source',
     id: 'lib/testing/workload-archive/planning-benchmark-workload.json',
     reason: 'Archived generated workload evidence for the opt-in planning benchmark.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/ci-cost/summary.ts',
+    reason: 'Sums the figures scripts/ci-cost.ts prints. No gate reads them.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/incident-mechanisms.ts',
+    reason:
+      'Checks that a Tier 1 or 2 prevention typed for a failed attempt names a mechanism. No gate reads that text: too strict, the command refuses; too lax, the note is weaker.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/incident-record.ts',
+    reason:
+      'Checks that a prevention typed for a failed attempt names its tier. No gate reads that text: too strict, the command refuses; too lax, the note is weaker.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/run-inventory.ts',
+    reason: 'Formats the list of browser runs an operator prints. Cleanup and every gate read the manifests.',
   },
 ];
 

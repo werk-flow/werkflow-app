@@ -6,7 +6,7 @@ import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 
 import { RequestedOrganizationScope } from '@/components/organization/organization-context';
 import { AttentionCountProvider } from '@/components/realtime/attention-count-provider';
@@ -151,7 +151,8 @@ async function renderDefault(path: string): Promise<string> {
         children: createElement(AttentionCountProvider, null, createElement(component)),
       }),
     });
-  return renderToStaticMarkup(
+  // An office skeleton can be a download of its own, so the check waits for the finished markup.
+  const markup = await renderToReadableStream(
     createElement(
       AppRouterContext.Provider,
       { value: inertRouter },
@@ -162,6 +163,8 @@ async function renderDefault(path: string): Promise<string> {
       ),
     ),
   );
+  await markup.allReady;
+  return new Response(markup).text();
 }
 
 test('every loading file renders registry skeletons only, and no block in a paragraph', async () => {

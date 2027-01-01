@@ -50,6 +50,10 @@ const config = {
     { type: 'contents', id: 'visitOutcomeStore', contents: '1', reasons: ['storeCompatibility'] },
     // Version 1 reads a decision refusal as lost membership and would expire unrelated work.
     { type: 'contents', id: 'customerDecisionStore', contents: '2', reasons: ['storeCompatibility'] },
+    // An older reader does not know the mark of an ended session and would open that session.
+    { type: 'contents', id: 'sessionEndMark', contents: '1', reasons: ['storeCompatibility'] },
+    // Older senders do not see a stop that waits beside the database and would send its time again.
+    { type: 'contents', id: 'timeStopStore', contents: '1', reasons: ['storeCompatibility'] },
     ...builders.map((file) => ({
       type: /** @type {const} */ ('dir'),
       filePath: relative(__dirname, dirname(file)).split(sep).join('/'),

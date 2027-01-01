@@ -110,12 +110,16 @@ export function createOutbox({
       send: (event) => sendEvent(binding, event),
       settle: (event, answer) => {
         if (answer.kind === 'recorded') recorded = true;
-        return store.change(
+        const stored = store.change(
           owner,
           (current) => outboxAfterAnswer(current, owner, event.operationId, answer, new Date()),
-          // Without its verdict a time of a wrong clock would go out again, and be recorded once the clock is
-          // right. Any other answer may be lost: the server answers the resend as `replayed`.
           answer.kind === 'stopped',
+        );
+        // A recorded answer may be lost: the server answers the resend as `replayed`.
+        if (answer.kind === 'recorded') return stored;
+        // Without its verdict a time of a wrong clock would go out again, and be recorded once the clock is right.
+        return stored.catch(() =>
+          store.keepStop({ ...owner, timeEventId: event.operationId, ...answer.verdict }),
         );
       },
     }).finally(() => {

@@ -12,6 +12,7 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import type { useSupplierPayments } from './payments';
 import { useInvoiceReview } from './review-step';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -82,6 +83,23 @@ function invoiceNextStep(
   };
 }
 
+// These answers come before the attempt key is checked, so they say nothing about an earlier attempt.
+const beforeAttempt = new Set([
+  'not_authenticated',
+  'no_active_org',
+  'not_a_member',
+  'not_authorized',
+  'unexpected_error',
+]);
+
+type Attempt = { version: number; body: string; key: string };
+
+function unconfirmedAfter(code: string, tried: Attempt, attempts: Attempt[]) {
+  const earlier = attempts.some((item) => item.body === tried.body);
+  const others = attempts.filter((item) => item.version === tried.version && item.body !== tried.body);
+  return code === 'unconfirmed' || (earlier && beforeAttempt.has(code)) ? [...others, tried] : others;
+}
+
 type OpenReason = { decision: InvoiceReason; record: InvoiceRecord; reason: string };
 type Saved = { version: number; decision: keyof typeof outcomes; at: number };
 
@@ -93,6 +111,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
   const [opened, setOpened] = useState<OpenReason | null>(null);
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<Attempt[]>([]);
   const [saved, setSaved] = useState<Saved | null>(null);
   // A hidden Activity can receive the answer before or after Back reveals it.
   const visit = useRef(0);
@@ -110,17 +129,19 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
       const started = visit.current;
       setError(null);
       const payload = { organizationId, invoiceId: snapshot.id, version: snapshot.version, decision, reason };
+      const body = JSON.stringify(payload);
+      const attemptKey = unconfirmed.find((item) => item.body === body)?.key ?? attempt.keyFor(body);
       const since = settle.markChange();
-      const result = await decideIncomingInvoice({
-        ...payload,
-        attemptKey: attempt.keyFor(JSON.stringify(payload)),
-      }).catch(() => null);
+      const result = await decideIncomingInvoice({ ...payload, attemptKey }).catch(() => null);
       if (!result?.success) {
         const code = result?.error ?? 'unconfirmed';
+        const tried = { version: snapshot.version, body, key: attemptKey };
+        setUnconfirmed(unconfirmedAfter(code, tried, unconfirmed));
         if (opened) setError(code);
         else showBanner({ variant: 'error', message: invoiceRefusalText(code) });
         return;
       }
+      setUnconfirmed([]);
       attempt.settle();
       setOpened(null);
       setDraft(null);
@@ -144,6 +165,7 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
     saved,
     locked,
     approve: () => decide('approve', record),
+    unconfirmed: unconfirmed.some((item) => item.version === record.version),
     approving: isPending && !opened,
     dialog: opened && (
       <InvoiceDecisionDialog
@@ -189,6 +211,8 @@ export function useInvoiceDecision(
   organizationId: string,
   stale: ReturnType<typeof useGroupRead>['stale'],
   savingDay: boolean,
+  linking: boolean,
+  payments: ReturnType<typeof useSupplierPayments>,
 ) {
   const { record } = shown;
   const {
@@ -196,9 +220,10 @@ export function useInvoiceDecision(
     saved,
     locked,
     approving,
+    unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(record, organizationId, savingDay);
+  } = useInvoiceWrite(record, organizationId, savingDay || linking || payments.locked);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
   function command(decision: InvoiceReason): RecordAction {
@@ -226,13 +251,19 @@ export function useInvoiceDecision(
       : record.state === 'disputed'
         ? [command('reject')]
         : [];
-  const step = invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
-  const menu = record.state === 'to_check' ? [] : [command('reopen')];
+  const available = !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.assignment;
+  const pay =
+    record.state === 'approved' &&
+    !review.assignment &&
+    !(saved?.decision === 'approve' && saved.version === record.version);
+  const step = pay ? null : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
+  const menu = record.state !== 'to_check' && payments.canReopen ? [command('reopen')] : [];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {
     tools: {
       menu: stale.stale || locked || review.busy || (review.form && record.values) ? [] : menu,
+      ...(pay && !stale.stale && { next: { region: <>{payments.step(available)}</> } }),
       ...(step && {
         next: {
           region: (
@@ -245,6 +276,7 @@ export function useInvoiceDecision(
     },
     dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
+    canLinkOrder: available,
     canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
 }
