@@ -316,21 +316,32 @@ test('no flow names a visit by its bare title or expects an iPhone to ask before
 });
 
 // A swipe takes a busy phone up to 7 seconds and a long page several of them, so Maestro's own 20 seconds can end
-// a scroll that has its target in view and only centres it.
-const hurriedScrolls = (source: string): string[] =>
-  source.match(/^( *)- scrollUntilVisible:\n(?!(?:\1 {4}.*\n)*?\1 {4}timeout: [6-9]0000\n)/gm) ?? [];
+// a scroll whose target is still behind the bottom bar.
+const patientScrollSchema = z.looseObject({ timeout: z.number().min(60_000) });
+/** The scrolls of a parsed flow, those inside other commands included, that may end before a minute. */
+const hurriedScrolls = (flow: unknown): unknown[] =>
+  typeof flow !== 'object' || flow === null
+    ? []
+    : Object.entries(flow).flatMap(([name, value]: [string, unknown]) => {
+        if (name !== 'scrollUntilVisible') return hurriedScrolls(value);
+        return patientScrollSchema.safeParse(value).success ? [] : [value];
+      });
 
 test('every scroll gives a slow phone the minute the other waits give it', () => {
-  const sources = (['flows', 'steps', 'updates'] as const).flatMap((name) => [...readFlows(name)]);
+  const sources = (['flows', 'steps', 'updates'] as const)
+    .flatMap((name) => [...readFlows(name)])
+    .filter(([name]) => name.endsWith('.yaml'));
   expect(
-    sources.flatMap(([name, source]) => hurriedScrolls(source).map(() => name)),
+    sources.flatMap(([name, source]) => hurriedScrolls(Bun.YAML.parse(source)).map(() => name)),
     'Add `timeout: 60000` to each scrollUntilVisible of these files.',
   ).toEqual([]);
-  const scroll = '- scrollUntilVisible:\n    element: Mehr\n';
-  expect(hurriedScrolls(`${scroll}    timeout: 60000\n`)).toEqual([]);
+  const scroll = { element: 'Mehr' };
+  const nested = (command: object) => [{ appId: 'a' }, [{ runFlow: { commands: [command] } }]];
+  expect(hurriedScrolls(nested({ scrollUntilVisible: { ...scroll, timeout: 60_000 } }))).toEqual([]);
+  expect(hurriedScrolls(nested({ scrollUntilVisible: { ...scroll, timeout: 20_000 } }))).toHaveLength(1);
   expect(
-    hurriedScrolls(`${scroll}- extendedWaitUntil:\n    visible: Mehr\n    timeout: 60000\n`),
-  ).toHaveLength(1);
+    hurriedScrolls([{ scrollUntilVisible: scroll }, { extendedWaitUntil: { timeout: 60_000 } }]),
+  ).toEqual([scroll]);
 });
 
 // Without the pulls the flow still passes on a phone, and nothing else pulls Heute without signal.
