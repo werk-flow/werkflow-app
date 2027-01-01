@@ -115,7 +115,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 ## Loading states
 
 - A page and its skeleton render from one frame and share the list's columns and `interactive` flag; in an area, the subpage skeleton renders content only. Granular loading: [realtime and caching](../../../docs/technical/realtime-and-caching.md#feedback-and-stability).
-- A skeleton never replaces data that exists. After the user's action the rows stay, and a `PendingRow` or an inline indicator shows the change.
+- A skeleton never replaces the same view's data: the rows stay, and a `PendingRow` or inline indicator shows the change. Another tab or step shows its own title and rows or skeleton at once.
 - A placeholder is `Skeleton`, a running action `Spinner` or `Button pending`, other running work `animate-live`.
 - Content that draws after the first HTML holds its place: a browser-only `dynamic` names its `loading`, and a section's own read shows its skeleton, never nothing.
 

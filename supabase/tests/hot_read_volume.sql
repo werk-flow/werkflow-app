@@ -745,6 +745,16 @@ select organization_id,id,employee_record_id,'work','unallocated',started_at,end
 set local session_replication_role = origin;
 analyze public.time_sessions;
 analyze public.time_segments;
+-- Dependency choices (lib/work-lifecycle/options.ts): five checklist items per job,
+-- including the finished jobs. Let the planner see both companies before it chooses a window.
+lock table public.job_instruction_items in share row exclusive mode;
+set local session_replication_role = replica;
+insert into public.job_instruction_items(organization_id,job_id,created_by,content,created_at)
+select job.organization_id,job.id,job.created_by,'Prüfen '||n,job.created_at+n*interval '1 minute'
+from public.jobs job cross join generate_series(1,5) n
+where job.organization_id in (pg_temp.org(1),pg_temp.org(2));
+set local session_replication_role = origin;
+analyze public.job_instruction_items;
 analyze public.jobs;
 create function pg_temp.people(p_organization integer) returns uuid[] language sql stable as $$
   select array_agg(pg_temp.id('person',p_organization,k)) from generate_series(1,40) k $$;
@@ -766,12 +776,19 @@ prepare hot_time_week(uuid,uuid[],timestamptz,timestamptz,integer) as
     and started_at<=$4 and (ended_at is null or ended_at>=$3) order by started_at, id limit $5;
 -- The job page: one job by the number in its address (lib/jobs/job-detail-reads.ts, readJob).
 prepare hot_job_by_number(uuid,text) as select * from public.jobs where organization_id=$1 and job_number=$2;
+prepare hot_predecessor_items(uuid,text,integer) as
+  select id,content,job_id from public.job_instruction_items
+  where organization_id=$1 and content ilike $2 order by created_at limit $3;
 do $$ declare
   -- Each read: its statement, where %1$s is the company's number, and the plans it runs with. The week runs with
   -- its dates only: without them the planner expects a third of all rows before the week's end and a third after
   -- its start, so two indexes cost about the same. After five years of history a connection still plans it with
   -- the dates, which is cheaper.
   reads constant jsonb := jsonb_build_object(
+    'predecessor-jobs', jsonb_build_array('{force_custom_plan,force_generic_plan}',
+      $q$select public.search_work_predecessor_options(pg_temp.org(%1$s),'job','',25)$q$),
+    'predecessor-items', jsonb_build_array('{force_custom_plan,force_generic_plan}',
+      $q$execute hot_predecessor_items(pg_temp.org(%1$s),'%%%%',25)$q$),
     'clock-day', jsonb_build_array('{force_custom_plan,force_generic_plan}', $q$execute hot_clock_day(pg_temp.org(%1$s),
       pg_temp.id('person',%1$s,1),'2026-10-07T22:00:00Z','2026-10-09T21:59:59.999Z',1000)$q$),
     'time-week', jsonb_build_array('{force_custom_plan}', $q$execute hot_time_week(pg_temp.org(%1$s),

@@ -56,6 +56,14 @@ test('the label workflow checks out main, installs nothing and hands no event fi
   expect(step(2, 'env')).toEqual({ GH_TOKEN: '${{ github.token }}' });
 });
 
+test("one label job at a time writes a branch's labels, and none is cut off", () => {
+  expect(label.at('concurrency')).toEqual({
+    group:
+      'native-change-label-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}',
+    'cancel-in-progress': false,
+  });
+});
+
 async function extraSources() {
   const config: unknown = await import('../../apps/mobile/fingerprint.config.js');
   return z

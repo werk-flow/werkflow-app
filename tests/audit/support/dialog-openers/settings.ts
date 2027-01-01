@@ -35,6 +35,9 @@ import { refusedPhoneWorkEntry } from '../../../golden/support/steps/attention';
 import {
   askCustomerButton,
   askCustomerDialog,
+  casePdfButton,
+  casePdfDialog,
+  casePdfTrigger,
   newPhotoLinkButton,
   newPhotoLinkDialog,
   openPhotoCaseDeletion,
@@ -171,6 +174,12 @@ export const SETTINGS_OPENERS = {
   'settings.photo-case-ask': {
     trigger: async ({ page }) => askCustomerButton(page),
     layer: askCustomerDialog,
+  },
+  // On a phone „Als PDF“ stands in the menu, which then takes the focus back.
+  'settings.photo-case-pdf': {
+    trigger: ({ page }) => casePdfTrigger(page),
+    layer: casePdfDialog,
+    returnFocus: ({ page }) => casePdfButton(page),
   },
   // Only a case that waits for its customer again offers the way back.
   'settings.photo-case-withdraw': {

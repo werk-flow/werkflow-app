@@ -112,6 +112,13 @@ test('a stacked PR that GitHub cannot queue fails with the reason', () => {
   expect(result.stdout).toBe('');
 });
 
+test('queued code keeps its place without any write', () => {
+  const result = runQueue({ position: 3 });
+  expect(result.status).toBe(0);
+  expect(result.writes).toBe('');
+  expect(result.stdout).toContain('position 3');
+});
+
 test('a jump posts its reason, then leaves the queue and enters it with the read head', () => {
   const result = runQueue({ position: 3, reason: 'Repairs main' });
   expect(result.status).toBe(0);
