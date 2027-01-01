@@ -206,7 +206,7 @@ export function JobDetailRelationDialogs({
           setShowClientDialog(open);
           if (!open) setClientSaveError(null);
         }}
-        currentClient={liveJob.client}
+        currentClient={opened.job.client}
         title={parentProject?.id ? 'Kunde zum Projekt hinzufügen' : 'Kunde zum Auftrag hinzufügen'}
         isSaving={isUpdatingClient}
         saveError={clientSaveError}
@@ -219,8 +219,8 @@ export function JobDetailRelationDialogs({
           setShowProjectDialog(open);
           if (!open) setProjectSaveError(null);
         }}
-        currentProjectId={liveJob.projectId}
-        currentClientId={liveJob.clientId}
+        currentProjectId={opened.job.projectId}
+        currentClientId={opened.job.clientId}
         title="Projekt zum Auftrag hinzufügen"
         isSaving={isUpdatingProject}
         saveError={projectSaveError}

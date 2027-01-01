@@ -100,16 +100,10 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
           }
           setQualificationWarning(null);
           setConfirmedDateRemovalForWarning(false);
-          const message = describeFailure(
-            result.error,
-            ERROR_MESSAGES,
-            'Der Auftrag konnte nicht gespeichert werden.',
+          const showError = result.error === 'title_or_description_required' ? setContentError : setError;
+          showError(
+            describeFailure(result.error, ERROR_MESSAGES, 'Der Auftrag konnte nicht gespeichert werden.'),
           );
-          if (result.error === 'title_or_description_required') {
-            setContentError(message);
-          } else {
-            setError(message);
-          }
           return;
         }
 

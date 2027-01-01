@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
@@ -252,21 +253,45 @@ test('a field of the job page saves with the value it opened with, not with a co
     .toEqual([{ estimatedDurationMinutes: 150, expected: { estimatedDurationMinutes: null } }]);
 });
 
-test('the customer dialog of the job page saves with the Einsatzort it opened with, not with a colleague’s newer one', async ({
-  page,
-}) => {
-  await openWarnedJob(page, 'planning');
-  await setDownloads(page, 'work');
-  await page.getByRole('button', { name: 'Kunde zuordnen' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Kunde zum Auftrag hinzufügen' });
-  await expect(dialog).toBeVisible();
-  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
-  await expect(page.getByText('Heizkörper tauschen')).toHaveCount(1);
-  await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect
-    .poll(() => page.evaluate(() => window.uiContractWarnings?.edits))
-    .toEqual([{ clientId: '', expected: { clientId: null, siteId: null, contactId: null } }]);
-});
+const CHOSEN = '9a000000-0000-4000-8000-000000000301';
+const openedRelations = { clientId: null, siteId: null, contactId: null };
+const RELATIONS = [
+  {
+    relation: 'customer',
+    opener: 'Kunde zuordnen',
+    title: 'Kunde zum Auftrag hinzufügen',
+    label: 'Familie Brandt',
+    edit: { clientId: CHOSEN, expected: openedRelations },
+  },
+  {
+    relation: 'project',
+    opener: 'Projekt zuordnen',
+    title: 'Projekt zum Auftrag hinzufügen',
+    label: 'Badsanierung',
+    edit: { projectId: CHOSEN, expected: { projectId: null, ...openedRelations } },
+  },
+];
+
+for (const { relation, opener, title, label, edit } of RELATIONS)
+  test(`the ${relation} dialog of the job page keeps the choice when a refresh brings a colleague’s, and saves it with the values it opened with`, async ({
+    page,
+  }) => {
+    await openWarnedJob(page, 'planning');
+    await setDownloads(page, 'work');
+    await page.getByRole('button', { name: opener }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('combobox').click();
+    await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+    await page.evaluate((option) => window.optionContract.resolve(0, [option]), { value: CHOSEN, label });
+    await page.getByRole('option', { name: label }).click();
+    await expect(dialog.getByRole('combobox')).toContainText(label);
+
+    await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+    await expect(textInDom(page, 'Heizkörper tauschen')).toHaveCount(1);
+    await expect(dialog.getByRole('combobox')).toContainText(label);
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(() => page.evaluate(() => window.uiContractWarnings?.edits)).toEqual([edit]);
+  });
 
 test('a confirmed crew save runs until the next warning has downloaded, and taking that back saves nothing', async ({
   page,

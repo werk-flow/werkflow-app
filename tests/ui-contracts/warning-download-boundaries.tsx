@@ -64,6 +64,8 @@ export function lazyDialog<P extends { open: boolean; onOpenChange: (open: boole
 
 const MEMBER = '9a000000-0000-4000-8000-000000000201';
 const COLLEAGUES_SITE = '9a000000-0000-4000-8000-000000000202';
+const COLLEAGUES_CLIENT = '9a000000-0000-4000-8000-000000000203';
+const COLLEAGUES_PROJECT = '9a000000-0000-4000-8000-000000000204';
 
 const evaluation: AssignmentEvaluation = {
   jobId: job.id,
@@ -150,12 +152,30 @@ const members: OrgMemberOption[] = [
 
 function JobPage(): ReactElement {
   const [liveJob, setLiveJob] = useState(job);
-  // A route refresh brings a colleague's title, Einsatzort, duration and effort.
+  // A route refresh brings a colleague's title, customer, project, Einsatzort, duration and effort.
   useEffect(() => {
     const refresh = () =>
       setLiveJob({
         ...job,
         title: 'Heizkörper tauschen',
+        clientId: COLLEAGUES_CLIENT,
+        client: {
+          id: COLLEAGUES_CLIENT,
+          organizationId: job.organizationId,
+          name: 'Hausverwaltung Lindenhof GmbH',
+          clientType: 'gewerblich',
+          customerNumber: null,
+          invoiceEmail: null,
+          invoiceDelivery: 'email',
+          email: null,
+          phone: null,
+          address: null,
+          notes: null,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt,
+        },
+        projectId: COLLEAGUES_PROJECT,
+        project: { id: COLLEAGUES_PROJECT, name: 'Heizungstausch', projectNumber: 'P-2026-0007' },
         siteId: COLLEAGUES_SITE,
         estimatedDurationMinutes: 60,
         plannedWorkingMinutes: 150,
@@ -183,6 +203,7 @@ function JobPage(): ReactElement {
       <Button onClick={assignment.openAssignDialog}>Zuweisen</Button>
       <Button onClick={() => dialogs.handleEditDialogOpenChange(true)}>Auftrag bearbeiten</Button>
       <Button onClick={() => dialogs.setShowClientDialog(true)}>Kunde zuordnen</Button>
+      <Button onClick={() => dialogs.setShowProjectDialog(true)}>Projekt zuordnen</Button>
       <CreateJobDialog members={members} />
       <MetadataSection title="Details" fields={metadataFields} isEditable />
       <JobDetailContentDialogs

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
@@ -84,6 +85,6 @@ test('a save without changes closes the dialog and hands the page no job to wait
   await expectHeldWrite(page, 'update-job');
   await answerHeldWrite(page, 'no_changes');
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Auftrag gespeichert.')).toBeVisible();
+  await expect(visibleText(page, 'Auftrag gespeichert.')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractJobsHandedOver)).toBeUndefined();
 });
