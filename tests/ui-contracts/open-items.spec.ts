@@ -93,6 +93,7 @@ test('a customer row names who owes what since when, and opens the invoice', asy
   await rowOf(page, 'RE-2026-0139').getByRole('button', { name: 'Erstattung erfassen' }).click();
   const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
   await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('321,30');
+  await expect(refund.getByRole('group', { name: 'Gezahlt am' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(refund).toHaveCount(0);
 

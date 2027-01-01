@@ -867,44 +867,47 @@ test('the table names the invoice that a draft without a number corrects', async
   await expect(draft.getByText('Korrektur zu SHK-HAMBURG-2026-000001', { exact: true })).toBeVisible();
 });
 
-test('the keyboard can filter invoices awaiting release without losing a pending search', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 812 });
-  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
-  await openContractFixture(page, 'invoice-list', { stylesheet: true });
-  await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
-  const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
-  await expect(search).toHaveValue('Alt');
-  await search.fill('Sommer');
-  await page.keyboard.press('Tab'); // Clear search
-  await page.keyboard.press('Tab'); // Refresh
-  await page.keyboard.press('Tab');
-  const trigger = page.getByRole('button', {
-    name: /^Status: (Alle|Zur Freigabe)$/,
+for (const width of [375, 1280]) {
+  test(`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+    await openContractFixture(page, 'invoice-list', { stylesheet: true });
+    await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
+    const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+    await expect(search).toHaveValue('Alt');
+    await search.fill('Sommer');
+    await page.keyboard.press('Tab'); // Clear search
+    if (width === 1280) await page.keyboard.press('Tab'); // Refresh
+    await page.keyboard.press('Tab');
+    const trigger = page.getByRole('button', {
+      name: width === 375 ? /^Filter( 1)?$/ : /^Status: (Alle|Zur Freigabe)$/,
+    });
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
+    await expect(waiting).toBeVisible();
+    if (width === 375) await page.keyboard.press('Tab'); // Past the sheet's close button
+    await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(waiting).toBeChecked();
+    const latest = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
+        ),
+      );
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
+    await page.keyboard.press('Escape');
+    await page.clock.resume();
+    await expect(trigger).toBeFocused();
+    await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
+    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
   });
-  await expect(trigger).toBeFocused();
-  await page.keyboard.press('Enter');
-  const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
-  await expect(waiting).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await expect(waiting).toBeChecked();
-  const latest = () =>
-    page.evaluate(() =>
-      Object.fromEntries(
-        new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
-      ),
-    );
-  await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
-  await page.keyboard.press('Escape');
-  await page.clock.resume();
-  await expect(trigger).toBeFocused();
-  await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
-  await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
-});
+}
 
 test('opening a filtered invoice list by keyboard starts the arrow keys at the linked status', async ({
   page,
