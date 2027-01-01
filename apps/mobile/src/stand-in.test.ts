@@ -383,6 +383,7 @@ async function phoneWithReport() {
       upload: async (_, address) =>
         (await fetch(address, { method: 'PUT', body: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0) })).status,
     },
+    platform: 'android',
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
   });

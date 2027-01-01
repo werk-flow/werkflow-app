@@ -1,3 +1,4 @@
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
 import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
@@ -77,6 +78,7 @@ export function createPhotos({
   client,
   store,
   files,
+  platform,
   sendOperations,
   createId,
 }: {
@@ -84,6 +86,7 @@ export function createPhotos({
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request'>;
   store: PhotoStore;
   files: PhotoFiles;
+  platform: AppPlatform;
   sendOperations: () => Promise<void>;
   createId: () => string;
 }) {
@@ -120,9 +123,16 @@ export function createPhotos({
       if (!inUse?.(source)) await discard(source).catch(() => undefined);
     // Listed before the reports are asked: a camera that opens meanwhile first stores its report's claim.
     const left = await files.pickerFiles().catch(() => []);
-    if (left.length && !(await store.awaitsPicker().catch(() => true)))
-      for (const source of left)
+    if (left.length) {
+      // Only Android hands a picture out after the app ended. The iPhone asks the store all the same: a
+      // picture that was just picked is in its import by the time the store answers.
+      const awaited = await store.awaitsPicker().then(
+        (claimed) => claimed && platform === 'android',
+        () => true,
+      );
+      for (const source of awaited ? [] : left)
         if (!inUse?.(source)) await files.removeSource(source).catch(() => undefined);
+    }
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);
     for (const [name, state] of states)

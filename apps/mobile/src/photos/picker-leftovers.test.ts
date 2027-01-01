@@ -21,8 +21,8 @@ const restart = async (phone: Phone): Promise<Running> => {
 };
 
 /** Anna opens the camera for a report, and the phone ends the app before the picture is in it. */
-async function endedInCamera() {
-  const phone = newPhone();
+async function endedInCamera(platform?: Parameters<typeof newPhone>[0]) {
+  const phone = newPhone(platform);
   const running = app(phone);
   await running.signIn('anna');
   const report = running.reports.start({ jobId: JOB, jobLabel: 'Auftrag 1', startedAt: null });
@@ -79,6 +79,35 @@ test('a picture stays while its person is signed out and another one uses the ph
   await next.signIn('ben');
   expect(phone.disk.cache.has(left)).toBe(true);
 });
+
+test('an iPhone never hands a picture out again, so the next start deletes it', async () => {
+  const { phone } = await endedInCamera('ios');
+  await restart(phone);
+  expect(phone.disk.cache.size).toBe(0);
+});
+
+test.each(['ios', 'android'] as const)(
+  'a picture the picker just handed out stays while its import begins: %s',
+  async (platform) => {
+    const { phone, running, report, left } = await endedInCamera(platform);
+    const { pickerFiles } = phone.files;
+    const handOver = async () => {
+      for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+      const now = { ...report, form: { ...report.form, picking: undefined } };
+      return running.reports.addPhotos(now, [{ uri: left }], true);
+    };
+    let saved: ReturnType<typeof handOver> | undefined;
+    // The clean-up lists the folder after the picker closed and before the report took the picture.
+    phone.files.pickerFiles = async () => {
+      const listed = await pickerFiles();
+      saved ??= handOver();
+      return listed;
+    };
+    await running.photos.tidy();
+    expect(await saved).toEqual({ problem: null, left: [] });
+    expect(phone.disk.kept.size).toBe(1);
+  },
+);
 
 test('a picture goes with the access to its report', async () => {
   const { phone, running } = await endedInCamera();

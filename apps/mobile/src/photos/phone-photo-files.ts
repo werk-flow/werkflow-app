@@ -2,7 +2,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { cleanJpeg } from '@/photos/clean-jpeg';
 import { Directory, File, FileMode, Paths, UploadType } from 'expo-file-system';
 import { TYPE_BYTES } from '@/photos/image-type';
-import { isPicking } from '@/photos/phone-picker';
+import { pickerActivity } from '@/photos/picker-activity';
 import { readDirectoryAsync } from 'expo-file-system/legacy';
 import type { PhotoFiles } from '@/photos/photos';
 import { protect } from '../../modules/file-protection';
@@ -64,7 +64,7 @@ export const phonePhotoFiles: PhotoFiles = {
   // expo-image-picker names this folder on both platforms, and only this app's reports open it.
   pickerFiles: async () => {
     const cache = new Directory(Paths.cache, 'ImagePicker');
-    if (isPicking() || !cache.exists) return [];
+    if (pickerActivity.open || !cache.exists) return [];
     return cache.list().map((entry) => new File(cache, entry.name).uri);
   },
   keep: async (uri, name) => {

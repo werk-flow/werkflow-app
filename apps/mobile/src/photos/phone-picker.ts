@@ -6,6 +6,7 @@ import {
   UIImagePickerPreferredAssetRepresentationMode,
   type ImagePickerResult,
 } from 'expo-image-picker';
+import { pickerActivity } from '@/photos/picker-activity';
 
 type Picture = { uri: string; name: string | undefined };
 /** The pictures the person took or chose, none when they went back, or why there are none. */
@@ -44,17 +45,14 @@ export async function choosePictures(limit: number): Promise<Picked> {
 
 // Android keeps a single result for the whole app. Nobody may replace its owner between
 // the database check and the native call, even if another editor opens meanwhile.
-let active = false;
-/** Whether the camera or the picker is open, or what it left is being read. */
-export const isPicking = (): boolean => active;
 export async function pickForReport(
   pick: (() => Promise<Picked>) | null,
   prepare: () => Promise<boolean>,
   current: () => boolean,
   discard: (uri: string) => Promise<void>,
 ): Promise<Picked | null> {
-  if (active) return null;
-  active = true;
+  if (pickerActivity.open) return null;
+  pickerActivity.open = true;
   try {
     if (!pick && !(await prepare())) return null;
     if (!current()) return null;
@@ -73,6 +71,6 @@ export async function pickForReport(
   } catch {
     return 'failed';
   } finally {
-    active = false;
+    pickerActivity.open = false;
   }
 }
