@@ -76,14 +76,14 @@ describe('planned load of a visit', () => {
 
 describe('a visit on a day nobody works', () => {
   const CHRISTMAS = '2026-12-25';
-  const daysOff = [
+  const daysOff: [name: string, date: string, calendar: OrganizationHolidayCalendar][] = [
     ['a public holiday', CHRISTMAS, { ...EMPTY_HOLIDAY_CALENDAR, holidayRegion: 'BY' }],
     [
       'a closure day',
       VISIT_DATE,
       { ...EMPTY_HOLIDAY_CALENDAR, closureDays: [{ closureDate: VISIT_DATE, label: null }] },
     ],
-  ] as const;
+  ];
   const absence = (type: ApprovedAbsenceSpan['type'], date: string): ApprovedAbsenceSpan[] => [
     { type, startDate: date, endDate: date, dayPortion: 'full' },
   ];
