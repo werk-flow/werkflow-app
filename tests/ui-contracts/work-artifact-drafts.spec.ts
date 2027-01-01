@@ -87,28 +87,7 @@ type DraftStoreHold = {
 declare global {
   interface Window {
     draftStoreHold?: DraftStoreHold;
-    /** Set once the device's draft list showed while the artifact dialog was open. */
-    draftListBehindDialog?: boolean;
   }
-}
-
-/** Records whether the device's draft list ever shows behind the open artifact dialog. */
-async function watchDraftListBehindDialog(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    window.draftListBehindDialog = false;
-    new MutationObserver(() => {
-      if (
-        document.querySelector('[data-testid="device-drafts"]') &&
-        document.querySelector('[role="dialog"]')
-      )
-        window.draftListBehindDialog = true;
-    }).observe(document.body, { childList: true, subtree: true });
-  });
-}
-
-/** Whether the list read found the draft on the device: it notes the holder only then. */
-function draftNoted(page: Page): Promise<boolean> {
-  return page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith('werkflow:drafts:')));
 }
 
 /**

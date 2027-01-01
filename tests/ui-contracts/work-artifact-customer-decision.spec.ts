@@ -9,10 +9,6 @@ import { textInDom } from '../golden/support/steps/shared';
 // worker sees no reviewer reason, and the image fallback speaks German
 // (werk-flow/werkflow-planning#68).
 
-test.describe('employee work report on touch', () => {
-  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
-});
-
 async function openReport(page: Page, viewer: 'employee' | 'admin' = 'employee'): Promise<Locator> {
   await page.addInitScript((who) => {
     window.uiContractWorkArtifactViewer = who;

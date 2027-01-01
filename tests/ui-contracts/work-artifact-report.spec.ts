@@ -1,8 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
-import { settleTransitions } from '../../lib/testing/scheme';
 
 // An Arbeitsbericht marks the fields its submit needs. A submit with an empty
 // Beginn keeps the button enabled, sends nothing, names the missing Beginn and
@@ -10,8 +8,8 @@ import { settleTransitions } from '../../lib/testing/scheme';
 // the job today finds Beginn and Ende prefilled from it, and the submitted
 // report shows them (werk-flow/werkflow-planning#67).
 
-async function openNewReport(page: Page, options: Parameters<typeof openContractFixture>[2] = {}) {
-  await openContractFixture(page, 'work-artifact-report', options);
+async function openNewReport(page: Page) {
+  await openContractFixture(page, 'work-artifact-report');
   await page.getByRole('button', { name: 'Neu', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true });
   await dialog.getByRole('textbox', { name: 'Titel', exact: true }).fill('Wartung Heizung');

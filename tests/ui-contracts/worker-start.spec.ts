@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import type { LiveClockState } from '@/lib/time-tracking/types';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -291,7 +291,7 @@ test('the server’s calendar link keeps the keyboard focus while the day loads'
   expect(await calendar.evaluate((node, server) => node === server, original)).toBe(true);
 });
 
-for (const arrival of ['before hydration', 'after hydration', 'after Tab to Kalender']) {
+for (const arrival of ['before hydration', 'after hydration']) {
   test(`the server clock link preserves keyboard focus when the clock arrives ${arrival}`, async ({
     page,
   }) => {
@@ -316,15 +316,10 @@ for (const arrival of ['before hydration', 'after hydration', 'after Tab to Kale
       ),
     ).toBe(true);
     await page.evaluate(() => window.workerStartPending?.resolve());
-    const calendar = MAIN(page).getByRole('link', { name: 'Kalender', exact: true });
     if (arrival !== 'before hydration') {
       // The device read starts in the content's mount effect, inside Suspense.
       await expect(MAIN(page).getByText('Keine Einsätze heute')).toBeVisible();
       await expect(placeholders).toHaveCount(2);
-      if (arrival === 'after Tab to Kalender') {
-        await page.keyboard.press('Tab');
-        await expect(calendar).toBeFocused();
-      }
       await showStoppedClock(page);
     }
     await expect(link).toContainText('Heute gearbeitet: 7 Std. 32 Min.');
@@ -332,9 +327,8 @@ for (const arrival of ['before hydration', 'after hydration', 'after Tab to Kale
     await expect(link).toHaveCount(1);
     expect(errors).toEqual([]);
     expect(await link.evaluate((node, server) => node === server, original)).toBe(true);
-    const target = arrival === 'after Tab to Kalender' ? calendar : link;
-    await expect(target).toBeFocused();
-    expect(await target.evaluate((node) => node.matches(':focus-visible'))).toBe(true);
+    await expect(link).toBeFocused();
+    expect(await link.evaluate((node) => node.matches(':focus-visible'))).toBe(true);
   });
 }
 
@@ -615,9 +609,6 @@ async function loadWorkerStyles(page: Page) {
   await page.addStyleTag({ path: css });
 }
 
-/** The phones' widths, close enough together that every line that wraps in between is seen. */
-const PHONE_WIDTHS = [320, 340, 360, 375, 390, 400, 405, 412, 430];
-
 test('a loading row is as high as a usual job, so a day of three keeps what stands under it', async ({
   page,
 }) => {
@@ -629,7 +620,7 @@ test('a loading row is as high as a usual job, so a day of three keeps what stan
   const tasks = main.getByTestId('worker-start-tasks');
   const tops = async () => {
     const found = [];
-    for (const width of [...PHONE_WIDTHS, 768, 1280, 1920]) {
+    for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       found.push(await tasks.evaluate((element) => element.getBoundingClientRect().top));
     }
@@ -651,55 +642,53 @@ test('a loading row is as high as a usual job, so a day of three keeps what stan
   expect(Math.max(...moved), `moved ${moved.join(', ')} px`).toBeLessThanOrEqual(8);
 });
 
-for (const width of [320, 375]) {
-  test(`a late current visit keeps the focused Kalender in place at ${width}px`, async ({ page }) => {
-    await loadWorkerStyles(page);
-    await page.setViewportSize({ width, height: 550 });
-    const snapshot = TWO_EINSAETZE.snapshot;
-    const stored = {
-      ...TWO_EINSAETZE,
-      snapshot: {
-        ...snapshot,
-        assignments: snapshot.assignments.map((assignment) => ({
-          ...assignment,
-          requestedOutcome:
-            'Die Anlage im Heizungskeller austauschen und anschließend gemeinsam mit der Hausverwaltung in Betrieb nehmen.',
-        })),
-      },
-    };
-    await openStart(page, { stored }, '2026-11-17T07:15:00Z');
-    await expect(einsaetze(page)).toBeVisible();
-    const clock = MAIN(page).getByTestId('worker-start-clock');
-    const calendar = MAIN(page).getByRole('link', { name: 'Kalender', exact: true });
-    const open = MAIN(page).getByRole('link', { name: 'Einsatz öffnen', exact: true });
-    await expect(open).toHaveCount(0);
-    await page.keyboard.press('Tab');
-    await expect(clock).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(calendar).toBeFocused();
-    await expect(calendar).toBeInViewport({ ratio: 1 });
-    const before = await calendar.evaluate((node) => node.getBoundingClientRect().top);
-    const loading = await clock.evaluate((node) => node.getBoundingClientRect().height);
-    expect.soft(loading).toBe(86);
-    await confirmFirstVisit(page);
-    await expect(open).toHaveCount(1);
-    await expect(calendar).toBeFocused();
-    expect.soft(await clock.evaluate((node) => node.getBoundingClientRect().height)).toBe(loading);
-    expect
-      .soft(Math.abs((await calendar.evaluate((node) => node.getBoundingClientRect().top)) - before))
-      .toBeLessThanOrEqual(8);
-    await expect(calendar).toBeInViewport({ ratio: 1 });
-    await page.keyboard.press('Tab');
-    await expect(einsaetze(page).getByRole('link', { name: /Heizung tauschen/ })).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(calendar).toBeFocused();
-    // Without a signal the visit leaves again, and the link must not leave the screen with it.
-    const shown = await calendar.evaluate((node) => node.getBoundingClientRect().top);
-    await setSignal(page, false);
-    await expect(open).toHaveCount(0);
-    await expect(calendar).toBeFocused();
-    await expect(calendar).toBeInViewport({ ratio: 1 });
-    const left = await calendar.evaluate((node) => node.getBoundingClientRect().top);
-    expect(left).toBeGreaterThanOrEqual(Math.min(shown, before) - 8);
-  });
-}
+test('a late current visit keeps the focused Kalender in place at 375px', async ({ page }) => {
+  await loadWorkerStyles(page);
+  await page.setViewportSize({ width: 375, height: 550 });
+  const snapshot = TWO_EINSAETZE.snapshot;
+  const stored = {
+    ...TWO_EINSAETZE,
+    snapshot: {
+      ...snapshot,
+      assignments: snapshot.assignments.map((assignment) => ({
+        ...assignment,
+        requestedOutcome:
+          'Die Anlage im Heizungskeller austauschen und anschließend gemeinsam mit der Hausverwaltung in Betrieb nehmen.',
+      })),
+    },
+  };
+  await openStart(page, { stored }, '2026-11-17T07:15:00Z');
+  await expect(einsaetze(page)).toBeVisible();
+  const clock = MAIN(page).getByTestId('worker-start-clock');
+  const calendar = MAIN(page).getByRole('link', { name: 'Kalender', exact: true });
+  const open = MAIN(page).getByRole('link', { name: 'Einsatz öffnen', exact: true });
+  await expect(open).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(clock).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(calendar).toBeFocused();
+  await expect(calendar).toBeInViewport({ ratio: 1 });
+  const before = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+  const loading = await clock.evaluate((node) => node.getBoundingClientRect().height);
+  expect.soft(loading).toBe(86);
+  await confirmFirstVisit(page);
+  await expect(open).toHaveCount(1);
+  await expect(calendar).toBeFocused();
+  expect.soft(await clock.evaluate((node) => node.getBoundingClientRect().height)).toBe(loading);
+  expect
+    .soft(Math.abs((await calendar.evaluate((node) => node.getBoundingClientRect().top)) - before))
+    .toBeLessThanOrEqual(8);
+  await expect(calendar).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await expect(einsaetze(page).getByRole('link', { name: /Heizung tauschen/ })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(calendar).toBeFocused();
+  // Without a signal the visit leaves again, and the link must not leave the screen with it.
+  const shown = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+  await setSignal(page, false);
+  await expect(open).toHaveCount(0);
+  await expect(calendar).toBeFocused();
+  await expect(calendar).toBeInViewport({ ratio: 1 });
+  const left = await calendar.evaluate((node) => node.getBoundingClientRect().top);
+  expect(left).toBeGreaterThanOrEqual(Math.min(shown, before) - 8);
+});

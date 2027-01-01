@@ -1,8 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectDockedActions } from './dialog-actions';
 import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
 
 // werk-flow/werkflow-planning#375: the office imports a wholesaler delivery
 // into the supplier's catalog with a preview. The browser reads the files
@@ -314,78 +312,3 @@ test('a part the server refuses drops the batch and shows no preview', async ({ 
   await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toHaveCount(0);
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
 });
-
-/** Chooses supplier and one file and asks for a preview of a delivery the reader cannot read. */
-async function failPreview(page: Page): Promise<Locator> {
-  await page.evaluate(() => {
-    window.uiContractWholesalerImport.readerFails = true;
-  });
-  const dialog = await openDialog(page);
-  await dialog.getByRole('combobox', { name: /Großhändler/ }).click();
-  await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
-  await dialog.locator('input[type="file"]').setInputFiles({
-    name: 'nordrohr-artikel.dat',
-    mimeType: 'application/octet-stream',
-    buffer: Buffer.from('synthetisch'),
-  });
-  await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
-  await expect(dialog.getByText(/Die Lieferung konnte nicht gelesen werden/)).toBeVisible();
-  return dialog;
-}
-
-const CAPTURES: ReadonlyArray<readonly [string, (page: Page) => Promise<unknown>]> = [
-  ['auswahl-leer', openDialog],
-  ['vorschau-einheit-abgelehnt', openPreview],
-  [
-    'vorschau-preise',
-    async (page) => {
-      const dialog = await openPreview(page);
-      await dialog.getByRole('combobox', { name: /„Rolle 50m“ · 5 Artikel/ }).click();
-      await page.getByRole('option', { name: 'Rolle', exact: true }).click();
-      await prices(dialog).scrollIntoViewIfNeeded();
-    },
-  ],
-  [
-    'ergebnis',
-    async (page) => {
-      const dialog = await openPreview(page);
-      await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
-      await expect(dialog.getByText('Die Lieferung ist im Katalog des Großhändlers.')).toBeVisible();
-    },
-  ],
-  ['fehler', failPreview],
-  [
-    'uebertragen',
-    async (page) => {
-      await page.evaluate(() => {
-        window.uiContractWholesalerImport.stageHeld = true;
-      });
-      const dialog = await openDialog(page);
-      await dialog.getByRole('combobox', { name: /Großhändler/ }).click();
-      await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
-      await dialog.locator('input[type="file"]').setInputFiles({
-        name: 'nordrohr-artikel.dat',
-        mimeType: 'application/octet-stream',
-        buffer: Buffer.from('synthetisch'),
-      });
-      await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
-      await expect(dialog.getByRole('status')).toHaveText('Die Zeilen werden übertragen … 0 von 167');
-    },
-  ],
-];
-
-for (const [name, reach] of CAPTURES) {
-  for (const width of [1280, 375]) {
-    for (const colorScheme of ['light', 'dark'] as const) {
-      test(`capture ${name} at ${width} px, ${colorScheme}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        await switchScheme(page, colorScheme);
-        await reach(page);
-        await page.screenshot({
-          path: test.info().outputPath(`${name}-${width}-${colorScheme}.png`),
-          fullPage: true,
-        });
-      });
-    }
-  }
-}

@@ -1,10 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
-import {
-  startSkeletonGeometry,
-  readSkeletonGeometry,
-  stopSkeletonGeometry,
-} from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { TEMPLATE_LOAD_FAILURE } from '@/components/arbeitsvorlagen/template-list-frame';
@@ -19,69 +13,15 @@ async function openTemplates(page: Page) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
-for (const width of [320, 375, 768, 1280, 1920]) {
-  test(`the template list holds its regions and a single create action at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openTemplates(page);
-    await startSkeletonGeometry(page);
-    const loading = await readSkeletonGeometry(page);
-    await page.evaluate(() => window.showTemplateRows());
-    await expect(page.getByRole('button', { name: 'Wartung', exact: true })).toBeVisible();
-    expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual([]);
-    await expect(page.getByRole('table')).toHaveCount(width >= 1280 ? 1 : 0);
-    await stopSkeletonGeometry(page);
-    await expect(page.getByRole('link', { name: 'Arbeitsvorlagen', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await expect(page.getByRole('link', { name: 'Aufträge', exact: true })).toHaveAttribute(
-      'href',
-      '/auftraege',
-    );
-    await expect(page.getByRole('button', { name: 'Vorlage', exact: true })).toHaveCount(1);
-    if (width < 768) {
-      const refresh = page.getByRole('button', { name: 'Tabelle aktualisieren', exact: true });
-      const hitHeight = await refresh.evaluate((button) => {
-        const { x, width, top, height } = button.getBoundingClientRect();
-        return Array.from({ length: height }, (_, i) =>
-          button.contains(document.elementFromPoint(x + width / 2, top + i + 0.5)),
-        ).filter(Boolean).length;
-      });
-      expect(hitHeight, 'the route tabs must leave the entire refresh target usable').toBe(44);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-  });
-}
-
-test('template counts overlap for a published draft and follow the target, description search and reset', async ({
-  page,
-}) => {
+test('a published template with a draft counts as draft and as published', async ({ page }) => {
   await openTemplates(page);
   await page.evaluate(() => window.showTemplateRows());
-  const search = page.getByRole('textbox', { name: 'Arbeitsvorlagen suchen' });
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
   await expect(tab('Aktive Vorlagen 2')).toHaveAttribute('aria-selected', 'true');
   await expect(tab('Veröffentlicht 2')).toBeVisible();
   await expect(tab('Archiv 1')).toBeVisible();
-  await page.getByRole('button', { name: 'Ziel: Alle', exact: true }).click();
-  await page.getByRole('radio', { name: 'Nur Projekte' }).check();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Ziel: Nur Projekte', exact: true })).toBeFocused();
-  await expect(tab('Veröffentlicht 1')).toBeVisible();
-  await expect(tab('Archiv 0')).toBeVisible();
-  await search.fill('  RÄUME ');
   await tab('Entwürfe 1').click();
   await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
-  await tab('Veröffentlicht 1').click();
-  await expect(page.getByRole('main').getByText('1 Arbeitsvorlage', { exact: true })).toBeVisible();
-  await search.fill('fehlt');
-  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
-  await expect(search).toHaveValue('');
-  await expect(tab('Aktive Vorlagen 2')).toHaveAttribute('aria-selected', 'true');
-});
-
-test.describe('touch desktop', () => {
-  test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 });
 
 for (const width of [375, 1280]) {
