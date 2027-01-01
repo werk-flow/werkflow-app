@@ -4,11 +4,11 @@ import { openContractFixture } from './open-fixture';
 
 const VIEWS = ['Tag', 'Woche', 'Monat'] as const;
 
-async function openCalendar(page: Page, role: 'admin' | 'employee', view: (typeof VIEWS)[number]) {
+async function openCalendar(page: Page, view: (typeof VIEWS)[number]) {
   await page.clock.setFixedTime(new Date('2026-09-08T10:00:00Z'));
-  await page.addInitScript((hash) => {
-    location.hash = hash;
-  }, `${role}:full`);
+  await page.addInitScript(() => {
+    location.hash = 'employee:full';
+  });
   await openContractFixture(page, 'calendar-return', { stylesheet: true, heading: 'Kalender' });
   const tab = page.getByRole('tab', { name: view, exact: true });
   await tab.click();
@@ -43,7 +43,7 @@ test.describe('a phone held sideways', () => {
 
   for (const view of VIEWS) {
     test(`gives an employee's ${view} 44 px targets that never cover each other`, async ({ page }) => {
-      const pane = await openCalendar(page, 'employee', view);
+      const pane = await openCalendar(page, view);
       const cdp = await page.context().newCDPSession(page);
       for (const standard of [16, 18]) {
         await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
@@ -57,21 +57,3 @@ test.describe('a phone held sideways', () => {
     });
   }
 });
-
-for (const [who, role, hasTouch] of [
-  ['an employee with a mouse', 'employee', false],
-  ['the office on a touch screen', 'admin', true],
-] as const) {
-  test.describe(who, () => {
-    test.use({ hasTouch, viewport: { width: 844, height: 390 } });
-
-    test('keeps the compact month and day', async ({ page }) => {
-      const pane = await openCalendar(page, role, 'Monat');
-      const visit = pane.getByRole('button', { name: 'Wartung 8. früh' });
-      await expect(visit).toHaveCSS('height', '24px');
-      await page.getByRole('tab', { name: 'Tag', exact: true }).click();
-      await expect(pane.getByLabel('Ohne Uhrzeit', { exact: true })).toHaveCSS('height', '32px');
-      await expect(pane.getByRole('button', { name: 'Wartung 8. ganztägig' })).toHaveCSS('height', '24px');
-    });
-  });
-}

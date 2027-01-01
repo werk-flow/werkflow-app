@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { figureClass } from '@/components/ui/figure';
 import { PlainButton } from '@/components/ui/plain-button';
 import type { PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
@@ -316,11 +317,13 @@ function monthDateHeader({ cell, desktop, touch, label, children, onOpen, onPlan
       aria-label={`${date} in der Tagesansicht öffnen${!desktop && label ? `, ${label}` : ''}`}
       onClick={onOpen}
     >
-      {/* Today's fill stays this small when a field worker's touch target grows around it. */}
+      {/* Today's fill stays this small when a field worker's touch target grows around it. It covers
+          the button's own press, so it shows the press itself. */}
       <span
+        data-press-feedback={desktop && cell.isToday ? '' : undefined}
         className={cn(
           desktop && 'flex size-6 shrink-0 items-center justify-center rounded-sm',
-          desktop && cell.isToday && 'bg-primary-text text-background',
+          desktop && cell.isToday && [PRESS_FEEDBACK_CLASS, 'bg-primary-text text-background'],
           !desktop && label && 'underline',
         )}
       >
