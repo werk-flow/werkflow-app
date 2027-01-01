@@ -36,6 +36,8 @@ import { repository, run, step, verify } from './run';
 //                   main commit of a push. Any git revision; plan records the commit it names.
 //                   Required except for full. Every later job takes the base its plan recorded.
 //   CI_FULL_REASON  plan: why every browser group runs. Required for full.
+//   CI_PRODUCTION_LOCK  fast: production's bun.lock, set only on a full run of main. An advisory for a
+//                   package version in it passes (scripts/check-dependency-security.ts). Optional.
 //   CI_SHARD        Required for browser, components and android. See jobShards in lib/testing/ci/run-plan.ts.
 //   CI_PRODUCER     The CI runner's name, recorded in every result. Unset on a workstation, whose
 //                   results never count. A checkout that differs from its commit records none,

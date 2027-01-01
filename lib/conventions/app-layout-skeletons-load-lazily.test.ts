@@ -119,6 +119,19 @@ function staticallyReachedSkeletons(
   );
 }
 
+// An assigned employee sees no material on a project, and every worker's job list prefetches this page's code.
+test("an employee's project page and its loading view reach no material list", () => {
+  const edges = [
+    'components/auftraege/project-detail/project-detail-content.tsx',
+    'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
+  ].flatMap((page) => staticEdges(page, repositorySources));
+  // The count alone proves that the walk read the page.
+  const material = edges
+    .map(([, target]) => target)
+    .filter((file) => file.startsWith('components/inventar/'));
+  expect(material).toEqual(['components/inventar/material-line-count.ts']);
+});
+
 // Personnel settings is a list page, so its own loading view brings the list frame into the settings layout.
 test('the knowledge settings loading and error views load no list toolbar or search controls', () => {
   const listModules = new Set([

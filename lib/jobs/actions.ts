@@ -57,6 +57,7 @@ import {
   createJobInputSchema,
   jobNumberLookupSchema,
   MAX_JOB_ASSIGNMENTS,
+  type OpenedJobValues,
   updateJobArgumentsSchema,
   updateJobAssignmentsArgumentsSchema,
 } from './action-schemas';
@@ -98,12 +99,18 @@ export type UpdateJobInput = Omit<
   plannedTime?: string | null;
   estimatedDurationMinutes?: number | null;
   plannedWorkingMinutes?: number | null;
+  /**
+   * For each edited field the value the form opened with; the save is refused when the job holds another
+   * one. A link to a project, a calendar move and an older tab send none and write as they are.
+   */
+  expected?: OpenedJobValues;
 };
 
 // A refused assignment inside update_job_with_assignments falls back to
 // update_failed: nothing of the edit was saved.
 const JOB_UPDATE_REFUSALS = [
   'job_not_found',
+  'job_changed',
   'title_or_description_required',
   'project_not_found',
   'job_number_taken',

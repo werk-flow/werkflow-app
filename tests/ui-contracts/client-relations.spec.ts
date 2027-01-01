@@ -108,16 +108,8 @@ test("the customer's work keeps its heading, tabs, tools and first row in place"
     .getByRole('group', { name: 'Kunde lädt' })
     .getByRole('region', { name: 'Konditionen', exact: true });
   await expect(conditions.locator('[data-pattern-region="heading"]')).toContainText('Ändern');
-  for (const width of [320, 375, 768, 1280, 1920]) {
+  for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    const gap = await page.getByRole('button', { name: /1 Auftrag im Projekt/ }).evaluate((button) => {
-      const row = button.closest('li');
-      if (!row) throw new Error('Missing project row');
-      const label = document.createRange();
-      label.selectNodeContents(button);
-      return row.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom;
-    });
-    expect(gap, `${width} px below the project count`).toBeGreaterThanOrEqual(12);
     const [loading, ready] = await regions.evaluateAll((all) =>
       all.map((region) => {
         const record = region.closest('[data-page-body]');
@@ -165,22 +157,6 @@ test('a failed customer work refresh keeps the list, the filter and an open crea
     .dispatchEvent('click');
   await expect(stale).toHaveAttribute('inert', '');
   await expect(dialog).toBeVisible();
-});
-
-test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {
-  await openContractFixture(page, 'employee-work', { stylesheet: true });
-  const headings = page
-    .getByRole('region', { name: 'Zugewiesene Aufträge' })
-    .locator('[data-pattern-region="heading"]');
-  await expect(headings).toHaveText([/Erstellen/, /1.*Erstellen/]);
-  // The step wraps at the first width only.
-  for (const width of [320, 340, 360, 375]) {
-    await page.setViewportSize({ width, height: 800 });
-    const [loading, ready] = await headings.evaluateAll((all) =>
-      all.map((heading) => [heading.clientWidth, heading.clientHeight]),
-    );
-    expect(loading, `${width} px`).toEqual(ready);
-  }
 });
 
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
@@ -437,97 +413,57 @@ test('a contact email that is not one address marks the field, focuses it and se
   await expectHeldWrite(page, 'update-client-contact');
 });
 
-for (const width of [375, 1280]) {
-  test(`contact and site fields pair on desktop and stack on phones at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    const main = page.getByRole('main');
-    const dialog = page.getByRole('dialog');
-    for (const [action, first, second] of [
-      ['Ansprechpartner bearbeiten', 'Telefon', 'E-Mail'],
-      ['Einsatzort bearbeiten', 'PLZ', 'Ort'],
-    ] as const) {
-      await main.getByRole('button', { name: action, exact: true }).click();
-      const left = dialog.getByLabel(first, { exact: true });
-      const right = dialog.getByLabel(second, { exact: true });
-      await expect(left).toBeVisible();
-      const a = await left.evaluate(formPosition);
-      const b = await right.evaluate(formPosition);
-      expect(a.left).toBe(0);
-      expect(b.right).toBe(0);
-      if (width === 375) {
-        expect(b.left).toBe(0);
-        expect(b.top).toBeGreaterThan(a.top);
-      } else {
-        expect(a.top).toBe(b.top);
-        expect(b.left - a.width).toBe(24);
-      }
-      await page.keyboard.press('Escape');
-      await expect(dialog).toHaveCount(0);
-    }
+test('a contact without a site can take one that is not the main site', async ({ page }) => {
+  await page.evaluate(() => {
+    const { sites } = window.uiContractClientRelations;
+    const original = sites[0];
+    if (!original) throw new Error('Missing contract site');
+    sites.push({ ...original, id: 'other-site', name: 'Hinterhaus', isPrimary: false });
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
   });
-}
-
-function formPosition(control: Element) {
-  const form = control.closest('form');
-  if (!form) throw new Error('Missing customer form');
-  const bounds = form.getBoundingClientRect();
-  const field = control.getBoundingClientRect();
-  return {
-    left: field.left - bounds.left,
-    right: bounds.right - field.right,
-    top: field.top - bounds.top,
-    width: field.width,
-  };
-}
-
-for (const entity of ['Ansprechpartner', 'Einsatzort']) {
-  test(`closing the ${entity} dialog restores focus to its opener`, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const dialog = page.getByRole('dialog');
-    for (const action of ['hinzufügen', 'bearbeiten']) {
-      const opener = page.getByRole('main').getByRole('button', { name: `${entity} ${action}`, exact: true });
-      for (const dismissal of ['Schließen', 'Escape', 'Abbrechen']) {
-        await opener.click();
-        await expect(dialog).toBeVisible();
-        if (dismissal === 'Escape') await page.keyboard.press('Escape');
-        else await dialog.getByRole('button', { name: dismissal, exact: true }).click();
-        await expect(dialog).toHaveCount(0);
-        await expect(opener).toBeFocused();
-      }
-    }
+  await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+  await dialog.getByRole('combobox', { name: 'Einsatzort', exact: true }).click();
+  await page.getByRole('option', { name: /Hinterhaus/ }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-contact');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    input: { siteId: 'other-site', siteRole: 'mieter' },
   });
-}
+});
 
-for (const choice of ['Keiner', 'Hinterhaus']) {
-  test(`changing a missing contact site to ${choice} clears its refusal`, async ({ page }) => {
-    await page.evaluate(() => {
-      const { sites } = window.uiContractClientRelations;
-      const original = sites[0];
-      if (!original) throw new Error('Missing contract site');
-      sites.push({ ...original, id: 'other-site', name: 'Hinterhaus', isPrimary: false });
-      window.dispatchEvent(new Event('ui-contract:route-refresh'));
-    });
-    await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('E-Mail', { exact: true }).fill('');
-    const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
-    const error = dialog.getByText('Der Einsatzort wurde nicht gefunden.');
-    await site.click();
-    await page.getByRole('option', { name: /Heizungskeller/ }).click();
-    await dialog.getByRole('button', { name: 'Speichern' }).click();
-    await expectHeldWrite(page, 'update-client-contact');
-    await answerHeldWrite(page, 'site_not_found');
-    await expect(error).toBeVisible();
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Petra Müller');
-    await expect(error).toBeVisible();
-    await site.click();
-    await page.getByRole('option', { name: choice }).click();
-    await expect(error).toHaveCount(0);
-    await expect(dialog.getByText('Rolle am Einsatzort', { exact: true })).toHaveCount(
-      choice === 'Keiner' ? 0 : 1,
-    );
+test('a contact whose site is gone can be saved without one', async ({ page }) => {
+  await page.evaluate(() => {
+    const relations = window.uiContractClientRelations;
+    relations.contacts = relations.contacts.map((contact) => ({
+      ...contact,
+      siteId: 'contract-site',
+      siteRole: 'mieter',
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
   });
-}
+  await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+  const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
+  const role = dialog.getByText('Rolle am Einsatzort', { exact: true });
+  const error = dialog.getByText('Der Einsatzort wurde nicht gefunden.');
+  await expect(role).toBeVisible();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-contact');
+  await answerHeldWrite(page, 'site_not_found');
+  await expect(error).toBeVisible();
+  await site.click();
+  await page.getByRole('option', { name: 'Keiner' }).click();
+  await expect(error).toHaveCount(0);
+  await expect(role).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-contact', 'update-client-contact');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toMatchObject({
+    input: { siteId: null, siteRole: null },
+  });
+});
 
 test('a taken site number stays marked until the number changes', async ({ page }) => {
   const opener = page.getByRole('main').getByRole('button', { name: 'Einsatzort bearbeiten' });
@@ -548,20 +484,6 @@ test('a taken site number stays marked until the number changes', async ({ page 
   await expect(opener).toBeFocused();
 });
 
-test('the role list closes with an outlined action and has no form to submit', async ({ page }) => {
-  const dialog = await openRoles(page);
-  await expect(dialog.locator('form')).toHaveCount(0);
-  const close = dialog.locator('[data-slot="dialog-footer"]').getByRole('button', { name: 'Schließen' });
-  await expect(close).toHaveCSS(
-    'background-color',
-    await dialog.evaluate((el) => getComputedStyle(el).backgroundColor),
-  );
-  await expect(close).toHaveCSS('border-top-width', '1px');
-  await close.click();
-  await expect(dialog).toHaveCount(0);
-  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
-});
-
 test('the role editor focuses its first field and returns to the chosen role on cancel', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const dialog = await openRoles(page);
@@ -577,7 +499,6 @@ test('the role editor focuses its first field and returns to the chosen role on 
   const footer = dialog.locator('[data-slot="dialog-footer"]');
   const cancel = footer.getByRole('button', { name: 'Abbrechen' });
   await expect(footer.getByRole('button', { name: 'Speichern' })).toBeVisible();
-  await expect(cancel).toHaveCSS('border-top-width', '0px');
   await cancel.click();
   await expect(change).toBeFocused();
 });

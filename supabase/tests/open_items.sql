@@ -372,6 +372,7 @@ begin
     format('public.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
     format('public.record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101)),
     format('public.record_open_item_payment(%%L, %%L, gen_random_uuid(), %L, null, ''payment'', 1, ''2037-01-01'', 0)', pg_temp.id(101)),
+    format('public.set_off_shown_supplier_credit(%%L, %%L, gen_random_uuid(), %L, %L, 1, 1, 1)', pg_temp.bill(204), pg_temp.bill(201)),
     format('app_private.lock_open_item_balance(%%2$L, %%1$L, %L, null)', pg_temp.id(101)),
     format('app_private.lock_open_item_balance(%%2$L, %%1$L, null, %L)', pg_temp.bill(201))] loop
     foreach person in array array['13332000-0000-4000-8000-000000000003', foreign_admin] loop
@@ -401,6 +402,9 @@ begin
   perform pg_temp.refused('a payment on a foreign supplier invoice', format($q$select public.record_open_item_payment(%L,
     '13332000-0000-4000-8000-000000000011', gen_random_uuid(), null, %L, 'payment', 1, '2037-01-01', 11900)$q$,
     foreign_admin, pg_temp.bill(201)), 'supplier_invoice_not_found');
+  perform pg_temp.refused('a set-off of foreign documents', format($q$select public.set_off_shown_supplier_credit(%L,
+    '13332000-0000-4000-8000-000000000011', gen_random_uuid(), %L, %L, 1, 1, 1)$q$,
+    foreign_admin, pg_temp.bill(204), pg_temp.bill(201)), 'supplier_invoice_not_found');
 end $$;
 reset role;
 do $$
@@ -410,7 +414,7 @@ begin
   foreach client in array array['anon', 'authenticated'] loop
     if exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
       and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
-        'record_payment_with_rest', 'record_open_item_payment', 'lock_open_item_balance', 'agreed_skonto', 'invoice_payment_entries', 'signal_open_item_change')
+        'record_payment_with_rest', 'record_open_item_payment', 'set_off_shown_supplier_credit', 'lock_open_item_balance', 'agreed_skonto', 'invoice_payment_entries', 'signal_open_item_change')
       and has_function_privilege(client, oid, 'EXECUTE')) then
       raise exception '% can reach the open items', client;
     end if;
@@ -422,11 +426,12 @@ do $$
 begin
   if (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
       and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
-        'record_payment_with_rest', 'record_open_item_payment', 'record_invoice_payment', 'record_supplier_invoice_payment', 'set_off_supplier_credit',
+        'record_payment_with_rest', 'record_open_item_payment', 'record_invoice_payment', 'record_supplier_invoice_payment', 'set_off_supplier_credit', 'set_off_shown_supplier_credit',
         'reverse_supplier_credit_set_off', 'reverse_invoice_payment', 'get_invoice_payments', 'get_supplier_invoice_payments') and has_function_privilege('service_role', oid, 'EXECUTE'))
     is distinct from array['get_invoice_payments', 'get_open_item_figures', 'get_supplier_invoice_payments',
       'list_open_item_page', 'list_set_off_invoices', 'record_invoice_payment',
-      'record_open_item_payment', 'record_payment_with_rest', 'record_supplier_invoice_payment', 'reverse_invoice_payment', 'set_off_supplier_credit'] then
+      'record_open_item_payment', 'record_payment_with_rest', 'record_supplier_invoice_payment', 'reverse_invoice_payment',
+      'set_off_shown_supplier_credit', 'set_off_supplier_credit'] then
     raise exception 'the server must reach exactly the functions the page calls';
   end if;
 end $$;

@@ -23,7 +23,7 @@ insert into public.documents (id, organization_id, storage_path, original_file_n
 select ('13331000-0000-4000-8000-000000000' || n)::uuid, '13331000-0000-4000-8000-000000000010',
   '13331000-0000-4000-8000-000000000010/' || n, 'beleg.pdf', 'Beleg ' || n, 'invoice', 'application/pdf', 10,
   '13331000-0000-4000-8000-000000000002'
-from generate_series(101, 108) n;
+from generate_series(101, 110) n;
 
 create function pg_temp.refused(label text, statement text, expected text) returns void language plpgsql as $$
 begin
@@ -63,6 +63,13 @@ create function pg_temp.set_off(credit uuid, invoice uuid, cents bigint, key uui
 returns uuid language sql as $$
   select public.set_off_supplier_credit('13331000-0000-4000-8000-000000000002',
     '13331000-0000-4000-8000-000000000010', key, credit, invoice, cents);
+$$;
+-- As the office's page sends it, with the credit and the open amount it showed.
+create function pg_temp.set_off_shown(credit uuid, invoice uuid, cents bigint, shown_credit bigint, shown_open bigint,
+  key uuid default gen_random_uuid())
+returns uuid language sql as $$
+  select public.set_off_shown_supplier_credit('13331000-0000-4000-8000-000000000002',
+    '13331000-0000-4000-8000-000000000010', key, credit, invoice, cents, shown_credit, shown_open);
 $$;
 create function pg_temp.take_back(entry uuid, key uuid default gen_random_uuid()) returns uuid language sql as $$
   select app_private.reverse_supplier_credit_set_off('13331000-0000-4000-8000-000000000002',
@@ -255,6 +262,52 @@ begin
   if pg_temp.batch() is distinct from before then
     raise exception 'a set-off taken back must not change the accounting export';
   end if;
+end $$;
+
+-- The office's set-off counts only while both amounts are still the ones its page showed (werk-flow/werkflow-planning#1589).
+do $$
+declare
+  key constant uuid := gen_random_uuid();
+  -- 119.00 owed and 47.60 of credit.
+  invoice constant uuid := pg_temp.approved(109, 'invoice', 10000);
+  credit constant uuid := pg_temp.approved(110, 'credit_note', 4000);
+  shown text;
+  entry uuid;
+begin
+  foreach shown in array array['4761, 11900', '4759, 11900', '-4760, 11900', 'null, 11900', '4760, 11901', '4760, 11899',
+    '4760, null'] loop
+    perform pg_temp.refused('a page that shows ' || shown, format('select pg_temp.set_off_shown(%L, %L, 1000, %s)', credit,
+      invoice, shown), 'open_amount_changed');
+  end loop;
+  -- A document to check again still holds its amount, so its page is not outdated: the refusal names the state.
+  perform pg_temp.decide(credit, 'reopen');
+  perform pg_temp.refused('a credit note to check', format('select pg_temp.set_off_shown(%L, %L, 1000, 4760, 11900)', credit,
+    invoice), 'credit_note_not_approved');
+  perform pg_temp.decide(credit, 'approve');
+  perform pg_temp.decide(invoice, 'reopen');
+  perform pg_temp.refused('an invoice to check', format('select pg_temp.set_off_shown(%L, %L, 1000, 4760, 11900)', credit,
+    invoice), 'supplier_invoice_not_approved');
+  perform pg_temp.decide(invoice, 'approve');
+  perform pg_temp.refused('more than the credit', format('select pg_temp.set_off_shown(%L, %L, 4761, 4760, 11900)', credit,
+    invoice), 'set_off_exceeds_open');
+  perform pg_temp.refused('no amount', format('select pg_temp.set_off_shown(%L, %L, null, 4760, 11900)', credit, invoice),
+    'invalid_input');
+
+  entry := pg_temp.set_off_shown(credit, invoice, 1000, 4760, 11900, key);
+  perform pg_temp.refused('a second set-off from the same page', format(
+    'select pg_temp.set_off_shown(%L, %L, 1000, 4760, 11900)', credit, invoice), 'open_amount_changed');
+  perform pg_temp.set_off_shown(credit, invoice, 1000, 3760, 10900);
+  -- The answer to the first was lost: both amounts moved since, and the repeat still answers the saved entry.
+  if pg_temp.set_off_shown(credit, invoice, 1000, 4760, 11900, key) is distinct from entry then
+    raise exception 'a repeat must answer the saved set-off whatever is open by then';
+  end if;
+  perform pg_temp.refused('a repeat with other cents', format('select pg_temp.set_off_shown(%L, %L, 999, 2760, 9900, %L)',
+    credit, invoice, key), 'attempt_changed');
+  perform pg_temp.expect('two set-offs on the credit', pg_temp.detail(credit), '{"credit_cents":2760,"set_off_cents":2000}');
+  perform pg_temp.expect('two set-offs on the invoice', pg_temp.detail(invoice), '{"open_cents":9900,"set_off_cents":2000}');
+
+  perform pg_temp.refused('an unknown credit note', format('select pg_temp.set_off_shown(%L, %L, 1, 2760, 9900)',
+    gen_random_uuid(), invoice), 'supplier_invoice_not_found');
 end $$;
 
 -- An entry is never edited or deleted, and no client reaches the table or a function.

@@ -9,10 +9,12 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import type { ReadinessDimension, UnplannedReason } from '@/lib/dispatch/types';
 import {
   WORK_EXECUTION_LABELS,
+  isTerminalWorkExecutionState,
   type WorkBlocker,
   type WorkExecutionState,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
+import { PROJECT_READINESS } from './work-lifecycle-empty';
 import type { OfficeWork } from './work-lifecycle-office';
 
 /** What unstarted work lacks before it can start: nothing blocks it, but nobody is planned on it. */
@@ -82,6 +84,7 @@ export function workStatusBadges({
 }: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'> & {
   record?: ReactElement;
 }) {
+  const active = !isTerminalWorkExecutionState(snapshot.executionState);
   return (
     <div className="flex flex-wrap gap-2">
       {record ?? (
@@ -92,15 +95,15 @@ export function workStatusBadges({
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>
-      {(!record || snapshot.readinessLoadFailed) && (
+      {active && (!record || snapshot.readinessLoadFailed) && (
         <StatusPill {...startReadinessPill(snapshot, canStart)} />
       )}
-      {parking && (
+      {active && parking && (
         <StatusPill domain="blocker" state="parking">
           Geparkt
         </StatusPill>
       )}
-      {blockingCount > 0 && (
+      {active && blockingCount > 0 && (
         <StatusPill domain="blocker" state="blocker">
           {blockingCount} Blocker
         </StatusPill>
@@ -164,9 +167,7 @@ export function WorkLifecycleReadinessSection({
           ))}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Projektweite Einsatzbereitschaft wird aus den einzelnen Aufträgen beurteilt.
-        </p>
+        <p className="text-sm text-muted-foreground">{PROJECT_READINESS}</p>
       )}
     </section>
   );

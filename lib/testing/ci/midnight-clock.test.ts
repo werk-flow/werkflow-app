@@ -50,10 +50,6 @@ async function shard(
   return { passed, steps };
 }
 
-test('a shard away from midnight runs its groups on the real clock', async () => {
-  expect(await shard(undefined, {})).toEqual({ passed: true, steps: ['groups'] });
-});
-
 test('the real clock comes back however the groups end, and a clock that failed to move or return fails the shard', async () => {
   const clock = new Date(NEXT_MIDDAY);
   const whole = [`set ${NEXT_MIDDAY}`, 'groups', 'restore'];

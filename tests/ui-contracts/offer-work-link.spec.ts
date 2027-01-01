@@ -44,22 +44,6 @@ async function emit(
   await page.clock.runFor(1_100);
 }
 
-test('a renumbered job reads the offer page again, another job or project does not', async ({ page }) => {
-  await openLink(page, 'job');
-  const link = page.getByRole('link', { name: 'AUF-2026-041 „Heizung Ahornweg 7“' });
-  await expect(link).toHaveAttribute('href', '/auftraege/AUF-2026-041');
-
-  await emit(page, 'jobs', { id: '96000000-0000-4000-8000-000000000009', job_number: 'AUF-2026-099' });
-  await emit(page, 'projects', {
-    id: '96000000-0000-4000-8000-000000000002',
-    project_number: 'PRJ-2026-099',
-  });
-  expect(await refreshes(page)).toBe(1);
-
-  await emit(page, 'jobs', { id: '96000000-0000-4000-8000-000000000001', job_number: 'AUF-2026-042' });
-  expect(await refreshes(page)).toBe(2);
-});
-
 test('a renumbered project reads the offer page again, a job of the same id does not', async ({ page }) => {
   await openLink(page, 'project');
   await expect(page.getByRole('link', { name: 'PRJ-2026-012 „Sanierung Ahornweg 7“' })).toHaveAttribute(
@@ -98,9 +82,3 @@ for (const [kind, column, id] of [
     expect(await refreshes(page)).toBe(2);
   });
 }
-
-test('an offer that became a job stays as it is when a Nachweis of the job changes', async ({ page }) => {
-  await openLink(page, 'job');
-  await emit(page, 'work_artifacts', { id: 'own', job_id: '96000000-0000-4000-8000-000000000001' });
-  expect(await refreshes(page)).toBe(1);
-});

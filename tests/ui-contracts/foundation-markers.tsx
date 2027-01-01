@@ -1,6 +1,7 @@
 import {
   AlarmClock,
   ArrowLeftRight,
+  Award,
   Bot,
   BriefcaseBusiness,
   CalendarCheck,
@@ -34,6 +35,7 @@ import {
   ListTodo,
   Lock,
   MessageSquare,
+  Package,
   Palmtree,
   ParkingSquare,
   PhoneCall,
@@ -130,6 +132,8 @@ const TIME: readonly (readonly [LucideIcon, string])[] = [
 
 /** The signs beside a link from one record to another. */
 const LINKS: readonly (readonly [LucideIcon, string])[] = [
+  [Award, 'Geplante Qualifikationen'],
+  [Package, 'Projektmaterial'],
   [LinkIcon, 'Dokument verknüpfen'],
   [FileCheck2, 'Arbeitsnachweis verknüpfen'],
   [ExternalLink, 'Verknüpften Datensatz öffnen'],
