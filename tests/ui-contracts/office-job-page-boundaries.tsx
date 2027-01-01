@@ -50,6 +50,8 @@ declare global {
       /** The work is done and the office person reviews its Übergabe. */
       handoverDue?: boolean;
       reportedExtra?: boolean;
+      /** The job plans no material yet. */
+      noMaterial?: boolean;
     };
   }
 }
@@ -101,6 +103,7 @@ function serverAnswer() {
     revised = false,
     handoverDue = false,
     reportedExtra = false,
+    noMaterial = false,
   } = window.uiContractOfficeJob ?? {};
   const readKey = other ? 'AUF-2026-156' : 'AUF-2026-155';
   if (failed.includes('job'))
@@ -144,6 +147,7 @@ function serverAnswer() {
     inventoryLocations: [materialContractLocation],
     members: [{ userId: firstJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
   };
+  if (noMaterial) reads.materialLines = [];
   for (const read of failed) {
     if (read === 'workLeadPanel') reads[read] = 'failed';
     else if (read in reads) Object.assign(reads, { [read]: null });

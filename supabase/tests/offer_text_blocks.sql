@@ -175,6 +175,35 @@ begin
 end;
 $$;
 
+-- The picker finds a Textbaustein of either kind by its name or its text and answers what the editor copies.
+savepoint picker_search;
+select public.save_offer_text_block('38880000-0000-4000-8000-000000000002', '38880000-0000-4000-8000-000000000010',
+  null, 0, gen_random_uuid(), 'position', 'Wartung Gastherme', 'Brenner reinigen.');
+do $$
+declare
+  v_case record;
+  v_options jsonb;
+begin
+  for v_case in select * from (values
+    ('einleitung', 'einleitung wartung', 'Einleitung Wartung', 'Vielen Dank für Ihre Anfrage, wir bieten an:'),
+    ('einleitung', 'bieten', 'Einleitung Wartung', 'Vielen Dank für Ihre Anfrage, wir bieten an:'),
+    ('position', 'gastherme', 'Wartung Gastherme', 'Brenner reinigen.'),
+    ('position', 'brenner', 'Wartung Gastherme', 'Brenner reinigen.'),
+    ('position', 'einleitung', null, null)
+  ) as searched (kind, search, name, body) loop
+    v_options := public.search_offer_text_block_options('38880000-0000-4000-8000-000000000010',
+      v_case.kind, v_case.search) -> 'options';
+    if v_options is distinct from coalesce((select jsonb_agg(jsonb_build_object('id', block.id, 'name', v_case.name,
+          'body', v_case.body)) from public.offer_text_blocks block
+        where block.organization_id = '38880000-0000-4000-8000-000000000010' and block.name = v_case.name),
+        '[]'::jsonb) then
+      raise exception 'the % picker answered „%“ with %', v_case.kind, v_case.search, v_options;
+    end if;
+  end loop;
+end;
+$$;
+rollback to savepoint picker_search;
+
 -- An archived one leaves the picker, takes a change and stays archived; it is never deleted.
 update public.offer_text_blocks set archived_at = now()
 where id = (select block from ids) and organization_id = '38880000-0000-4000-8000-000000000010';

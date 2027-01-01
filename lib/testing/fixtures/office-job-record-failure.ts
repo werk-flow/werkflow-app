@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { createElement, isValidElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { inertRouter } from '@/lib/testing/inert-router';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree, shownElement } from './page-render';
 import { unpriced } from './reported-extra';
@@ -255,7 +257,34 @@ assert.deepEqual(field(withoutSkonto, 'props', 'skontoTerms'), []);
 
 // A job without an offer shows its saved Festpreis, which carries both billing actions.
 world.tables.jobs = [{ ...job, job_charging_bases: [{ id: festpreisId }] }];
-const basis = (await orderSections()).find((element) => element.type === WorkChargingBasisSection);
-assert.equal(field(basis, 'props', 'order'), 'none');
-assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
-assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
+const { BannerProvider } = await import('@/components/ui/banner');
+const { JobChargingBasisSection } = await import('@/components/auftraege/job-detail/job-order-sections');
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const basis = (await orderSections()).find((element) => element.type === WorkChargingBasisSection);
+  assert.equal(field(basis, 'props', 'order'), 'none');
+  assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
+  assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
+  // What the page hands over reaches the screen: the amount with both actions.
+  assert.ok(isValidElement<ComponentProps<typeof JobChargingBasisSection>>(basis));
+  const content = { children: createElement(JobChargingBasisSection, basis.props) };
+  const html = renderToStaticMarkup(
+    createElement(AppRouterContext.Provider, { value: inertRouter }, createElement(BannerProvider, content)),
+  );
+  assert.match(html, /480,00\s€/, `${role}: the Festpreis is missing`);
+  assert.match(html, />Abrechnung prüfen</, `${role}: no way to the review`);
+  assert.match(html, />Alles Offene abrechnen</, `${role}: no way to bill what is open`);
+}
+
+// A job without an order or material still shows its waiting basket.
+world.tables.jobs = [
+  {
+    ...job,
+    job_ids_baskets: [{ id: basketId, state: 'empfangen', supplier: { name: 'Rohrhandel Weserland' } }],
+  },
+];
+const unordered = await shownElement(page);
+assert.equal(unordered.type, OfficeJobPage);
+assert.deepEqual(field(unordered.props, 'content', 'waitingIdsBaskets'), [
+  { id: basketId, supplierName: 'Rohrhandel Weserland' },
+]);

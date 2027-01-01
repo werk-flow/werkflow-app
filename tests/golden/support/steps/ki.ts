@@ -128,6 +128,11 @@ export function kiPanel(page: Page): Locator {
   return page.getByRole('dialog', { name: KI_COPY.name, exact: true });
 }
 
+/** Senden replaces Stopp when the panel has finished answering. */
+export function kiSendButton(panel: Locator): Locator {
+  return panel.getByRole('button', { name: KI_COPY.send, exact: true });
+}
+
 /** Opens the panel from the page's button and asks the page's task; waits until its answer is written. */
 export async function askKiPanel(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: KI_REPLAY.panelButton, exact: true }).click();
@@ -137,7 +142,7 @@ export async function askKiPanel(page: Page): Promise<Locator> {
   const answer = kiMessages(panel).filter({ hasText: KI_REPLAY.panelAnswer });
   await expect(answer.getByText(kiSaved(KI_COPY.name))).toBeVisible();
   await expect(answer.getByText(KI_REPLAY.panelAnswer, { exact: true })).toBeVisible();
-  await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+  await expect(kiSendButton(panel)).toBeVisible();
   return answer;
 }
 
@@ -153,15 +158,15 @@ export async function draftOfferWithKi(page: Page): Promise<void> {
   await expect(panel.getByText(KI_COPY.firstContact)).toBeVisible();
   await panel.getByRole('button', { name: KI_REPLAY.offerTask, exact: true }).click();
   await expect(panelAnswer(page, KI_REPLAY.offerAnswer)).toHaveCount(1);
-  await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+  await expect(kiSendButton(panel)).toBeVisible();
 }
 
 /** Sends `text` from the open panel; waits until the panel's send button is back. */
 export async function sendInKiPanel(page: Page, text: string): Promise<void> {
   const panel = kiPanel(page);
   await panel.getByRole('textbox', { name: KI_COPY.composer, exact: true }).fill(text);
-  await panel.getByRole('button', { name: KI_COPY.send, exact: true }).click();
-  await expect(panel.getByRole('button', { name: KI_COPY.send, exact: true })).toBeVisible();
+  await kiSendButton(panel).click();
+  await expect(kiSendButton(panel)).toBeVisible();
 }
 
 /** The open panel's answers that say `text`. */

@@ -1,16 +1,16 @@
 import { createAdminClient, persisted, type Persisted } from './shared';
 
-/** The oldest received, not yet taken-over IDS basket of one Auftrag or Lager, or null. */
+/** The oldest received, not yet taken-over IDS basket of one Lager, or null. */
 export async function getWaitingIdsBasket(
   orgId: string,
-  target: { kind: 'job' | 'location'; id: string },
+  locationId: string,
 ): Promise<Persisted<{ id: string }> | null> {
   const { data, error } = await createAdminClient()
     .from('inventory_ids_baskets')
     .select('id')
     .eq('organization_id', orgId)
     .eq('state', 'empfangen')
-    .eq(target.kind === 'job' ? 'job_id' : 'location_id', target.id)
+    .eq('location_id', locationId)
     .order('received_at')
     .limit(1)
     .maybeSingle();

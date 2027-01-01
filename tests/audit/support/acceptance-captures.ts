@@ -318,9 +318,7 @@ async function captureState(
       ? 'dialog-over-failed-page'
       : capture.view.kind === 'page' && capture.view.serverError
         ? 'server-error-page'
-        : capture.view.kind === 'page' && capture.view.clientLoading
-          ? 'client-loading-page'
-          : capture.view.kind,
+        : capture.view.kind,
   );
   const context = { page, role: capture.role, world, businessDate, route };
   const identity = {

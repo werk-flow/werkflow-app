@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chargingInputsSchema, resolveChargingPricing } from '../../../../lib/orders/charging-basis';
-import { toJson } from '../../../../lib/supabase/json';
 import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { readOfferWork, seedConvertedOffer } from './offer-conversions';
@@ -34,9 +32,9 @@ export async function seedOrderExtra(world: TestWorld, title: string): Promise<s
 /**
  * Submits a Regie- oder Änderungsnachweis titled `title` on the job as the
  * world's employee, with the customer's answer, through the real revision
- * function, which reports its Nachtrag; answers the Nachtrag's id.
+ * function, then checks that the same call created the Nachtrag.
  */
-export async function submitChangeNachweis(world: TestWorld, jobId: string, title: string): Promise<string> {
+export async function submitChangeNachweis(world: TestWorld, jobId: string, title: string): Promise<void> {
   const admin = createAdminClient();
   const artifactId = randomUUID();
   await admin
@@ -72,18 +70,17 @@ export async function submitChangeNachweis(world: TestWorld, jobId: string, titl
       }),
     )
     .throwOnError();
-  const { data: extra } = await admin
+  await admin
     .from('order_extras')
     .select('id')
     .eq('organization_id', world.orgId)
     .eq('work_artifact_id', artifactId)
     .single()
     .throwOnError();
-  return extra.id;
 }
 
 /** The number of the job the offer became. */
-export async function convertedJobNumber(world: TestWorld, offerId: string): Promise<string> {
+async function convertedJobNumber(world: TestWorld, offerId: string): Promise<string> {
   const work = await readOfferWork(world, offerId);
   if (!work) throw new Error('The converted offer has no work.');
   return work.number;
@@ -91,9 +88,7 @@ export async function convertedJobNumber(world: TestWorld, offerId: string): Pro
 
 // The Nachtragsangebot of that Nachtrag (werk-flow/werkflow-planning#391): a
 // radiator at 487,13 € and two thermostat heads at 23,19 € (19 %), 533,51 €
-// net, 101,37 € VAT, 634,88 € gross, written through create_extra_offer and
-// save_offer_content; `freigegeben` sends it, records its Annahme and releases
-// the Nachtrag, so its scope is a released change of the job's order.
+// net, 101,37 € VAT, 634,88 € gross.
 const CHANGE_SECTIONS = [
   {
     title: 'Nachtrag Bad',
@@ -145,82 +140,12 @@ export async function readExtraOffer(
   return persisted({ offerId: data.id });
 }
 
-/** Seeds a Nachtrag with its priced Nachtragsangebot on a new job; answers the job's number and the offer's id. */
-export async function seedExtraOffer(
-  world: TestWorld,
-  title: string,
-  stage: 'entwurf' | 'freigegeben',
-): Promise<{ jobNumber: string; offerId: string }> {
-  const jobNumber = await seedOrderExtra(world, title);
-  const admin = createAdminClient();
-  const office = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
-  const { data: job } = await admin
-    .from('jobs')
-    .select('id')
-    .eq('organization_id', world.orgId)
-    .eq('job_number', jobNumber)
-    .single()
-    .throwOnError();
-  const extraOf = async () =>
-    (
-      await admin
-        .from('order_extras')
-        .select('id, version')
-        .eq('organization_id', world.orgId)
-        .eq('job_id', job.id)
-        .single()
-        .throwOnError()
-    ).data;
-  const extra = await extraOf();
-  const { data: offerId } = await admin
-    .rpc(
-      'create_extra_offer',
-      rpcArgs('create_extra_offer', {
-        ...office,
-        p_extra_id: extra.id,
-        p_expected_version: extra.version,
-        p_attempt_key: randomUUID(),
-      }),
-    )
-    .throwOnError();
-  if (!offerId) throw new Error('The Nachtragsangebot fixture returned no offer.');
-  await priceExtraOffer(world, offerId, stage === 'entwurf' ? 'entwurf' : 'angenommen');
-  if (stage === 'entwurf') return { jobNumber, offerId };
-  const agreed = await extraOf();
-  await admin
-    .rpc(
-      'decide_order_extra',
-      rpcArgs('decide_order_extra', {
-        p_organization_id: world.orgId,
-        p_actor_id: world.users.buero.id,
-        p_extra_id: agreed.id,
-        p_expected_version: agreed.version,
-        p_attempt_key: randomUUID(),
-        p_step: 'released',
-        p_reason: null,
-        p_amount_cents: null,
-      }),
-    )
-    .throwOnError();
-  return { jobNumber, offerId };
-}
-
-/**
- * Prices the Nachtragsangebot `offerId` as the office does in its editor:
- * the scope above saved; for `gesendet` also sent, for `angenommen` also
- * accepted, so its Nachtrag is agreed at 533,51 € net and its scope is a
- * change of the order.
- */
-export async function priceExtraOffer(
-  world: TestWorld,
-  offerId: string,
-  stage: 'entwurf' | 'gesendet' | 'angenommen',
-): Promise<void> {
-  const admin = createAdminClient();
-  const office = { p_actor_id: world.users.buero.id, p_organization_id: world.orgId };
-  await admin
+/** Saves the priced lines of a Nachtragsangebot so the office can open it before sending. */
+export async function priceExtraOffer(world: TestWorld, offerId: string): Promise<void> {
+  await createAdminClient()
     .rpc('save_offer_content', {
-      ...office,
+      p_actor_id: world.users.buero.id,
+      p_organization_id: world.orgId,
       p_offer_id: offerId,
       p_expected_content_version: 1,
       p_attempt_key: randomUUID(),
@@ -228,18 +153,21 @@ export async function priceExtraOffer(
       p_totals: { ...CHANGE_TOTALS, positionTypes: true },
     })
     .throwOnError();
-  if (stage === 'entwurf') return;
+}
+
+/** Sends the priced draft for the office to record the customer's decision. */
+export async function sendExtraOffer(world: TestWorld, offerId: string): Promise<void> {
   const documentId = randomUUID();
-  const today = getBusinessTodayIso();
-  await admin
+  await createAdminClient()
     .rpc('send_offer', {
-      ...office,
+      p_actor_id: world.users.buero.id,
+      p_organization_id: world.orgId,
       p_offer_id: offerId,
       p_expected_version: 1,
       p_expected_content_version: 2,
       p_attempt_key: randomUUID(),
       p_channel: 'email',
-      p_sent_on: today,
+      p_sent_on: getBusinessTodayIso(),
       p_recipient_name: 'Erika Musterfrau',
       p_recipient_address: 'Ebereschenweg 3, 10115 Berlin',
       p_snapshot: { positionTypes: true },
@@ -248,22 +176,6 @@ export async function priceExtraOffer(
       p_file_name: `Nachtragsangebot ${offerId}.pdf`,
       p_size_bytes: 2048,
       p_content_hash: createHash('sha256').update(documentId).digest('hex'),
-    })
-    .throwOnError();
-  if (stage === 'gesendet') return;
-  await admin
-    .rpc('accept_offer', {
-      ...office,
-      p_offer_id: offerId,
-      p_expected_version: 2,
-      p_attempt_key: randomUUID(),
-      p_revision: 1,
-      p_accepted_by_name: 'Erika Musterfrau',
-      p_accepted_on: today,
-      p_channel: 'email',
-      p_note: '',
-      p_chosen_options: [],
-      p_totals: CHANGE_TOTALS,
     })
     .throwOnError();
 }
@@ -305,65 +217,6 @@ export async function seedExtraRates(world: TestWorld): Promise<void> {
       prices: [{ validFrom: '2026-01-01', salePriceCents: rate.cents, costRateCents: null }],
     });
   }
-}
-
-/**
- * Agrees the Nachtrag `extraId` „nach Aufwand“ and releases it, as Büro: the
- * rates of today, resolved by the server's rule from the database's inputs.
- */
-async function agreeAndReleaseTimeAndMaterial(world: TestWorld, extraId: string): Promise<void> {
-  const admin = createAdminClient();
-  const versionOf = async () =>
-    (
-      await admin
-        .from('order_extras')
-        .select('version')
-        .eq('organization_id', world.orgId)
-        .eq('id', extraId)
-        .single()
-        .throwOnError()
-    ).data.version;
-  const { data: inputs } = await admin
-    .rpc('get_order_extra_rate_inputs', { p_organization_id: world.orgId, p_extra_id: extraId })
-    .throwOnError();
-  await admin
-    .rpc('agree_order_extra_time_and_material', {
-      p_organization_id: world.orgId,
-      p_actor_id: world.users.buero.id,
-      p_extra_id: extraId,
-      p_expected_version: await versionOf(),
-      p_attempt_key: randomUUID(),
-      p_pricing: toJson(resolveChargingPricing(chargingInputsSchema.parse(inputs))),
-    })
-    .throwOnError();
-  await admin
-    .rpc(
-      'decide_order_extra',
-      rpcArgs('decide_order_extra', {
-        p_organization_id: world.orgId,
-        p_actor_id: world.users.buero.id,
-        p_extra_id: extraId,
-        p_expected_version: await versionOf(),
-        p_attempt_key: randomUUID(),
-        p_step: 'released',
-        p_reason: null,
-        p_amount_cents: null,
-      }),
-    )
-    .throwOnError();
-}
-
-/** Seeds a job titled `<title> <runId>` whose Nachtrag is agreed „nach Aufwand“ and released; answers its number. */
-export async function seedTimeAndMaterialExtra(world: TestWorld, title: string): Promise<string> {
-  await seedExtraRates(world);
-  const offerId = await seedConvertedOffer(world, title);
-  const work = await readOfferWork(world, offerId);
-  if (!work) throw new Error('The converted offer has no work.');
-  await agreeAndReleaseTimeAndMaterial(
-    world,
-    await submitChangeNachweis(world, work.workId, 'Absperrung Heizkreis 2'),
-  );
-  return work.number;
 }
 
 export type PersistedOrderExtra = Persisted<{

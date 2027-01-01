@@ -114,8 +114,6 @@ const AUDIT_BASKET_HEADER = {
   driverNote: null,
 };
 
-type BasketTarget = { kind: 'location' | 'job'; id: string };
-
 /**
  * One received IDS basket of the audit world for its Lager, opened and
  * received once per world through the two database functions the shop round
@@ -123,16 +121,8 @@ type BasketTarget = { kind: 'location' | 'job'; id: string };
  * no Auftrag's material section shows it.
  */
 export async function ensureAuditBasket(world: TestWorld): Promise<Persisted<{ id: string }>> {
-  return ensureBasketFor(world, { kind: 'location', id: world.inventory.locationId });
-}
-
-/** The same basket for one Auftrag, which its material section names as waiting. */
-export async function ensureJobBasket(world: TestWorld, jobId: string): Promise<Persisted<{ id: string }>> {
-  return ensureBasketFor(world, { kind: 'job', id: jobId });
-}
-
-async function ensureBasketFor(world: TestWorld, target: BasketTarget): Promise<Persisted<{ id: string }>> {
-  const waiting = await getWaitingIdsBasket(world.orgId, target);
+  const locationId = world.inventory.locationId;
+  const waiting = await getWaitingIdsBasket(world.orgId, locationId);
   if (waiting) return waiting;
 
   const admin = createAdminClient();
@@ -145,9 +135,9 @@ async function ensureBasketFor(world: TestWorld, target: BasketTarget): Promise<
       p_actor_id: world.users.admin.id,
       p_wholesaler_key: AUDIT_SHOP_KEY,
       p_supplier_id: supplierId,
-      p_job_id: target.kind === 'job' ? target.id : null,
+      p_job_id: null,
       p_project_id: null,
-      p_location_id: target.kind === 'location' ? target.id : null,
+      p_location_id: locationId,
       p_token_hash: tokenHash,
     }),
   );
@@ -165,7 +155,7 @@ async function ensureBasketFor(world: TestWorld, target: BasketTarget): Promise<
     }),
   );
   if (received.error) throw new Error(`Failed to receive the audit basket: ${received.error.message}`);
-  const recorded = await getWaitingIdsBasket(world.orgId, target);
+  const recorded = await getWaitingIdsBasket(world.orgId, locationId);
   if (!recorded) throw new Error('The received audit basket could not be read back.');
   return recorded;
 }

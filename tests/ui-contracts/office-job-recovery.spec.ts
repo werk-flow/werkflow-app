@@ -67,11 +67,14 @@ async function expectHeld(content: Locator) {
 test('an ordered job links its waiting basket and focuses a blank Nachtrag price without writing', async ({
   page,
 }) => {
-  await openJob(page, { failed: [], reportedExtra: true });
+  await openJob(page, { failed: [], reportedExtra: true, noMaterial: true });
   const basket = page.getByRole('link', {
     name: 'Warenkorb von Rohrhandel Weserland wartet auf Übernahme',
     exact: true,
   });
+  await expect(basket).toBeVisible();
+  await refreshWith(page, { failed: [], reportedExtra: true });
+  await expect(row(page, 'Erster', 'Heizkörper')).toBeVisible();
   await expect(basket).toBeVisible();
   await expect(basket).toHaveAttribute('href', '/inventar/warenkoerbe/basket');
   const price = { name: 'Preis erfassen', exact: true };
