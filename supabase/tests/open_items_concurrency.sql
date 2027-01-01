@@ -77,6 +77,12 @@ $$;
 create function pg_temp.set_off(credit integer, invoice integer, key uuid default gen_random_uuid()) returns text language sql as $$
   select pg_temp.step('set_off_supplier_credit', format('%s, %s, 100', pg_temp.document(credit), pg_temp.document(invoice)), key);
 $$;
+create function pg_temp.reverse_set_off(credit integer, page integer) returns text language sql as $$
+  select format($q$select public.reverse_supplier_credit_set_off('13333000-0000-4000-8000-000000000001',
+    '13333000-0000-4000-8000-000000000010', gen_random_uuid(), %s,
+    (select id from public.supplier_credit_set_offs where credit_note_id = %s and reverses_id is null),
+    'Wrong invoice')::text$q$, pg_temp.document(page), pg_temp.document(credit));
+$$;
 create function pg_temp.pay_with_rest(invoice integer) returns text language sql as $$
   select pg_temp.step('record_payment_with_rest', format('null, %s, 98, ''2037-01-15'', 100, ''skonto''', pg_temp.document(invoice)));
 $$;
@@ -133,6 +139,18 @@ begin
     raise exception 'a set-off must wait for the invoice before it locks the credit note';
   end;
   if answer like 'ERROR:%' then raise exception 'a set-off must go on once the invoice is free: %', answer; end if;
+
+  -- Both pages name the same original. The second request has its own key.
+  answer := pg_temp.race(pg_temp.reverse_set_off(107, 102), pg_temp.reverse_set_off(107, 107));
+  if answer is distinct from 'ERROR:  set_off_not_found' then
+    raise exception 'only one page may reverse the same set-off: %', answer;
+  end if;
+  answer := pg_temp.race(pg_temp.reverse_set_off(109, 105), format('select public.decide_supplier_invoice(%L, %L, %s, 2,
+    gen_random_uuid(), ''reopen'', ''Review'')::text', '13333000-0000-4000-8000-000000000001',
+    '13333000-0000-4000-8000-000000000010', pg_temp.document(109)));
+  if answer is distinct from '3' then
+    raise exception 'reopening must see the committed reversal after waiting: %', answer;
+  end if;
 
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
   -- The check of an issued invoice alone would let the payment through to "invoice_not_found".
