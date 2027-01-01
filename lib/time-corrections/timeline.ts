@@ -13,6 +13,7 @@ import type {
   TimeTravelRole,
   TimeTravelRoute,
 } from '@werkflow/contracts/time-activity';
+import type { UnsentTimeEvent } from '@werkflow/domain/time-outbox';
 import type { TimeEntryType, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { isClockTime, type PlannedCorrectionVisit } from './types';
 
@@ -231,6 +232,9 @@ export function buildTimelineFacts(
   return facts;
 }
 
+/** The Berlin wall time of an instant, `HH:MM`. */
+const berlinWallTime = (instant: string): string => formatBerlinLocalDateTime(instant).slice(11);
+
 /**
  * The rows a forgotten day starts from: one work row per planned visit, with
  * its job and times; an all-day visit leaves the times to the person. Without
@@ -243,11 +247,9 @@ export function timelineRowsFromVisits(
 ): { rows: CorrectionTimelineRow[]; overflow: boolean } {
   if (visits.length === 0 || visits.length > MAX_TIMELINE_ROWS)
     return { rows: [newTimelineRow(newKey())], overflow: visits.length > MAX_TIMELINE_ROWS };
-  const wallTime = (instant: string | null): string =>
-    instant ? formatBerlinLocalDateTime(instant).slice(11) : '';
   const rows = visits.map((visit) => {
-    const start = wallTime(visit.startAt);
-    const end = wallTime(visit.endAt);
+    const start = visit.startAt ? berlinWallTime(visit.startAt) : '';
+    const end = visit.endAt ? berlinWallTime(visit.endAt) : '';
     return newTimelineRow(newKey(), {
       jobId: visit.jobId,
       start,
@@ -256,6 +258,69 @@ export function timelineRowsFromVisits(
     });
   });
   return { rows, overflow: false };
+}
+
+/** A clock action a phone kept without signal, as far as a timeline shows it. */
+export type KeptClockEvent = Pick<UnsentTimeEvent, 'operationId' | 'capturedAt' | 'action' | 'selection'>;
+
+/** The fields of a row that hold a kept activity with its job and details. */
+function keptActivity(
+  selection: TimeActivitySelection | null,
+): Partial<Omit<CorrectionTimelineRow, 'key' | 'start' | 'end' | 'endsNextDay'>> {
+  if (!selection) return {};
+  const { kind } = selection;
+  switch (kind) {
+    case 'work':
+    case 'callout':
+      return { kind, jobId: selection.jobId };
+    case 'travel':
+      return {
+        kind,
+        jobId: selection.jobId,
+        travelRoute: selection.travelRoute,
+        travelRole: selection.travelRole,
+      };
+    case 'break':
+      return { kind };
+    case 'standby':
+      return { kind, standbyContext: selection.standbyContext };
+    case 'internal_activity':
+      return { kind, internalType: selection.internalType };
+  }
+}
+
+/**
+ * The rows of one session a phone kept without signal: each activity from its tap to the next one,
+ * the last with an empty end when none was kept. An end kept alone fills the end of an empty row.
+ * Times have no seconds, so an activity left within its minute has none to file and gets no row.
+ * `startKey` names the row of the kept start: while the timeline holds it, edited or not, a request
+ * records the session. It is null when the timeline can't show the session, which then starts empty.
+ */
+export function timelineRowsFromKeptEvents(
+  events: readonly KeptClockEvent[],
+  newKey: () => string,
+): { rows: CorrectionTimelineRow[]; startKey: string | null } {
+  const minuteOf = (event: KeptClockEvent): number => Math.floor(Date.parse(event.capturedAt) / 60_000);
+  const rows = events.flatMap((event, index) => {
+    const { operationId, capturedAt, action, selection } = event;
+    if (action === 'end')
+      return index === 0 ? [newTimelineRow(operationId, { end: berlinWallTime(capturedAt) })] : [];
+    const next = events[index + 1];
+    if (next && minuteOf(next) === minuteOf(event)) return [];
+    return [
+      newTimelineRow(operationId, {
+        ...keptActivity(selection),
+        start: berlinWallTime(capturedAt),
+        end: next ? berlinWallTime(next.capturedAt) : '',
+        endsNextDay:
+          next !== undefined && formatBerlinLocalDate(next.capturedAt) !== formatBerlinLocalDate(capturedAt),
+      }),
+    ];
+  });
+  const first = rows[0];
+  return first && rows.length <= MAX_TIMELINE_ROWS
+    ? { rows, startKey: first.key }
+    : { rows: [newTimelineRow(newKey())], startKey: null };
 }
 
 /** A row with the person's change; „Endet am nächsten Tag“ holds only while the end is at or before the start. */

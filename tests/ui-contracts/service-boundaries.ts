@@ -93,6 +93,7 @@ function initializeServiceBoundaries(): void {
       }
       if (
         (window.uiContractFixture === 'clock' ||
+          window.uiContractFixture === 'clock-correction' ||
           window.uiContractFixture === 'clock-overview' ||
           window.uiContractFixture === 'lifecycle-field') &&
         typeof input === 'string' &&
@@ -103,7 +104,7 @@ function initializeServiceBoundaries(): void {
       }
       // The clock contract answers the time outbox's sends at Playwright's network boundary.
       if (
-        window.uiContractFixture === 'clock' &&
+        (window.uiContractFixture === 'clock' || window.uiContractFixture === 'clock-correction') &&
         input === '/api/field-sync/v1/operations' &&
         init?.method === 'POST'
       ) {

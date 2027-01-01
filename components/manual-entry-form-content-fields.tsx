@@ -107,7 +107,7 @@ export function ManualEntryAssignmentFields({
 }
 
 type ManualEntryTimeFieldsProps = {
-  /** Own time of an earlier day: the times live in its timeline. */
+  /** Own time with a timeline, which holds the times. */
   dateOnly: boolean;
   entryMode: ManualEntryMode;
   fieldErrors: Pick<ManualEntryFieldErrors, 'date' | 'clockIn' | 'clockOut'>;
@@ -165,12 +165,15 @@ export function ManualEntryTimeFields({
   );
 }
 
-/** The reason an approver reads for own time of an earlier day. */
+/** The reason an approver reads for own time that goes in as a timeline. */
 export function ManualEntryReasonField({
+  isEarlierDay,
   reason,
   setReason,
   error,
 }: {
+  /** False for a session of today that the phone kept: the sentence about a past day does not fit it. */
+  isEarlierDay: boolean;
   reason: string;
   setReason: (reason: string) => void;
   error: string | undefined;
@@ -181,7 +184,9 @@ export function ManualEntryReasonField({
       htmlFor="manual-entry-reason"
       required
       error={error}
-      description="Für einen vergangenen Tag braucht die Freigabe einen Grund."
+      {...(isEarlierDay
+        ? { description: 'Für einen vergangenen Tag braucht die Freigabe einen Grund.' }
+        : {})}
     >
       <Textarea
         value={reason}
