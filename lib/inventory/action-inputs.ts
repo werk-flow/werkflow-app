@@ -14,6 +14,8 @@ export type CreateInventoryLocationInput = {
 
 export type UpsertInventoryItemInput = {
   id?: string;
+  /** One create attempt. Tabs opened before creates had a key omit it, and an edit needs none. */
+  attemptKey?: string;
   name: string;
   itemType: InventoryItemType;
   description?: string | null;

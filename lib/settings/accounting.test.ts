@@ -70,6 +70,11 @@ test('a change round trips leading zeroes, other purposes, tax cases and other s
   draft.accounts[5] = { number: '', key: '' };
   expect(accountingWrite(draft, days, [...others, account]).accounts).toEqual(others);
 });
+test('a folded account keeps its own error when visible accounts come first', () => {
+  const { draft } = accountingForm(saved);
+  draft.accounts[5] = { number: '0000', key: '' };
+  expect(Object.keys(accountingFieldErrors(draft, [5, 7, 8]))).toEqual(['number-5']);
+});
 test('a key needs an account, zero is no account and an account must fit the selected length', () => {
   const { draft } = accountingForm(saved);
   draft.accounts[0] = { number: '', key: '12345' };

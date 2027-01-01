@@ -255,12 +255,13 @@ set local role service_role;
 do $$
 declare
   org constant uuid := '97000000-0000-4000-8000-000000000002';
+  company uuid;
   query jsonb;
   place uuid;
 begin
   select id into strict place from public.inventory_locations where organization_id=org and name='Location 01';
-  for query in
-    select filters || jsonb_build_object('page',page)
+  for company, query in
+    select org, filters || jsonb_build_object('page',page)
     from (values ('{}'::jsonb), ('{"kind":"transfer"}'), ('{"kind":"transfer_in"}'), ('{"kind":"stock_out"}'),
       ('{"kind":"job_use"}'), ('{"kind":"job_use_correction"}'), ('{"search":"literal %_"}'),
       ('{"search":"ROHR-12"}'), ('{"search":"mÜller"}'), ('{"search":"l-875"}'), ('{"search":"Foreign only"}'),
@@ -268,9 +269,12 @@ begin
       ('{"from":"2026-03-11","to":"2026-03-11"}'),
       ('{"kind":"job_use","search":"item 1055","person":"97000000-0000-4000-8000-000000000022","to":"2026-03-11"}')
     ) cases(filters) cross join generate_series(1,5) page
+    union all
+    select '97000000-0000-4000-8000-000000000003'::uuid, filters
+    from (values ('{}'::jsonb), ('{"search":"Item"}')) foreign_company(filters)
   loop
-    if public.list_inventory_movement_page(org,query) is distinct from pg_temp.movement_before(org,query) then
-      raise exception 'movement page differs from the previous reader for %', query;
+    if public.list_inventory_movement_page(company,query) is distinct from pg_temp.movement_before(company,query) then
+      raise exception 'movement page differs from the previous reader in % for %', company, query;
     end if;
   end loop;
 end $$;
