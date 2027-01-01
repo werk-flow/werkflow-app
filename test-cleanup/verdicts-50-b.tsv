@@ -1,0 +1,178 @@
+tests/audit/lab/field.spec.ts#1	keep	no	Extra reads on a cold phone list or opening today's job exceed separate field budgets.	-
+tests/audit/lab/field.spec.ts#2	keep	no	A checklist tick can trigger redundant renders or revert after the control switches back to open.	-
+tests/audit/lab/field.spec.ts#3	keep	no	Saving the first diary version can add server trips or leave the entry missing after closing.	-
+tests/audit/lab/field.spec.ts#4	keep	yes	Clock actions can reread while idle or leave an extra open session after clocking out.	-
+tests/audit/lab/field.spec.ts#5	keep	yes	A running timer can repaint settled phone pages continuously. The animation control catches a blind frame counter.	-
+tests/audit/lab/office.spec.ts#1	keep	no	Searching, opening and returning to the office list can add route renders independently of phone navigation.	-
+tests/audit/lab/office.spec.ts#2	keep	no	A large customer search can refetch the list or fail to narrow to one match.	-
+tests/audit/lab/office.spec.ts#3	keep	no	Creation can duplicate an insert or add a full reload before the new job appears.	-
+tests/audit/lab/office.spec.ts#4	keep	no	Opening a visit and dragging it to another employee can exceed distinct budgets or update the wrong row.	-
+tests/audit/lab/office.spec.ts#5	keep	yes	Approval can add round trips or leave one endpoint of the manual interval pending.	-
+tests/audit/lab/office.spec.ts#6	keep	no	Sidebar navigation to the owner's tasks can reread data or require extra clicks.	-
+tests/audit/lab/office.spec.ts#7	keep	no	Opening employee settings from the profile can add redundant requests before responsibilities appear.	-
+tests/audit/lab/office.spec.ts#8	keep	no	A settled office board or owner settings page can keep drawing frames after requests stop.	-
+tests/audit/performance/calendar-live.spec.ts#1	keep	yes	Starting work can refresh unrelated lists on either dashboard or fail to refresh active jobs after switching.	-
+tests/audit/performance/calendar-live.spec.ts#2	keep	yes	Creating or removing a closure can leave an already open office month out of date.	-
+tests/audit/performance/calendar-live.spec.ts#3	keep	yes	A withdrawn correction can linger on the manager's calendar or create a time application.	-
+tests/audit/performance/calendar.spec.ts#1	keep	no	A smaller fixture can mask slow calendars. Removing these count assertions saves no navigation because PERF-02 still seeds it.	-
+tests/audit/performance/calendar.spec.ts#2	keep	no	Calendar drops, resize feedback and switches across cached and uncached ranges can exceed separate enforced limits.	-
+tests/audit/performance/calendar.spec.ts#3	keep	yes	Failed refreshes can leave stale appointments editable or prevent retry from restoring a usable grid.	-
+tests/audit/performance/field.spec.ts#1	keep	yes	A tap can lose immediate acknowledgment or confirm too slowly while persisting the wrong session count.	-
+tests/audit/performance/field.spec.ts#2	keep	yes	An approved interval can remain pending in open employee history or save only one endpoint.	-
+tests/audit/performance/lists.spec.ts#1	keep	no	Missing assignments can shrink the workload. PERF-L2 still requires the seed, so cutting the count check saves no browser step.	-
+tests/audit/performance/lists.spec.ts#2	keep	no	List and detail routes can miss separate time limits or appear ready before the expected rows arrive.	-
+tests/audit/performance/lists.spec.ts#3	keep	no	Assignment changes can persist yet miss the live deadline on the administrator's filtered list.	-
+tests/audit/performance/lists.spec.ts#4	keep	no	Page-local searches can hide the oldest job or last customer, and the project picker can lose selections across searches.	-
+tests/audit/performance/planning-benchmark.spec.ts#1	keep	yes	An overlapping visit can replace a recurring one, lose its override reason, or miss cross-session and role-specific opening limits.	-
+tests/audit/pagination/list-pagination.spec.ts#1	keep	no	A page-local filter can hide the last tool, or edits and creates can leave filtered results stale.	-
+tests/audit/pagination/list-pagination.spec.ts#2	keep	yes	Later pages can lose job links, filter only loaded documents or offer an already linked or foreign document.	-
+tests/audit/problem-reports/report-a-problem.spec.ts#1	keep	yes	Phone reports can expose callback details after scrubbing or hide the end of a live support reply behind the clock.	-
+tests/audit/problem-reports/report-a-problem.spec.ts#2	keep	yes	Office reports from the customer page can lose their screenshot, retain identifying details in the scrubbed copy or disappear from profile history.	-
+tests/audit/problem-reports/screenshot-redraw.spec.ts#1	keep	yes	A responsive customer or job component can leak contact values or links into the serialized screenshot clone.	-
+tests/audit/problem-reports/support-queue.spec.ts#1	keep	yes	Support can expose an unscrubbed original, omit access history or allow organization administrators into restricted pages.	-
+tests/audit/problem-reports/support-queue.spec.ts#2	keep	yes	A report filed by support can attribute the caller incorrectly, lose the attachment or show the wrong copy.	-
+tests/audit/wave-1/a1-auftraege.spec.ts#1	keep	yes	Removing an assignment can leave the employee able to read the job, or deletion can leave the row accessible.	-
+tests/audit/wave-1/a1-auftraege.spec.ts#2	keep	yes	Clearing a date can park work unintentionally, or parking a project can overwrite its completed child's state and completion date.	-
+tests/audit/wave-1/a1-auftraege.spec.ts#3	keep	yes	Reordering can disappear on reload, reopening can show the wrong employee, or completion can record the wrong business date.	-
+tests/audit/wave-1/a1-auftraege.spec.ts#4	rows	no	Lines 331–335 keep all headings and click Auftrag then Datum before expansion. The other four clicks never check row order. ~1 s	tests/audit/wave-1/a1-auftraege.spec.ts#4 retains the shared sort interaction and expansion. Individual sort order was never asserted.
+tests/audit/wave-1/a1-auftraege.spec.ts#5	keep	yes	An administrator's saved column choice can change another user's settings or the columns their list renders.	-
+tests/audit/wave-1/a1-auftraege.spec.ts#6	keep	yes	The assignment dialog can bypass capacity confirmation, save after cancellation or lose the override reason and named warning.	-
+tests/audit/wave-1/a1-dokumente.spec.ts#1	keep	no	Selecting a file second can clear folders or vice versa. The two phone roles exercise opposite toggle orders.	-
+tests/audit/wave-1/a1-dokumente.spec.ts#2	keep	no	Folder, batch or dropped uploads can silently lose files, or a throttled transfer can stop reporting actual byte progress.	-
+tests/audit/wave-1/a1-dokumente.spec.ts#3	keep	yes	Saving several link types can drop employee links or duplicate results, and copying then moving can break folder navigation.	-
+tests/audit/wave-1/a1-dokumente.spec.ts#4	keep	yes	Version history, restore, permanent deletion or signed image and PDF access can fail after a real upload.	-
+tests/audit/wave-1/a1-dokumente.spec.ts#5	keep	yes	An assigned worker can lose signed download access after reload, or another office session can miss a newly uploaded file.	-
+tests/audit/wave-1/a1-inventar.spec.ts#1	keep	yes	Planning or recording use can double-debit stock, corrupt the project rollup or misattribute the linked movement.	-
+tests/audit/wave-1/a1-inventar.spec.ts#2	keep	no	Cancelling and reopening a job can leave its demand stale in a second office session despite correct database state.	-
+tests/audit/wave-1/a1-inventar.spec.ts#3	keep	no	Clearing a project override or adding a new child can fail to refresh derived demand in another session.	-
+tests/audit/wave-1/a1-inventar.spec.ts#4	keep	yes	Purchase or sale prices can display the wrong unit or amount after the item and supplier number are edited.	-
+tests/audit/wave-1/a1-inventar.spec.ts#5	keep	yes	A fractional transfer can change total stock or omit one location from the paired movement history.	-
+tests/audit/wave-1/a1-inventar.spec.ts#6	keep	yes	Employees can see office controls, lose fractional stock on return or miss live stock and name changes.	-
+tests/audit/wave-1/a1-inventar.spec.ts#7	keep	yes	An excessive withdrawal can succeed or movement history can show incorrect balances, reasons or actors.	-
+tests/audit/wave-1/a1-inventar.spec.ts#8	keep	yes	CSV preview and booking can disagree on units or opening stock, or a repeated file can bypass its warning.	-
+tests/audit/wave-1/a1-kalender.spec.ts#1	keep	yes	A worker can see another employee's plans, or toggling planning can interfere with member filtering.	-
+tests/audit/wave-1/a1-kalender.spec.ts#2	keep	no	A month drag can bypass the conflict warning or fail to move the internal entry after confirmation.	-
+tests/audit/wave-1/a1-kalender.spec.ts#3	keep	yes	Resizing or reassigning can break parking, lose its context on reload or schedule the restored job under the wrong employee.	-
+tests/audit/wave-1/a1-kalender.spec.ts#4	keep	yes	Manual work can disappear with the planning layer, pending details can fail to open or live month updates can be lost.	-
+tests/audit/wave-1/a1-kunden.spec.ts#1	move	no	Move blank submit, title focus and full alert at 1280×800 before #2's request gate. Restore viewport. Team blocking now follows validation. ~3 s	tests/audit/wave-1/a1-kunden.spec.ts#2 after opening the admin dialog and waiting for the suggested number
+tests/audit/wave-1/a1-kunden.spec.ts#2	keep	no	A pending team lookup can allow premature submission or discard the draft on tab switch, then leave submission disabled.	-
+tests/audit/wave-1/a1-kunden.spec.ts#3	keep	no	An empty template response can clear the selected version permanently instead of recovering its identity when options return.	-
+tests/audit/wave-1/a1-kunden.spec.ts#4	keep	yes	Customer edits can lose contact details, or failed option refreshes can silently replace an inline customer or site before save.	-
+tests/audit/wave-1/a1-kunden.spec.ts#5	keep	yes	A stale project option can overwrite the correct customer, or assignment and status changes can fail to propagate to the project.	-
+tests/audit/wave-1/a1-kunden.spec.ts#6	keep	yes	Deleting linked customers can bypass archiving, or removing their project can delete the underlying job.	-
+tests/audit/wave-1/a1-organisation.spec.ts#1	keep	yes	Paid onboarding can fail to establish the first administrator, or signing out can leave the clock running on return.	-
+tests/audit/wave-1/a1-organisation.spec.ts#2	keep	yes	Withdrawing and reapplying can grant premature access or strand an approved applicant outside the app.	-
+tests/audit/wave-1/a1-organisation.spec.ts#3	keep	yes	Switching organizations can expose another company's customers or allow simultaneous clocks after job and break changes.	-
+tests/audit/wave-1/a1-organisation.spec.ts#4	keep	yes	Office users can gain role controls, invitations can assign the wrong role or removal can bypass recorded time protection.	-
+tests/audit/wave-1/a1-zeiten.spec.ts#1	keep	yes	Manual entry can admit reversed or overlapping intervals or omit the job from a valid submitted revision.	-
+tests/audit/wave-1/a1-zeiten.spec.ts#2	keep	yes	Calendar corrections can leave the wrong approved block, lose the reassignment reason or apply a reassignment more than once.	-
+tests/audit/wave-1/a1-zeiten.spec.ts#3	keep	yes	Changing history filters can mix employees or pending and approved endpoints on the selected day.	-
+tests/audit/wave-1/a1-zeiten.spec.ts#4	keep	yes	Office staff can change the break rule or an administrator's update can rewrite completed time entries.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#1	keep	yes	Matching an unknown caller can replace their original name, phone, email or address with customer data.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#2	keep	yes	A late suggestion can replace a manual number or clarification, closure and reopening can fail to persist after navigation.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#3	keep	yes	Project conversion can leave another conversion available, store the wrong target type or break the backlink.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#4	keep	yes	Request capture can drop contact, site, assignee, local receipt time or the actor of the creation event.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#5	keep	yes	Trashing a request attachment can leave it on the request or omit it from the shared trash after viewing.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#6	keep	yes	Closing can lose the selected reason, or a converted request can still offer editing and uploads.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#7	keep	yes	Conversion can lose contact or site details, discard edits or schedule and dispatch a job unexpectedly.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#8	keep	yes	Filtering can mix closed and active requests, or search can omit caller and assignee names.	-
+tests/audit/wave-1/a2-anfragen.spec.ts#9	keep	yes	Employee navigation can expose the office requests link even when the office still sees it correctly.	-
+tests/audit/wave-1/a2-beziehungen.spec.ts#1	keep	yes	A departed owner's task can disappear from both managers or retain the wrong assignee and event history after reassignment.	-
+tests/audit/wave-1/a2-beziehungen.spec.ts#2	keep	yes	Follow-ups can link to the wrong timeline source or misattribute completion and cancellation under filters.	-
+tests/audit/wave-1/a2-beziehungen.spec.ts#3	keep	yes	A forbidden email can bypass the warning or record an exception after an empty reason and cancellation.	-
+tests/audit/wave-1/a2-stammdaten.spec.ts#1	keep	yes	Archived contacts or sites can remain selectable for jobs, or primary changes can corrupt the adopted address.	-
+tests/audit/wave-1/a2-stammdaten.spec.ts#2	keep	yes	A duplicate customer number can appear saved on a second customer despite the database refusal.	-
+tests/audit/wave-1/a2-stammdaten.spec.ts#3	keep	yes	Switching project customer can detach jobs or carry the previous customer's contact and site into the new account.	-
+tests/audit/wave-1/a3-personal.spec.ts#1	keep	yes	Late suggestions can overwrite employee numbers, duplicate numbers can slip through or condition changes can lose attributed before and after values.	-
+tests/audit/wave-1/a3-personal.spec.ts#2	keep	yes	Personnel rows can misreport access after an invitation or conflate future and ended employment with active membership.	-
+tests/audit/wave-1/a3-personal.spec.ts#3	keep	yes	Past closures can become editable or region changes can erase holiday history used to calculate targets.	-
+tests/audit/wave-1/a3-personal.spec.ts#4	keep	yes	A changed schedule can yield inconsistent employee targets, overtime and progress, especially on a closure day.	-
+tests/audit/wave-1/a3-personal.spec.ts#5	keep	yes	Delegation can expose editing to office users, misstate substitute duties or allow an office user to approve their own time.	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#1	keep	yes	A newer condition in the same year can leave the employee's vacation balance tied to the older entitlement.	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#2	keep	yes	The preview can count a holiday, closure or unscheduled weekday against leave or deduct a full day for half-day vacation.	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#3	keep	yes	Other absence corrections can alter approved vacation, omit reasons or history, or invite diagnosis disclosure.	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#4	keep	yes	An approval card can expose a sickness type or include work outside the requested dates.	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#5	keep	yes	Half-day approval can reduce the target incorrectly or reveal another employee's pending or approved leave.	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#6	keep	yes	Cancelling half-day sickness can leave a reduced target or stale calendar absence despite recorded cancellation.	-
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#1	keep	yes	Badge counts can drift from approval and unread rows, bulk reads can lose events or decisions can lose their reasons.	-
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#2	keep	yes	Team assignment can include future members, exclude personnel without login from planning or erase membership history on dissolution.	-
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#3	keep	yes	Assignment or drag can bypass qualification warnings, cancelled moves can create history or workers can gain editing controls.	-
+tests/audit/wave-1/a6-planung.spec.ts#1	rows	no	Drop the separate admin dialog at 201–213. Check option count and four labels in the night entry picker before choosing internal work. ~2 s	tests/audit/wave-1/a6-planung.spec.ts#1 retains the four-option assertion during admin night creation and the office meeting.
+tests/audit/wave-1/a6-planung.spec.ts#2	keep	no	Selecting a second weekday can replace the original or generate six visits on the wrong local dates.	-
+tests/audit/wave-1/a6-planung.spec.ts#3	keep	yes	Repeated extensions can overlap the initial horizon, duplicate identities or skip weekly visits at the second boundary.	-
+tests/audit/wave-1/a6-planung.spec.ts#4	keep	yes	A series edit can rewrite past visits or let cancelled and skipped entries disappear or become editable.	-
+tests/audit/wave-1/a6-planung.spec.ts#5	keep	yes	A new leave request can slip past a stale assessment and schedule the series without renewed confirmation.	-
+tests/audit/wave-1/a6-planung.spec.ts#6	keep	yes	A closure, holiday, approved vacation or open sickness report can fail to warn for the affected worker and date.	-
+tests/audit/wave-1/a6-planung.spec.ts#7	keep	yes	Personnel without logins can lose assignment or become visible to an unrelated worker.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#1	keep	yes	Dispatch can misrepresent unknown readiness as safe, omit site instructions or fail to store the issued note.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#2	keep	yes	Travel conflicts can disappear or acknowledgment from tasks can accidentally create a commitment or actual time.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#3	keep	yes	Reassignment can auto-confirm new recipients, lose a prior acknowledgment or imply a worker without login can respond.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#4	keep	yes	Rescheduling can leave a challenge open, or changing the location can retain acknowledgment of outdated instructions.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#5	keep	yes	Withdrawing and reissuing a parked dispatch can overwrite its earlier note or leave the wrong revision visible to workers.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#6	keep	yes	Parking an acknowledged visit can leave dispatch active or fail to create the assigned review task.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#7	keep	yes	Moving a promised visit can hide the mismatch, lose the worker's arrival window or omit the withdrawal reason.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#8	keep	yes	The batch picker can admit started visits or apply a time-only change to an all-day appointment.	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#9	keep	yes	Batch previews can disagree with saved times, allow inadequate reasons or detach exceptions from their original series.	-
+tests/audit/wave-2/p1-13.spec.ts#1	keep	yes	Workers can access templates, publishing can accept empty drafts or the office list can miss new templates after closing its dialog.	-
+tests/audit/wave-2/p1-13.spec.ts#2	keep	yes	Publishing can accept dependency cycles or drop reordered items, confirmation flags or nonbillable material from the new version.	-
+tests/audit/wave-2/p1-13.spec.ts#3	keep	yes	Template edits can lose evidence provenance or worker attribution, or workers can gain the apply action.	-
+tests/audit/wave-2/p1-13.spec.ts#4	keep	yes	Archived templates can remain selectable or reactivation can lose earlier applications and history.	-
+tests/audit/wave-2/p1-13.spec.ts#5	keep	yes	Repeat application can duplicate instructions or project material and qualifications can incorrectly propagate to later children.	-
+tests/audit/wave-2/p1-13.spec.ts#6	keep	yes	Request conversion can omit the template application or a customer, employee, project or calendar entry point can lose its picker.	-
+tests/audit/wave-2/p1-13.spec.ts#7	keep	yes	Foreign templates can leak or retired qualifications can permit partial conversion and prevent retry with a valid template.	-
+tests/audit/wave-2/p1-14.spec.ts#1	keep	yes	A worker can gain prohibited transitions or an outdated office dialog can overwrite a newer transition and corrupt history.	-
+tests/audit/wave-2/p1-14.spec.ts#2	keep	yes	Reopening and resolving a worker blocker can conflate it with parking or reset its persisted version.	-
+tests/audit/wave-2/p1-14.spec.ts#3	keep	yes	Cycles can become possible, predecessor changes can leave stale satisfaction or removing a declared condition can erase its history.	-
+tests/audit/wave-2/p1-14.spec.ts#4	keep	yes	Completion can bypass unfinished required instructions or handover can omit the recorded gate snapshot and fingerprint.	-
+tests/audit/wave-2/p1-14.spec.ts#5	keep	yes	Unparking can strand a child blocker or a project override can overwrite child execution instead of returning to derivation.	-
+tests/audit/wave-2/p1-15.spec.ts#1	keep	yes	Structured evidence can attach to the wrong site or target, lose measurement precision or omit authorization and labor facts.	-
+tests/audit/wave-2/p1-15.spec.ts#2	keep	yes	A stale office save can overwrite the newer draft, break its correction link or discard local edits before catch-up.	-
+tests/audit/wave-2/p1-15.spec.ts#3	keep	yes	Self-approval can become available, review outcomes can route tasks incorrectly or voiding can obscure the recorded version.	-
+tests/audit/wave-2/p1-15.spec.ts#4	keep	yes	A signature can bind to the wrong revision, linked evidence can leave gates open or repeat export can duplicate the document.	-
+tests/audit/wave-2/p1-16.spec.ts#1	keep	yes	A worker can see private contact details, unassigned siblings, prices or office drafts on the project child page.	-
+tests/audit/wave-2/p1-16.spec.ts#2	keep	yes	Dispatch acknowledgment can alter execution history or the current action can ignore a newly issued dispatch.	-
+tests/audit/wave-2/p1-16.spec.ts#3	keep	yes	Interrupting and resuming can lose events, or reopening a checklist item can leave completion credited to the wrong person.	-
+tests/audit/wave-2/p1-16.spec.ts#4	keep	yes	Switching jobs can duplicate recorded time, planning can debit stock or the field view can expose valuation or miscount returns.	-
+tests/audit/wave-2/p1-16.spec.ts#5	keep	yes	A revoked assignment can leave the pack visible, or resolving a worker's blocker can lose the resolution note.	-
+tests/audit/wave-2/p1-17.spec.ts#1	keep	yes	Opening child handover can create data prematurely, omit the completion warning or load the wrong scope for office users.	-
+tests/audit/wave-2/p1-17.spec.ts#2	keep	no	A tick can trigger a route render or Back can refresh unchanged pages and miss changed project or handover state.	-
+tests/audit/wave-2/p1-17.spec.ts#3	keep	yes	Project release can accept a stale draft, substitute child document versions or lose predecessor history after correction.	-
+tests/audit/wave-2/p1-18.spec.ts#1	keep	yes	Component creation can lose the parent link, invent missing equipment facts or leave the root in filtered component results.	-
+tests/audit/wave-2/p1-18.spec.ts#2	keep	yes	The create dialog can accept a duplicate manufacturer and serial pair or hide the server refusal.	-
+tests/audit/wave-2/p1-18.spec.ts#3	keep	yes	A rejected replacement can discard plan choices, transfer the wrong coverage or lose the predecessor on retry.	-
+tests/audit/wave-2/p1-18.spec.ts#4	move	no	Seed both sites and jobs in #1. Run lines 187–194 on its open root after line 91. This mixes hierarchy and linking. ~2 s	tests/audit/wave-2/p1-18.spec.ts#1 with otherSite enabled and the same admin picker inclusion and exclusion
+tests/audit/wave-2/p1-18.spec.ts#5	keep	yes	Correcting a replacement can reactivate the wrong asset, erase its history or leave the voided successor editable.	-
+tests/audit/wave-2/p1-19.spec.ts#1	keep	no	Searching by equipment can falsely match an unlinked case from the same site or hide the linked case.	-
+tests/audit/wave-2/p1-19.spec.ts#2	move	no	Give #4 both sites and jobs. Run lines 124–133 before upload on its admin detail page. Picker failure now blocks attachment checks. ~2 s	tests/audit/wave-2/p1-19.spec.ts#4 with otherSite enabled and the unchanged case job picker assertions
+tests/audit/wave-2/p1-19.spec.ts#3	keep	yes	A second manager's stale save can overwrite the confirmed summary or triage note.	-
+tests/audit/wave-2/p1-19.spec.ts#4	keep	yes	An uploaded document can appear in the section while its database link targets the wrong service case.	-
+tests/audit/wave-2/p1-20.spec.ts#1	keep	yes	A second maintenance plan can bypass overlap justification or omit the supplied reason from its first revision.	-
+tests/audit/wave-2/p1-20.spec.ts#2	keep	yes	Linking an existing service case to due work can accidentally create a job or fail to persist the link.	-
+tests/audit/wave-2/p1-20.spec.ts#3	keep	no	Real due rows can be missing or unreachable at the bottom, or tablet actions can overflow despite phone and desktop contracts.	-
+tests/audit/wave-2/p1-20.spec.ts#4	keep	yes	A coverage upload can lose its document link or shift the toolbar when the held read resolves.	-
+tests/audit/wave-2/p1-20.spec.ts#5	move	no	Use lines 554–593 for #6's admin pause, retaining the stale office dialog. This couples keyboard validation and concurrency failures. ~2 s	tests/audit/wave-2/p1-20.spec.ts#6 on currentDialog before the stale save, including zero premature writes and one final write
+tests/audit/wave-2/p1-20.spec.ts#6	keep	yes	A stale office pause can overwrite the administrator's decision or add a second status event.	-
+tests/audit/wave-2/p1-20.spec.ts#7	keep	yes	Archiving a terminated plan can reset its status or fail to persist the archive flag after reasoned transitions.	-
+tests/audit/wave-2/p1-20.spec.ts#8	keep	no	A failed plan read can hide contract facts or leave keyboard retry unable to recover both sites without live updates.	-
+tests/audit/wave-2/p1-21.spec.ts#1	keep	yes	Starting from a stopped clock can lose travel role, route or job allocation, or save standby without its remote context.	-
+tests/audit/wave-2/p1-22.spec.ts#1	keep	yes	A clarification can remain in approvals or resubmission can overwrite the original revision instead of creating the second.	-
+tests/audit/wave-2/p1-22.spec.ts#2	keep	yes	The office can approve its own missed time immediately or unnecessarily queue a correction for somebody else.	-
+tests/audit/wave-2/p1-22.spec.ts#3	keep	yes	Batch review can report two approvals while leaving one selected correction pending.	-
+tests/audit/wave-2/p1-23.spec.ts#1	keep	yes	An exception policy can fail to attach, or rejecting an office adjustment can leave the request pending.	-
+tests/audit/wave-2/p1-23.spec.ts#2	keep	yes	An unclosed historical clock can slip through month close or remain a blocking finding after recalculation.	-
+tests/audit/wave-2/p1-24.spec.ts#1	keep	yes	An office viewer can see restricted personnel files or release controls can open for a future starter without login.	-
+tests/audit/wave-2/p1-24.spec.ts#2	keep	yes	Planning a start can activate employment early or fail to record the scheduled transition.	-
+tests/audit/wave-3/document-pdfs.spec.ts#1	keep	yes	The built sample routes can return an error or non-PDF bytes when rendering the offer or validating the electronic invoice.	-
+tests/audit/wave-3/document-pdfs.spec.ts#2	keep	yes	A completed visit can file duplicate reports or offer a truncated PDF through the office download.	-
+tests/audit/wave-3/e2c-invoice-cancel.spec.ts#1	keep	yes	The phone cancellation filter can discard number search or retain page two and hide the original invoice.	-
+tests/audit/wave-3/e2c-invoice-cancel.spec.ts#2	keep	yes	Returning from correction without live updates can leave the original actionable or show a chain inconsistent with the stored cancellation.	-
+tests/audit/wave-3/e3-accounting.spec.ts#1	keep	yes	Replacing a rejected handover can change its original ZIP, lose an invoice or leave two exports owning the same invoice.	-
+tests/audit/wave-3/e3-incoming.spec.ts#1	keep	yes	An accepted duplicate can overwrite the original invoice or omit its reference and justification.	-
+tests/audit/wave-3/e3-incoming.spec.ts#2	keep	yes	Approving a price variance on partial delivery can apply the wrong credit and leave the supplier balance overstated.	-
+tests/audit/wave-3/invoice-payments.spec.ts#1	keep	yes	Reversal can erase receipt history, fail to restore balances or remove the open item before final settlement.	-
+tests/audit/wave-3/open-items.spec.ts#1	keep	yes	Reversal can conflate discount and payment, or set-off can leave a balance or break reciprocal document links after reload.	-
+tests/audit/wave-3/p1-24a.spec.ts#1	keep	yes	The board can omit closures, unassigned visits or team groups, or fail to apply one of the four horizons.	-
+tests/audit/wave-3/p1-24a.spec.ts#2	keep	yes	Dropping onto an absence can write a visit, or copying, resizing and parking can create time entries or unwanted dispatches.	-
+tests/audit/wave-3/p1-24a.spec.ts#3	keep	no	Keyboard reassignment can target the wrong employee, filters can hide the wrong card or saved calendar preferences can disappear on reload.	-
+tests/audit/wave-3/p1-24a.spec.ts#4	keep	yes	A day lane can lose personnel without login, preset the wrong assignee or allow a resized visit to cross midnight.	-
+tests/audit/wave-3/p1-24a.spec.ts#5	keep	yes	Crowded months can hide absences, lose overflow visits or display a moved visit on a different day from its stored date.	-
