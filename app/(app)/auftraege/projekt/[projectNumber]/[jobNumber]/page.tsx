@@ -8,6 +8,7 @@ import { getJobInstructionItems } from '@/lib/jobs/instruction-items-actions';
 import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { getJobDocuments } from '@/lib/documents/actions';
 import { getInventoryPickerPage, getJobMaterialLines } from '@/lib/inventory/actions';
+import { readCurrentWorkLeadName } from '@/lib/projects/work-lead-reads';
 import { getProjectByNumber } from '@/lib/projects/actions';
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberInfo } from '@/lib/members/actions';
@@ -68,12 +69,24 @@ async function readJobOrderSections(jobResultPromise: ReturnType<typeof getJobBy
   ]);
 }
 
+// Only the office reaches these reads. The URL alone never identifies the lead's project.
+async function readParentLead(
+  orgId: string,
+  projectRead: ReturnType<typeof getProjectByNumber>,
+  jobRead: ReturnType<typeof getJobByNumber>,
+) {
+  const [parent, child] = await Promise.all([projectRead, jobRead]);
+  if (!parent.success || !child.success || child.job.project?.id !== parent.details.project.id) return null;
+  return readCurrentWorkLeadName(orgId, { targetType: 'project', targetId: parent.details.project.id });
+}
+
 async function loadNestedJobDetailReads({
   projectNumber,
   jobNumber,
   activeOrgId,
   userId,
 }: NestedJobDetailReadScope) {
+  const projectResultPromise = getProjectByNumber(decodeURIComponent(projectNumber));
   const jobResultPromise = getJobByNumber(decodeURIComponent(jobNumber));
   const instructionItemsResultPromise = afterJob(jobResultPromise, getJobInstructionItems);
   const documentsResultPromise = afterJob(jobResultPromise, getJobDocuments);
@@ -95,6 +108,7 @@ async function loadNestedJobDetailReads({
 
   const [
     projectResult,
+    projectLead,
     jobResult,
     membersResult,
     instructionItemsResult,
@@ -107,7 +121,8 @@ async function loadNestedJobDetailReads({
     requestEntriesResult,
     [ordersResult, chargingResult, skontoResult],
   ] = await Promise.all([
-    getProjectByNumber(decodeURIComponent(projectNumber)),
+    projectResultPromise,
+    readParentLead(activeOrgId, projectResultPromise, jobResultPromise),
     jobResultPromise,
     getOrgMembersForUser(activeOrgId, userId),
     instructionItemsResultPromise,
@@ -122,6 +137,7 @@ async function loadNestedJobDetailReads({
   ]);
   return {
     projectResult,
+    projectLead,
     jobResult,
     membersResult,
     instructionItemsResult,
@@ -153,17 +169,11 @@ function nestedJobDetailRegions(
     chargingResult,
     skontoResult,
   }: Awaited<ReturnType<typeof loadNestedJobDetailReads>>,
-  memberRows: readonly OrgMemberInfo[],
+  memberRows: readonly OrgMemberInfo[] | null,
   // The job read: its order presence and billing parties sit beside the job.
   { job, orders, billingParties }: Pick<JobByNumber, 'orders' | 'billingParties'> & { job: { id: string } },
 ) {
-  const members: OrgMemberOption[] = memberRows.map((member) => ({
-    userId: member.user_id,
-    firstName: member.first_name,
-    lastName: member.last_name,
-    role: member.role,
-  }));
-  // A failed read stays null so that its region shows the failure instead of an empty list.
+  // A failed read stays null so that its region or picker shows the failure instead of an empty list.
   const instructionItems = instructionItemsResult?.success ? instructionItemsResult.items : null;
   const documents = documentsResult?.success ? documentsResult.documents : null;
   const materialLines = materialLinesResult?.success ? materialLinesResult.lines : null;
@@ -175,6 +185,14 @@ function nestedJobDetailRegions(
     : handoverWorkspaceResult?.error === 'work_handover_not_authorized'
       ? 'not_reviewer'
       : null;
+
+  const members: OrgMemberOption[] | null =
+    memberRows?.map((member) => ({
+      userId: member.user_id,
+      firstName: member.first_name,
+      lastName: member.last_name,
+      role: member.role,
+    })) ?? null;
 
   return {
     members,
@@ -190,6 +208,7 @@ function nestedJobDetailRegions(
     ordersSection: (
       <>
         <WorkOrdersSection
+          key={`orders:${job.id}`}
           orders={ordersResult?.success ? ordersResult.orders : 'failed'}
           extras={ordersResult?.success ? ordersResult.extras : 'failed'}
           offerWork={extraOfferWork({
@@ -200,6 +219,7 @@ function nestedJobDetailRegions(
           skontoTerms={skontoResult && workSkontoTermsState(skontoResult)}
         />
         <WorkChargingBasisSection
+          key={`basis:${job.id}`}
           target={{ targetType: 'job', targetId: job.id }}
           bases={chargingResult?.success ? { versions: chargingResult.versions } : 'failed'}
           order={orders?.job ? 'present' : orders?.project ? 'project' : 'none'}
@@ -233,41 +253,48 @@ async function NestedJobDetailData({
   const reads = await loadNestedJobDetailReads({ projectNumber, jobNumber, activeOrgId, userId: user.id });
   const { projectResult, jobResult, membersResult } = reads;
 
-  // A missing or forbidden job leaves the page; a failed read must not look like one.
-  if (!jobResult.success && !isWorkAbsent(jobResult.error)) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
-  }
-
-  if (!projectResult.success && !isWorkAbsent(projectResult.error)) {
-    return <RegionLoadError title="Das Projekt konnte nicht geladen werden" />;
-  }
-
-  if (!projectResult.success || !jobResult.success) {
+  // Missing or forbidden work leaves the page, also while the other read fails; a failed read alone must
+  // not look like it, and keeps the last page of the job.
+  const leave = (
+    <RouteRedirect href="/auftraege">
+      <NestedJobDetailLoading />
+    </RouteRedirect>
+  );
+  if (!jobResult.success && isWorkAbsent(jobResult.error)) return leave;
+  if (!projectResult.success && isWorkAbsent(projectResult.error)) return leave;
+  const readKey = `${activeOrgId}/${user.id}/${projectNumber}/${jobNumber}`;
+  if (!jobResult.success) {
     return (
-      <RouteRedirect href="/auftraege">
-        <NestedJobDetailLoading />
-      </RouteRedirect>
+      <OfficeJobPage
+        readKey={readKey}
+        failure={<RegionLoadError title="Der Auftrag konnte nicht geladen werden" />}
+      />
     );
   }
 
-  if (!membersResult.success) {
-    return <RegionLoadError title="Der Auftrag konnte nicht geladen werden" />;
+  if (!projectResult.success) {
+    return (
+      <OfficeJobPage
+        readKey={readKey}
+        failure={<RegionLoadError title="Das Projekt konnte nicht geladen werden" />}
+      />
+    );
   }
 
   const { project } = projectResult.details;
   const { job } = jobResult;
-  const regions = nestedJobDetailRegions(reads, membersResult.members, jobResult);
-  if (job.project?.id !== project.id) {
-    return (
-      <RouteRedirect href="/auftraege">
-        <NestedJobDetailLoading />
-      </RouteRedirect>
-    );
-  }
+  const regions = nestedJobDetailRegions(
+    reads,
+    membersResult.success ? membersResult.members : null,
+    jobResult,
+  );
+  if (job.project?.id !== project.id) return leave;
 
   return (
     <OfficeJobPage
+      readKey={readKey}
       job={job}
+      projectLead={reads.projectLead?.success ? { name: reads.projectLead.name } : 'failed'}
       parentProject={{
         id: project.id,
         name: project.name,

@@ -53,7 +53,8 @@ import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
 import { readWorkListPreview } from '@/lib/jobs/work-list-read';
 import { getProjectJobPage } from '@/lib/jobs/list-actions';
 import { readEntityOptions, readSupplierOptions } from '@/lib/jobs/option-server';
-import { jobOptionRequestSchema, supplierOptionSchema } from '@/lib/jobs/option-types';
+import { readInvoiceOrderOptions } from '@/lib/incoming-invoices/comparison-server';
+import { orderOptionSchema, jobOptionRequestSchema, supplierOptionSchema } from '@/lib/jobs/option-types';
 import { getJobParkingContexts, getParkingResponsibleOptions } from '@/lib/parking/actions';
 import { getAssignmentAvailability, getPlanningOptions } from '@/lib/planning/actions';
 import { planningOptionRequestSchema } from '@/lib/planning/option-types';
@@ -167,10 +168,9 @@ function defineRead<Input, Result>(
 
 export const BACKGROUND_READS = {
   'planning-options': defineRead(planningOptionRequestSchema, (input) => getPlanningOptions(input)),
-  // Every entity picker (customers, projects, jobs, equipment, service cases,
-  // inventory items, coverages): one page of a server search plus the labels
-  // of the selected ids.
+  // Separate the office pickers from the job labels used by time history.
   'entity-options': defineRead(jobOptionRequestSchema, (input) => readEntityOptions(input)),
+  'invoice-order-options': defineRead(orderOptionSchema, (input) => readInvoiceOrderOptions(input)),
   'supplier-options': defineRead(supplierOptionSchema, (input) => readSupplierOptions(input)),
   // The Parkplatz alone for `{}`, as a tab from before a deployment asks for it.
   'parked-jobs': defineRead(organizationInput.partial(), readCalendarQueues),

@@ -1,5 +1,6 @@
 import { z } from '@/lib/zod';
 import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import { isStorableText } from '@werkflow/contracts/storable-text';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 import type { TimeCorrectionKind } from './types';
@@ -48,7 +49,7 @@ export const submitTimeCorrectionSchema = z.object({
   organizationId: uuidSchema,
   subjectEmployeeRecordId: uuidSchema,
   kind: z.enum(['add', 'edit', 'delete', 'split', 'reclassify', 'reallocate', 'reassign', 'missed_clock']),
-  reason: z.string().trim().min(3).max(2000),
+  reason: z.string().trim().min(3).max(2000).refine(isStorableText, { message: 'unstorable_text' }),
   /**
    * For an approved correction, `factId` names the applied fact whose interval
    * changes. For live time, `originalTimestamp` names the opened entry of an

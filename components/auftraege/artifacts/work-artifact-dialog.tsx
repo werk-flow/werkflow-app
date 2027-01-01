@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import {
   WORK_ARTIFACT_KIND_LABELS,
@@ -50,6 +51,7 @@ export type WorkArtifactDialogProps = WorkArtifactTarget & {
   isManager: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
+  documentsFailure?: ReadFailure | null;
   evidenceRequirements: WorkArtifactEvidenceRequirement[];
   timeEntryOptions: WorkArtifactTimeSourceOption[];
   recordedVisit: RecordedVisitWindow;

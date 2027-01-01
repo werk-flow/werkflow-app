@@ -42,7 +42,7 @@ export async function seedCompany(world: TestWorld, records: CompanyRecords): Pr
   const seed: CompanySeed = {
     admin: createAdminClient(),
     world,
-    organizationId,
+    organizationId: records.add('organization', 'company', organizationId),
     ownerId: records.add('user', 'karla', users.admin.id),
     officeId: records.add('user', 'konrad', users.buero.id),
     today,

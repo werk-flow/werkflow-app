@@ -76,7 +76,7 @@ export type SetAsideClockRecord = { key: string; capturedAt: string };
 const NO_SESSION = { sessionId: null, version: null };
 
 /** The server's code for an event of a device whose clock is wrong. */
-const DEVICE_CLOCK_WRONG = 'device_clock_wrong';
+export const DEVICE_CLOCK_WRONG = 'device_clock_wrong';
 
 function waitedTooLong(event: StoredTimeEvent, now: Date): boolean {
   return now.getTime() - Date.parse(event.capturedAt) > UNSENT_TIME_EVENT_KEEP_MS;
