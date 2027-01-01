@@ -250,4 +250,52 @@ begin
   end if;
 end $$;
 
+-- A refused removal leaves the dialog free to correct the quantity. Only
+-- the first successful save binds its operation id to the quantity and reason.
+do $$
+declare
+  v_org constant uuid := '98000000-0000-4000-8000-000000000002';
+  v_actor constant uuid := '98000000-0000-4000-8000-000000000001';
+  v_item constant uuid := '98000000-0000-4000-8000-000000000003';
+  v_location constant uuid := '98000000-0000-4000-8000-000000000004';
+  v_operation constant uuid := '98000000-0000-4000-8000-000000000009';
+  v_first record;
+  v_repeat record;
+  v_delta numeric;
+  v_reason text;
+begin
+  begin
+    perform public.record_inventory_movement(v_org, v_actor, v_item, v_location, 'stock_out', -11,
+      p_reason => 'Damage', p_operation_id => v_operation);
+    raise exception 'a manual removal beyond the stock must be refused';
+  exception when raise_exception then
+    if sqlerrm <> 'inventory stock cannot go below zero' then raise; end if;
+  end;
+
+  select * into strict v_first from public.record_inventory_movement(v_org, v_actor, v_item, v_location,
+    'stock_out', -2, p_reason => 'Damage', p_operation_id => v_operation);
+  select * into strict v_repeat from public.record_inventory_movement(v_org, v_actor, v_item, v_location,
+    'stock_out', -2, p_reason => 'Damage', p_operation_id => v_operation);
+  if v_repeat.movement_id is distinct from v_first.movement_id
+    or v_repeat.quantity_before is distinct from 10 or v_repeat.quantity_after is distinct from 8 then
+    raise exception 'a repeated manual removal must return the first movement and its balances';
+  end if;
+
+  for v_delta, v_reason in values (-3, 'Damage'), (-2, 'Loss') loop
+    begin
+      perform public.record_inventory_movement(v_org, v_actor, v_item, v_location, 'stock_out', v_delta,
+        p_reason => v_reason, p_operation_id => v_operation);
+      raise exception 'a repeated manual removal with a changed quantity or reason must be refused';
+    exception when raise_exception then
+      if sqlerrm <> 'material_idempotency_conflict' then raise; end if;
+    end;
+  end loop;
+  if (select count(*) from public.inventory_movements
+      where organization_id = v_org and operation_id = v_operation) is distinct from 1
+    or (select quantity_on_hand from public.inventory_stock_levels
+      where organization_id = v_org and item_id = v_item and location_id = v_location) is distinct from 8 then
+    raise exception 'a retried manual removal must reduce stock only once and write one movement';
+  end if;
+end $$;
+
 rollback;
