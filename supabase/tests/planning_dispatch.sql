@@ -2,7 +2,9 @@
 -- "seen and accepted", a moved visit keeps its customer commitment and
 -- invalidates the acknowledgement, a batch move is all or nothing with
 -- per-visit history, and dispatch rows stay private to managers, recipients
--- and their organization.
+-- and their organization. A dispatch sent again answers the first one, and a
+-- changed one under the same key is refused (migration
+-- 20271222120165_refuse_a_changed_repeat_of_a_dispatch.sql).
 begin;
 
 insert into auth.users (
@@ -38,7 +40,13 @@ insert into public.jobs (id, organization_id, title, job_number, created_by) val
 ('77000000-0000-4000-8000-000000000022', '77000000-0000-4000-8000-000000000010',
  'Begonnener Besuch', 'DIS-0003', '77000000-0000-4000-8000-000000000001'),
 ('77000000-0000-4000-8000-000000000023', '77000000-0000-4000-8000-000000000010',
- 'Ungeplanter Auftrag', 'DIS-0004', '77000000-0000-4000-8000-000000000001');
+ 'Ungeplanter Auftrag', 'DIS-0004', '77000000-0000-4000-8000-000000000001'),
+('77000000-0000-4000-8000-000000000024', '77000000-0000-4000-8000-000000000010',
+ 'Erneut gesendeter Auftrag', 'DIS-0005', '77000000-0000-4000-8000-000000000001'),
+('77000000-0000-4000-8000-000000000025', '77000000-0000-4000-8000-000000000010',
+ 'Anderer Auftrag', 'DIS-0006', '77000000-0000-4000-8000-000000000001'),
+('77000000-0000-4000-8000-000000000026', '77000000-0000-4000-8000-000000000011',
+ 'Fremder Auftrag', 'DIS-0007', '77000000-0000-4000-8000-000000000003');
 
 create function pg_temp.timed_item(job_id uuid, local_day date, local_time time)
 returns jsonb language sql as $$
@@ -290,6 +298,141 @@ begin
      or exists (select 1 from public.planning_dispatch_events where organization_id = org)
      or exists (select 1 from public.planning_customer_commitments where organization_id = org)
     then raise exception 'another organization could read dispatch rows'; end if;
+end;
+$$;
+
+-- A dispatch sent again under its key: unchanged content answers the first
+-- dispatch, changed content is refused and changes nothing.
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+
+-- The dispatch's id, or the refusal. Each call carries another readiness
+-- picture, as the server composes it anew on each press.
+create function pg_temp.issue_answer(
+  visit uuid, job uuid, recipients uuid[], note text, attempt uuid,
+  actor uuid default '77000000-0000-4000-8000-000000000001'
+) returns text language plpgsql as $$
+declare
+  readiness constant text := gen_random_uuid()::text;
+begin
+  return public.issue_planning_dispatch(
+    '77000000-0000-4000-8000-000000000010', actor, visit, job, recipients, note,
+    jsonb_build_object('picture', readiness), md5(readiness) || md5(readiness), attempt
+  )::text;
+exception when raise_exception then
+  return sqlerrm;
+end;
+$$;
+
+-- Everything a dispatch writes, to compare before and after.
+create function pg_temp.dispatch_rows() returns jsonb language sql as $$
+  select jsonb_build_array(
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatches entry),
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_revisions entry),
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_recipients entry),
+    (select jsonb_agg(to_jsonb(entry) order by entry.id) from public.planning_dispatch_events entry)
+  );
+$$;
+
+-- A dispatch issued before the migration has no claim.
+create function pg_temp.forget_claim(attempt uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from app_private.write_attempts claim
+  where claim.organization_id = '77000000-0000-4000-8000-000000000010' and claim.attempt_key = attempt;
+$$;
+grant execute on all functions in schema pg_temp to service_role;
+
+set local role service_role;
+do $$
+declare
+  org constant uuid := '77000000-0000-4000-8000-000000000010';
+  repeated_job constant uuid := '77000000-0000-4000-8000-000000000024';
+  other_job constant uuid := '77000000-0000-4000-8000-000000000025';
+  foreign_job constant uuid := '77000000-0000-4000-8000-000000000026';
+  attempt constant uuid := '77000000-0000-4000-8000-000000000050';
+  visit_attempt constant uuid := '77000000-0000-4000-8000-000000000051';
+  refused_attempt constant uuid := '77000000-0000-4000-8000-000000000052';
+  note constant text := 'Schlüssel beim Hausmeister.';
+  employee_record uuid;
+  colleague_record uuid;
+  both_records uuid[];
+  visit uuid;
+  first_answer text;
+  rows_before jsonb;
+begin
+  select id into employee_record from public.employee_records
+  where organization_id = org and user_id = '77000000-0000-4000-8000-000000000002';
+  select id into colleague_record from public.employee_records
+  where organization_id = org and user_id = '77000000-0000-4000-8000-000000000004';
+  both_records := array[employee_record, colleague_record];
+  select id into visit from public.planning_occurrences
+  where job_id = '77000000-0000-4000-8000-000000000021' order by start_at limit 1;
+
+  -- A job.
+  first_answer := pg_temp.issue_answer(null, repeated_job, both_records, note, attempt);
+  if not exists (select 1 from public.planning_dispatches
+                 where id::text = first_answer and job_id = repeated_job)
+    then raise exception 'the job was not dispatched: %', first_answer; end if;
+  rows_before := pg_temp.dispatch_rows();
+  if pg_temp.issue_answer(null, repeated_job, both_records, note, attempt) is distinct from first_answer
+    then raise exception 'the same dispatch sent again did not answer the first one'; end if;
+  if pg_temp.issue_answer(
+       null, repeated_job, array[colleague_record, employee_record, colleague_record],
+       '  ' || note || ' ', attempt
+     ) is distinct from first_answer
+    then raise exception 'the same recipients in another order were not a repeat'; end if;
+  if pg_temp.issue_answer(null, repeated_job, both_records, 'Schlüssel beim Nachbarn.', attempt)
+     is distinct from 'attempt_changed'
+    then raise exception 'a repeat with a changed note was not refused'; end if;
+  if pg_temp.issue_answer(null, repeated_job, both_records, null, attempt) is distinct from 'attempt_changed'
+    then raise exception 'a repeat without its note was not refused'; end if;
+  if pg_temp.issue_answer(null, repeated_job, array[employee_record], note, attempt)
+     is distinct from 'attempt_changed'
+    then raise exception 'a repeat with changed recipients was not refused'; end if;
+  if pg_temp.issue_answer(null, other_job, both_records, note, attempt) is distinct from 'attempt_changed'
+    then raise exception 'a repeat for another job was not refused'; end if;
+  if pg_temp.issue_answer(visit, null, null, note, attempt) is distinct from 'attempt_changed'
+    then raise exception 'a repeat for a visit instead of the job was not refused'; end if;
+  if pg_temp.dispatch_rows() is distinct from rows_before
+    then raise exception 'a repeated or refused dispatch changed rows'; end if;
+
+  -- A visit: its recipients are the assigned people, so sent ones never count.
+  first_answer := pg_temp.issue_answer(visit, null, null, null, visit_attempt);
+  if not exists (select 1 from public.planning_dispatches
+                 where id::text = first_answer and occurrence_id = visit)
+    then raise exception 'the visit was not dispatched: %', first_answer; end if;
+  rows_before := pg_temp.dispatch_rows();
+  if pg_temp.issue_answer(visit, null, array[colleague_record], '', visit_attempt) is distinct from first_answer
+    then raise exception 'the same visit sent again did not answer the first dispatch'; end if;
+  if pg_temp.issue_answer(visit, null, null, note, visit_attempt) is distinct from 'attempt_changed'
+    then raise exception 'a repeat of a visit with a changed note was not refused'; end if;
+
+  -- Without a claim the first repeat is answered unchecked, and its content is the claim from then on.
+  perform pg_temp.forget_claim(visit_attempt);
+  if pg_temp.issue_answer(visit, null, null, note, visit_attempt) is distinct from first_answer
+    then raise exception 'a dispatch from before the claims was not answered'; end if;
+  if pg_temp.issue_answer(visit, null, null, null, visit_attempt) is distinct from 'attempt_changed'
+    then raise exception 'the first repeat of an older dispatch did not claim its key'; end if;
+  if pg_temp.dispatch_rows() is distinct from rows_before
+    then raise exception 'a repeated or refused visit dispatch changed rows'; end if;
+
+  -- A refused attempt keeps nothing: the corrected one under its key is a first attempt.
+  if pg_temp.issue_answer(null, other_job, '{}', note, refused_attempt)
+     is distinct from 'dispatch_requires_recipients'
+    then raise exception 'a job dispatch without recipients was not refused'; end if;
+  if pg_temp.issue_answer(null, foreign_job, both_records, note, refused_attempt)
+     is distinct from 'dispatch_job_not_found'
+    then raise exception 'another organization''s job was not refused'; end if;
+  if pg_temp.issue_answer(
+       null, other_job, both_records, note, refused_attempt, '77000000-0000-4000-8000-000000000003'
+     ) is distinct from 'not_authorized'
+    then raise exception 'an actor of another organization was not refused'; end if;
+  if pg_temp.dispatch_rows() is distinct from rows_before
+    then raise exception 'a refused first attempt changed rows'; end if;
+  first_answer := pg_temp.issue_answer(null, other_job, both_records, note, refused_attempt);
+  if not exists (select 1 from public.planning_dispatches
+                 where id::text = first_answer and job_id = other_job)
+    then raise exception 'a corrected attempt was not dispatched: %', first_answer; end if;
 end;
 $$;
 
