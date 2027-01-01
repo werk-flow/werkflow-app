@@ -40,8 +40,23 @@ export function flowPlan(names: readonly string[], part: number | undefined, que
 
 export const KEYBOARD_CHECK = 'Keyboard ready';
 
-// Maestro copies the driver's growing log into each flow's folder. Stop at the first
-// snapshot with the error, even if a later failure has the same lines.
+const DRIVER = '-[maestro_driver_iosUITests.maestro_driver_iosUITests testHttpServer]';
+
+// The driver survives some errors, so only the last one before its end says why it ended. A request after that
+// error means the driver went on.
+function driverCrashed(log: string): boolean {
+  const end = log.indexOf(`Test Case '${DRIVER}' failed (`);
+  if (end < 0 || !log.includes('Restarting after unexpected exit, crash, or test timeout', end)) return false;
+  const last = log.slice(log.lastIndexOf(': error: ', end), end);
+  return (
+    last.startsWith(`: error: ${DRIVER} : Failed to resolve query:`) &&
+    /^.*kAXErrorInvalidUIElement\b/.test(last) &&
+    !/^(?:Test Case |Restarting )|\[FlyingFox\] .*request: /m.test(last)
+  );
+}
+
+// Maestro copies the driver's growing log into each flow's folder, so the first flow whose log holds the crash is
+// the interrupted one.
 export function secondStart(run: {
   platform: 'ios' | 'android';
   start: 1 | 2;
@@ -59,28 +74,16 @@ export function secondStart(run: {
   );
   if (run.keyboard) {
     const keyboard = run.xctest.get(KEYBOARD_CHECK);
-    if (!keyboard || keyboard.includes('kAXErrorInvalidUIElement')) return;
+    if (!keyboard || driverCrashed(keyboard)) return;
     if (results.get(KEYBOARD_CHECK) !== 'Passed') return;
   }
 
-  const server = '-[maestro_driver_iosUITests.maestro_driver_iosUITests testHttpServer]';
   let earlierFailure = false;
   for (const [index, { name }] of run.flows.entries()) {
     const log = run.xctest.get(name);
     if (!log) return;
-    const error = /^.*: error: .*kAXErrorInvalidUIElement\b.*$/m.exec(log);
-    if (error) {
-      if (results.get(name) !== 'Failed' || !error[0].includes(`${server} : Failed to resolve query:`))
-        return;
-      // XCTest can log a request after teardown. A new request before it means the driver went on.
-      const end = log.slice(error.index + error[0].length);
-      const failure = end.indexOf(`Test Case '${server}' failed (`);
-      if (
-        failure < 0 ||
-        /^(?:Test Case |Restarting )|: error: |\[FlyingFox\] .*request: /m.test(end.slice(0, failure)) ||
-        !end.slice(failure).includes('Restarting after unexpected exit, crash, or test timeout')
-      )
-        return;
+    if (driverCrashed(log)) {
+      if (results.get(name) !== 'Failed') return;
       return { name, files: run.flows.slice(index).map(({ file }) => file), earlierFailure };
     }
     if (results.get(name) !== 'Passed') earlierFailure = true;

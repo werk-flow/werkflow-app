@@ -37,6 +37,16 @@ test('the first failed flow with the driver crash starts again with its suffix, 
   });
 });
 
+test('an error the driver survived does not hide the crash after it', () => {
+  const survived = `${error}\n[FlyingFox] <127.0.0.1> request: GET /viewHierarchy\n`;
+  const xctest = new Map(run.xctest)
+    .set('Keyboard ready', survived)
+    .set('Einsatz', survived)
+    .set(interrupted, survived + crash)
+    .set('Today without signal', survived + crash);
+  expect(plan.secondStart({ ...run, xctest })?.files).toEqual(['visit-outcome.yaml', 'today-offline.yaml']);
+});
+
 test('an earlier assertion keeps the job red even if the remaining flows pass', () => {
   expect(
     plan.secondStart({ ...run, output: run.output.replace('[Passed] Einsatz', '[Failed] Einsatz') }),
