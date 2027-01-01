@@ -54,11 +54,15 @@ test('the phone shows every period with every number and its counts, in the orde
   expect(words(first)).toContain('Anteil 0 Zusammen 9');
 });
 
-test('only the running period says so, on both layouts', () => {
+test('only the running period says so, and the phone explains each group once', () => {
   const { panels, table } = layouts(render());
   expect(count(panels, 'Bis jetzt')).toBe(1);
   expect(count(table, 'bis jetzt')).toBe(1);
   expect(words(table)).toContain('KW 10 bis jetzt 01.03.–02.03. KW 9 02.03.–03.03.');
+  for (const { hint } of groups) {
+    expect(count(panels, hint)).toBe(1);
+    expect(count(table, hint)).toBe(1);
+  }
 });
 
 test('the table has a header for each row and group beside every number', () => {

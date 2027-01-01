@@ -18,6 +18,7 @@ import {
   finalWholeAnswer,
   questionAnswer,
   resendableQuestion,
+  rowRunning,
   runningStep,
   threadListState,
   timelineEntries,
@@ -115,6 +116,14 @@ test('a question waits for an answer once its turn ended, until a message follow
   // A question whose asking answer is on an older page has ended its turn.
   expect(questionAnswer([asked], asked)).toBe('open');
   expect(questionAnswer([...thread, question('c1:tool:2', 4)], asked)).toBe('closed');
+});
+
+test('a tool row left running by a turn that ended shows as broken off', () => {
+  const running = tool('c1:tool:1', 3, { status: 'streaming', revision: 1, outcome: null });
+  const answer = message('c1:assistant', 2, { status: 'streaming' });
+  expect(rowRunning([answer, running], running)).toBe(true);
+  expect(rowRunning([{ ...answer, status: 'failed' }, running], running)).toBe('stopped');
+  expect(rowRunning([answer], tool('c1:tool:2', 4))).toBe(false);
 });
 
 test('an opened tool row lists its input and records without ids, and links only into the app', () => {

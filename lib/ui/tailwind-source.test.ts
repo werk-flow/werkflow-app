@@ -108,6 +108,8 @@ test('an excluded word counts as a class wherever it may become one', () => {
     '<SheetContent size="blur" />',
     '<p className={"flex\\nblur\\tp-2"} />',
     'const HIDDEN = "blur";',
+    'const looks = { soft: "blur" };',
+    'const looks = ["blur"];',
     'element.classList.add("blur");',
     'element.addEventListener("focus", () => element.classList.add("blur"));',
     'function look(tone = "blur") {}',
