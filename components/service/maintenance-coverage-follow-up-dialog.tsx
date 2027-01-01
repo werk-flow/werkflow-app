@@ -12,7 +12,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
-import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import type { PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
@@ -22,6 +22,8 @@ import { useFocusAfterRetry } from './maintenance-dialog-focus';
 import { serviceCaseForm } from './service-case-form-sections';
 
 type CoverageFollowUpDialogProps = {
+  /** Kept by the page, so a save repeated after closing the dialog is still the same attempt. */
+  attempt: PayloadAttemptKey;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   coverage: MaintenanceCoverageItem;
@@ -32,6 +34,7 @@ type CoverageFollowUpDialogProps = {
 
 /** The follow-up's fields, their errors after a first submit, and the create. */
 function useCoverageFollowUpForm({
+  attempt,
   onOpenChange,
   coverage,
   currentActorId,
@@ -49,7 +52,6 @@ function useCoverageFollowUpForm({
   const [dueAt, setDueAt] = useState(() => tomorrowMorningInBerlin());
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
-  const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(async () => {
     const dueDate = parseBerlinDateTimeInput(dueAt);
@@ -117,13 +119,14 @@ function useCoverageFollowUpForm({
 }
 
 export function MaintenanceCoverageFollowUpDialog({
+  attempt,
   open,
   onOpenChange,
   coverage,
   currentActorId,
   owners,
 }: CoverageFollowUpDialogProps): ReactElement {
-  const form = useCoverageFollowUpForm({ onOpenChange, coverage, currentActorId, owners });
+  const form = useCoverageFollowUpForm({ attempt, onOpenChange, coverage, currentActorId, owners });
   const { title, setTitle, note, setNote, dueAt, setDueAt, error, isPending, titleError, dueError } = form;
   useFocusAfterRetry(owners === null, () => document.getElementById('coverage-follow-up-owner'));
   const fields = (

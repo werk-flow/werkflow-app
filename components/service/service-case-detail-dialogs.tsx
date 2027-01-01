@@ -14,7 +14,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
-import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import type { PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
 import { createCustomerFollowUp } from '@/lib/customer-relationships/actions';
 import { parseBerlinDateTimeInput, tomorrowMorningInBerlin } from '@werkflow/domain/berlin';
@@ -297,13 +297,15 @@ export function ServiceCaseEvidenceDialog({
 }
 
 type FollowUpDialogProps = {
+  /** Kept by the page, so a save repeated after closing the dialog is still the same attempt. */
+  attempt: PayloadAttemptKey;
   workspace: ServiceCaseDetailWorkspace;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
 /** The follow-up's fields, their errors after a first submit, and the create. */
-function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDialogProps, 'open'>) {
+function useServiceCaseFollowUpForm({ attempt, workspace, onOpenChange }: Omit<FollowUpDialogProps, 'open'>) {
   const currentOwner = workspace.followUpOwners.find((owner) => owner.userId === workspace.currentActorId);
   const [title, setTitle] = useState(`Servicefall ${workspace.serviceCase.caseNumber} nachfassen`);
   const [note, setNote] = useState('');
@@ -311,7 +313,6 @@ function useServiceCaseFollowUpForm({ workspace, onOpenChange }: Omit<FollowUpDi
   const [dueAt, setDueAt] = useState(() => tomorrowMorningInBerlin());
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
-  const attempt = usePayloadAttemptKey();
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(async () => {
     const dueDate = parseBerlinDateTimeInput(dueAt);
@@ -430,8 +431,13 @@ function FollowUpFields({
   );
 }
 
-export function FollowUpDialog({ workspace, open, onOpenChange }: FollowUpDialogProps): ReactElement {
-  const form = useServiceCaseFollowUpForm({ workspace, onOpenChange });
+export function FollowUpDialog({
+  attempt,
+  workspace,
+  open,
+  onOpenChange,
+}: FollowUpDialogProps): ReactElement {
+  const form = useServiceCaseFollowUpForm({ attempt, workspace, onOpenChange });
   const { error, isPending, submit } = form;
   return (
     <DialogLayout

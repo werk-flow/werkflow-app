@@ -618,8 +618,18 @@ test('a contract follow-up names a failed owner read once, takes its retry and s
   expect(first).toMatchObject({ attemptKey: expect.any(String) });
   expect(retryInput).toEqual(first);
   await expect(owner).toBeFocused();
+
+  // Closing the dialog after a lost answer keeps the attempt for the same values.
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dialog öffnen', exact: true }).click();
+  await save.click();
+  await expectHeldWrite(page, 'create-follow-up', 'create-follow-up', 'create-follow-up');
+  expect((await sentWrites(page))[2]?.input).toEqual(first);
   await answerHeldWrite(page, null);
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('an untyped action rejection keeps the failed save visible until the next denied refresh clears the rows', async ({

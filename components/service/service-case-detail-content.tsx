@@ -16,6 +16,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView } from '@/hooks/use-live-view';
+import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isEventForRow } from '@/lib/realtime/events';
 import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
@@ -278,6 +279,7 @@ export function ServiceCaseDetailContent({
 }): ReactElement {
   const [dialog, setDialog] = useState<CaseDialog | null>(null);
   const close = () => setDialog(null);
+  const followUpAttempt = usePayloadAttemptKey();
   const live = useServiceCaseDetailLive(initial);
   const workspace = live.data ?? initial;
   const item = workspace.serviceCase;
@@ -343,7 +345,9 @@ export function ServiceCaseDetailContent({
       {dialog === 'relations' && (
         <RelationDialog open onOpenChange={close} workspace={workspace} onSaved={settleOn('relations')} />
       )}
-      {dialog === 'follow-up' && <FollowUpDialog open onOpenChange={close} workspace={workspace} />}
+      {dialog === 'follow-up' && (
+        <FollowUpDialog open onOpenChange={close} workspace={workspace} attempt={followUpAttempt} />
+      )}
     </>
   );
 }

@@ -343,7 +343,9 @@ declare
   attempt constant uuid := '10100000-0000-4000-8000-000000000103';
   free_key constant uuid := '10100000-0000-4000-8000-000000000104';
   due constant timestamptz := '2037-09-01T08:00:00Z';
-  payload constant jsonb := jsonb_build_object('title', ' Delta ', 'owner_user_id', office, 'due_at', due);
+  site constant uuid := '10100000-0000-0000-0000-000000000022';
+  payload constant jsonb := jsonb_build_object('title', ' Delta ', 'owner_user_id', office, 'due_at', due,
+    'source_type', 'site', 'source_id', site);
   signature constant text := 'public.create_client_follow_up_once(uuid,uuid,uuid,uuid,jsonb)';
   saved public.client_follow_ups;
   repeated public.client_follow_ups;
@@ -360,6 +362,12 @@ begin
     or repeated is distinct from saved or pg_temp.follow_up_writes() is distinct from '[2,2]'::jsonb then
     raise exception 'a repeated follow-up did not leave one new row and one event under its key';
   end if;
+  if (saved.source_type, saved.source_id) is distinct from ('site'::text, site)
+    or (select event_payload from public.client_follow_up_events
+        where organization_id = org and follow_up_id = attempt and event_type = 'created') is distinct from
+      jsonb_build_object('ownerUserId', office, 'dueAt', due, 'sourceType', 'site', 'sourceId', site) then
+    raise exception 'a follow-up lost its source in the row or in its history';
+  end if;
 
   for refused in select * from (values
     (manager, attempt, customer, payload || '{"note":"Delta"}', 'attempt_changed'),
@@ -367,7 +375,9 @@ begin
     (office, attempt, customer, payload, 'attempt_changed'),
     (worker, attempt, customer, payload, 'not_authorized'),
     (outsider, free_key, customer, payload, 'not_authorized'),
-    (manager, free_key, other_customer, payload, 'follow-up customer organization mismatch')
+    (manager, free_key, other_customer, payload, 'follow-up customer organization mismatch'),
+    (manager, free_key, customer, jsonb_set(payload, '{source_id}', to_jsonb(free_key)),
+      'follow-up site source mismatch')
   ) as calls(actor, key, client, input, refusal) loop
     if pg_temp.exception_refusal(format('select public.create_client_follow_up_once(%L,%L,%L,%L,%L)',
       org, refused.actor, refused.key, refused.client, refused.input)) is distinct from refused.refusal then

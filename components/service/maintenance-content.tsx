@@ -11,6 +11,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
+import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
@@ -346,6 +347,7 @@ function MaintenanceWorkspaceDialogs({
 }): ReactElement {
   const { coverageDocuments, setCoverageDocuments, coverageFollowUp, setCoverageFollowUp } = targets;
   const { dueAction, setDueAction } = targets;
+  const followUpAttempt = usePayloadAttemptKey();
   return (
     <>
       {coverageDocuments && (
@@ -360,6 +362,7 @@ function MaintenanceWorkspaceDialogs({
       {coverageFollowUp && (
         <MaintenanceCoverageFollowUpDialog
           open
+          attempt={followUpAttempt}
           onOpenChange={(open) => {
             if (!open) setCoverageFollowUp(null);
           }}
