@@ -263,6 +263,10 @@ test('an own removal that drops the article from the page leaves no removed supp
   await expect(confirmation).toHaveCount(0);
   await expect(article.getByText('Noch kein Lieferant hinterlegt.')).toBeVisible();
   await expect(article.getByRole('button', { name: 'Lieferant hinzufügen' })).toBeEnabled();
+  // A read that found no price is not a failed one.
+  await article.getByRole('tab', { name: 'Preise' }).click();
+  await expect(article.getByText('Noch kein Preis erfasst.')).toBeVisible();
+  await expect(article.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
 });
 
 test('a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable', async ({

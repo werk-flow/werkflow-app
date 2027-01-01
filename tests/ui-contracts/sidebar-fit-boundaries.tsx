@@ -1,6 +1,4 @@
 import { AccountingHandoverFixture } from './accounting-handover-fixture';
-import { OrganizationExportSection } from '@/components/settings/organization-export/organization-export-section';
-import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
 import { KnowledgeFixture } from './knowledge-fixture';
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
@@ -17,8 +15,6 @@ import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
 import { TimeSettings } from '@/components/settings/time-settings';
 import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
-import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
-import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
@@ -243,25 +239,6 @@ function PersonnelRoute(): ReactElement {
   );
 }
 
-const INVOICES = (
-  <InvoiceSettingsPage
-    organizationId={ORGANIZATION}
-    canEdit
-    read={{
-      version: 0,
-      paymentDueDays: 14,
-      discountDays: null,
-      discountBasisPoints: null,
-      releaseRequired: false,
-      numbering: {
-        numberYear: 2037,
-        series: [],
-        kinds: { rechnung: '', anzahlungsrechnung: '', abschlagsrechnung: '', schlussrechnung: '' },
-      },
-    }}
-  />
-);
-
 function TimeRoute(): ReactElement {
   return (
     <TimeSettings
@@ -333,17 +310,10 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (knowledge) return <KnowledgeFixture organizationId={ORGANIZATION} loading={loading} />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
-  if (ownsFrame && section.slug === 'datenexport')
-    return loading ? (
-      <OrganizationExportSkeleton />
-    ) : (
-      <OrganizationExportSection organizationId={ORGANIZATION} exports={[]} />
-    );
   if (ownsFrame && section.slug === 'mitarbeiter')
     return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
-  if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
   if (ownsFrame && section.slug === 'zeiterfassung')
     return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;

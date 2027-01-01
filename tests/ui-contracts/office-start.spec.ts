@@ -598,6 +598,7 @@ for (const width of [375, 1280]) {
       if (!calendar || !bounds) throw new Error('Missing calendar or panel');
       expect(calendar.x + calendar.width).toBeLessThanOrEqual(bounds.x);
     }
+    await expect(panel.getByRole('status')).toContainText('Einsätze werden geladen');
     await answerVisit(page);
     const visit = panel.locator('[data-dispatch-occurrence]');
     await expect(visit).toBeVisible();
