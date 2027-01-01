@@ -96,7 +96,7 @@ describe('inverseChanges', () => {
     expect(inverseChanges(confirmed, { plannedDate: '2026-10-10' })).toEqual({ plannedDate: '2026-10-05' });
     expect(inverseChanges(confirmed, { plannedTime: '09:00' })).toEqual({ plannedTime: '08:00' });
     expect(
-      inverseChanges(visit(), {
+      inverseChanges(visit({ occurrenceId: 'job-1' }), {
         plannedDate: '2026-10-10',
         assignedUserIds: ['user-b'],
         assignedEmployeeRecordIds: ['record-b'],
