@@ -2,7 +2,7 @@
 -- of a customer, contact or site keeps its history
 -- (migration 20261130090001_archive_customers_and_keep_master_data_history.sql).
 -- An edit of a contact or site is saved only over the values its form showed
--- (migration 20271222120155_save_the_shown_site_and_contact_values.sql).
+-- (migration 20271222120207_save_the_shown_site_and_contact_values.sql).
 begin;
 
 insert into auth.users (
@@ -308,7 +308,7 @@ begin
 end;
 $$;
 
--- An edit carries the values its form opened with (20271222120155): a colleague's change of
+-- An edit carries the values its form opened with (20271222120207): a colleague's change of
 -- another field stays, a change of the same field refuses the whole edit, and the same save
 -- sent again writes nothing.
 insert into public.client_contacts (id, organization_id, client_id, name, role, phone, notes, is_primary) values
