@@ -29,7 +29,7 @@ declare global {
       /** Whether the workspace read fails, the page's own included. */
       failing: boolean;
       loading: 'route' | 'switch' | false;
-      /** Whether the live reads of the open page are refused for lack of access. */
+      /** Whether the reads of the open page, its route's included, are refused for lack of access. */
       refused: boolean;
       /** Whether the completed visits stand below the lists, as on the page itself. */
       visits: boolean;
@@ -90,8 +90,12 @@ export function MaintenancePageContractFixture() {
   const input = Object.fromEntries(useSearchParams());
   const [, readAgain] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
-    window.addEventListener(ROUTE_REFRESH_EVENT, readAgain);
-    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, readAgain);
+    const refresh = () => {
+      // Without access the page's read redirects: the open page gets no new rows while it still shows.
+      if (!window.maintenancePageContract.refused) readAgain();
+    };
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
   const { failing, loading, visits } = window.maintenancePageContract;
   return (

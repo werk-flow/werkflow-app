@@ -247,7 +247,7 @@ test('a visit just settled stays away when the office looks at „Erledigt“ an
   refresh.resolve();
 });
 
-/** A return after a long absence reads every live view of the open page again, and not its route. */
+/** A return after a long absence reads every live view of the open page again, and its route. */
 async function returnAfterAbsence(page: Page): Promise<void> {
   await page.clock.setFixedTime(new Date('2037-11-20T10:00:00Z'));
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
