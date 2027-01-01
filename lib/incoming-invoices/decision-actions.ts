@@ -45,6 +45,7 @@ const refusal = writeRefusalFor(
 );
 
 async function writeInvoice(input: Input): Promise<Result> {
+  let writeStarted = false;
   try {
     const caller = await resolveManagerContext();
     if (!caller.success) return caller;
@@ -59,6 +60,7 @@ async function writeInvoice(input: Input): Promise<Result> {
       p_attempt_key: input.attemptKey,
     };
     const db = createSupabaseAdminClient();
+    writeStarted = true;
     const { data, error } =
       'decision' in input
         ? await db.rpc(
@@ -83,7 +85,7 @@ async function writeInvoice(input: Input): Promise<Result> {
     return { success: true, version: data };
   } catch (error) {
     logError('incoming invoice write: unexpected error', error);
-    return { success: false, error: 'unexpected_error' };
+    return { success: false, error: writeStarted ? 'unconfirmed' : 'unexpected_error' };
   }
 }
 
