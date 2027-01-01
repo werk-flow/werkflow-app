@@ -979,6 +979,12 @@ for (const [width, week] of [
   });
 }
 
+test('an employee without a board row sees their assigned visit in the day', async ({ page }) => {
+  await openWeek(page, 375, 'calendar&populated&today&employee&outside');
+  await page.evaluate(() => window.hydrateWeek());
+  await expect(page.getByRole('button', { name: /Rohrprüfung/ })).toBeVisible();
+});
+
 for (const width of [320, 375]) {
   test(`the first ${width} px frame of an own week holds the days without a name or the desktop grid`, async ({
     page,

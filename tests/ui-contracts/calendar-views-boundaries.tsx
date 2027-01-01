@@ -794,6 +794,7 @@ const monthJobs = [
       ['r1'],
       ['worker'],
     ),
+    jobNumber: index === 0 ? 'A-125' : null,
     startAt: `2026-06-17T0${6 + index}:00:00Z`,
     endAt: `2026-06-17T${String(8 + index).padStart(2, '0')}:00:00Z`,
     estimatedDurationMinutes: 120,
@@ -881,7 +882,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                   todayIso: '2026-06-15',
                   jobs,
                   entries,
-                  members,
+                  members: personal ? members.slice(0, 1) : members,
                   holidays: crowded
                     ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }
                     : holidays,

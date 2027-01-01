@@ -82,8 +82,12 @@ const prefetched = {
       {
         ...contractJob('Rohrprüfung'),
         plannedDate: initialDate,
-        ...(personal && { assignedUserIds: ['contract-caller'] }),
-        ...((personal || overlap) && { assignedEmployeeRecordIds: ['r1'] }),
+        ...(personal && {
+          assignedUserIds: ['contract-caller'],
+          // Without a row the visit names only the account.
+          ...(!people && { plannedTime: '08:30' }),
+        }),
+        ...(people > 0 && (personal || overlap) && { assignedEmployeeRecordIds: ['r1'] }),
       },
     ],
     vacation: [],
