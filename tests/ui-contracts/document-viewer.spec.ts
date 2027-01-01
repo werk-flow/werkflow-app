@@ -67,17 +67,16 @@ test('the keyboard reaches the end of the longest allowed name on a small phone,
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 667 });
-  await page.addInitScript(
-    (name) => {
-      window.uiContractFiles = [name];
-    },
-    `${'W'.repeat(496)}.pdf`,
-  );
+  const name = `${'W'.repeat(496)}.pdf`;
+  await page.addInitScript((file) => {
+    window.uiContractFiles = [file];
+  }, name);
   await page.route('http://localhost/contract.pdf', (route) => route.fulfill({ body: '' }));
   await openContractFixture(page, 'document-viewer', { stylesheet: true });
   await page.getByRole('button', { name: 'Dokument öffnen' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('iframe')).toBeAttached();
+  await expect(dialog.getByRole('heading')).toHaveText(name);
   const download = dialog.getByRole('button', { name: 'Herunterladen' });
   await expect(download).toBeInViewport({ ratio: 1 });
   /** Whether the last letter of the name can be seen: nothing cuts it off or covers it. */

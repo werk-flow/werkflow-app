@@ -170,6 +170,8 @@ for (const width of [375, 1280])
     await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(link).toBeFocused();
     expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
     expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
   });

@@ -176,7 +176,8 @@ test('the returning connection sends every photo it had stopped again, not only 
   const lost = calls();
   photos.reconnect();
   await flush();
-  expect(calls()).toEqual([...lost, ...lost]);
+  // Each of the two once more; which goes first does not matter.
+  expect(calls().slice(lost.length).toSorted()).toEqual(lost.toSorted());
   await answer(2, { success: true });
   await answer(3, { success: true });
   expect(photos.missingOf('heizung')).toEqual([]);

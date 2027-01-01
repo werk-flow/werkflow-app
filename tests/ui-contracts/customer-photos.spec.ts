@@ -1123,9 +1123,23 @@ test('the last step names a photo to take again only when it opens at 375 px', a
   await press(page, 'Zum Foto Typenschild');
   await expect(photoStep(page, 2)).toBeVisible();
   // A plate nobody can reach must not keep the customer searching or opening the device.
-  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+  const advice = page.getByRole('main').getByRole('status');
+  await expect(advice).toHaveText(
     'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
   );
+  // The advice stands there in full: it does not run past the screen, and no box of its own cuts it off.
+  await advice.scrollIntoViewIfNeeded();
+  await expect(advice).toBeInViewport({ ratio: 1 });
+  expect(
+    await advice.evaluate(
+      (status) =>
+        [status, ...status.querySelectorAll('span, div')].filter(
+          (box) =>
+            getComputedStyle(box).overflow !== 'visible' &&
+            (box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight),
+        ).length,
+    ),
+  ).toBe(0);
   // Who saw the request there and goes on is not asked again.
   await page.clock.runFor(1000);
   await passPlate(page);
