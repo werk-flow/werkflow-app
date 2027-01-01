@@ -25966,6 +25966,15 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      insert_sign_out_clock_out: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_timeline_revision: number;
+          p_timestamp: string;
+        };
+        Returns: undefined;
+      };
       issue_final_invoice: {
         Args: {
           p_actor_id: string;
