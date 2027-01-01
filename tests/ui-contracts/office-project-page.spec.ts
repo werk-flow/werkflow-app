@@ -71,6 +71,11 @@ async function layout(page: Page) {
       if (key === 'main')
         boxes.blocks = Array.from(node.children, (block) => block.getBoundingClientRect().y).slice(0, 3);
     }
+    const material = root.querySelector('[data-pattern-region="side"] > .record-stack > *');
+    const line = material?.querySelector('[data-testid="job-material-line"], [data-slot="list-row"]');
+    if (!material || !line) throw new Error('The page has no material line.');
+    // Jobs above it differ in number, so only the way from the heading to the first line is fixed.
+    boxes.material = [line.getBoundingClientRect().y - material.getBoundingClientRect().y];
     return boxes;
   });
 }

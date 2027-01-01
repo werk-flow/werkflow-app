@@ -11,6 +11,7 @@ import {
   filesPlaceholder,
   jobLoadingFacts,
   jobPlaceholder,
+  materialPlaceholder,
   workRecordLoading,
   workSectionsLoading,
 } from '../job-detail/job-record-loading';
@@ -115,7 +116,7 @@ export function ProjectRecordLoading() {
         utility: false,
         badges: true,
         side: {
-          ...workRecordLoading.side,
+          afterMain: [materialPlaceholder('12 zusammengefasste Artikel aus Projekt und Aufträgen')],
           afterFacts: [filesPlaceholder(PROJECT_DOCUMENTS)],
         },
         main: [
