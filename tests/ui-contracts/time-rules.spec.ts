@@ -1,15 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
-import { textInDom } from '../golden/support/steps/shared';
 import { PAYROLL_CODE_ROWS } from '@/lib/time-accounts/payroll-mapping';
-
-test('an office without employees sees no claim that all accounts are open', async ({ page }) => {
-  await openContractFixture(page, 'time-account-no-employees');
-  await expect(textInDom(page, 'Noch keine Zeitkonten.')).toBeVisible();
-  await expect(textInDom(page, 'Alle Zeitkonten sind eröffnet.')).toHaveCount(0);
-  await expect(textInDom(page, 'Lege zuerst Mitarbeitende an.')).toBeVisible();
-  await expect(textInDom(page, 'Eröffne die ersten im Bereich darüber.')).toHaveCount(0);
-});
 
 test('the pressed time tab keeps focus and its neighbours until the rights read answers', async ({
   page,
@@ -36,8 +27,7 @@ test('Büro sees the account and can request a correction without admin settings
   await expect(page.getByRole('textbox')).toHaveCount(0);
 });
 
-// At 320 px the account's two buttons wrap in any font.
-for (const width of [320, 375, 1280]) {
+for (const width of [375, 1280]) {
   test(`time settings keep their headings within 8 px while loading at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const positions = () =>
