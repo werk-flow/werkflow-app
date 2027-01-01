@@ -729,7 +729,9 @@ begin
       v_source_folder, v_target, '[]', '[]'), 'folder_not_found');
   end loop;
   perform pg_temp.expect_refusal('folder copy into its own folder', format(v_copy_folder, v_admin, v_org,
-    v_source_folder, v_folder.id, '[]', '[]'), 'invalid_target');
+    v_source_folder, v_folder.id,
+    jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', v_folder.id, 'name', 'Kopie')),
+    '[]'), 'invalid_target');
   perform pg_temp.expect_refusal('folder copy with one document twice', format(v_copy_folder, v_admin, v_org,
     v_source_folder, null,
     jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', null, 'name', 'Kopie')),
