@@ -60,7 +60,7 @@ export function KeptRecord({
 export function KeptRecordRegion({ tools = false, children }: { tools?: boolean; children: ReactNode }) {
   const kept = useKeptRecord();
   if (!kept) return children;
-  return (
+  const region = (
     <StaleRegion
       // An open menu renders outside the inert part. A new key closes it when a refresh fails.
       key={tools && kept.stale ? 'stale' : 'current'}
@@ -70,4 +70,6 @@ export function KeptRecordRegion({ tools = false, children }: { tools?: boolean;
       {children}
     </StaleRegion>
   );
+  // On a phone the path's bar ends in a line, so the notice keeps its distance from it.
+  return tools ? region : <div className={kept.stale ? 'pt-3 md:pt-0' : undefined}>{region}</div>;
 }

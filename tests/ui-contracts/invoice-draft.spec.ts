@@ -291,6 +291,8 @@ for (const width of [375, 1280]) {
     page,
   }) => {
     await openDraft(page, 'issued', { width, heading: 'Rechnung RE-2037-101' });
+    const bar = await box(main(page).locator('[data-page-header]'));
+    const current = await box(page.getByRole('heading', { level: 1 }));
     await readAgain(page, 'failed');
     const notice = await box(main(page).getByRole('status').filter({ hasText: 'nicht aktualisiert' }));
     const title = await box(page.getByRole('heading', { level: 1, includeHidden: true }));
@@ -300,6 +302,12 @@ for (const width of [375, 1280]) {
     expect(notice.y + notice.height).toBeLessThanOrEqual(title.y);
     expect(Math.abs(notice.x - title.x)).toBeLessThanOrEqual(1);
     expect(notice.x + notice.width).toBeLessThanOrEqual(width - notice.x + 1);
+    // It takes the title's place, so it is as far from the bar; the title returns there with the next good read.
+    expect(current.y - (bar.y + bar.height)).toBeGreaterThanOrEqual(8);
+    expect(notice.y).toBe(current.y);
+    await readAgain(page, 'same');
+    await expect(main(page).getByRole('status').filter({ hasText: 'nicht aktualisiert' })).toHaveCount(0);
+    expect(await box(page.getByRole('heading', { level: 1 }))).toEqual(current);
   });
 }
 
