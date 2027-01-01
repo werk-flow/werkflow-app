@@ -136,6 +136,11 @@ assert.deepEqual(
   { success: false, error: 'working_in_other_org' },
   'an end cannot hide a clock-in at the same midnight',
 );
+world.tables.time_entries.push({ ...elsewhere, entry_type: 'clock_in', timestamp: openSessionStart });
+assert.ok(
+  (await openEntryIn(ORGANIZATION_A)).success,
+  'an end elsewhere at the next midnight closes that day, and the start at that midnight is the next one’s',
+);
 
 world.tables.time_entries = [];
 const live = { ...elsewhere, started_at: '2026-11-04T08:00:00.000Z', ended_at: null, status: 'open' };

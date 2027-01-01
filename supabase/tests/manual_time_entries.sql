@@ -148,6 +148,14 @@ begin
   perform pg_temp.record(20, 'break_end', pg_temp.berlin(-7, '00:00'));
   perform pg_temp.expect('a break that ended elsewhere at midnight',
     pg_temp.answer(pg_temp.berlin(-7, '08:00')), 'saved');
+  perform pg_temp.record(20, 'break_end', pg_temp.berlin(-12, '24:00'));
+  perform pg_temp.expect('an open start on a day whose break elsewhere ended at the next midnight',
+    pg_temp.answer(pg_temp.berlin(-12, '08:00')), v_refused);
+  perform pg_temp.record(20, 'clock_in', pg_temp.berlin(-12, '16:00'));
+  perform pg_temp.record(20, 'clock_out', pg_temp.berlin(-12, '24:00'));
+  perform pg_temp.record(20, 'clock_in', pg_temp.berlin(-11, '00:00'));
+  perform pg_temp.expect('an open start on a day that ended elsewhere at the next midnight',
+    pg_temp.answer(pg_temp.berlin(-12, '08:00')), 'saved');
 
   -- A clock that runs elsewhere blocks a start on any day, until now and not after it.
   perform public.transition_time_activity(
