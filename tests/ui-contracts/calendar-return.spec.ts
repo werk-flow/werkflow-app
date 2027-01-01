@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
 
 /** The phone week, and a person who opens a job from it and comes back. */
@@ -30,6 +30,35 @@ async function openWeek(page: Page, role: 'admin' | 'employee', width: number) {
   return { pane, visit, openAndReturn };
 }
 
+/** Leaves for a job and comes back without waiting for a frame; returns how far each visit then is from its place. */
+const hurryThroughJobs = (pane: Locator, titles: string[]): Promise<number[]> =>
+  pane.evaluate(async (week, names) => {
+    const nextTask = () =>
+      new Promise<void>((done) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => done();
+        channel.port2.postMessage(null);
+      });
+    const until = async (shown: boolean) => {
+      while (week.clientHeight > 0 !== shown) await nextTask();
+    };
+    const distances: number[] = [];
+    for (const name of names) {
+      const visit = Array.from(week.querySelectorAll('button')).find((button) =>
+        button.textContent.includes(name),
+      );
+      if (!visit) throw new Error(`The week has no ${name}.`);
+      visit.scrollIntoView({ block: 'nearest' });
+      const before = visit.getBoundingClientRect().y;
+      window.openCalendarJob('A-1');
+      await until(false);
+      history.back();
+      await until(true);
+      distances.push(Math.round(Math.abs(visit.getBoundingClientRect().y - before)));
+    }
+    return distances;
+  }, titles);
+
 for (const role of ['admin', 'employee'] as const) {
   for (const width of [320, 375]) {
     test(`the ${role}'s ${width} px week stands where the person left it after every return from a job`, async ({
@@ -40,6 +69,14 @@ for (const role of ['admin', 'employee'] as const) {
       // The router sorts the hidden pages anew from the second departure on.
       await openAndReturn('A-2', 'Wartung 10. früh');
       await openAndReturn('A-1', 'Wartung 11. spät');
+    });
+
+    test(`the ${role}'s ${width} px week stands right as soon as it shows, however short the visit to a job`, async ({
+      page,
+    }) => {
+      const { pane } = await openWeek(page, role, width);
+      const titles = ['Wartung 10. früh', 'Wartung 11. spät', 'Wartung 8. früh', 'Wartung 11. spät'];
+      expect(await hurryThroughJobs(pane, titles)).toEqual([0, 0, 0, 0]);
     });
 
     test(`a date the ${role} chose at ${width} px replaces the place the week kept`, async ({ page }) => {
