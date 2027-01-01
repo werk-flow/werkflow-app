@@ -38,6 +38,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/field-record-frame': 'the field-record-page example shows its frame with the live tab strip',
   'shared/form-pair': 'the page shows it through form-body',
   'shared/intent-link': 'ListFigures draws it, which the page shows',
+  'shared/kept-record': `${DRAWS_NOTHING} it keeps a page's last read and passes it to StaleRegion`,
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
   'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
   'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
@@ -55,6 +56,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/record-loading-frame':
     'it is the empty RecordPage while the office code downloads; the job page contract compares it',
   'shared/record-tools-menu': 'the standard RecordPage example shows it at the top right',
+  'shared/reload-notice': 'it is a sentence beside an outlined Button, which the page shows',
   'shared/route-redirect': `${DRAWS_NOTHING} it opens another route`,
   'shared/unsent-work-host': `${DRAWS_NOTHING} it is the place of the unsent-work question`,
   'shared/unsent-work-prompt': 'it is a feature question inside Dialog, which the page shows',
