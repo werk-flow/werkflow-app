@@ -23,15 +23,14 @@ export const serviceEvidenceOptions: ServiceCaseEvidenceOption[] = [
 
 declare global {
   interface Window {
-    uiContractServiceEvidence: { evidence: ServiceCaseDetail['evidence']; reads: number };
+    uiContractServiceEvidence: { evidence: ServiceCaseDetail['evidence'] };
   }
 }
 
-window.uiContractServiceEvidence = { evidence: [], reads: 0 };
+window.uiContractServiceEvidence = { evidence: [] };
 
 /** The live read of the case: the evidence the server holds right now. */
 export function readServiceEvidenceContract(): ServiceCaseDetail['evidence'] {
-  window.uiContractServiceEvidence.reads += 1;
   return structuredClone(window.uiContractServiceEvidence.evidence);
 }
 

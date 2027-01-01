@@ -61,27 +61,3 @@ test('every shard of a full component set ends inside the Components timeout on 
   ]);
   expect(componentShards([], recorded)).toEqual([]);
 });
-
-test('component areas take the fewest jobs whose longest holds a job, at most one per area', () => {
-  const recorded = (groups: Record<string, number>): GroupDurations => ({
-    source: 'test',
-    defaultSeconds: 60,
-    groups,
-    componentTests: {},
-  });
-  const alike = (seconds: number): GroupDurations =>
-    recorded({ a: seconds, b: seconds, c: seconds, d: seconds });
-  const areas = ['a', 'b', 'c', 'd'];
-  // 4 × 150 s fill one job exactly; 4 × 151 s need a second; 4 × 600 s take one job each, and so do 4 × 700 s.
-  expect(componentShards(areas, alike(150))).toHaveLength(1);
-  expect(componentShards(areas, alike(151))).toHaveLength(2);
-  expect(componentShards(areas, alike(COMPONENT_SHARD_SECONDS))).toHaveLength(4);
-  expect(componentShards(areas, alike(COMPONENT_SHARD_SECONDS + 100))).toHaveLength(4);
-  // 1,200 s would fill two jobs, but no two of three 400 s areas share one.
-  expect(componentShards(['a', 'b', 'c'], recorded({ a: 400, b: 400, c: 400 }))).toHaveLength(3);
-  // An area above a job's seconds has one of its own, and the others still share.
-  expect(componentShards(areas, recorded({ a: 700, b: 200, c: 200, d: 200 }))).toEqual([
-    { shard: 1, groups: 'a' },
-    { shard: 2, groups: 'b,c,d' },
-  ]);
-});

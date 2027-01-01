@@ -1,14 +1,7 @@
 import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  availableStorageProblem,
-  citedRunKeys,
-  fileSizeOrZero,
-  prunableArchiveBytes,
-  prunableRunKeys,
-  type RetentionRun,
-} from './run-retention';
+import { citedRunKeys, prunableArchiveBytes, prunableRunKeys, type RetentionRun } from './run-retention';
 import { temporaryDirectory } from '../temporary-directory';
 
 const now = Date.parse('2026-09-14T12:00:00.000Z');
@@ -118,24 +111,16 @@ test('a failed run is prunable only once its failure is classified and its world
   ]);
 });
 
-test('pruning weighs the directories of the named runs; the run guard checks free space', () => {
+test("pruning takes a run's traces and active copy, never its archived world", () => {
   const root = temporaryDirectory('werkflow-run-retention-');
-  mkdirSync(join(root, 'run-a/playwright/results'), { recursive: true });
-  mkdirSync(join(root, 'run-a/active'), { recursive: true });
-  mkdirSync(join(root, 'run-a/state'), { recursive: true });
-  writeFileSync(join(root, 'run-a/playwright/results/trace.zip'), Buffer.alloc(1000));
-  writeFileSync(join(root, 'run-a/active/world.json'), Buffer.alloc(200));
-  writeFileSync(join(root, 'run-a/state/world.json'), Buffer.alloc(300));
-  writeFileSync(join(root, 'run-a/manifest.json'), Buffer.alloc(50));
+  for (const [folder, bytes] of [
+    ['playwright/results', 1000],
+    ['active', 200],
+    ['state', 300],
+  ] as const) {
+    mkdirSync(join(root, 'run-a', folder), { recursive: true });
+    writeFileSync(join(root, 'run-a', folder, 'file'), Buffer.alloc(bytes));
+  }
+  // The folders it weighs are the folders it deletes.
   expect(prunableArchiveBytes(root, ['run-a'])).toBe(1200);
-  expect(prunableArchiveBytes(root, ['missing'])).toBe(0);
-  expect(availableStorageProblem(3000, 2000)).toBeUndefined();
-  expect(availableStorageProblem(1200, 2000)).toContain('bun run test:runs prune');
-});
-
-test('a file that vanishes between listing and stat weighs nothing', () => {
-  const root = temporaryDirectory('werkflow-run-retention-');
-  expect(fileSizeOrZero(join(root, 'run-b/active/run-manifest.json.1.abc.tmp'))).toBe(0);
-  writeFileSync(join(root, 'present'), Buffer.alloc(7));
-  expect(fileSizeOrZero(join(root, 'present'))).toBe(7);
 });

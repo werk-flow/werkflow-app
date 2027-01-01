@@ -85,3 +85,24 @@ test('the reducible amount excludes earlier discounts, regardless of refunds', (
     }),
   );
 });
+
+test('supplier and customer histories refuse each other’s entries even for matching document ids', () => {
+  const supplier = {
+    ...detail,
+    invoice_id: undefined,
+    supplier_invoice_id: invoice_id,
+    facts: detail.facts.map((entry) => ({ ...entry, invoice_id: null, supplier_invoice_id: invoice_id })),
+  };
+  expect(invoicePaymentsOf(supplier, invoice_id, 'supplier')).toEqual(invoicePaymentsOf(detail, invoice_id));
+  expect(() => invoicePaymentsOf({ ...supplier, invoice_id }, invoice_id, 'supplier')).toThrow();
+  expect(() => invoicePaymentsOf({ ...detail, supplier_invoice_id: invoice_id }, invoice_id)).toThrow();
+  expect(() => invoicePaymentsOf({ ...supplier, facts: detail.facts }, invoice_id, 'supplier')).toThrow();
+  expect(() => invoicePaymentsOf({ ...detail, facts: supplier.facts }, invoice_id)).toThrow();
+  expect(() =>
+    invoicePaymentsOf(
+      { ...supplier, facts: [{ ...original, supplier_invoice_id: invoice_id }] },
+      invoice_id,
+      'supplier',
+    ),
+  ).toThrow();
+});

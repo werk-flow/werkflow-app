@@ -1,5 +1,6 @@
 import type { OfferCatalogLine } from '@/lib/invoices/line-sources';
 import { holdWrite } from './held-write-boundary';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // The offer actions and router in the contract fixture: every create the
 // dialog sends is counted, so a contract can prove a press sent none; a
@@ -240,13 +241,14 @@ async function answerDecision(kind: string, input: unknown) {
 export const closeOffer = (input: unknown) => answerDecision('close-offer', input);
 export const withdrawOfferAcceptance = (input: unknown) => answerDecision('withdraw-acceptance', input);
 
-/** „Als gesendet festhalten“ of the draft: revision 1, sent as the spec answers. */
+/** „Als gesendet festhalten“ of the draft: revision 1, sent as the spec answers; `answer_lost` throws. */
 export async function sendOffer(
   input: unknown,
 ): Promise<
   { success: true; offerId: string; revision: number; documentId: string } | { success: false; error: string }
 > {
   const refusal = await holdWrite('send-offer', input);
+  if (refusal === 'answer_lost') throw new Error('The answer of the send was lost.');
   return refusal
     ? { success: false, error: refusal }
     : { success: true, offerId: 'contract-offer', revision: 1, documentId: 'contract-document' };
@@ -285,8 +287,11 @@ export async function readOfferLeistungLine(): Promise<
   };
 }
 
-export function useRouter(): { push: () => void } {
-  return { push: () => undefined };
+export function useRouter(): { push: () => void; refresh: () => void } {
+  return {
+    push: () => undefined,
+    refresh: () => void window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT)),
+  };
 }
 
 /** Two priced lines arrive together, after the contract releases the Paket read. */

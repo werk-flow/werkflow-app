@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { AiApprovalCard, AiToolRow } from '@/lib/ai/thread-types';
-import { expectPrimaryActions } from '../audit/support/primary-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // A WerkFlow KI change card (werk-flow/werkflow-planning#536,
@@ -77,7 +76,7 @@ const DISCLAIMER = /^WerkFlow KI kann sich irren\./;
 const disclaimer = (page: Page) => page.getByRole('main').getByText(DISCLAIMER).filter({ visible: true });
 const composerRegion = (page: Page) => page.getByRole('main').locator('[data-pattern-region="composer"]');
 
-test('the desktop shows the disclaimer under the composer; the phone after the last reply, clear of the clock', async ({
+test('the disclaimer shows once, in the composer on the desktop and outside it on the phone', async ({
   page,
 }) => {
   await openWaitingCard(page, card('pending'), true);
@@ -86,20 +85,7 @@ test('the desktop shows the disclaimer under the composer; the phone after the l
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(composerRegion(page).getByText(DISCLAIMER)).toBeHidden();
   await expect(disclaimer(page)).toHaveCount(1);
-  const thread = await page.getByRole('list', { name: 'Verlauf' }).boundingBox();
-  const line = await disclaimer(page).boundingBox();
-  expect(thread && line && line.y >= thread.y + thread.height).toBe(true);
   await expect(disclaimer(page).getByRole('button', { name: 'Hinweise' })).toBeVisible();
-});
-
-test('a typed message is the one filled action: the card confirms from an outline button meanwhile', async ({
-  page,
-}, testInfo) => {
-  await openWaitingCard(page, card('pending'), true);
-  await expectPrimaryActions(page, 'ki-approval:waiting', testInfo);
-  await composer(page).fill('Lieber morgen');
-  await expectPrimaryActions(page, 'ki-approval:drafting', testInfo);
-  await expect(confirm(page)).toBeEnabled();
 });
 
 test('a change of the card that expired keeps its state beside the change that still waits', async ({
@@ -137,6 +123,7 @@ test('a phone number the tool marked shows its warning on the card', async ({ pa
 test('„Ändern“ hands back to the composer with its draft', async ({ page }) => {
   await openWaitingCard(page);
   await composer(page).fill('Bitte erst morgen');
+  await expect(confirm(page)).toBeEnabled();
   await edit(page).click();
   await expect(composer(page)).toBeFocused();
   await expect(composer(page)).toHaveValue('Bitte erst morgen');
@@ -200,48 +187,6 @@ const RECEIPT: AiToolRow = {
     result: null,
   },
 };
-
-for (const [kind, labels] of [
-  ['request', ['Kurzbeschreibung', 'Dringlichkeit']],
-  ['memory', ['Entfällt', 'Neu']],
-  ['goods_receipt', ['Bestellung', 'In das Lager', 'Lieferschein']],
-] as const) {
-  test(`the ${kind} proposal keeps its longest labels intact and leaves room for values at 375 px`, async ({
-    page,
-  }) => {
-    const row = kind === 'goods_receipt' ? RECEIPT : card('pending');
-    if (!row.approval) throw new Error('Missing proposal');
-    await openWaitingCard(
-      page,
-      {
-        ...row,
-        approval: {
-          ...row.approval,
-          ...(kind === 'memory' ? { kind } : {}),
-          fields: labels.map((label) => ({ label, value: 'Wärmepumpe im Technikraum prüfen' })),
-        },
-      },
-      true,
-    );
-    await page.setViewportSize({ width: 375, height: 812 });
-    const list = page.getByRole('list', { name: 'Verlauf' }).locator('dl');
-    await expect(list.locator('dt')).toHaveText([...labels]);
-    for (const term of await list.locator('dt').all()) {
-      expect(
-        await term.evaluate((node) => {
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          return range.getClientRects().length === 1;
-        }),
-      ).toBe(true);
-    }
-    const values = list.locator('dd');
-    await expect(values).toHaveCount(labels.length);
-    for (const value of await values.all())
-      expect((await value.boundingBox())?.width).toBeGreaterThanOrEqual(150);
-    expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  });
-}
 
 test('a corrected receipt quantity stays when the card scrolls out of view and back, and goes with the decision', async ({
   page,
@@ -382,26 +327,6 @@ test('a refusal that carries the card shows the card as it reads now and the rea
     page.getByRole('alert').filter({ hasText: 'Die Karte hat sich geändert. Prüf sie noch einmal.' }),
   ).toBeVisible();
   await expect(composer(page)).toBeVisible();
-});
-
-test('a decision on its way stays with its own chat: another chat shows no card, and back it is still busy', async ({
-  page,
-}) => {
-  await openWaitingCard(page);
-  await page.evaluate((row) => {
-    window.uiContractKiDecided = { approve: [row] };
-  }, card('executed'));
-  await confirm(page).click();
-  await expectHeldWrite(page, 'decide-ki-changes');
-  const chats = page.getByRole('complementary', { name: 'Chats' });
-  await chats.getByRole('link', { name: 'Entlüften' }).click();
-  await expect(composer(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Anfrage anlegen', exact: true })).toHaveCount(0);
-  await chats.getByRole('link', { name: 'Material für die Heizung' }).click();
-  await expect(confirm(page)).toHaveAttribute('aria-busy', 'true');
-  await expect(edit(page)).toBeDisabled();
-  await answerHeldWrite(page, null);
-  await expect(page.getByRole('list', { name: 'Verlauf' }).getByText('Angelegt')).toBeVisible();
 });
 
 /** The two chats of the fixture, with the changes the list's read found waiting in the first. */

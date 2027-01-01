@@ -1,6 +1,6 @@
 // Einstellungen → Profil with its real profile context. The spec decides what the browser's own reads answer;
 // a save or a removal waits in the write gate.
-import { Activity, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { Button } from '@/components/ui/button';
@@ -105,7 +105,6 @@ export async function removeProfileAvatar() {
 }
 
 export function ProfileSettingsContractFixture(): ReactElement {
-  const [hidden, setHidden] = useState(false);
   const [initialProfile, setInitialProfile] = useState(() =>
     window.profileWithoutServerRead
       ? { failed: true as const, id: PERSON }
@@ -139,15 +138,10 @@ export function ProfileSettingsContractFixture(): ReactElement {
         >
           Profil nicht verfügbar
         </Button>
-        <Button type="button" onClick={() => setHidden(!hidden)}>
-          Seite wechseln
-        </Button>
         <UserProfileProvider initialProfile={initialProfile}>
-          <Activity mode={hidden ? 'hidden' : 'visible'}>
-            <main>
-              <ProfileSettings />
-            </main>
-          </Activity>
+          <main>
+            <ProfileSettings />
+          </main>
         </UserProfileProvider>
       </OrganizationProvider>
     </BannerProvider>

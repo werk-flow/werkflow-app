@@ -211,8 +211,8 @@ export type JobMaterialTake = {
   /** The id of the new unplanned line when the device made it. */
   newLineId: string | null;
   /**
-   * The article the device saw on `lineId`. The movement refuses a line that
-   * holds another article, under its line lock; null books the line's article.
+   * The article the caller saw on `lineId`. The movement refuses a line that
+   * holds another article, under its line lock. Null only without a line.
    */
   expectedItemId: string | null;
 };
@@ -283,7 +283,11 @@ export async function returnJobMaterialAs(
     locationId: string;
     quantity: number;
     reason?: string | null | undefined;
-    /** The article the device saw; the movement refuses another under its line lock. */
+    /**
+     * The article the device saw; the movement refuses another under its line lock.
+     * The web sends none: it offers a return only on a line that took something,
+     * and such a line keeps its article.
+     */
     expectedItemId?: string | null;
   },
 ): Promise<ActionResult<{ quantityAfter: number }, JobMaterialBookingError>> {

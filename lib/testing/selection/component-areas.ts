@@ -53,12 +53,14 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   [
     'inventory',
     [
+      'accounting-handover',
       'accounting-month',
       'accounting-months',
       'article-terms',
       'inventory-',
       'incoming-invoices',
       'incoming-record',
+      'incoming-payments',
       'incoming-comparison',
       'incoming-decision',
       'incoming-values',
@@ -73,6 +75,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'sales',
     [
       'invoice-editor',
+      'invoice-return',
       'invoice-settings',
       'leistungen',
       'offer-delivery',
@@ -129,7 +132,6 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'whole-height',
       'skeleton-geometry',
       'foundation',
-      'hidden-copy',
       'presentation',
       'record-compare-facts',
       'table-columns',
@@ -150,7 +152,6 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'browser-observation',
       'busy-elements',
       'wait-line',
-      'font-arrival',
       'global-search',
       'hydration-settle',
       'interaction',

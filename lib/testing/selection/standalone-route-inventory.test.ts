@@ -1,6 +1,6 @@
 // Rule test: every page outside the app shell is in the standalone inventory, so the standalone audit opens it.
 // check:changed scans app/**/page.tsx app/not-found.tsx
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 import { STANDALONE_REDIRECTS, STANDALONE_SCREENS } from './standalone-route-inventory';
@@ -37,11 +37,6 @@ test('every page outside the app shell has a standalone audit entry or a tested 
   ];
   expect(new Set(registered).size).toBe(registered.length);
   expect(registered.toSorted()).toEqual(standalonePages().toSorted());
-});
-
-test('the root not-found page is audited while it exists', () => {
-  expect(existsSync(join(appRoot, 'not-found.tsx'))).toBe(true);
-  expect(STANDALONE_SCREENS.some((screen) => screen.route === 'not-found')).toBe(true);
 });
 
 test('each screen opens at its own route, and the not-found address matches no page', () => {

@@ -165,10 +165,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/ci-cost.ts',
-    coveredBy: [{ module: 'lib/testing/ci-cost/summary.ts', test: 'lib/testing/ci-cost/summary.test.ts' }],
-  },
-  {
     path: 'scripts/compare-screen.ts',
     coveredBy: [
       {
@@ -259,11 +255,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: 'scripts/manage-playwright-runs.ts',
     coveredBy: [
-      {
-        module: 'lib/testing/skeleton-geometry/comparison.ts',
-        test: 'lib/testing/skeleton-geometry/comparison.test.ts',
-      },
-      { module: 'lib/testing/runs/run-inventory.ts', test: 'lib/testing/runs/run-inventory.test.ts' },
       { module: 'lib/testing/runs/run-retention.ts', test: 'lib/testing/runs/run-retention.test.ts' },
       { module: 'lib/testing/runs/archive-state.ts', test: 'lib/testing/runs/archive-state.test.ts' },
     ],
@@ -308,6 +299,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/production-watch/watch.ts', test: 'lib/production-watch/watch.test.ts' },
       { module: 'lib/production-watch/live-io.ts', test: 'lib/production-watch/live-io.test.ts' },
     ],
+  },
+  {
+    path: 'scripts/redraw-references.ts',
+    coveredBy: [{ module: 'lib/testing/visual-redraw.ts', test: 'lib/testing/visual-redraw.test.ts' }],
   },
   {
     path: 'scripts/refresh-group-durations.ts',
@@ -397,14 +392,28 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/staging/members.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
     path: 'scripts/staging/onboarding.ts',
     coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/photo-business.ts',
+    coveredBy: [
+      { module: 'lib/testing/staging/owner-test.ts', test: 'lib/testing/staging/owner-test.test.ts' },
+    ],
   },
   {
     path: 'scripts/staging/photo-link.ts',
     coveredBy: [
       { module: 'lib/testing/staging/photo-link.ts', test: 'lib/testing/staging/photo-link.test.ts' },
     ],
+  },
+  {
+    path: 'scripts/staging/photo-steps.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
   },
   {
     path: 'scripts/unit-test-preload.ts',

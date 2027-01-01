@@ -8,6 +8,7 @@ import { employmentOf, type EmploymentRow, isEmployedBetween } from '@/lib/perso
 import { legacyBookingGaps } from '@/lib/time-accounts/legacy-projection';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
+import type { PeriodDailyTarget } from './period-daily-targets';
 import type { UncomputedResultCause } from './period-results';
 import {
   findPendingCorrectionRequest,
@@ -18,12 +19,7 @@ import {
   type PeriodShared,
   type PeriodSources,
 } from './period-sources';
-import type {
-  DailyTargetInput,
-  EmployeePeriodCalculation,
-  TimeAccountPolicy,
-  TimeActivityInterval,
-} from './types';
+import type { EmployeePeriodCalculation, TimeAccountPolicy, TimeActivityInterval } from './types';
 
 // P1-23 intentionally fixes the break-warning threshold at six hours.
 const BREAK_REQUIRED_ABOVE_MINUTES = 360;
@@ -42,7 +38,7 @@ type EmployeeFindingInput = {
   policiesByDate: PeriodPolicies;
   calculation: EmployeePeriodCalculation;
   intervals: TimeActivityInterval[];
-  targetsByDate: Map<string, DailyTargetInput>;
+  targetsByDate: Map<string, PeriodDailyTarget>;
   shared: FindingShared;
 };
 
@@ -253,13 +249,7 @@ function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   pushPendingCorrectionFinding(input);
   pushPendingTimeFinding(input);
   const absenceConflictDates = calculation.activityBuckets
-    .filter(
-      (bucket) =>
-        bucket.creditedMinutes > 0 &&
-        (targetsByDate.get(bucket.localDate)?.vacationMinutes ?? 0) +
-          (targetsByDate.get(bucket.localDate)?.sicknessMinutes ?? 0) >
-          0,
-    )
+    .filter((bucket) => bucket.creditedMinutes > 0 && targetsByDate.get(bucket.localDate)?.absence)
     .map((bucket) => bucket.localDate);
   if (absenceConflictDates.length > 0)
     findingPayload.push({

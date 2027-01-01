@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 
 import { MEASUREMENT_VERSION, MEASURED_SCENARIOS, validateMeasuredScenarios } from './measured-scenarios';
 import {
+  compareToBaseline,
   readPerformanceBaselines,
   validatePerformanceBaselines,
   findBaseline,
@@ -36,6 +37,18 @@ test('the committed registry and baseline file are internally consistent', () =>
       ),
     ).toBe(true);
   }
+});
+
+test('above a reference of one second the relative tolerance decides what regressed', () => {
+  const compare = (measuredMs: number) =>
+    compareToBaseline({
+      measuredMs,
+      baseline: { ...baseline, referenceMs: 2_000 },
+      tolerance,
+      measurementVersion: MEASUREMENT_VERSION,
+    }).status;
+  expect(compare(2_490)).toBe('within');
+  expect(compare(2_510)).toBe('regressed');
 });
 
 test('a baseline slower than the budget is rejected', () => {

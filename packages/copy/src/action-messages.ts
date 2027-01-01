@@ -26,6 +26,10 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
  */
 export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 
+/** The record no longer holds the values the form opened with, so nothing was saved. */
+export const CHANGED_MEANWHILE =
+  'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu und trag deine Änderung noch einmal ein.';
+
 function isSharedFailureCode(code: string): code is SharedFailureCode {
   return Object.hasOwn(SHARED_FAILURE_MESSAGES, code);
 }

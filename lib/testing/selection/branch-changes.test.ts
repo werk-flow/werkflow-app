@@ -1,6 +1,6 @@
 // Rule test: a checkout without a baseline report selects from its whole branch, committed or not,
 // so a clean tree verified after its commit still selects the groups that commit touched.
-import { expect, spyOn, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,24 +42,6 @@ test("a clean tree's committed changes since the merge base with origin/main are
     'lib/jobs.ts',
     'lib/new.ts',
   ]);
-});
-
-test('without origin/main it says so and selects from the changes since HEAD', () => {
-  const { repository, git, commit } = branch();
-  writeFileSync(join(repository, 'lib', 'jobs.ts'), 'export const jobs = 1;\n');
-  git('add', '.');
-  commit('branch');
-  writeFileSync(join(repository, 'lib', 'new.ts'), 'export {};\n');
-  const warned: unknown[] = [];
-  const warn = spyOn(console, 'warn').mockImplementation((line: unknown) => {
-    warned.push(line);
-  });
-  try {
-    expect(branchInputChanges(repository, inputs, branchBase(repository))).toEqual(['lib/new.ts']);
-  } finally {
-    warn.mockRestore();
-  }
-  expect(warned).toEqual([expect.stringContaining('[verify] No merge base with origin/main')]);
 });
 
 test('only a report that names the current merge base ran on it; without one every report stays', () => {

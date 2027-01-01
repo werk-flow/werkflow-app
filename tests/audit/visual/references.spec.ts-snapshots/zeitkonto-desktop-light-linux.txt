@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Zeiterfassung
 Zeiterfassung
 Zeitkonto
@@ -42,4 +12,3 @@ Das Büro hat noch keinen Monat für dich vorbereitet. Danach stehen hier deine 
 Kontobewegungen
 Noch keine Kontobewegungen.
 Auf deinem Zeitkonto wurde noch nichts korrigiert, ausgezahlt oder gestrichen. Jede solche Buchung erscheint hier.
-Nicht eingestempelt

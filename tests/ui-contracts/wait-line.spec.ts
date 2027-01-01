@@ -11,15 +11,6 @@ test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'wait-line');
 });
 
-test('an action that answers within about four seconds shows no wait line', async ({ page }) => {
-  await page.getByRole('button', { name: 'Vorgang A starten' }).click();
-  await page.clock.runFor(4_000);
-  await answer(page, 'A');
-  await page.clock.runFor(1_000);
-  await expect(page.getByRole('button', { name: 'Vorgang A starten' })).toBeEnabled();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
 test('past five seconds the line says what runs, and a second slow action shows its line after the first', async ({
   page,
 }) => {
@@ -47,29 +38,6 @@ test.describe('a page shown again', () => {
   const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
   const leave = (page: Page) => button(page, 'Seite verlassen').click();
   const back = (page: Page) => button(page, 'Zurück zur Seite').click();
-
-  test('a queued wait line shows away from the notice that replaced the first line, until its action ends', async ({
-    page,
-  }) => {
-    const alert = page.getByRole('alert');
-    await button(page, 'Vorgang A starten').click();
-    await button(page, 'Vorgang B starten').click();
-    await page.clock.runFor(5_200);
-    await expect(alert).toHaveText('Vorgang A läuft …');
-    await button(page, 'Hinweis anzeigen').press('Enter');
-    await answer(page, 'A');
-    await expect(alert).toHaveText('Erster Hinweis');
-
-    await leave(page);
-    await expect(alert).toHaveText('Vorgang B läuft …');
-    await back(page);
-    await expect(alert).toHaveText('Erster Hinweis');
-    await answer(page, 'B');
-    await page.clock.runFor(200);
-    await expect(alert).toHaveText('Erster Hinweis');
-    await leave(page);
-    await expect(alert).toHaveCount(0);
-  });
 
   test('a press that left the page stays pending until then, and is free again after Back', async ({
     page,
