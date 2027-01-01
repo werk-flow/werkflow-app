@@ -1,0 +1,118 @@
+tests/ui-contracts/office-start.spec.ts#1	keep	yes	A mixed task preview could expose names from time and vacation approvals, truncate the totals or open the wrong maintenance record.	-
+tests/ui-contracts/office-start.spec.ts#2	delete	no	Swapping the rendered order of overdue jobs and due maintenance leaves both groups and their destinations usable.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#3	keep	no	An empty cached result could tell the office all work is complete after the refresh failed.	-
+tests/ui-contracts/office-start.spec.ts#4	keep	yes	A refused time entry alone could expose the worker’s name or disappear behind an all-clear instead of directing staff to Aufgaben.	-
+tests/ui-contracts/office-start.spec.ts#5	keep	yes	After a failed refresh, the only outstanding time refusal could lose its Aufgaben guidance or leave stale actions live.	-
+tests/ui-contracts/office-start.spec.ts#6	keep	no	The first failed task read could strand the office without retry, or loading could falsely indicate that no work remains.	-
+tests/ui-contracts/office-start.spec.ts#7	keep	no	A failed refresh could discard known maintenance tasks or present the last results without a warning and retry.	-
+tests/ui-contracts/office-start.spec.ts#8	keep	no	A stale calendar notice could intercept planning or Heute on either layout, or allow another retry while the first is running.	-
+tests/ui-contracts/office-start.spec.ts#9	keep	yes	Returning to a failed range could let a late response unlock editing against obsolete scheduling data before a successful retry.	-
+tests/ui-contracts/office-start.spec.ts#10	keep	no	An embedded calendar failure could block the Aufgaben tab or lose the retry when the office switches back.	-
+tests/ui-contracts/office-start.spec.ts#11	keep	no	Simultaneous failures could couple the two retries, leaving Admin unable to recover the figures independently of the calendar.	-
+tests/ui-contracts/office-start.spec.ts#12	keep	no	Request changes could remount the focused report link or replace good figures with an error instead of preserving them through retry.	-
+tests/ui-contracts/office-start.spec.ts#13	keep	no	Removing the jobs subscription would leave Admin’s total outdated after completion even though the calendar updates.	-
+tests/ui-contracts/office-start.spec.ts#14	keep	no	Without deadline refresh, a follow-up becoming overdue while Start stays open would remain absent from the count until another event.	-
+tests/ui-contracts/office-start.spec.ts#15	keep	no	Filtering already overdue callbacks could miss deadlines between the two reads or just before a fast browser clock opened Start.	-
+tests/ui-contracts/office-start.spec.ts#16	keep	no	A stale figures notice could leave lower tasks unreachable when the viewport is short and the panes scroll independently.	-
+tests/ui-contracts/office-start.spec.ts#17	keep	yes	A server refusal could leave previously authorized company figures visible while the client still believes the viewer is Admin.	-
+tests/ui-contracts/office-start.spec.ts#18	keep	yes	A downgrade could retain the report link or subscriptions, or a failed organization switch could display another company’s figures.	-
+tests/ui-contracts/office-start.spec.ts#19	rows	no	Drop dot visibility, line alignment and spacing assertions across widths. Keep report link containment and phone touch size.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#20	keep	no	A parking rejection could disable a healthy calendar or lose the pending retry when the phone panel closes and reopens.	-
+tests/ui-contracts/office-start.spec.ts#21	keep	no	Keyboard focus could move to a Monday action hidden behind the sticky employee column after Sunday’s initial scroll.	-
+tests/ui-contracts/office-start.spec.ts#22	delete	no	Remembering a horizontal offset on next week instead of reopening at Monday is a recoverable scroll inconvenience.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#23	delete	no	The exact manual scroll position after hiding weekends in an artificially narrowed grid is incidental. All weekdays remain reachable.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#24	keep	no	Repeated Heute or its shortcut could fail to reveal and announce today after a scroll or a week requiring another read.	-
+tests/ui-contracts/office-start.spec.ts#25	keep	no	After Berlin midnight, Heute could leave Saturday hidden, fail to focus it or permanently change the weekend preference.	-
+tests/ui-contracts/office-start.spec.ts#26	keep	yes	A failed refresh could leave stale parked jobs available for dispatch or scheduling from the open panel.	-
+tests/ui-contracts/office-start.spec.ts#27	delete	no	Resetting the desktop timeline’s scroll offset on another jump to today only requires scrolling back. No hours are recorded or changed.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#28	keep	no	The embedded calendar could lose its named loading status or overflow the office column where the sidebar first takes space.	-
+tests/ui-contracts/office-start.spec.ts#29	keep	yes	A failed dispatch read could strand retry or leave stale visit actions enabled after a previously successful read.	-
+tests/ui-contracts/office-start.spec.ts#30	rows	no	Remove both fixed 22px inset checks. Keep relative skeleton matching, panel clearance, unknown readiness and Escape focus restoration.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#31	keep	no	Selecting a date after the first week fails could reuse the failed range indefinitely instead of retrying and opening that day.	-
+tests/ui-contracts/office-start.spec.ts#32	keep	no	Selecting a phone date could change today’s marker, hide focus behind the strip or open the wrong day when switching views.	-
+tests/ui-contracts/open-items.spec.ts#1	keep	yes	Customer rows could confuse partial balances with original totals, mislabel cancellation credits or open a different invoice.	-
+tests/ui-contracts/open-items.spec.ts#2	keep	yes	Supplier rows could misstate expected credits, treat a rejected invoice as payable or route a click to a customer invoice.	-
+tests/ui-contracts/open-items.spec.ts#3	keep	yes	A supplier discount deadline could appear as the invoice due date, especially when no due date exists on the phone card.	-
+tests/ui-contracts/open-items.spec.ts#4	keep	yes	Switching to overdue suppliers could briefly misidentify customer debts or combine pending search, history and filters into the wrong invoice list.	-
+tests/ui-contracts/open-items.spec.ts#5	keep	yes	Selecting overdue customers from page two could hide outstanding invoices by retaining the old page.	-
+tests/ui-contracts/open-items.spec.ts#6	keep	yes	Weiter could silently drop the supplier, overdue or search constraint and show unrelated invoices.	-
+tests/ui-contracts/open-items.spec.ts#7	keep	yes	An external payment could leave a settled invoice, outstanding total or overdue count on screen after the realtime signal.	-
+tests/ui-contracts/open-items.spec.ts#8	keep	yes	An empty filtered list could imply all invoices are paid, or resetting a search could switch supplier debts to customer debts.	-
+tests/ui-contracts/open-items.spec.ts#9	keep	yes	Independent failures could erase good balances, leave stale payment rows actionable or restore settled invoices on retry.	-
+tests/ui-contracts/open-items.spec.ts#10	keep	yes	A failed overdue query could reuse unrelated stale invoices or disable the controls needed to leave that query.	-
+tests/ui-contracts/open-items.spec.ts#11	keep	yes	After refresh failure, an empty invoice search could falsely look current and hide the need to retry.	-
+tests/ui-contracts/open-items.spec.ts#12	keep	yes	A failed first read after switching companies could show the prior organization’s totals or invoices instead of local recovery.	-
+tests/ui-contracts/open-items.spec.ts#13	keep	yes	Phone rows could hide the remaining debt or send users to the wrong invoice after switching to suppliers in the sheet.	-
+tests/ui-contracts/open-items.spec.ts#14	keep	no	Loading could expose actionable placeholder totals or shift results when the supplier filter chip changes the space needed at different widths.	-
+tests/ui-contracts/open-items.spec.ts#15	keep	yes	Phone customer or supplier rows could accidentally expose payment or refund actions alongside invoice navigation.	-
+tests/ui-contracts/open-items.spec.ts#16	keep	yes	An open payment or refund dialog could shrink its amount, date or discount controls below touch size after resizing to phone width.	-
+tests/ui-contracts/open-items.spec.ts#17	keep	yes	Double clicks could post two reductions, omit the reason or retry a refused payment with a different amount or key.	-
+tests/ui-contracts/open-items.spec.ts#18	keep	yes	A supplier credit eligible for offset could offer a refund, or an eligible refund could post to the wrong side.	-
+tests/ui-contracts/open-items.spec.ts#19	keep	yes	A supplier discount with only a deadline could be missed, or a larger payment could wrongly retain a reduction.	-
+tests/ui-contracts/open-items.spec.ts#20	keep	yes	A one-cent excess over the reducible balance could leave a previously selected discount active and write off a bounced amount.	-
+tests/ui-contracts/open-items.spec.ts#21	keep	yes	Retrying a lost response could create another receipt if the dialog regenerates the payment attempt key.	-
+tests/ui-contracts/open-items.spec.ts#22	keep	yes	A reversed payment could suggest taking the same discount again and record a second deduction.	-
+tests/ui-contracts/request-capture.spec.ts#1	keep	yes	A lost response could create duplicate requests on retry, or reusing the key on reopening could swallow a different request.	-
+tests/ui-contracts/request-capture.spec.ts#2	keep	yes	Changing a retry could discard the edited summary on refusal or generate a new key and duplicate the original request.	-
+tests/ui-contracts/request-capture.spec.ts#3	keep	yes	A late number suggestion could change a previously submitted request on retry, causing a conflict despite unchanged input.	-
+tests/ui-contracts/request-capture.spec.ts#4	keep	yes	A suggestion queued before the click but rendered afterward could replace the number sent on the first attempt.	-
+tests/ui-contracts/request-capture.spec.ts#5	keep	yes	A failed request refresh could destroy an edit draft or allow another edit or conversion against outdated data before retry.	-
+tests/ui-contracts/request-capture.spec.ts#6	keep	yes	A stale request could still accept billing changes or uploads, or a failed refresh could dismiss the open billing dialog.	-
+tests/ui-contracts/request-capture.spec.ts#7	keep	yes	A failed match search after caller replacement could expose the previous customer and offer assignment to the wrong person.	-
+tests/ui-contracts/request-capture.spec.ts#8	keep	yes	A duplicate override could transfer to a different caller and bypass the normal customer match check.	-
+tests/ui-contracts/request-capture.spec.ts#9	keep	yes	Switching away and back could revive a previous duplicate override and create a customer without renewed confirmation.	-
+tests/ui-contracts/request-capture.spec.ts#10	keep	yes	A server match warning could follow a different caller or reappear after switching back, misleading staff about an existing customer.	-
+tests/ui-contracts/request-capture.spec.ts#11	keep	yes	Either creation path could omit the confirmed caller or fail to refresh changed contact details after the server refuses creation.	-
+tests/ui-contracts/request-capture.spec.ts#12	keep	yes	A regional failure could erase history, permit uploads against stale documents or unnecessarily disable conversion of a current request.	-
+tests/ui-contracts/request-capture.spec.ts#13	keep	yes	A failed refresh between retries could replace the promotion key and create a duplicate customer after a lost response.	-
+tests/ui-contracts/request-capture.spec.ts#14	keep	yes	A lost status response could leave the optimistic status visible as confirmed and suppress the error.	-
+tests/ui-contracts/request-capture.spec.ts#15	keep	yes	Phone links could dial or route to the wrong caller, or attachment actions could appear before a customer is assigned.	-
+tests/ui-contracts/request-capture.spec.ts#16	rows	no	Drop header alignment, dock border and padding, exact button height and caller field coordinates. Preserve accessible description, pending controls and visible retry after failure.	nothing, accepted
+tests/ui-contracts/request-capture.spec.ts#17	keep	yes	A textless case could lose its link, a failed refresh could drop the existing link or a later request could retain unrelated photos.	-
+tests/ui-contracts/request-capture.spec.ts#18	keep	yes	Removing a membership, access lifecycle or photo case subscription could leave a revoked case link visible until reload.	-
+tests/ui-contracts/sidebar.spec.ts#1	keep	no	Restoring automatic prefetch could fetch every persistent sidebar destination after each save instead of just the hovered or focused link.	-
+tests/ui-contracts/sidebar.spec.ts#2	keep	no	A broken overflow measurement could silently pass the real sidebar with a clipped profile or a nested scrolling menu.	-
+tests/ui-contracts/sidebar.spec.ts#3	delete	no	The exact nameless profile caption is incidental. The trigger has an independent accessible name, and this assertion does not exclude email disclosure.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#4	keep	no	In landscape touch mode the report button could overlap the organization selector, making a tap activate the wrong control.	-
+tests/ui-contracts/sidebar.spec.ts#5	keep	yes	The desktop rail could expose the account email, misidentify the role or clip the profile and navigation for a released organization.	-
+tests/ui-contracts/sidebar.spec.ts#6	keep	yes	Keyboard users could lose the switcher action or reach organization creation instead of joining under a nonadmin role.	-
+tests/ui-contracts/sidebar.spec.ts#7	keep	yes	A phone could show the wrong role’s shortcuts, lose menu destinations or fail to restore focus to Mehr after Escape.	-
+tests/ui-contracts/sidebar.spec.ts#8	keep	yes	The desktop settings column could expose restricted sections, hide billing from Admin or make Mitarbeiter unreachable with a scrollbar.	-
+tests/ui-contracts/sidebar.spec.ts#9	rows	no	Drop exact link height, matching right edges and icon centering. Keep the active deep link visible, the picker large and clear of report controls.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#10	keep	yes	The phone sheet could list restricted settings, lose focus after Escape or fail to reveal the active destination after Back.	-
+tests/ui-contracts/sidebar.spec.ts#11	keep	no	Back between shared settings pages could scroll the entire page while revealing a hidden navigation link, losing the reader’s place.	-
+tests/ui-contracts/sidebar.spec.ts#12	keep	no	Replacing a route’s loading frame could produce duplicate headings, displace navigation or hide the current phone link during the return trip.	-
+tests/ui-contracts/sidebar.spec.ts#13	keep	no	A sheet selection could lose title focus when the loading frame disappears or when returning to the account page.	-
+tests/ui-contracts/sidebar.spec.ts#14	keep	no	Replacing a loading frame could dismiss the open sheet, steal focus or return Escape to a detached picker.	-
+tests/ui-contracts/sidebar.spec.ts#15	keep	yes	Rendering hidden settings under the jobs path could remount the form and erase unsaved column and maintenance choices.	-
+tests/ui-contracts/sidebar.spec.ts#16	keep	yes	Switching phone layouts could erase either page’s unsaved entries or lose keyboard focus when a new navigation replaces the old one.	-
+tests/ui-contracts/sidebar.spec.ts#17	rows	no	Drop the third identical jobs and wholesaler round. Two exercise hidden page reordering. Keep the subsequent customer visit testing shared scroll state.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#18	keep	no	Replacing a scrolled placeholder while hidden could apply its position to the wrong page or reset it when the user returns.	-
+tests/ui-contracts/sidebar.spec.ts#19	keep	no	Replacing the mobile navigation could lose the focused picker or scroll a focused noncurrent link out of view during history navigation.	-
+tests/ui-contracts/sidebar.spec.ts#20	keep	no	Back under an open sheet could return keyboard focus to a hidden page’s picker instead of the visible one.	-
+tests/ui-contracts/sidebar.spec.ts#21	keep	no	Direct entry could briefly mount a second, incorrect top-level heading before the jobs settings frame takes over.	-
+tests/ui-contracts/sidebar.spec.ts#22	keep	yes	A membership failure could expose Admin navigation to employees or leave the phone error page without its role’s destinations.	-
+tests/ui-contracts/sidebar.spec.ts#23	keep	no	A stale sheet selection could steal focus again on Back or when the same route later opens from the strip.	-
+tests/ui-contracts/sidebar.spec.ts#24	keep	no	A late settings response could pull focus away from the report button after the user deliberately moved there.	-
+tests/ui-contracts/sidebar.spec.ts#25	keep	yes	A rejected organization edit could lose field focus, retain a misleading save error during validation or discard the draft on refresh failure.	-
+tests/ui-contracts/sidebar.spec.ts#26	keep	yes	After renaming, a failed read could offer deletion using the stale organization name or unnecessarily block the independent AI control.	-
+tests/ui-contracts/sidebar.spec.ts#27	keep	yes	Deletion failure could conceal subscription cancellation, lose the billing link on retry or retain a previous confirmation when reopened.	-
+tests/ui-contracts/sidebar.spec.ts#28	keep	yes	A retention refusal for time records or documents could leave deletion available or hide the ended subscription after scope refresh.	-
+tests/ui-contracts/sidebar.spec.ts#29	keep	yes	Returning from account settings or the jobs area could reset an unsaved organization name to the server value.	-
+tests/ui-contracts/sidebar.spec.ts#30	keep	yes	Reactivating hidden profile settings could replace an unsaved first name with the original profile after either navigation.	-
+tests/ui-contracts/sidebar.spec.ts#31	keep	yes	Returning from account settings could discard Büro’s unsaved company address used for document preparation.	-
+tests/ui-contracts/sidebar.spec.ts#32	keep	yes	Büro could gain organization editing, the AI switch or deletion controls while reading company details.	-
+tests/ui-contracts/sidebar.spec.ts#33	keep	no	The settings root redirect could wrap the profile placeholder in another heading and scroll region before the destination resolves.	-
+tests/ui-contracts/sidebar.spec.ts#34	keep	yes	The organization switch placeholder could accept keyboard focus on account links before the destination membership is ready.	-
+tests/ui-contracts/sidebar.spec.ts#35	keep	yes	Büro could receive misleading read-only guidance for knowledge or time settings, or lose the restriction notice on wholesaler settings.	-
+tests/ui-contracts/sidebar.spec.ts#36	keep	no	An offscreen file input could make shell ancestors scroll, moving the page controls independently of the intended scroll region.	-
+tests/ui-contracts/sidebar.spec.ts#37	keep	no	Direct profile visits could render duplicate navigation or headings, nested scroll regions or a missing name field at a responsive breakpoint.	-
+tests/ui-contracts/sidebar.spec.ts#38	keep	no	The account dropdown could close while leaving the drawer over the chosen page or fail to return focus to Mehr.	-
+tests/ui-contracts/sidebar.spec.ts#39	keep	no	The static shell could shift the rail or phone tabs beyond the allowed tolerance when the member’s actual navigation replaces it.	-
+tests/ui-contracts/sidebar.spec.ts#40	keep	no	Filtering shell measurements could silently omit the organization placeholder and let a real height mismatch pass the static shell comparison.	-
+tests/ui-contracts/sidebar.spec.ts#41	delete	no	Exact placeholder color, pulse, corner radius and decorative bar count can change without altering loading behavior or usability.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#42	rows	no	Drop both SVG dimension checks. Retain the named employee phone buttons and their touch width because they sit outside the audited main region.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#43	keep	yes	The employee loading view could expose office planning or template navigation, or office roles could lose their job creation placeholder.	-
+tests/ui-contracts/sidebar.spec.ts#44	keep	yes	An organization switch could target the wrong membership or size controls for the previous role while the cookie write is pending.	-
+tests/ui-contracts/sidebar.spec.ts#45	rows	no	Replace radius, height, font, offset and color checks with a visibility assertion on the existing count locator. Keep aria-current at both widths.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#46	keep	yes	Leaving personnel settings after dismissing the onboarding dialog could unmount the draft and lose its unsaved template name.	-
