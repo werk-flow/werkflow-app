@@ -5,6 +5,7 @@ import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import { BannerProvider } from '@/components/ui/banner';
 import { EMPTY_CALENDAR_BOARD } from '@/lib/calendar/board';
 import { DEFAULT_CALENDAR_PREFERENCES } from '@/lib/calendar/preferences';
+import type { CalendarJob } from '@/lib/jobs/types';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { contractJob } from '../calendar-service-boundaries';
 import { mountFixture } from '../mount-fixture';
@@ -48,7 +49,9 @@ function CalendarReturn({ role }: { role: 'admin' | 'employee' }) {
                 currentUserId="contract-caller"
                 currentUserRole={role}
                 isAdminOrManager={office}
-                members={[]}
+                members={[
+                  { user_id: 'contract-caller', first_name: 'Kim', last_name: 'Test', email: '', role },
+                ]}
                 organizationSettings={getDefaultTimeTrackingSettings('org-a')}
                 initialPreferences={DEFAULT_CALENDAR_PREFERENCES}
                 initialView="week"
@@ -63,18 +66,32 @@ function CalendarReturn({ role }: { role: 'admin' | 'employee' }) {
   );
 }
 
-const role = location.hash === '#employee' ? 'employee' : 'admin';
+function visit(day: number, name: string, plannedTime: string | null): CalendarJob {
+  return {
+    ...contractJob(`Wartung ${day}. ${name}`),
+    id: `${day}-${name}`,
+    plannedDate: `2026-09-${String(day).padStart(2, '0')}`,
+    plannedTime,
+    timeKind: plannedTime ? 'timed' : 'all_day',
+    assignedUserIds: ['contract-caller'],
+    assignedEmployeeRecordIds: ['kim'],
+  };
+}
+
+/** `#employee:full` adds a day whose visits fill the month's lanes and the day's tray. */
+const [caller, load] = location.hash.slice(1).split(':');
+const role = caller === 'employee' ? 'employee' : 'admin';
+const today = [
+  visit(8, 'mittags', '11:00'),
+  visit(8, 'abends', '17:00'),
+  visit(8, 'ganztägig', null),
+  visit(8, 'nebenbei', null),
+];
 window.calendarContract.plan = {
-  jobs: [7, 8, 9, 10, 11].flatMap((day) =>
-    ['früh', 'spät'].map((time) => ({
-      ...contractJob(`Wartung ${day}. ${time}`),
-      id: `${day}-${time}`,
-      plannedDate: `2026-09-${String(day).padStart(2, '0')}`,
-      plannedTime: time === 'früh' ? '08:00' : '14:00',
-      assignedUserIds: ['contract-caller'],
-      assignedEmployeeRecordIds: ['kim'],
-    })),
-  ),
+  jobs: [
+    ...[7, 8, 9, 10, 11].flatMap((day) => [visit(day, 'früh', '08:00'), visit(day, 'spät', '14:00')]),
+    ...(load === 'full' ? today : []),
+  ],
   board: {
     ...EMPTY_CALENDAR_BOARD,
     rows: [
