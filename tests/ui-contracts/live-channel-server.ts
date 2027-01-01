@@ -20,6 +20,8 @@ export type LiveChannel = {
   url: string;
   /** Delivers a row change whose transaction committed `committedMsAgo` before. */
   change: (type: 'INSERT' | 'UPDATE', table: string, committedMsAgo: number) => void;
+  /** Confirms the database listener. */
+  confirm: () => void;
   close: () => void;
 };
 
@@ -56,6 +58,13 @@ export async function startLiveChannelServer(): Promise<LiveChannel> {
           record: { id: 'geheim-id', title: 'geheimer Inhalt' },
           errors: null,
         },
+      }),
+    confirm: () =>
+      send('system', {
+        extension: 'postgres_changes',
+        status: 'ok',
+        message: 'geheime Meldung',
+        channel: 'geheim',
       }),
     close: () => {
       sockets.forEach((socket) => socket.destroy());

@@ -133,7 +133,7 @@ const laterAnswer: AnsweredRequest = {
 };
 const plate = { documentId: 'schild', title: 'Typenschild', gone: null, url: PHOTO, reading: null };
 /** A refreshed address can restore the image before the check supplies its reading. */
-function plateCase(url: string, year: string | null, note = 'Gut zu erkennen'): PhotoCaseDetail {
+function plateCase(url: string, year: string | null): PhotoCaseDetail {
   return {
     ...sentCase,
     sent: {
@@ -141,7 +141,7 @@ function plateCase(url: string, year: string | null, note = 'Gut zu erkennen'): 
       photos: [
         {
           ...plate,
-          note,
+          note: 'Gut zu erkennen',
           reading: year ? [{ label: 'Baujahr', value: year }] : 'Keine Angaben abgelesen',
           url,
         },
@@ -151,10 +151,19 @@ function plateCase(url: string, year: string | null, note = 'Gut zu erkennen'): 
 }
 
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  // The sent case before the check of its last photo; the other photo was checked already.
+  'plate-unchecked': {
+    ...sentCase,
+    sent: {
+      ...sent,
+      photos: sent.photos.map((photo) =>
+        photo.documentId === 'schild' ? { ...photo, note: 'Nicht geprüft' } : photo,
+      ),
+    },
+  },
   'plate-expired': plateCase('data:image/gif,x', null),
   'plate-renewed': plateCase(PHOTO, null),
   'plate-year': plateCase(PHOTO, '2019'),
-  'plate-blurry': plateCase(PHOTO, '2019', 'Unscharf'),
   open,
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },

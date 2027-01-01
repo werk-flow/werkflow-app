@@ -388,11 +388,35 @@ test('a missing last day receives focus and clears once a date is chosen', async
   await expect(dialog.getByText('Bitte wähle ein Datum aus.')).toHaveCount(0);
 });
 
-test('the person picker of a planning entry marks who is away on the day', async ({ page }) => {
+test('a missing first day beside a known last day receives focus and is not sent', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-29T10:00:00Z'));
+  await openContractFixture(page, 'sickness-record', { stylesheet: true });
+  await page.getByRole('button', { name: 'Krankmeldung öffnen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' }).click();
+  const start = dialog.getByRole('group', { name: 'Ab', exact: true });
+  await start.getByRole('button', { name: 'Kalender öffnen' }).click();
+  // A press on the chosen day clears it.
+  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await dialog.getByRole('button', { name: 'Krankmeldung erfassen' }).click();
+  await expect(start).toBeFocused();
+  await expect(start).toHaveAccessibleDescription(/Bitte wähle ein Datum aus/);
+  expect(await page.evaluate(() => window.uiContractAbsence.saves)).toEqual([]);
+});
+
+test('the person picker marks who is away on the day, and names a day outside the window', async ({
+  page,
+}) => {
   await openContractFixture(page, 'absence-picker');
   await page.getByRole('combobox', { name: 'Mitarbeiter' }).click();
   await expect(page.getByRole('option', { name: /Daniel Krüger/ })).toContainText('Abwesend · P-7');
   await expect(page.getByRole('option', { name: /Lena Brandt/ })).not.toContainText('Abwesend');
+  const notLoaded = page.getByRole('main').getByText('Für diesen Tag sind keine Abwesenheiten geladen.');
+  await expect(notLoaded).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Anderen Tag wählen' }).click();
+  await expect(notLoaded).toBeVisible();
 });
 
 test('„Einplanen am …“ marks who is away on the chosen day, and names a day outside the window', async ({

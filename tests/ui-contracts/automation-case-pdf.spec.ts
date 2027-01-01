@@ -19,38 +19,34 @@ async function refreshCase(page: Page, read: string) {
 
 async function preparePdf(page: Page) {
   let calls = 0;
-  let replacement = Promise.withResolvers<void>();
+  const replacement = Promise.withResolvers<void>();
   await page.route('**/api/automationen/12790000-0000-4000-8000-000000000001/pdf', async (route) => {
     calls++;
-    if (calls > 1) await replacement.promise;
+    if (calls === 2) await replacement.promise;
     await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
   });
   const link = page.getByRole('link', { name: 'PDF öffnen', exact: true });
   const download = page.getByRole('link', { name: 'Herunterladen', exact: true });
   await page.getByRole('button', { name: 'Als PDF', exact: true }).click();
   await expect(link).toHaveAttribute('href', /^blob:/);
-  let shown = expectDefined(await link.getAttribute('href'), 'the prepared PDF URL');
-  let reads = 1;
-  expect(await download.getAttribute('href')).toBe(shown);
+  const first = expectDefined(await link.getAttribute('href'), 'the prepared PDF URL');
+  expect(await download.getAttribute('href')).toBe(first);
   return {
     async expectKept() {
-      expect(await link.getAttribute('href')).toBe(shown);
-      expect(await download.getAttribute('href')).toBe(shown);
-      expect(calls).toBe(reads);
+      expect(await link.getAttribute('href')).toBe(first);
+      expect(await download.getAttribute('href')).toBe(first);
+      expect(calls).toBe(1);
     },
     async expectReplaced() {
-      reads++;
-      await expect.poll(() => calls).toBe(reads);
+      await expect.poll(() => calls).toBe(2);
       await expect(link).toHaveCount(0);
       await expect(download).toHaveCount(0);
       replacement.resolve();
       await expect(link).toHaveAttribute('href', /^blob:/);
       const latest = expectDefined(await link.getAttribute('href'), 'the replacement PDF URL');
-      expect(latest).not.toBe(shown);
+      expect(latest).not.toBe(first);
       await expect(download).toHaveAttribute('href', latest);
-      expect(calls).toBe(reads);
-      shown = latest;
-      replacement = Promise.withResolvers<void>();
+      expect(calls).toBe(2);
     },
   };
 }
@@ -70,7 +66,17 @@ test('closing the request keeps the prepared PDF and a corrected phone refreshes
   await pdf.expectReplaced();
 });
 
-test('a renewed photo URL keeps the prepared PDF; a new reading and a new check note each refresh both links', async ({
+test('a late photo check without a reading refreshes both PDF links', async ({ page }) => {
+  await open(page, 1280, 'plate-unchecked');
+  await expect(visibleText(page, 'Nicht geprüft')).toBeVisible();
+  const pdf = await preparePdf(page);
+
+  await refreshCase(page, 'sent');
+  await expect(visibleText(page, 'Unscharf')).toBeVisible();
+  await pdf.expectReplaced();
+});
+
+test('a renewed photo URL keeps the prepared PDF and a new reading refreshes both links', async ({
   page,
 }) => {
   await open(page, 1280, 'plate-expired');
@@ -83,10 +89,6 @@ test('a renewed photo URL keeps the prepared PDF; a new reading and a new check 
 
   await refreshCase(page, 'plate-year');
   await expect(visibleText(page, '2019')).toBeVisible();
-  await pdf.expectReplaced();
-
-  await refreshCase(page, 'plate-blurry');
-  await expect(visibleText(page, 'Unscharf')).toBeVisible();
   await pdf.expectReplaced();
 });
 

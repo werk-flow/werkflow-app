@@ -4,7 +4,7 @@ import type {
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
 import { appFonts } from './app-fonts';
-import { openContractFixture } from './open-fixture';
+import { expectHeldWrite, openContractFixture } from './open-fixture';
 
 /** One open acknowledgement of the person, as their own read answers it. */
 function ownRequirement(id: string, title: string): PersonnelLifecycleRequirement {
@@ -326,6 +326,21 @@ test('the address of the notices opens Aufgaben on them', async ({ page }) => {
   await openInbox(page, 375, '?tab=notes');
   await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
 });
+
+// The button stands in the section's header, and above the notices once they have a column of their own.
+for (const { width, query } of [
+  { width: 375, query: '?tab=notes' },
+  { width: 1920, query: '' },
+])
+  test(`Aufgaben at ${width} marks two unread notices as read at once`, async ({ page }) => {
+    await openInbox(page, width, query);
+    await page.evaluate(() => {
+      for (const notice of window.uiContractAttentionRead?.notifications ?? []) notice.unread = true;
+    });
+    await refreshInbox(page);
+    await page.getByRole('button', { name: 'Alle als gelesen markieren' }).click();
+    await expectHeldWrite(page, 'read-all');
+  });
 
 test('Aufgaben at 1280 previews the first task, hover and focus, and forgets a removed task', async ({
   page,

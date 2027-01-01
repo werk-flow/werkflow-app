@@ -117,14 +117,18 @@ const NO_OPTIONS = {
   loadFailure: null,
 };
 
-/** The pickers of a planning entry on the window's day. */
+/** The pickers of a planning entry on the window's day, then on a day outside the window. */
 export function AbsencePickerContractFixture(): React.JSX.Element {
+  const [date, setDate] = useState('2026-10-30');
   return (
     <BoardAbsencesContext value={WINDOW_ABSENCES}>
       <main>
         <h1>Komponentenverträge</h1>
+        <Button type="button" onClick={() => setDate('2026-11-20')}>
+          Anderen Tag wählen
+        </Button>
         <PlanningEntryAssignmentFields
-          date="2026-10-30"
+          date={date}
           employeeSelect={{
             ...NO_OPTIONS,
             options: [

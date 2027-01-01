@@ -464,6 +464,8 @@ test('a step that saves ends only after the reads of its own live change, howeve
   const { counts, diagnosis } = await recordSavingStep(page, await openContractLab(page), (channel) => {
     // A fresh change of another table is not the step's own.
     channel.change('INSERT', 'jobs', 0);
+    // Nor is a confirmed subscription.
+    channel.confirm();
     // Committed as the step began.
     setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 400), 500);
   });
@@ -472,6 +474,7 @@ test('a step that saves ends only after the reads of its own live change, howeve
     channel: [
       expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
       expect.stringMatching(/^\d+ jobs INSERT, \d+ ms after its commit$/),
+      expect.stringMatching(/^\d+ confirmed$/),
       expect.stringMatching(/^\d{3,} planning_occurrences UPDATE, \d{3,} ms after its commit$/),
     ],
   });
@@ -525,8 +528,19 @@ test('primary actions count each view and each dialog separately and exempt only
   await expect(
     expectPrimaryActions(page, 'admin:/inventar:page::ready:1280:light', testInfo),
   ).rejects.toThrow('keep one filled primary');
-  await show(page, primary + '<a href="#" class="bg-primary">Anlegen</a>');
+  await show(
+    page,
+    primary +
+      '<style>a{transition:background-color .2s}a.bg-primary:hover{background:var(--primary-hover)}</style><a href="#" class="bg-primary">Anlegen</a>',
+  );
   await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  await page.getByRole('link', { name: 'Anlegen' }).hover();
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow('keep one filled primary');
+  // An open dialog does not hide the two actions of the page below it.
+  await show(page, primary + primary + '<div role="dialog">' + primary + '</div>');
+  await expect(expectPrimaryActions(page, 'probe', testInfo)).rejects.toThrow(
+    'probe:main: Speichern, Speichern',
+  );
   await show(
     page,
     primary + '<div data-clock-fab>' + primary + primary + '</div><div role="dialog">' + primary + '</div>',
