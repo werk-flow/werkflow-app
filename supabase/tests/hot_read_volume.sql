@@ -29,7 +29,8 @@ lock table public.inventory_items, public.inventory_movements, public.job_materi
   public.clients, public.client_contacts, public.client_sites, public.client_requests,
   public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
-  public.planning_occurrence_assignments, public.maintenance_due_work,
+  public.planning_occurrence_assignments, public.client_sites, public.installed_equipment,
+  public.maintenance_plans, public.maintenance_plan_revision_equipment, public.maintenance_due_work,
   public.time_correction_request_sources, public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
@@ -345,6 +346,16 @@ insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_
   status,created_at,expires_at,decided_at)
 select company,thread,person,'hot:tool:'||n,'call-'||n,'anfrage_anlegen','{}',md5(n::text)||md5(n::text),
   case when waits then 'pending' else 'executed' end::public.ai_approval_status,at,at+interval '1 day',case when not waits then at end from young;
+-- Each young company has one plan. With statistics for an empty table the office read can
+-- walk both measured plans for every due visit, stopping at whichever id comes first.
+insert into public.client_sites(id,organization_id,client_id,name,is_primary,created_by)
+select id,company,company,'Heizzentrale',true,person from young where waits;
+insert into public.installed_equipment(id,organization_id,client_id,site_id,equipment_number,name,category,state,created_by,updated_by)
+select id,company,company,id,'HE1','Gasbrennwertkessel','heat_generation','active',person,person from young where waits;
+insert into public.maintenance_plans(id,organization_id,plan_number,client_id,site_id,status,current_revision_id,created_by,updated_by)
+select plan,company,'HW1',company,id,'active',plan,person,person from young where waits;
+insert into public.maintenance_plan_revision_equipment(organization_id,maintenance_plan_revision_id,equipment_id,created_by)
+select company,plan,id,person from young where waits;
 insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
   due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,created_by,updated_by)
 select id,company,plan,plan,day,day,day-7,day+7,case when waits then 'open' else 'completed' end::public.maintenance_due_status,
@@ -422,6 +433,10 @@ analyze public.documents;
 analyze public.document_links;
 analyze public.ai_thread_items;
 analyze public.ai_approvals;
+analyze public.client_sites;
+analyze public.installed_equipment;
+analyze public.maintenance_plans;
+analyze public.maintenance_plan_revision_equipment;
 analyze public.maintenance_due_work;
 analyze public.vacation_requests;
 analyze public.sickness_reports;
@@ -953,6 +968,9 @@ select pg_temp.id('decision-'||step,1,j),pg_temp.org(1),pg_temp.id('job',1,j),ca
   'Im Vertrag enthalten',case when step=2 then pg_temp.id('decision-1',1,j) end,gen_random_uuid()
 from generate_series(801,1200) j, generate_series(1,3) step where step=1 or j<=900;
 set local session_replication_role = origin;
+-- Rolled-back batches can leave the partial settling index larger than an index on all
+-- invoices. Rebuild them together so the badge sees the sizes of this fixture.
+reindex table public.invoices;
 analyze public.maintenance_due_work;
 analyze public.invoices;
 analyze public.maintenance_billing_decisions;
