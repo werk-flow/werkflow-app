@@ -1,11 +1,11 @@
-import { RecordFormFrame } from '@/components/shared/record-form-frame';
 import { hasPrepaymentSkonto } from '@/lib/invoices/prepayment-skonto';
 import { draftActionOf, type InvoiceRelease } from '@/lib/invoices/release';
-import { INVOICES_CRUMB, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
+import { isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceChainRows } from './invoice-chain';
 import { DeductionsContent } from './invoice-deductions';
 import { InvoiceEditor } from './invoice-editor-lazy';
+import { InvoiceFormFrame } from './invoice-form-frame';
 import { InvoiceDraftMenu, InvoiceFacts } from './invoice-header';
 import { InstalmentsContent } from './invoice-instalments';
 import { PrepaymentSkontoContent } from './invoice-prepayment-skonto';
@@ -27,11 +27,9 @@ export function InvoiceDraft({
   const isAdmin = canAdminister(role);
   const waiting = release.submission !== null;
   return (
-    <RecordFormFrame
-      back={INVOICES_CRUMB}
+    <InvoiceFormFrame
       title={title}
       badges={<InvoiceStatusBadge status={invoice.status} submitted={waiting} />}
-      details={[]}
       actions={
         !waiting ? (
           <InvoiceDraftMenu invoice={invoice} />
@@ -67,6 +65,6 @@ export function InvoiceDraft({
             : []),
         ]}
       />
-    </RecordFormFrame>
+    </InvoiceFormFrame>
   );
 }

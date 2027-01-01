@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { useKeptRecord, useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -86,8 +87,10 @@ export function SubmitInvoiceButton({
 /** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
 export function ReturnInvoiceButton({ invoice }: { invoice: { id: string; version: number } }) {
   const [open, setOpen] = useState(false);
-  // The server's HTML shows the button before its handler is there.
-  const disabled = !useHydrated();
+  // The server's HTML shows the button before its handler is there. On old data it waits for the retry.
+  const hydrated = useHydrated();
+  const kept = useKeptRecord();
+  const disabled = !hydrated || kept?.stale;
   return (
     <>
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
@@ -133,6 +136,7 @@ function ReturnInvoiceDialog({
       router.refresh();
     });
   };
+  const guard = useKeptRecordGuard(submit);
   return (
     <DialogLayout
       open
@@ -144,7 +148,8 @@ function ReturnInvoiceDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
           submit: { label: 'Zurückgeben', pending: isPending },
           error,
           sections: [

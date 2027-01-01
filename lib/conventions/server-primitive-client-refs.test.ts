@@ -134,7 +134,8 @@ test('probe: a client module reached from a server primitive fails', () => {
 
 // Rule test: a module the server renders gets a client module's exports as references. It may render one or
 // pass it on; calling one throws while the page renders. Types, lint and the component contracts, which run
-// in the browser only, all accept the call.
+// in the browser only, all accept the call. It reads direct calls of a named or default import. It does not
+// follow a namespace import or a re-export.
 
 /** Calls of a client module's export in `entries` and the server modules they reach, as `file: name`. */
 function clientCallsFrom(entries: readonly string[], reader: SourceReader): string[] {

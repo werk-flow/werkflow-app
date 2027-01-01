@@ -11,8 +11,9 @@ import type {
   SaveInvoiceSettingsInput,
   SetInvoiceKindSeriesInput,
 } from '@/lib/invoices/settings';
-import { holdWrite, unexpectedWrite } from './held-write-boundary';
+import { holdWrite } from './held-write-boundary';
 import { answerReads, unexpectedRead } from './background-read-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 export async function readInvoiceLineSource(input: InvoiceLineSourceRef) {
   const refusal = await holdWrite('readInvoiceLineSource', input);
@@ -138,10 +139,16 @@ export async function submitInvoiceForRelease(input: { invoiceId: string; expect
     error: (await holdWrite('submitInvoiceForRelease', input)) ?? 'submit_failed',
   };
 }
-export const returnInvoiceToDraft = unexpectedWrite;
+export async function returnInvoiceToDraft(input: { invoiceId: string; note: string }) {
+  return {
+    success: false as const,
+    error: (await holdWrite('returnInvoiceToDraft', input)) ?? 'return_failed',
+  };
+}
 
 export function useRouter() {
-  return { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
+  const refresh = () => void window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { refresh, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
 }
 
 export function useRealtimeRouterRefresh(): void {}

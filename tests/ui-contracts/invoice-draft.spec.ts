@@ -244,6 +244,99 @@ test('typed text survives a failed refresh, and a newer version waits for the re
   await expect(name).toHaveValue('Meisterstunde');
 });
 
+for (const [example, heading] of [
+  ['draft', 'Rechnungsentwurf'],
+  ['waiting', 'Rechnungsentwurf'],
+  ['issued', 'Rechnung RE-2037-101'],
+] as const) {
+  test(`after a failed refresh the page of an invoice says so and holds its steps: ${example}`, async ({
+    page,
+  }) => {
+    await openDraft(page, example, { heading });
+    await readAgain(page, 'failed');
+    const notice = main(page)
+      .getByRole('status')
+      .filter({ has: page.getByRole('button', { name: 'Erneut versuchen' }) });
+    await expect(notice).toBeVisible();
+    // The record is inert and the header's own steps are disabled.
+    const usable = main(page).locator('button:enabled:not([inert] *)');
+    await expect(usable).toHaveText(['Erneut versuchen']);
+    // A form's path stands outside the inert part, so the way back stays.
+    await expect(
+      main(page).locator('a[href="/rechnungen"]:not([inert] *)').filter({ visible: true }),
+    ).toHaveCount(example === 'issued' ? 0 : 1);
+    await notice.getByRole('button').click();
+    await expect(notice).toHaveCount(0);
+    await expect(usable).not.toHaveCount(0);
+  });
+}
+
+for (const { example, open, title, confirm, sends } of [
+  {
+    example: 'draft',
+    open: ['Ausstellen'],
+    title: 'Rechnung ausstellen?',
+    confirm: 'Jetzt ausstellen',
+    sends: 'issueInvoice',
+  },
+  {
+    example: 'draft',
+    open: ['Weitere Aktionen', 'Entwurf löschen'],
+    title: 'Entwurf für „Familie Sommer“ löschen?',
+    confirm: 'Endgültig löschen',
+    sends: 'deleteInvoiceDraft',
+  },
+  {
+    example: 'waiting',
+    open: ['Freigeben'],
+    title: 'Rechnung freigeben und ausstellen?',
+    confirm: 'Freigeben',
+    sends: 'issueInvoice',
+  },
+] as const) {
+  test(`„${title}“ waits while the page's last read failed and goes on after the retry`, async ({ page }) => {
+    await openDraft(page, example);
+    const [control, item] = open;
+    await main(page).getByRole('button', { name: control }).click();
+    if (item) await page.getByRole('menuitem', { name: item }).click();
+    const dialog = page.getByRole('alertdialog', { name: title });
+    const press = dialog.getByRole('button', { name: confirm });
+    await expect(press).toBeEnabled();
+    await readAgain(page, 'failed');
+    await expect(press).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeEnabled();
+    const reason = dialog.getByRole('alert');
+    await expect(reason).toContainText('Die Angaben konnten nicht aktualisiert werden');
+    await reason.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(reason).toHaveCount(0);
+    expect(await writes(page)).toEqual([]);
+    await press.click();
+    await expectHeldWrite(page, sends);
+  });
+}
+
+test('„Rechnung zurückgeben?“ keeps its note while the last read failed and goes on after the retry', async ({
+  page,
+}) => {
+  await openDraft(page, 'waiting');
+  await main(page).getByRole('button', { name: 'Zurückgeben' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rechnung zurückgeben?' });
+  const note = dialog.getByRole('textbox', { name: 'Hinweis fürs Büro' });
+  await note.fill('Leistungszeitraum prüfen');
+  await readAgain(page, 'failed');
+  const retry = dialog.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  const press = dialog.getByRole('button', { name: 'Zurückgeben' });
+  await press.click();
+  await expect(retry).toBeFocused();
+  expect(await writes(page)).toEqual([]);
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  await expect(note).toHaveValue('Leistungszeitraum prüfen');
+  await press.click();
+  await expectHeldWrite(page, 'returnInvoiceToDraft');
+});
+
 test('a newer version replaces an untouched draft at once', async ({ page }) => {
   await openDraft(page, 'draft');
   await readAgain(page, 'newer');

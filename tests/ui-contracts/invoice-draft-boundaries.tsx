@@ -1,9 +1,10 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ComponentProps } from 'react';
 
-import { KeptRecord } from '@/components/shared/kept-record';
+import { KeptRecord, KeptRecordRegion } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceLoading } from '@/components/rechnungen/invoice-draft-skeleton';
+import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RecordNavigation, useRecordNavigation } from '@/components/shared/record-title';
 import { BannerProvider } from '@/components/ui/banner';
@@ -11,10 +12,12 @@ import { Button } from '@/components/ui/button';
 import type { InvoiceRelease } from '@/lib/invoices/release';
 import type { InvoiceDetail } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
-import { FINAL, INSTALMENT, JOB, PLAIN } from './invoice-record-boundaries';
+import { answeredRead } from './invoice-editor-boundaries';
+import { balance, FINAL, INSTALMENT, JOB, PLAIN } from './invoice-record-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // An invoice before its issue as its page reads it: the draft of whoever issues invoices, of Büro while a
-// release is required, and one that waits for that release.
+// release is required, and one that waits for that release. `issued` is the same page after the issue.
 
 type Page = ComponentProps<typeof InvoiceDraft>;
 
@@ -111,12 +114,15 @@ const EXAMPLES = {
   'waiting-buero': { ...OPEN, role: 'buero', release: WAITING },
 } satisfies Record<string, Page>;
 
-export type DraftExample = keyof typeof EXAMPLES | 'loading';
+export type DraftExample = keyof typeof EXAMPLES | 'issued' | 'loading';
 
 declare global {
   interface Window {
     uiContractInvoiceDraft?: DraftExample;
-    /** Renders the page as its next read does: with another session's save, unchanged, or failed. */
+    /**
+     * Renders the page as its next read does: with another session's save, unchanged, or failed. The page's
+     * own refresh, such as a retry, reads it unchanged.
+     */
     uiContractDraftRead?: (read: 'newer' | 'same' | 'failed') => void;
   }
 }
@@ -133,7 +139,25 @@ function DraftLoading() {
   );
 }
 
-function DraftPage({ page }: { page: Page }) {
+const ISSUED_PAYMENTS = answeredRead(balance(PLAIN, null));
+
+/** An issued invoice as its page shows it: the page test in lib/testing/fixtures proves the region around it. */
+function IssuedInvoice() {
+  return (
+    <KeptRecordRegion>
+      <InvoiceRecord
+        invoice={PLAIN}
+        title="Rechnung RE-2037-101"
+        payments={ISSUED_PAYMENTS}
+        phone={null}
+        cancelModes={[]}
+        deliveries={null}
+      />
+    </KeptRecordRegion>
+  );
+}
+
+function DraftPage({ page, issued }: { page: Page; issued: boolean }) {
   const [read, setRead] = useState<Page | null>(page);
   useEffect(() => {
     const [line, ...lines] = page.invoice.lines;
@@ -147,10 +171,13 @@ function DraftPage({ page }: { page: Page }) {
     };
     window.uiContractDraftRead = (next) =>
       setRead(next === 'failed' ? null : next === 'newer' ? newer : { ...page });
+    const refresh = () => setRead({ ...page });
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, [page]);
   return (
     <KeptRecord recordId={page.invoice.id} failed={read === null}>
-      {read ? <InvoiceDraft {...read} /> : <p>Keine Rechnung</p>}
+      {!read ? <p>Keine Rechnung</p> : issued ? <IssuedInvoice /> : <InvoiceDraft {...read} />}
     </KeptRecord>
   );
 }
@@ -180,7 +207,7 @@ export function InvoiceDraftContractFixture() {
               </RecordNavigation>
             </OrganizationProvider>
           ) : (
-            <DraftPage page={EXAMPLES[example]} />
+            <DraftPage page={example === 'issued' ? OPEN : EXAMPLES[example]} issued={example === 'issued'} />
           )}
         </main>
       </BannerProvider>

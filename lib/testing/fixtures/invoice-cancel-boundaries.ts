@@ -17,8 +17,9 @@ import { mock, setSystemTime, spyOn } from 'bun:test';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import { readEmbeddedInvoiceXml } from '@/lib/invoicing/embedded-xml';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, signInAs } from './action-boundary-world';
 import { assertRefused } from './operations-boundary-refusals';
+import { field, installPageWorld } from './page-render';
 
 const invoiceId = '98200000-0000-4000-8000-000000000001';
 const stornoId = '98200000-0000-4000-8000-000000000002';
@@ -57,7 +58,7 @@ mock.module('@/lib/storage/r2', () => ({
 const today = '2037-11-20';
 setSystemTime(new Date(`${today}T10:00:00.000Z`));
 
-const world = installActionWorld({});
+const world = await installPageWorld({});
 // The world ignores revalidation; this fixture records it.
 const revalidatedPaths: string[] = [];
 mock.module('next/cache', () => ({
@@ -484,3 +485,21 @@ const corrected = await cancelInvoice({ ...input, attemptKey: crypto.randomUUID(
 assert.ok(corrected.success && corrected.correctionId === correctionId, JSON.stringify(corrected));
 // The page „Korrigieren“ leaves for the draft renders again, so Back shows the invoice Storniert.
 assert.deepEqual(revalidatedPaths, [`/rechnungen/${invoiceId}`]);
+
+// Its page keeps the issued invoice after a failed refresh: the region around the record says so and holds it.
+const { KeptRecord, KeptRecordRegion } = await import('@/components/shared/kept-record');
+const { InvoiceRecord } = await import('@/components/rechnungen/invoice-record');
+const { default: InvoicePage } = await import('@/app/(app)/rechnungen/[invoiceId]/page');
+world.rpc = ({ name }) => ({
+  data:
+    name === 'get_invoice_with_billing_positions'
+      ? original
+      : name === 'get_invoice_release'
+        ? { required: false, waitingCount: 0, submission: null, returned: null }
+        : null,
+  error: null,
+});
+const page = await InvoicePage({ params: Promise.resolve({ invoiceId }) });
+assert.equal(page.type, KeptRecord);
+assert.equal(field(page, 'props', 'children', 'type'), KeptRecordRegion);
+assert.equal(field(page, 'props', 'children', 'props', 'children', 'type'), InvoiceRecord);

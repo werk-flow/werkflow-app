@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { FormPair } from '@/components/shared/form-pair';
+import { useKeptRecordHold } from '@/components/shared/kept-record';
 import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import { TextLink } from '@/components/ui/text-link';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -50,10 +51,12 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
   const { run: runDelete } = useServerAction(deleteInvoiceDraft);
   // The server's HTML shows the menu before its handlers are there.
   const hydrated = useHydrated();
+  // The menu stands over the part a failed refresh locks: on old data it waits too.
+  const held = useKeptRecordHold();
   return (
     <>
       <RecordToolsMenu
-        disabled={!hydrated}
+        disabled={!hydrated || held !== null}
         menu={[
           {
             id: 'delete',
@@ -72,6 +75,7 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
           description="Der Entwurf und seine Positionen werden gelöscht. Das lässt sich nicht rückgängig machen."
           confirmLabel="Endgültig löschen"
           variant="destructive"
+          confirmDisabled={held !== null}
           onConfirm={async () => {
             const result = await runDelete({
               invoiceId: invoice.id,
@@ -86,7 +90,9 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
             router.push(`/rechnungen?deleted_invoice=${encodeURIComponent(invoice.client.name)}`);
             return null;
           }}
-        />
+        >
+          {held}
+        </ConfirmActionDialog>
       )}
     </>
   );

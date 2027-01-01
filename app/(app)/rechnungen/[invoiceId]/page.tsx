@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import type { CancelMode } from '@/components/rechnungen/invoice-cancel';
-import { KeptRecord } from '@/components/shared/kept-record';
+import { KeptRecord, KeptRecordRegion } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
@@ -80,19 +80,21 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   const sendable = invoice.status === 'storniert' || invoice.original?.filed;
   return (
     <KeptRecord recordId={invoice.id} failed={false}>
-      <InvoiceRecord
-        key={invoice.id}
-        invoice={invoice}
-        title={title}
-        payments={readInvoicePayments(user.id, membership.orgId, invoice.id)}
-        phone={await phone}
-        cancelModes={cancelModesOf(invoice, release, role)}
-        deliveries={
-          sendable
-            ? readInvoiceDeliveryState({ orgId: membership.orgId, isManagerOrAbove: true }, invoice)
-            : null
-        }
-      />
+      <KeptRecordRegion>
+        <InvoiceRecord
+          key={invoice.id}
+          invoice={invoice}
+          title={title}
+          payments={readInvoicePayments(user.id, membership.orgId, invoice.id)}
+          phone={await phone}
+          cancelModes={cancelModesOf(invoice, release, role)}
+          deliveries={
+            sendable
+              ? readInvoiceDeliveryState({ orgId: membership.orgId, isManagerOrAbove: true }, invoice)
+              : null
+          }
+        />
+      </KeptRecordRegion>
     </KeptRecord>
   );
 }
