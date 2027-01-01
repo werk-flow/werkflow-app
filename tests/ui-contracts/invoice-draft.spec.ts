@@ -337,6 +337,56 @@ test('„Rechnung zurückgeben?“ keeps its note while the last read failed and
   await expectHeldWrite(page, 'returnInvoiceToDraft');
 });
 
+test('a menu already open when a refresh fails offers no deletion until the retry', async ({ page }) => {
+  await openDraft(page, 'draft');
+  await main(page).getByRole('button', { name: 'Weitere Aktionen' }).click();
+  const item = page.getByRole('menuitem', { name: 'Entwurf löschen' });
+  await expect(item).toBeEnabled();
+  await readAgain(page, 'failed');
+  await expect(item).toBeDisabled();
+  await readAgain(page, 'same');
+  await expect(item).toBeEnabled();
+});
+
+// The refusal of a version the office did not see (stale_version), in the open dialog.
+const CHANGED_MEANWHILE =
+  'Jemand hat die Rechnung inzwischen geändert. Lade die Seite neu und prüfe die Änderungen.';
+/** The first line's text on the page below an open dialog, which takes the page's roles away. */
+const lineBehindDialog = (page: Page) =>
+  page.getByRole('listitem', { includeHidden: true }).filter({ hasText: /^1\./ }).getByLabel('Bezeichnung');
+
+test('„Entwurf löschen“ never deletes a version saved after its confirmation opened', async ({ page }) => {
+  await openDraft(page, 'draft');
+  await main(page).getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await page.getByRole('menuitem', { name: 'Entwurf löschen' }).click();
+  await readAgain(page, 'newer');
+  await expect(lineBehindDialog(page)).toHaveValue('Meisterstunde');
+  const dialog = page.getByRole('alertdialog', { name: 'Entwurf für „Familie Sommer“ löschen?' });
+  await dialog.getByRole('button', { name: 'Endgültig löschen' }).click();
+  await expectHeldWrite(page, 'deleteInvoiceDraft');
+  expect((await writes(page))[0]?.input).toMatchObject({ expectedVersion: 3 });
+  await answerHeldWrite(page, 'stale_version');
+  await expect(dialog.getByRole('alert')).toHaveText(CHANGED_MEANWHILE);
+});
+
+test('„Zurückgeben“ never returns a version saved after its dialog opened, and keeps the note', async ({
+  page,
+}) => {
+  await openDraft(page, 'waiting');
+  await main(page).getByRole('button', { name: 'Zurückgeben' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rechnung zurückgeben?' });
+  const note = dialog.getByRole('textbox', { name: 'Hinweis fürs Büro' });
+  await note.fill('Leistungszeitraum prüfen');
+  await readAgain(page, 'newer');
+  await expect(lineBehindDialog(page)).toHaveValue('Meisterstunde');
+  await dialog.getByRole('button', { name: 'Zurückgeben' }).click();
+  await expectHeldWrite(page, 'returnInvoiceToDraft');
+  expect((await writes(page))[0]?.input).toMatchObject({ expectedVersion: 3 });
+  await answerHeldWrite(page, 'stale_version');
+  await expect(dialog.getByRole('alert')).toHaveText(CHANGED_MEANWHILE);
+  await expect(note).toHaveValue('Leistungszeitraum prüfen');
+});
+
 test('a newer version replaces an untouched draft at once', async ({ page }) => {
   await openDraft(page, 'draft');
   await readAgain(page, 'newer');

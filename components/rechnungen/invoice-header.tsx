@@ -46,12 +46,14 @@ export function InvoiceFacts({ invoice }: { invoice: InvoiceDetail }) {
 /** „Entwurf löschen“ in the page's menu: a draft has no number, so it leaves no gap; its history stays. */
 export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  // The version the office opened the confirmation on, null while it is closed: a refresh meanwhile never
+  // deletes changes the office did not see; a changed draft refuses it.
+  const [openedVersion, setOpenedVersion] = useState<number | null>(null);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const { run: runDelete } = useServerAction(deleteInvoiceDraft);
   // The server's HTML shows the menu before its handlers are there.
   const hydrated = useHydrated();
-  // The menu stands over the part a failed refresh locks: on old data it waits too.
+  // The menu stands over the part a failed refresh locks: on old data it waits too, also one already open.
   const held = useKeptRecordHold();
   return (
     <>
@@ -63,14 +65,15 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
             label: 'Entwurf löschen',
             icon: Trash2,
             danger: true,
-            onClick: () => setOpen(true),
+            disabled: held !== null,
+            onClick: () => setOpenedVersion(invoice.version),
           },
         ]}
       />
-      {open && (
+      {openedVersion !== null && (
         <ConfirmActionDialog
           open
-          onOpenChange={setOpen}
+          onOpenChange={(open) => !open && setOpenedVersion(null)}
           title={`Entwurf für „${invoice.client.name}“ löschen?`}
           description="Der Entwurf und seine Positionen werden gelöscht. Das lässt sich nicht rückgängig machen."
           confirmLabel="Endgültig löschen"
@@ -79,7 +82,7 @@ export function InvoiceDraftMenu({ invoice }: { invoice: InvoiceDetail }) {
           onConfirm={async () => {
             const result = await runDelete({
               invoiceId: invoice.id,
-              expectedVersion: invoice.version,
+              expectedVersion: openedVersion,
               attemptKey,
             }).catch(() => null);
             if (!result?.success) {

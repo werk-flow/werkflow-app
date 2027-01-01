@@ -113,6 +113,8 @@ function ReturnInvoiceDialog({
   const { showBanner } = useBanner();
   // The dialog mounts per opening: a retried press answers with the first return.
   const [attemptKey] = useState(() => crypto.randomUUID());
+  // The version the Admin opened the dialog on: the note never goes to an invoice changed since, which refuses it.
+  const [expectedVersion] = useState(invoice.version);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
@@ -121,7 +123,7 @@ function ReturnInvoiceDialog({
     void run(async () => {
       const result = await returnInvoiceToDraft({
         invoiceId: invoice.id,
-        expectedVersion: invoice.version,
+        expectedVersion,
         attemptKey,
         note: note.trim(),
       }).catch(() => null);

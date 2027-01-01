@@ -29,10 +29,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   const { membership, user } = await resolvePageMembership();
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const role = membership.role;
-  const invoiceId = uuidSchema.safeParse((await params).invoiceId);
-  const invoice = !invoiceId.success
+  const param = uuidSchema.safeParse((await params).invoiceId);
+  // As the database writes it, so a failed refresh keeps the invoice of an address in capitals.
+  const invoiceId = param.data?.toLowerCase();
+  const invoice = !invoiceId
     ? null
-    : await readInvoice(membership.orgId, invoiceId.data).catch((error: unknown) => {
+    : await readInvoice(membership.orgId, invoiceId).catch((error: unknown) => {
         logError('rechnung.read_failed', error);
         return 'failed' as const;
       });
@@ -59,7 +61,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
 
   if (invoice === 'failed' || !release) {
     return (
-      <KeptRecord recordId={invoiceId.data ?? ''} failed>
+      <KeptRecord recordId={invoiceId ?? ''} failed>
         <RecordPage
           variant="standard"
           back={INVOICES_CRUMB}

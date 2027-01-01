@@ -503,3 +503,16 @@ const page = await InvoicePage({ params: Promise.resolve({ invoiceId }) });
 assert.equal(page.type, KeptRecord);
 assert.equal(field(page, 'props', 'children', 'type'), KeptRecordRegion);
 assert.equal(field(page, 'props', 'children', 'props', 'children', 'type'), InvoiceRecord);
+
+// A failed read of an address in capitals names the invoice as the database writes it: else the page drops the
+// invoice it already shows, with what was typed.
+const letteredId = '98200000-0000-4000-8000-0000000000ab';
+world.rpc = () => ({ data: null, error: { code: '08006', message: 'connection failure' } });
+const failedPage = await InvoicePage({ params: Promise.resolve({ invoiceId: letteredId.toUpperCase() }) });
+assert.equal(failedPage.type, KeptRecord);
+assert.equal(field(failedPage, 'props', 'failed'), true);
+assert.equal(
+  field(failedPage, 'props', 'recordId'),
+  letteredId,
+  'an address in capitals drops the invoice it already shows',
+);
