@@ -25,7 +25,7 @@ begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
 -- inventory_pagination.sql writes items before projects and jobs, so items come first here too: no deadlock.
-lock table public.inventory_items, public.job_material_lines, public.inventory_reservations,
+lock table public.inventory_items, public.inventory_movements, public.job_material_use_events, public.job_material_lines, public.inventory_reservations,
   public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
   public.planning_occurrence_assignments, public.maintenance_due_work,
@@ -391,6 +391,18 @@ create function pg_temp.seed_young_visits(p_from integer, p_to integer, p_start 
   select run,pg_temp.id('young-visit',3,v),pg_temp.id('young-worker',1,1) from hot_ids, generate_series(p_from,p_to) v;
 $$;
 select pg_temp.seed_young_visits(1,1,'2020-01-01T06:00:00Z');
+-- Both ledgers have a batch at the same instant, so even the tie-break has to stop at the page.
+insert into public.inventory_items(id,organization_id,name,item_type,unit)
+select pg_temp.id('item',o,i),pg_temp.org(o),'Artikel '||i,'material','piece' from generate_series(1,2) o, generate_series(1,200) i;
+insert into public.inventory_movements(organization_id,item_id,location_id,movement_type,quantity_delta,quantity_before,quantity_after,actor_id)
+select pg_temp.org(o),pg_temp.id('item',o,1+n%200),pg_temp.id('location',o,1),'stock_in',1,n-1,n,pg_temp.worker(o)
+from generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60;
+insert into public.job_material_use_events(organization_id,job_id,job_material_line_id,item_id,unit,quantity,actor_id)
+select pg_temp.org(o),pg_temp.id('job',o,1),pg_temp.id('line',o,n),pg_temp.id('item',o,1+n%200),'piece',1,pg_temp.worker(o)
+from generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60;
+analyze public.inventory_items;
+analyze public.inventory_movements;
+analyze public.job_material_use_events;
 set constraints public.refresh_visit_reviews immediate;
 analyze public.time_entries;
 analyze public.planning_occurrences;
@@ -481,6 +493,7 @@ do $$ declare
   -- Reads whose touched rows grow with the closed history, and why (werk-flow/werkflow-planning#340).
   -- A read that stops growing fails until its entry goes; pg_temp.history_read_problems judges each entry.
   history_reads constant jsonb not null := jsonb_build_object(
+    'movements', 'The exact total and the people list share one pass over stock movements and material use events.',
     'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
@@ -492,6 +505,8 @@ do $$ declare
   -- Each read: the tables it bounds by organization, and its statement, where %1$L is the
   -- organization, %2$L its owner and %3$L its worker.
   reads constant jsonb := jsonb_build_object(
+    'movements', jsonb_build_array('{inventory_movements,job_material_use_events,inventory_items}',
+      $q$select public.list_inventory_movement_page(%1$L,'{"tab":"movements","page":1,"kind":"all","location":"all","person":"all","search":"","from":"","to":""}')$q$),
     -- Plantafel: the manager's week (lib/planning/calendar-entries.ts, loadPlanningCalendarEntries).
     'plantafel-week', jsonb_build_array('{planning_occurrences}', $q$select id from public.list_planning_occurrences_in_period(
       %1$L,'{[2026-10-05,2026-10-11]}',null) where status in ('scheduled','skipped','cancelled') order by start_at, id limit 1000$q$),
@@ -607,6 +622,18 @@ begin
     end loop;
     if history_reads ? label and grown = 0 then
       raise exception 'hot read % no longer reads the closed history: remove its HISTORY_READS entry', label;
+    end if;
+  end loop;
+  -- One pass per ledger, then the merged 50, one look-ahead and at most 50 transfer lookups. The count checks
+  -- up to 200 item and actor pairs per ledger. The 50 rows have at most one job each and no project.
+  for label, grown in values ('large',1200), ('small',120) loop
+    read := costs->'movements'->label;
+    if not (read ?& array['inventory_movements','job_material_use_events','inventory_items'])
+      or (read->>'inventory_movements')::bigint + (read->>'job_material_use_events')::bigint > grown + 101 + probe_noise
+      or (read->>'inventory_items')::bigint > 450 + probe_noise
+      or coalesce((read->>'jobs')::bigint,0) > 50 + probe_noise
+      or coalesce((read->>'projects')::bigint,0) > probe_noise then
+      raise exception 'movement page reads more than the total, people and 50 bookings need in the % company: %', label, read;
     end if;
   end loop;
   -- What the comparison cannot see. The library: its total counts the 1,020 documents once and the page
@@ -780,8 +807,6 @@ set local plan_cache_mode = auto;
 -- lines 2 in 100 keep a rest that nobody took. The past costs exactly those lines and the cancelled jobs.
 set local session_replication_role = replica;
 update public.jobs set execution_state = 'cancelled' where id in (select pg_temp.id('job',1,j) from generate_series(33,1900,33) j);
-insert into public.inventory_items(id,organization_id,name,item_type,unit)
-select pg_temp.id('item',o,i),pg_temp.org(o),'Artikel '||i,'material','piece' from generate_series(1,2) o, generate_series(1,200) i;
 insert into public.job_material_lines(id,organization_id,job_id,item_id,planned_quantity,taken_quantity,status)
 select pg_temp.id('line',o,n),pg_temp.org(o),pg_temp.id('job',o,j),pg_temp.id('item',o,1+n%200),4,taken,
   case taken when 0 then 'planned' when 4 then 'taken' else 'partially_taken' end
