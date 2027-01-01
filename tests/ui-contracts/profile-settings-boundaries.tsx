@@ -5,7 +5,7 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { Button } from '@/components/ui/button';
 import { BannerProvider } from '@/components/ui/banner';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import type { ProfileSettingsValues } from '@/lib/settings/schemas';
 import { holdWrite } from './held-write-boundary';
 
