@@ -583,19 +583,13 @@ test('a failed record refresh keeps the document selection and blocks linking un
 test('a failed record refresh keeps a failed upload and sends it again only after the retry', async ({
   page,
 }) => {
-  let failHeldTransfer = (): void => {
-    throw new Error('The upload has not started');
-  };
+  const firstTransfer = Promise.withResolvers<void>();
   const puts = await openUploadDialog(page, {
     fixture: 'office-files',
-    answer: (_fileName, attempt, route) =>
-      attempt > 1
-        ? route.fulfill({ status: 200, body: '' })
-        : new Promise<void>((resolve) => {
-            failHeldTransfer = () => {
-              void route.fulfill({ status: 503, body: '' }).then(resolve);
-            };
-          }),
+    answer: async (_fileName, attempt, route) => {
+      if (attempt === 1) await firstTransfer.promise;
+      await route.fulfill({ status: attempt === 1 ? 503 : 200, body: '' });
+    },
   });
   await page.getByTestId('document-upload-input').setInputFiles({
     name: 'Bericht.pdf',
@@ -605,7 +599,7 @@ test('a failed record refresh keeps a failed upload and sends it again only afte
   const dialog = page.getByRole('dialog', { name: 'Dateien hochladen' });
   await expect(fileRow(page, 'Bericht.pdf')).toContainText('0 %');
   await page.evaluate(() => window.uiContractFailFileContext());
-  failHeldTransfer();
+  firstTransfer.resolve();
   await expect(fileRow(page, 'Bericht.pdf')).toContainText('Der Speicher hat die Datei nicht angenommen.');
   const notice = dialog.getByText('Die Angaben konnten nicht aktualisiert werden');
   await expect(notice).toBeVisible();
