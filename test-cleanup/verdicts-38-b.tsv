@@ -1,0 +1,43 @@
+tests/ui-contracts/offers.spec.ts#1	keep	yes	Removing validation from create lets an incomplete offer reach the action or leaves keyboard users stranded after correcting the title.	-
+tests/ui-contracts/offers.spec.ts#2	keep	no	Clearing status can silently drop the customer filter and show other customers’ offers while the user expects one customer.	-
+tests/ui-contracts/offers.spec.ts#3	keep	no	Reusing a preview across rows can show the previous customer’s site after a late answer or return focus to the wrong row.	-
+tests/ui-contracts/offers.spec.ts#4	keep	no	Dropping site or profile subscriptions leaves the office relying on obsolete details. A failed refresh must flag retained facts as stale.	-
+tests/ui-contracts/offers.spec.ts#5	delete	no	Keeping a closed preview subscribed could waste authorized background reads after changes without affecting the visible list or any saved offer.	nothing, accepted
+tests/ui-contracts/offers.spec.ts#6	keep	no	Resetting selection at the width breakpoint silently switches the preview to a different offer or reopens a pane the user closed.	-
+tests/ui-contracts/offers.spec.ts#7	keep	no	Passing empty rows on failure clears the chosen ID. Recovery then previews the newly inserted offer instead of the selected one.	-
+tests/ui-contracts/offers.spec.ts#8	keep	no	After a failed lookup or rename, the filter can identify the customer by an unreadable ID or contradict the current list.	-
+tests/ui-contracts/offers.spec.ts#9	keep	no	Treating the first failed preview like a stale refresh can leave missing site details behind a permanent skeleton with no working retry.	-
+tests/ui-contracts/offers.spec.ts#10	keep	no	A failed read can remove usable search or leave the create button unavailable even after the list recovers.	-
+tests/ui-contracts/offers.spec.ts#11	keep	no	Omitting the loading marker lets a premature click open the create dialog over a failed list or leaves creation busy after recovery.	-
+tests/ui-contracts/offers.spec.ts#12	rows	no	Drop columnWidth equality and measurements at both widths. Minor pixel shifts are harmless. Keep preview button and read checks after hydration.	nothing, accepted
+tests/ui-contracts/offers.spec.ts#13	keep	no	The phone row can link to the wrong offer, omit the separate billing recipient or ignore the filter sheet’s status choice.	-
+tests/ui-contracts/offers.spec.ts#14	keep	no	Remounting the navigation strip can lose keyboard focus or leave the active catalog link offscreen when switching pages.	-
+tests/ui-contracts/offers.spec.ts#15	keep	yes	A header edit can send a blank title, use the wrong version or discard corrected input when another session wins.	-
+tests/ui-contracts/offers.spec.ts#16	keep	yes	The picker can offer a former member again, or deleting a tier can corrupt the remaining discount sent and retained after a lost answer.	-
+tests/ui-contracts/offers.spec.ts#17	keep	yes	Failed creation can clear the selected customer or strand the office without a reachable submit button for retry.	-
+tests/ui-contracts/offers.spec.ts#18	keep	yes	Retrying a lost header save can change the attempt key or time out waiting for a version already rendered.	-
+tests/ui-contracts/offers.spec.ts#19	keep	yes	The picker can conflate an untouched legacy billing recipient with explicitly choosing the customer, sending the wrong recipient ID.	-
+tests/ui-contracts/offers.spec.ts#20	keep	yes	Typing before hydration or receiving the profile late can make the saved description differ from the visible text, even on retry.	-
+tests/ui-contracts/offers.spec.ts#21	keep	yes	Revision and delivery controls can accept dead clicks before hydration or remain disabled once handlers arrive, blocking dispatch.	-
+tests/ui-contracts/offers.spec.ts#22	keep	yes	Making the AI launcher a submit button could save an empty offer while opening the assistant.	-
+tests/ui-contracts/offers.spec.ts#23	keep	yes	A failed draft refresh can erase typed sections, leave stale actions usable or lock the back link along with editing.	-
+tests/ui-contracts/offers.spec.ts#24	keep	yes	The sent record can leave acceptance reachable on stale data or keep it locked after a successful retry.	-
+tests/ui-contracts/offers.spec.ts#25	keep	yes	A failed office member lookup alone can discard header edits or let a save through before the member list recovers.	-
+tests/ui-contracts/offers.spec.ts#26	keep	yes	Header, rejection, acceptance or conversion dialogs can bypass the stale offer guard, lose input or fail to resume validation after retry.	-
+tests/ui-contracts/offers.spec.ts#27	keep	yes	An invalid section can save, decimal quantities can reach the action incorrectly, or a conflict can erase edits before explicit reload.	-
+tests/ui-contracts/offers.spec.ts#28	keep	yes	Enter in a position name can submit twice or navigate away from the editor while the priced content save is pending.	-
+tests/ui-contracts/offers.spec.ts#29	keep	yes	A render before the answer can leave the next save on an old version. An answer before rendering can release pending state prematurely.	-
+tests/ui-contracts/offers.spec.ts#30	keep	yes	Requiring exact version equality on replay leaves a successful retry waiting when another session has already advanced the page further.	-
+tests/ui-contracts/offers.spec.ts#31	keep	yes	A conflict on untouched content can direct users to a nonexistent reload action or keep claiming edited content is current.	-
+tests/ui-contracts/offers.spec.ts#32	keep	yes	The editor can silently assume an unknown article unit or claim a catalog price after the user chooses the unit manually.	-
+tests/ui-contracts/offers.spec.ts#33	keep	yes	A markup can leave the displayed margin stale, or a manual override can save the customer rate instead of the typed price.	-
+tests/ui-contracts/offers.spec.ts#34	keep	yes	An article arriving before the save answer can lose its edit flag. Arriving after the answer, it can disappear when saved content renders.	-
+tests/ui-contracts/offers.spec.ts#35	keep	yes	Adopting another session’s reordered sections during a price read can attach an article to the wrong section without announcing the conflict.	-
+tests/ui-contracts/offers.spec.ts#36	keep	yes	Reusing section keys on explicit reload lets a discarded article request insert a priced line into the replacement section.	-
+tests/ui-contracts/offers.spec.ts#37	keep	yes	The editor can count an alternative twice, allow an optional base, or lose the reference when the base becomes normal again.	-
+tests/ui-contracts/offers.spec.ts#38	keep	yes	A malformed discount can reach save, or a valid 2.5% discount can reduce the subtotal without reducing margin or saving 250 hundredths.	-
+tests/ui-contracts/offers.spec.ts#39	keep	yes	A failed price lookup can leave untouched content marked edited, preventing both the waiting refresh and subsequent versions from appearing.	-
+tests/ui-contracts/offers.spec.ts#40	keep	yes	After a failed PDF read, phone users can lose keyboard scrolling or see send controls when retry should restore only PDF access.	-
+tests/ui-contracts/offers.spec.ts#41	keep	yes	A generic empty draft message can mask the superseded Nachweis warning, obscuring why the office must create a new supplementary offer.	-
+tests/ui-contracts/offers.spec.ts#42	keep	yes	An unreadable Nachtrag can leave sending available or discard the selected channel when the preview retries the read.	-
+tests/ui-contracts/offers.spec.ts#43	keep	yes	After another session sends the draft, its open preview can still offer a duplicate send or lose the last readable PDF.	-
