@@ -48,6 +48,20 @@ describe('registered control accessibility', () => {
     );
     expect(html).toContain('aria-required="true"');
   });
+  test('a form label keeps „(optional)“ in its name and draws it as secondary text', () => {
+    const form = renderToStaticMarkup(
+      <Field density="form" label="Notiz (optional)" htmlFor="note">
+        <input id="note" />
+      </Field>,
+    );
+    expect(form).toContain('Notiz<span class="font-normal text-muted-foreground"> (optional)</span>');
+    const compact = renderToStaticMarkup(
+      <Field label="Notiz (optional)" htmlFor="note">
+        <input id="note" />
+      </Field>,
+    );
+    expect(compact).toContain('<span>Notiz (optional)</span>');
+  });
   for (const [name, control] of [
     [
       'quantity',
@@ -78,13 +92,14 @@ describe('registered control accessibility', () => {
       expect(html.match(/<button[^>]* disabled=""/g) ?? []).toHaveLength(name === 'quantity' ? 1 : 0);
     });
   }
-  test('an empty form quantity has no value', () => {
+  test('an empty quantity in a form shows a 0 it does not hold', () => {
     const html = renderToStaticMarkup(
       <Field density="form" label="Menge" htmlFor="amount" required>
         <QuantityStepper value="" unitLabel="Stück" onChange={() => undefined} />
       </Field>,
     );
     const input = html.match(/<input[^>]*>/)?.[0];
+    expect(input).toContain('placeholder="0"');
     expect(input).toContain('value=""');
   });
   for (const [name, control] of [
