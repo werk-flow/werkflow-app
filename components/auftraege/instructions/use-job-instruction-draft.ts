@@ -157,7 +157,7 @@ export function useJobInstructionDraft({
 
     let errorMessage: string | null = null;
     try {
-      const result = await runOnRow(attemptKey, () =>
+      const result = await runOnRow(`create-${attemptKey}`, () =>
         createInstructionItemFor(owner, draftSnapshot.content, attemptKey),
       );
       if (result.success) {

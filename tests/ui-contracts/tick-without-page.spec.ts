@@ -176,10 +176,10 @@ async function sentKey(page: Page) {
   return z.object({ attemptKey: uuidSchema }).parse(input).attemptKey;
 }
 
-test('retrying a step after a lost answer keeps its key and shows the saved step once', async ({ page }) => {
+/** The step was saved but its answer was lost: the list shows it, and the draft holds its text again. */
+async function openAfterLostAnswer(page: Page, content: string) {
   await openJob(page);
   const draft = draftRow(page);
-  const content = 'Check valve';
   await draft.fill(content);
   await draft.press('Enter');
   await expectHeldWrite(page, CREATE);
@@ -189,6 +189,25 @@ test('retrying a step after a lost answer keeps its key and shows the saved step
   await expect.poll(() => stepReads(page)).toBe(1);
   await answerStepRead(page, { [key]: { content, sortOrder: 2 } });
   await expect(step(page, content)).toBeVisible();
+  return { draft, key };
+}
+
+test('an edit of the saved step is sent while the retry of its create is pending', async ({ page }) => {
+  const { draft, key } = await openAfterLostAnswer(page, 'Check valve');
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  await editor(page, 'Check valve').fill('Check both valves');
+  await editor(page, 'Check valve').blur();
+  await expectHeldWrite(page, CREATE, CREATE, 'updateJobInstructionItemContent');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toEqual({
+    itemId: key,
+    content: 'Check both valves',
+  });
+});
+
+test('retrying a step after a lost answer keeps its key and shows the saved step once', async ({ page }) => {
+  const content = 'Check valve';
+  const { draft, key } = await openAfterLostAnswer(page, content);
 
   await draft.press('Enter');
   await expectHeldWrite(page, CREATE, CREATE);
