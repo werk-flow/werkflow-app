@@ -15,7 +15,15 @@ import { z } from '@/lib/zod';
 
 const cents = z.number().int().positive();
 const entry = { attemptKey: uuidSchema, invoiceId: uuidSchema, amountCents: cents };
-const offset = z.object({ ...entry, creditNoteId: uuidSchema });
+// The credit and the open amount of the invoice that the page showed.
+const offset = z.object({
+  ...entry,
+  creditNoteId: uuidSchema,
+  expectedCreditCents: cents,
+  expectedOpenCents: cents,
+});
+/** What is left on the credit and on the invoice after a set-off was refused as outdated. */
+export type SetOffAmounts = { creditCents: number; openCents: number };
 const paid = { ...entry, side: z.enum(['customer', 'supplier']), day: z.iso.date() };
 const payment = z.union([
   // The open amount the page showed, negative for a credit.
@@ -132,7 +140,7 @@ export async function recordOpenItemPayment(
 
 export async function setOffCredit(
   rawInput: z.input<typeof offset>,
-): Promise<ActionResult<{ entryId?: string }>> {
+): Promise<ActionResult<{ entryId?: string }> | (ActionFailure & { amounts: SetOffAmounts })> {
   const parsed = offset.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   try {
@@ -141,18 +149,27 @@ export async function setOffCredit(
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
     const { userId, orgId } = caller.context;
     const input = parsed.data;
-    return saved(
+    const result = saved(
       'supplier',
       [input.invoiceId, input.creditNoteId],
-      await createSupabaseAdminClient().rpc('set_off_supplier_credit', {
+      await createSupabaseAdminClient().rpc('set_off_shown_supplier_credit', {
         p_actor_id: userId,
         p_organization_id: orgId,
         p_attempt_key: input.attemptKey,
         p_credit_note_id: input.creditNoteId,
         p_supplier_invoice_id: input.invoiceId,
         p_amount_cents: input.amountCents,
+        p_expected_credit_cents: input.expectedCreditCents,
+        p_expected_open_cents: input.expectedOpenCents,
       }),
     );
+    if (result.success || result.error !== 'open_amount_changed') return result;
+    const [credit, invoice] = await Promise.all([
+      readItemBalance(userId, orgId, 'supplier', input.creditNoteId),
+      readItemBalance(userId, orgId, 'supplier', input.invoiceId),
+    ]);
+    if (!credit || !invoice) return result;
+    return { ...result, amounts: { creditCents: credit.creditCents, openCents: invoice.openCents } };
   } catch (error) {
     logError('setOffCredit failed', error);
     return { success: false, error: 'unexpected_error' };

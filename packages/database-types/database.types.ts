@@ -30228,6 +30228,19 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      set_off_shown_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_expected_credit_cents: number;
+          p_expected_open_cents: number;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       set_off_supplier_credit: {
         Args: {
           p_actor_id: string;

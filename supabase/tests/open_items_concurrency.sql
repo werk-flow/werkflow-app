@@ -71,7 +71,7 @@ create function pg_temp.document(n integer) returns text language sql as $$
 $$;
 create function pg_temp.step(name text, arguments text, key uuid default gen_random_uuid()) returns text language sql as $$
   select format('select %I.%I(%L, %L, %L, %s)::text',
-    case when name in ('record_payment_with_rest', 'set_off_supplier_credit') then 'public' else 'app_private' end, name, '13333000-0000-4000-8000-000000000001',
+    case when name in ('record_payment_with_rest', 'set_off_supplier_credit', 'set_off_shown_supplier_credit') then 'public' else 'app_private' end, name, '13333000-0000-4000-8000-000000000001',
     '13333000-0000-4000-8000-000000000010', key, arguments);
 $$;
 create function pg_temp.set_off(credit integer, invoice integer, key uuid default gen_random_uuid()) returns text language sql as $$
@@ -131,13 +131,16 @@ begin
   end if;
 
   -- An expected credit is settled in this order too. In the other one the two calls could wait for each other.
-  begin
-    answer := pg_temp.race(format('select id::text from public.supplier_invoices where id = %s for update', pg_temp.document(101)),
-      pg_temp.set_off(106, 101),
-      format('select id::text from public.supplier_invoices where id = %s for update nowait', pg_temp.document(106)));
-  exception when lock_not_available then
-    raise exception 'a set-off must wait for the invoice before it locks the credit note';
-  end;
+  -- The office's set-off locks both before the writer does; here its page is outdated, so the documents stay as they are.
+  foreach step in array array[pg_temp.step('set_off_shown_supplier_credit', format('%s, %s, 100, 1, 1',
+    pg_temp.document(106), pg_temp.document(101))), pg_temp.set_off(106, 101)] loop
+    begin
+      answer := pg_temp.race(format('select id::text from public.supplier_invoices where id = %s for update', pg_temp.document(101)),
+        step, format('select id::text from public.supplier_invoices where id = %s for update nowait', pg_temp.document(106)));
+    exception when lock_not_available then
+      raise exception 'a set-off must wait for the invoice before it locks the credit note: %', step;
+    end;
+  end loop;
   if answer like 'ERROR:%' then raise exception 'a set-off must go on once the invoice is free: %', answer; end if;
 
   -- Both pages name the same original. The second request has its own key.

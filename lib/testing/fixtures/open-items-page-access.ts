@@ -291,7 +291,14 @@ assert.deepEqual(refreshed, ['/rechnungen/offene-posten', '/rechnungen/' + ROW.i
 const { readSupplierPayments } = await import('@/lib/incoming-invoices/payment-read');
 const { setOffCredit, listSetOffInvoices } = await import('@/lib/invoices/open-item-actions');
 const supplierUndo = { ...undo, side: 'supplier' } as const;
-const offset = { ...payment, creditNoteId: crypto.randomUUID() };
+const offset = {
+  attemptKey: payment.attemptKey,
+  invoiceId: payment.invoiceId,
+  amountCents: payment.amountCents,
+  creditNoteId: crypto.randomUUID(),
+  expectedCreditCents: 103,
+  expectedOpenCents: 102,
+};
 const supplierPath = '/rechnungen/eingang/' + ROW.id;
 world.tables.employee_records = [{ id: CALLER_ID, user_id: CALLER_ID, organization_id: ORGANIZATION_A }];
 world.tables.work_leads = [
@@ -349,9 +356,9 @@ for (const role of ['admin', 'buero'] as const) {
             : [],
         error: null,
       };
-    if (name === 'set_off_supplier_credit' && args.p_credit_note_id !== offset.creditNoteId)
+    if (name === 'set_off_shown_supplier_credit' && args.p_credit_note_id !== offset.creditNoteId)
       return { data: null, error: { code: 'P0001', message: 'supplier_invoice_not_found' } };
-    if (name === 'set_off_supplier_credit' && args.p_supplier_invoice_id !== ROW.id)
+    if (name === 'set_off_shown_supplier_credit' && args.p_supplier_invoice_id !== ROW.id)
       return { data: null, error: { code: 'P0001', message: 'supplier_mismatch' } };
     return { data: ROW.id, error: null };
   };
@@ -380,6 +387,42 @@ for (const role of ['admin', 'buero'] as const) {
     entryId: supplierUndo.paymentId,
   });
   assert.deepEqual(refreshed, ['/rechnungen/offene-posten', supplierPath]);
+  // A refused set-off answers what is left on both documents, with what is held while one is checked.
+  world.rpc = ({ name, args }) => {
+    if (name === 'set_off_shown_supplier_credit') {
+      assert.equal(args.p_expected_credit_cents, 103);
+      assert.equal(args.p_expected_open_cents, 102);
+      return { data: null, error: { code: 'P0001', message: 'open_amount_changed' } };
+    }
+    assert.equal(name, 'get_supplier_invoice_payments');
+    assert.equal(args.p_organization_id, ORGANIZATION_A);
+    const left =
+      args.p_supplier_invoice_id === offset.creditNoteId
+        ? { open_cents: 0, credit_cents: 20, held_credit_cents: 5, held_cents: 0 }
+        : { open_cents: 30, credit_cents: 0, held_credit_cents: 0, held_cents: 7 };
+    return { data: { ...ROW, ...left, reduction_cents: 0 }, error: null };
+  };
+  refreshed.length = 0;
+  assert.deepEqual(await setOffCredit(offset), {
+    success: false,
+    error: 'open_amount_changed',
+    amounts: { creditCents: 25, openCents: 37 },
+  });
+  assert.deepEqual(refreshed, [
+    '/rechnungen/offene-posten',
+    supplierPath,
+    '/rechnungen/eingang/' + offset.creditNoteId,
+  ]);
+  world.rpcCalls.length = 0;
+  for (const shown of ['expectedCreditCents', 'expectedOpenCents'])
+    assert.deepEqual(await Reflect.apply(setOffCredit, null, [{ ...offset, [shown]: undefined }]), {
+      success: false,
+      error: 'invalid_input',
+    });
+  assert.equal(world.rpcCalls.length, 0);
+  // Without both amounts of now the refusal stands alone, and the form keeps the ones it has.
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'open_amount_changed' } });
+  assert.deepEqual(await setOffCredit(offset), { success: false, error: 'open_amount_changed' });
   world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
   for (const write of [
     () => recordOpenItemPayment({ ...payment, side: 'supplier' }),
