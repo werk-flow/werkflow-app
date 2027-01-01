@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withTestSession } from '../local-stack/test-session';
 import { staticGates } from '../selection/test-groups';
 import { temporaryDirectory } from '../temporary-directory';
 import { changedCheckSteps } from './changed-check-run';
 import { hasFlock } from './heavy-slot';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
+import { withWorkspaceTestLock } from './workspace-test-lock';
 
 const runnerPath = new URL('./changed-check-run.ts', import.meta.url).pathname;
+const lockPath = new URL('./workspace-test-lock.ts', import.meta.url).pathname;
 
 async function launchChangedCheck(
   repositoryRoot: string,
@@ -152,6 +155,30 @@ if (hasFlock()) {
   });
 }
 
+// The unit tests run beside the other steps, in a batch of their own.
+for (const sibling of ['static:docs', 'unit'])
+  test(`a spawn error keeps the workspace locked until ${sibling} finishes`, async () => {
+    const repositoryRoot = temporaryDirectory('changed-check-spawn-');
+    const program = `
+    import { assertWorkspaceTestLock } from ${JSON.stringify(lockPath)};
+    assertWorkspaceTestLock(process.cwd());
+    console.log('sibling held the lock');
+  `;
+    const result = await launchChangedCheck(
+      repositoryRoot,
+      `
+    process.exitCode = await runChangedCheck([
+      { name: 'missing', command: ['./missing-command'] },
+      { name: ${JSON.stringify(sibling)}, command: [process.execPath, '-e', ${JSON.stringify(program)}] },
+    ], repositoryRoot);
+  `,
+    );
+    expect(result.code, result.output).toBe(1);
+    expect(result.output).toContain('FAIL missing');
+    expect(result.output).toContain(`pass ${sibling}`);
+    await withWorkspaceTestLock({ operation: 'after spawn error', repositoryRoot }, async () => {});
+  });
+
 test('Ctrl-C in check:changed lets the verification step delete its Boat machine', async () => {
   const root = temporaryDirectory('changed-check-boat-');
   // Keep the package script's process group, but run only a stand-in with a fake Boat client.
@@ -189,4 +216,18 @@ test('Ctrl-C in check:changed lets the verification step delete its Boat machine
   expect(result.code, result.output).not.toBe(0);
   expect(result.output).toContain('The test session was cancelled.');
   expect(readFileSync(join(root, 'events'), 'utf8')).toBe('ready DELETE bx_test');
+});
+
+test('a second SIGTERM during cancellation still releases the workspace lock', async () => {
+  const repositoryRoot = temporaryDirectory('changed-check-repeat-signal-');
+  await expect(
+    withTestSession((signal) =>
+      withWorkspaceTestLock({ operation: 'cancel during the lock', repositoryRoot }, async () => {
+        process.emit('SIGTERM', 'SIGTERM');
+        expect(signal.aborted).toBe(true);
+        expect(process.emit('SIGTERM', 'SIGTERM')).toBe(true);
+      }),
+    ),
+  ).rejects.toThrow('The test session was cancelled.');
+  await withWorkspaceTestLock({ operation: 'after repeated cancellation', repositoryRoot }, async () => {});
 });

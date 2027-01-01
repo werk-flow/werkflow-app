@@ -1,3 +1,4 @@
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
 import {
   DOCUMENT_REGISTER_KIND,
   JOB_VISIT_OUTCOME_KIND,
@@ -35,6 +36,7 @@ export function createFieldWork({
   client,
   device,
   files,
+  platform,
   outbox,
   outboxStore,
   unsentTime,
@@ -47,6 +49,7 @@ export function createFieldWork({
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess' | 'putSignature'>;
   device: DeviceStore;
   files: PhotoFiles;
+  platform: AppPlatform;
   outbox: Pick<ReturnType<typeof createOutbox>, 'send'>;
   outboxStore: OutboxStore;
   clock: Pick<ReturnType<typeof createClock>, 'retainedTaps' | 'subscribe'>;
@@ -82,6 +85,7 @@ export function createFieldWork({
     client,
     store: createPhotoStore(device),
     files,
+    platform,
     sendOperations: () => {
       void reports.refresh();
       return operations.send();
@@ -124,7 +128,7 @@ export function createFieldWork({
     onAnswered: onOutcomeAnswered,
     renew: packs.renew,
   });
-  watchRetention(session, reports, outcomeStore);
+  watchRetention(session, reports, outcomeStore, material);
   unsentTime.subscribe(visitOutcomes.prerequisitesChanged);
   // Only a change in retained taps needs a fresh read, not each tick of the clock.
   let retained = clock.retainedTaps().length;

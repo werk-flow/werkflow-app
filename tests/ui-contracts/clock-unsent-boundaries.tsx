@@ -17,7 +17,19 @@ function filedDay(day: Date | undefined): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function ManualEntryDialog({
+declare global {
+  interface Window {
+    /** The app's own form, where a fixture shows it in place of the stand-in (fixtures/clock-correction.tsx). */
+    contractCorrectionForm?: (props: ManualEntryDialogProps) => React.JSX.Element;
+  }
+}
+
+export function ManualEntryDialog(props: ManualEntryDialogProps) {
+  const CorrectionForm = window.contractCorrectionForm ?? StandInForm;
+  return <CorrectionForm {...props} />;
+}
+
+function StandInForm({
   controlledOpen,
   onOpenChange,
   onSuccess,
@@ -47,7 +59,7 @@ export function ManualEntryDialog({
             onSuccess?.([], {
               userId: preselectedUserId ?? COLLEAGUE_ID,
               day: filedDay(preselectedDate),
-              hasStart: true,
+              holdsKeptStart: true,
             }),
           ).then(() => onOpenChange(false))
         }
@@ -58,7 +70,7 @@ export function ManualEntryDialog({
         type="button"
         onClick={() =>
           void Promise.resolve(
-            onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate), hasStart: true }),
+            onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate), holdsKeptStart: true }),
           ).then(() => onOpenChange(false))
         }
       >
@@ -71,7 +83,7 @@ export function ManualEntryDialog({
             onSuccess?.([], {
               userId: preselectedUserId ?? COLLEAGUE_ID,
               day: filedDay(preselectedDate),
-              hasStart: false,
+              holdsKeptStart: false,
             }),
           ).then(() => onOpenChange(false))
         }

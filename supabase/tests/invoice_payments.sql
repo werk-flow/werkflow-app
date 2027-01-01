@@ -197,7 +197,9 @@ begin
         'note','Fehler','recorded_by',admin_id,'payment_date',day_paid) and f ->> 'recorded_at' is not null) then
     raise exception 'a reversal must undo exactly its fact and preserve both rows: %', detail;
   end if;
-  perform public.record_invoice_payment(office,org,plain,gen_random_uuid(),'payment',2700,day_paid);
+  -- As the release before record_open_item_payment calls it: by these names, without a note.
+  perform public.record_invoice_payment(p_actor_id => office, p_organization_id => org, p_attempt_key => gen_random_uuid(),
+    p_amount_cents => 2700, p_payment_date => day_paid, p_kind => 'payment', p_invoice_id => plain);
   if exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = plain) then
     raise exception 'settled invoice is still open';
   end if;
@@ -326,7 +328,7 @@ begin
     'select public.record_supplier_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',office,org,issued),
     'supplier_invoice_not_found');
   perform public.reverse_invoice_payment(office,org,paid,gen_random_uuid(),'2037-01-02','Fehler');
-  if app_private.get_supplier_invoice_payments(office,org,received) ->> 'open_cents' is distinct from '500'
+  if public.get_supplier_invoice_payments(office,org,received) ->> 'open_cents' is distinct from '500'
     or (select jsonb_agg(b) from app_private.list_open_receivables(office,org) b) is distinct from before then
     raise exception 'a reversal must undo its own entry on its own side';
   end if;

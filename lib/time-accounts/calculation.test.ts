@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { calculateEmployeePeriod, roundSecondsToMinutes } from './calculation';
+import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '@/lib/personnel/targets';
+import {
+  calculateEmployeePeriod,
+  daysWithoutScheduleRequirement,
+  roundSecondsToMinutes,
+} from './calculation';
 import type { TimeAccountPolicy } from './types';
 
 const policy: TimeAccountPolicy = {
@@ -43,6 +48,23 @@ const policy: TimeAccountPolicy = {
 };
 
 describe('P1-23 time-account calculation', () => {
+  test('an unplanned exit day needs a plan, and so does the part of a shift after the exit', () => {
+    const targets = resolveDailyTargets(['2027-02-16', '2027-02-17', '2027-02-18', '2027-02-19'], {
+      employment: { entryDate: null, exitDate: '2027-02-17', earlier: [] },
+      schedules: [],
+      conditions: [],
+      calendar: EMPTY_HOLIDAY_CALENDAR,
+    });
+    expect([...daysWithoutScheduleRequirement(targets, [])]).toEqual(['2027-02-18', '2027-02-19']);
+    const overnight = {
+      sourceId: 'overnight',
+      activityKind: 'work' as const,
+      startedAt: '2027-02-17T22:00:00Z',
+      endedAt: '2027-02-17T23:15:00Z',
+    };
+    expect([...daysWithoutScheduleRequirement(targets, [overnight])]).toEqual(['2027-02-19']);
+  });
+
   test('rounds one aggregate bucket once and exposes the delta', () => {
     expect(roundSecondsToMinutes(89)).toEqual({
       minutes: 1,
@@ -59,6 +81,7 @@ describe('P1-23 time-account calculation', () => {
       employeeRecordId: 'employee-1',
       periodStart: '2026-10-01',
       periodEnd: '2026-10-31',
+      accountOpenedOn: '2026-10-01',
       previousBalanceMinutes: 30,
       policy,
       standbyRules: [],
@@ -120,6 +143,7 @@ describe('P1-23 time-account calculation', () => {
       employeeRecordId: 'employee-1',
       periodStart: '2026-10-01',
       periodEnd: '2026-10-31',
+      accountOpenedOn: '2026-10-01',
       previousBalanceMinutes: 0,
       policy: zeroCreditPolicy,
       policyByDate: new Map([
@@ -159,6 +183,7 @@ describe('P1-23 time-account calculation', () => {
       employeeRecordId: 'employee-1',
       periodStart: '2026-10-01',
       periodEnd: '2026-10-31',
+      accountOpenedOn: '2026-10-01',
       previousBalanceMinutes: 0,
       policy,
       standbyRules: [],
@@ -210,6 +235,7 @@ describe('P1-23 time-account calculation', () => {
       employeeRecordId: 'employee-1',
       periodStart: '2026-10-01',
       periodEnd: '2026-10-31',
+      accountOpenedOn: '2026-10-01',
       previousBalanceMinutes: 10,
       policy,
       standbyRules: [],
@@ -240,11 +266,67 @@ describe('P1-23 time-account calculation', () => {
     expect(result.closingBalanceMinutes).toBe(25);
   });
 
+  describe('counts an account only from its opening date', () => {
+    const planned = (localDate: string) => ({
+      localDate,
+      targetMinutes: 480,
+      source: 'schedule' as const,
+      vacationMinutes: 0,
+      sicknessMinutes: 0,
+      schoolMinutes: 0,
+    });
+    const work = (sourceId: string, startedAt: string, endedAt: string) => ({
+      sourceId,
+      activityKind: 'work' as const,
+      startedAt,
+      endedAt,
+    });
+    const october = (accountOpenedOn: string) =>
+      calculateEmployeePeriod({
+        employeeRecordId: 'employee-1',
+        periodStart: '2026-10-01',
+        periodEnd: '2026-10-31',
+        accountOpenedOn,
+        previousBalanceMinutes: 0,
+        policy,
+        standbyRules: [],
+        publicHolidayDates: new Set(),
+        dailyTargets: ['2026-10-01', '2026-10-15', '2026-10-16', '2026-10-31'].map(planned),
+        accountEvents: [
+          { id: 'opening', kind: 'opening_balance', effectiveDate: accountOpenedOn, minutes: 120 },
+        ],
+        activityIntervals: [
+          work('first-day', '2026-10-01T06:00:00.000Z', '2026-10-01T15:00:00.000Z'),
+          // 22:00 on the 15th to 06:00 on the 16th in Berlin: two hours before midnight, six after.
+          work('overnight', '2026-10-15T20:00:00.000Z', '2026-10-16T04:00:00.000Z'),
+          work('last-day', '2026-10-31T06:00:00.000Z', '2026-10-31T16:00:00.000Z'),
+        ],
+      });
+
+    test.each([
+      ['the day before the month', '2026-09-30', 540 + 120 + 360 + 600 - 4 * 480],
+      ['the first day', '2026-10-01', 540 + 120 + 360 + 600 - 4 * 480],
+      ['the second day', '2026-10-02', 120 + 360 + 600 - 3 * 480],
+      // A shift over midnight counts from midnight on, on the day its minutes are credited to.
+      ['the day a shift ends on', '2026-10-16', 360 + 600 - 2 * 480],
+      ['the last day', '2026-10-31', 600 - 480],
+    ])('%s', (_day, accountOpenedOn, change) => {
+      const result = october(accountOpenedOn);
+      expect(result).toMatchObject({
+        overtimeCandidateMinutes: Math.max(0, change),
+        targetMinutes: 4 * 480,
+        creditedMinutes: 540 + 120 + 360 + 600,
+      });
+      expect(result.closingBalanceMinutes - result.accountEventMinutes).toBe(change);
+    });
+  });
+
   test('excludes interval slices outside the requested period', () => {
     const result = calculateEmployeePeriod({
       employeeRecordId: 'employee-1',
       periodStart: '2026-10-01',
       periodEnd: '2026-10-31',
+      accountOpenedOn: '2026-10-01',
       previousBalanceMinutes: 0,
       policy,
       standbyRules: [],
@@ -287,6 +369,7 @@ describe('P1-23 time-account calculation', () => {
         employeeRecordId: 'employee-1',
         periodStart: '2026-10-01',
         periodEnd: '2026-10-31',
+        accountOpenedOn: '2026-10-01',
         previousBalanceMinutes: 0,
         policy,
         standbyRules,
@@ -357,6 +440,7 @@ describe('P1-23 time-account calculation', () => {
           employeeRecordId: 'employee-1',
           periodStart: '2026-10-01',
           periodEnd: '2026-10-31',
+          accountOpenedOn: '2026-10-01',
           previousBalanceMinutes: 0,
           policy: weighted,
           standbyRules,

@@ -48,3 +48,61 @@ describe('the read cause of a live-view read', () => {
     expect(readCauseHeaders(undefined)).toEqual({});
   });
 });
+
+describe('the tables still owed a committed read', () => {
+  const start = (causes: ReturnType<typeof createReadCauses>, onlyEvents = true) =>
+    causes.started(new AbortController().signal, onlyEvents);
+
+  test('a failed or superseded read carries its tables into the next batch until it commits', () => {
+    const causes = createReadCauses();
+    causes.scheduled(rowChange);
+    expect(start(causes)).toEqual(['jobs']);
+    causes.scheduled({ ...rowChange, table: 'time_sessions' });
+    causes.scheduled(rowChange);
+    expect(start(causes)).toEqual(['jobs', 'time_sessions']);
+    causes.scheduled({ ...rowChange, table: 'time_segments' });
+    causes.committed();
+    expect(start(causes)).toEqual(['time_segments']);
+  });
+
+  test('the same table changing again during the read belongs to the next read', () => {
+    const causes = createReadCauses();
+    causes.scheduled(rowChange);
+    start(causes);
+    causes.scheduled(rowChange);
+    causes.committed();
+    expect(start(causes)).toEqual(['jobs']);
+  });
+
+  for (const cause of ['join', 'focus', 'reconnect'] as const) {
+    test(`a ${cause} resync still needs everything after an unsuccessful read`, () => {
+      const causes = createReadCauses();
+      causes.scheduled(resync(cause));
+      expect(start(causes)).toBeNull();
+      causes.scheduled({ ...rowChange, table: 'time_segments' });
+      expect(start(causes)).toBeNull();
+      causes.committed();
+      causes.scheduled(rowChange);
+      expect(start(causes)).toEqual(['jobs']);
+    });
+  }
+
+  test('a reconnect and a row change in one batch need everything', () => {
+    const causes = createReadCauses();
+    causes.scheduled(resync('reconnect'));
+    causes.scheduled({ ...rowChange, table: 'time_sessions' });
+    expect(start(causes)).toBeNull();
+  });
+
+  test('manual reads, empty batches and a suspension all require the full answer', () => {
+    const causes = createReadCauses();
+    expect(start(causes)).toBeNull();
+    causes.committed();
+    causes.scheduled(rowChange);
+    expect(start(causes, false)).toBeNull();
+    causes.committed();
+    causes.scheduled(rowChange);
+    causes.held();
+    expect(start(causes)).toBeNull();
+  });
+});

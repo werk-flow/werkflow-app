@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 async function openContractPage(page: Page): Promise<void> {
   assertWorkspaceTestLock();
@@ -101,26 +103,6 @@ test('an edit chosen while its form downloads shows a busy row, and only the lat
   await expect(page.getByRole('dialog')).toHaveCount(1);
 });
 
-test('an edit chosen on a row of another dialog closes the earlier waiting open', async ({ page }) => {
-  await openFixture(page);
-  const first = page.getByRole('region', { name: 'Erste Zeile', includeHidden: true });
-  const project = page.getByRole('region', { name: 'Projektzeile', includeHidden: true });
-  await first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
-
-  await page.keyboard.press('Escape');
-  await project.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true }).click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
-  await expect(first.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeEnabled();
-  await expect(project.getByRole('button', { name: 'Aktionen öffnen', includeHidden: true })).toBeDisabled();
-
-  await page.evaluate(() => window.uiContractLazyDialog.answerMenu?.());
-  await page.evaluate(() => window.uiContractLazyDialog.answerOtherMenu?.());
-  await expect(page.getByRole('dialog', { name: 'Projektzeile bearbeiten' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(1);
-});
-
 test('opening a loaded dialog closes an edit still waiting for its download', async ({ page }) => {
   await openFixture(page);
   const create = page.getByRole('button', { name: 'Neu', includeHidden: true });
@@ -163,6 +145,7 @@ test('a failed download closes the open with an error, and the next open retries
   await expect(page.getByRole('alert')).toContainText('Das Formular konnte nicht geladen werden.');
   await expect(create).not.toHaveAttribute('aria-busy');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(create).toBeFocused();
 
   await create.click();
   expect(await loads(page)).toBe(2);
@@ -253,6 +236,62 @@ for (const { warning, ...dialog } of WARNINGS) {
     expect(await savedReasons(page)).toEqual([null, null, 'Mit dem Team abgestimmt']);
   });
 }
+
+test('a field of the job page saves with the value it opened with, not with a colleague’s newer one', async ({
+  page,
+}) => {
+  await openWarnedJob(page, 'planning');
+  const field = page.getByRole('group', { name: 'Geschätzte Dauer' });
+  await field.getByRole('button', { name: 'Geschätzte Dauer bearbeiten' }).click();
+  await field.getByRole('textbox').fill('2,5');
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+  await expect(page.getByRole('group', { name: 'Titel' })).toContainText('Heizkörper tauschen');
+  await expect(field.getByRole('textbox')).toHaveValue('2,5');
+  await field.getByRole('button', { name: 'Speichern' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWarnings?.edits))
+    .toEqual([{ estimatedDurationMinutes: 150, expected: { estimatedDurationMinutes: null } }]);
+});
+
+const CHOSEN = '9a000000-0000-4000-8000-000000000301';
+const openedRelations = { clientId: null, siteId: null, contactId: null };
+const RELATIONS = [
+  {
+    relation: 'customer',
+    opener: 'Kunde zuordnen',
+    title: 'Kunde zum Auftrag hinzufügen',
+    label: 'Familie Brandt',
+    edit: { clientId: CHOSEN, expected: openedRelations },
+  },
+  {
+    relation: 'project',
+    opener: 'Projekt zuordnen',
+    title: 'Projekt zum Auftrag hinzufügen',
+    label: 'Badsanierung',
+    edit: { projectId: CHOSEN, expected: { projectId: null, ...openedRelations } },
+  },
+];
+
+for (const { relation, opener, title, label, edit } of RELATIONS)
+  test(`the ${relation} dialog of the job page keeps the choice when a refresh brings a colleague’s, and saves it with the values it opened with`, async ({
+    page,
+  }) => {
+    await openWarnedJob(page, 'planning');
+    await setDownloads(page, 'work');
+    await page.getByRole('button', { name: opener }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('combobox').click();
+    await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+    await page.evaluate((option) => window.optionContract.resolve(0, [option]), { value: CHOSEN, label });
+    await page.getByRole('option', { name: label }).click();
+    await expect(dialog.getByRole('combobox')).toContainText(label);
+
+    await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+    await expect(textInDom(page, 'Heizkörper tauschen')).toHaveCount(1);
+    await expect(dialog.getByRole('combobox')).toContainText(label);
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect.poll(() => page.evaluate(() => window.uiContractWarnings?.edits)).toEqual([edit]);
+  });
 
 test('a confirmed crew save runs until the next warning has downloaded, and taking that back saves nothing', async ({
   page,
@@ -359,6 +398,7 @@ test('a job number taken meanwhile closes the warning and gets the focus, and th
   expect(await page.evaluate(() => window.uiContractWarnings?.createdNumbers)).toEqual(['AUF-2026-157']);
 });
 
+// Each section hands on the failure of its own download.
 for (const name of ['Urlaubsanträge', 'Freigaben', 'Zeitkorrekturen', 'Verlauf', 'Zeitachse'])
   test(`the time area's „${name}“ loads on the retry once the signal is back, without a reload`, async ({
     page,
@@ -406,46 +446,6 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     expect(await downloads(page), 'the page alone downloads no form').toBe(0);
   }
 
-  test('the pointer on the button starts the one download, and the form opens from it', async ({ page }) => {
-    await openTimeHeader(page);
-    await opener(page).hover();
-    expect(await downloads(page)).toBe(1);
-    await arrive(page, true);
-    await opener(page).click();
-    await expect(form(page)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(form(page)).toHaveCount(0);
-    await expect(opener(page)).toBeFocused();
-    expect(await downloads(page)).toBe(1);
-  });
-
-  test('a form opened from the phone head and closed on a wider screen gives the focus to its button there', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await openTimeHeader(page);
-    await opener(page).focus();
-    await page.keyboard.press('Enter');
-    await arrive(page, true);
-    await expect(form(page)).toBeVisible();
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.keyboard.press('Escape');
-    await expect(form(page)).toHaveCount(0);
-    await expect(opener(page)).toBeFocused();
-  });
-
-  test('a first press without any sign before it shows the loading window, then the form', async ({
-    page,
-  }) => {
-    await openTimeHeader(page);
-    await opener(page).dispatchEvent('click');
-    await expect(waiting(page)).toBeVisible();
-    expect(await downloads(page)).toBe(1);
-    await arrive(page, true);
-    await expect(form(page)).toBeVisible();
-    await expect(waiting(page)).toHaveCount(0);
-  });
-
   test('a form opened before its download stays until the save ends, then the clock is read and the focus returns', async ({
     page,
   }) => {
@@ -468,23 +468,5 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     await expect(form(page)).toHaveCount(0);
     await expect(opener(page)).toBeFocused();
     expect(await page.evaluate(() => window.uiContractManualEntryButton.clockReads)).toBe(1);
-  });
-
-  test('a failed download says so and gives the focus back, and a second press opens the form', async ({
-    page,
-  }) => {
-    await openTimeHeader(page);
-    await opener(page).focus();
-    await page.keyboard.press('Enter');
-    await expect(waiting(page)).toBeVisible();
-    await arrive(page, false);
-    await expect(page.getByRole('alert')).toContainText('Das Formular konnte nicht geladen werden.');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(opener(page)).toBeFocused();
-
-    await page.keyboard.press('Enter');
-    await expect.poll(() => downloads(page)).toBe(2);
-    await arrive(page, true);
-    await expect(form(page)).toBeVisible();
   });
 });

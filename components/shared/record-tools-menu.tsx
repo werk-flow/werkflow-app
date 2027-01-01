@@ -43,7 +43,8 @@ export function RecordToolsMenu({
   menu = [],
   submenu,
   busy,
-}: RecordTools & { submenu?: ReactElement | null; busy?: boolean }) {
+  disabled = busy,
+}: RecordTools & { submenu?: ReactElement | null; busy?: boolean; disabled?: boolean }) {
   // Hidden while empty: no available command needs a menu.
   if (!action && !menu.length && !submenu) return null;
   // The menu closes on selection. Keep the trigger focusable for focus return and other actions.
@@ -67,7 +68,7 @@ export function RecordToolsMenu({
             size="icon"
             label="Weitere Aktionen"
             pending={busy ?? false}
-            disabled={busy}
+            disabled={disabled}
             className={cn('text-muted-foreground', !menu.length && !submenu && 'md:hidden')}
           >
             <Ellipsis />

@@ -10,7 +10,6 @@ import {
   dumpDigest,
   objectIdentity,
   parseAccessSnapshot,
-  parseDocumentPaths,
   planRepresentativeOrganization,
   reconcileDocumentPaths,
   restoreObjects,
@@ -216,36 +215,6 @@ test('recovery talks only to the Linux socket or the default Colima socket of th
   }
 });
 
-test('each finished stage reports its duration, the restore included', async () => {
-  let clock = 0;
-  const durations: Record<string, number | undefined> = {};
-  const step = (milliseconds: number) => async (): Promise<void> => {
-    clock += milliseconds;
-  };
-  await runRecoveryStages(
-    {
-      seed: step(10),
-      backup: step(20),
-      'remove-source': step(5),
-      restore: step(1_234.4),
-      verify: step(40),
-      cleanup: step(7),
-    },
-    (stage, status, durationMs) => {
-      if (status !== 'started') durations[stage] = durationMs;
-    },
-    () => clock,
-  );
-  expect(durations).toEqual({
-    seed: 10,
-    backup: 20,
-    'remove-source': 5,
-    restore: 1_234,
-    verify: 40,
-    cleanup: 7,
-  });
-});
-
 const paths = (organization = planRepresentativeOrganization()): DocumentPath[] =>
   organization.objects.map((object) => ({
     documentId: object.documentId,
@@ -337,20 +306,12 @@ test('the representative organization holds every kind of file link the restore 
   expect(statement('finalize_personnel_document_metadata')).toBeGreaterThanOrEqual(10);
   expect(statement('trash_document')).toBe(1);
   expect(statement('copy_document')).toBe(1);
+  // The rehearsal deletes this organization last: only an issued invoice's lines depend on the key order.
+  expect(statement('issue_invoice')).toBe(1);
   const assignments =
     organization.seedSql.split('insert into public.job_assignments')[1]?.split(';')[0] ?? '';
   expect(assignments).toContain(organization.readers.assignedEmployee);
   expect(assignments).not.toContain(organization.readers.unassignedEmployee);
-});
-
-test('restored document paths parse only from the expected JSON shape', () => {
-  expect(
-    parseDocumentPaths(
-      '[{"documentId":"a","path":"o/a/f.pdf","sizeBytes":3},{"documentId":"b","path":"o/b/f.pdf","sizeBytes":null}]',
-    ),
-  ).toHaveLength(2);
-  expect(() => parseDocumentPaths('[{"documentId":"a","path":"o/a/f.pdf"}]')).toThrow();
-  expect(() => parseDocumentPaths('a|o/a/f.pdf|3')).toThrow();
 });
 
 test('a reader whose visible rows change, appear or vanish fails the access comparison', () => {

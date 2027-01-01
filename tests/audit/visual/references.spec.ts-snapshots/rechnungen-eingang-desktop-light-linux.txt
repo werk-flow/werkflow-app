@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Rechnungen
 0 Rechnungen
 Rechnung hochladen
@@ -40,4 +10,3 @@ Zu prüfen
 Noch keine Eingangsrechnungen
 Lade die Rechnungen hoch, die du von Lieferanten bekommst. WerkFlow liest E-Rechnungen und trägt die Werte ein.
 Erste Rechnung hochladen
-Nicht eingestempelt

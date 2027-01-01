@@ -75,7 +75,7 @@ test('each made-up person gets the answer their flow shows', async () => {
     monteur: signedIn('confirmed'),
     abgelaufen: signedIn('confirmed'),
     beendet: signedOut('expired'),
-    gesperrt: signedOut('forbidden'),
+    gesperrt: signedOut('no_membership'),
     stoerung: signedIn('failed'),
     funkloch: signedIn('offline'),
     umleitung: signedIn('failed'),
@@ -383,6 +383,7 @@ async function phoneWithReport() {
       upload: async (_, address) =>
         (await fetch(address, { method: 'PUT', body: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0) })).status,
     },
+    platform: 'android',
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
   });

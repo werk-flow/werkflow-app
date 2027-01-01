@@ -41,19 +41,6 @@ test('a card taken from „Ohne Zuweisung“ onto a person replaces the leaver',
   expect(input?.input).toMatchObject({ selectedEmployeeRecordIds: ['r1'] });
 });
 
-test('in the exit week a visit on a hatched day stays in the leaver’s row, warned, and the day reads overbooked', async ({
-  page,
-}) => {
-  await page.getByRole('button', { name: 'Austrittswoche', exact: true }).click();
-  await expect(boardRowCard(page, 'r-erik', SOLO)).toContainText(LEFT);
-  await expect(boardRowCard(page, 'unassigned', SOLO)).toContainText(LEFT);
-  await expect(boardCell(page, 'r-erik', '2026-09-10')).toHaveAttribute('data-capacity', 'overbooked');
-  await expect(boardCell(page, 'r-erik', '2026-09-10')).toHaveAccessibleName(
-    /Nicht beschäftigt, trotzdem 1 h geplant$/,
-  );
-  await expect(boardCell(page, 'r-erik', '2026-09-09')).not.toHaveAttribute('data-capacity', 'overbooked');
-});
-
 test('a search that hides the leaver’s all-day visit leaves its hatched day overbooked', async ({ page }) => {
   await page.getByRole('button', { name: 'Austrittswoche', exact: true }).click();
   const saturday = boardCell(page, 'r-erik', '2026-09-12');

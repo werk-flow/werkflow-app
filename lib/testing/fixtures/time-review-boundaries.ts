@@ -13,6 +13,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
+import { seenRows } from './in-memory-admin';
 
 const adminId = '6e000000-0000-4000-8000-000000000001';
 const bueroId = '6e000000-0000-4000-8000-000000000002';
@@ -104,12 +105,14 @@ world.rpc = ({ name, args }) => ({
   data:
     name === 'read_time_correction_applications'
       ? []
-      : Array.isArray(args.p_entry_ids)
-        ? args.p_entry_ids.length
+      : Array.isArray(args.p_versions)
+        ? args.p_versions.length
         : 0,
   error: null,
 });
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
+const review = (ids: readonly string[]) =>
+  reviewEntries(seenRows(tableRows(world, 'time_entries'), ids), 'approved');
 
 const statuses = (): unknown[] => tableRows(world, 'time_entries').map((row) => row.status);
 const statusesBefore = statuses();
@@ -118,7 +121,7 @@ const statusesBefore = statuses();
 async function refusalsOf(requests: readonly string[][]): Promise<unknown[]> {
   world.rpcCalls.length = 0;
   const results = [];
-  for (const entryIds of requests) results.push(await reviewEntries(entryIds, 'approved'));
+  for (const entryIds of requests) results.push(await review(entryIds));
   // The recorded days are read beside the responsibility; a refused review may read, never write.
   assert.deepEqual(
     world.rpcCalls.filter(({ name }) => name !== 'read_time_correction_applications'),
@@ -174,7 +177,7 @@ assert.deepEqual(await refusalsOf([[fitterApproved], [fitterPending, apprenticeA
 ]);
 responsibilityLoads = 0;
 world.rpcCalls.length = 0;
-assert.deepEqual(await reviewEntries([fitterPending, apprenticePending, bueroPending], 'approved'), {
+assert.deepEqual(await review([fitterPending, apprenticePending, bueroPending]), {
   success: true,
   reviewed: 3,
   // The fake function writes no stamp, so the read-back answers the stored one.
@@ -189,7 +192,7 @@ assert.deepEqual(
   world.rpcCalls.map(({ name, args }) => [name, args.p_organization_id, args.p_actor_id ?? null]),
   [
     ['read_time_correction_applications', ORGANIZATION_A, null],
-    ['review_time_entries', ORGANIZATION_A, adminId],
+    ['review_seen_time_entries', ORGANIZATION_A, adminId],
   ],
 );
 
@@ -202,14 +205,14 @@ const readsOf = () =>
     .sort(([left], [right]) => String(left).localeCompare(String(right)));
 const backlog = [apprenticeOldPending, fitterPending, apprenticePending];
 world.rpcCalls.length = 0;
-assert.equal(Reflect.get(await reviewEntries(backlog, 'approved'), 'success'), true);
+assert.equal(Reflect.get(await review(backlog), 'success'), true);
 assert.deepEqual(readsOf(), [
   ['2026-04-13T22:00:00.000Z', '2026-04-14T22:00:00.000Z', [apprenticeId]],
   ['2026-10-12T22:00:00.000Z', '2026-10-13T22:00:00.000Z', [fitterId, apprenticeId]],
 ]);
 // An end at midnight closes the day before, so that day is read; alone it breaks the day's order.
 world.rpcCalls.length = 0;
-assert.deepEqual(await reviewEntries([fitterMidnightEnd], 'approved'), {
+assert.deepEqual(await review([fitterMidnightEnd]), {
   success: false,
   error: 'correction_timeline_conflict',
 });
@@ -223,6 +226,50 @@ for (const error of [{ message: 'connection failure' }, null]) {
       ? { data: null, error }
       : answer(call);
   world.rpcCalls.length = 0;
-  assert.deepEqual(await reviewEntries(backlog, 'approved'), { success: false, error: 'fetch_failed' });
-  assert.ok(!world.rpcCalls.some(({ name }) => name === 'review_time_entries'), 'an unread day was approved');
+  assert.deepEqual(await review(backlog), { success: false, error: 'fetch_failed' });
+  assert.ok(
+    !world.rpcCalls.some(({ name }) => name === 'review_seen_time_entries'),
+    'an unread day was approved',
+  );
 }
+world.rpc = answer;
+
+// An entry that changed after the approver saw it is never decided by that click, alone or in a
+// batch, and the refusal comes before what its new time would conflict with. Seen again, it can be.
+const changedEntry = tableRows(world, 'time_entries').find(({ id }) => id === fitterPending);
+assert.ok(changedEntry);
+const sawBefore = seenRows(tableRows(world, 'time_entries'), backlog);
+Object.assign(changedEntry, {
+  timestamp: '2026-10-13T05:00:00.000Z',
+  // One microsecond apart: the versions keep the database's precision.
+  updated_at: '2026-10-13T09:00:00.000001+00:00',
+});
+for (const decision of ['approved', 'rejected'] as const) {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await reviewEntries(sawBefore, decision), { success: false, error: 'stale_version' });
+  assert.ok(
+    !world.rpcCalls.some(({ name }) => name === 'review_seen_time_entries'),
+    `an entry nobody saw as it is now was ${decision}`,
+  );
+}
+assert.equal(Reflect.get(await review(backlog), 'success'), true);
+assert.deepEqual(world.rpcCalls.at(-1)?.args.p_versions, [
+  { id: apprenticeOldPending, updated_at: '2026-10-13T09:00:00.000Z' },
+  { id: fitterPending, updated_at: '2026-10-13T09:00:00.000001+00:00' },
+  { id: apprenticePending, updated_at: '2026-10-13T09:00:00.000Z' },
+]);
+
+// A change between the action's read and the function's row lock reaches the caller as the same refusal.
+world.rpc = (call) =>
+  call.name === 'review_seen_time_entries'
+    ? { data: null, error: { code: 'P0001', message: 'stale_version' } }
+    : answer(call);
+assert.deepEqual(await review([fitterPending]), { success: false, error: 'stale_version' });
+
+// Who may not approve the person does not learn that the entry changed.
+signInAs(world, 'employee');
+world.callerId = apprenticeId;
+assert.deepEqual(await reviewEntries(sawBefore.slice(1, 2), 'approved'), {
+  success: false,
+  error: 'not_responsible',
+});

@@ -113,6 +113,7 @@ export type RemoveArticleSupplierInput = z.input<typeof removeArticleSupplierSch
 export type AddArticlePriceInput = z.input<typeof addArticlePriceSchema>;
 
 export const adjustInventoryStockSchema = z.object({
+  operationId: uuidSchema.optional(),
   itemId: uuidSchema,
   locationId: uuidSchema,
   direction: z.enum(['add', 'remove']).optional(),
@@ -146,7 +147,8 @@ const operationId = uuidSchema;
 const takeMaterialFields = {
   operationId,
   lineId: optionalId,
-  itemId: optionalId,
+  // The article the dialog showed; a line that holds another one by now refuses the take.
+  itemId: uuidSchema,
   locationId: uuidSchema,
   quantity: amount,
   reason: nullableBoundedText(2000),

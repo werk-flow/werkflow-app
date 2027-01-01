@@ -1,9 +1,11 @@
 import 'server-only';
 
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
+import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { z } from '@/lib/zod';
+import type { PeriodDailyTarget } from './period-daily-targets';
 import { getDateRange, PERIOD_SOURCE_ROW_CAP, requirePeriodRows } from './period-sources';
 import { readCurrentTargets } from './period-targets';
 import { schedulesBefore } from './schedules-at-close';
@@ -153,6 +155,24 @@ function rangesOf(days: readonly ComparedDay[], cause: DifferenceCause): ClosedM
   return ranges;
 }
 
+/** A day as a preparation would store it now, with its planned minutes. */
+function dayToday(day: PeriodDailyTarget, resolved: DailyTarget | undefined) {
+  const now: DayMinutes = {
+    target: day.targetMinutes,
+    vacation: day.vacationMinutes,
+    sickness: day.sicknessMinutes,
+  };
+  const dayOff = resolved?.isHoliday || resolved?.isClosureDay;
+  return {
+    now,
+    // A month closed before werk-flow/werkflow-planning#1535 holds the planned minutes of an absence
+    // on a day off. The new rule alone changes no day, so a day that matches either one is unchanged.
+    before1535: dayOff && day.absence ? { ...now, [day.absence]: resolved.baseTargetMinutes } : now,
+    planned: resolved?.baseTargetMinutes,
+    employed: !resolved?.outsideEmployment,
+  };
+}
+
 /**
  * The people whose absences, Wochenplan or entry and exit dates no longer match a closed month, by
  * the month's first day; a month that matches is missing. The caller has authorized Admin or Büro:
@@ -183,18 +203,7 @@ export async function readMonthDifferences(
       {
         ...person,
         days: new Map(
-          dailyTargets.map((day, index) => [
-            day.localDate,
-            {
-              now: {
-                target: day.targetMinutes,
-                vacation: day.vacationMinutes,
-                sickness: day.sicknessMinutes,
-              },
-              planned: resolvedTargets[index]?.baseTargetMinutes,
-              employed: !resolvedTargets[index]?.outsideEmployment,
-            },
-          ]),
+          dailyTargets.map((day, index) => [day.localDate, dayToday(day, resolvedTargets[index])]),
         ),
       },
     ]),
@@ -218,7 +227,8 @@ export async function readMonthDifferences(
       const today = person.days.get(date);
       if (!today) return [];
       const stored = storedDays?.get(date) ?? NOTHING;
-      if (isSame(stored, today.now)) return [{ date, stored, now: today.now, causes: new Set() }];
+      if (isSame(stored, today.now) || isSame(stored, today.before1535))
+        return [{ date, stored, now: today.now, causes: new Set() }];
       const then = plansThen && person.plannedDay(plansThen, date);
       const causes = DIFFERENCE_CAUSES.filter((cause) => {
         // Only the dates of the employment explain a day outside it, or a person the month left out.

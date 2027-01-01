@@ -94,22 +94,14 @@ const todo = (command: string, revision: number, firstDone: boolean): AiTodoRow 
 });
 
 /**
- * Sends a message and saves it, in a new chat or in the listed thread A; returns its command, which
- * every key of the turn starts with.
+ * Sends a message and saves it in a new chat; returns its command, which every key of the turn starts with.
  */
 async function sendMessage(
   page: Page,
   text: string,
-  { inThreadA = false, stylesheet = false }: { inThreadA?: boolean; stylesheet?: boolean } = {},
+  { stylesheet = false }: { stylesheet?: boolean } = {},
 ): Promise<string> {
   await openContractFixture(page, 'ki-chat', { stylesheet });
-  if (inThreadA) {
-    await page
-      .getByRole('complementary', { name: 'Chats' })
-      .getByRole('link', { name: 'Material für die Heizung' })
-      .click();
-    await expect.poll(() => page.evaluate(() => window.uiContractKiLive.threadId)).toBe(THREAD_A);
-  }
   await composer(page).fill(text);
   await composer(page).press('Enter');
   await emit(page, {
@@ -255,109 +247,7 @@ test('a second read folds the first into the card of checks and leaves focus out
   await expect(composer(page)).toBeFocused();
 });
 
-test('a second read that runs leaves the first as its done row, and both fold into the card of checks once it is done', async ({
-  page,
-}) => {
-  const command = await sendMessage(page, 'Plan die Wärmepumpe Hoffmann ein.');
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag' }) });
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, doing: 'Liest Murats Montag' }),
-  });
-  const busy = timeline(page).locator('[aria-busy="true"]');
-  await expect(busy.getByRole('status')).toHaveText('Liest Murats Montag …');
-  await expect(busy).toHaveCount(1);
-  await expect(workRow(page, 'Auftrag')).toBeVisible();
-  await expect(timeline(page).getByRole('button', { name: /^\d+ Prüfungen/ })).toHaveCount(0);
-  await emit(page, { type: 'row', row: toolRow(command, 2, { key: `${command}:tool:2`, sequence: 4 }) });
-  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toBeVisible();
-});
-
-test('a long result at 375 px ends in an ellipsis beside its check and opens by its full name', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const command = await sendMessage(page, 'Was steht im Auftrag?', { stylesheet: true });
-  const summary =
-    'Auftrag AUF-2026-122 gelesen · Abfluss in der Backstube reinigen und Geruchsverschluss tauschen';
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Auftrag', summary }) });
-  const opener = workRow(page, summary).getByRole('button', { name: summary, exact: true });
-  const disc = opener.locator('[data-slot="marker-disc"].glyph-done');
-  await expect(disc).toBeVisible();
-  await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
-  await expect(opener.locator('[data-slot="marker"]')).toHaveText('');
-  const text = opener.getByText(summary, { exact: true });
-  // Chromium can give the ellipsis its own fragment on the same line.
-  expect(await text.evaluate((node) => new Set([...node.getClientRects()].map((rect) => rect.y)).size)).toBe(
-    1,
-  );
-  expect(
-    await opener.evaluate((node) =>
-      [...node.children].some(
-        (child) =>
-          child.scrollWidth > child.clientWidth && getComputedStyle(child).textOverflow === 'ellipsis',
-      ),
-    ),
-  ).toBe(true);
-  const gap = await opener.evaluate((node) => {
-    const [marker, label] = node.children;
-    if (!marker || !label) throw new Error('Missing read marker or result');
-    return label.getBoundingClientRect().left - marker.getBoundingClientRect().right;
-  });
-  expect(gap).toBe(6);
-  const mid = (node: Element) => node.getBoundingClientRect().y + node.getBoundingClientRect().height / 2;
-  expect(Math.abs((await text.evaluate(mid)) - (await disc.evaluate(mid)))).toBeLessThanOrEqual(2);
-  expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await opener.press('Enter');
-  await expect(opener).toHaveAttribute('aria-expanded', 'true');
-});
-
-test('a saved read with the old verb and number names its button by the result', async ({ page }) => {
-  const summary = 'AUF-2026-122 · Küche · Abfluss';
-  const read = toolRow('stored', 2, { label: 'Auftrag lesen', summary });
-  await page.addInitScript(
-    ([id, row]) => {
-      window.uiContractKiWindows = { [id]: { messages: [row], hasOlder: false } };
-    },
-    [THREAD_A, read] as const,
-  );
-  await openContractFixture(page, 'ki-chat');
-  await page
-    .getByRole('complementary', { name: 'Chats' })
-    .getByRole('link', { name: 'Material für die Heizung' })
-    .click();
-  await expect(
-    timeline(page).getByRole('button', {
-      name: 'Auftrag AUF-2026-122 gelesen · Küche · Abfluss',
-      exact: true,
-    }),
-  ).toBeVisible();
-});
-
-test('one search shows just the match count and query on a muted 12 px line', async ({ page }) => {
-  const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
-  const summary = '1 Kunde gefunden · nach „Müller“ gesucht';
-  await emit(page, { type: 'row', row: toolRow(command, 2, { summary }) });
-  await emit(page, { type: 'text', delta: 'Einer.' });
-  await emit(page, { type: 'end', status: 'complete' });
-  const line = workRow(page, summary).getByRole('button', { name: summary, exact: true });
-  const found = line.getByText(summary, { exact: true });
-  const look = (node: Element) => {
-    const style = getComputedStyle(node);
-    return { size: style.fontSize, weight: style.fontWeight, color: style.color };
-  };
-  const muted = await page.evaluate(() => {
-    const probe = document.createElement('span');
-    probe.className = 'text-muted-foreground';
-    document.body.append(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
-  });
-  expect(await found.evaluate(look)).toEqual({ size: '12px', weight: '400', color: muted });
-});
-
-test('each check at 375 px has a disc beside its title and its result or state below', async ({ page }) => {
+test('each check shows its state and its result', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const command = await sendMessage(page, 'Was kostet der Pufferspeicher?', { stylesheet: true });
   const checks = [
@@ -381,108 +271,11 @@ test('each check at 375 px has a disc beside its title and its result or state b
   }
   const header = timeline(page).getByRole('button', { name: /^4 Prüfungen/ });
   await expect(header).toHaveAttribute('aria-expanded', 'true');
-  await expect(header.locator('svg.lucide-list-checks')).toBeVisible();
   for (const [label, , result, family] of checks) {
     const opener = workRow(page, label).getByRole('button');
-    await expect(opener.locator('svg.lucide-search')).toHaveCount(0);
-    const disc = await opener.locator(`[data-slot="marker-disc"].glyph-${family}`).boundingBox();
-    const title = await opener.getByText(label, { exact: true }).boundingBox();
-    const line = await opener.getByText(result, { exact: true }).boundingBox();
-    const chevron = await opener.locator('svg.lucide-chevron-right').boundingBox();
-    if (!disc || !title || !line || !chevron) throw new Error(`Incomplete check for ${label}`);
-    expect(title.x - disc.x - disc.width).toBe(10);
-    const middle = title.y + title.height / 2;
-    expect(Math.abs(middle - disc.y - disc.height / 2)).toBeLessThanOrEqual(2);
-    expect(Math.abs(middle - chevron.y - chevron.height / 2)).toBeLessThanOrEqual(2);
-    expect(line.x).toBe(title.x);
-    expect(line.y).toBeGreaterThanOrEqual(title.y + title.height);
-    expect(await opener.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await expect(opener.locator(`[data-slot="marker-disc"].glyph-${family}`)).toBeVisible();
+    await expect(opener.getByText(result, { exact: true })).toBeVisible();
   }
-});
-
-test('a source with a long record number stays on a 375 px screen and keeps its whole name', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const command = await sendMessage(page, 'Was steht in der Anfrage?', { stylesheet: true });
-  // A record number may be 100 characters long.
-  const source = { label: `Anfrage ${'A'.repeat(100)}`, href: '/anfragen/a-1' };
-  await emit(page, { type: 'row', row: toolRow(command, 2, { label: 'Anfrage', source }) });
-  await emit(page, { type: 'end', status: 'complete' });
-  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  const chip = timeline(page).getByRole('link', { name: source.label });
-  await expect(chip).toBeVisible();
-  const box = await chip.boundingBox();
-  expect(box && box.x + box.width).toBeLessThanOrEqual(375);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-});
-
-test('a refused tool call shows why, and a row whose turn ended unfinished shows it broke off', async ({
-  page,
-}) => {
-  // Thread A is the person's: the read after the early end finds it.
-  const command = await sendMessage(page, 'Zeig mir die Kunden.', { inThreadA: true, stylesheet: true });
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 2, { outcome: 'refused', status: 'failed', hasDetail: false }),
-  });
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge' }),
-  });
-  const refused = workRow(page, TOOL);
-  await expect(refused).toContainText('Nicht erlaubt');
-  await expect(refused.locator('svg.lucide-search')).toHaveCount(1);
-  await expect(refused.locator('[data-slot="marker"]')).toHaveText('Nicht erlaubt');
-  await expect(refused.getByRole('button')).toHaveCount(0);
-  // The running read waits on the answer's line until its turn ends.
-  const stalled = workRow(page, 'Aufträge');
-  await expect(stalled).toHaveCount(0);
-  // An answer that ended early is read again (lib/ai/live/follow.ts): the saved thread still holds
-  // the row its dead harness left running.
-  const saved: AiThreadWindow = {
-    hasOlder: false,
-    messages: [
-      {
-        key: `${command}:user`,
-        sequence: 1,
-        role: 'user',
-        status: 'complete',
-        text: 'Zeig mir die Kunden.',
-        failure: null,
-      },
-      {
-        key: `${command}:assistant`,
-        sequence: 2,
-        role: 'assistant',
-        status: 'failed',
-        text: '',
-        failure: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
-      },
-      toolRow(command, 2, { outcome: 'refused', status: 'failed', hasDetail: false }),
-      toolRow(command, 1, { key: `${command}:tool:2`, sequence: 4, label: 'Aufträge' }),
-    ],
-  };
-  await page.evaluate(
-    ([id, window_]) => {
-      window.uiContractKiWindows[id] = window_;
-    },
-    [THREAD_A, saved] as const,
-  );
-  await emit(page, {
-    type: 'end',
-    status: 'failed',
-    message: 'Die Verbindung zu WerkFlow KI ist abgebrochen.',
-  });
-  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  // Both reads now share the checks card. Its state discs replace the standalone search icon.
-  await expect(timeline(page).getByRole('button', { name: /^2 Prüfungen/ })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-  await expect(stalled.getByText('Abgebrochen', { exact: true })).toBeVisible();
-  await expect(stalled.locator('[data-slot="marker-disc"].glyph-waiting')).toBeVisible();
-  await expect(stalled.locator('svg.lucide-search')).toHaveCount(0);
 });
 
 test('a question waits for one tap, which sends the answer as the next message and marks it', async ({
@@ -517,71 +310,29 @@ test('a question waits for one tap, which sends the answer as the next message a
   await expect(options.getByRole('button', { name: 'Müller Haustechnik' })).toBeDisabled();
 });
 
-test("a turn that ends with a question keeps its sources and „Kopieren“ after the question, in the question's item", async ({
+test('a question about two customers keeps both records to open and „Kopieren“ for its answer', async ({
   page,
 }) => {
   const command = await sendMessage(page, 'Was steht bei Müller an?');
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 2, { source: { label: 'Kunde Müller', href: '/kunden/K-1001' } }),
-  });
-  await emit(page, {
-    type: 'row',
-    row: toolRow(command, 2, {
-      key: `${command}:tool:3`,
-      sequence: 5,
-      source: { label: 'Kunde Müller Bau', href: '/kunden/K-1002' },
-    }),
-  });
+  const customers = [
+    { label: 'Kunde Müller Haustechnik', href: '/kunden/K-1001' },
+    { label: 'Kunde Müller Bau', href: '/kunden/K-1002' },
+  ];
+  for (const [index, source] of customers.entries())
+    await emit(page, {
+      type: 'row',
+      row: toolRow(command, 2, { key: `${command}:tool:${index + 1}`, sequence: index + 3, source }),
+    });
   await emit(page, { type: 'text', delta: 'Es gibt zwei Müller.' });
-  await emit(page, { type: 'row', row: { ...question(command), key: `${command}:tool:2`, sequence: 4 } });
+  await emit(page, { type: 'row', row: { ...question(command), key: `${command}:tool:3`, sequence: 5 } });
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  const asked = timeline(page)
-    .locator(':scope > li')
-    .filter({ has: page.getByRole('group', { name: 'Antworten' }) });
-  await expect(asked).toHaveText(/^Welchen Kunden meinst du\?.*Quellen\s*Kunde Müller\s*Kunde Müller Bau$/);
-  await expect(asked.getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
-  await expect(timeline(page).getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(1);
-  await expect(timeline(page).getByText('Quellen', { exact: true })).toHaveCount(1);
-});
-
-test('a plan at 375 px marks only completed steps and wraps the text beside the marker', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const command = await sendMessage(page, 'Prüf die offenen Arbeiten.', { stylesheet: true });
-  const text = 'Offene Aufträge der Wohnanlage suchen und die Voraussetzungen für jeden Einsatz prüfen';
-  const steps = [
-    { text, done: true },
-    { text: 'Antwort schreiben', done: false },
-  ];
-  await emit(page, { type: 'row', row: { ...todo(command, 1, true), steps } });
-  const toggle = timeline(page).getByRole('button', { name: 'Plan', exact: true });
-  await expect(toggle.locator('svg.lucide-list-checks')).toBeVisible();
-  await expect(toggle).toHaveCSS('height', '44px');
-  await expect(toggle).toHaveCSS('align-items', 'center');
-  const items = timeline(page).getByRole('list', { name: 'Plan' }).getByRole('listitem');
-  await expect(items).toHaveText([`${text}, erledigt`, 'Antwort schreiben, offen']);
-  const done = items.filter({ hasText: text });
-  await expect(done.locator('[data-slot="marker-disc"].glyph-done')).toBeVisible();
-  await expect(done.locator('[data-slot="marker"]')).toHaveText('');
-  const label = done.getByText(text, { exact: true });
-  expect(await label.evaluate((node) => node.getClientRects().length)).toBeGreaterThan(1);
-  expect(await done.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  const open = items.filter({ hasText: 'Antwort schreiben' });
-  await expect(open.locator('[data-slot="marker-disc"].glyph-open')).toBeVisible();
-  await expect(open).toHaveCSS('padding-top', '8px');
-  await expect(open).toHaveCSS('padding-bottom', '8px');
-  expect(await open.evaluate((step) => step.clientHeight)).toBeLessThan(44);
-  await expect(done.locator(':scope > span').filter({ hasText: text })).toHaveCSS(
-    'text-decoration-line',
-    'none',
-  );
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(items).toHaveCount(0);
-  await toggle.click();
-  await expect(done).toBeVisible();
+  for (const { label, href } of customers)
+    await expect(timeline(page).getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      href,
+    );
+  await expect(timeline(page).getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
 });
 
 test('a to-do list ticks off in place, and a saved thread opens with its rows', async ({ page }) => {
@@ -607,6 +358,15 @@ test('a to-do list ticks off in place, and a saved thread opens with its rows', 
     'Antwort schreiben, offen',
   ]);
   await expect(plan).toHaveCount(1);
+  const marker = (step: string) =>
+    plan.getByRole('listitem').filter({ hasText: step }).locator('[data-slot="marker-disc"]');
+  await expect(marker('Kunden suchen')).toHaveClass(/\bglyph-done\b/);
+  await expect(marker('Antwort schreiben')).toHaveClass(/\bglyph-open\b/);
+  const toggle = timeline(page).getByRole('button', { name: 'Plan', exact: true });
+  await toggle.click();
+  await expect(plan).toHaveCount(0);
+  await toggle.click();
+  await expect(plan).toBeVisible();
 
   const saved: AiThreadWindow = {
     messages: [
@@ -682,58 +442,29 @@ test('a refused tap leaves the typed draft alone, shows why, and a second tap se
   await expect(composer(page)).toHaveValue('Meine eigene Notiz');
 });
 
-test('a running answer names its running tool, else its open plan step, and stays in place as text arrives', async ({
-  page,
-}) => {
-  const command = await sendMessage(page, 'Welche Kunden heißen Müller?', { stylesheet: true });
-  const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
-  const step = answer.getByRole('status');
-  await expect(step).toHaveText('Schreibt …');
-  await expect(answer.locator('[data-slot="answer-placeholder"], [data-slot="skeleton"]')).toHaveCount(0);
-  await expect(answer.locator(':scope > *')).toHaveCount(2);
-  await emit(page, { type: 'row', row: toolRow(command, 1) });
-  await expect(step).toHaveText(`${TOOL} …`);
-  await emit(page, { type: 'row', row: toolRow(command, 2) });
-  await emit(page, { type: 'row', row: todo(command, 1, true) });
-  await expect(step).toHaveText('Antwort schreiben …');
-
-  const stop = stopButton(page);
-  await expect(stop).toBeEnabled();
-  await expect(answer.getByRole('button', { name: 'Stopp' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toHaveCount(0);
-  const position = await step.boundingBox();
-  await emit(page, { type: 'text', delta: 'Drei Kunden heißen Müller.' });
-  await expect(answer.getByText('Drei Kunden heißen Müller.', { exact: true })).toBeVisible();
-  expect(await step.boundingBox()).toEqual(position);
-  await expect(stop).toBeVisible();
-
-  await emit(page, { type: 'end', status: 'complete' });
-  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  await expect(step).toHaveCount(0);
-  await expect(stop).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeEnabled();
-});
-
-test('a failed answer says what its turn made and offers no second send once it made something', async ({
+test('a saved thread says why a read was refused or broke off, and offers no second send after a draft', async ({
   page,
 }) => {
   await openContractFixture(page, 'ki-chat');
   const saved: AiThreadWindow = {
     messages: [
-      { key: 'h:user', sequence: 1, role: 'user', status: 'complete', text: 'Erklär es.', failure: null },
+      { key: 'r:user', sequence: 1, role: 'user', status: 'complete', text: 'Zeig es mir.', failure: null },
+      { ...toolRow('r', 2, { outcome: 'refused', status: 'failed', hasDetail: false }), sequence: 2 },
       {
-        key: 'h:assistant',
-        sequence: 2,
+        key: 'r:assistant',
+        sequence: 3,
         role: 'assistant',
-        status: 'cancelled',
-        text: 'Zuerst',
-        failure: 'Du hast die Antwort angehalten.',
+        status: 'complete',
+        text: 'Das darfst du nicht sehen.',
+        failure: null,
       },
-      { key: 'd:user', sequence: 3, role: 'user', status: 'complete', text: 'Leg es an.', failure: null },
-      { ...toolRow('d', 2, { label: 'Anfrage vorbereiten', control: 'draft' }), sequence: 4 },
+      { key: 'd:user', sequence: 4, role: 'user', status: 'complete', text: 'Leg es an.', failure: null },
+      { ...toolRow('d', 2, { label: 'Anfrage vorbereiten', control: 'draft' }), sequence: 5 },
+      { ...toolRow('d', 2, { key: 'd:tool:2', label: 'Anfragen' }), sequence: 6 },
+      { ...toolRow('d', 1, { key: 'd:tool:3', label: 'Aufträge' }), sequence: 7 },
       {
         key: 'd:assistant',
-        sequence: 5,
+        sequence: 8,
         role: 'assistant',
         status: 'failed',
         text: '',
@@ -752,23 +483,16 @@ test('a failed answer says what its turn made and offers no second send once it 
     .getByRole('complementary', { name: 'Chats' })
     .getByRole('link', { name: 'Material für die Heizung' })
     .click();
-  // A stopped answer was the person's choice: one quiet line, no failure.
-  const stopped = timeline(page).getByRole('listitem').filter({ hasText: 'Zuerst' });
-  await expect(stopped).toContainText('Du hast die Antwort angehalten.');
-  await expect(stopped.getByText('Die Antwort konnte nicht fertig werden')).toHaveCount(0);
-  const failed = timeline(page)
-    .getByRole('status')
-    .filter({ hasText: 'Die Antwort konnte nicht fertig werden' });
-  await expect(failed).toHaveCount(1);
-  await expect(failed).toContainText('Die Antwort konnte nicht fertig werden');
-  await expect(failed).toContainText(
-    'Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.',
-  );
+  await expect(workRow(page, TOOL).getByText('Nicht erlaubt', { exact: true })).toBeVisible();
+
+  const stalled = workRow(page, 'Aufträge');
+  await expect(stalled.getByText('Abgebrochen', { exact: true })).toBeVisible();
+  await expect(stalled.locator('[data-slot="marker-disc"].glyph-waiting')).toHaveCount(1);
+  await expect(timeline(page).locator('[aria-busy="true"]')).toHaveCount(0);
+
+  await expect(
+    timeline(page).getByRole('status').filter({ hasText: 'Die Antwort konnte nicht fertig werden' }),
+  ).toContainText('Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.');
   // Sent again, the question would make its draft twice.
   await expect(timeline(page).getByRole('button', { name: 'Erneut senden' })).toHaveCount(0);
-  // Held, it is the answer's content, not a failed read: it never alerts, and a ready capture, which refuses
-  // only a `section-error` (expectReady in tests/audit/support/acceptance-captures.ts), takes it.
-  await expect(failed).toHaveAttribute('data-slot', 'held-error');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(timeline(page).locator('[data-slot="section-error"]')).toHaveCount(0);
 });

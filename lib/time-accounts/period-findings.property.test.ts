@@ -9,7 +9,8 @@ import {
 } from '@/lib/testing/time-account-arbitraries';
 import { calculateEmployeePeriod } from './calculation';
 import { employeeSetupGaps } from './period-results';
-import type { DailyTargetInput, TimeActivityInterval } from './types';
+import type { PeriodDailyTarget } from './period-daily-targets';
+import type { TimeActivityInterval } from './types';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Period close" and "Findings and adjustments": a missing policy or account blocks the close with
@@ -98,7 +99,7 @@ const findingsArbitrary = yearMonthArbitrary.chain(({ year, month }) => {
 type Drawn = typeof findingsArbitrary extends fc.Arbitrary<infer Value> ? Value : never;
 
 /** Every day gets the drawn target and one of the drawn sources; one non-schedule day is enough. */
-function targetsFor({ period, sources, targetMinutes }: Drawn): DailyTargetInput[] {
+function targetsFor({ period, sources, targetMinutes }: Drawn): PeriodDailyTarget[] {
   return monthDates(period).map((localDate, index) => ({
     localDate,
     targetMinutes,
@@ -106,6 +107,7 @@ function targetsFor({ period, sources, targetMinutes }: Drawn): DailyTargetInput
     vacationMinutes: 0,
     sicknessMinutes: 0,
     schoolMinutes: 0,
+    absence: null,
   }));
 }
 
@@ -114,6 +116,7 @@ function calculationFor(drawn: Drawn, intervals: readonly TimeActivityInterval[]
     employeeRecordId: EMPLOYEE.id,
     periodStart: drawn.period.start,
     periodEnd: drawn.period.end,
+    accountOpenedOn: drawn.period.start,
     previousBalanceMinutes: 0,
     // No finding here reads a supplement, and supplements cost most of a calculation.
     policy: { ...drawn.policy, supplementRules: [] },

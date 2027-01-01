@@ -7,8 +7,7 @@ import type { ArticleTerms, ArticleTermsPage } from '@/lib/inventory/article-pri
 import type { InventoryOverviewItem } from '@/lib/inventory/types';
 
 // The article dialog's „Lieferanten“ and „Preise“ for a made-up article with
-// two wholesalers and a price history, for one without any, and for a failed
-// read of both. The writes are recorded, never sent.
+// two wholesalers and a price history, and for a failed read of both. The writes are recorded, never sent.
 
 declare global {
   interface Window {
@@ -30,7 +29,7 @@ function initializeArticleTermsBoundary(): void {
 
 const PRICE_DATE = '2026-11-13';
 
-function article(id: string, name: string, supplierId: string | null): InventoryOverviewItem {
+function article(id: string, name: string): InventoryOverviewItem {
   return {
     id,
     itemType: 'material',
@@ -40,8 +39,8 @@ function article(id: string, name: string, supplierId: string | null): Inventory
     unit: 'meter',
     internalSku: 'MV-16',
     manufacturer: 'Rohrwerk Talheim',
-    supplierId,
-    supplierArticleNumber: supplierId ? 'NR-1601' : null,
+    supplierId: 'nordrohr',
+    supplierArticleNumber: 'NR-1601',
     purchasePriceCents: 412,
     salePriceCents: 649,
     currencyCode: 'EUR',
@@ -77,15 +76,7 @@ const SUPPLIERS = [
 
 const FILLED: ArticleTerms = {
   suppliers: [
-    {
-      id: 'ref-nord',
-      supplierId: 'nordrohr',
-      supplierArticleNumber: 'NR-1601',
-      purchaseUnit: 'bundle',
-      packQuantity: 1,
-      baseQuantity: 25,
-      isPreferred: true,
-    },
+    // The preferred supplier is not the first one, so a mark by position shows.
     {
       id: 'ref-sued',
       supplierId: 'suedrohr',
@@ -94,6 +85,15 @@ const FILLED: ArticleTerms = {
       packQuantity: 1,
       baseQuantity: 50,
       isPreferred: false,
+    },
+    {
+      id: 'ref-nord',
+      supplierId: 'nordrohr',
+      supplierArticleNumber: 'NR-1601',
+      purchaseUnit: 'bundle',
+      packQuantity: 1,
+      baseQuantity: 25,
+      isPreferred: true,
     },
   ],
   prices: [
@@ -129,17 +129,12 @@ function entry(
 const VARIANTS = {
   filled: {
     label: 'Artikel mit Preisen',
-    item: article('filled', 'Mehrschichtverbundrohr 16 mm', 'nordrohr'),
+    item: article('filled', 'Mehrschichtverbundrohr 16 mm'),
     terms: { status: 'loaded', priceDate: PRICE_DATE, byItem: { filled: FILLED } },
-  },
-  empty: {
-    label: 'Artikel ohne Preise',
-    item: article('empty', 'Pressfitting 16 mm', null),
-    terms: { status: 'loaded', priceDate: PRICE_DATE, byItem: {} },
   },
   failed: {
     label: 'Artikel mit Lesefehler',
-    item: article('failed', 'Kugelhahn 1/2"', 'nordrohr'),
+    item: article('failed', 'Kugelhahn 1/2"'),
     terms: { status: 'failed' },
   },
 } satisfies Record<string, { label: string; item: InventoryOverviewItem; terms: ArticleTermsPage }>;
@@ -177,7 +172,7 @@ export function ArticleTermsContractFixture(): React.JSX.Element {
             key={key}
             onClick={() => {
               setForm(itemToForm(value.item));
-              if (key === 'filled' || key === 'empty' || key === 'failed') setVariant(key);
+              if (key === 'filled' || key === 'failed') setVariant(key);
             }}
           >
             {value.label}

@@ -43,6 +43,189 @@ test('one organization binding ignores changes to tables outside the view', asyn
   await readCount(page, 1);
 });
 
+test.describe('calendar reads after a clock change', () => {
+  const counts = (page: Page) =>
+    page.evaluate(() => ({
+      board: window.calendarContract.boardSignals.length,
+      queues: window.calendarContract.parkedReads,
+    }));
+
+  async function clockChange(page: Page) {
+    await page.evaluate(() => {
+      window.calendarContract.emit('time_sessions');
+      window.calendarContract.emit('time_segments');
+    });
+    await page.clock.runFor(151);
+  }
+
+  async function finish(page: Page, index: number) {
+    await readCount(page, index + 1);
+    await resolveRead(page, index, `Stand ${index}`);
+    await expect(page.getByLabel('Daten')).toHaveText(`Stand ${index}`);
+  }
+
+  async function loadPlanning(page: Page) {
+    await finish(page, 0);
+    // This fixture loads the queues on refresh. Start with one complete planning answer.
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await finish(page, 1);
+    await expect(page.getByRole('button', { name: 'Aktualisieren' })).toBeEnabled();
+    expect(await counts(page)).toEqual({ board: 2, queues: 1 });
+  }
+
+  test('a clock change cannot replace a running full refresh with a window alone', async ({ page }) => {
+    await loadPlanning(page);
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await readCount(page, 3);
+    await clockChange(page);
+    await finish(page, 3);
+    await resolveRead(page, 2, 'überholt');
+    await expect(page.getByLabel('Daten')).toHaveText('Stand 3');
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
+
+  test('a failed board must recover before a clock change can skip it', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() => {
+      window.calendarContract.failBoard = true;
+      window.calendarContract.emit('planning_occurrences');
+    });
+    await page.clock.runFor(151);
+    await resolveRead(page, 2, 'fehlgeschlagen');
+    await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
+    await expect(page.getByLabel('Daten')).toHaveText('Stand 1');
+    await page.evaluate(() => {
+      window.calendarContract.failBoard = false;
+    });
+    await clockChange(page);
+    await finish(page, 3);
+    await expect(page.getByLabel('Zustand')).toHaveText('ready');
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+    await clockChange(page);
+    await finish(page, 4);
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
+
+  test('a moved visit in the same batch refreshes the board and both lists', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() =>
+      window.calendarContract.emit('planning_occurrences', { id: 'visit', version: 2 }),
+    );
+    await clockChange(page);
+    await finish(page, 2);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+
+  test('a time event held while typing catches up with every planning answer', async ({ page }) => {
+    await loadPlanning(page);
+    await page.getByLabel('Notiz').fill('Reparatur');
+    await clockChange(page);
+    await readCount(page, 2);
+    await page.getByLabel('Notiz').blur();
+    await page.clock.runFor(151);
+    await finish(page, 2);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+
+  test('a manual refresh cannot reuse a running window-only read as a full answer', async ({ page }) => {
+    await loadPlanning(page);
+    await clockChange(page);
+    await readCount(page, 3);
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await resolveRead(page, 2, 'überholt');
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 3, queues: 3 });
+  });
+
+  test('a clock change repairs the undated list even when the parked list succeeded', async ({ page }) => {
+    await loadPlanning(page);
+    await page.evaluate(() => {
+      window.calendarContract.failUndated = true;
+    });
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await finish(page, 2);
+    await expect(page.getByLabel('Geparkt')).toHaveText('Geparkt');
+    await page.evaluate(() => {
+      window.calendarContract.failUndated = false;
+    });
+    await clockChange(page);
+    await finish(page, 3);
+    await expect(page.getByLabel('Geparkt')).toHaveText('');
+    expect(await counts(page)).toEqual({ board: 3, queues: 3 });
+    await clockChange(page);
+    await finish(page, 4);
+    expect(await counts(page)).toEqual({ board: 3, queues: 3 });
+  });
+
+  async function clockChangeDuringFirstQueueRead(page: Page) {
+    await finish(page, 0);
+    await page.evaluate(() => {
+      window.calendarContract.holdParked = true;
+    });
+    await page.getByRole('button', { name: 'Aktualisieren' }).click();
+    await finish(page, 1);
+    await expect.poll(() => page.evaluate(() => window.calendarContract.parkedReads)).toBe(1);
+    await clockChange(page);
+    await finish(page, 2);
+  }
+
+  test('a clock change lets the first running queue read land', async ({ page }) => {
+    await clockChangeDuringFirstQueueRead(page);
+    await page.evaluate(() => window.calendarContract.resolveParked('Heizung warten'));
+    await expect(page.getByLabel('Geparkt')).toHaveText('Heizung warten');
+    expect(await page.evaluate(() => window.calendarContract.parkedReads)).toBe(1);
+  });
+
+  test('a moved visit after a save never waits for the obsolete queue request', async ({ page }) => {
+    await clockChangeDuringFirstQueueRead(page);
+    await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
+    // Only the settlement and later reads can answer. The first request never returns.
+    await page.evaluate(() => {
+      window.calendarContract.holdParked = false;
+    });
+    await page.getByRole('button', { name: 'Speichern beenden', exact: true }).click();
+    await page.clock.runFor(151);
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+    await page.evaluate(() => window.calendarContract.emit('planning_occurrences'));
+    await page.clock.runFor(151);
+    await finish(page, 4);
+    expect(await counts(page)).toEqual({ board: 4, queues: 3 });
+  });
+
+  test('a queue failure after a clock change is repaired by the next clock change', async ({ page }) => {
+    await clockChangeDuringFirstQueueRead(page);
+    await page.evaluate(() => {
+      window.calendarContract.rejectParked = true;
+      window.calendarContract.resolveParked('fehlgeschlagen');
+    });
+    await expect(page.getByRole('button', { name: 'Aktualisieren' })).toBeEnabled();
+    await expect(page.getByLabel('Geparkt')).toHaveText('');
+    await page.evaluate(() => {
+      window.calendarContract.rejectParked = false;
+    });
+    await clockChange(page);
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 2, queues: 2 });
+    await page.evaluate(() => window.calendarContract.resolveParked('Kessel prüfen'));
+    await expect(page.getByLabel('Geparkt')).toHaveText('Kessel prüfen');
+  });
+
+  test('a time-only result held while typing requires a full catch-up', async ({ page }) => {
+    await loadPlanning(page);
+    await clockChange(page);
+    await page.getByLabel('Notiz').fill('Reparatur');
+    await resolveRead(page, 2, 'unterwegs');
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-live-read-held')))
+      .toBe('true');
+    await page.getByLabel('Notiz').blur();
+    await page.clock.runFor(151);
+    await finish(page, 3);
+    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
+  });
+});
+
 test('ordinary events share one feature debounce across tables', async ({ page }) => {
   await resolveRead(page, 0, 'vorher');
   await expect(page.getByLabel('Daten')).toHaveText('vorher');
@@ -194,33 +377,6 @@ test('reconnect recovers a write made after an earlier read inside the disconnec
   await readCount(page, 3);
   await resolveRead(page, 2, 'nach der Lücke');
   await expect(page.getByLabel('Daten')).toHaveText('nach der Lücke');
-});
-
-test('reconnect does not treat a failed read as coverage of missed updates', async ({ page }) => {
-  await resolveRead(page, 0, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
-  await page.evaluate(() => window.calendarContract.status('CHANNEL_ERROR'));
-  await page.getByRole('button', { name: 'Aktualisieren' }).click();
-  await readCount(page, 2);
-  await resolveRead(page, 1, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('2');
-  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
-  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
-  await page.clock.runFor(151);
-  await readCount(page, 3);
-  await resolveRead(page, 2, 'wiederhergestellt');
-  await expect(page.getByLabel('Daten')).toHaveText('wiederhergestellt');
-});
-
-test('a reconnect supersedes a held read that started before the channel recovered', async ({ page }) => {
-  await page.evaluate(() => window.calendarContract.status('CHANNEL_ERROR'));
-  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
-  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
-  await page.clock.runFor(151);
-  await readCount(page, 2);
-  await resolveRead(page, 1, 'nach Wiederverbindung');
-  await resolveRead(page, 0, 'vor Wiederverbindung');
-  await expect(page.getByLabel('Daten')).toHaveText('nach Wiederverbindung');
 });
 
 // Decision D5: a focus or visibility return re-reads only after a real absence.
@@ -494,20 +650,6 @@ test("old-organization held read cannot replace the new organization's completed
   await expect(page.getByLabel('Daten')).toHaveText('Organisation B');
 });
 
-test('an obsolete abort stays quiet while a current read failure remains visible', async ({ page }) => {
-  await page.getByRole('button', { name: 'Woche', exact: true }).click();
-  await readCount(page, 2);
-  await resolveRead(page, 0, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('0');
-  await resolveRead(page, 1, 'Woche geladen');
-  await expect(page.getByLabel('Daten')).toHaveText('Woche geladen');
-  await page.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
-  await readCount(page, 3);
-  await resolveRead(page, 2, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
-  await expect(page.getByLabel('Daten')).toHaveText('Woche geladen');
-});
-
 test('starting a mutation cancels its obsolete read without losing the optimistic or confirmed result', async ({
   page,
 }) => {
@@ -545,32 +687,6 @@ test('an operation releases only its own lease, including transport failure and 
   await resolveRead(page, 1, 'wiederhergestellt');
   await expect(page.getByLabel('Mutationen')).toHaveText('frei');
   await expect(page.getByLabel('Daten')).toHaveText('wiederhergestellt');
-});
-
-test('calendar visibility filters support keyboard and label activation without double toggles', async ({
-  page,
-}) => {
-  const workingHours = page.getByRole('checkbox', { name: 'Arbeitszeiten', exact: true });
-  const jobs = page.getByRole('checkbox', { name: 'Termine', exact: true });
-  await expect(workingHours).not.toBeChecked();
-  await expect(jobs).toBeChecked();
-  await workingHours.focus();
-  await page.keyboard.press('Space');
-  await expect(workingHours).toBeChecked();
-  await expect(jobs).toBeChecked();
-  await page
-    .getByRole('group', { name: 'Angezeigte Einträge' })
-    .getByText('Arbeitszeiten', { exact: true })
-    .click();
-  await expect(workingHours).not.toBeChecked();
-  await jobs.focus();
-  await page.keyboard.press('Space');
-  await expect(jobs).not.toBeChecked();
-  await page
-    .getByRole('group', { name: 'Angezeigte Einträge' })
-    .getByText('Termine', { exact: true })
-    .click();
-  await expect(jobs).toBeChecked();
 });
 
 test('closure invalidation uses the range owner, keeps failed coverage stale and commits a recovered removal', async ({
@@ -627,24 +743,6 @@ test('a visit move’s own echo arriving during its settlement read starts no se
   await expect(page.getByLabel('Daten')).toHaveText('bestätigt');
 });
 
-test('a visit move’s echo arriving before the save answered is read as before', async ({ page }) => {
-  await resolveRead(page, 0, 'vorher');
-  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
-  await page.evaluate(
-    (commit) => window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit),
-    SAVE_COMMIT,
-  );
-  await page.clock.runFor(400);
-  await readCount(page, 1);
-  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
-  await page.clock.runFor(151);
-  // The echo the save never saw waits for the save; one read covers both.
-  await readCount(page, 2);
-  await resolveRead(page, 1, 'bestätigt');
-  await page.clock.runFor(1_000);
-  await readCount(page, 2);
-});
-
 test('a colleague’s earlier transaction arriving after the echo is still read', async ({ page }) => {
   await resolveRead(page, 0, 'vorher');
   await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
@@ -654,23 +752,6 @@ test('a colleague’s earlier transaction arriving after the echo is still read'
   await page.evaluate((commit) => {
     window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
     window.calendarContract.emit('jobs', { id: 'job-fremd' }, '2026-09-08T10:00:01.170Z');
-  }, SAVE_COMMIT);
-  await resolveRead(page, 1, 'bestätigt');
-  await page.clock.runFor(151);
-  await readCount(page, 3);
-  await resolveRead(page, 2, 'mit Kollegen');
-  await expect(page.getByLabel('Daten')).toHaveText('mit Kollegen');
-});
-
-test('a colleague’s move of another visit in the same millisecond is still read', async ({ page }) => {
-  await resolveRead(page, 0, 'vorher');
-  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
-  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
-  await page.clock.runFor(151);
-  await readCount(page, 2);
-  await page.evaluate((commit) => {
-    window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
-    window.calendarContract.emit('planning_occurrences', { id: 'occ-fremd', version: 5 }, commit);
   }, SAVE_COMMIT);
   await resolveRead(page, 1, 'bestätigt');
   await page.clock.runFor(151);

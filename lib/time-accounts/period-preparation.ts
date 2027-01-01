@@ -13,7 +13,12 @@ import { buildLegacyIntervals } from './legacy-intervals';
 import { earlierEmploymentsBetween, employmentOf } from '@/lib/personnel/employment';
 import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { calculateEmployeePeriod, contextKey, hasScheduleTargets } from './calculation';
+import {
+  calculateEmployeePeriod,
+  contextKey,
+  daysWithoutScheduleRequirement,
+  hasScheduleTargets,
+} from './calculation';
 import { resolveEmployeeDailyTargets } from './period-daily-targets';
 import { pushEmployeeFindings, pushLeftOutEmployeeFindings } from './period-findings';
 import { resolvePoliciesForPeriod } from './period-policies';
@@ -128,6 +133,7 @@ function calculateEmployeePeriodResult(input: {
       employeeRecordId: employee.id,
       periodStart: bounds.start,
       periodEnd: bounds.end,
+      accountOpenedOn: account.opened_on,
       previousBalanceMinutes,
       policy,
       policyByDate: new Map(
@@ -332,7 +338,13 @@ function appendEmployeePeriodResults(
     hasAccount: Boolean(account),
   });
   const intervals = buildEmployeeActivityIntervals(employee, shared);
-  const { resolvedTargets, dailyTargets } = resolveEmployeeDailyTargets(employee, policiesByDate, shared);
+  const { resolvedTargets, dailyTargets: allTargets } = resolveEmployeeDailyTargets(
+    employee,
+    policiesByDate,
+    shared,
+  );
+  const exemptDays = daysWithoutScheduleRequirement(resolvedTargets, intervals);
+  const dailyTargets = allTargets.filter((target) => !exemptDays.has(target.localDate));
   const calculation = calculateEmployeePeriodResult({
     employee,
     policy,
@@ -363,6 +375,8 @@ function appendEmployeePeriodResults(
     authoritative_targets: calculation.hasAuthoritativeTargets,
     // Not stored: prepare_time_period refuses a month whose targets missed one of them.
     earlier_employments: earlierEmploymentsBetween(employmentOf(employee), bounds.start, bounds.end).length,
+    // Not stored either: it refuses a month that opens the account and was counted from another day.
+    account_opened_on: account?.opened_on ?? null,
   });
   pushEmployeeFindings({
     employee,

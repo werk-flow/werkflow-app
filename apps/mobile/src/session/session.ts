@@ -15,8 +15,11 @@ export type Binding = {
   readonly signIn: number;
 };
 
-/** `expired`: Supabase Auth ended the session. `forbidden`: the person has no access any more. */
-export type EndReason = 'expired' | 'forbidden';
+/**
+ * `expired`: Supabase Auth ended the session. `forbidden`: the person lost the organization of the session.
+ * `no_membership`: the server named none at all, so the work of every organization is lost.
+ */
+export type EndReason = 'expired' | 'forbidden' | 'no_membership';
 
 /**
  * What the last check with the server said. `entering` and `restored` wait for the first answer: after
@@ -27,7 +30,7 @@ export type AccessCheck = 'entering' | 'restored' | 'confirmed' | 'outdated' | N
 
 export type SessionState =
   | { readonly status: 'loading' }
-  /** `wipeFailed`: the phone could not delete the stored session, so the next start would open it. */
+  /** `wipeFailed`: the phone could not delete the stored session, or neither mark nor delete it yet. */
   | { readonly status: 'signedOut'; readonly reason: EndReason | null; readonly wipeFailed: boolean }
   | { readonly status: 'signedIn'; readonly check: AccessCheck };
 
@@ -117,7 +120,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
 
   /** Opens the app with the session this phone kept. */
   async function restore(): Promise<void> {
-    // A key store that does not answer opens nothing, and deletes nothing: the next start asks again.
+    // A phone that does not answer opens nothing, and deletes nothing: the next start asks again.
     const stored = await store.load().catch(() => undefined);
     if (state.status !== 'loading') return;
     if (stored) return begin(stored, 'restored');
@@ -147,7 +150,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function end(binding: Binding, reason: EndReason | null): void {
     if (!liveFor(binding)) return;
     live = null;
-    setState({ status: 'signedOut', reason, wipeFailed: false });
+    // Without the mark the session is not over before its deletion worked, so the page says so until then.
+    setState({ status: 'signedOut', reason, wipeFailed: !store.markEnded() });
     void wipe();
   }
 
@@ -269,6 +273,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     isOutdated: (): boolean => refusal !== null,
     /** Which refusal that is, so a request can tell whether another one came after it left. */
     refusal: (): symbol | null => refusal,
+    refusedSince,
     setForeground(value: boolean): void {
       const returned = value && !foreground;
       foreground = value;

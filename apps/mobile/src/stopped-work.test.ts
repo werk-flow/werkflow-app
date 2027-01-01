@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import type { StoredBooking } from './material/booking-store';
 import { SEAL } from './material/fixtures';
 import { stoppedWork } from './stopped-work';
 
@@ -14,7 +15,7 @@ const report = {
   decision: null,
   photos: [],
 };
-const booking = {
+const booking: StoredBooking = {
   operationId: 'f0000000-0000-4000-8000-000000000002',
   lineId: 'f0000000-0000-4000-8000-000000000003',
   jobId: JOB,
@@ -28,7 +29,8 @@ const booking = {
   capturedAt: new Date(0).toISOString(),
   state: 'refused',
   reason: 'version_conflict',
-} as const;
+  lostAt: null,
+};
 const outcome = {
   jobId: JOB,
   operationId: 'f0000000-0000-4000-8000-000000000004',
@@ -71,6 +73,15 @@ test('a refused booking names its job and leads to it, behind time and reports, 
   expect(stoppedWork(refused, `/einsatz/${report.reportId}`)?.to).toBe(`/einsatz/${JOB}`);
   expect(stoppedWork({ ...refused, reports: [report] }, '/')?.label).toBe('Arbeitsnachweis öffnen');
   expect(stoppedWork({ ...nothing, bookings: [{ ...booking, state: 'waiting' }] }, '/')).toBeNull();
+});
+
+test('a booking stopped with its person’s access says so in the notice, and one the server refused keeps its words', () => {
+  const refused = { ...booking, reason: 'forbidden' };
+  const notice = (row: StoredBooking) => stoppedWork({ ...nothing, bookings: [row] }, '/')?.message;
+  expect(notice({ ...refused, lostAt: '2026-12-24T09:00:00.000Z' })).toBe(
+    'Heizung warten: Die Übertragung einer Materialbuchung wurde gestoppt.',
+  );
+  expect(notice(refused)).toBe('Heizung warten: Eine Materialbuchung wurde nicht übertragen.');
 });
 
 test('a retry form hides only its own refusal, leaving the next job in the notice', () => {

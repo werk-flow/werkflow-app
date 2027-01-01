@@ -53,6 +53,37 @@ test('Berlin midnight is found on the days around both daylight-saving changes',
   }
 });
 
+test('locally the wait logs its reason and resume time, and the run signal cancels it', async () => {
+  const lines: string[] = [];
+  const controller = new AbortController();
+  const waiting = holdOutsideMidnightWindow({
+    localStack: undefined,
+    launch: async () => undefined,
+    groupId: 'audit:wave-1:a3',
+    ci: false,
+    signal: controller.signal,
+    log: (line) => lines.push(line),
+    now: () => new Date(SUMMER_MIDNIGHT - MINUTE_MS),
+  });
+  controller.abort();
+  await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+  expect(lines).toEqual([
+    "audit:wave-1:a3: Berlin time is inside the midnight start window (23:40 to 00:10), where a group's business date can change or its day is too young; waiting 11 min until 2026-07-01T22:10:00.000Z (00:10 Berlin).",
+  ]);
+  expect(
+    await holdOutsideMidnightWindow({
+      localStack: undefined,
+      launch: async () => undefined,
+      groupId: 'golden:gg-00',
+      ci: false,
+      signal: AbortSignal.abort(),
+      log: (line) => lines.push(line),
+      now: () => new Date(SUMMER_MIDNIGHT + 12 * 60 * MINUTE_MS),
+    }),
+  ).toBeUndefined();
+  expect(lines).toHaveLength(1);
+});
+
 test('in CI a group inside the window is blocked at once as a harness result, and starts outside it', async () => {
   const hold = (instant: number): Promise<string | undefined> =>
     // A live signal: a CI hold that slept would never settle within the test.
@@ -115,11 +146,11 @@ test.each([
   (_season, midnightUtc, midday) => {
     const berlin = (minutes: number, seconds = 0): Date =>
       new Date(Date.parse(midnightUtc) + minutes * MINUTE_MS + seconds * 1_000);
-    // 22:54:49 Berlin is the last start whose timeout and stop grace end before 23:40.
-    for (const outside of [berlin(-12 * 60), berlin(-66, 49), berlin(10), berlin(12 * 60)])
+    // 22:39:49 Berlin is the last start whose timeout and stop grace end before 23:40.
+    for (const outside of [berlin(-12 * 60), berlin(-81, 49), berlin(10), berlin(12 * 60)])
       expect(clockPastMidnight(outside)).toBeUndefined();
-    // 22:54:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
-    for (const inside of [berlin(-66, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
+    // 22:39:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
+    for (const inside of [berlin(-81, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
       expect(clockPastMidnight(inside)?.toISOString()).toBe(midday);
   },
 );

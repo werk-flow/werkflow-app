@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateInstructionItemDetails } from '@/lib/jobs/instruction-items-actions';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { generateDraftId } from './job-instruction-draft-id';
@@ -29,6 +30,12 @@ type InstructionItemKind = JobInstructionItemWithDetails['itemKind'];
 type InstructionRequirementState = JobInstructionItemWithDetails['requirementState'];
 type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequirements'][number] & {
   sortOrder: number;
+};
+
+const NOT_SAVED = 'Die Schrittdetails konnten nicht gespeichert werden.';
+const SAVE_DETAILS_ERROR_MESSAGES = {
+  instruction_dependency_cycle: 'Abhängigkeiten dürfen keinen Kreis bilden.',
+  instruction_item_details_stale: CHANGED_MEANWHILE,
 };
 
 export function InstructionItemDetailsDialog({
@@ -44,21 +51,23 @@ export function InstructionItemDetailsDialog({
   allItems: JobInstructionItemWithDetails[];
   onSaved: (item: JobInstructionItemWithDetails) => void;
 }) {
-  const [itemKind, setItemKind] = useState(item.itemKind);
-  const [requirementState, setRequirementState] = useState(item.requirementState);
-  const [groupLabel, setGroupLabel] = useState(item.groupLabel ?? '');
-  const [notes, setNotes] = useState(item.notes ?? '');
-  const [predecessorIds, setPredecessorIds] = useState(item.predecessors.map((entry) => entry.id));
-  const [evidence, setEvidence] = useState(evidenceDraftsOf(item));
+  // The step as it was when the dialog opened. The drafts start from it, so a live refresh of `item` changes neither.
+  const [shown] = useState(() => shownDetailsOf(item));
+  const [itemKind, setItemKind] = useState(shown.itemKind);
+  const [requirementState, setRequirementState] = useState(shown.requirementState);
+  const [groupLabel, setGroupLabel] = useState(shown.groupLabel ?? '');
+  const [notes, setNotes] = useState(shown.notes ?? '');
+  const [predecessorIds, setPredecessorIds] = useState(shown.predecessorItemIds);
+  const [evidence, setEvidence] = useState(shown.evidence);
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
-  const itemId = item.id;
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     try {
       const result = await runSaveDetails({
-        itemId,
+        itemId: item.id,
+        shown,
         itemKind,
         requirementState,
         groupLabel,
@@ -66,13 +75,10 @@ export function InstructionItemDetailsDialog({
         evidence,
         predecessorItemIds: predecessorIds,
       });
-      if (!result.success) {
-        setError(saveDetailsFailureMessage(result.error));
-        return;
-      }
-      onSaved(result.item);
+      if (result.success) onSaved(result.item);
+      else setError(describeFailure(result.error, SAVE_DETAILS_ERROR_MESSAGES, NOT_SAVED));
     } catch {
-      setError('Die Schrittdetails konnten nicht gespeichert werden.');
+      setError(NOT_SAVED);
     }
   }
   return (
@@ -112,14 +118,16 @@ export function InstructionItemDetailsDialog({
   );
 }
 
-function evidenceDraftsOf(item: JobInstructionItemWithDetails): InstructionEvidenceDraft[] {
-  return item.evidenceRequirements.map((entry, index) => ({ ...entry, sortOrder: index }));
-}
-
-function saveDetailsFailureMessage(code: string): string {
-  return code === 'instruction_dependency_cycle'
-    ? 'Abhängigkeiten dürfen keinen Kreis bilden.'
-    : 'Die Schrittdetails konnten nicht gespeichert werden.';
+function shownDetailsOf(item: JobInstructionItemWithDetails) {
+  return {
+    itemKind: item.itemKind,
+    requirementState: item.requirementState,
+    groupLabel: item.groupLabel,
+    notes: item.notes,
+    evidence: item.evidenceRequirements.map((entry, index) => ({ ...entry, sortOrder: index })),
+    predecessorItemIds: item.predecessors.map((entry) => entry.id),
+    fulfillmentIds: item.evidenceRequirements.flatMap((entry) => entry.fulfillment?.id ?? []),
+  };
 }
 
 function InstructionItemGroupField({
@@ -248,7 +256,8 @@ function InstructionItemEvidenceFields({
                 id: generateDraftId(),
                 description: '',
                 documentCategory: 'photo',
-                sortOrder: current.length,
+                // The list's length can be taken: an entry keeps its place when one before it is removed.
+                sortOrder: Math.max(-1, ...current.map((entry) => entry.sortOrder)) + 1,
               },
             ])
           }

@@ -10,8 +10,10 @@ import {
   MAX_TIMELINE_ROWS,
   newTimelineRow,
   resolveCorrectionTimeline,
+  timelineRowsFromKeptEvents,
   timelineRowsFromVisits,
   type CorrectionTimelineRow,
+  type KeptClockEvent,
   type ResolvedTimeline,
   type TimelineRowErrors,
 } from '@/lib/time-corrections/timeline';
@@ -28,6 +30,21 @@ export function timelineFieldId(rowKey: string, field: keyof TimelineRowErrors):
   return `correction-timeline-${rowKey}-${field}`;
 }
 
+/** The error of each row's controls by their ids, in form order. */
+function controlErrors(
+  rows: readonly CorrectionTimelineRow[],
+  errors: readonly TimelineRowErrors[],
+): Record<string, string | undefined> {
+  const fieldErrors: Record<string, string | undefined> = {};
+  for (const [index, row] of rows.entries()) {
+    const rowErrors: TimelineRowErrors = errors[index] ?? {};
+    fieldErrors[timelineFieldId(row.key, 'kind')] = rowErrors.kind;
+    fieldErrors[timelineFieldId(row.key, 'start')] = rowErrors.start;
+    fieldErrors[timelineFieldId(row.key, 'end')] = rowErrors.end;
+  }
+  return fieldErrors;
+}
+
 type TimelineInput = {
   organizationId: string | null;
   /** Whose day: an employee record, or undefined for the caller's own. */
@@ -38,6 +55,8 @@ type TimelineInput = {
   enabled: boolean;
   /** Times the host already chose, such as a calendar selection: they start the timeline instead of the planned visits. */
   initialTimes?: { start: string; end: string } | undefined;
+  /** The session a phone kept without signal: its activities start the timeline, never the planned visits. */
+  keptEvents?: readonly KeptClockEvent[] | undefined;
 };
 
 type VisitsNotice = 'failed' | 'overflow';
@@ -61,6 +80,8 @@ export type CorrectionTimelineState = {
   /** Each row's errors; the host shows them once „Speichern“ was pressed. */
   errors: TimelineRowErrors[];
   shortfall: BreakShortfall | null;
+  /** Whether the row that came from the kept start is still there, edited or not (`keptEvents`). */
+  holdsKeptStart: boolean;
   /** The resolved timeline with the id of each invalid control in order. */
   validate: () => { resolved: ResolvedTimeline; fieldErrors: Record<string, string | undefined> };
 };
@@ -115,10 +136,11 @@ function usePlannedVisitRows(
 }
 
 export function useCorrectionTimeline(input: TimelineInput): CorrectionTimelineState {
-  const [storedRows, setRowsState] = useState<CorrectionTimelineRow[]>(() => [
-    newTimelineRow(newKey(), input.initialTimes ?? {}),
-  ]);
-  const [touched, setTouched] = useState(input.initialTimes !== undefined);
+  const [kept] = useState(() => input.keptEvents && timelineRowsFromKeptEvents(input.keptEvents, newKey));
+  const [storedRows, setRowsState] = useState<CorrectionTimelineRow[]>(
+    () => kept?.rows ?? [newTimelineRow(newKey(), input.initialTimes ?? {})],
+  );
+  const [touched, setTouched] = useState(kept !== undefined || input.initialTimes !== undefined);
   // The rows a prefill set that nobody has edited since, and whose visits they show.
   const [prefill, setPrefill] = useState<{ owner: string; keys: ReadonlySet<string> } | null>(null);
   const setRows = useCallback((next: CorrectionTimelineRow[], prefilledFor: string) => {
@@ -184,18 +206,10 @@ export function useCorrectionTimeline(input: TimelineInput): CorrectionTimelineS
     retryVisits,
     errors,
     shortfall: resolved?.valid ? findBreakShortfall(resolved.segments) : null,
+    holdsKeptStart: rows.some((row) => row.key === kept?.startKey),
     validate: () => {
       const current = resolved ?? { valid: false as const, errors: rows.map(() => ({})) };
-      const fieldErrors: Record<string, string | undefined> = {};
-      if (!current.valid) {
-        for (const [index, row] of rows.entries()) {
-          const rowErrors: TimelineRowErrors = current.errors[index] ?? {};
-          fieldErrors[timelineFieldId(row.key, 'kind')] = rowErrors.kind;
-          fieldErrors[timelineFieldId(row.key, 'start')] = rowErrors.start;
-          fieldErrors[timelineFieldId(row.key, 'end')] = rowErrors.end;
-        }
-      }
-      return { resolved: current, fieldErrors };
+      return { resolved: current, fieldErrors: current.valid ? {} : controlErrors(rows, current.errors) };
     },
   };
 }

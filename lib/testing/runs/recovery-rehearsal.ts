@@ -94,20 +94,19 @@ export async function runRecoveryStages(
     status: 'started' | 'passed' | 'failed',
     durationMs?: number,
   ) => void,
-  now: () => number = performance.now.bind(performance),
 ): Promise<void> {
   let failure: string | undefined;
   try {
     for (const stage of ['seed', 'backup', 'remove-source', 'restore', 'verify'] as const) {
       record(stage, 'started');
-      const began = now();
+      const began = performance.now();
       try {
         await operations[stage]();
       } catch {
-        record(stage, 'failed', Math.round(now() - began));
+        record(stage, 'failed', Math.round(performance.now() - began));
         throw new Error(stage);
       }
-      record(stage, 'passed', Math.round(now() - began));
+      record(stage, 'passed', Math.round(performance.now() - began));
     }
   } catch (error) {
     failure =
@@ -116,7 +115,7 @@ export async function runRecoveryStages(
         ? error.message
         : 'journal';
   }
-  const cleanupBegan = now();
+  const cleanupBegan = performance.now();
   try {
     record('cleanup', 'started');
   } catch {
@@ -128,7 +127,11 @@ export async function runRecoveryStages(
     failure = failure ? `${failure}; cleanup` : 'cleanup';
   }
   try {
-    record('cleanup', failure?.includes('cleanup') ? 'failed' : 'passed', Math.round(now() - cleanupBegan));
+    record(
+      'cleanup',
+      failure?.includes('cleanup') ? 'failed' : 'passed',
+      Math.round(performance.now() - cleanupBegan),
+    );
   } catch {
     failure ??= 'journal';
   }
@@ -366,6 +369,27 @@ function addOfficeDocuments(log: SeedLog, company: Company): void {
   log.statements.push(`select public.trash_document(${actor}, ${organization}, ${literal(trashed)});`);
 }
 
+/** An invoice issued for a new customer. Its original stays pending, so it adds no file. */
+function addIssuedInvoice(log: SeedLog, company: Company): void {
+  const actor = literal(company.admin.id);
+  const organization = literal(company.organizationId);
+  const client = literal(log.newId());
+  log.statements.push(
+    `insert into public.clients (id, organization_id, name) values (${client}, ${organization}, 'Hausverwaltung Lindenhof GmbH');`,
+    `do $$
+declare v_invoice uuid := public.create_invoice(${actor}, ${organization}, gen_random_uuid(), ${client}, null, null);
+begin
+  perform public.save_invoice_draft(${actor}, ${organization}, v_invoice, 1, gen_random_uuid(),
+    '{"serviceStart":"2026-11-02","serviceEnd":"2026-11-02","paymentDueDays":14,"discountDays":null,"discountBasisPoints":null,"orderReference":"","buyerReference":"","openingText":"","closingText":""}',
+    '[{"name":"Wartung","description":"","quantity":"1","unit":"flat_rate","unitPriceCents":10000,"priceQuantity":1,"taxCategory":"S","taxRateBasisPoints":1900,"netCents":10000}]',
+    '{"lineNetCents":10000,"taxCents":1900,"grossCents":11900}');
+  perform public.issue_invoice(${actor}, ${organization}, v_invoice, 2, gen_random_uuid(),
+    '{"profile":{},"buyer":{},"files":{}}',
+    public.get_invoice_settings(${organization}) ->> 'nextInvoiceNumber', (now() at time zone 'Europe/Berlin')::date);
+end $$;`,
+  );
+}
+
 /** People, memberships and jobs, written directly as the SQL tests do; there is no API in front of the database. */
 function companySql(company: Company): string[] {
   const organization = literal(company.organizationId);
@@ -417,6 +441,7 @@ export function planRepresentativeOrganization(newId: () => string = randomUUID)
   const jobDocumentIds = addJobDocuments(log, company);
   addOfficeDocuments(log, company);
   const protectedDocumentIds = addPersonnelFiles(log, company);
+  addIssuedInvoice(log, company);
   addUpload(log, {
     organizationId: company.foreignOrganizationId,
     uploader: company.outsider.id,

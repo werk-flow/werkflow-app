@@ -179,9 +179,10 @@ jobs:
     name: Audit dependencies
     needs: select
     # The full run a release reuses can predate an advisory, so each release asks the registry again,
-    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). Only this audit
-    # can carry a finding, subject to the live build check before the first write. Rollbacks stay free
-    # of the audit so an advisory cannot block the way out of an incident.
+    # for exactly the commit it ships (docs/technical/security.md, "Supply chain"). A finding it
+    # carries needs the live build check before the first write; a full run of main carries too, but
+    # ships nothing. Rollbacks stay free of the audit so an advisory cannot block the way out of an
+    # incident.
     if: "!cancelled() && needs.select.result == 'success' && needs.select.outputs.sha != ''"
     runs-on: ubuntu-24.04
     timeout-minutes: 10

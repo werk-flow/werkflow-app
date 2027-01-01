@@ -16,6 +16,7 @@ import {
   type ReportStore,
   type StoredReport,
 } from '@/reports/report-store';
+import { watchLosses } from '@/session/losses';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
@@ -28,6 +29,8 @@ export type OpenReport = {
   unsaved?: boolean;
   /** In memory only. An editor opened before a store replacement cannot repopulate it. */
   generation?: number;
+  /** The session's generation that opened it. A lost membership voids it (session/losses.ts). */
+  openedIn?: number | undefined;
 };
 /** The job a report is started for, and since when the person's clock runs on it, if it does. */
 type ReportStart = {
@@ -63,6 +66,7 @@ export type PhotosTaken = {
   left: readonly TakenPhoto[];
 };
 
+const fileNameOf = (uri: string): string => uri.slice(uri.lastIndexOf('/') + 1);
 const arrivedSchema = z
   .object({ artifactId: z.string(), jobId: z.string(), title: z.string() })
   .transform(({ artifactId, jobId, title }) => ({ reportId: artifactId, jobId, title }));
@@ -125,13 +129,21 @@ export function createReports({
     const arrived = state.arrived.filter((item) => !hidden.has(item.reportId));
     set(list ? { ...list, failed: false, arrived } : { failed: true, waiting: [], arrived });
   }
-  let previous = session.binding();
+  // The rows are stopped, and what only the open app holds goes. A queued write asks `editable` in its turn.
+  const isLost = watchLosses(session, (loss, isIn) => {
+    const stopped = 'memberships' in loss ? store.revokeUnlisted(loss) : store.revoke(loss);
+    void stopped.catch(() => set({ failed: true }));
+    for (const [id, { owner }] of failedEdits) if (isIn(owner)) failedEdits.delete(id);
+    const sources: string[] = [];
+    for (const [id, { owner, left }] of imports)
+      if (isIn(owner)) {
+        sources.push(...left.map((photo) => photo.source));
+        imports.delete(id);
+      }
+    void photos.dropSources(sources);
+  });
   session.subscribe(() => {
     const owner = ownerNow();
-    const now = session.state();
-    if (previous && now.status === 'signedOut' && now.reason === 'forbidden')
-      void store.revoke(previous).catch(() => set({ failed: true }));
-    previous = session.binding();
     const key = keyOf(owner);
     if (key === state.person) return;
     set({ ...NOTHING, person: key });
@@ -169,7 +181,8 @@ export function createReports({
       failedEdits.delete(id);
       for (const [key, batch] of imports) if (batch.reportId === id) imports.delete(key);
     }
-    if (expired.length) await photos.tidy();
+    // Also with nothing expired: at a start, the picker may have left a file of an earlier run.
+    await photos.tidy();
     return expired.length > 0 || decisions;
   }
 
@@ -253,7 +266,10 @@ export function createReports({
   const failedEdits = new Map<string, OpenReport>();
   let generation = 0;
   const editable = (report: OpenReport) =>
-    (report.generation ?? 0) === generation && !deleted.has(report.reportId);
+    (report.generation ?? 0) === generation &&
+    !deleted.has(report.reportId) &&
+    !isLost(report.owner, report.openedIn);
+  const opened = () => ({ generation, openedIn: session.binding()?.generation });
   store.onDiscard(() => {
     generation++;
     unwritten.clear();
@@ -335,7 +351,7 @@ export function createReports({
       keyOf(edit.owner) === keyOf(report.owner) &&
       edit.form.revisionId === report.form.revisionId
       ? edit
-      : { ...report, generation };
+      : { ...report, ...opened() };
   }
 
   /** Changes something, shows it and sends what may go now. Answers whether the phone's store did it. */
@@ -356,6 +372,7 @@ export function createReports({
   // The editor can unmount while a photo is being converted. Keep its outstanding
   // files with the draft until they are stored or its owner deletes the draft.
   type PhotoImport = {
+    owner: Owner;
     reportId: string;
     pending: number;
     left: readonly TakenPhoto[];
@@ -365,8 +382,9 @@ export function createReports({
   };
   const imports = new Map<string, PhotoImport>();
   photos.protectImports((source) => {
+    // By name, which the picker makes unique: a listed folder can spell the same path differently.
     for (const batch of imports.values())
-      if (batch.left.some((photo) => photo.source === source)) return true;
+      if (batch.left.some((photo) => fileNameOf(photo.source) === fileNameOf(source))) return true;
     return false;
   });
   const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;
@@ -385,9 +403,12 @@ export function createReports({
       return { problem: ok ? null : 'not_saved', left: [] };
     }
     const key = importKey(first.owner, first.reportId);
-    if (deleted.has(first.reportId) || (report && !editable(report)))
+    if (deleted.has(first.reportId) || (report && !editable(report))) {
+      await photos.dropSources(taken.map((photo) => photo.source));
       return { problem: 'not_saved', left: [] };
+    }
     const batch: PhotoImport = imports.get(key) ?? {
+      owner: first.owner,
       reportId: first.reportId,
       pending: 0,
       left: [],
@@ -442,7 +463,7 @@ export function createReports({
     const now = new Date();
     const visit = visitWindow(jobId, owner.userId, ownTime, startedAt, now);
     const form = newReportForm(createId(), jobLabel, now, visit.startedAt, visit.endedAt);
-    return { owner, reportId: createId(), jobId, form, generation };
+    return { owner, reportId: createId(), jobId, form, ...opened() };
   }
 
   return {

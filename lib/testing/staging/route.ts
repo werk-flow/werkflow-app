@@ -38,7 +38,7 @@ const MAX_HOPS = 5;
 const REDIRECTS = [301, 302, 303, 307, 308];
 
 /** A redirect's absolute target, or null when the answer is no redirect. */
-export function redirectTarget(from: string, status: number, location: string | undefined): string | null {
+function redirectTarget(from: string, status: number, location: string | undefined): string | null {
   if (!REDIRECTS.includes(status) || !location) return null;
   return URL.parse(location, from)?.href ?? null;
 }
@@ -49,7 +49,7 @@ const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<':
  * The method a redirect's next hop takes, as a browser does: 303 turns all but GET and HEAD into GET,
  * 301 and 302 turn POST into GET, and every other method and status keeps the request as it is.
  */
-export function redirectMethod(method: string, status: number): string {
+function redirectMethod(method: string, status: number): string {
   if (status === 303) return method === 'HEAD' ? 'HEAD' : 'GET';
   if ((status === 301 || status === 302) && method === 'POST') return 'GET';
   return method;

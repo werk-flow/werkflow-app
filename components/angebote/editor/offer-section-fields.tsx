@@ -7,7 +7,6 @@ import { InvoiceLineSourceNote } from '@/components/rechnungen/invoice-line-sour
 import { OrderButtons } from '@/components/angebote/order-buttons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { AREA_COLUMN } from '@/components/shared/page-shell';
 import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -77,7 +76,7 @@ export function OfferSectionFields({
   const titleId = contentFieldId(index, 'title');
   const setPositions = (positions: PositionForm[]) => onChange({ ...section, positions });
   return (
-    <li style={AREA_COLUMN} className="grid min-w-0 grid-cols-1 gap-4 not-first:mt-7.5 md:gap-4.5">
+    <li className="grid min-w-0 grid-cols-1 gap-4 not-first:mt-7.5 md:gap-4.5">
       <div className="flex items-end gap-2">
         <Field
           density="form"

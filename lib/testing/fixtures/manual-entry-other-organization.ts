@@ -1,6 +1,7 @@
 // The actual manual-entry action over the in-memory database: a person still
 // clocked in at another organization keeps a new open entry out, and the
 // refusal names that organization only to a caller who is a member there.
+import { insertManualTimeEntries } from './manual-entry-insert';
 import assert from 'node:assert/strict';
 import { setSystemTime } from 'bun:test';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
@@ -41,6 +42,9 @@ const world = installActionWorld({
   ],
   time_periods: [],
 });
+const reads = world.rpc;
+world.rpc = (call) =>
+  call.name === 'insert_manual_time_entries' ? insertManualTimeEntries(world.tables, call.args) : reads(call);
 const { addManualEntry } = await import('@/lib/time-tracking/entry-write-actions');
 
 const openEntryIn = (organizationId: string, timestamp = '2026-11-03T08:00:00.000Z') =>

@@ -22,6 +22,7 @@ async function withClock() {
     outboxStore: running.store,
     unsentTime: running.unsent,
     files: phone.files,
+    platform: phone.platform,
     packs: { renew: async () => 'ok' },
     createId: () => crypto.randomUUID(),
     onOutcomeAnswered: () => undefined,

@@ -8,6 +8,7 @@ import { employmentOf, type EmploymentRow, isEmployedBetween } from '@/lib/perso
 import { legacyBookingGaps } from '@/lib/time-accounts/legacy-projection';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
+import type { PeriodDailyTarget } from './period-daily-targets';
 import type { UncomputedResultCause } from './period-results';
 import {
   findPendingCorrectionRequest,
@@ -18,12 +19,7 @@ import {
   type PeriodShared,
   type PeriodSources,
 } from './period-sources';
-import type {
-  DailyTargetInput,
-  EmployeePeriodCalculation,
-  TimeAccountPolicy,
-  TimeActivityInterval,
-} from './types';
+import type { EmployeePeriodCalculation, TimeAccountPolicy, TimeActivityInterval } from './types';
 
 // P1-23 intentionally fixes the break-warning threshold at six hours.
 const BREAK_REQUIRED_ABOVE_MINUTES = 360;
@@ -42,7 +38,7 @@ type EmployeeFindingInput = {
   policiesByDate: PeriodPolicies;
   calculation: EmployeePeriodCalculation;
   intervals: TimeActivityInterval[];
-  targetsByDate: Map<string, DailyTargetInput>;
+  targetsByDate: Map<string, PeriodDailyTarget>;
   shared: FindingShared;
 };
 
@@ -253,13 +249,7 @@ function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   pushPendingCorrectionFinding(input);
   pushPendingTimeFinding(input);
   const absenceConflictDates = calculation.activityBuckets
-    .filter(
-      (bucket) =>
-        bucket.creditedMinutes > 0 &&
-        (targetsByDate.get(bucket.localDate)?.vacationMinutes ?? 0) +
-          (targetsByDate.get(bucket.localDate)?.sicknessMinutes ?? 0) >
-          0,
-    )
+    .filter((bucket) => bucket.creditedMinutes > 0 && targetsByDate.get(bucket.localDate)?.absence)
     .map((bucket) => bucket.localDate);
   if (absenceConflictDates.length > 0)
     findingPayload.push({
@@ -299,18 +289,30 @@ function measureDailyWarningMinutes(
       );
   }
   const restMinutesByDate = new Map<string, number>();
-  const workedIntervals = sortedIntervals.filter((interval) => interval.activityKind !== 'break');
-  for (const [index, current] of workedIntervals.entries()) {
-    const previous = workedIntervals[index - 1];
-    if (!previous) continue;
-    const previousDate = formatBerlinLocalDate(previous.endedAt);
-    const currentDate = formatBerlinLocalDate(current.startedAt);
-    if (previousDate === currentDate) continue;
-    const restMinutes = Math.max(
-      0,
-      Math.floor((new Date(current.startedAt).getTime() - new Date(previous.endedAt).getTime()) / 60_000),
-    );
-    restMinutesByDate.set(currentDate, Math.min(restMinutesByDate.get(currentDate) ?? Infinity, restMinutes));
+  let workedUntil: number | null = null;
+  // Work and the breaks that follow it without a gap: work that starts by then goes on, after no rest.
+  let onDutyUntil = -Infinity;
+  for (const interval of sortedIntervals) {
+    const startedAt = Date.parse(interval.startedAt);
+    const endedAt = Date.parse(interval.endedAt);
+    const goesOn = startedAt <= onDutyUntil;
+    if (interval.activityKind === 'break') {
+      if (goesOn) onDutyUntil = Math.max(onDutyUntil, endedAt);
+      continue;
+    }
+    if (workedUntil !== null && !goesOn) {
+      // An end at 00:00 belongs to the day before.
+      const previousDate = formatBerlinLocalDate(new Date(workedUntil - 1));
+      const currentDate = formatBerlinLocalDate(interval.startedAt);
+      const restMinutes = Math.floor((startedAt - workedUntil) / 60_000);
+      if (previousDate !== currentDate)
+        restMinutesByDate.set(
+          currentDate,
+          Math.min(restMinutesByDate.get(currentDate) ?? Infinity, restMinutes),
+        );
+    }
+    workedUntil = Math.max(workedUntil ?? -Infinity, endedAt);
+    onDutyUntil = Math.max(onDutyUntil, endedAt);
   }
   return { dailySourceMinutes, dailyBreakMinutes, restMinutesByDate };
 }

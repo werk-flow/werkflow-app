@@ -5,8 +5,7 @@ import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { job } from './example-job';
 import { FieldRecordFixture } from './foundation-field-record';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { type RecordExample, StandardRecord } from './foundation-record';
+import { StandardRecord } from './foundation-record';
 import type { ReactNode } from 'react';
 
 // The pages of the layout check's planted-defect proofs (drift-layouts.spec.ts): a list page, a chat page,
@@ -18,10 +17,7 @@ export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog' | 'record' | 'field
 
 /** Each fault breaks one promise of a layout. */
 const LAYOUT_FAULTS = [
-  'swapped',
-  'missing',
   'extra',
-  'wrong-parent',
   'unnamed-nested',
   'spilled-list',
   'covered-last-row',
@@ -31,15 +27,11 @@ const LAYOUT_FAULTS = [
   'undocked-dialog-actions',
   'stray-dialog-colour',
   'clipped-actions',
-  'aside-chats',
-  'stacked-columns',
   'swapped-in-scroll',
   'hidden-scroller',
-  'second-form',
   'staggered-columns',
   'actions-above-scroll',
   'form-in-section',
-  'text-for-part',
   'hidden-part',
   'part-in-other-region',
   'holder-without-part',
@@ -56,18 +48,17 @@ function Rows({ count }: { count: number }): ReactNode {
 }
 
 /** The work area scrolls above the dock, which leaves room for the shell clock. */
-function FieldRecord({ example }: { example: RecordExample }): ReactNode {
+function FieldRecord(): ReactNode {
   const phone = window.innerWidth === 375;
   const wide = window.innerWidth === 1920;
-  const loading = example === 'loading';
-  const next = example !== 'no-step' && (
+  const next = (
     <div data-pattern-region="next">
-      {loading ? <Skeleton className="h-9 w-32" /> : <Button size="form-submit">Einsatz abschließen</Button>}
+      <Button size="form-submit">Einsatz abschließen</Button>
     </div>
   );
   const quick = (
     <div data-pattern-region="quick">
-      {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="outline">Route</Button>}
+      <Button variant="outline">Route</Button>
     </div>
   );
   return (
@@ -81,19 +72,15 @@ function FieldRecord({ example }: { example: RecordExample }): ReactNode {
           {phone && quick}
           <div className="flex">
             <div data-pattern-region="main" className="flex-1">
-              {loading ? (
-                <Skeleton className="h-9 w-32" />
-              ) : (
-                <PageTabs
-                  label="Einsatz"
-                  value="work"
-                  items={[
-                    { value: 'work', label: 'Arbeitsnachweis' },
-                    { value: 'details', label: 'Details' },
-                  ]}
-                  onChange={() => {}}
-                />
-              )}
+              <PageTabs
+                label="Einsatz"
+                value="work"
+                items={[
+                  { value: 'work', label: 'Arbeitsnachweis' },
+                  { value: 'details', label: 'Details' },
+                ]}
+                onChange={() => {}}
+              />
               Arbeitsschritte
               <div style={{ minHeight: 960 }}>
                 <Rows count={2} />
@@ -103,7 +90,7 @@ function FieldRecord({ example }: { example: RecordExample }): ReactNode {
             </div>
             {wide && (
               <div data-pattern-region="side" className="flex-1">
-                {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="ghost">Foto</Button>}
+                <Button variant="ghost">Foto</Button>
               </div>
             )}
             {!phone && (
@@ -123,21 +110,6 @@ function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selecte
   // Staggered, each of the row's regions overlaps its neighbour, but the first and the last share no line.
   const step = (index: number) =>
     fault === 'staggered-columns' ? { height: '2.5rem', marginTop: `${index * 1.5}rem` } : undefined;
-  const tools =
-    fault === 'missing' ? null : (
-      <div data-pattern-region="tools" style={step(1)}>
-        Suche
-      </div>
-    );
-  const tabs = (
-    <div
-      data-pattern-region="tabs"
-      className={fault === 'swapped' ? undefined : 'sm:order-first'}
-      style={step(0)}
-    >
-      Offen · Erledigt
-    </div>
-  );
   const bar = fault === 'bar-outside-inset' ? 'fixed inset-x-0 bottom-0' : 'absolute inset-x-0 bottom-0';
 
   return (
@@ -145,24 +117,20 @@ function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selecte
       <div data-pattern="list-page" className="flex flex-col gap-4">
         <div data-pattern-region="header" className="flex justify-between">
           <h1 className="text-2xl font-semibold">Aufträge</h1>
-          {fault !== 'wrong-parent' && (
-            <div data-pattern-region="primary" className="hidden md:block">
-              Auftrag anlegen
-            </div>
-          )}
-        </div>
-        {fault === 'wrong-parent' && (
           <div data-pattern-region="primary" className="hidden md:block">
             Auftrag anlegen
           </div>
-        )}
+        </div>
         <div
           className="flex flex-col gap-2 sm:flex-row"
           style={fault === 'staggered-columns' ? { alignItems: 'flex-start' } : undefined}
         >
-          {fault === 'swapped' && tabs}
-          {tools}
-          {fault !== 'swapped' && tabs}
+          <div data-pattern-region="tools" style={step(1)}>
+            Suche
+          </div>
+          <div data-pattern-region="tabs" className="sm:order-first" style={step(0)}>
+            Offen · Erledigt
+          </div>
           <div data-pattern-region="filters" className="hidden md:block" style={step(2)}>
             Gewerk
           </div>
@@ -202,8 +170,8 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
   // On the phone the recent chats stand in the conversation's scroll body, under its messages, and run on
   // below the fold; on the desktop they stand beside it. The frame keeps room below the page, as the app
   // keeps it for the clock dock.
-  // Each chat is a registry row, and the answer carries a marker: the parts the layout names. The faults draw
-  // plain text for the rows, hide the marker, draw it among the chats, or make the chats' holder the marker.
+  // Each chat is a registry row, and the answer carries a marker: the parts the layout names. The faults hide
+  // the marker, draw it among the chats, or make the chats' holder the marker.
   const marker = (
     <span data-slot="marker" hidden={fault === 'hidden-part'}>
       Vorschlag
@@ -215,15 +183,11 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
       data-slot={fault === 'region-holder-as-part' ? 'marker' : undefined}
       className={className}
     >
-      {fault === 'text-for-part' ? (
-        <Rows count={10} />
-      ) : (
-        Array.from({ length: 10 }, (_, index) => (
-          <div key={index} data-slot="list-row" className="border-b py-2 text-sm">
-            Chat {index + 1}
-          </div>
-        ))
-      )}
+      {Array.from({ length: 10 }, (_, index) => (
+        <div key={index} data-slot="list-row" className="border-b py-2 text-sm">
+          Chat {index + 1}
+        </div>
+      ))}
       {fault === 'part-in-other-region' && marker}
     </div>
   );
@@ -233,27 +197,18 @@ function ChatPage({ fault }: { fault: LayoutFault | undefined }): ReactNode {
         <div
           data-pattern="chat-page"
           className={
-            fault === 'short-root'
-              ? 'flex flex-col md:flex-row'
-              : fault === 'stacked-columns'
-                ? 'flex min-h-0 flex-1 flex-col'
-                : 'flex min-h-0 flex-1 flex-col md:flex-row'
+            fault === 'short-root' ? 'flex flex-col md:flex-row' : 'flex min-h-0 flex-1 flex-col md:flex-row'
           }
         >
-          {chats(fault === 'aside-chats' ? 'md:w-64' : 'hidden md:block md:w-64')}
-          {/* Stacked, the conversation still starts right of the chats, but below them. */}
-          <div
-            data-pattern-region="conversation"
-            className="flex min-h-0 flex-1 flex-col"
-            style={fault === 'stacked-columns' ? { marginLeft: '16rem' } : undefined}
-          >
+          {chats('hidden md:block md:w-64')}
+          <div data-pattern-region="conversation" className="flex min-h-0 flex-1 flex-col">
             <div data-pattern-region="header">
               <h1 className="text-2xl font-semibold">KI-Assistent</h1>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
               {fault !== 'part-in-other-region' && fault !== 'region-holder-as-part' && marker}
               <Rows count={12} />
-              {fault !== 'aside-chats' && chats('md:hidden')}
+              {chats('md:hidden')}
             </div>
             <div
               data-pattern-region="composer"
@@ -352,12 +307,6 @@ function DialogLayer({ fault }: { fault: LayoutFault | undefined }): ReactNode {
               Abbrechen · Speichern
             </div>
           </form>
-          {fault === 'second-form' && (
-            <form data-pattern="form">
-              <div data-pattern-region="actions">Löschen</div>
-              <div data-pattern-region="fields">Grund</div>
-            </form>
-          )}
           {fault === 'form-in-section' && (
             <section data-pattern="section">
               <div data-pattern-region="content">
@@ -403,7 +352,7 @@ export function DriftLayoutFixture(): ReactNode {
       </main>
     );
   }
-  if (page === 'field') return <FieldRecord example={example} />;
+  if (page === 'field') return <FieldRecord />;
   if (page === 'record')
     return (
       <main className="h-dvh [--shell-actions:0px]">

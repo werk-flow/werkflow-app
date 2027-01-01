@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Anfragen
 ANF-2026-0301
 Bearbeiten
@@ -83,4 +53,3 @@ Telefon
 Verlauf
 Noch keine Einträge.
 Diese Anfrage wurde seit dem Erfassen nicht geändert. Jede Änderung erscheint hier mit Zeit und Person.
-Nicht eingestempelt

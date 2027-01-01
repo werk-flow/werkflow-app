@@ -2,9 +2,11 @@ import { expect, mock, test } from 'bun:test';
 
 const events: string[] = [];
 let pending: unknown = { assets: [{ uri: 'cache/old.jpg', fileName: 'old.jpg' }] };
+let isDeleted = false;
 mock.module('expo-image-picker', () => ({
   getPendingResultAsync: async () => {
     events.push('read');
+    if (isDeleted) throw new Error('ENOENT');
     return pending;
   },
   launchCameraAsync: async () => ({ assets: [] }),
@@ -44,6 +46,24 @@ test('only the persisted picker owner reads a pending result, and a new pick can
   };
   expect(await pickForReport(fresh, mark, () => true, discard)).toEqual([]);
   expect(events).toEqual(['read', 'cache/old.jpg', 'mark', 'launch']);
+});
+
+test('a leftover whose file is deleted already keeps no new camera shut', async () => {
+  const open = (pick: (() => Promise<[]>) | null) =>
+    pickForReport(
+      pick,
+      async () => true,
+      () => true,
+      async () => undefined,
+    );
+  isDeleted = true;
+  try {
+    expect(await open(async () => [])).toEqual([]);
+    expect(await open(null)).toBe('failed');
+  } finally {
+    isDeleted = false;
+    events.length = 0;
+  }
 });
 
 test('a recovered picker error is distinct from cancellation and an empty result', async () => {

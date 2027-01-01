@@ -1,3 +1,4 @@
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import {
   DOCUMENT_REGISTER_KIND,
@@ -15,6 +16,7 @@ import {
 } from '@werkflow/contracts/work-artifact-draft';
 import type { z } from '@werkflow/contracts/zod';
 import { watchRetention } from '../session/retention';
+import { createBookingStore } from '../material/booking-store';
 import { createOutcomeStore } from '../visit-outcome/outcome-store';
 import { createFieldSyncClient } from '../api/field-sync-client';
 import { createOperationStore, type AnswerRule } from '../operations/operation-store';
@@ -192,6 +194,8 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
     size: async (name) => disk.kept.get(name) ?? null,
     names: async () => [...disk.kept.keys()],
     clearRenders: async () => undefined,
+    pickerFiles: async () =>
+      [...disk.cache.keys()].filter((uri) => uri.startsWith('file:///cache/ImagePicker/')),
     remove: async (name) => {
       disk.meddle('remove');
       disk.kept.delete(name);
@@ -206,9 +210,10 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
   return { disk, files };
 }
 
-export function newPhone() {
+export function newPhone(platform: AppPlatform = 'android') {
   const { server, send, put } = memoryServer();
-  return { database: memoryDatabase(), vault: memoryVault().vault, server, send, ...memoryFiles(put) };
+  const { vault } = memoryVault();
+  return { platform, database: memoryDatabase(), vault, server, send, ...memoryFiles(put) };
 }
 
 /** A person's session on `phone` and its way to the server, without any work yet. */
@@ -279,6 +284,7 @@ export function app(
     client,
     store,
     files: phone.files,
+    platform: phone.platform,
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
   });
@@ -294,7 +300,7 @@ export function app(
     createId: () => crypto.randomUUID(),
     onArrived: (jobId) => void arrivals.push(jobId),
   });
-  watchRetention(session, reports, createOutcomeStore(device));
+  watchRetention(session, reports, createOutcomeStore(device), createBookingStore(device));
   /** A picture for a report nobody writes any more, so nothing holds it back. */
   const picture = (...picked: Parameters<typeof cached>) => {
     const taken = photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));

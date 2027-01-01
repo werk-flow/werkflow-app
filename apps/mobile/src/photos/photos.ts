@@ -1,3 +1,4 @@
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
 import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
@@ -25,6 +26,8 @@ export type PhotoFiles = {
   names: () => Promise<string[]>;
   /** Clears failed or interrupted encodes while no save can be using the files. */
   clearRenders: () => Promise<void>;
+  /** What the camera and the picker left in their own cache folder; none while one of them is open. */
+  pickerFiles: () => Promise<string[]>;
   /** Deletes a kept file. None is no failure. */
   remove: (name: string) => Promise<void>;
   /** Deletes the copy the camera or the picker left in the app's cache, and nothing outside it. */
@@ -75,6 +78,7 @@ export function createPhotos({
   client,
   store,
   files,
+  platform,
   sendOperations,
   createId,
 }: {
@@ -82,6 +86,7 @@ export function createPhotos({
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request'>;
   store: PhotoStore;
   files: PhotoFiles;
+  platform: AppPlatform;
   sendOperations: () => Promise<void>;
   createId: () => string;
 }) {
@@ -95,13 +100,39 @@ export function createPhotos({
   }
 
   /**
-   * Deletes the phone's copy of each photo the server has, and each file no row names, which a save that
-   * broke off left. It reads the rows first: a store that does not answer deletes nothing.
+   * Deletes originals nobody will save any more, unless a live import still holds them. A full store cannot
+   * remember them for later, so each file goes at once. What could be remembered is tried again by `clean`.
+   */
+  const dropSources = (sources: readonly string[]): Promise<void> =>
+    inTurn(async () => {
+      for (const source of sources) {
+        if (inUse?.(source)) continue;
+        await store.discard(source).catch(() => undefined);
+        await discard(source).catch(() => undefined);
+      }
+    });
+
+  /**
+   * Deletes the phone's copy of each photo the server has, each file no row names, which a save that
+   * broke off left, and what the picker left and no report waits for. It reads the rows first: a store
+   * that does not answer deletes nothing.
    */
   async function clean(): Promise<void> {
     await files.clearRenders().catch(() => undefined);
     for (const { source } of await store.pendingSources())
       if (!inUse?.(source)) await discard(source).catch(() => undefined);
+    // Listed before the reports are asked: a camera that opens meanwhile first stores its report's claim.
+    const left = await files.pickerFiles().catch(() => []);
+    if (left.length) {
+      // Only Android hands a picture out after the app ended. The iPhone asks the store all the same: a
+      // picture that was just picked is in its import by the time the store answers.
+      const awaited = await store.awaitsPicker().then(
+        (claimed) => claimed && platform === 'android',
+        () => true,
+      );
+      for (const source of awaited ? [] : left)
+        if (!inUse?.(source)) await files.removeSource(source).catch(() => undefined);
+    }
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);
     for (const [name, state] of states)
@@ -320,6 +351,7 @@ export function createPhotos({
     save,
     send,
     tidy,
+    dropSources,
     /** An interrupted upload still needs its local copy until the server confirms the bytes. */
     async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
       for (const photo of photos)

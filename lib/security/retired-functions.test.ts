@@ -28,6 +28,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   close_time_period_p1_23_base: 'close_time_period',
   close_time_session_for_member_removal: 'remove_member_with_time_capture',
   convert_client_request_to_job: 'convert_client_request_to_job_with_visit_assessment',
+  convert_client_request_to_job_with_visit_assessment: 'convert_client_request_to_job_once',
+  convert_client_request_to_project: 'convert_client_request_to_project_once',
   create_maintenance_plan: 'create_maintenance_plan_with_due_work',
   create_organization_with_id: 'create_organization_from_subscription',
   delete_organization: 'delete_organization_with_files',
@@ -94,6 +96,14 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  copy_document:
+    'the deployed production build copies a document through it, without the path of the file it copied; copy_document_file replaced it (werk-flow/werkflow-planning#1527), so move the seed in lib/testing/runs/recovery-rehearsal.ts to that function and drop it in the first migration after the next production release',
+  update_work_schedule:
+    'the deployed production build corrects a Wochenplan through it, without the values the form opened with; update_shown_work_schedule replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
+  update_employment_condition:
+    'the deployed production build corrects a Kondition through it, without the values the form opened with; update_shown_employment_condition replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
+  review_time_entries:
+    'the deployed production build decides pending entries through it, without the versions the approver saw; review_seen_time_entries replaced it and still calls it (werk-flow/werkflow-planning#1531), so move its body in there and drop it in the first migration after the next production release',
   save_inventory_supplier_connection:
     'the deployed production build saves wholesaler logins through it, always with a password; save_wholesaler_connection replaced it (werk-flow/werkflow-planning#904), so drop it in the first migration after the next production release',
   issue_final_invoice_with_allowances:
@@ -106,10 +116,10 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build completes maintenance through it; complete_maintenance_visit replaced it, so drop it in the first migration after the next production release',
   create_organization_with_defaults:
     'the deployed production build creates organizations through it; create_organization_from_subscription replaced it (werk-flow/werkflow-planning#248), so drop it in the first migration after the next production release',
+  update_instruction_item_details:
+    'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   import_inventory_row:
     'the deployed production build books CSV rows through it; drop it in the first migration after the release that ships book_inventory_import (werk-flow/werkflow-planning#371)',
-  ensure_inventory_defaults:
-    'the deployed production build calls it when Inventar opens; the trigger organizations_seed_inventory_defaults creates the categories (werk-flow/werkflow-planning#1219), so drop it in the first migration after the next production release',
   list_maintenance_workspace_page:
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:
@@ -120,6 +130,12 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the released app saves a supplier without the shown reference. Drop it after the release that ships save_shown_inventory_item_supplier and move the seed callers to that function',
   remove_inventory_item_supplier:
     'the deployed production build removes a supplier from an article through it; remove_shown_inventory_item_supplier replaced it, so drop it in the first migration after the next production release',
+  record_invoice_payment:
+    'the deployed production build records a payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so move the seed in tests/audit/support/invoice-chain-fixtures.ts to that function and drop it in the first migration after the next production release',
+  record_supplier_invoice_payment:
+    'the deployed production build records a supplier payment through it without the amount its page showed; record_open_item_payment replaced it (werk-flow/werkflow-planning#1587), so drop it in the first migration after the next production release',
+  set_off_supplier_credit:
+    'an app build from before set_off_shown_supplier_credit sets a credit off through it without the amounts its page showed (werk-flow/werkflow-planning#1589); drop it in the first migration after the production release that ships that function',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
 };

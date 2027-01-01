@@ -17,6 +17,7 @@ const booking: StoredBooking = {
   capturedAt: '2026-12-24T12:00:00.000Z',
   state: 'refused',
   reason: 'version_conflict',
+  lostAt: null,
 };
 
 test('a booking says what was booked where, to the thousandth', () => {
@@ -26,7 +27,9 @@ test('a booking says what was booked where, to the thousandth', () => {
 
 test('each code of the server has its own reason, and one this app does not know says what failed', () => {
   const codes = ['forbidden', 'not_found', 'idempotency_conflict', 'office_changed', 'version_conflict'];
-  const reasons = [...codes, 'invalid', 'something_new'].map((reason) => refusal({ action: 'use', reason }));
+  const reasons = [...codes, 'invalid', 'something_new'].map((reason) =>
+    refusal({ action: 'use', reason, lostAt: null }),
+  );
   expect(new Set(reasons).size).toBe(7);
   expect(reasons.at(-1)).toBe('Der Verbrauch konnte nicht gebucht werden.');
   expect(refusal(booking)).toStartWith('Der Bestand in diesem Lager reicht nicht aus.');

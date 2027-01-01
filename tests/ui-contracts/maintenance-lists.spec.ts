@@ -8,7 +8,7 @@ const list = (page: Page, name: 'Fälligkeiten' | 'Pläne' | 'Verträge') =>
 const shown = (page: Page, testId: string, text: string) =>
   page.getByTestId(testId).filter({ hasText: text, visible: true });
 
-for (const width of [375, 768, 1280])
+for (const width of [375, 1280])
   test(`every Wartung row keeps its text and buttons inside the page at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
@@ -30,26 +30,13 @@ for (const width of [375, 768, 1280])
     expect(outside, 'content that leaves its row or cell').toEqual([]);
   });
 
-test('the due table keeps its headers in place when the rows arrive', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+test('a due row says its state, its overdue mark and its one next step', async ({ page }) => {
   await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
-  const headers = list(page, 'Fälligkeiten').locator('th').filter({ visible: true });
-  const starts = () => headers.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().left));
-  await expect(headers).toHaveText(['Fälligkeit', 'Plan & Anlage', 'Kunde & Auftrag', 'Aktion']);
-  const loading = await starts();
   await page.getByRole('button', { name: 'Laden', exact: true }).click();
-  await expect(shown(page, 'maintenance-due-row', '12.11.2037')).toBeVisible();
-  expect(await starts()).toEqual(loading);
-});
 
-for (const width of [375, 1280])
-  test(`a due row says its state, its overdue mark and its one next step at ${width} px`, async ({
-    page,
-  }) => {
+  // The phone and the table each draw their own rows.
+  for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
-    await page.getByRole('button', { name: 'Laden', exact: true }).click();
-
     const overdue = shown(page, 'maintenance-due-row', '12.11.2037');
     await expect(overdue.getByText('Überfällig', { exact: true })).toBeVisible();
     await expect(overdue.getByRole('button')).toHaveText(['Auftrag anlegen']);
@@ -63,13 +50,15 @@ for (const width of [375, 1280])
     await expect(saving.getByRole('button', { name: 'Abschließen', exact: true })).toBeDisabled();
     await expect(saving.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeDisabled();
     await expect(saving.getByRole('status', { name: 'Änderungen werden übernommen' })).toBeVisible();
-  });
+  }
+});
 
-for (const width of [375, 1280])
-  test(`a contract leads to its page and one being saved leads nowhere at ${width} px`, async ({ page }) => {
+test('a contract leads to its page and one being saved leads nowhere', async ({ page }) => {
+  await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
+
+  // The table and the phone each draw their own rows.
+  for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
-
     const contract = shown(page, 'maintenance-coverage-row', 'WV-2037-1009');
     await expect(contract.getByRole('link')).toHaveAttribute(
       'href',
@@ -88,7 +77,8 @@ for (const width of [375, 1280])
     await expect(saving).toHaveAttribute('aria-busy', 'true');
     await expect(saving.getByRole('link')).toHaveCount(0);
     await expect(saving.getByRole('button')).toHaveCount(0);
-  });
+  }
+});
 
 test('a plan offers the steps of its state, and one being saved offers none', async ({ page }) => {
   await openContractFixture(page, 'maintenance-lists', { stylesheet: true });

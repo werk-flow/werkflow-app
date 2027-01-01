@@ -1,20 +1,29 @@
+import type { SupplierPayments } from '@/lib/incoming-invoices/payment-read';
 import {
   comparisonFixture,
   comparedLine,
   unmatchedLine,
 } from '@/lib/testing/fixtures/supplier-invoice-comparison';
 import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparison-read';
+import { creditSnapshot } from './incoming-credit-boundaries';
 import { holdWrite } from './held-write-boundary';
 import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
-import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { ContractPathname } from './service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
-type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled' | 'thousand';
+type ComparisonCase =
+  | 'unknown'
+  | 'shared'
+  | 'incompatible'
+  | 'reference'
+  | 'many'
+  | 'filled'
+  | 'thousand'
+  | 'suffixed';
 declare global {
   interface Window {
     comparisonMode?: ComparisonState | ComparisonCase;
@@ -28,7 +37,6 @@ declare global {
       | 'filled'
       | 'scan'
       | 'failed'
-      | 'loading'
       | 'missing'
       | 'expired'
       | 'waiting'
@@ -39,7 +47,6 @@ declare global {
       | 'mismatch'
       | 'unnumbered'
       | 'standard'
-      | 'assigned'
       | 'pdf-scan'
       | 'xml'
       | 'xml-failed';
@@ -156,6 +163,10 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [unmatchedLine];
   }
   if (mode === 'filled') {
+    answer.net_cents = 12300;
+    answer.gross_cents = window.unknownCredit ? null : 14637;
+    answer.taxes = [{ net_cents: 12300, tax_cents: 2337, tax_category: 'S', tax_rate_basis_points: 1900 }];
+    answer.left_out = { names: ['Lieferung frei Baustelle'], net_cents: 6000 };
     const order_number = 'B-2026-0214';
     const pipe = comparedLine({
       order_number,
@@ -221,6 +232,14 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [
       comparedLine({ ...shared, unit_price_cents: '28400', findings: ['price_higher'] }),
       comparedLine({ ...shared, order_id: id, line_id: other, line_position: 2 }),
+    ];
+  }
+  if (mode === 'suffixed') {
+    const third = { order_id: '40000000-0000-4000-8000-000000000003', line_id: id, line_position: 3 };
+    answer.lines = [
+      comparedLine({}),
+      comparedLine({ order_id: id, line_id: other, line_position: 2 }),
+      comparedLine({ ...third, order_number: 'B-71 (1)' }),
     ];
   }
   if (mode === 'many') {
@@ -317,18 +336,16 @@ export function IncomingRecordFixture() {
     invoice.values = { ...invoice.values, gross_cents: 149000 };
     invoice.reading = { rule_check: 'passed', findings: [{ kind: 'amounts', code: 'gross_total' }] };
   }
-  if ((mode === 'standard' || mode === 'assigned') && invoice.values) {
-    const seller = 'Haustechnik Sonnenberg und Partner GmbH';
-    const assigned = mode === 'assigned';
+  if (mode === 'standard' && invoice.values) {
     invoice.values = {
       ...invoice.values,
-      seller_name: seller,
-      supplier_name: assigned ? seller : null,
-      supplier_id: assigned ? id : null,
+      seller_name: 'Haustechnik Sonnenberg und Partner GmbH',
+      supplier_name: null,
+      supplier_id: null,
       skonto_until: null,
       service_start: '2026-12-10',
     };
-    if (!assigned) invoice.approval_refusal = 'supplier_missing';
+    invoice.approval_refusal = 'supplier_missing';
     invoice.history = [event];
   }
   if (mode === 'scan' || mode === 'pdf-scan') {
@@ -367,21 +384,23 @@ export function IncomingRecordFixture() {
   if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
     invoice.approval_refusal = 'decision_not_allowed';
   const comparison = comparisonAnswer(invoice);
-  const snapshot = { record: invoice, original, ...(comparison && { comparison }) } as const;
+  const snapshot = {
+    record: invoice,
+    original,
+    ...creditSnapshot(invoice),
+    ...(invoice.state === 'approved' && { payments: paymentAnswer(invoice) }),
+    ...(comparison && { comparison }),
+  } as const;
   return (
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>
         <main className="h-dvh overflow-hidden bg-background">
           <Activity mode={window.invoiceHidden ? 'hidden' : 'visible'}>
-            {mode === 'loading' ? (
-              <IncomingRecordSkeleton />
-            ) : (
-              <IncomingRecord
-                invoiceId={id}
-                organizationId="contract-organization"
-                read={mode === 'failed' ? null : mode === 'missing' ? 'missing' : snapshot}
-              />
-            )}
+            <IncomingRecord
+              invoiceId={id}
+              organizationId="contract-organization"
+              read={mode === 'failed' ? null : mode === 'missing' ? 'missing' : snapshot}
+            />
           </Activity>
         </main>
       </ContractPathname>
@@ -417,4 +436,86 @@ export async function reviewIncomingInvoice(input: unknown) {
   window.invoiceRevision = 3;
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return { success: true, version: 3 };
+}
+
+function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null> {
+  const mode = window.paymentMode;
+  if (mode === 'loading')
+    return new Promise((resolve) =>
+      window.addEventListener('payments-failed', () => resolve(null), { once: true }),
+    );
+  if (mode === 'failed') return Promise.resolve(null);
+  // Without a payment mode the balance follows the document that the credit fixture prepared.
+  const credit = mode
+    ? mode === 'credit' || mode === 'refund' || mode === 'refunded'
+    : invoice.values?.kind === 'credit_note';
+  if (mode && credit && invoice.values)
+    invoice.values = {
+      ...invoice.values,
+      kind: 'credit_note',
+      invoice_number: 'GS-30098',
+      gross_cents: 21420,
+      net_cents: 18000,
+      tax_cents: 3420,
+      taxes: [{ tax_category: 'S', tax_rate_basis_points: 1900, net_cents: 18000, tax_cents: 3420 }],
+      lines: [],
+      due_date: null,
+      skonto_until: null,
+    };
+  const entryId = window.entryRead === 'unrelated' ? id : other;
+  const paid = mode === 'paid' ? 148750 : mode === 'partial' ? 10000 : 0;
+  const amount = credit ? -(invoice.values?.gross_cents ?? 0) : 148750;
+  const setOffCents = mode === 'offset' ? 21420 : mode || credit ? 0 : (window.creditSetOff ?? 0);
+  const balance: SupplierPayments = {
+    dueDate: invoice.values?.due_date ?? null,
+    daysOverdue: 0,
+    agreedSkonto: credit ? null : { until: '2027-01-01', basisPoints: null, amountCents: null },
+    openCents: credit ? 0 : amount - paid - setOffCents,
+    creditCents: credit && mode !== 'refunded' ? -amount : 0,
+    owedCents: amount,
+    reducibleCents: credit ? 0 : amount,
+    skontoCents: 0,
+    reductionCents: 0,
+    refundedCents: mode === 'refunded' ? 21420 : 0,
+    paidCents: paid,
+    setOffInvoiceCount: mode === 'credit' ? (window.offsetCount ?? 2) : 0,
+    entries:
+      paid || mode === 'refunded'
+        ? [
+            {
+              id: entryId,
+              kind: paid ? 'payment' : 'refund',
+              day: '2026-12-28',
+              author: 'Mara Muster',
+              note: null,
+              reversal:
+                window.entryRead === 'reversed'
+                  ? { day: '2026-12-29', author: 'Mara Muster', note: 'Falscher Betrag' }
+                  : null,
+              amountCents: paid || 21420,
+            },
+          ]
+        : [],
+    setOffCents,
+    offsets:
+      mode === 'offset' || mode === 'offset-undone'
+        ? [
+            {
+              id: entryId,
+              amount_cents: 21420,
+              other_document_id: other,
+              other_document_number: 'GS-30131',
+              other_document_kind: 'credit_note',
+              reason: null,
+              reverses_id: null,
+              recorded_at: registered_at,
+              recorded_by_name: 'Mara Muster',
+            },
+          ]
+        : [],
+  };
+  const original = balance.offsets[0];
+  if (mode === 'offset-undone' && original)
+    balance.offsets.unshift({ ...original, id, reverses_id: original.id, reason: 'Falsche Rechnung' });
+  return Promise.resolve(balance);
 }

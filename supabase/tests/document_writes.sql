@@ -310,7 +310,10 @@ begin
   v_document := public.rename_document(v_admin, v_org, '26140000-0000-0000-0000-000000000042', 'Angebot.pdf');
   v_document := public.update_document_category(v_admin, v_org, '26140000-0000-0000-0000-000000000042', 'invoice');
   v_document := public.move_document(v_admin, v_org, '26140000-0000-0000-0000-000000000042',
-    '26140000-0000-0000-0000-000000000030', 'Angebot.pdf');
+    '26140000-0000-0000-0000-000000000030', 'alter Name.pdf');
+  if v_document.display_name is distinct from 'Angebot.pdf' then
+    raise exception 'a move undid the rename and stored %', v_document.display_name;
+  end if;
   v_document := public.copy_document(v_admin, v_org, '26140000-0000-0000-0000-000000000042',
     '26140000-0000-0000-0000-000000000053', null, v_org || '/d53/angebot.pdf', 'Kopie von Angebot.pdf');
   perform public.trash_document(v_admin, v_org, '26140000-0000-0000-0000-000000000053');
@@ -600,6 +603,195 @@ begin
 end;
 $$;
 
+-- A deleted folder refuses arrivals. A restore falls back to the library root.
+-- The live folder of a second organization is just as unavailable as a deleted one.
+reset role;
+insert into public.document_folders (id, organization_id, name, created_by) values
+('26140000-0000-0000-0000-000000000032', '26140000-0000-0000-0000-000000000011',
+ 'Fremder Ordner', '26140000-0000-0000-0000-000000000003');
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '26140000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26140000-0000-0000-0000-000000000001';
+  v_document constant uuid := '26140000-0000-0000-0000-000000000041';
+  v_deleted constant uuid := '26140000-0000-0000-0000-000000000031';
+  v_foreign constant uuid := '26140000-0000-0000-0000-000000000032';
+  v_folder uuid;
+begin
+  perform public.restore_document(v_admin, v_org, v_document, 'alter Name.jpg');
+  if (select display_name from public.documents where id = v_document) is distinct from 'foto (1).jpg' then
+    raise exception 'a restore stored the name the caller sent'; end if;
+  if not exists (select 1 from public.documents where id = v_document and folder_id is null and deleted_at is null)
+    or not exists (select 1 from public.document_audit_events where document_id = v_document
+      and event_type = 'restored' and event_payload ->> 'restoredToRoot' = 'true')
+  then raise exception 'restore did not record the return to the root after folder deletion'; end if;
+  foreach v_folder in array array[v_deleted, v_foreign] loop
+    perform pg_temp.expect_refusal('move into an unavailable folder', format(
+      'select public.move_document(%L, %L, %L, %L, %L)', v_admin, v_org, v_document, v_folder, 'alt.jpg'
+    ), 'folder_not_found');
+    perform pg_temp.expect_refusal('upload into an unavailable folder', format(
+      'select public.finalize_document_upload(%L, %L, gen_random_uuid(), %L, %L, %L, %L, %L, %L, 10, null, null)',
+      v_admin, v_org, v_folder, v_org || '/new/file.pdf', 'file.pdf', 'file.pdf', 'other', 'application/pdf'
+    ), 'folder_not_found');
+  end loop;
+  perform pg_temp.expect_refusal('restore in a foreign organization', format(
+    'select public.restore_document(%L, %L, %L, %L)', '26140000-0000-0000-0000-000000000003',
+    '26140000-0000-0000-0000-000000000011', '26140000-0000-0000-0000-000000000040', 'plan.pdf'
+  ), 'document_not_found');
+end;
+$$;
+
+-- A new folder has a live parent of its organization. A copy names the path of
+-- the file it copied: a source that has another file by now is refused, and a
+-- refused copy writes nothing. A folder copy takes no document from outside the
+-- folder, and no copy takes a protected one.
+reset role;
+insert into public.document_folders (id, organization_id, name, created_by) values
+('26140000-0000-0000-0000-0000000000b0', '26140000-0000-0000-0000-000000000010', 'Vorlagen',
+ '26140000-0000-0000-0000-000000000001');
+insert into public.documents (
+  id, organization_id, folder_id, storage_path, original_file_name, display_name, category, mime_type, size_bytes,
+  uploaded_by
+) values
+('26140000-0000-0000-0000-0000000000b2', '26140000-0000-0000-0000-000000000010',
+ '26140000-0000-0000-0000-0000000000b0', '26140000-0000-0000-0000-000000000010/b2/alt.pdf', 'alt.pdf', 'Vorlage.pdf',
+ 'report', 'application/pdf', 10, '26140000-0000-0000-0000-000000000001'),
+('26140000-0000-0000-0000-0000000000b3', '26140000-0000-0000-0000-000000000010',
+ null, '26140000-0000-0000-0000-000000000010/b3/zeugnis.pdf', 'zeugnis.pdf',
+ 'zeugnis.pdf', 'other', 'application/pdf', 10, '26140000-0000-0000-0000-000000000001');
+insert into public.personnel_documents (organization_id, employee_record_id, document_id, document_type, access_class) values
+('26140000-0000-0000-0000-000000000010', '26140000-0000-0000-0000-000000000090',
+ '26140000-0000-0000-0000-0000000000b3', 'Zeugnis', 'personnel_standard');
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '26140000-0000-0000-0000-000000000010';
+  v_foreign_org constant uuid := '26140000-0000-0000-0000-000000000011';
+  v_admin constant uuid := '26140000-0000-0000-0000-000000000001';
+  v_employee constant uuid := '26140000-0000-0000-0000-000000000002';
+  v_outsider constant uuid := '26140000-0000-0000-0000-000000000003';
+  v_office constant uuid := '26140000-0000-0000-0000-000000000004';
+  v_deleted constant uuid := '26140000-0000-0000-0000-000000000031';
+  v_foreign constant uuid := '26140000-0000-0000-0000-000000000032';
+  v_source_folder constant uuid := '26140000-0000-0000-0000-0000000000b0';
+  v_source constant uuid := '26140000-0000-0000-0000-0000000000b2';
+  v_protected constant uuid := '26140000-0000-0000-0000-0000000000b3';
+  v_outside constant uuid := '26140000-0000-0000-0000-000000000041';
+  v_copy constant uuid := '26140000-0000-0000-0000-0000000000b4';
+  v_copied_folder constant uuid := '26140000-0000-0000-0000-0000000000b5';
+  v_old_path constant text := v_org || '/b2/alt.pdf';
+  v_new_path constant text := v_org || '/b2/neu.png';
+  v_create constant text := 'select public.create_document_folder(%L, %L, %L, %L)';
+  v_copy_file constant text := 'select public.copy_document_file(%L, %L, %L, %L, %L, %L, %L, %L)';
+  v_copy_folder constant text := 'select public.copy_document_folder(%L, %L, %L, %L, %L, %L)';
+  v_target uuid;
+  v_case record;
+  v_folder public.document_folders;
+  v_document public.documents;
+begin
+  v_folder := public.create_document_folder(v_office, v_org, v_source_folder, 'Pläne');
+  if (v_folder.organization_id, v_folder.parent_folder_id, v_folder.name, v_folder.created_by)
+    is distinct from (v_org, v_source_folder, 'Pläne'::text, v_office)
+  then raise exception 'the new folder was not stored as sent'; end if;
+  perform pg_temp.expect_refusal('new folder by a field worker', format(v_create, v_employee, v_org, null, 'Nein'), 'not_authorized');
+  perform pg_temp.expect_refusal('new folder in a foreign organization', format(v_create, v_admin, v_foreign_org, null, 'Nein'), 'not_authorized');
+
+  perform public.finalize_document_version_upload(v_admin, v_org, v_source, 1, v_new_path, 'neu.png', 'image/png', 20);
+  for v_case in select * from (values
+    ('of the older file', v_admin, v_org, v_source, v_old_path, 'version_conflict'),
+    ('by a field worker', v_employee, v_org, v_source, v_new_path, 'not_authorized'),
+    ('into a foreign organization', v_outsider, v_foreign_org, v_source, v_new_path, 'document_not_found'),
+    ('of a protected document', v_admin, v_org, v_protected, v_org || '/b3/zeugnis.pdf', 'protected_document_boundary')
+  ) as cases(label, actor, organization, source, path, refusal) loop
+    perform pg_temp.expect_refusal('document copy ' || v_case.label, format(v_copy_file, v_case.actor,
+      v_case.organization, v_case.source, v_case.path, v_copy, null, v_org || '/kopie-b4', 'Kopie'), v_case.refusal);
+  end loop;
+  for v_case in select * from (values
+    ('of the older file', v_admin, v_org, v_source_folder, v_source, v_old_path, 'version_conflict'),
+    ('by a field worker', v_employee, v_org, v_source_folder, v_source, v_new_path, 'not_authorized'),
+    ('into a foreign organization', v_outsider, v_foreign_org, v_source_folder, v_source, v_new_path, 'folder_not_found'),
+    ('with a document from outside', v_admin, v_org, v_source_folder, v_outside, null, 'document_not_found'),
+    ('with a protected document', v_admin, v_org, v_source_folder, v_protected, null, 'document_not_found')
+  ) as cases(label, actor, organization, folder, source, path, refusal) loop
+    perform pg_temp.expect_refusal('folder copy ' || v_case.label, format(v_copy_folder, v_case.actor,
+      v_case.organization, v_case.folder, null,
+      jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', null, 'name', 'Kopie')),
+      jsonb_build_array(jsonb_build_object('id', v_copy, 'sourceDocumentId', v_case.source,
+        'sourceStoragePath', v_case.path, 'folderId', v_copied_folder, 'storagePath', v_org || '/kopie-b4',
+        'displayName', 'Kopie'))), v_case.refusal);
+  end loop;
+  foreach v_target in array array[v_deleted, v_foreign] loop
+    perform pg_temp.expect_refusal('new folder in an unavailable folder', format(v_create, v_admin, v_org, v_target, 'Nein'), 'folder_not_found');
+    perform pg_temp.expect_refusal('document copy into an unavailable folder', format(v_copy_file, v_admin, v_org,
+      v_source, v_new_path, v_copy, v_target, v_org || '/kopie-b4', 'Kopie'), 'folder_not_found');
+    perform pg_temp.expect_refusal('folder copy into an unavailable folder', format(v_copy_folder, v_admin, v_org,
+      v_source_folder, v_target, '[]', '[]'), 'folder_not_found');
+  end loop;
+  perform pg_temp.expect_refusal('folder copy into its own folder', format(v_copy_folder, v_admin, v_org,
+    v_source_folder, v_folder.id,
+    jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', v_folder.id, 'name', 'Kopie')),
+    '[]'), 'invalid_target');
+  perform pg_temp.expect_refusal('folder copy with one document twice', format(v_copy_folder, v_admin, v_org,
+    v_source_folder, null,
+    jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', null, 'name', 'Kopie')),
+    (select jsonb_agg(jsonb_build_object('id', planned.id, 'sourceDocumentId', v_source,
+      'sourceStoragePath', v_new_path, 'folderId', v_copied_folder, 'storagePath', v_org || '/' || planned.id,
+      'displayName', planned.id))
+    from unnest(array[v_copy, '26140000-0000-0000-0000-0000000000b6']) as planned(id))), 'document_not_found');
+  if exists (select 1 from public.documents where id = v_copy)
+    or exists (select 1 from public.document_folders where id = v_copied_folder
+      or (name = 'Nein' and organization_id in (v_org, v_foreign_org)))
+    or exists (select 1 from public.document_audit_events where organization_id = v_org
+      and event_payload ->> 'copiedFromDocumentId' = v_source::text)
+  then raise exception 'a refused copy or new folder left a row behind'; end if;
+
+  v_document := public.copy_document_file(v_office, v_org, v_source, v_new_path, v_copy, v_source_folder, v_org || '/kopie-b4', 'Kopie');
+  perform public.copy_document_folder(v_office, v_org, v_source_folder, null,
+    jsonb_build_array(jsonb_build_object('id', v_copied_folder, 'parentFolderId', null, 'name', 'Kopie')),
+    jsonb_build_array(jsonb_build_object('id', '26140000-0000-0000-0000-0000000000b6', 'sourceDocumentId', v_source,
+      'sourceStoragePath', v_new_path, 'folderId', v_copied_folder, 'storagePath', v_org || '/kopie-b6', 'displayName', 'Kopie')));
+  if (select count(*) from public.documents copied
+      join public.document_audit_events event on event.document_id = copied.id and event.event_type = 'copied'
+      where copied.copied_from_document_id = v_source and copied.original_file_name = 'neu.png'
+        and copied.mime_type = 'image/png' and copied.size_bytes = 20
+        and event.event_payload ->> 'sourceStoragePath' = v_new_path) <> 2
+  then raise exception 'a copy does not describe the file it was made from'; end if;
+end;
+$$;
+
+-- A move may change the parent, but cannot create a cycle or cross organizations.
+do $$
+declare
+  v_org constant uuid := '26140000-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26140000-0000-0000-0000-000000000001';
+  v_root constant uuid := '26140000-0000-0000-0000-000000000060';
+  v_child constant uuid := '26140000-0000-0000-0000-000000000062';
+  v_grandchild constant uuid := '26140000-0000-0000-0000-000000000064';
+  v_foreign constant uuid := '26140000-0000-0000-0000-000000000032';
+  v_deleted constant uuid := '26140000-0000-0000-0000-000000000031';
+  v_move constant text := 'select public.move_document_folder(%L, %L, %L, %L)';
+  v_target uuid;
+  v_folder public.document_folders;
+begin
+  perform pg_temp.expect_refusal('field worker moving a folder', format(v_move,
+    '26140000-0000-0000-0000-000000000002', v_org, v_child, null), 'not_authorized');
+  foreach v_target in array array[v_foreign, v_deleted] loop
+    perform pg_temp.expect_refusal('unavailable source', format(v_move, v_admin, v_org, v_target, null), 'folder_not_found');
+    perform pg_temp.expect_refusal('unavailable parent', format(v_move, v_admin, v_org, v_root, v_target), 'folder_not_found');
+  end loop;
+  perform pg_temp.expect_refusal('current parent', format(v_move, v_admin, v_org, v_child, v_root), 'invalid_target');
+  perform pg_temp.expect_refusal('self', format(v_move, v_admin, v_org, v_root, v_root), 'invalid_target');
+  insert into public.document_folders (id, organization_id, parent_folder_id, name, created_by)
+  values (v_grandchild, v_org, v_child, 'Fotos', v_admin);
+  perform pg_temp.expect_refusal('descendant', format(v_move, v_admin, v_org, v_root, v_grandchild), 'invalid_target');
+  v_folder := public.move_document_folder(v_admin, v_org, v_child, null);
+  if v_folder.id is distinct from v_child or v_folder.parent_folder_id is not null then
+    raise exception 'the folder did not move to the library root';
+  end if;
+end;
+$$;
+
 -- Export: the report document, its link, the artifact relation and action and
 -- the audit event, or nothing. A field worker exports an assigned job's
 -- artifact, never a project artifact. Only a customer-facing revision is
@@ -843,6 +1035,7 @@ begin
     'public.finalize_document_upload(uuid, uuid, uuid, uuid, text, text, text, text, text, bigint, text, uuid)',
     'public.finalize_document_version_upload(uuid, uuid, uuid, integer, text, text, text, bigint)',
     'public.delete_document_folder(uuid, uuid, uuid)',
+    'public.move_document_folder(uuid, uuid, uuid, uuid)',
     'public.reserve_work_artifact_signature_upload(uuid, uuid, uuid, uuid)',
     'public.discard_work_artifact_signature_upload(uuid, uuid, uuid)',
     'public.update_document_links(uuid, uuid, uuid, uuid[], uuid[], uuid[], uuid[], uuid[], uuid[], uuid[], uuid[])',
@@ -851,6 +1044,8 @@ begin
     'public.update_document_category(uuid, uuid, uuid, text)',
     'public.move_document(uuid, uuid, uuid, uuid, text)',
     'public.copy_document(uuid, uuid, uuid, uuid, uuid, text, text)',
+    'public.copy_document_file(uuid, uuid, uuid, text, uuid, uuid, text, text)',
+    'public.create_document_folder(uuid, uuid, uuid, text)',
     'public.trash_document(uuid, uuid, uuid)',
     'public.restore_document(uuid, uuid, uuid, text)',
     'public.permanently_delete_document(uuid, uuid, uuid)',
@@ -878,6 +1073,8 @@ begin
   end loop;
   foreach v_function in array array[
     'app_private.lock_active_document(uuid, uuid, uuid)',
+    'app_private.lock_document_folders(uuid)',
+    'app_private.live_document_folder_tree(uuid, uuid)',
     'app_private.assert_work_artifact_export_allowed(uuid, uuid, uuid, uuid)'
   ] loop
     if has_function_privilege('service_role', v_function, 'execute')

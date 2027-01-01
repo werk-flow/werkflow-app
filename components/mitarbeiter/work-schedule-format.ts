@@ -8,6 +8,8 @@ export const SCHEDULE_ERROR_MESSAGES = {
     'Für dieses Datum existiert bereits ein Wochenplan. Bearbeite die bestehende Version.',
   record_not_found: 'Die Personalakte wurde nicht gefunden.',
   schedule_not_found: 'Der Wochenplan wurde nicht gefunden.',
+  stale_version:
+    'Der Wochenplan wurde inzwischen geändert und deine Eingaben wurden nicht gespeichert. Schließe den Dialog und öffne ihn erneut, um den aktuellen Stand zu sehen.',
 } satisfies Record<string, string>;
 
 /** The German sentence for a schedule action error code, or the fallback. */

@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { CalendarLayers } from '@/components/kalender/calendar-filters';
 import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -146,8 +145,6 @@ export function CalendarContractFixture(): React.JSX.Element {
   const [organization, setOrganization] = useState('org-a');
   const [search, setSearch] = useState('');
   const [activeView, setActiveView] = useState<CalendarView>('month');
-  const [showJobs, setShowJobs] = useState(true);
-  const [showWorkingHours, setShowWorkingHours] = useState(false);
   return (
     <CalendarOrganizationContext.Provider value={organization}>
       <button onClick={() => setOrganization((old) => (old === 'org-a' ? 'org-b' : 'org-a'))}>
@@ -160,12 +157,6 @@ export function CalendarContractFixture(): React.JSX.Element {
       {/* Typing here holds nothing: the list it filters stays live. */}
       <SearchInput aria-label="Liste durchsuchen" value={search} onValueChange={setSearch} />
       <CalendarViewTabs value={activeView} onChange={setActiveView} />
-      <CalendarLayers
-        showWorkingHours={showWorkingHours}
-        onShowWorkingHoursChange={setShowWorkingHours}
-        showJobs={showJobs}
-        onShowJobsChange={setShowJobs}
-      />
       <RealtimeProvider>
         <CalendarReader
           key={String(partialSeed)}

@@ -1,12 +1,12 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The logo row and the Musterangebot belong to the organization shown
 // (werk-flow/werkflow-planning#378). A removal names the file the row showed,
-// so the server refuses it once someone else changed that file. A removal
-// that answers after a switch to another organization shows neither its
-// refusal nor its success there, and the other organization's sample never
-// shows the one before, even when neither profile was saved.
+// so the server refuses it once someone else changed that file. The other
+// organization's sample never shows the one before, even when neither profile
+// was saved.
 
 /** Answers the first sample render at once and holds every later one; returns the held routes. */
 async function answerSamples(page: Page): Promise<Route[]> {
@@ -35,6 +35,15 @@ async function removeLogoThenSwitch(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
 }
 
+/**
+ * The other organization gets a logo after the late answer. Once its row shows,
+ * anything that answer set has rendered too.
+ */
+async function showLaterRender(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Anderes Logo' }).click();
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toBeVisible();
+}
+
 test('a refused removal answered after a switch shows no error on the other organization', async ({
   page,
 }) => {
@@ -42,8 +51,10 @@ test('a refused removal answered after a switch shows no error on the other orga
   await openContractFixture(page, 'company-letterhead');
   await removeLogoThenSwitch(page);
   await answerHeldWrite(page, 'file_changed');
-  await expect(page.getByRole('button', { name: 'Organisation wechseln' })).toBeVisible();
-  await expect(page.getByRole('main').getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
+  await showLaterRender(page);
+  // The whole page: a banner stands outside `main`, and may carry the general reason.
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(textInDom(page, 'Jemand hat die Datei inzwischen geändert')).toHaveCount(0);
 });
 
 test('a removal accepted after a switch shows no success on the other organization', async ({ page }) => {
@@ -54,7 +65,7 @@ test('a removal accepted after a switch shows no success on the other organizati
   await page.clock.pauseAt(new Date('2026-11-13T09:01:00Z'));
   await removeLogoThenSwitch(page);
   await answerHeldWrite(page, null);
-  await expect(page.getByRole('button', { name: 'Organisation wechseln' })).toBeVisible();
+  await showLaterRender(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Logo wurde entfernt.' })).toHaveCount(0);
 });
 

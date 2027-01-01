@@ -1,7 +1,8 @@
 // Actual dispatch actions over the in-memory database: a field worker can
 // only answer a dispatch, never issue, cancel, resolve or reschedule one; a
 // visit, job, dispatch or challenge of another organization is unreachable;
-// and each refused write leaves no row behind.
+// and each refused write leaves no row behind. An attempt sent again with other
+// content reaches the office as its own refusal.
 import assert from 'node:assert/strict';
 import {
   CALLER_ID,
@@ -18,10 +19,14 @@ const foreignDispatchId = '82000000-0000-4000-8000-000000000003';
 const foreignAcknowledgementId = '82000000-0000-4000-8000-000000000004';
 const ownEmployeeRecordId = '82000000-0000-4000-8000-000000000005';
 const requestId = '82000000-0000-4000-8000-000000000006';
+const ownJobId = '82000000-0000-4000-8000-000000000007';
 
 const world = installActionWorld({
   employee_records: [{ id: ownEmployeeRecordId, organization_id: ORGANIZATION_A, user_id: CALLER_ID }],
-  jobs: [{ id: foreignJobId, organization_id: ORGANIZATION_B, status: 'open' }],
+  jobs: [
+    { id: foreignJobId, organization_id: ORGANIZATION_B, status: 'open' },
+    { id: ownJobId, organization_id: ORGANIZATION_A, status: 'open', site_id: null },
+  ],
   planning_occurrences: [
     {
       id: foreignOccurrenceId,
@@ -104,7 +109,9 @@ await assertRefused(
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 
 // Another organization's active dispatch of that job never reaches the card list.
+world.rowsRead = 0;
 assert.deepEqual(await getJobDispatchCards(foreignJobId), { success: true, cards: [] });
+assert.equal(world.rowsRead, 1, 'the card list read more than the caller’s own employee record');
 
 // Büro reaches only the own organization's visits, jobs, dispatches and challenges.
 signInAs(world, 'buero');
@@ -131,3 +138,29 @@ refuseForeignIds(
 await assertRefused(world, [managerCalls[4]], { success: false, error: 'dispatch_not_found' }, 'one-call');
 await assertRefused(world, [managerCalls[3]], { success: false, error: 'challenge_not_found' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+
+// The database refuses a changed repeat of a saved attempt, and a person who lost
+// the office role after the action's own check; the office reads that refusal,
+// never a sent dispatch or the general failure.
+for (const refusal of ['not_authorized', 'attempt_changed']) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: refusal } });
+  await assertRefused(
+    world,
+    [
+      [
+        'issueDispatch',
+        () =>
+          issueDispatch({
+            ...issueInput,
+            jobId: ownJobId,
+            recipientEmployeeRecordIds: [ownEmployeeRecordId],
+            note: 'Schlüssel beim Nachbarn.',
+          }),
+      ],
+    ],
+    { success: false, error: refusal },
+    'one-call',
+  );
+}
+assert.equal(world.rpcCalls[0]?.args.p_note, 'Schlüssel beim Nachbarn.');
+assert.deepEqual(world.rpcCalls[0]?.args.p_recipient_employee_record_ids, [ownEmployeeRecordId]);

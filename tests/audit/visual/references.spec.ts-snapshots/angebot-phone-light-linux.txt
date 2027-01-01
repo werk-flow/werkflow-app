@@ -1,12 +1,9 @@
 Angebote
-Angebote
-Leistungen
-Leistungspakete
-Textbausteine
-Alle Angebote
+ANG-2026-001
 Austausch Gas-Brennwerttherme
-ANG-2026-001, Revision 1 · für Familie Hoffmann
 Entwurf
+Revision 1
+für Familie Hoffmann
 Bearbeiten
 Vorschau
 Angebotskopf
@@ -28,12 +25,3 @@ Skonto für Anzahlung
 —
 Einleitung
 Vielen Dank für deine Anfrage. Gern bieten wir dir an:
-Schluss
-—
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

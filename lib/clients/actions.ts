@@ -3,13 +3,20 @@
 import type { ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { invoiceEmailSchema } from './invoice-delivery';
 import { INVOICE_DELIVERY_OPTIONS, type InvoiceDelivery } from './types';
-import { contactEmailSchema } from '@/lib/clients/contact-email';
+import {
+  createContactArgumentsSchema,
+  createSiteArgumentsSchema,
+  nullableClientText,
+  updateContactArgumentsSchema,
+  updateSiteArgumentsSchema,
+} from '@/lib/clients/action-schemas';
 import { requireManagerAndClient } from '@/lib/clients/manager-access';
-import { siteContactRoleSchema, type SiteContactRole } from '@/lib/clients/site-roles';
+import type { SiteContactRole } from '@/lib/clients/site-roles';
 import {
   type Client,
   type ClientType,
@@ -20,10 +27,12 @@ import {
 } from '@/lib/jobs/types';
 import {
   type ClientArchiveResult,
+  type ClientContact,
   type ClientContactResult,
   type ClientLinks,
   type ClientMatchList,
   type ClientRelationsResult,
+  type ClientSite,
   type ClientSiteResult,
   toClientMatch,
 } from '@/lib/clients/types';
@@ -56,8 +65,6 @@ export type UpdateClientInput = Partial<CreateClientInput>;
 
 // Arguments arrive from the network unchecked; these schemas bound every field
 // before use. Blank names still reach the `name_required` checks below.
-const nullableClientText = (maximum: number) => z.string().max(maximum).nullish();
-
 const clientFieldsSchema = z.object({
   name: z.string().max(300),
   clientType: z.enum(Constants.public.Enums.client_type),
@@ -78,48 +85,6 @@ const createClientArgumentsSchema = z.object({
 
 const updateClientArgumentsSchema = z.object({ clientId: uuidSchema, input: clientFieldsSchema.partial() });
 
-const contactFieldsSchema = z.object({
-  name: z.string().max(300),
-  role: nullableClientText(200),
-  email: contactEmailSchema,
-  phone: nullableClientText(100),
-  notes: nullableClientText(10000),
-  // The contact's Objekt and its role there come together or not at all.
-  siteId: uuidSchema.nullish(),
-  siteRole: siteContactRoleSchema.nullish(),
-  isPrimary: z.boolean().optional(),
-});
-
-const siteFieldsSchema = z.object({
-  name: z.string().max(300),
-  street: nullableClientText(300),
-  postalCode: nullableClientText(20),
-  city: nullableClientText(200),
-  sourceNumber: nullableClientText(100),
-  accessNotes: nullableClientText(10000),
-  notes: nullableClientText(10000),
-  primaryContactId: uuidSchema.or(z.literal('')).nullish(),
-  isPrimary: z.boolean().optional(),
-});
-
-const hasWholeSiteLink = (input: {
-  siteId?: string | null | undefined;
-  siteRole?: string | null | undefined;
-}): boolean =>
-  (input.siteId === undefined) === (input.siteRole === undefined) && !input.siteId === !input.siteRole;
-const createContactArgumentsSchema = z.object({
-  clientId: uuidSchema,
-  input: contactFieldsSchema.refine(hasWholeSiteLink),
-});
-const updateContactArgumentsSchema = z.object({
-  contactId: uuidSchema,
-  input: contactFieldsSchema.partial().extend({ isActive: z.boolean().optional() }).refine(hasWholeSiteLink),
-});
-const createSiteArgumentsSchema = z.object({ clientId: uuidSchema, input: siteFieldsSchema });
-const updateSiteArgumentsSchema = z.object({
-  siteId: uuidSchema,
-  input: siteFieldsSchema.partial().extend({ isActive: z.boolean().optional() }),
-});
 const clientRelationsArgumentsSchema = z.object({
   clientId: uuidSchema,
   options: z.object({ includeInactive: z.boolean().optional() }).optional(),
@@ -146,7 +111,8 @@ const clientDeletionSchema = z.object({
 });
 
 // The refusals the customer write functions raise under their lock
-// (supabase/migrations/20261130090001_archive_customers_and_keep_master_data_history.sql).
+// (supabase/migrations/20261130090001_archive_customers_and_keep_master_data_history.sql,
+// 20271222120207_save_the_shown_site_and_contact_values.sql).
 /** A source number another customer or Objekt of the organization already has. */
 function isSourceNumberTaken(error: { code?: string; message?: string } | null): boolean {
   return error?.code === '23505' && (error.message ?? '').includes('source_number_per_org');
@@ -160,6 +126,9 @@ const masterWriteRefusal = writeRefusalFor(
     'not_authorized',
     'client_already_archived',
     'client_not_archived',
+    'invalid_input',
+    'contact_changed',
+    'site_changed',
   ]),
 );
 
@@ -482,6 +451,28 @@ export type SaveClientSiteInput = {
   isPrimary?: boolean;
 };
 
+/**
+ * The changed fields of an edit. `expected` holds for each of them the value the form opened with, and
+ * the save is refused when the row holds another one; a command such as archiving carries none.
+ */
+type RelationEdit<Fields> = Partial<Fields> & { isActive?: boolean; expected?: Partial<Fields> };
+type ContactFields = Pick<
+  ClientContact,
+  'name' | 'role' | 'email' | 'phone' | 'notes' | 'siteId' | 'siteRole' | 'isPrimary'
+>;
+type SiteFields = Pick<
+  ClientSite,
+  | 'name'
+  | 'street'
+  | 'postalCode'
+  | 'city'
+  | 'sourceNumber'
+  | 'accessNotes'
+  | 'notes'
+  | 'primaryContactId'
+  | 'isPrimary'
+>;
+
 // A row saved as primary replaces the customer's previous primary contact or
 // site inside the same statement: the keep_one_primary triggers clear it.
 export async function createClientContact(
@@ -537,7 +528,7 @@ export async function createClientContact(
 
 export async function updateClientContact(
   rawContactId: string,
-  rawInput: Partial<SaveClientContactInput> & { isActive?: boolean },
+  rawInput: RelationEdit<ContactFields>,
 ): Promise<ClientContactResult> {
   const parsed = updateContactArgumentsSchema.safeParse({ contactId: rawContactId, input: rawInput });
   if (!parsed.success) return { success: false, error: 'invalid_input' };
@@ -569,9 +560,12 @@ export async function updateClientContact(
       return { success: false, error: 'no_changes' };
     }
 
-    // The function finds the contact in the caller's organization and writes
-    // one history entry per changed identity field and for archiving. The
-    // database refuses an Objekt of another customer.
+    if (input.expected) changes._expected = openedColumns(input.expected);
+
+    // The function finds the contact in the caller's organization, compares
+    // the opened values under its lock and writes one history entry per
+    // changed identity field and for archiving. The database refuses an
+    // Objekt of another customer.
     const admin = createSupabaseAdminClient();
     if (input.siteId) {
       const site = await findOwnSite(admin, orgId, input.siteId);
@@ -643,7 +637,7 @@ export async function createClientSite(
 
 export async function updateClientSite(
   rawSiteId: string,
-  rawInput: Partial<SaveClientSiteInput> & { isActive?: boolean },
+  rawInput: RelationEdit<SiteFields>,
 ): Promise<ClientSiteResult> {
   const parsed = updateSiteArgumentsSchema.safeParse({ siteId: rawSiteId, input: rawInput });
   if (!parsed.success) return { success: false, error: 'invalid_input' };
@@ -676,8 +670,11 @@ export async function updateClientSite(
       return { success: false, error: 'no_changes' };
     }
 
-    // The function finds the site in the caller's organization and writes
-    // one history entry per changed identity field and for archiving.
+    if (input.expected) changes._expected = openedColumns(input.expected);
+
+    // The function finds the site in the caller's organization, compares the
+    // opened values under its lock and writes one history entry per changed
+    // identity field and for archiving.
     const admin = createSupabaseAdminClient();
     const { data, error } = await admin.rpc('update_client_site', {
       p_actor_id: userId,

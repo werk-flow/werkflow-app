@@ -8,7 +8,11 @@ import {
   reviewEntriesContract,
   saveEntryBlockContract,
 } from './time-approval-boundaries';
-import { createJobMaterialLineContract, recordJobMaterialUseContract } from './material-boundaries';
+import {
+  createJobMaterialLineContract,
+  recordJobMaterialUseContract,
+  takeJobMaterialContract,
+} from './material-boundaries';
 import { CLOCK_USER_ID } from './clock-state-fixture';
 import { CONTRACT_SUPABASE_URL } from './supabase-contract-env';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
@@ -93,6 +97,7 @@ function initializeServiceBoundaries(): void {
       }
       if (
         (window.uiContractFixture === 'clock' ||
+          window.uiContractFixture === 'clock-correction' ||
           window.uiContractFixture === 'clock-overview' ||
           window.uiContractFixture === 'lifecycle-field') &&
         typeof input === 'string' &&
@@ -103,7 +108,7 @@ function initializeServiceBoundaries(): void {
       }
       // The clock contract answers the time outbox's sends at Playwright's network boundary.
       if (
-        window.uiContractFixture === 'clock' &&
+        (window.uiContractFixture === 'clock' || window.uiContractFixture === 'clock-correction') &&
         input === '/api/field-sync/v1/operations' &&
         init?.method === 'POST'
       ) {
@@ -162,9 +167,9 @@ function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
-      // The offer contract answers the preview PDF at Playwright's network boundary.
+      // The offer contracts answer the preview PDF at Playwright's network boundary.
       if (
-        window.uiContractFixture === 'offers' &&
+        (window.uiContractFixture === 'offers' || window.uiContractFixture === 'offer-list') &&
         typeof input === 'string' &&
         input.startsWith('/api/angebote/vorschau?') &&
         (init?.method ?? 'GET') === 'GET'
@@ -266,13 +271,13 @@ export const acknowledgeDispatch = unexpectedWrite;
 export const challengeDispatch = unexpectedWrite;
 export const addManualEntry = unexpectedWrite;
 
-// Inventory actions: the job material section plans one line and records a use; other writes fail closed.
+// Inventory actions: the job material section plans one line, takes for it and records a use; other writes fail closed.
 export const createJobMaterialLine = createJobMaterialLineContract;
 export const recordJobMaterialUse = recordJobMaterialUseContract;
 export const createProjectMaterialLine = unexpectedWrite;
 export const updateJobMaterialLine = unexpectedWrite;
 export const deleteJobMaterialLine = unexpectedWrite;
-export const takeJobMaterial = unexpectedWrite;
+export const takeJobMaterial = takeJobMaterialContract;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
 export async function transferInventoryStock(input: unknown) {

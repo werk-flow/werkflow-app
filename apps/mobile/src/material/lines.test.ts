@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { JOB } from '../photos/fixtures';
 import type { StoredBooking } from './booking-store';
 import { articleOf, LAGER, LINE, PIPE, SEAL } from './fixtures';
-import { canBookAnew, materialLines, placesFor, quantityOf } from './lines';
+import { canBookAnew, deletedWith, materialLines, placesFor, quantityOf } from './lines';
 
 const counted = {
   id: LINE,
@@ -31,6 +31,7 @@ const booking = (change: Partial<StoredBooking>): StoredBooking => ({
   capturedAt: '2026-12-24T12:00:00.000Z',
   state: 'waiting',
   reason: null,
+  lostAt: null,
   ...change,
 });
 /** The lines of a job whose pack holds only `counted`. */
@@ -127,6 +128,14 @@ test('a refused booking is offered anew only where another try can help', () => 
   expect(canBookAnew({ action: 'take', reason: 'not_found' })).toBe(true);
   expect(canBookAnew({ action: 'use', reason: 'office_changed' })).toBe(false);
   expect(canBookAnew({ action: 'use', reason: 'version_conflict' })).toBe(true);
+});
+
+test('the deletion question counts what waits for a new line, and nothing for a take that was lost', () => {
+  const take = booking({ newLine: true, state: 'refused' });
+  const line = [take, booking({ action: 'use', state: 'held' }), booking({ action: 'use' })];
+  expect(deletedWith(take, line)).toBe(1);
+  expect(deletedWith({ ...take, lostAt: '2026-12-24T12:00:00.000Z' }, line)).toBe(0);
+  expect(deletedWith({ ...take, newLine: false }, line)).toBe(0);
 });
 
 test('a planned take offers its preferred Lager without any cached stock', () => {

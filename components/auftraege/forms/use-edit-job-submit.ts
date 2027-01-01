@@ -3,7 +3,7 @@
 import { useContext, useLayoutEffect, useRef } from 'react';
 import { StaleWorkList } from '../shared/stale-work-list';
 import { useBanner } from '@/components/ui/banner';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateJob } from '@/lib/jobs/actions';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import type { Job } from '@/lib/jobs/types';
@@ -19,6 +19,12 @@ const ERROR_MESSAGES = {
   not_authorized: 'Du bist nicht berechtigt, Aufträge zu verwalten.',
   title_or_description_required: 'Bitte gib mindestens einen Titel oder eine Beschreibung ein.',
   job_not_found: 'Auftrag nicht gefunden.',
+  job_changed: CHANGED_MEANWHILE,
+  // The form offers only the customer's own: somebody gave the job another customer meanwhile.
+  site_client_mismatch: CHANGED_MEANWHILE,
+  site_requires_client: CHANGED_MEANWHILE,
+  contact_client_mismatch: CHANGED_MEANWHILE,
+  contact_requires_client: CHANGED_MEANWHILE,
   client_not_found: 'Kunde nicht gefunden.',
   no_changes: 'Keine Änderungen vorgenommen.',
   job_has_several_visits:
@@ -66,7 +72,7 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
       return;
     }
 
-    const isRemovingPlannedDate = !!job.plannedDate && !form.plannedDate;
+    const isRemovingPlannedDate = !!form.opened.job.plannedDate && !form.plannedDate;
     if (isRemovingPlannedDate && !confirmedDateRemoval) {
       setShowAutoParkDialog(true);
       return;
@@ -74,7 +80,7 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
 
     await form.runSubmit(async () => {
       try {
-        const input = buildEditJobInput(job, form, approval);
+        const input = buildEditJobInput(form.opened, form, approval);
 
         const result = await retryWithPlanningApproval(async (planningApproval) => {
           if (!canSave.current) throw new Error('The work list is no longer current.');
@@ -94,16 +100,10 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
           }
           setQualificationWarning(null);
           setConfirmedDateRemovalForWarning(false);
-          const message = describeFailure(
-            result.error,
-            ERROR_MESSAGES,
-            'Der Auftrag konnte nicht gespeichert werden.',
+          const showError = result.error === 'title_or_description_required' ? setContentError : setError;
+          showError(
+            describeFailure(result.error, ERROR_MESSAGES, 'Der Auftrag konnte nicht gespeichert werden.'),
           );
-          if (result.error === 'title_or_description_required') {
-            setContentError(message);
-          } else {
-            setError(message);
-          }
           return;
         }
 
@@ -111,10 +111,11 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
         setConfirmedDateRemovalForWarning(false);
         onOpenChange(false);
         showBanner({ variant: 'success', message: 'Auftrag gespeichert.' });
-        // updateJob's response renders the route; 'no_changes' changed nothing.
+        // updateJob's response renders the route. 'no_changes' brings none, and the list would wait for it.
+        if (!result.success) return;
         await onSuccess?.({
-          job: result.success ? result.job : job,
-          selectedEmployeeIds: form.selectedEmployees,
+          job: result.job,
+          ...(input.selectedUserIds ? { selectedEmployeeIds: input.selectedUserIds } : {}),
         });
       } catch {
         if (canSave.current) setError('Ein unerwarteter Fehler ist aufgetreten.');

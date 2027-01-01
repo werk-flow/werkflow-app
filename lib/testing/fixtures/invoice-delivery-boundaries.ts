@@ -172,10 +172,9 @@ const syncTable = () => {
 
 const mailsOf = (deliveryId: string) =>
   memoryOutbox.messages().filter((mail) => mail.idempotencyKey === `document-delivery/${deliveryId}`);
-const send = (attemptKey: string, extra: Record<string, unknown> = {}) => {
-  const input = { invoiceId, attemptKey, recipient, subject: mailSubject, text: mailText, ...extra };
-  return sendInvoiceEmail(input);
-};
+const invoiceMail = { invoiceId, recipient, subject: mailSubject, text: mailText };
+const send = (attemptKey: string, extra: Record<string, unknown> = {}) =>
+  sendInvoiceEmail({ ...invoiceMail, attemptKey, ...extra });
 const callsNamed = (name: string) => world.rpcCalls.filter((call) => call.name === name);
 
 // A field worker reaches nothing.

@@ -194,6 +194,7 @@ export async function adjustInventoryStock(
     itemId: input.itemId,
     locationId: input.locationId,
     movementType: quantityDelta > 0 ? 'stock_in' : 'stock_out',
+    ...(input.operationId !== undefined ? { operationId: input.operationId } : {}),
     quantityDelta,
     reason: input.reason || 'Manuelle Bestandsänderung',
   });
@@ -373,9 +374,9 @@ export async function takeJobMaterial(
     quantity: input.quantity,
     reason: input.reason,
     lineId: input.lineId ?? null,
-    itemId: input.itemId ?? null,
+    itemId: input.itemId,
     newLineId: null,
-    expectedItemId: null,
+    expectedItemId: input.itemId,
   });
   if (!result.success) return { success: false, error: webMaterialError(result.error) };
   return { success: true, quantityAfter: result.quantityAfter };
@@ -415,7 +416,8 @@ export async function takeProjectMaterial(
     const existingLine = line;
     if (!existingLine) return { success: false, error: 'line_not_found' };
     result = await recordMovement(admin, auth.context, {
-      itemId: existingLine.item_id,
+      // The article shown, not the line's: the movement refuses a line that holds another, under its line lock.
+      itemId: input.itemId,
       locationId: input.locationId,
       movementType: 'job_take',
       quantityDelta: -quantity,
@@ -425,7 +427,6 @@ export async function takeProjectMaterial(
       operationId: input.operationId,
     });
   } else {
-    if (!input.itemId) return { success: false, error: 'item_required' };
     result = await takeUnplannedMaterial(admin, auth.context, {
       jobId: null,
       projectId: projectContext.project.id,

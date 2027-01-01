@@ -14,7 +14,6 @@ import { publicTables } from './query-chains';
 const LEFT_OUT: Readonly<Record<string, string>> = {
   jobs: 'only the number and project shown beside the minutes',
   projects: 'only the number shown beside the minutes',
-  time_accounts: 'an opening or its correction also writes a time_account_events row',
   time_account_policies: 'which policy is the default; its one writer only adds a version to it',
   time_account_policy_credit_rules: 'never change after their policy version, which is known',
   time_account_policy_supplement_rules: 'never change after their policy version, which is known',
@@ -82,16 +81,16 @@ test('a table that is no longer left out leaves the list', () => {
 });
 
 test('a table that only the monthly fingerprint drops is missed', () => {
-  const [, withoutSickness] = bothSides(
+  const [, withoutSchedules] = bothSides(
     functions.map((databaseFunction) =>
       databaseFunction.name === `${FINGERPRINT}_base`
         ? {
             ...databaseFunction,
-            body: databaseFunction.body.replaceAll('public.sickness_reports', 'public.jobs'),
+            body: databaseFunction.body.replaceAll('public.work_schedules', 'public.jobs'),
           }
         : databaseFunction,
     ),
   );
-  expect(fingerprinted).toContain('sickness_reports');
-  expect(withoutSickness).not.toContain('sickness_reports');
+  expect(fingerprinted).toContain('work_schedules');
+  expect(withoutSchedules).not.toContain('work_schedules');
 });

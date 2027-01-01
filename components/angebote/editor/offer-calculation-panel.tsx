@@ -1,5 +1,4 @@
-import { Section } from '@/components/shared/section';
-import { AREA_COLUMN } from '@/components/shared/page-shell';
+import { SectionTitle } from '@/components/shared/section-title';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import type { CalculationFigures, OfferCalculation } from '@/lib/offers/calculation';
 import type { SectionForm } from '@/lib/offers/content-form';
@@ -115,8 +114,11 @@ export function OfferCalculationPanel({
     </div>
   );
   return (
-    <div style={AREA_COLUMN}>
-      <Section title="Kalkulation" density="form" state={{ kind: 'ready', content }} />
-    </div>
+    <section aria-labelledby="offer-calculation-title">
+      <SectionTitle as="h4" id="offer-calculation-title" className="mb-3.5 text-foreground">
+        Kalkulation
+      </SectionTitle>
+      {content}
+    </section>
   );
 }

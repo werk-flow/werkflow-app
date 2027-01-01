@@ -62,8 +62,8 @@ export function stoppedWork(
       })),
     ...bookings
       .filter(({ state }) => state === 'refused')
-      .map(({ jobId, jobLabel, operationId }) => ({
-        message: refusedNotice(jobLabel),
+      .map(({ jobId, jobLabel, operationId, lostAt }) => ({
+        message: refusedNotice({ jobLabel, lostAt }),
         label: OPEN_VISIT,
         to: `/einsatz/${jobId}` as const,
         // The form names the refusal it is made anew from.

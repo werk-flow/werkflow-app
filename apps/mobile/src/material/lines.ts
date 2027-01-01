@@ -140,6 +140,10 @@ export function placesFor(
   return [...places.values()];
 }
 
+/** How many bookings of its line go with a refused one when its person deletes it (`remove` of booking-store.ts). */
+export const deletedWith = ({ newLine, lostAt }: StoredBooking, line: readonly StoredBooking[]): number =>
+  newLine && lostAt === null ? line.filter(({ state }) => state === 'held').length : 0;
+
 /** Whether a refused booking can be made anew. The other way on is to delete it. */
 export function canBookAnew(
   { action, reason }: Pick<StoredBooking, 'action' | 'reason'>,

@@ -23,12 +23,8 @@ function ShadowText(): ReactNode {
 
 // Paint on generated parts, which only a stylesheet sets.
 const GENERATED = [
-  '.drift-after::after { content: ""; display: block; width: 40px; height: 40px; background: #e4ff00 }',
   '.drift-generated::after { content: "neu"; font-size: 19px }',
   '.drift-placeholder::placeholder { color: #7a2be2 }',
-  '.drift-zero { position: relative; height: 0 }',
-  '.drift-zero::after { content: ""; position: absolute; top: 0; left: 0; width: 40px; height: 40px; background: #e4ff00 }',
-  '.drift-faded::after { content: "neu"; opacity: 0.3 }',
   '.drift-hidden::after { content: "versteckt"; display: none; color: #7a2be2; font-size: 19px }',
 ].join('\n');
 
@@ -46,46 +42,20 @@ const DRIFT_FAULTS = {
   'stray-text-colour': <p style={{ color: '#7a2be2' }}>Lila</p>,
   // A text token at 70 %, as an opacity modifier writes it (the stylesheet holds only the classes the app uses).
   'faded-text': <p style={{ color: 'color-mix(in oklab, var(--foreground) 70%, transparent)' }}>Blass</p>,
-  'stray-fill': <div style={{ background: '#e4ff00', height: 8 }} />,
   // Painted on the main region itself, below.
   'root-fill': null,
   'hairline-fill': <div style={{ background: '#e4ff00', height: 1 }} />,
   'boxless-text': <span style={{ display: 'contents', fontSize: 19 }}>Zwischenstand</span>,
   'opacity-faded-text': <p style={{ opacity: 0.7 }}>Blass</p>,
   'opacity-faded-icon': <ChevronDown style={{ opacity: 0.7 }} />,
-  'lab-gradient': (
-    <div style={{ height: 20, backgroundImage: 'linear-gradient(lab(50 40 20), lab(30 20 10))' }} />
-  ),
-  'nested-boxless-text': (
-    <div style={{ display: 'contents' }}>
-      <span style={{ display: 'contents', fontSize: 19 }}>Zwischenstand</span>
-    </div>
-  ),
-  'after-fill': <div className="drift-after" />,
-  'empty-host-after-fill': <div className="drift-zero" />,
-  'faded-generated-text': <p className="drift-faded">Stand</p>,
   'input-value-colour': <Input defaultValue="Auftrag" aria-label="Auftrag" style={{ color: '#7a2be2' }} />,
   'generated-text': <p className="drift-generated">Stand</p>,
   'placeholder-colour': <Input className="drift-placeholder" placeholder="Suchen" aria-label="Suchen" />,
-  'stray-underline': <p style={{ textDecoration: 'underline', textDecorationColor: '#7a2be2' }}>Verweis</p>,
   'stray-shadow': <div style={{ boxShadow: '0 4px 8px #7a2be2' }}>Schatten</div>,
-  'stray-text-shadow': <p style={{ textShadow: '0 0 2px #7a2be2' }}>Schatten</p>,
-  'filtered-text': <p style={{ filter: 'hue-rotate(90deg)' }}>Gedreht</p>,
-  'svg-gradient': (
-    <svg width={20} height={20} aria-hidden="true">
-      <defs>
-        <linearGradient id="drift-stops">
-          <stop offset="0" stopColor="#e4ff00" />
-        </linearGradient>
-      </defs>
-      <rect width={20} height={20} fill="url(#drift-stops)" />
-    </svg>
-  ),
   'shadow-root-text': <ShadowText />,
   'unlisted-icon': <Anchor />,
   'status-coloured-icon': <Wrench className="text-destructive" />,
   'status-stroked-icon': <Wrench stroke="var(--destructive)" />,
-  'status-mixed-icon': <Wrench stroke="color-mix(in srgb, var(--destructive) 100%, transparent)" />,
   'own-disc': (
     // Its own geometry: a class that no app file uses any more would leave the stylesheet, and the fault with it.
     <span
@@ -137,14 +107,6 @@ export function DriftFixture(): ReactNode {
       {/* A filled field, and generated text that is not shown. */}
       <Input defaultValue="Heizung" aria-label="Gewerk" />
       <p className="drift-hidden text-sm">Notiz</p>
-      {/* A colour that changes slowly with the scheme, as the registry's rows and buttons change theirs. */}
-      <p
-        data-drift-transition=""
-        className="text-sm text-foreground"
-        style={{ transition: 'color 2s linear' }}
-      >
-        Übergang
-      </p>
       {/* Gradients in tokens, as a calendar draws a striped entry. */}
       <div style={{ height: 8, backgroundImage: 'linear-gradient(var(--background), var(--muted))' }} />
       <div

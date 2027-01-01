@@ -179,3 +179,12 @@ export const incomingUploadCopy = {
   copy: 'Kopie.xml',
   reason: 'Zweite Lieferung mit gleichem Beleg',
 };
+
+export const supplierPaymentCopy = {
+  skonto: 'Skonto',
+  payment: 'Zahlung',
+  offset: 'Verrechnen',
+  offsetDialog: 'Gutschrift verrechnen',
+  linkedCredit: 'Verrechnet mit Gutschrift ',
+  linkedInvoice: 'Verrechnet mit Rechnung ',
+};

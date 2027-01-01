@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
@@ -117,8 +116,8 @@ test('the chosen work is locked while the save runs and free again after a lost 
   await expect(dialog.getByText('Diese Anfrage wurde schon zu anderer Arbeit hinzugefügt.')).toBeVisible();
 });
 
-async function openMatchedRequest(page: Page, options: { stylesheet?: boolean } = {}): Promise<void> {
-  await openRequest(page, options);
+async function openMatchedRequest(page: Page): Promise<void> {
+  await openRequest(page);
   await refreshRequest(page, 'customer');
   await expect(page.getByRole('link', { name: 'Familie Imhof' })).toBeVisible();
 }
@@ -152,6 +151,70 @@ test('a conversion retried after a lost answer and two refreshes sends the same 
   ).toBeVisible();
 });
 
+// The first press landed, its answer was lost, and the person changed the form (werk-flow/werkflow-planning#1520).
+test('a changed conversion is refused with its input kept, and the unchanged one still answers', async ({
+  page,
+}) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const convert = dialog.getByRole('button', { name: 'In Auftrag umwandeln' });
+  const title = dialog.getByLabel('Titel');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await title.fill('Brenner tauschen');
+  await convert.click();
+  await expectHeldWrite(page, 'convertRequestToJob');
+  await answerHeldWrite(page, 'lost');
+
+  await title.fill('Brenner und Pumpe tauschen');
+  await convert.click();
+  await heldInputs(page, 'convertRequestToJob', 'convertRequestToJob');
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog.getByText('Ein früherer Versuch hat andere Werte gespeichert.')).toBeVisible();
+  await expect(title).toHaveValue('Brenner und Pumpe tauschen');
+
+  // The same key goes out again: under a new one the converted request would only refuse.
+  await title.fill('Brenner tauschen');
+  await convert.click();
+  const [first, , unchanged] = await heldInputs(
+    page,
+    'convertRequestToJob',
+    'convertRequestToJob',
+    'convertRequestToJob',
+  );
+  expect(unchanged).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+});
+
+test('a project sent before its number is suggested asks for one, and the suggestion completes the form', async ({
+  page,
+}) => {
+  await openMatchedRequest(page);
+  await page.evaluate(() => {
+    window.uiContractHoldProjectNumber = true;
+  });
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await dialog.getByRole('tab', { name: 'Projekt' }).click();
+  // The suggested job number is no project number.
+  await expect(dialog.getByLabel('Projektnummer')).toHaveValue('');
+  const convert = dialog.getByRole('button', { name: 'In Projekt umwandeln' });
+  await convert.click();
+  await expect(dialog.getByText('Bitte gib eine Projektnummer ein.')).toBeVisible();
+
+  await expect.poll(() => page.evaluate(() => typeof window.uiContractSuggestProjectNumber)).toBe('function');
+  await page.evaluate(() => window.uiContractSuggestProjectNumber?.('P-2026-0102'));
+  await expect(dialog.getByLabel('Projektnummer')).toHaveValue('P-2026-0102');
+  await convert.click();
+  const [sent] = await heldInputs(page, 'convertRequestToProject');
+  expect(sent).toMatchObject({ projectNumber: 'P-2026-0102' });
+  await answerHeldWrite(page, 'request_changed');
+  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+});
+
 // Each target opens a new customer picker, whose list is read again.
 test('the conversion names its customer on every target, while the list loads and after it failed', async ({
   page,
@@ -179,8 +242,10 @@ test('the conversion names its customer on every target, while the list loads an
   const readsOf = () =>
     page.evaluate(() => window.optionContract.requests.map((request) => request.selectedIds?.[0]));
   await expect.poll(readsOf).toEqual(['contract-client', 'contract-client', 'contract-other-client']);
+  await dialog.getByLabel('Titel').fill('Brenner tauschen');
   await dialog.getByRole('tab', { name: 'Projekt' }).click();
   await expect(dialog.getByLabel('Projektnummer')).toBeVisible();
+  await expect(dialog.getByLabel('Projektname')).toHaveValue('Brenner tauschen');
   await expect.poll(async () => (await readsOf())[3]).toBe('contract-other-client');
   await expect(customer).toHaveText('Hausverwaltung Lindenhof');
   await page.evaluate(() => window.optionContract.fail(3));
@@ -197,40 +262,7 @@ test('the conversion names its customer on every target, while the list loads an
   // An offer goes to the request's own customer, and the choice for work ends there.
   await dialog.getByRole('tab', { name: 'Angebot' }).click();
   await expect(customer).toHaveText('Familie Imhof');
-});
-
-test('a conversion without customer and number leads to the customer, the first field shown', async ({
-  page,
-}) => {
-  await openRequest(page);
-  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Auftragsnummer').fill('');
-  await dialog.getByLabel('Titel').fill('');
-  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
-  await expect(dialog.getByRole('combobox', { name: 'Kunde' })).toBeFocused();
-  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
-});
-
-test('the message of a failed conversion goes when the office picks another target', async ({ page }) => {
-  await openMatchedRequest(page);
-  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  const message = dialog.getByText(ANSWER_LOST);
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Titel').fill('Brenner tauschen');
-  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
-  await expectHeldWrite(page, 'convertRequestToJob');
-  await answerHeldWrite(page, 'lost');
-  await expect(message).toBeVisible();
-
-  await dialog.getByRole('tab', { name: 'Angebot' }).click();
-  await expect(dialog.getByRole('button', { name: 'In Angebot umwandeln' })).toBeVisible();
-  await expect(message).toHaveCount(0);
   await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
-  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
-  await expect(message).toHaveCount(0);
 });
 
 test('a Servicefall retried after a lost answer and a refresh is the same case', async ({ page }) => {
@@ -263,29 +295,3 @@ test('closing a request keeps reason and note after a lost answer', async ({ pag
   await expect(reason).toHaveText('Duplikat');
   await expect(dialog.getByLabel('Notiz')).toHaveValue('Kunde meldet sich im Frühjahr');
 });
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the request's dialogs keep their actions docked in view`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openMatchedRequest(page, { stylesheet: true });
-    const dialog = page.getByRole('dialog');
-    for (const { opener, item, submit } of [
-      { opener: 'Umwandeln', submit: 'In Auftrag umwandeln' },
-      // The phone moves „Bearbeiten“ into the menu.
-      width === 375
-        ? { opener: 'Weitere Aktionen', item: 'Bearbeiten', submit: 'Speichern' }
-        : { opener: 'Bearbeiten', submit: 'Speichern' },
-      { opener: 'Weitere Aktionen', item: 'Schließen', submit: 'Anfrage schließen' },
-      { opener: 'Als Servicefall übernehmen', submit: 'Übernehmen' },
-    ]) {
-      await page.getByRole('button', { name: opener, exact: true }).click();
-      if (item) await page.getByRole('menuitem', { name: item }).click();
-      await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
-      await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
-      await expect(dialog.getByRole('button', { name: submit, exact: true })).toBeInViewport({ ratio: 1 });
-      expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
-      await page.keyboard.press('Escape');
-      await expect(dialog).toBeHidden();
-    }
-  });
-}

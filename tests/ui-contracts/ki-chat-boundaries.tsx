@@ -14,7 +14,6 @@ import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { KiPageSkeleton } from '@/components/loading-states/ki-page-skeleton';
-import { PANEL_THREAD } from './ki-panel-thread';
 import type { KiLiveEvent } from '@/lib/ai/live/events';
 import type { UserProfile } from '@/lib/profile-reference';
 import type { OrgRole } from '@/lib/roles';
@@ -71,8 +70,6 @@ declare global {
     uiContractKiStarters?: KiStarter[];
     /** Set by the spec: one of the start's reads failed. */
     uiContractKiStartersFailed?: boolean;
-    /** Set by the fixture: false takes the chat off the page, as a client-side navigation away does; true brings it back. */
-    uiContractKiShowChat: (shown: boolean) => void;
   }
 }
 
@@ -205,37 +202,31 @@ const PROFILE: UserProfile = {
 };
 
 export function KiChatContractFixture(): React.JSX.Element {
-  const [shown, setShown] = useState(true);
-  useEffect(() => {
-    window.uiContractKiShowChat = setShown;
-  }, []);
   return (
     <BannerProvider>
       <UserProfileProvider initialProfile={PROFILE}>
         <main className="flex h-dvh flex-col">
           <h1>Komponentenverträge</h1>
-          {shown && (
-            <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000a1">
-              <KiChat
-                organizationId="00000000-0000-4000-8000-0000000000a1"
-                userId="00000000-0000-4000-8000-0000000000b1"
-                role={window.uiContractKiRole ?? 'buero'}
-                initialThreadId={window.uiContractKiOpenThreadId ?? null}
-                initialThreads={{
-                  threads: listedThreads(),
-                  hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
-                  total: window.uiContractKiThreadTotal ?? listedThreads().length,
-                }}
-                initialWindow={window.uiContractKiWindows[window.uiContractKiOpenThreadId ?? ''] ?? null}
-                initialThread={window.uiContractKiOpenThread ?? null}
-                renderedAt="2026-11-26T10:00:00.000Z"
-                starters={{
-                  starters: window.uiContractKiStarters ?? [],
-                  failed: window.uiContractKiStartersFailed ?? false,
-                }}
-              />
-            </CalendarOrganizationContext.Provider>
-          )}
+          <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000a1">
+            <KiChat
+              organizationId="00000000-0000-4000-8000-0000000000a1"
+              userId="00000000-0000-4000-8000-0000000000b1"
+              role={window.uiContractKiRole ?? 'buero'}
+              initialThreadId={window.uiContractKiOpenThreadId ?? null}
+              initialThreads={{
+                threads: listedThreads(),
+                hasMore: (window.uiContractKiThreadTotal ?? 0) > listedThreads().length,
+                total: window.uiContractKiThreadTotal ?? listedThreads().length,
+              }}
+              initialWindow={window.uiContractKiWindows[window.uiContractKiOpenThreadId ?? ''] ?? null}
+              initialThread={window.uiContractKiOpenThread ?? null}
+              renderedAt="2026-11-26T10:00:00.000Z"
+              starters={{
+                starters: window.uiContractKiStarters ?? [],
+                failed: window.uiContractKiStartersFailed ?? false,
+              }}
+            />
+          </CalendarOrganizationContext.Provider>
         </main>
       </UserProfileProvider>
     </BannerProvider>
@@ -260,7 +251,7 @@ export function KiLoadingContractFixture(): React.JSX.Element {
 export function KiPanelContractFixture(): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [kept, setKept] = useState<KiPanelKept | null>({
-    threadId: PANEL_THREAD,
+    threadId: '00000000-0000-4000-8000-0000000000d1',
     window: { messages: [], hasOlder: false },
   });
   return (

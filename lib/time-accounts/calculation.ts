@@ -1,5 +1,6 @@
 import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { standbyIsWorkingTime } from '@werkflow/domain/standby-working-time';
+import type { DailyTarget } from '@/lib/personnel/targets';
 import {
   standbyCountsOn,
   zeitkontoFollowsStandbyRule,
@@ -40,7 +41,7 @@ export function roundSecondsToMinutes(seconds: number): {
 }
 
 /**
- * Every day's Soll comes from a Wochenplan: the schedule fact behind
+ * Every required day's Soll comes from a Wochenplan: the schedule fact behind
  * `missing_schedule`. A missing policy or account never changes it.
  */
 export function hasScheduleTargets(targets: readonly Pick<DailyTargetInput, 'source'>[]): boolean {
@@ -107,6 +108,21 @@ function eachLocalDate(start: Date, end: Date): string[] {
     date = addLocalDays(date, 1);
   }
   return dates;
+}
+
+/** Outside employment the target is zero. Keep every finding on days with recorded time. */
+export function daysWithoutScheduleRequirement(
+  targets: readonly DailyTarget[],
+  intervals: readonly TimeActivityInterval[],
+): ReadonlySet<string> {
+  const days = new Set(targets.filter((target) => target.outsideEmployment).map((target) => target.date));
+  if (days.size === 0) return days;
+  for (const interval of intervals) {
+    for (const date of eachLocalDate(new Date(interval.startedAt), new Date(interval.endedAt))) {
+      days.delete(date);
+    }
+  }
+  return days;
 }
 
 function overlapSeconds(intervalStart: Date, intervalEnd: Date, rangeStart: Date, rangeEnd: Date): number {
@@ -309,6 +325,7 @@ function buildSupplementBuckets(
 export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): EmployeePeriodCalculation {
   assertIsoDate(input.periodStart);
   assertIsoDate(input.periodEnd);
+  assertIsoDate(input.accountOpenedOn);
   if (input.periodEnd < input.periodStart) throw new Error('invalid_period');
 
   const inPeriod = (localDate: string): boolean =>
@@ -337,7 +354,16 @@ export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): 
   const vacationMinutes = relevantTargets.reduce((total, target) => total + target.vacationMinutes, 0);
   const sicknessMinutes = relevantTargets.reduce((total, target) => total + target.sicknessMinutes, 0);
   const accountEventMinutes = relevantEvents.reduce((total, event) => total + event.minutes, 0);
-  const periodDeltaMinutes = creditedMinutes - targetMinutes + accountEventMinutes;
+  // Only the days the account counts; the totals above stay those of the whole month.
+  const sinceOpening = (localDate: string): boolean => localDate >= input.accountOpenedOn;
+  const overTargetMinutes =
+    activityBuckets
+      .filter((bucket) => sinceOpening(bucket.localDate))
+      .reduce((total, bucket) => total + bucket.creditedMinutes, 0) -
+    relevantTargets
+      .filter((target) => sinceOpening(target.localDate))
+      .reduce((total, target) => total + target.targetMinutes, 0);
+  const periodDeltaMinutes = overTargetMinutes + accountEventMinutes;
 
   return {
     employeeRecordId: input.employeeRecordId,
@@ -354,7 +380,7 @@ export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): 
     sicknessMinutes,
     accountEventMinutes,
     periodDeltaMinutes,
-    overtimeCandidateMinutes: Math.max(0, creditedMinutes - targetMinutes),
+    overtimeCandidateMinutes: Math.max(0, overTargetMinutes),
     previousBalanceMinutes: input.previousBalanceMinutes,
     closingBalanceMinutes: input.previousBalanceMinutes + periodDeltaMinutes,
     hasAuthoritativeTargets: hasScheduleTargets(relevantTargets),

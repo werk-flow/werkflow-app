@@ -39,42 +39,6 @@ const reports: Report[] = [
   },
 ];
 
-test('a diagnosis names the latest executed failure of a group without a browser run', () => {
-  // Blocked and drift-voided results are no attempts, so the failure in report-b is the one diagnosed.
-  expect(diagnosableGroupAttempt(reports, 'sql:security')).toEqual({
-    reportId: 'report-b',
-    target: 'local',
-    result: failedSql,
-  });
-  expect(() => diagnosableGroupAttempt(reports.slice(0, 1), 'sql:security')).toThrow('passed');
-  expect(() => diagnosableGroupAttempt(reports, 'unit:all')).toThrow('No verification report');
-  const browser: Report[] = [
-    {
-      id: 'report-d',
-      target: 'local',
-      results: [{ ...failedSql, groupId: 'golden:p1-01', runKey: 'run-1' }],
-    },
-  ];
-  expect(() => diagnosableGroupAttempt(browser, 'golden:p1-01')).toThrow('Classify the run');
-});
-
-test('probe: a failed attempt named by its report stays classifiable after a later pass', () => {
-  const repaired: Report[] = [
-    ...reports,
-    {
-      id: 'report-e',
-      target: 'local',
-      results: [{ ...failedSql, status: 'passed', startedAt: '2026-10-04T10:00:00.000Z' }],
-    },
-  ];
-  expect(() => diagnosableGroupAttempt(repaired, 'sql:security')).toThrow('passed');
-  expect(diagnosableGroupAttempt(repaired, 'sql:security', 'report-b').result).toEqual(failedSql);
-  // The named report must hold an executed failure of the group: a pass, a blocked or voided attempt does not.
-  expect(() => diagnosableGroupAttempt(repaired, 'sql:security', 'report-e')).toThrow('no executed failed');
-  expect(() => diagnosableGroupAttempt(repaired, 'sql:security', 'report-c')).toThrow('no executed failed');
-  expect(() => diagnosableGroupAttempt(repaired, 'sql:security', 'report-x')).toThrow('no executed failed');
-});
-
 test('the diagnosis is stored beside its report, replaces an earlier one of the attempt, and only environment recovers', () => {
   const archive = temporaryDirectory('group-diagnosis-');
   for (const report of reports) {

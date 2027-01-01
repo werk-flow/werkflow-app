@@ -58,12 +58,8 @@ const convertArgs = (convertedRequestId: string, organizationId: string) => ({
     p_contact_id: null,
   },
 });
-const convert = (convertedRequestId: string) =>
-  convertRequestToOffer(
-    convertedRequestId,
-    { clientId, title: 'Badsanierung', siteId, contactId: '' },
-    attemptKey,
-  );
+const offer = { clientId, title: 'Badsanierung', siteId };
+const convert = (convertedRequestId: string) => convertRequestToOffer(convertedRequestId, offer, attemptKey);
 
 // Signed-out callers, callers without an organization and field workers convert nothing.
 world.callerId = null;
@@ -79,7 +75,11 @@ assert.deepEqual(world.rpcCalls, []);
 signInAs(world, 'buero');
 assert.deepEqual(await convert(foreignRequestId), { success: false, error: 'request_not_found' });
 assert.deepEqual(world.revalidations, []);
-assert.deepEqual(await convert(requestId), { success: true, offerId, offerNumber: 'ANG-2026-001' });
+assert.deepEqual(await convertRequestToOffer(requestId, { ...offer, contactId: '' }, attemptKey), {
+  success: true,
+  offerId,
+  offerNumber: 'ANG-2026-001',
+});
 assert.deepEqual(world.rpcCalls, [
   convertArgs(foreignRequestId, ORGANIZATION_A),
   convertArgs(requestId, ORGANIZATION_A),
@@ -108,6 +108,7 @@ assert.deepEqual(world.rpcCalls, []);
 // The function's refusals keep their codes; any other failure is create_failed.
 for (const refusal of [
   'already_converted',
+  'attempt_changed',
   'client_required',
   'request_changed',
   'title_required',

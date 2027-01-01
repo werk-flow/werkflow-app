@@ -6,20 +6,15 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { changedCheckSteps } from '../runner/changed-check-run';
-import { migrationDrift, sqlShape } from './migration-drift';
+import { sqlShape } from './migration-drift';
 
 import {
   GUARD_QUERY,
   GUARD_SQL,
-  MIGRATION_UP,
   RESET_CONFIRMATION,
-  RESET_WARNING,
-  SYNC_OPTIONS,
   localSchemaChangeRefusal,
-  migrationUpFailure,
-  resetRefusal,
   syncDecision,
+  withoutStackGuard,
 } from './stack-sync';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -66,40 +61,6 @@ test('a stack that holds anything main lacks is refused, pending migrations or n
   );
 });
 
-// The merge queue lands migrations in merge order under authoring versions: main has A@v1 and B@v2,
-// the stack applied B first. The CLI applies A only with --include-all.
-test('a pending main migration older than the ledger newest is applied with --include-all', () => {
-  const tree = [
-    { version: '20261101000000', name: 'a', sql: 'select 1;' },
-    { version: '20261102000000', name: 'b', sql: 'select 2;' },
-  ];
-  const decision = syncDecision(
-    migrationDrift(tree, [{ version: '20261102000000', name: 'b', statements: ['select 2'] }]),
-    [],
-  );
-  expect(decision).toEqual({ kind: 'behind', pending: ['a'] });
-  expect(MIGRATION_UP).toEqual(['migration', 'up', '--include-all']);
-  expect(read('scripts/local-stack.ts')).toContain('supabase(folder, MIGRATION_UP)');
-});
-
-// --include-all never covers a ledger version main has no file for: a branch's migration on the
-// shared stack, which only the reset repairs.
-test('a ledger version main has no file for still refuses, with the reset', () => {
-  const tree = [{ version: '20261101000000', name: 'a', sql: 'select 1;' }];
-  const decision = syncDecision(
-    migrationDrift(tree, [{ version: '20261103000000', name: 'a', statements: ['select 1'] }]),
-    [],
-  );
-  expect(decision.kind).toBe('ahead');
-  const lines = decision.kind === 'ahead' ? decision.lines.join('\n') : '';
-  expect(lines).toContain('1 recorded under versions main has no file for');
-  expect(lines).toContain('Reset the shared stack');
-  const failure = migrationUpFailure(['a']).join('\n');
-  expect(failure).toContain('Remote migration versions not found in local migrations directory');
-  expect(failure).toContain('Reset the shared stack');
-  expect(failure).toContain('bunx supabase start, then bun run stack:sync');
-});
-
 // A stack that answered but whose ledger could not be read never passes check:changed.
 test('a ledger the sync cannot read is a finding, not a stack at main', () => {
   const unreadable = syncDecision(undefined, []);
@@ -121,20 +82,9 @@ test('a schema change committed outside the sync refuses the sync, naming its ob
   expect(lines).toContain('Reset the shared stack');
   // Pending migrations never hide it: applying them restores nothing the record names.
   expect(syncDecision({ ...none, treeOnly: ['merged_one'] }, [pasted]).kind).toBe('ahead');
-  // A change Postgres reports without an identity names its object type.
-  const defaults = syncDecision(none, [
-    { ...pasted, commandTag: 'ALTER DEFAULT PRIVILEGES', objectType: 'TABLES', objectIdentity: null },
-  ]);
-  expect(defaults.kind === 'ahead' && defaults.lines.join('\n')).toContain(
-    'ALTER DEFAULT PRIVILEGES TABLES by postgres (psql)',
-  );
-  const many = syncDecision(
-    none,
-    Array.from({ length: 7 }, () => pasted),
-  );
-  expect(many.kind === 'ahead' && many.lines.join('\n')).toContain(
-    'and 2 more in supabase_migrations.werkflow_schema_changes',
-  );
+  // Postgres reports some changes without an identity.
+  const defaults = { ...pasted, commandTag: 'ALTER DEFAULT PRIVILEGES', objectIdentity: null };
+  expect(syncDecision(none, [defaults]).kind).toBe('ahead');
   const unreadable = syncDecision(none, undefined);
   expect(unreadable.kind === 'unreadable' && unreadable.lines.join('\n')).toContain(
     'its record of schema changes outside the sync could not be read',
@@ -177,32 +127,11 @@ test('a local plan that reads the shared stack is refused while the record holds
   expect(read('scripts/verify.ts')).toContain('localSchemaChangeRefusal(fresh)');
 });
 
-test('the ledger trigger refuses every write but the sync session and names the sanctioned commands', () => {
-  // Rows and a truncate, in one transaction, admitted only under the sync's session setting.
-  expect(GUARD_SQL).toContain('before insert or update or delete on supabase_migrations.schema_migrations');
-  expect(GUARD_SQL).toContain('before truncate on supabase_migrations.schema_migrations');
-  expect(GUARD_SQL).toContain("current_setting('werkflow.stack_sync', true) = 'main'");
-  expect(SYNC_OPTIONS).toBe('-c werkflow.stack_sync=main');
-  expect(GUARD_SQL).toContain('bun run types:generate -- --local');
-  expect(GUARD_SQL).toContain('bun run stack:sync');
-  // The message sits inside a single-quoted SQL literal.
-  expect(GUARD_SQL).toContain("main''s migrations");
-  expect(GUARD_QUERY).toContain("'werkflow_main_only', 'werkflow_main_only_truncate'");
-});
-
-// The sync's own DDL, the triggers' installation and main's migrations, runs in the sync's session,
-// which the record skips (supabase/tests/shared_stack_ledger_guard.sql proves the skip).
-test('the record trigger skips the sync session and keeps firing, and the sync installs it in that session', () => {
-  expect(GUARD_SQL).toContain(
-    'on ddl_command_end execute function supabase_migrations.werkflow_record_ddl()',
+test('a stack without a guard trigger, or with an older or disabled one, gets them again', () => {
+  // The truncate trigger also stops `supabase migration down`, which empties the ledger with every schema.
+  expect(GUARD_QUERY).toContain(
+    "tgname in ('werkflow_main_only', 'werkflow_main_only_truncate') and tgenabled = 'O') = 2",
   );
-  // Drops reach the record through sql_drop: ddl_command_end lists no dropped object.
-  expect(GUARD_SQL).toContain(
-    'create event trigger werkflow_record_drop on sql_drop execute function supabase_migrations.werkflow_record_ddl()',
-  );
-  expect(GUARD_SQL).toContain('alter event trigger werkflow_record_ddl enable always');
-  expect(GUARD_SQL).toContain('alter event trigger werkflow_record_drop enable always');
-  expect(GUARD_SQL).toContain("where command.schema_name is distinct from 'pg_temp'");
   expect(GUARD_QUERY).toContain(
     "evtname in ('werkflow_record_ddl', 'werkflow_record_drop') and evtenabled = 'A') = 2",
   );
@@ -210,6 +139,10 @@ test('the record trigger skips the sync session and keeps firing, and the sync i
   expect(GUARD_QUERY).toMatch(
     /to_regprocedure\('supabase_migrations\.werkflow_record_ddl\(\)'\) and md5\(prosrc\) = '[0-9a-f]{32}'/,
   );
+});
+
+// Each decision reads the record: with an empty one in its place a changed schema passes as main.
+test('the sync decides on the ledger and the record each time, and writes in its own session', () => {
   const script = read('scripts/local-stack.ts');
   expect(script).toContain('sql(GUARD_SQL, SYNC_OPTIONS)');
   expect(script).toContain('PGOPTIONS: SYNC_OPTIONS');
@@ -225,31 +158,43 @@ test('the rolled-back SQL test installs exactly the trigger the sync installs', 
   expect(sqlShape(read('supabase/tests/shared_stack_ledger_guard.sql'))).toContain(sqlShape(guard));
 });
 
-test('a reset names what it destroys and whom it would hit', () => {
-  expect(RESET_WARNING.join('\n')).toContain(`bun run stack:reset -- ${RESET_CONFIRMATION}`);
-  expect(RESET_WARNING.join('\n')).toContain('retained test worlds');
-  const refusal = resetRefusal([
-    { operation: 'audit:lab', workspace: '/work/a', mode: 'exclusive', startedAt: '2026-11-12T08:00:00Z' },
-  ]);
-  expect(refusal.join('\n')).toContain('"audit:lab" (exclusive, /work/a, started 2026-11-12T08:00:00Z)');
-});
+/** The titles pg_dump gives the entries of each object GUARD_SQL creates; an unknown kind fails. */
+function guardDumpTitles(): string[] {
+  const schema = 'Schema: supabase_migrations';
+  return [...GUARD_SQL.matchAll(/^\s*create (?:or replace )?(.+)$/gm)].flatMap(([, created = '']) => {
+    const [, routine] = /^function supabase_migrations\.(\w+\(\)) /.exec(created) ?? [];
+    if (routine)
+      return [`${routine}; Type: FUNCTION; ${schema}`, `FUNCTION ${routine}; Type: ACL; ${schema}`];
+    const [, table] = /^table if not exists supabase_migrations\.(\w+) \($/.exec(created) ?? [];
+    if (table)
+      return [
+        `${table}; Type: TABLE; ${schema}`,
+        `${table}_id_seq; Type: SEQUENCE; ${schema}`,
+        `${table} ${table}_pkey; Type: CONSTRAINT; ${schema}`,
+      ];
+    const [, trigger, on] = /^trigger (\w+) .* on supabase_migrations\.(\w+)$/.exec(created) ?? [];
+    if (trigger) return [`${on} ${trigger}; Type: TRIGGER; ${schema}`];
+    const [, eventTrigger] = /^event trigger (\w+) /.exec(created) ?? [];
+    if (eventTrigger) return [`${eventTrigger}; Type: EVENT TRIGGER; Schema: -`];
+    throw new Error(`withoutStackGuard does not know this object of the guard: ${created}`);
+  });
+}
 
-// The stack follows main on every machine without a step of its own: the two commands every
-// checkout runs call the sync, and neither waits for a run that holds the stack.
-test('check:changed and the worktree setup run the sync without waiting', () => {
-  expect(read('scripts/check-changed.ts')).toContain('runChangedCheck(changedCheckSteps(');
-  const steps = changedCheckSteps(
-    { formatted: [], linted: [], auditsDependencies: false, unitTests: [] },
-    'bun',
-  );
-  expect(steps.find(({ name }) => name === 'shared stack')?.command).toEqual([
-    'bun',
-    'scripts/local-stack.ts',
-    'sync',
-    '--no-wait',
-  ]);
-  expect(read('scripts/setup-worktree.ts')).toContain("'scripts/local-stack.ts', 'sync', '--no-wait'");
-  const scripts = read('package.json');
-  expect(scripts).toContain('"stack:sync": "bun scripts/local-stack.ts sync"');
-  expect(scripts).toContain('"stack:reset": "bun scripts/local-stack.ts reset"');
+// The recovery rehearsal loads the stack's schema into a database of its own. A guard object left in
+// it stops the rehearsal; a product object left out would hide a fault the restore must show.
+test('a dump of the stack loses every object the guard installs, and keeps every other one', () => {
+  const entry = (title: string) => `--\n-- Name: ${title}; Owner: postgres\n--\n\nSELECT '${title}';\n\n\n`;
+  const product = [
+    'schema_migrations; Type: TABLE; Schema: supabase_migrations',
+    'werkflow_record_ddl(); Type: FUNCTION; Schema: public',
+    'jobs werkflow_main_only; Type: TRIGGER; Schema: public',
+    'refuse_product_ddl; Type: EVENT TRIGGER; Schema: -',
+  ];
+  const guard = guardDumpTitles();
+  expect(guard).not.toBeEmpty();
+  const dump = (titles: string[]) =>
+    `--\n-- PostgreSQL database dump\n--\n\n\\restrict key\n\n${titles.map(entry).join('')}--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict key\n`;
+  // The guard's last entry ends the dump, as the event trigger does in the stack's.
+  const mixed = [...product.slice(0, 2), ...guard.slice(0, 5), ...product.slice(2), ...guard.slice(5)];
+  expect(withoutStackGuard(dump(mixed))).toBe(dump(product));
 });

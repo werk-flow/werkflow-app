@@ -38,6 +38,7 @@ import {
   type StoredObject,
 } from '../lib/testing/runs/recovery-rehearsal';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
+import { withoutStackGuard } from '../lib/testing/local-stack/stack-sync';
 import { withTestSession } from '../lib/testing/local-stack/test-session';
 
 // Deliberately has no target/env override or restore-file argument. It can only
@@ -408,7 +409,9 @@ async function main(): Promise<void> {
             );
             // pg_cron runs only in the cluster's `postgres` database. Its empty schema
             // keeps the provider's default privileges for it loadable.
-            const schema = await dump('postgres', '--schema-only', '--exclude-extension=pg_cron');
+            const schema = withoutStackGuard(
+              await dump('postgres', '--schema-only', '--exclude-extension=pg_cron'),
+            );
             await sql(target.sourceDatabase, 'create schema cron;', 'supabase_admin');
             await sql(target.sourceDatabase, schema, 'supabase_admin');
             await sql(
@@ -565,6 +568,19 @@ async function main(): Promise<void> {
             if (![401, 403].includes(tamperedResponse.status))
               throw new Error('Tampered capability was not denied.');
             record('verify-signed-access-unsigned-and-tampered-denial', 'passed');
+
+            // Last, because it removes the rows the checks above read. A dump creates the foreign keys in
+            // another order than the migrations, and an issued invoice's guards must not depend on it.
+            const owned = `where organization_id = '${organization.organizationId}'`;
+            const remaining = await sql(
+              target.restoredDatabase,
+              `select count(*) from public.invoices ${owned} and status = 'ausgestellt';
+               delete from public.organizations where id = '${organization.organizationId}';
+               select count(*) from public.invoice_lines ${owned};`,
+            );
+            if (remaining !== '1\n0')
+              throw new Error('An organization with an issued invoice was not deleted.');
+            record('verify-organization-with-issued-invoice-is-deleted', 'passed');
           },
           cleanup: async () => {
             try {

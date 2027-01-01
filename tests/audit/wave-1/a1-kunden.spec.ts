@@ -29,7 +29,6 @@ import { editMetadataTextField } from '../../golden/support/steps/personnel';
 import {
   customerPicker,
   customerPickerSearch,
-  detailActionsButton,
   detailsRegion,
   employeeAssignmentPicker,
   employeeAssignmentSearch,
@@ -70,7 +69,7 @@ import {
   workTransitionSave,
 } from '../../golden/support/steps/work-lifecycle';
 import {
-  projectDeleteMenuItem,
+  projectDeleteAction,
   projectJobAssignmentDialog,
   projectJobPicker,
   projectScheduleIndicators,
@@ -520,8 +519,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(visibleText(adminPage, linkedJobNumber)).toBeVisible();
 
     await adminPage.goto(`/auftraege/projekt/${linkedProjectNumber}`);
-    await detailActionsButton(adminPage).click();
-    const deleteProject = projectDeleteMenuItem(adminPage);
+    const deleteProject = await projectDeleteAction(adminPage);
     await expect(deleteProject).toBeInViewport({ timeout: 5_000 });
     await deleteProject.click();
     await adminPage.getByRole('alertdialog').getByRole('button', { name: SHARED_COPY.action.delete }).click();

@@ -18,6 +18,7 @@ import {
   getRelationId,
   splitByActive,
   provisionalRelationId,
+  relationEdit,
   type ContactDialogState,
 } from './client-relation-drafts';
 import { CONTACT_PLACEMENT } from './list-placements';
@@ -42,6 +43,7 @@ interface ClientContactsState {
 function newContactDialogState(isPrimary: boolean): ContactDialogState {
   return {
     contactId: null,
+    opened: null,
     draft: {
       ...EMPTY_CONTACT,
       isPrimary,
@@ -54,6 +56,7 @@ function newContactDialogState(isPrimary: boolean): ContactDialogState {
 function contactEditorDialogState(contact: ClientContact): ContactDialogState {
   return {
     contactId: contact.id,
+    opened: contact,
     draft: {
       name: contact.name,
       role: contact.role ?? '',
@@ -74,6 +77,17 @@ function withFieldErrors(dialog: ContactDialogState): ContactDialogState | null 
   const emailError = contactEmailError(dialog.draft.email);
   if (!focusFirstInvalidField({ 'contact-name': nameError, 'contact-email': emailError })) return null;
   return { ...dialog, nameError: nameError ?? null, emailError: emailError ?? null };
+}
+
+/** The row a save shows until the server confirms it, and the edit it sends; no edit for a new or unchanged contact. */
+function contactSave(
+  { opened, draft }: ContactDialogState,
+  clientId: string,
+  contacts: ClientContact[],
+): { edit: ReturnType<typeof relationEdit<ClientContact>>; echo: ClientContact } {
+  const edited = buildContactEcho(opened ?? { id: provisionalRelationId(), clientId }, draft);
+  const edit = opened && relationEdit(opened, edited, ['siteId', 'siteRole'], contacts);
+  return { edit, echo: edit?.echo ?? edited };
 }
 
 /** The optimistic contact list of one customer with its dialog and row actions. */
@@ -107,30 +121,29 @@ export function useClientContacts({
     if (!contactDialog) return;
     const invalid = withFieldErrors(contactDialog);
     if (invalid) return setContactDialog(invalid);
-    const { contactId, draft } = contactDialog;
-    const stored = contacts.find((contact) => contact.id === contactId);
-    const echoId = contactId ?? provisionalRelationId();
-    const echo = buildContactEcho(stored ?? { id: echoId, clientId }, draft);
+    const { contactId, opened, draft } = contactDialog;
+    const { edit, echo } = contactSave(contactDialog, clientId, contacts);
+    if (opened && !edit) return setContactDialog(null);
     const demoted = demotePrimaryHolders(contactList, echo);
     // The opened id decides, never the list: a contact missing from it must not become a second one.
-    if (contactId) contactList.update(echoId, echo);
-    else contactList.insert(echoId, echo);
+    if (contactId) contactList.update(echo.id, echo);
+    else contactList.insert(echo.id, echo);
     setContactDialog(null);
     void (async () => {
       const result = await (
-        contactId ? updateClientContact(contactId, draft) : createClientContact(clientId, draft)
+        contactId && edit ? updateClientContact(contactId, edit.input) : createClientContact(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
         // The dialog returns with the entered values and the reason.
-        const reopen = (error: string) => setContactDialog({ contactId, draft, error });
-        contactList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
+        const reopen = (error: string) => setContactDialog({ contactId, opened, draft, error });
+        contactList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showBanner({ variant: 'success', message: 'Ansprechpartner gespeichert.' });
       for (const id of demoted) contactList.settle(id);
-      if (contactId) return rowTasks.settleRow(contactList, echoId, waitForContacts);
-      contactList.commit(echoId, result.contact);
+      if (contactId) return rowTasks.settleRow(contactList, echo.id, waitForContacts);
+      contactList.commit(echo.id, result.contact);
       router.refresh();
     })();
   }

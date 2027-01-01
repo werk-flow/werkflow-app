@@ -26,6 +26,8 @@ const caseSchema = z.strictObject({
   closure: z.boolean().default(false),
   school: z.boolean().default(false),
   informational: z.boolean().default(false),
+  /** Closed before werk-flow/werkflow-planning#1535: an absence on a day off holds the planned minutes. */
+  closedBefore1535: z.boolean().default(false),
   atClose: absencesSchema,
   now: absencesSchema,
   /** [target, vacation, sickness] of the closed month. */
@@ -42,7 +44,7 @@ const sql = readFileSync(
 );
 const cases = z.array(caseSchema).parse(JSON.parse(sql.split('$cases$')[1] ?? ''));
 
-/** What the preparation stores for the case's day: [target, vacation, sickness]. */
+/** What the preparation the month was closed with stores for the case's day: [target, vacation, sickness]. */
 function prepared(item: Case, absences: Case['now']): number[] {
   const date = `2026-06-${String(item.day).padStart(2, '0')}`;
   const spans = (
@@ -97,7 +99,11 @@ function prepared(item: Case, absences: Case['now']): number[] {
       index: { dates: [date] },
     },
   );
-  return dailyTargets.flatMap((day) => [day.targetMinutes, day.vacationMinutes, day.sicknessMinutes]);
+  return dailyTargets.flatMap((day) =>
+    item.closedBefore1535
+      ? [0, day.absence === 'vacation' ? item.base : 0, day.absence === 'sickness' ? item.base : 0]
+      : [day.targetMinutes, day.vacationMinutes, day.sicknessMinutes],
+  );
 }
 
 describe('the closed months the database names', () => {

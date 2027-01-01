@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
 export const DEFAULT_STALE_NOTICE =
   'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 
+/** As wide as `.record-body`, which also brings a page's bottom padding. */
+const RECORD_WIDTH = { maxWidth: 'calc(var(--spacing) * 420)' };
+
 /**
  * The stale state of a live view (freshness contract rule 5,
  * docs/technical/realtime-and-caching.md): after a failed read the view keeps
@@ -17,7 +20,8 @@ export const DEFAULT_STALE_NOTICE =
  * data as possibly outdated, offers the retry and makes its content inert, so
  * no action runs on data the app knows may be out of date. While current, it
  * renders two plain blocks around the content, so the screen looks the same.
- * `data-stale` marks the region for tests; `aria-busy` stays off because the
+ * `data-stale` marks the region for tests, `data-slot="stale-notice"` its notice for the focus of a dialog that
+ * closes over it (components/ui/return-focus.ts); `aria-busy` stays off because the
  * region is not loading.
  */
 export function StaleRegion({
@@ -38,7 +42,7 @@ export function StaleRegion({
   notice?: string | null;
   /** Layout of the content block, such as `space-y-3` when it holds several siblings. */
   className?: string;
-  /** Keep a full-height record scrollable below a stale notice. */
+  /** The region is the whole record: it scrolls below the notice, which keeps the page's gutter. */
   fill?: boolean;
   children: ReactNode;
 }): ReactElement {
@@ -47,30 +51,45 @@ export function StaleRegion({
   });
   const pending = retry.isPending || retryPending;
   const { ref: noticeRef, onRetry: keepFocus } = useRetryFocus(pending);
+  const box = stale && notice !== null && (
+    <div
+      ref={noticeRef}
+      data-slot="stale-notice"
+      role="status"
+      className={cn(
+        'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground',
+        // The phone's search and report float over the page's first line (components/sidebar/app-shell.tsx).
+        fill && 'mr-(--shell-actions)',
+      )}
+    >
+      <p className="min-w-0">{notice}</p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          keepFocus();
+          void retry.run();
+        }}
+        disabled={pending}
+        pending={pending}
+        className="shrink-0"
+      >
+        Erneut versuchen
+      </Button>
+    </div>
+  );
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col' : undefined} data-stale={stale || undefined}>
-      {stale && notice !== null && (
-        <div
-          ref={noticeRef}
-          role="status"
-          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground"
-        >
-          <p className="min-w-0">{notice}</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              keepFocus();
-              void retry.run();
-            }}
-            disabled={pending}
-            pending={pending}
-            className="shrink-0"
-          >
-            Erneut versuchen
-          </Button>
+      {fill && box ? (
+        // The record below keeps the place of its scrollbar (`PageBody`), so the notice ends with it.
+        <div className="overflow-hidden sm:[scrollbar-gutter:stable]">
+          <div className="mx-auto px-4 pt-3 sm:px-6 md:px-8 2xl:px-10" style={RECORD_WIDTH}>
+            {box}
+          </div>
         </div>
+      ) : (
+        box
       )}
       <div
         data-slot={stale ? 'stale-content' : undefined}

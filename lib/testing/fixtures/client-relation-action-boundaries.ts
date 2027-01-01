@@ -2,7 +2,9 @@
 // managers pass, a customer, contact or site of another organization is
 // unreachable, a contact email is one address or blank, and saving a primary
 // row writes that row alone. Clearing the previous primary is the database's
-// job (supabase/tests/customer_atomic_writes.sql).
+// job (supabase/tests/customer_atomic_writes.sql). An edit passes on only the
+// changed fields with the values its form opened with, and a stale one is
+// refused with its own code.
 import assert from 'node:assert/strict';
 import {
   ORGANIZATION_A,
@@ -249,3 +251,66 @@ const tenant = await actions.createClientContact(clientId, {
 });
 assert.ok(tenant.success);
 assert.deepEqual([tenant.contact.siteId, tenant.contact.siteRole], [primarySiteId, 'mieter']);
+
+// An edit names only its changed fields, and beside them what the form opened
+// with exactly as it is stored: an old email that is no address, an untrimmed
+// text and an empty one still compare (supabase/tests/client_archive_history.sql).
+world.rpcCalls.length = 0;
+world.rpc = ({ name }) => ({
+  data: null,
+  error: {
+    code: 'P0001',
+    message: name === 'update_client_contact' ? 'contact_changed' : 'site_changed',
+  },
+});
+assert.deepEqual(
+  await actions.updateClientContact(primaryContactId, {
+    email: 'petra@example.de',
+    role: ' Hausmeisterin ',
+    siteId: primarySiteId,
+    siteRole: 'mieter',
+    expected: { email: 'petra(at)example.de', role: '', siteId: null, siteRole: null },
+  }),
+  { success: false, error: 'contact_changed' },
+);
+assert.deepEqual(
+  await actions.updateClientSite(primarySiteId, {
+    street: 'Lindenweg 4',
+    postalCode: '10117',
+    city: '',
+    primaryContactId: null,
+    expected: { street: ' Lindenweg 4', postalCode: '10115', city: null, primaryContactId: primaryContactId },
+  }),
+  { success: false, error: 'site_changed' },
+);
+assert.deepEqual(
+  world.rpcCalls.map((call) => call.args.p_changes),
+  [
+    {
+      email: 'petra@example.de',
+      role: 'Hausmeisterin',
+      site_id: primarySiteId,
+      site_role: 'mieter',
+      _expected: { email: 'petra(at)example.de', role: '', site_id: null, site_role: null },
+    },
+    {
+      street: 'Lindenweg 4',
+      postal_code: '10117',
+      city: null,
+      primary_contact_id: null,
+      _expected: {
+        street: ' Lindenweg 4',
+        postal_code: '10115',
+        city: null,
+        primary_contact_id: primaryContactId,
+      },
+    },
+  ],
+);
+// Half an address could mix two people's addresses: refused before the database.
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await actions.updateClientSite(primarySiteId, { postalCode: '10117', expected: { postalCode: '10115' } }),
+  { success: false, error: 'invalid_input' },
+);
+assert.deepEqual(world.rpcCalls, []);
