@@ -50,6 +50,7 @@ const hasWholeEditedAddress = (input: {
   ((input.street === undefined) === (input.postalCode === undefined) &&
     (input.street === undefined) === (input.city === undefined));
 export const createContactArgumentsSchema = z.object({
+  attemptKey: uuidSchema,
   clientId: uuidSchema,
   input: contactFieldsSchema.refine(hasWholeSiteLink),
 });
@@ -101,7 +102,11 @@ export const updateContactArgumentsSchema = z.object({
     .extend({ isActive: z.boolean().optional(), expected: openedContactSchema.optional() })
     .refine(hasWholeSiteLink),
 });
-export const createSiteArgumentsSchema = z.object({ clientId: uuidSchema, input: siteFieldsSchema });
+export const createSiteArgumentsSchema = z.object({
+  attemptKey: uuidSchema,
+  clientId: uuidSchema,
+  input: siteFieldsSchema,
+});
 export const updateSiteArgumentsSchema = z.object({
   siteId: uuidSchema,
   input: siteFieldsSchema

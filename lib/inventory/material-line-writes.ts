@@ -3,16 +3,11 @@ import 'server-only';
 import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
-import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import type { z } from '@/lib/zod';
-import type { updateJobMaterialLineSchema } from './action-schemas';
-import type { JobMaterialLineRow } from './types';
-import { toInventoryItem, toNumber } from './types';
-import { cleanText, invalidateInventory, normalizeQuantity, resolveInventoryLocation } from './write-support';
+import { cleanText, invalidateInventory, normalizeQuantity } from './write-support';
 
 // The planned material line writes behind the job and project Server Actions
 // in `./actions`. The callers authorize the caller and the job or project
@@ -45,6 +40,7 @@ export async function planMaterialLine(
   }: {
     target: { jobId: string; projectId: null } | { jobId: null; projectId: string };
     input: {
+      operationId: string;
       itemId: string;
       preferredLocationId?: string | null | undefined;
       plannedQuantity: number;
@@ -67,8 +63,8 @@ export async function planMaterialLine(
       p_planned_quantity: plannedQuantity,
       p_preferred_location_id: cleanText(input.preferredLocationId),
       p_notes: cleanText(input.notes),
-      p_source_kind: null,
-      p_source_id: null,
+      p_source_kind: 'material_dialog_row',
+      p_source_id: input.operationId,
     }),
   );
 
@@ -85,56 +81,4 @@ export async function planMaterialLine(
   // The write already committed. Refreshing labels/stock belongs to the reader;
   // a failed read must never tell the caller to repeat this mutation.
   return { success: true, lineId: data };
-}
-
-/**
- * The columns an update of the existing line changes. A new item is refused
- * once the line has movements; a preferred location must belong to the
- * caller's organization. An update never writes `is_billable`: the billing
- * steps own it once the line exists.
- */
-export async function materialLineChanges(
-  admin: AdminClient,
-  orgId: string,
-  existing: JobMaterialLineRow,
-  input: z.infer<typeof updateJobMaterialLineSchema>,
-): Promise<ActionResult<{ updateData: Record<string, unknown> }>> {
-  const updateData: Record<string, unknown> = {};
-  if (input.itemId !== undefined && input.itemId !== existing.item_id) {
-    const existingLine = existing;
-    const hasMovement =
-      toNumber(existingLine.taken_quantity) > 0 || toNumber(existingLine.returned_quantity) > 0;
-
-    if (hasMovement) {
-      return { success: false, error: 'line_has_movements' };
-    }
-
-    const { data: itemRow, error: itemRowError } = await loggedRead(
-      'updateJobMaterialLine: inventory_items read failed',
-      admin
-        .from('inventory_items')
-        .select('*')
-        .eq('id', input.itemId)
-        .eq('organization_id', orgId)
-        .maybeSingle(),
-    );
-    if (itemRowError) return { success: false, error: 'load_failed' };
-
-    const item = itemRow ? toInventoryItem(itemRow) : null;
-    if (!item) return { success: false, error: 'item_not_found' };
-
-    updateData.item_id = item.id;
-  }
-  if (input.preferredLocationId !== undefined) {
-    const locationReference = await resolveInventoryLocation(admin, orgId, input.preferredLocationId);
-    if (!locationReference.success) return locationReference;
-    updateData.preferred_location_id = locationReference.referenceId;
-  }
-  if (input.plannedQuantity !== undefined) {
-    updateData.planned_quantity = normalizeQuantity(input.plannedQuantity);
-  }
-  if (input.notes !== undefined) {
-    updateData.notes = cleanText(input.notes);
-  }
-  return { success: true, updateData };
 }

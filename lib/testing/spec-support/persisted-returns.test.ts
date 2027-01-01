@@ -85,6 +85,11 @@ const NON_PERSISTED_RETURNS: readonly { file: string; name: string; reason: stri
     reason: 'a seeder that writes through the admin client',
   },
   {
+    file: 'tests/audit/support/ordinary-handover.ts',
+    name: 'finishedHandoverRoute',
+    reason: 'resolves a handover pattern to the finished work the audit opens, not a saved row',
+  },
+  {
     file: 'tests/audit/support/list-pagination.ts',
     name: 'seedInventoryPages',
     reason: 'a seeder that writes through the admin client',

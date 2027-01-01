@@ -14,7 +14,11 @@ import {
   projectTokens,
   readProject,
 } from '../lib/security/production-inspection';
-import { advisorProblems, advisorResponseSchema } from '../lib/security/supabase-project-checks';
+import {
+  HOSTED_ADVISOR_EXCEPTIONS,
+  advisorProblems,
+  advisorResponseSchema,
+} from '../lib/security/supabase-project-checks';
 import { committedMigrationVersions } from '../lib/testing/local-stack/staging-migrations';
 import { loadEnvLocal } from '../tests/golden/support/env';
 
@@ -63,7 +67,9 @@ async function main(): Promise<void> {
       for (const line of drift) console.log(`  ${line}`);
     }
 
-    const advisors = advisorProblems([...security.lints, ...performance.lints], undefined, { detail: false });
+    const advisors = advisorProblems([...security.lints, ...performance.lints], HOSTED_ADVISOR_EXCEPTIONS, {
+      detail: false,
+    });
     console.log(
       `${label} Advisors: ${advisors.length === 0 ? 'no finding outside the reviewed exceptions.' : `${advisors.length} findings.`}`,
     );

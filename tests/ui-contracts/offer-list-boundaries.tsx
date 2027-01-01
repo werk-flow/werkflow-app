@@ -13,6 +13,7 @@ import { OfferPositionsSkeleton } from '@/components/angebote/offers-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { ListPage } from '@/components/shared/list-page';
 import { BannerProvider } from '@/components/ui/banner';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
@@ -34,7 +35,8 @@ import { answerReads } from './background-read-boundaries';
 // The offer list as its page mounts it: the URL selects the rows, and each preview read waits until
 // the spec answers it. `?neu=1` puts a newer offer first, `?umbenannt=1` renames the first customer,
 // `?laden=1` holds the page's read, `?fehler=1` fails it, and a path below `/angebote/` shows the frame the catalogs share.
-// On an offer's own path `?status=` and `?version=` show its page after a change of status.
+// On an offer's own path `?status=` and `?version=` show its page after a change of status, and `?fehler=1`
+// fails a later read of it.
 // Row changes come from `window.calendarContract.emit` (calendar-service-boundaries.tsx).
 type PreviewResult = ActionResult<{ preview: OfferPreview }>;
 declare global {
@@ -269,11 +271,17 @@ export function OfferListContractFixture(): React.JSX.Element {
           <RealtimeProvider>
             {detail ? (
               <main className="[--shell-actions:--spacing(20)] md:[--shell-actions:0px]">
-                <OfferPage
-                  offer={offerDetail(detail, params)}
-                  positionsLoading={params.get('positionsLoading') === '1'}
-                  extra={shownExtra(params.get('extra'))}
-                />
+                <KeptRecord recordId={detail.id} failed={params.get('fehler') === '1'}>
+                  {params.get('fehler') === '1' ? (
+                    <p>Kein Angebot</p>
+                  ) : (
+                    <OfferPage
+                      offer={offerDetail(detail, params)}
+                      positionsLoading={params.get('positionsLoading') === '1'}
+                      extra={shownExtra(params.get('extra'))}
+                    />
+                  )}
+                </KeptRecord>
               </main>
             ) : catalog ? (
               <ListPage title="Angebote" nav={<AngeboteNav />} primary={null}>

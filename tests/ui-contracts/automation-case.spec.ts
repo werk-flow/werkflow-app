@@ -51,6 +51,11 @@ test('an unsent case shows its stage and offers the one link that fits', async (
   await expect(page.getByRole('button', { name: 'Neuer Link', exact: true })).toBeVisible();
   await expect(page.getByRole('img')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Umwandeln' })).toHaveCount(0);
+  await expect(textInDom(page, 'Als PDF')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Löschen']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
 
   await show(page, 'expired');
   await expect(visibleText(page, 'Der Link ist abgelaufen. Ein Foto ist angekommen.')).toBeVisible();

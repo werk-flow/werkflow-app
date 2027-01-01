@@ -2,7 +2,6 @@
   "admin-anfragen",
   "admin-angebote",
   "admin-auftrag",
-  "admin-auftrag-uebergabe",
   "admin-einstellungen-auftraege",
   "admin-einstellungen-datenexport",
   "admin-einstellungen-mitarbeiter",
@@ -11,13 +10,8 @@
   "admin-mitarbeiterin",
   "admin-periode",
   "admin-projekt",
-  "admin-projekt-uebergabe",
   "admin-projektauftrag",
-  "admin-projektauftrag-uebergabe",
   "admin-wartung",
-  "buero-rechnung-entwurf",
-  "buero-uebergabe-auftrag",
-  "buero-uebergabe-projekt",
   "employee-auftrag",
   "employee-projektauftrag"
 ]

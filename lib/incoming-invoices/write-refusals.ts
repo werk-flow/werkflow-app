@@ -1,6 +1,7 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { invoiceAmountMismatch } from './finding-text';
 import type { InvoiceRecord } from './record-schema';
+import type { InvoiceReversals } from './reversal-read';
 
 const decided =
   'Der aktuelle Stand lässt diese Änderung nicht zu. Lade die Rechnung neu und prüfe den Status.';
@@ -28,6 +29,30 @@ const refusals = {
   supplier_invoice_set_off: 'Die Gutschrift wurde schon verrechnet.',
 } satisfies Record<NonNullable<InvoiceRecord['approval_refusal']>, string> & Record<string, string>;
 
-export function invoiceRefusalText(code: string): string {
-  return describeFailure(code, refusals, unconfirmed);
+export function invoiceRefusalText(code: string, fallback: string = unconfirmed): string {
+  return describeFailure(code, refusals, fallback);
+}
+
+const blockers = new Set(['credit_still_expected', 'credit_note_in_use', 'supplier_invoice_set_off']);
+export const isReopeningRefusal = (code: string): boolean => blockers.has(code);
+
+/** The first step that lets a document reopen. None while the page does not offer it. */
+export function reopeningStep(
+  { reopen_blocker: blocker, assignments }: InvoiceReversals,
+  offered: { takeBack: boolean; giveUp: boolean; setOff: boolean },
+): string | null {
+  switch (blocker?.code) {
+    case undefined:
+      return null;
+    case 'credit_still_expected':
+      if (assignments.some((row) => !row.reversal))
+        return offered.takeBack
+          ? 'Nimm unter „Erwartete Gutschrift“ zuerst die Zuordnung der Gutschrift zurück.'
+          : null;
+      return offered.giveUp ? 'Wähle unter „Erwartete Gutschrift“ zuerst „Nicht mehr erwarten“.' : null;
+    case 'credit_note_in_use':
+      return 'Nimm unter „Erwartete Gutschrift“ zuerst die Zuordnung zur Rechnung zurück.';
+    case 'supplier_invoice_set_off':
+      return offered.setOff ? 'Nimm unter „Zahlungen“ zuerst die Verrechnung zurück.' : null;
+  }
 }

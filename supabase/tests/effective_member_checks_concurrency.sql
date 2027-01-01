@@ -138,6 +138,60 @@ begin
   end if;
 end $$;
 
+-- A scheduled suspension falls due while the project edit waits for the project.
+-- The actor lock already succeeded. Both the write and a repeat must check the clock again.
+select dblink_exec('member_race_setup', $setup$
+  insert into public.projects (id, organization_id, name, created_by)
+  values ('e8130000-0000-4000-8000-000000000120', 'e8130000-0000-4000-8000-000000000110',
+    'North', 'e8130000-0000-4000-8000-000000000101')
+$setup$);
+do $$
+declare
+  v_first integer := (select pid from dblink('member_race_first', 'select pg_backend_pid()') as first(pid integer));
+  v_second integer := (select pid from member_race_writes where session = 'member_race_second');
+  v_case record;
+  v_error text;
+begin
+  for v_case in
+    select edit.name,
+      'select id from public.projects where id = ''e8130000-0000-4000-8000-000000000120'' for update' as held,
+      format($call$select 1 from public.update_shown_project('e8130000-0000-4000-8000-000000000110',
+        'e8130000-0000-4000-8000-000000000102', 'e8130000-0000-4000-8000-000000000120', %L)$call$,
+        edit.changes) as call
+    from (values
+      ('project edit', '{"name":"South","_expected":{"name":"North"}}'),
+      ('repeated project edit', '{"name":"North","_expected":{"name":"South"}}')
+    ) edit(name, changes)
+  loop
+    perform dblink_exec('member_race_setup', $activate$
+      update public.personnel_access_lifecycles set state = 'active', scheduled_state = null, scheduled_for = null
+      where organization_id = 'e8130000-0000-4000-8000-000000000110'
+    $activate$);
+    perform dblink_exec('member_race_first', 'begin');
+    perform * from dblink('member_race_first', v_case.held) as held(id uuid);
+    perform dblink_send_query('member_race_second', v_case.call);
+    while not v_first = any(pg_blocking_pids(v_second)) loop
+      if dblink_is_busy('member_race_second') = 0 then
+        raise exception 'the % never waited for the project', v_case.name;
+      end if;
+    end loop;
+    perform dblink_exec('member_race_first', $suspend$
+      update public.personnel_access_lifecycles set scheduled_state = 'suspended', scheduled_for = clock_timestamp()
+      where organization_id = 'e8130000-0000-4000-8000-000000000110'
+    $suspend$);
+    perform dblink_exec('member_race_first', 'commit');
+    perform * from dblink_get_result('member_race_second', false) as result(done integer);
+    v_error := dblink_error_message('member_race_second');
+    perform * from dblink_get_result('member_race_second', false) as result(done integer);
+    if v_error is null or v_error not like '%not_authorized%' then
+      raise exception 'the % after a scheduled suspension answered: %', v_case.name, v_error;
+    end if;
+  end loop;
+  if (select name from public.projects where id = 'e8130000-0000-4000-8000-000000000120') is distinct from 'North' then
+    raise exception 'the suspended actor changed the project';
+  end if;
+end $$;
+
 select dblink_exec('member_race_setup', statement) from member_race_cleanup;
 select dblink_disconnect('member_race_owner');
 select dblink_disconnect('member_race_second');

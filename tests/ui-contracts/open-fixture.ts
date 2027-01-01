@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
@@ -128,6 +128,9 @@ export async function answerHeldWrite(page: Page, refusal: string | null): Promi
     answer(code);
   }, refusal);
 }
+
+/** The answer a form shows above its buttons, such as a refused save's. */
+export const formFeedback = (page: Page): Locator => page.locator('[data-pattern-region="feedback"]');
 
 /** Holds the download of the field controls, so a test sees the surface before they arrive. */
 export const holdFieldEditor = (page: Page) =>

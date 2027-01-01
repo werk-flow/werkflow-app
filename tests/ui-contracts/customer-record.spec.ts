@@ -1,3 +1,4 @@
+import { ANSWER_LOST } from '@werkflow/copy/action-messages';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -94,4 +95,61 @@ test('a new owner who lost access before the save is refused by reason and the d
   );
   await expect(dialog.getByRole('textbox', { name: 'Titel' })).toHaveValue('Freigabe für Haus 6 einholen');
   await expect(owner).toHaveText('Jana Weber');
+});
+
+test('a lost follow-up save keeps the draft and retries the same key until the text changes', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  await page.getByRole('button', { name: 'Nachfassaktion anlegen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nachfassaktion anlegen' });
+  const title = dialog.getByLabel('Titel');
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await title.fill('Morgen zurückrufen');
+  await save.click();
+  await expectHeldWrite(page, 'create-follow-up');
+  await answerHeldWrite(page, 'transport');
+  await expect(dialog.getByRole('alert')).toHaveText(ANSWER_LOST);
+  await expect(title).toHaveValue('Morgen zurückrufen');
+  await save.click();
+  await expectHeldWrite(page, 'create-follow-up', 'create-follow-up');
+  await answerHeldWrite(page, 'create_failed');
+  await expect(dialog.getByRole('alert')).toHaveText('Die Nachfassaktion konnte nicht gespeichert werden.');
+  await title.fill('Freigabe für Haus 6 einholen');
+  await save.click();
+  await expectHeldWrite(page, 'create-follow-up', 'create-follow-up', 'create-follow-up');
+  const [first, retry, changed] = await page.evaluate(() =>
+    window.uiContractWrites.calls.map(({ input }): unknown => (Array.isArray(input) ? input[2] : null)),
+  );
+  expect(first).toEqual(expect.any(String));
+  expect(retry).toBe(first);
+  expect(changed).toEqual(expect.any(String));
+  expect(changed).not.toBe(first);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+});
+
+test('a lost follow-up edit shows the failure beside the draft', async ({ page }) => {
+  const { dialog } = await openFollowUpEditor(page);
+  const note = dialog.getByLabel('Notiz');
+  await note.fill('Morgen zurückrufen');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-follow-up');
+  await answerHeldWrite(page, 'transport');
+  await expect(dialog.getByRole('alert')).toHaveText(ANSWER_LOST);
+  await expect(note).toHaveValue('Morgen zurückrufen');
+});
+
+test('a lost completion shows an error banner and releases the follow-up for another press', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const complete = page.getByRole('button', { name: 'Nächsten Schritt erledigen' });
+  await complete.click();
+  await expectHeldWrite(page, 'transition-follow-up');
+  await answerHeldWrite(page, 'transport');
+  await expect(page.getByRole('alert').filter({ hasText: ANSWER_LOST })).toBeVisible();
+  await complete.click();
+  await expectHeldWrite(page, 'transition-follow-up', 'transition-follow-up');
+  await answerHeldWrite(page, null);
 });

@@ -7,30 +7,36 @@ import type { Tables } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { readInBatches } from '@/lib/supabase/query-batches';
 
-type ReplayEvent = Pick<Tables<'maintenance_due_work_events'>, 'maintenance_due_work_id' | 'request_payload'>;
+type ReplayEvent = Pick<
+  Tables<'maintenance_due_work_events'>,
+  'actor_id' | 'maintenance_due_work_id' | 'request_payload' | 'reason'
+>;
 
 /**
  * The job of an earlier visit request with the same idempotency key. It is a
- * replay only when it linked exactly the requested due items to one job.
+ * replay only for the same person, due items and reason. The action trims the reason.
  */
 export async function readReplayedVisitJobNumber(
   context: ServiceManagerContext,
   replayEvents: ReplayEvent[],
-  dueWorkIds: string[],
+  { dueWorkIds, reason }: { dueWorkIds: string[]; reason: string },
 ): Promise<ActionResult<{ jobNumber: string }>> {
-  const replayDueIds = new Set(replayEvents.map((event) => event.maintenance_due_work_id));
-  const replayJobIds = new Set(
-    replayEvents.flatMap((event) => {
-      const payload = jsonRecordOrEmpty(event.request_payload);
-      return typeof payload.jobId === 'string' ? [payload.jobId] : [];
-    }),
-  );
-  const replayMatches =
-    replayDueIds.size === dueWorkIds.length &&
-    dueWorkIds.every((dueWorkId) => replayDueIds.has(dueWorkId)) &&
-    replayJobIds.size === 1;
-  const replayJobId = [...replayJobIds][0];
-  if (!replayMatches || !replayJobId) {
+  const requested = new Set(dueWorkIds.map((id) => id.toLowerCase()));
+  if (
+    requested.size !== dueWorkIds.length ||
+    replayEvents.length !== requested.size ||
+    replayEvents.some(
+      (event) =>
+        event.actor_id !== context.actorId ||
+        !requested.has(event.maintenance_due_work_id) ||
+        event.reason !== reason,
+    )
+  ) {
+    return { success: false, error: 'attempt_changed' };
+  }
+  const replayJobIds = new Set(replayEvents.map((event) => jsonRecordOrEmpty(event.request_payload).jobId));
+  const [replayJobId] = replayJobIds;
+  if (replayJobIds.size !== 1 || typeof replayJobId !== 'string' || !replayJobId) {
     return { success: false, error: 'maintenance_idempotency_conflict' };
   }
   const { data: replayJob, error: replayJobError } = await loggedRead(

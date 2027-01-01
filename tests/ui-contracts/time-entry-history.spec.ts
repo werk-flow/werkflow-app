@@ -31,6 +31,9 @@ test('an employee corrects the start and the end of an applied correction separa
     'Korrigieren',
     'Ende korrigieren',
   ]);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await row(page, 'correction:day:start').getByRole('button', { name: 'Ende korrigieren' }).click();
+  await expect(page.getByRole('group', { name: 'Neue Zeit', exact: true })).toHaveText('08:45');
 });
 
 for (const role of ['admin', 'buero', 'employee'] as const) {

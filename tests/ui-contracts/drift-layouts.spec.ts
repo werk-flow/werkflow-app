@@ -186,6 +186,8 @@ test('the desktop field action is present once and belongs to the header', async
   const shown = { page: 'field' } as const;
   await show(page, 1280, shown);
   const next = page.getByRole('main').locator('[data-pattern-region="next"]');
+  await next.evaluate((node) => document.querySelector('[data-page-body]')?.prepend(node));
+  expect(await problems(page, 1280, shown)).toContain('record-page: next stands in the top, not in header');
   await next.evaluate((node) => document.querySelector('[data-pattern-region="main"]')?.prepend(node));
   expect(await problems(page, 1280, shown)).toContain('record-page: next stands in main, not in header');
   await next.evaluate((node) => node.after(node.cloneNode(true)));
@@ -759,6 +761,29 @@ test.describe('list with a current result', () => {
     await request.hover();
     await page.clock.runFor(100);
     await expect(open).toHaveAttribute('href', '/anfragen');
+  });
+
+  test('a hover on a row that a filter took away chooses nothing once the row is back', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-09-08T08:00:00Z') });
+    await openSplit(page, 1280, 'ready');
+    await page.clock.pauseAt(new Date('2026-09-08T08:01:00Z'));
+    const rows = page.getByRole('main').locator('[data-slot="list-row"]');
+    const detail = page.getByRole('complementary');
+    const areas = page.getByRole('tablist', { name: 'Bereich' });
+    await areas.getByRole('tab', { name: 'Alle' }).focus();
+    await rows.filter({ hasText: 'Übergabe prüfen' }).hover();
+    await page.clock.runFor(30);
+    // The row leaves under the resting mouse, which fires no mouseleave, and is back before the hover would choose.
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(20);
+    await expect(areas.getByRole('tab', { name: 'Team', selected: true })).toBeFocused();
+    await expect(rows).toHaveCount(1);
+    await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(20);
+    await expect(rows).toHaveCount(3);
+    await page.clock.runFor(80);
+    await expect(rows.filter({ hasText: 'Urlaubsantrag' })).toHaveAttribute('aria-current', 'true');
+    await expect(detail.getByRole('heading', { name: inboxTitle })).toBeVisible();
   });
 
   test('a list that changes keeps the previewed row at 1280', async ({ page }) => {

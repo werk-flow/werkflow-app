@@ -4,11 +4,18 @@ import { classifyRouteRequest, type RouteRequestKind } from '../../../lib/testin
 import { settled } from '../../golden/support/steps/interaction';
 import { observed, watchInFlight } from './acceptance-in-flight';
 import { ALL_REQUESTS } from './acceptance-interception';
-import { isTreePrefetch, navigationStart } from './acceptance-state-plan';
+import { isTreePrefetch } from './acceptance-state-plan';
 import { appRouter } from './acceptance-states';
 import { nextFrames } from './layout-measure';
 import { removeRoute } from './network';
 import { openSurface } from './surface-routes';
+
+/**
+ * The page each check starts on. It links to no job and no handover: a link to any handover loads the segment
+ * that all of them share, and then the router asks for nothing that could be held. The dashboard lists the
+ * handovers of finished work.
+ */
+const START = '/kunden';
 
 function kindOf(route: Route): RouteRequestKind {
   const { method, headers } = observed(route.request());
@@ -45,7 +52,7 @@ export async function expectNoParentSkeleton(
   const inFlight = watchInFlight(page);
   await page.route(ALL_REQUESTS, hold);
   try {
-    await openSurface(page, { route: navigationStart(child) });
+    await openSurface(page, { route: START });
     await settled(page);
     const { origin } = new URL(page.url());
     await appRouter(page, 'prefetch', parent);

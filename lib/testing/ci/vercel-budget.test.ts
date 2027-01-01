@@ -84,6 +84,15 @@ test('a day that just ended still needs its credit until its charges arrive', ()
   expect(withinBuildBudget(charges, twoBuildsADay(ended), ended)).toBe(false);
 });
 
+test('the day with 25 hours in Los Angeles counts as one of the days left', () => {
+  const period = { periodStart: at('2027-11-05T07:00Z'), periodEnd: at('2027-12-05T08:00Z') };
+  const october = { periodStart: at('2027-10-05T07:00Z'), periodEnd: period.periodStart };
+  const now = period.periodStart + DAY + HOUR / 2;
+  // 19.34 are left for the 29 days from 6 November: 0.667 each. Over 30 days it would be 0.645.
+  const charges = [...chargeDays(october, 31, 0.66, 0), ...chargeDays(period, 1, 0.66, 0)];
+  expect(withinBuildBudget(charges, twoBuildsADay(now), now)).toBe(true);
+});
+
 test('the averages cover exactly seven charge days, also when one has 25 hours in Los Angeles', () => {
   const period = { periodStart: at('2027-11-05T07:00Z'), periodEnd: at('2027-12-05T08:00Z') };
   const now = at('2027-11-14T09:00Z');

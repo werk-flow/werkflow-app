@@ -11,6 +11,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
+import { useCreateAttemptKeys, type CreateAttemptKeys } from '@/hooks/use-payload-attempt-key';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
@@ -64,6 +65,8 @@ function MaintenanceOfficeContent({
   const navigation = useListNavigation();
   const [search, setSearch] = useState(query.search);
   const [tab, setTab] = useState<MaintenanceTab>('due');
+  // Above the keyed workspace, so a search after a lost answer keeps the attempt.
+  const followUpAttempt = useCreateAttemptKeys();
   const billing = useMaintenanceBilling(query.search, tab === 'billing', navigation);
   const shownSearch = navigation.busy ? search : query.search;
 
@@ -92,6 +95,7 @@ function MaintenanceOfficeContent({
       <MaintenanceWorkspaceView
         key={`${query.search}|${query.overdueOnly}|${query.duePage}|${query.planPage}|${query.coveragePage}`}
         billing={billing}
+        followUpAttempt={followUpAttempt}
         initial={initial}
         catalogs={catalogs}
         query={query}
@@ -335,11 +339,13 @@ function MaintenanceTabs({
 
 function MaintenanceWorkspaceDialogs({
   targets,
+  followUpAttempt,
   currentActorId,
   catalogs,
   settleOn,
 }: {
   targets: MaintenanceDialogTargets;
+  followUpAttempt: CreateAttemptKeys;
   currentActorId: MaintenanceWorkspace['currentActorId'];
   catalogs: MaintenanceCatalogs | null;
   settleOn: (id: string) => () => void;
@@ -360,6 +366,7 @@ function MaintenanceWorkspaceDialogs({
       {coverageFollowUp && (
         <MaintenanceCoverageFollowUpDialog
           open
+          attempt={followUpAttempt}
           onOpenChange={(open) => {
             if (!open) setCoverageFollowUp(null);
           }}
@@ -405,10 +412,12 @@ type MaintenanceTabsRouteProps = Pick<
 >;
 
 function MaintenanceWorkspaceView({
+  followUpAttempt,
   initial,
   catalogs,
   ...routeProps
 }: MaintenanceTabsRouteProps & {
+  followUpAttempt: CreateAttemptKeys;
   initial: MaintenanceWorkspace | null;
   catalogs: MaintenanceCatalogs | null;
 }): ReactElement {
@@ -462,6 +471,7 @@ function MaintenanceWorkspaceView({
       {workspace && (
         <MaintenanceWorkspaceDialogs
           targets={targets}
+          followUpAttempt={followUpAttempt}
           currentActorId={workspace.currentActorId}
           catalogs={catalogs}
           settleOn={settleOn}

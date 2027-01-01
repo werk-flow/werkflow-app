@@ -62,7 +62,7 @@ export function deviceStates(): string {
 
 /** Why Maestro's driver on an iPhone ended by itself, from its logs: then no step of a flow says it. */
 export const driverErrors = (logs: readonly string[]): string[] =>
-  logs.flatMap((log) => [...log.matchAll(/: error: .*? : (.+)$/gm)].flatMap((match) => match[1] ?? []));
+  logs.flatMap((log) => log.match(/^.*: error: .*? : .+$/gm) ?? []);
 
 /**
  * When the iPhone simulator lost a tap, from its log. Each tap brings a touch device of its own. Sometimes that
@@ -227,4 +227,14 @@ export function waitForIos(id: string): void {
   output('xcrun', ['simctl', 'bootstatus', id]);
   const tip = ['com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true'];
   output('xcrun', ['simctl', 'spawn', id, 'defaults', 'write', ...tip]);
+}
+
+/**
+ * Starts the simulator again, which keeps the installed app. A flow that broke off can leave a question of
+ * iOS on the screen, such as whether to open a link. It covers the app in every later flow.
+ */
+export function restartIos(id: string): void {
+  output('xcrun', ['simctl', 'shutdown', id]);
+  output('xcrun', ['simctl', 'boot', id]);
+  waitForIos(id);
 }

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
-import type { WorkHandoverPackageState } from '@/lib/work-handover/types';
+import type { WorkHandoverPackageState, WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import { firstOpenWorkspace } from './example-handover';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The office opens the handover of an execution-complete job for the first
@@ -9,8 +10,9 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // the first preview saves the selection as the draft by itself.
 
 test('the first preview saves the selection as the draft, then previews that draft', async ({ page }) => {
-  await openContractFixture(page, 'work-handover');
+  await openContractFixture(page, 'work-handover', { stylesheet: true });
   const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: 'Freigeben und übergeben' })).toBeVisible();
   await main.getByLabel('Arbeitsbericht Thermostat').check();
   const popup = page.waitForEvent('popup');
   await main.getByRole('button', { name: 'Vorschau öffnen' }).click();
@@ -64,6 +66,7 @@ test('the open checks follow the page data and keep a typed Übergabevermerk', a
     ),
   );
   await expect(main.getByText('Eine laufende Zeiterfassung', { exact: true })).toBeVisible();
+  await expect(main.getByText('1 begründbare Ausnahme', { exact: true })).toBeVisible();
   await expect(main.getByText('Blocker offen: 2')).toBeVisible();
   await expect(main.getByLabel('Begründung der Ausnahme')).toBeVisible();
   await expect(main.getByText('Keine Zeitbuchung vorhanden')).toBeVisible();
@@ -77,7 +80,7 @@ test('the open checks follow the page data and keep a typed Übergabevermerk', a
 
 const SOURCE = 'artifact:9a000000-0000-4000-8000-000000000165';
 
-const RELEASES = [2, 1].map((number) => ({
+const releaseNumber = (number: number) => ({
   id: `9a000000-0000-4000-8000-00000000020${number}`,
   release_number: number,
   commercial_readiness: 'ready_with_exceptions' as const,
@@ -85,14 +88,21 @@ const RELEASES = [2, 1].map((number) => ({
   package_document_id: '9a000000-0000-4000-8000-000000000300',
   overridden_gates: [],
   override_reason: null,
-}));
+});
+const NEWEST = releaseNumber(2);
+const RELEASES = [NEWEST, releaseNumber(1)];
 
 // Named fields: the whole workspace holds JSON, whose type Playwright's argument type cannot resolve.
 type HandoverPatch = {
   packageVersion: number;
   packageState: WorkHandoverPackageState;
+  executionState?: WorkHandoverWorkspace['executionState'];
   selectedSourceKeys?: string[];
   releases?: typeof RELEASES;
+  currentReleaseId?: string;
+  currentReleaseNumber?: number;
+  commercialReadiness?: (typeof NEWEST)['commercial_readiness'];
+  targetSnapshot?: WorkHandoverWorkspace['targetSnapshot'];
 };
 
 function serverRender(page: Page, patch: HandoverPatch, gates?: Partial<WorkHandoverGates>): Promise<void> {
@@ -143,13 +153,32 @@ test('a refused release keeps the exception, its reason and the note as typed', 
   await expect(main.getByText('Mängel offen: 2')).toBeVisible();
 });
 
-for (const [state, field, action, kind] of [
-  ['released', 'Grund für die Rücknahme', 'Übergabe zurücknehmen', 'withdraw'],
-  ['reopened', 'Ausführung erneut öffnen', 'Zur Korrektur in Ausführung geben', 'correction'],
+for (const [state, field, action, kind, newest] of [
+  [
+    'released',
+    'Grund für die Rücknahme',
+    'Übergabe zurücknehmen',
+    'withdraw',
+    'Freigabe 2 · Mit begründeten Ausnahmen prüfbar',
+  ],
+  [
+    'reopened',
+    'Ausführung erneut öffnen',
+    'Zur Korrektur in Ausführung geben',
+    'correction',
+    'Freigabe 2 · Zurückgenommen',
+  ],
 ] as const) {
   test(`a refused ${kind} keeps its reason, beside the history of all releases`, async ({ page }) => {
     await openContractFixture(page, 'work-handover');
-    await serverRender(page, { packageVersion: 4, packageState: state, releases: RELEASES });
+    await serverRender(page, {
+      packageVersion: 4,
+      packageState: state,
+      releases: RELEASES,
+      currentReleaseId: NEWEST.id,
+      currentReleaseNumber: 2,
+      commercialReadiness: 'ready_with_exceptions',
+    });
     const main = page.getByRole('main');
     const reason = main.getByLabel(field);
     const step = main.getByRole('button', { name: action });
@@ -167,25 +196,133 @@ for (const [state, field, action, kind] of [
     await expect(main.getByRole('alert')).toHaveText('Die Übergabe konnte nicht gespeichert werden.');
     await expect(reason).toHaveValue('Seriennummer fehlt im Bericht.');
     await expect(
-      main
-        .getByRole('region', { name: 'Freigabeverlauf' })
-        .getByText(/^Freigabe \d · Mit begründeten Ausnahmen prüfbar$/),
-    ).toHaveText([/^Freigabe 2/, /^Freigabe 1/]);
+      main.getByRole('region', { name: 'Freigabeverlauf' }).getByText(/^Freigabe \d · /),
+      'a release that was taken back says so',
+    ).toHaveText([newest, 'Freigabe 1 · Zurückgenommen']);
+    await expect(main.getByRole('region', { name: 'Übergabe', exact: true })).toContainText(newest);
   });
 }
+
+const IN_REVIEW: HandoverPatch = { packageVersion: 4, packageState: 'draft', selectedSourceKeys: [SOURCE] };
+const RELEASED: HandoverPatch = { packageVersion: 4, packageState: 'released' };
+const WITHDRAWN: HandoverPatch = { packageVersion: 4, packageState: 'reopened' };
+for (const { action, field, kind, before, after } of [
+  { action: 'Entwurf speichern', field: null, kind: 'save-draft', before: IN_REVIEW, after: RELEASED },
+  {
+    action: 'Übergabe zurücknehmen',
+    field: 'Grund für die Rücknahme',
+    kind: 'withdraw',
+    before: RELEASED,
+    after: WITHDRAWN,
+  },
+  {
+    action: 'Zur Korrektur in Ausführung geben',
+    field: 'Ausführung erneut öffnen',
+    kind: 'correction',
+    before: WITHDRAWN,
+    after: { ...WITHDRAWN, executionState: 'in_progress' },
+  },
+] as const) {
+  test(`a ${kind} refused because someone else was faster stays explained after its button is gone`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'work-handover');
+    await serverRender(page, before);
+    const main = page.getByRole('main');
+    const button = main.getByRole('button', { name: action });
+    if (field) await main.getByLabel(field).fill('Seriennummer fehlt im Bericht.');
+    await button.click();
+    await expectHeldWrite(page, kind);
+    await answerHeldWrite(page, 'work_handover_stale_version');
+    const refusal = main.getByRole('alert');
+    await expect(refusal).toHaveText('Die Übergabe wurde inzwischen geändert. Die Seite wird aktualisiert.');
+    await serverRender(page, { ...after, packageVersion: 5 });
+    await expect(button).toHaveCount(0);
+    await expect(refusal, 'the step takes the refusal over').toHaveText(
+      'Die Übergabe wurde inzwischen geändert. Die Seite wird aktualisiert.',
+    );
+  });
+}
+
+/** A draft in review with a finished preview, which asks for the release. */
+async function openPreviewedHandover(page: Page) {
+  await openContractFixture(page, 'work-handover');
+  await serverRender(page, IN_REVIEW);
+  const main = page.getByRole('main');
+  const popup = page.waitForEvent('popup');
+  await main.getByRole('button', { name: 'Vorschau öffnen' }).click();
+  await popup;
+  await expectHeldWrite(page, 'preview');
+  await answerHeldWrite(page, null);
+  const done = main.getByText('Vorschau erstellt.', { exact: false });
+  const release = main.getByRole('button', { name: 'Freigeben und übergeben' });
+  await expect(done).toBeVisible();
+  await expect(release).toBeEnabled();
+  return { main, done, release };
+}
+
+test('a finished preview stops asking for the release once someone else released the handover, also after its withdrawal', async ({
+  page,
+}) => {
+  const { main, done, release } = await openPreviewedHandover(page);
+  await serverRender(page, { ...RELEASED, packageVersion: 5 });
+  await expect(main.getByRole('button', { name: 'Übergabe zurücknehmen' })).toBeVisible();
+  await expect(done).toHaveCount(0);
+  await serverRender(page, { ...WITHDRAWN, packageVersion: 6 });
+  await expect(release).toBeDisabled();
+  await expect(done).toHaveCount(0);
+});
+
+test('a preview ends when the customer data it shows changes, because the server refuses its release', async ({
+  page,
+}) => {
+  const { main, done, release } = await openPreviewedHandover(page);
+  const { targetSnapshot } = firstOpenWorkspace(true);
+  await serverRender(page, { ...IN_REVIEW, targetSnapshot: { ...targetSnapshot } });
+  await expect(release, 'a refresh that confirms the data keeps the preview').toBeEnabled();
+  await serverRender(page, {
+    ...IN_REVIEW,
+    targetSnapshot: { ...targetSnapshot, customerName: 'Familie Neu' },
+  });
+  await expect(release).toBeDisabled();
+  await expect(done).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Vorschau öffnen' })).toBeEnabled();
+});
+
+test('a failed refresh keeps the selection and the typed note, blocked until the retry succeeds', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-handover');
+  const main = page.getByRole('main');
+  const source = main.getByLabel('Arbeitsbericht Thermostat');
+  const note = main.getByLabel('Übergabevermerk');
+  await source.check();
+  await note.fill('Heizkreis entlüftet und geprüft.');
+  await page.evaluate(() => window.uiContractHandoverReadFails?.());
+  await expect(main.getByText('eventuell nicht mehr aktuell', { exact: false })).toBeVisible();
+  await expect(main.locator('[data-slot="stale-content"]')).toHaveAttribute('inert', '');
+  await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
+  await main.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(main.locator('[data-slot="stale-content"]')).toHaveCount(0);
+  await expect(source).toBeChecked();
+  await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
+  await expect(main.getByRole('button', { name: 'Vorschau öffnen' })).toBeEnabled();
+});
 
 test('keyboard selection enables preview and a running clock or changed selection blocks release', async ({
   page,
 }) => {
   await openContractFixture(page, 'work-handover');
   const main = page.getByRole('main');
+  const work = main.getByRole('link', { name: 'Auftrag öffnen' });
   const save = main.getByRole('button', { name: 'Entwurf speichern' });
   const source = main.getByRole('checkbox', { name: /Arbeitsbericht Thermostat/ });
   const preview = main.getByRole('button', { name: 'Vorschau öffnen' });
   const release = main.getByRole('button', { name: 'Freigeben und übergeben' });
   await expect(preview).toBeDisabled();
+  await work.focus();
   await page.keyboard.press('Tab');
-  await expect(save).toBeFocused();
+  await expect(save, 'the blocked release and preview are no stops on the way').toBeFocused();
   await page.keyboard.press('Tab');
   await expect(source).toBeFocused();
   await page.keyboard.press('Space');
@@ -235,10 +372,11 @@ test('a refused keyboard download closes the popup and leaves withdrawal usable'
       }),
     documentId,
   );
-  const region = page.getByRole('region', { name: 'Freigabe 2', exact: true });
-  const download = region.getByRole('button', { name: 'Dokument herunterladen' });
-  const withdraw = region.getByRole('button', { name: 'Übergabe zurücknehmen' });
-  await expect(download).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Freigabe 2', exact: true })).toBeVisible();
+  const download = main.getByRole('button', { name: 'Dokument herunterladen' });
+  const withdraw = main.getByRole('button', { name: 'Übergabe zurücknehmen' });
+  await main.getByRole('link', { name: 'Auftrag öffnen' }).focus();
   await page.keyboard.press('Tab');
   await expect(download).toBeFocused();
   const popup = page.waitForEvent('popup');
@@ -249,7 +387,7 @@ test('a refused keyboard download closes the popup and leaves withdrawal usable'
   await expect(download).toHaveAttribute('aria-busy', 'true');
   await expect(withdraw).toBeDisabled();
   await answerHeldWrite(page, 'document_not_found');
-  await expect(region.getByRole('alert')).toBeVisible();
+  await expect(main.getByRole('alert')).toBeVisible();
   await expect.poll(() => opened.isClosed()).toBe(true);
   await expect(withdraw).toBeEnabled();
 });

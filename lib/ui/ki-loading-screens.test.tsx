@@ -30,7 +30,7 @@ async function runFixture(): Promise<void> {
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { aiNavEntry } = await import('@/components/sidebar/ai-nav-entry');
   const { ServerNavEntryContext } = await import('@/components/sidebar/server-nav-entry');
-  const { UserProfileProvider } = await import('@/components/user/user-profile-context');
+  const { UserProfileProvider } = await import('@/components/user/user-profile-provider');
   const { KiPageSkeleton } = await import('@/components/loading-states/ki-page-skeleton');
   const { KiMemoryPageSkeleton } = await import('@/components/loading-states/ki-memory-page-skeleton');
   const { KiOrganizationMemorySkeleton } = await import('@/components/loading-states/ki-memory-skeleton');
@@ -50,6 +50,10 @@ async function runFixture(): Promise<void> {
 
   const start = loadingScreen(KiPageSkeleton, ['org-1']);
   const chat = loadingScreen(() => <KiPageSkeleton start={false} />, ['org-1']);
+  assert.ok(
+    start.includes('Angebote legt sie nur als Entwurf an'),
+    'the office sees the offer draft exception',
+  );
   assert.ok(start.includes('Letzte Chats') && !chat.includes('Letzte Chats'));
   assert.ok(chat.includes('<ol') && !start.includes('<ol'));
   assert.ok(loadingScreen(() => <KiPageSkeleton start={false} />, []).includes(NOTICE));

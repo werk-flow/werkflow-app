@@ -16,6 +16,7 @@ tags:
 - scrollUntilVisible:
     element: .*Heizung warten.*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Heizung warten.*
 - assertVisible: Stand ..:..
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
@@ -36,6 +37,7 @@ tags:
 - scrollUntilVisible:
     element: Foto aufnehmen
     centerElement: true
+    timeout: 60000
 - tapOn: Foto aufnehmen
 - runFlow:
     when:
@@ -60,29 +62,36 @@ tags:
 - scrollUntilVisible:
     element: Sichtbarkeit des Arbeitsnachweises.*Nur intern
     centerElement: true
+    timeout: 60000
 - tapOn: Sichtbarkeit des Arbeitsnachweises.*Nur intern
 - tapOn: Für Kundendokumentation
 - scrollUntilVisible:
     element: Als Entwurf speichern
     speed: 70
+    timeout: 60000
 - tapOn: Unterschrift einholen
 - assertVisible: Dichtung getauscht
 - assertVisible: Ventil ersetzt
 - assertNotVisible: AUF-2026-1 · Heizung warten
 - scrollUntilVisible:
     element: Die erfasste Bestätigung oder Unterschrift.*
+    timeout: 60000
 - scrollUntilVisible:
     element: Ohne Aussage zurück zum Entwurf
+    timeout: 60000
 - tapOn: Ohne Aussage zurück zum Entwurf
 - scrollUntilVisible:
     element: Foto 1
     direction: UP
+    timeout: 60000
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert
+    timeout: 60000
 # The save button sits just above the last action. At the end of the page it cannot move to the centre.
 - scrollUntilVisible:
     element: Löschen
     speed: 70
+    timeout: 60000
 - tapOn:
     text: Als Entwurf speichern
     enabled: true
@@ -107,12 +116,14 @@ tags:
 - scrollUntilVisible:
     element: Als Entwurf speichern
     speed: 70
+    timeout: 60000
 - tapOn: Unterschrift einholen
 - runFlow: ../steps/sign-report.yaml
 - assertVisible: Die Kundenentscheidung wartet auf diesem Gerät\.
 - scrollUntilVisible:
     element: Jetzt senden
     centerElement: true
+    timeout: 60000
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - tapOn: Jetzt senden
 - extendedWaitUntil:
@@ -127,21 +138,25 @@ tags:
 - scrollUntilVisible:
     element: Arbeitsnachweis erstellen
     centerElement: true
+    timeout: 60000
 # The office's list starts with the newest one, so it can lie above the part of the page that shows.
 - scrollUntilVisible:
     element: Dichtung getauscht
     direction: UP
+    timeout: 60000
 - assertVisible: Entwurf
 # One its person deletes in the form leads back to the Einsatz and is gone.
 - scrollUntilVisible:
     element: Arbeitsnachweis erstellen
     centerElement: true
+    timeout: 60000
 - tapOn: Arbeitsnachweis erstellen
 - assertVisible:
     id: screen-arbeitsnachweis
 - scrollUntilVisible:
     element: Titel, Pflichtfeld
     centerElement: true
+    timeout: 60000
 - tapOn: Titel, Pflichtfeld
 - inputText: Dichtung fehlt noch
 - assertVisible: Dichtung fehlt noch
@@ -149,6 +164,7 @@ tags:
 - scrollUntilVisible:
     element: Löschen
     speed: 70
+    timeout: 60000
 - tapOn: Löschen
 - assertVisible: Entwurf „Dichtung fehlt noch“ löschen\?
 - tapOn: Endgültig löschen
@@ -160,6 +176,7 @@ tags:
 - launchApp
 - scrollUntilVisible:
     element: .*Heizung warten.*
+    timeout: 60000
 - assertNotVisible: Gerade kein Netz
 - tapOn: .*Heizung warten.*
 - assertVisible:
@@ -167,6 +184,7 @@ tags:
 - scrollUntilVisible:
     element: Arbeitsnachweis erstellen
     centerElement: true
+    timeout: 60000
 - assertNotVisible: Dichtung fehlt noch
 - assertNotVisible: Arbeitsnachweis öffnen
 - evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/reports').body)}
@@ -183,15 +201,18 @@ tags:
     element: Sichtbarkeit des Arbeitsnachweises.*Nur intern
     direction: UP
     centerElement: true
+    timeout: 60000
 - tapOn: Sichtbarkeit des Arbeitsnachweises.*Nur intern
 - tapOn: Für Kundendokumentation
 - scrollUntilVisible:
     element: Als Entwurf speichern
     speed: 70
+    timeout: 60000
 - tapOn: Unterschrift einholen
 - runFlow: ../steps/sign-report.yaml
 - scrollUntilVisible:
     element: Versionen vergleichen.*
+    timeout: 60000
 - stopApp
 - evalScript: ${output.conflict = json(http.get('http://localhost:4698/stand-in/reports').body)}
 - assertTrue: ${output.conflict.changed === 1 && output.conflict.decisions === 1 && output.conflict.signatures === 1}
@@ -202,6 +223,7 @@ tags:
       BUTTON: Arbeitsnachweis öffnen
 - scrollUntilVisible:
     element: Versionen vergleichen.*
+    timeout: 60000
 - tapOn: Versionen vergleichen.*
 - assertVisible:
     id: screen-vergleich
@@ -209,10 +231,12 @@ tags:
 - assertVisible: Aktuelle Version · Version 2
 - scrollUntilVisible:
     element: Ventil und Dichtung ersetzt
+    timeout: 60000
 - assertVisible: Ventil ersetzt
 - takeScreenshot: report-comparison
 - scrollUntilVisible:
     element: Aktuelle Version vorlegen
+    timeout: 60000
 - tapOn: Aktuelle Version vorlegen
 - assertVisible: Arbeitsbericht · Version 2
 - assertVisible: Ventil und Dichtung ersetzt

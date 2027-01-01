@@ -155,21 +155,26 @@ test('a later server snapshot keeps stale rows inert until the live read commits
   await expect(retry).toHaveCount(0);
 });
 
-test('the customer link and menu are separate keyboard targets at 375 px', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 900 });
-  await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
-  const name = 'Ausgangsstand';
-  const link = page.getByRole('link', { name, exact: true });
-  const menu = customerRowActionsButton(page, name);
-  await link.focus();
-  await page.keyboard.press('Tab');
-  await expect(menu).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(menu).toBeFocused();
-  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
-});
+// The phone's row and the table's row are two components.
+for (const width of [375, 1280])
+  test(`the customer link and menu are separate keyboard targets at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+    const name = 'Ausgangsstand';
+    const link = page.getByRole('link', { name, exact: true });
+    const menu = customerRowActionsButton(page, name);
+    await link.focus();
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(link).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+    expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
+  });
 
 test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
   page,

@@ -402,6 +402,8 @@ const EFFECT_STARTED_ACTIONS: Readonly<Record<string, string>> = {
   'lib/documents/upload-client.ts finalizeDocumentUpload': UPLOAD_WRITE,
   'components/organization/organization-context.tsx setActiveOrgCookie':
     'a write: a Server Component cannot set a cookie, so the client stores the organization the server resolved from a fallback, once per mount',
+  'components/auftraege/instructions/use-job-instruction-item-editing.ts updateJobInstructionItemContent':
+    'a write: the text the user submitted while the row was busy; it can go out only once the row is listed and free again',
 };
 
 test('no effect starts a Server Action outside the reviewed list', () => {

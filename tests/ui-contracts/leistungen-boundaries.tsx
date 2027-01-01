@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 
+import { LeistungenPageSkeleton } from '@/components/angebote/leistungen/leistungen-skeleton';
 import { LeistungenContent } from '@/components/angebote/leistungen/leistungen-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
@@ -77,8 +78,13 @@ function LeistungenList(): React.JSX.Element {
           !params.leer &&
           entry.archived === (query.view === 'archiviert') &&
           entry.name.toLocaleLowerCase('de').includes(query.search.toLocaleLowerCase('de')),
-      ).map((entry) => ({ ...entry })),
+      ).map((entry) =>
+        params.revised && entry.id === 'monteur'
+          ? { ...entry, description: 'B', taxRateBasisPoints: 700 }
+          : { ...entry },
+      ),
     });
+  if (params.laedt) return <LeistungenPageSkeleton />;
   return (
     <LeistungenContent
       page={

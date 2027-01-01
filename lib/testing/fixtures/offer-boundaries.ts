@@ -452,7 +452,7 @@ function recordSnapshot(status: string, contactId: string, skontoTiers: typeof t
 // A record's page: the snapshot decides whose number shows and whether the offer awaits work.
 const { OfferRecord } = await import('@/components/angebote/offer-record');
 const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
-const { KeptOffer } = await import('@/components/angebote/kept-offer');
+const { KeptRecord } = await import('@/components/shared/kept-record');
 const showRecord = async (status: string, contactId: string) => {
   world.rpc = ({ name }) => ({
     data: name === 'get_offer_with_revisions' ? recordSnapshot(status, contactId) : null,
@@ -595,9 +595,9 @@ const failedPage = await renderTree(() =>
 );
 assert.equal(
   field(
-    failedPage.find((element) => element.type === KeptOffer),
+    failedPage.find((element) => element.type === KeptRecord),
     'props',
-    'offerId',
+    'recordId',
   ),
   letteredOfferId,
   'an address in capitals drops the offer it already shows',

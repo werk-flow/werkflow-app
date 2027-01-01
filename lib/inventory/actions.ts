@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import type { ActionResult } from '@/lib/action-result';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { loggedRead } from '@/lib/data/read-request-cache';
@@ -29,7 +30,7 @@ import { loadInventoryPickerOptions } from './catalog-reads';
 import { readWebJobMaterialPicker } from './field-material-read';
 import { getJobContext, getProjectContext } from './job-project-access';
 import { readProjectMaterialSummary } from './material-line-reads';
-import { materialLineChanges, planMaterialLine } from './material-line-writes';
+import { planMaterialLine } from './material-line-writes';
 import { cleanText, invalidateInventory, normalizeQuantity, resolveInventoryLocation } from './write-support';
 import {
   recordMovement,
@@ -54,6 +55,18 @@ import {
   updateJobMaterialLineSchema,
 } from './action-schemas';
 import { readJobMaterialLines } from './job-material-read';
+
+const lineEditRefusals = new Set([
+  'not_authorized',
+  'line_not_found',
+  'invalid_input',
+  'line_changed',
+  'line_has_movements',
+  'item_not_found',
+  'location_not_found',
+  'material_line_reserved',
+  'material_line_ordered',
+]);
 
 const lineRemovalRefusal = writeRefusalFor(
   new Set(['not_authorized', 'line_not_found', 'material_use_recorded']),
@@ -206,7 +219,7 @@ export async function adjustInventoryStock(
 }
 
 export async function createJobMaterialLine(
-  rawInput: CreateJobMaterialLineInput,
+  rawInput: CreateJobMaterialLineInput & { operationId: string },
 ): Promise<ActionResult<{ lineId: string }>> {
   const parsedInput = createJobMaterialLineSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
@@ -226,7 +239,7 @@ export async function createJobMaterialLine(
 }
 
 export async function createProjectMaterialLine(
-  rawInput: CreateProjectMaterialLineInput,
+  rawInput: CreateProjectMaterialLineInput & { operationId: string },
 ): Promise<ActionResult<{ lineId: string }>> {
   const parsedInput = createProjectMaterialLineSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
@@ -246,66 +259,42 @@ export async function createProjectMaterialLine(
 }
 
 export async function updateJobMaterialLine(
-  rawInput: UpdateJobMaterialLineInput,
+  rawInput: UpdateJobMaterialLineInput & { expected: Omit<UpdateJobMaterialLineInput, 'lineId'> },
 ): Promise<ActionResult<{ lineId: string }>> {
   const parsedInput = updateJobMaterialLineSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
-  const input = parsedInput.data;
   const auth = await requireInventoryManager();
   if (!auth.success) return auth;
 
-  const admin = createSupabaseAdminClient();
-  const { data: existing, error: existingError } = await loggedRead(
-    'updateJobMaterialLine: job_material_lines read failed',
-    admin
-      .from('job_material_lines')
-      .select('*')
-      .eq('id', input.lineId)
-      .eq('organization_id', auth.context.orgId)
-      .maybeSingle(),
+  const { lineId, expected, itemId, preferredLocationId, plannedQuantity, notes } = parsedInput.data;
+  if (!Object.keys(expected).length) return { success: false, error: 'no_changes' };
+
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    'update_job_material_line',
+    rpcArgs('update_job_material_line', {
+      p_organization_id: auth.context.orgId,
+      p_actor_id: auth.context.userId,
+      p_line_id: lineId,
+      p_changes: {
+        ...(itemId !== undefined ? { item_id: itemId } : {}),
+        ...(preferredLocationId !== undefined
+          ? { preferred_location_id: cleanText(preferredLocationId) }
+          : {}),
+        ...(plannedQuantity !== undefined ? { planned_quantity: normalizeQuantity(plannedQuantity) } : {}),
+        ...(notes !== undefined ? { notes: cleanText(notes) } : {}),
+        _expected: openedColumns(expected),
+      },
+    }),
   );
-  if (existingError) return { success: false, error: 'load_failed' };
-
-  if (!existing) return { success: false, error: 'line_not_found' };
-
-  const changes = await materialLineChanges(admin, auth.context.orgId, existing, input);
-  if (!changes.success) return changes;
-  const { updateData } = changes;
-
-  if (Object.keys(updateData).length === 0) {
-    return { success: false, error: 'no_changes' };
-  }
-
-  const lineUpdate = admin
-    .from('job_material_lines')
-    .update(updateData)
-    .eq('id', input.lineId)
-    .eq('organization_id', auth.context.orgId);
-  // A new item needs a line without movements; the filters refuse a movement booked after the check.
-  const itemChanges = updateData.item_id !== undefined;
-  const { data, error } = await (
-    itemChanges ? lineUpdate.eq('taken_quantity', 0).eq('returned_quantity', 0) : lineUpdate
-  )
-    .select('id')
-    .maybeSingle();
-
-  if (error) {
-    // The line holds more than the edit leaves open, or a new article: release it first.
-    if (error.message === 'material_line_reserved')
-      return { success: false, error: 'material_line_reserved' };
-    // A line planned from a wholesaler order keeps its article (migration 20271020140001).
-    if (error.message === 'material_line_ordered') return { success: false, error: 'material_line_ordered' };
+  if (error || !data) {
+    if (error && lineEditRefusals.has(error.message)) return { success: false, error: error.message };
     logError('Error updating job material line:', error);
     return { success: false, error: 'update_failed' };
   }
-  if (!data) return { success: false, error: itemChanges ? 'line_has_movements' : 'line_not_found' };
 
   invalidateInventory();
   revalidatePath('/auftraege', 'layout');
-
-  // The write already committed. Refreshing labels/stock belongs to the reader;
-  // a failed read must never tell the caller to repeat this mutation.
-  return { success: true, lineId: data.id };
+  return { success: true, lineId: data };
 }
 
 export async function deleteJobMaterialLine(lineIdInput: string): Promise<ActionResult> {

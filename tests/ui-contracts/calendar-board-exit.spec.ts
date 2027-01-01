@@ -43,6 +43,7 @@ test('a card taken from „Ohne Zuweisung“ onto a person replaces the leaver',
 
 test('a search that hides the leaver’s all-day visit leaves its hatched day overbooked', async ({ page }) => {
   await page.getByRole('button', { name: 'Austrittswoche', exact: true }).click();
+  await expect(boardRowCard(page, 'r-erik', SOLO)).toContainText(LEFT);
   const saturday = boardCell(page, 'r-erik', '2026-09-12');
   await expect(saturday).toHaveAttribute('data-capacity', 'overbooked');
   await page.getByRole('button', { name: 'Nach Prüfauftrag suchen', exact: true }).click();

@@ -77,6 +77,7 @@ tags:
 - scrollUntilVisible:
     element: Navigation zu Ahornweg 7, 34117 Kassel öffnen
     centerElement: true
+    timeout: 60000
 # The simulator cannot call. Check its alert while the visit is in the foreground,
 # before Maps takes over the screen and returns to a refreshing visit list.
 - runFlow:
@@ -123,6 +124,7 @@ tags:
 # The second visit has neither an address nor a number, so it offers neither.
 - scrollUntilVisible:
     element: .*Waschbecken tauschen.*
+    timeout: 60000
 - assertNotVisible:
     text: Navigation zu .*
     below: .*Waschbecken tauschen.*

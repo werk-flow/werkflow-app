@@ -262,6 +262,12 @@ test('„Angebot anlegen“ is busy while the offers load and opens nothing over
   await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
   await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(create).toHaveCount(0);
+  // The search still asks the server while the list is missing.
+  await page.getByRole('textbox', { name: 'Angebote durchsuchen' }).fill('Gastherme');
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))
+    .toContain('q=Gastherme');
   await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
   await expect(create).not.toHaveAttribute('aria-busy');
   await create.click();

@@ -40,6 +40,12 @@ test('an unknown tab in the address opens the members', async ({ page }) => {
   await directory(page, '?tab=other');
   await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
 });
+test('a repeated Teams tab opens the members directory', async ({ page }) => {
+  await directory(page, '?tab=teams&tab=teams');
+  await expect(page.getByRole('tab', { name: /Mitglieder/, selected: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mitarbeiter einladen', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Mitarbeiter einladen' })).toBeVisible();
+});
 test('the tab URL survives history and the join anchor stays outside search', async ({ page }) => {
   await directory(page, '?tab=qualifications&removed_member=Eva#beitrittsanfragen');
   await expect(page.getByRole('alert')).toContainText('„Eva“ wurde aus der Organisation entfernt.');

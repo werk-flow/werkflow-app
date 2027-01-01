@@ -302,11 +302,11 @@ test('a failed credit read retries independently', async ({ page }) => {
   await button(page, 'Erneut versuchen').click();
   await expect(button(page, 'Gutschrift zuordnen')).toBeVisible();
 });
-test('an approved note says when its credits are unknown and offers reopening after the retry', async ({
+test('an approved note says when its assignments are unknown and offers reopening after the retry', async ({
   page,
 }) => {
   await open(page, 'assigned_failed');
-  await expect(page.getByRole('main')).toContainText('Gutschriften konnten nicht geladen werden');
+  await expect(page.getByRole('main')).toContainText('Die Zuordnungen konnten nicht geladen werden');
   await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
   await page.evaluate(() => {
     window.creditMode = 'released';

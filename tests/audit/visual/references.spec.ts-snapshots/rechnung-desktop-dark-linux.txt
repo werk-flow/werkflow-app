@@ -1,5 +1,4 @@
 Rechnungen
-Entwurf löschen
 Rechnungsentwurf
 Entwurf
 Kunde
@@ -10,6 +9,7 @@ Lindenstraße 4, 71032 Böblingen
 Abrechnen für
 Ohne Bezug
 Positionen
+3
 Position hinzufügen
 1
 .
@@ -47,25 +47,6 @@ USt.
 19 %
 Netto:
 108,00 €
-3
-.
 Bezeichnung
 *
 Pflichtfeld
-Beschreibung
-Menge
-*
-Pflichtfeld
-Einheit
-Pauschal
-Einzelpreis netto
-*
-Pflichtfeld
-USt.
-19 %
-Netto:
-28,00 €
-Aus dem Katalog
-Leistung
-Leistung übernehmen
-Leistung suchen…

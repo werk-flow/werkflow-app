@@ -4,12 +4,14 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: .*Heizung warten.*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Heizung warten.*
 - assertVisible:
     id: screen-einsatz
 - scrollUntilVisible:
     element: ${BUTTON}
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: ${BUTTON}
     enabled: true

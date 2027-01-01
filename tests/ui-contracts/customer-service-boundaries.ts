@@ -1,4 +1,10 @@
-import type { UpdateClientInput, CreateClientInput } from '@/lib/clients/actions';
+import { buildContactEcho, buildSiteEcho } from '@/lib/clients/relation-echo';
+import type {
+  UpdateClientInput,
+  CreateClientInput,
+  SaveClientContactInput,
+  SaveClientSiteInput,
+} from '@/lib/clients/actions';
 import type { CommunicationGuidance, RelationshipActionResult } from '@/lib/customer-relationships/types';
 import type { CreateClientResult } from '@/lib/jobs/types';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
@@ -82,8 +88,30 @@ export async function restoreClient(): Promise<never> {
 // The customer's contact and work-site rows archive through these two writes.
 export const updateClientContact = updateClientContactContract;
 export const updateClientSite = updateClientSiteContract;
-export const createClientContact = unexpectedWrite;
-export const createClientSite = unexpectedWrite;
+export async function createClientContact(
+  clientId: string,
+  input: SaveClientContactInput,
+  attemptKey: string,
+) {
+  const refusal = await holdWrite('create-client-contact', { clientId, input, attemptKey });
+  if (refusal && refusal !== 'transport') return { success: false, error: refusal };
+  const { contacts } = window.uiContractClientRelations;
+  const stored = contacts.find((row) => row.id === attemptKey);
+  const contact = stored ?? buildContactEcho({ id: attemptKey, clientId }, input);
+  if (!stored) contacts.push(contact);
+  if (refusal === 'transport') throw new TypeError('Failed to fetch');
+  return { success: true, contact };
+}
+export async function createClientSite(clientId: string, input: SaveClientSiteInput, attemptKey: string) {
+  const refusal = await holdWrite('create-client-site', { clientId, input, attemptKey });
+  if (refusal && refusal !== 'transport') return { success: false, error: refusal };
+  const { sites } = window.uiContractClientRelations;
+  const stored = sites.find((row) => row.id === attemptKey);
+  const site = stored ?? buildSiteEcho({ id: attemptKey, clientId }, input);
+  if (!stored) sites.push(site);
+  if (refusal === 'transport') throw new TypeError('Failed to fetch');
+  return { success: true, site };
+}
 
 // The communication dialogs' saves and the contact guard's exception wait at the write gate; the
 // answer `transport` rejects the call, as a lost connection does.
@@ -133,9 +161,11 @@ export const updateJob = unanswered;
 export const createProject = unanswered;
 export const deleteProject = unanswered;
 
-// The customer record shows an existing follow-up without loading older entries; its edit waits at the write gate.
+// The customer record shows an existing follow-up without loading older entries; its writes wait at the write gate.
 export const getCustomerRelationshipBundle = unexpectedWrite;
-export const createCustomerFollowUp = unexpectedWrite;
-export const transitionCustomerFollowUp = unexpectedWrite;
+export const createCustomerFollowUp = (...input: unknown[]) =>
+  relationshipWrite('create-follow-up', ...input);
+export const transitionCustomerFollowUp = (...input: unknown[]) =>
+  relationshipWrite('transition-follow-up', ...input);
 export const updateCustomerFollowUp = (...input: unknown[]) =>
   relationshipWrite('update-follow-up', ...input);
