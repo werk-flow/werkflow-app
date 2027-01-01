@@ -16,6 +16,7 @@ import {
 } from './layout-measure';
 import { expectOpeningFocus, expectTabCycle } from './keyboard-path';
 import { openLayerAt } from './open-layer';
+import { DESKTOP, measureOnKeyboardOpen } from './open-layer-plan';
 import type { SurfaceContext } from './surface-fixtures';
 import { openSurface, surfaceDestination } from './surface-routes';
 import { switchScheme } from '../../../lib/testing/scheme';
@@ -27,7 +28,6 @@ import { switchScheme } from '../../../lib/testing/scheme';
 // first; the test still fails on any of them.
 
 const PHONE = { width: 375, height: 812 } as const;
-const DESKTOP = { width: 1280, height: 800 } as const;
 
 /** The canon's widths: the phone, the upright tablet, two laptops and the wide desktop. */
 const TAB_VIEWPORTS = [
@@ -142,20 +142,46 @@ async function measureLayer(
     });
 }
 
+/** Both axe passes restore light. The Tab cycle must start where the opening left focus and scroll. */
+async function measureBeforeTab(context: SurfaceContext, layer: Locator, label: string): Promise<void> {
+  const unchanged = await layer.evaluateHandle((root) => {
+    const focus = document.activeElement;
+    const positions = [document.documentElement, root, ...root.querySelectorAll('*')].map((element) => ({
+      element,
+      top: element.scrollTop,
+      left: element.scrollLeft,
+    }));
+    return () => ({
+      focus: document.activeElement === focus,
+      scroll: positions.every(
+        ({ element, top, left }) => element.scrollTop === top && element.scrollLeft === left,
+      ),
+    });
+  });
+  try {
+    await measureLayer(context.page, layer, label, context.role);
+    expect
+      .soft(await unchanged.evaluate((check) => check()), `${label}: measuring preserves focus and scroll`)
+      .toEqual({ focus: true, scroll: true });
+  } finally {
+    await unchanged.dispose();
+  }
+}
+
 /**
- * One dialog of the inventory: opened from its trigger with Enter at 1280 px,
- * focus and Tab order checked, closed with Escape with focus back on the
- * trigger; then opened anew at 1280, 768 and 375 px, the way a user at each
- * width opens it, and measured with axe in both themes at 1280 and 375, each
- * of its own tabs measured the same way. Nothing is saved.
+ * Open with Enter, check focus and Tab order, then Escape and focus return.
+ * Measure a plain desktop dialog before Tab. Open every other width and
+ * each dialog that needs its own setup anew, including its tab checks.
  */
 async function auditDialog(
   context: SurfaceContext,
   target: DialogAuditTarget,
   opener: DialogOpener,
+  fresh: boolean,
 ): Promise<void> {
   const { page, role } = context;
   const label = `${role} ${target.route} dialog ${target.opener}`;
+  let desktopMeasured = false;
   const closeParents = async (): Promise<void> => {
     await opener.discardParent?.(page);
     for (const parent of opener.parents?.(page) ?? []) await dismissDialog(parent);
@@ -176,6 +202,10 @@ async function auditDialog(
     await pressKey(close, 'Escape', { into: close });
     await expect(first.layer).toBeHidden();
   } else {
+    if (measureOnKeyboardOpen(target, opener, fresh)) {
+      await measureBeforeTab(context, first.layer, `${label} at ${DESKTOP.width} px`);
+      desktopMeasured = true;
+    }
     await expectTabCycle(page, first.layer, label);
     await dismissDialog(first.layer);
   }
@@ -183,6 +213,7 @@ async function auditDialog(
   await softly(`${label}: Escape returns focus to the trigger`, () => expect(returned).toBeFocused());
   await closeParents();
   for (const viewport of DIALOG_VIEWPORTS) {
+    if (desktopMeasured && viewport.width === DESKTOP.width) continue;
     const { layer } = await openLayerAt(context, opener, viewport.width, { fresh: true });
     const at = `${label} at ${viewport.width} px`;
     await measureLayer(page, layer, at, role);
@@ -222,16 +253,18 @@ export async function auditSurfaceTest(
   const context: SurfaceContext = { ...session, route: destination.route };
   if (piece.defaultView) await auditDefaultView(context);
   for (const tab of piece.tabs) await auditPageTab(context, tab);
-  let fresh = piece.tabs.length === 0;
+  let needsReload = piece.tabs.length > 0;
   for (const dialog of piece.dialogs) {
     const opener = openers[dialog.opener];
     if (!opener)
       throw new Error(`The spec passes no opener for ${dialog.opener}; import its dialog-openers/ module.`);
-    if (!fresh || !(await noLayerOpen(page))) {
+    const reload = needsReload || !(await noLayerOpen(page));
+    if (reload) {
       await page.setViewportSize(DESKTOP);
       await openSurface(page, destination);
     }
-    await auditDialog(context, dialog, opener);
-    fresh = false;
+    // The default audit already resized and probed the page, even when it left no layer open.
+    await auditDialog(context, dialog, opener, reload || !piece.defaultView);
+    needsReload = true;
   }
 }

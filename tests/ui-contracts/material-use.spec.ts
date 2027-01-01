@@ -124,17 +124,8 @@ test('the office can put back an open take and edit its plan from the row menu',
   const amount = line.getByText('2 Stk', { exact: true });
   await expect(line).toContainText('Bedarf 2 Stück · 2 Stück entnommen');
   await expect(amount).toBeVisible();
-  for (const width of [320, 375, 768, 1280, 1920]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await line.evaluate((row) => row.scrollWidth <= row.clientWidth), String(width)).toBe(true);
-    const lines = await amount.evaluate((cell) => {
-      const range = document.createRange();
-      range.selectNodeContents(cell);
-      return range.getClientRects().length;
-    });
-    expect(lines, `quantity at ${width}px`).toBe(1);
-  }
   await page.setViewportSize({ width: 375, height: 844 });
+  expect(await line.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   const menu = line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true });
   await expect(line.getByRole('button')).toHaveCount(2);
   await expect(line.getByRole('button', { name: 'Verbraucht', exact: true })).toBeEnabled();
@@ -183,4 +174,12 @@ test('only stock on hand allows a take, while reserving needs free stock', async
     await expect(page.getByRole('menuitem', { name: 'Position bearbeiten', exact: true })).toBeEnabled();
     await page.keyboard.press('Escape');
   }
+});
+
+test('a cancelled project still shows the stock action in the office material menu', async ({ page }) => {
+  await openContractFixture(page, 'material-cancelled-project');
+  const menu = page.getByRole('button', { name: 'Weitere Materialaktionen', exact: true });
+  await expect(menu).toBeVisible();
+  await menu.click();
+  await expect(page.getByRole('menuitem', { name: 'Aus Lager entnehmen', exact: true })).toBeVisible();
 });

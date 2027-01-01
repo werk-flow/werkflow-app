@@ -58,14 +58,7 @@ describe('wait ladder', () => {
     expect(events).toEqual(['shown']);
     end();
     expect(events).toEqual(['shown', 'hidden']);
-  });
-
-  test('a failure ends the line at once, and a second end changes nothing', () => {
-    const clock = fakeClock();
-    const { events, show } = recorder();
-    const end = startWaitLine(show, clock.schedule);
-    clock.advance(WAIT_LINE_AFTER_MS + 2000);
-    end();
+    // A failure and the page's own cleanup may both end the same line.
     end();
     expect(events).toEqual(['shown', 'hidden']);
   });

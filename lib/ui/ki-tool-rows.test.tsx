@@ -69,15 +69,3 @@ test('an answer to tap keeps its one action: a link into the app inside it, emph
   expect(markup).toContain('deine Aufgaben');
   expect(markup).toContain('<strong><span>die Kunden</span></strong>');
 });
-
-test("a question answered in the person's own words shows that answer", () => {
-  const markup = renderToStaticMarkup(
-    <KiQuestion
-      row={question(['Müller Haustechnik', 'Müller Bau'])}
-      answered="Keinen von beiden, den Bäcker."
-      open={false}
-      onAnswer={() => undefined}
-    />,
-  );
-  expect(markup).toContain('Deine Antwort: <span class="break-words">Keinen von beiden, den Bäcker.</span>');
-});

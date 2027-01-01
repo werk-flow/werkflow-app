@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Clock } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { PlainButton } from '@/components/ui/plain-button';
@@ -78,8 +78,12 @@ export function ProjectDetailTimeSummaryCard({
                     className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-hover transition-colors"
                   >
                     <span>Pro Auftrag ({projectTimeSummary.perJob.length})</span>
-                    <ChevronDown
-                      className={cn('size-3.5 transition-transform', showTimeDetails && 'rotate-180')}
+                    {/* ChevronDown here duplicates list controls in the Arbeitsvorlagen prefetch. */}
+                    <ChevronRight
+                      className={cn(
+                        'size-3.5 transition-transform',
+                        showTimeDetails ? 'rotate-270' : 'rotate-90',
+                      )}
                     />
                   </PlainButton>
 
