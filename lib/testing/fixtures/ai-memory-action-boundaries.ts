@@ -3,16 +3,11 @@
 // organization it is a member of, as itself; a foreign organization's id, a
 // suspended member and a signed-out caller write nothing.
 import assert from 'node:assert/strict';
-import {
-  CALLER_ID,
-  ORGANIZATION_A,
-  ORGANIZATION_B,
-  installActionWorld,
-  signInAs,
-} from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { sortedTable } from './in-memory-admin';
+import { field, installPageWorld, renderTree } from './page-render';
 
-const world = installActionWorld({});
+const world = await installPageWorld({});
 world.rpc = ({ name }) => {
   assert.equal(name, 'save_person_memory');
   return { data: 2, error: null };
@@ -135,8 +130,6 @@ assert.deepEqual(await review(ORGANIZATION_A), { success: false, error: 'proposa
 // document included, and which instruction a proposed rule replaces.
 const { readOrganizationMemoryPage } = await import('@/lib/ai/memory/organization-memory');
 const { resolveActionContext } = await import('@/lib/org/action-context');
-const caller = await resolveActionContext();
-assert.ok(caller.success);
 const keptVersion = (version: number, source: string, content: string) => ({
   version,
   source,
@@ -193,18 +186,49 @@ world.tables.ai_memory_proposals = sortedTable([
     expires_at: '2099-01-01T00:00:00Z',
   },
 ]);
-const page = await readOrganizationMemoryPage(caller.context);
-assert.ok(page !== 'load_failed');
-assert.deepEqual(
-  page.proposals.map(({ document, alt, neu }) => [document, alt, neu]),
-  [
-    ['regeln', null, 'Vor dem Termin anrufen.'],
-    ['regeln', 'Vor Ort Schuhe aus.', 'Überschuhe tragen.'],
-    ['betrieb', null, 'Samstags geschlossen.'],
-  ],
-);
-
-// Every kept version can be taken back, whoever wrote it: in the organization's documents and in the person's own note.
 const { readOwnPersonMemory } = await import('@/lib/ai/memory/person-memory');
-assert.deepEqual(page.documents, { betrieb: shownDocument('Betrieb'), regeln: shownDocument('Regel') });
-assert.deepEqual(await readOwnPersonMemory(caller.context), shownDocument('Notiz'));
+const { default: KiMemoryPage } = await import('@/app/(app)/ki/gedaechtnis/page');
+const { KiMemory } = await import('@/components/ki/ki-memory');
+const { default: KiOrganizationMemoryPage } = await import(
+  '@/app/(app)/einstellungen/organisation/ki-wissen/page'
+);
+process.env.AI_ORGANIZATION_IDS = ORGANIZATION_A;
+/** The caller's own note as it is read, which their page must hand to its editor. */
+async function ownNote() {
+  const caller = await resolveActionContext();
+  assert.ok(caller.success);
+  const note = await readOwnPersonMemory(caller.context);
+  const editor = (await renderTree(KiMemoryPage)).find((element) => element.type === KiMemory);
+  assert.deepEqual(field(editor, 'props', 'note'), note);
+  return note;
+}
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const caller = await resolveActionContext();
+  assert.ok(caller.success);
+  const page = await readOrganizationMemoryPage(caller.context);
+  assert.ok(page !== 'load_failed', `${role} must read the organization's memory`);
+  assert.deepEqual(
+    page.proposals.map(({ document, alt, neu }) => [document, alt, neu]),
+    [
+      ['regeln', null, 'Vor dem Termin anrufen.'],
+      ['regeln', 'Vor Ort Schuhe aus.', 'Überschuhe tragen.'],
+      ['betrieb', null, 'Samstags geschlossen.'],
+    ],
+  );
+  // Every kept version can be taken back, whoever wrote it: in the organization's documents and in the person's own note.
+  assert.deepEqual(page.documents, { betrieb: shownDocument('Betrieb'), regeln: shownDocument('Regel') });
+  assert.deepEqual(await ownNote(), shownDocument('Notiz'));
+  // The settings page hands both documents and every proposal to its editors.
+  const shown = (await renderTree(KiOrganizationMemoryPage)).find(
+    (element) => field(element, 'props', 'organizationId') === ORGANIZATION_A,
+  );
+  assert.deepEqual(field(shown, 'props', 'memory'), page);
+}
+
+// Whoever has no note yet gets an empty one to write, never a failed page.
+world.tables.ai_memories = [];
+for (const role of ['admin', 'buero', 'employee'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await ownNote(), { content: '', version: 0, versions: [] }, `${role} without a note`);
+}

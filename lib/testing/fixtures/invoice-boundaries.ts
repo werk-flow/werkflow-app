@@ -7,6 +7,7 @@
 // refusals, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
+import { isValidElement } from 'react';
 import { CALLER_ID, ORGANIZATION_A, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
@@ -351,9 +352,17 @@ assert.deepEqual(
 );
 
 const { InvoiceDraft } = await import('@/components/rechnungen/invoice-draft');
+const { InvoiceEditor } = await import('@/components/rechnungen/invoice-editor-lazy');
+const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
 assert.ok(Array.isArray(prefilled));
 const depositLines: unknown[] = prefilled;
-for (const stored of [[], depositLines]) {
+for (const [role, stored] of [
+  ['admin', []],
+  ['admin', depositLines],
+  ['buero', []],
+  ['buero', depositLines],
+] as const) {
+  signInAs(world, role);
   const draft = { id: ownInvoiceId, invoiceNumber: null, issueDate: null, status: 'entwurf' };
   const client = { id: ownClientId, name: 'Erika Muster' };
   world.rpc = ({ name }) => {
@@ -413,4 +422,16 @@ for (const stored of [[], depositLines]) {
         ]
       : [],
   );
+
+  // The draft's page shows the editor with this invoice, whichever kind it is: without it nobody could
+  // check or complete the prefilled line.
+  assert.ok(editor);
+  const draftPage = await renderTree(() => editor, new Set([InvoiceDraft]));
+  const frame = draftPage.find((element) => element.type === RecordPageFrame);
+  const region = field(frame, 'props', 'state', 'main', '0', 'region');
+  assert.ok(isValidElement(region), `${role}: the draft has no content`);
+  const shownEditor = (await renderTree(() => region)).find((element) => element.type === InvoiceEditor);
+  assert.deepEqual(field(shownEditor, 'props', 'invoice'), field(editor, 'props', 'invoice'));
+  assert.equal(field(shownEditor, 'props', 'invoice', 'kind'), 'anzahlungsrechnung');
+  assert.equal(field(shownEditor, 'props', 'action'), 'issue', `${role}: the draft cannot be issued`);
 }
