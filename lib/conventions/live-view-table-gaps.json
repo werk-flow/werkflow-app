@@ -410,24 +410,8 @@
     "projects",
     "service_cases"
   ],
-  "app/(app)/anfragen/page.tsx": [
-    "employee_records",
-    "jobs",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles",
-    "projects"
-  ],
-  "app/(app)/angebote/[offerId]/page.tsx": [
-    "client_requests",
-    "documents",
-    "employee_records",
-    "inventory_items",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements"
-  ],
+  "app/(app)/anfragen/page.tsx": ["jobs", "profiles", "projects"],
+  "app/(app)/angebote/[offerId]/page.tsx": ["client_requests", "documents", "inventory_items"],
   "app/(app)/angebote/page.tsx": [
     "employee_records",
     "organization_members",
