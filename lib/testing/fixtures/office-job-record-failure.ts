@@ -251,3 +251,15 @@ const basis = (await renderTree(page)).find((element) => element.type === WorkCh
 assert.equal(field(basis, 'props', 'order'), 'none');
 assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
 assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
+
+// A job without an order or material still shows its waiting basket.
+world.tables.jobs = [
+  {
+    ...job,
+    job_ids_baskets: [{ id: basketId, state: 'empfangen', supplier: { name: 'Rohrhandel Weserland' } }],
+  },
+];
+const unordered = (await renderTree(page)).find((element) => element.type === OfficeJobPage);
+assert.deepEqual(field(unordered, 'props', 'waitingIdsBaskets'), [
+  { id: basketId, supplierName: 'Rohrhandel Weserland' },
+]);

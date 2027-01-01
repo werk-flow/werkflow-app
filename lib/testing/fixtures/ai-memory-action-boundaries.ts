@@ -130,12 +130,19 @@ assert.equal(world.rpcCalls.length, before, 'a document over the cap must not be
 world.rpc = () => ({ data: null, error: { message: 'ai_memory_proposal_not_found' } });
 assert.deepEqual(await review(ORGANIZATION_A), { success: false, error: 'proposal_gone' });
 
-// Before approval the office must see every waiting proposal and which instruction a proposed rule replaces.
+// Before approval the office must see every waiting proposal, two for one document included, and which instruction a proposed rule replaces.
 const { readOrganizationMemoryPage } = await import('@/lib/ai/memory/organization-memory');
 const { resolveActionContext } = await import('@/lib/org/action-context');
 const caller = await resolveActionContext();
 assert.ok(caller.success);
 world.tables.ai_memory_proposals = [
+  {
+    id: 'ae710000-0000-4000-8000-0000000000a3',
+    organization_id: ORGANIZATION_A,
+    document: 'regeln',
+    change: { aktion: 'hinzufuegen', neu: 'Vor dem Termin anrufen.' },
+    expires_at: '2098-12-31T00:00:00Z',
+  },
   {
     id: PROPOSAL_ID,
     organization_id: ORGANIZATION_A,
@@ -156,6 +163,7 @@ assert.ok(page !== 'load_failed');
 assert.deepEqual(
   page.proposals.map(({ document, alt, neu }) => [document, alt, neu]),
   [
+    ['regeln', null, 'Vor dem Termin anrufen.'],
     ['regeln', 'Vor Ort Schuhe aus.', 'Überschuhe tragen.'],
     ['betrieb', null, 'Samstags geschlossen.'],
   ],

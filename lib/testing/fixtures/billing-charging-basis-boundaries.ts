@@ -28,6 +28,8 @@ const aufwandJob = '95700000-0000-4000-8000-000000000202';
 const foreignJob = '95700000-0000-4000-8000-000000000209';
 /** A job whose project's order supersedes its own Festpreis. */
 const supersededJob = '95700000-0000-4000-8000-000000000203';
+/** A job „nach Aufwand“ on which nobody has worked yet. */
+const untouchedJob = '95700000-0000-4000-8000-000000000204';
 const lena = '95700000-0000-4000-8000-000000000301';
 const monteurstunde = '95700000-0000-4000-8000-000000000401';
 const festpreisV1 = '95700000-0000-4000-8000-000000000501';
@@ -51,6 +53,7 @@ const world = installActionWorld({
     job(festpreisJob, ORGANIZATION_A, 'AUF-1'),
     job(aufwandJob, ORGANIZATION_A, 'AUF-2'),
     job(supersededJob, ORGANIZATION_A, 'AUF-3'),
+    job(untouchedJob, ORGANIZATION_A, 'AUF-4'),
     job(foreignJob, ORGANIZATION_B, 'AUF-9'),
   ],
   projects: [],
@@ -108,7 +111,7 @@ const world = installActionWorld({
   ],
 });
 
-// Lena's approved 2 h on whichever job the review reads.
+// Lena's approved 2 h on whichever job the review reads, but the untouched one.
 function approved(
   id: string,
   jobId: string,
@@ -137,7 +140,7 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
     entries: [
       approved('95700000-0000-4000-8000-000000000801', jobId, 'clock_in', '2026-11-30T07:00:00.000Z'),
       approved('95700000-0000-4000-8000-000000000802', jobId, 'clock_out', '2026-11-30T09:00:00.000Z'),
-    ].slice(0, ended ? 2 : 1),
+    ].slice(0, jobId === untouchedJob ? 0 : ended ? 2 : 1),
     participants: [],
   }),
   getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: [] }),
@@ -182,6 +185,12 @@ const versions: Record<string, unknown[]> = {
       kind: 'festpreis',
       fixedPriceCents: 48000,
       fixedPriceText: 'Spülkasten tauschen',
+    }),
+  ],
+  [untouchedJob]: [
+    version('95700000-0000-4000-8000-000000000505', 1, {
+      kind: 'nach_aufwand',
+      pricing: { condition: null, materialDiscountTenths: 0, rates: [] },
     }),
   ],
   [aufwandJob]: [
@@ -406,6 +415,14 @@ for (const role of ['admin', 'buero'] as const) {
       { kind: 'time', price: 6100, cost: 4200, rateLeistungId: monteurstunde, includedIn: null },
       { kind: 'material', price: 1350, cost: 800, rateLeistungId: null, includedIn: null },
     ],
+  );
+
+  // Before any work the review still names the basis, so its page says that nothing is to bill yet.
+  const untouched = await readBillingReview(work(untouchedJob));
+  assert.ok(untouched.success);
+  assert.deepEqual(
+    [untouched.review.chargingBasis, untouched.review.time, untouched.review.material],
+    [{ kind: 'nach_aufwand', version: 1 }, [], []],
   );
 
   // A job whose project holds an order is covered by the project's Auftragsumfang: its own Festpreis
