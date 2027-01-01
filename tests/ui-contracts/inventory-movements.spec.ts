@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
+import { expectReadable } from './readable';
 
 // The empty movement history of /inventar (docs/features/inventory.md,
 // "Movement history"): an organization that has booked nothing says so and
@@ -67,9 +68,10 @@ test('movement history names job and project and distinguishes stock from use on
 }) => {
   await openMovementsFixture(page);
   const history = page.getByRole('region', { name: 'Bewegungen mit Verlauf' });
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // Tall enough for the histories the fixture stacks above this one.
+  await page.setViewportSize({ width: 1280, height: 2000 });
   const booking = history.getByRole('row').filter({ hasText: 'Kupferrohr' });
-  await expect(booking.getByRole('cell', { name: '01.12.2026, 09:00', exact: true })).toBeVisible();
+  await expectReadable(booking.getByRole('cell', { name: '01.12.2026, 09:00', exact: true }));
   const destination = history.getByRole('link', { name: /AUF-2026-125/ });
   expect(await destination.innerText()).toBe('Auftrag AUF-2026-125\nProjekt PRJ-2026-0042');
   await page.setViewportSize({ width: 375, height: 812 });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { AiApprovalCard, AiToolRow } from '@/lib/ai/thread-types';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { expectReadable } from './readable';
 
 // A WerkFlow KI change card (werk-flow/werkflow-planning#536,
 // werk-flow/werkflow-planning#862) waits below its turn's answer while the
@@ -216,7 +217,13 @@ test('a corrected receipt quantity stays when the card scrolls out of view and b
     .getByRole('link', { name: 'Material für die Heizung' })
     .click();
   const receipt = page.getByRole('region', { name: 'Vorschlag: Wareneingang buchen' });
-  await expect(receipt.getByRole('definition')).toHaveText(['BES-2026-014', 'Hauptlager', 'LS-4711']);
+  const values = ['BES-2026-014', 'Hauptlager', 'LS-4711'];
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(receipt.getByRole('definition')).toHaveText(values);
+    for (const value of values)
+      await expectReadable(receipt.getByRole('definition').filter({ hasText: value }));
+  }
   const quantity = receipt.getByRole('textbox', { name: 'Menge von Heizkörperventil' });
   await quantity.fill('3');
   const body = page.getByRole('main').locator('[data-page-body]');
