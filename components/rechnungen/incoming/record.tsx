@@ -17,15 +17,23 @@ import type { CreditSource } from './credit-step';
 import { InvoiceComparison } from './comparison';
 import { InvoiceOrderChoice } from './order-choice';
 import type { SupplierPayments } from '@/lib/incoming-invoices/payment-read';
+import type { InvoiceReversals } from '@/lib/incoming-invoices/reversal-read';
+import { ExpectedCredits } from './expected-credits';
 import { useSupplierPayments } from './payments';
 import { useInvoiceDecision } from './next-step';
+import { useInvoiceReversals } from './reversal-dialog';
+import { OrderLinkHistory, type EntryMenu, type ReversalRead } from './reversal-row';
 import { useSkontoDay } from './skonto-field';
 import { InvoiceChecks } from './checks';
 import { InvoiceHistory } from './history';
 import { IncomingOriginal } from './original';
 import { IncomingValues, IncomingLines } from './values';
 
-type InvoiceRead = IncomingSnapshot & CreditSource & { payments?: Promise<SupplierPayments | null> };
+type InvoiceRead = IncomingSnapshot &
+  CreditSource & {
+    payments?: Promise<SupplierPayments | null>;
+    reversals?: Promise<InvoiceReversals | null>;
+  };
 type Props = { invoiceId: string; organizationId: string; read: InvoiceRead | 'missing' | null };
 export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
   useRealtimeRouterRefresh({
@@ -108,6 +116,60 @@ function originalPane(
   ];
 }
 
+type RegionProps = {
+  shown: InvoiceRead;
+  record: InvoiceRead['record'];
+  stale: StaleInvoice;
+  entries: ReversalRead;
+  decision: ReturnType<typeof useInvoiceDecision>;
+  menu: EntryMenu;
+  linkOrder: () => void;
+};
+/** The regions whose entries can be taken back. Each reads on its own. */
+function invoiceRegions({ shown, record, stale, entries, decision, menu, linkOrder }: RegionProps) {
+  const credits = (
+    <ExpectedCredits
+      record={record}
+      read={shown.credits}
+      history={entries}
+      control={decision.credit}
+      locked={decision.creditLocked}
+      menu={menu}
+    />
+  );
+  const comparison = (
+    <InvoiceComparison
+      record={record}
+      read={stale.stale ? null : (shown.comparison ?? null)}
+      history={entries}
+      linkOrder={decision.available ? linkOrder : null}
+      menu={menu}
+    />
+  );
+  return {
+    credits: shown.reversals ? [{ id: 'credits', region: credits }] : [],
+    comparison: shown.comparison ? [{ id: 'vergleich', region: comparison }] : [],
+    past: (
+      <>
+        {shown.reversals && !shown.comparison && (
+          <OrderLinkHistory record={record} read={entries} menu={menu} />
+        )}
+        <InvoiceHistory history={record.history} />
+      </>
+    ),
+  };
+}
+
+function linesBeside(
+  lines: NonNullable<InvoiceRead['record']['values']>['lines'] | undefined,
+  group: ReturnType<typeof incomingGroup>,
+) {
+  // Hidden while empty: a scan carries no line items.
+  if (!lines?.length) return {};
+  const positions = group('positionen', 'Positionen', <IncomingLines lines={lines} />);
+  return { side: { afterMain: [{ ...positions, count: lines.length }] } };
+}
+
 type ReadyProps = {
   shown: InvoiceRead;
   stale: ReturnType<typeof useGroupRead>['stale'];
@@ -121,29 +183,35 @@ function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
       : shown.record;
   const [linking, setLinking] = useState(false);
   const payments = useSupplierPayments(record, stale.stale ? null : (shown.payments ?? null));
+  const document = { organizationId, invoiceId: record.id };
+  const entries = stale.stale ? null : (shown.reversals ?? null);
+  const reversals = useInvoiceReversals(document, entries, payments.settled);
   const decision = useInvoiceDecision(
     { ...shown, record },
     organizationId,
     stale,
     skonto.saving,
-    linking,
+    linking || reversals.locked,
     payments,
+    reversals.answer,
   );
   const { tools, dialog, form, canEditDay } = decision;
-  const { values, history, state } = record;
+  const { values, state } = record;
   const group = incomingGroup(stale);
   const day = canEditDay ? skonto.facts : null;
   const facts = values ? <IncomingValues values={values} skontoField={day} /> : 'Werte fehlen';
   const checks = <InvoiceChecks record={record} skonto={canEditDay ? skonto.field : null} />;
+  const menu = reversals.menu(decision.available);
+  const regions = invoiceRegions({
+    shown,
+    record,
+    stale,
+    entries,
+    decision,
+    menu,
+    linkOrder: () => setLinking(true),
+  });
   const main = !values && form && !record.duplicates.length ? [] : [group('pruefung', 'Prüfung', checks)];
-  const groups = decision.section
-    ? state === 'approved'
-      ? [decision.section, ...main]
-      : [...main, decision.section]
-    : main;
-  const read = stale.stale ? null : (shown.comparison ?? null);
-  const linkOrder = decision.canLinkOrder ? () => setLinking(true) : null;
-  const comparison = <InvoiceComparison record={record} read={read} linkOrder={linkOrder} />;
   return (
     <>
       <IncomingFrame
@@ -161,9 +229,9 @@ function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
             </StatusPill>
           ),
           main: [
-            ...groups,
-            ...(shown.comparison ? [{ id: 'vergleich', region: comparison }] : []),
-            ...payments.groups(decision.canLinkOrder),
+            ...(state === 'approved' ? [...regions.credits, ...main] : [...main, ...regions.credits]),
+            ...regions.comparison,
+            ...payments.groups(decision.available, menu),
           ],
           facts: [group('daten', '', form || facts)],
           compareFacts: {
@@ -171,22 +239,13 @@ function ReadyInvoice({ shown, stale, organizationId }: ReadyProps) {
             pane: IncomingRecordFacts,
             original: originalPane(shown, stale, organizationId),
           },
-          // Hidden while empty: a scan carries no line items.
-          ...(values?.lines.length && {
-            side: {
-              afterMain: [
-                {
-                  ...group('positionen', 'Positionen', <IncomingLines lines={values.lines} />),
-                  count: values.lines.length,
-                },
-              ],
-            },
-          }),
-          history: [group('verlauf', 'Verlauf', <InvoiceHistory history={history} />)],
+          ...linesBeside(values?.lines, group),
+          history: [group('verlauf', 'Verlauf', regions.past)],
         }}
       />
       {dialog}
       {payments.dialog}
+      {reversals.dialog}
       {linking && <InvoiceOrderChoice invoiceId={record.id} onClose={() => setLinking(false)} />}
     </>
   );

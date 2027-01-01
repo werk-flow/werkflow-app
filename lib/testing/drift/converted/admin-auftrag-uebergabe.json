@@ -1,0 +1,43 @@
+{
+  "screens": [
+    "admin-auftrag-uebergabe",
+    "admin-projekt-uebergabe",
+    "admin-projektauftrag-uebergabe",
+    "buero-uebergabe-auftrag",
+    "buero-uebergabe-projekt"
+  ],
+  "files": [
+    "app/(app)/auftraege/(uebergabe)/[jobNumber]/uebergabe/page.tsx",
+    "app/(app)/auftraege/(uebergabe)/[jobNumber]/uebergabe/loading.tsx",
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/uebergabe/page.tsx",
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/uebergabe/loading.tsx",
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/page.tsx",
+    "app/(app)/auftraege/(uebergabe)/projekt/[projectNumber]/[jobNumber]/uebergabe/loading.tsx",
+    "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/page.tsx",
+    "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/loading.tsx",
+    "components/auftraege/handover/work-handover-page.tsx",
+    "components/auftraege/handover/work-handover-review.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "quick", "main", "facts"],
+      "inside": {
+        "main": ["next"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": {
+        "main": ["next"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "inside": {
+        "main": ["next"]
+      }
+    }
+  },
+  "note": "The next step stands inside the work."
+}

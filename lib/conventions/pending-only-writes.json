@@ -143,9 +143,9 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
+  "components/arbeitsvorlagen/use-work-template-editor-options.ts::createInventoryItem": {
     "pending": "inline",
-    "reason": "baseline"
+    "reason": "server-only-check"
   },
   "components/arbeitsvorlagen/use-work-template-editor.ts::createNextWorkTemplateDraft": {
     "pending": "inline",
@@ -679,9 +679,13 @@
     "pending": "inline",
     "reason": "baseline"
   },
-  "components/inventar/use-inventory-editing.ts::upsertInventoryItem": {
+  "components/inventar/use-inventory-editing.ts::createInventoryItem": {
     "pending": "inline",
-    "reason": "baseline"
+    "reason": "server-only-check"
+  },
+  "components/inventar/use-inventory-editing.ts::updateInventoryItem": {
+    "pending": "inline",
+    "reason": "server-only-check"
   },
   "components/inventar/use-job-material-mutations.ts::createJobMaterialLine": {
     "pending": "dialog",
@@ -1124,6 +1128,10 @@
     "reason": "money"
   },
   "components/rechnungen/incoming/next-step.tsx::decideIncomingInvoice": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/incoming/reversal-dialog.tsx::reverseInvoiceEntry": {
     "pending": "dialog",
     "reason": "money"
   },

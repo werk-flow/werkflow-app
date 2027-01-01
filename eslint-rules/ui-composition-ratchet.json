@@ -59,7 +59,6 @@
   ],
   "headings": [
     "components/angebote/offer-skonto-tier-fields.tsx:0de689f68bec35cf:1",
-    "components/auftraege/handover/work-handover-review.tsx:87e86ce38eafb01f:1",
     "components/auftraege/handover/work-handover-section.tsx:87e86ce38eafb01f:1",
     "components/auftraege/handover/work-handover-section.tsx:87e86ce38eafb01f:2",
     "components/auftraege/lifecycle/work-lifecycle-blockers-section.tsx:5b74312de4e4f715:1",
@@ -74,7 +73,6 @@
     "components/clock-unsent-events.tsx:0de689f68bec35cf:1",
     "components/inventar/project-material-sections.tsx:0de689f68bec35cf:1",
     "components/inventar/project-material-sections.tsx:0de689f68bec35cf:2",
-    "components/loading-states/work-handover-page-skeleton.tsx:87e86ce38eafb01f:1",
     "components/problem-reports/problem-report-dialog.tsx:5b74312de4e4f715:1",
     "components/search/global-search-dialog.tsx:0de689f68bec35cf:1",
     "components/settings/settings-shell.tsx:b94e17bef48cc857:1"

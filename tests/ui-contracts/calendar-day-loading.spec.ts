@@ -44,6 +44,14 @@ for (const [date, label] of days) {
   });
 }
 
+test('an employee sees Saturday marked as a non-working day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-19T09:00:00Z'));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'calendar-day-loading', { stylesheet: true, heading: 'Tagesansicht' });
+  await page.getByRole('button', { name: 'Einträge zeigen' }).click();
+  await expect(page.getByRole('main').getByText('Kein Arbeitstag', { exact: true })).toBeVisible();
+});
+
 for (const [date, note, holidays] of [
   ['2026-12-26', 'Urlaub', ['2. Weihnachtstag']],
   ['2026-12-19', 'Kein Arbeitstag', []],

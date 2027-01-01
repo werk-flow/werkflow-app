@@ -23988,6 +23988,38 @@ export type Database = {
         };
         Returns: string;
       };
+      create_client_contact_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_organization_id: string;
+          p_values: Json;
+        };
+        Returns: {
+          client_id: string;
+          created_at: string;
+          created_by: string | null;
+          email: string | null;
+          id: string;
+          is_active: boolean;
+          is_primary: boolean;
+          name: string;
+          notes: string | null;
+          organization_id: string;
+          phone: string | null;
+          role: string | null;
+          site_id: string | null;
+          site_role: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "client_contacts";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_client_follow_up: {
         Args: {
           p_actor_id: string;
@@ -24091,6 +24123,39 @@ export type Database = {
         SetofOptions: {
           from: "*";
           to: "client_requests";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      create_client_site_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_organization_id: string;
+          p_values: Json;
+        };
+        Returns: {
+          access_notes: string | null;
+          city: string | null;
+          client_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          is_active: boolean;
+          is_primary: boolean;
+          name: string;
+          notes: string | null;
+          organization_id: string;
+          postal_code: string | null;
+          primary_contact_id: string | null;
+          source_number: string | null;
+          street: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "client_sites";
           isOneToOne: true;
           isSetofReturn: false;
         };
@@ -31997,6 +32062,41 @@ export type Database = {
           p_shown: Json;
         };
         Returns: undefined;
+      };
+      update_shown_project: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: {
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          execution_override_reason: string | null;
+          execution_state_override:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          name: string;
+          organization_id: string;
+          planned_end_date: string | null;
+          planned_start_date: string | null;
+          project_number: string | null;
+          site_id: string | null;
+          status_override: Database["public"]["Enums"]["project_status"] | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "projects";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
       update_shown_work_schedule: {
         Args: {

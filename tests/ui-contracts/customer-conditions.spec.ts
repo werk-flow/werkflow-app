@@ -15,6 +15,7 @@ test('a discount above 100 % and a price row without a Leistung mark their field
   // Filled from the newest version, from today on.
   await expect(dialog.getByRole('textbox', { name: 'Material' })).toHaveValue('10');
   await expect(dialog.getByRole('textbox', { name: 'Arbeit' })).toHaveValue('5');
+  await expect(dialog.getByRole('textbox', { name: 'Anfahrt' })).toBeEditable();
   await expect(dialog.getByRole('textbox', { name: 'Preis netto je Einheit' })).toHaveValue('68,00');
 
   await dialog.getByRole('textbox', { name: 'Arbeit' }).fill('150');

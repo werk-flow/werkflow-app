@@ -379,6 +379,33 @@ test('reconnect recovers a write made after an earlier read inside the disconnec
   await expect(page.getByLabel('Daten')).toHaveText('nach der Lücke');
 });
 
+test('reconnect does not treat a failed read as coverage of missed updates', async ({ page }) => {
+  await resolveRead(page, 0, '', false);
+  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
+  await page.evaluate(() => window.calendarContract.status('CHANNEL_ERROR'));
+  await page.getByRole('button', { name: 'Aktualisieren' }).click();
+  await readCount(page, 2);
+  await resolveRead(page, 1, '', false);
+  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('2');
+  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
+  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
+  await page.clock.runFor(151);
+  await readCount(page, 3);
+  await resolveRead(page, 2, 'wiederhergestellt');
+  await expect(page.getByLabel('Daten')).toHaveText('wiederhergestellt');
+});
+
+test('a reconnect supersedes a held read that started before the channel recovered', async ({ page }) => {
+  await page.evaluate(() => window.calendarContract.status('CHANNEL_ERROR'));
+  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
+  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
+  await page.clock.runFor(151);
+  await readCount(page, 2);
+  await resolveRead(page, 1, 'nach Wiederverbindung');
+  await resolveRead(page, 0, 'vor Wiederverbindung');
+  await expect(page.getByLabel('Daten')).toHaveText('nach Wiederverbindung');
+});
+
 // Decision D5: a focus or visibility return re-reads only after a real absence.
 async function goAway(page: Page): Promise<void> {
   await page.evaluate(() => {

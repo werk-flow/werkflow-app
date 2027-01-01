@@ -49,6 +49,7 @@ test('an employee’s empty desktop week has a keyboard entry point and nothing 
   await calendar.getByRole('button', { name: 'Erneut versuchen', exact: true }).press('Enter');
   const grid = calendar.getByRole('grid', { name: 'Plantafel' });
   await expect(grid.getByRole('row', { name: 'Alex Test', exact: true })).toBeVisible();
+  await expect(grid.getByRole('rowheader').getByText('0/8 Std.')).toBeVisible();
   await expect(grid.getByRole('button')).toHaveCount(0);
   const monday = boardCell(page, 'alex', '2026-09-07');
   await expect(monday).toHaveAttribute('tabindex', '0');

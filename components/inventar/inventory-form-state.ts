@@ -1,5 +1,6 @@
-import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
-import type { UpsertInventoryItemInput } from '@/lib/inventory/action-inputs';
+import { ANSWER_LOST, CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
+import type { UpdateInventoryItemInput } from '@/lib/inventory/action-schemas';
+import type { InventoryItemCreateInput } from '@/lib/inventory/action-inputs';
 import type { InventoryItemType, InventoryLocationType, InventoryOverviewItem } from '@/lib/inventory/types';
 import { NEW_SUPPLIER_VALUE } from './supplier-quick-create-dialog';
 import { parseDecimalInput } from '@/lib/ui/decimal';
@@ -187,6 +188,7 @@ export function getInventoryActionErrorMessage(error: string): string {
     location_not_found: 'Das ausgewählte Lager wurde nicht gefunden.',
     category_not_found: 'Die ausgewählte Kategorie wurde nicht gefunden.',
     supplier_not_found: 'Der ausgewählte Lieferant wurde nicht gefunden.',
+    item_changed: CHANGED_MEANWHILE,
     item_not_found: 'Der Artikel wurde nicht gefunden.',
     barcode_taken: 'Dieser Barcode gehört schon zu einem anderen Artikel.',
     unit_has_pack_sizes:
@@ -206,13 +208,8 @@ export function getInventoryActionErrorMessage(error: string): string {
   return describeFailure(error, messages, 'Die Aktion konnte nicht abgeschlossen werden.');
 }
 
-/** The save payload of the item form; only a create carries the start stock. */
-export function buildItemSaveInput(
-  itemForm: ItemFormState,
-  initialQuantity: number,
-): UpsertInventoryItemInput {
+function articleValues(itemForm: ItemFormState) {
   return {
-    ...(itemForm.id !== null ? { id: itemForm.id } : { attemptKey: itemForm.attemptKey }),
     name: itemForm.name,
     itemType: itemForm.itemType,
     description: itemForm.description,
@@ -220,6 +217,23 @@ export function buildItemSaveInput(
     unit: itemForm.unit,
     internalSku: itemForm.internalSku,
     manufacturer: itemForm.manufacturer,
+    isBillable: itemForm.isBillable,
+    globalMinimumStock: parseDecimalInput(normalizeDecimalText(itemForm.globalMinimumStock)),
+    globalTargetStock: itemForm.globalTargetStock.trim()
+      ? parseDecimalInput(normalizeDecimalText(itemForm.globalTargetStock))
+      : null,
+    trackIndividualAssets: itemForm.itemType === 'tool' || itemForm.itemType === 'asset',
+    notes: itemForm.notes,
+  };
+}
+
+export function buildItemCreateInput(
+  itemForm: ItemFormState,
+  initialQuantity: number,
+): InventoryItemCreateInput {
+  return {
+    ...articleValues(itemForm),
+    attemptKey: itemForm.attemptKey,
     supplierId:
       itemForm.supplierId === NONE_VALUE || itemForm.supplierId === NEW_SUPPLIER_VALUE
         ? null
@@ -228,16 +242,48 @@ export function buildItemSaveInput(
     supplierArticleNumber: itemForm.supplierArticleNumber,
     purchasePriceCents: centsFromInput(itemForm.purchasePrice),
     salePriceCents: centsFromInput(itemForm.salePrice),
-    isBillable: itemForm.isBillable,
-    globalMinimumStock: parseDecimalInput(normalizeDecimalText(itemForm.globalMinimumStock)),
-    globalTargetStock: itemForm.globalTargetStock.trim()
-      ? parseDecimalInput(normalizeDecimalText(itemForm.globalTargetStock))
-      : null,
     trackQuantity: true,
-    trackIndividualAssets: itemForm.itemType === 'tool' || itemForm.itemType === 'asset',
     barcode: itemForm.barcode,
-    notes: itemForm.notes,
-    initialLocationId: itemForm.id ? null : itemForm.initialLocationId || null,
-    initialQuantity: itemForm.id ? null : initialQuantity,
+    initialLocationId: itemForm.initialLocationId || null,
+    initialQuantity,
   };
+}
+
+/** Compare form strings, but keep the original nulls and numbers for the database. */
+export function buildItemUpdateInput(
+  form: ItemFormState,
+  opened: InventoryOverviewItem,
+): UpdateInventoryItemInput {
+  const initial = itemToForm(opened);
+  const values = articleValues(form);
+  type Fields = UpdateInventoryItemInput['expected'];
+  const changes: Fields = {};
+  const expected: Fields = {};
+
+  function change<Key extends keyof Fields>(key: Key, value: Fields[Key]) {
+    changes[key] = value;
+    expected[key] = opened[key];
+  }
+
+  for (const key of [
+    'name',
+    'itemType',
+    'description',
+    'categoryId',
+    'unit',
+    'internalSku',
+    'manufacturer',
+    'isBillable',
+    'globalMinimumStock',
+    'globalTargetStock',
+    'notes',
+  ] as const) {
+    // „5,0“ for 5 is the same number, not a change.
+    if (form[key] !== initial[key] && values[key] !== opened[key]) change(key, values[key]);
+  }
+  if (form.itemType !== initial.itemType && values.trackIndividualAssets !== opened.trackIndividualAssets) {
+    change('trackIndividualAssets', values.trackIndividualAssets);
+  }
+  if (form.barcode !== initial.barcode && form.barcode.trim()) change('primaryBarcode', form.barcode);
+  return { id: opened.id, ...changes, expected };
 }

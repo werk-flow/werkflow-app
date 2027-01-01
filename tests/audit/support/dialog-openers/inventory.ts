@@ -597,6 +597,7 @@ export const COMMERCIAL_OPENERS = {
   'commercial.credit-expect': creditOpener('expect'),
   'commercial.credit-assign': creditOpener('assign'),
   'commercial.credit-give-up': creditOpener('giveUp'),
+  'commercial.credit-take-back': creditOpener('takeBack'),
   'commercial.offset': {
     trigger: async ({ page, world }) => {
       const suffix = await surfaceFixture(world, 'commercial.open-items', () =>
