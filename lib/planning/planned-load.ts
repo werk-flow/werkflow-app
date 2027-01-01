@@ -230,6 +230,16 @@ function addProposalSelfOverlaps(
   }
 }
 
+/**
+ * What an approved absence takes from the day. A holiday or closure day owes nothing by itself and holds
+ * no school, so only a vacation or sickness that covers it makes the person absent.
+ */
+function approvedAbsenceMinutes(target: DailyTarget): number {
+  const dayOff = target.isHoliday || target.isClosureDay;
+  if (dayOff && (!target.absence || target.absence.type === 'school')) return 0;
+  return Math.max(0, target.baseTargetMinutes - target.targetMinutes);
+}
+
 function buildCapacityDayContexts(input: {
   employeeRecordIds: string[];
   uniqueDates: string[];
@@ -272,7 +282,7 @@ function buildCapacityDayContexts(input: {
         localDate: date,
         targetMinutes: target.isHoliday || target.isClosureDay ? 0 : target.baseTargetMinutes,
         targetSource: target.isClosureDay ? 'closure' : target.isHoliday ? 'holiday' : target.source,
-        approvedAbsenceMinutes: Math.max(0, target.baseTargetMinutes - target.targetMinutes),
+        approvedAbsenceMinutes: approvedAbsenceMinutes(target),
         pendingAbsenceMinutes: pending.reduce(
           (minutes, request) =>
             Math.max(
