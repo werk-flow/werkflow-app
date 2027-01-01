@@ -31,8 +31,8 @@ create or replace function public.list_time_correction_history_page(
     where (request.own and exists (
       select 1 from held
       where held.has_access
-        and held.subject_employee_record_id is not distinct from request.subject_employee_record_id
-        and held.subject_user_id is not distinct from request.subject_user_id
+        and held.subject_employee_record_id = request.subject_employee_record_id
+        and held.subject_user_id = request.subject_user_id
     )) or (
       -- A delegate can see another member's request even if that member
       -- no longer holds the record. A former member has no role to cover.
