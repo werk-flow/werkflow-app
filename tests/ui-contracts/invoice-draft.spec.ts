@@ -520,6 +520,20 @@ test('the Admin returns a waiting invoice with a note, and a failed return keeps
   await expect(note).toHaveValue('Leistungszeitraum prüfen');
 });
 
+test('an open release or return closes when its viewer is no Admin any more', async ({ page }) => {
+  for (const [step, role] of [
+    ['Freigeben', 'alertdialog'],
+    ['Zurückgeben', 'dialog'],
+  ] as const) {
+    await openDraft(page, 'waiting');
+    await nextStep(page).getByRole('button', { name: step }).click();
+    await expect(page.getByRole(role)).toBeVisible();
+    await page.evaluate(() => window.uiContractLoseAdmin?.());
+    await expect(page.getByRole(role)).toHaveCount(0);
+    await expect(main(page).getByRole('button')).toHaveCount(0);
+  }
+});
+
 test('Büro reads who submitted a waiting invoice and gets no step', async ({ page }) => {
   await openDraft(page, 'waiting-buero');
   await expect(nextStep(page)).toContainText(SUBMITTED);

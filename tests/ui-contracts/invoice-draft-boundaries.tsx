@@ -133,6 +133,8 @@ declare global {
      * own refresh, such as a retry, reads it unchanged.
      */
     uiContractDraftRead?: (read: 'newer' | 'same' | 'failed') => void;
+    /** Renders a waiting invoice again for a viewer who is no Admin any more. */
+    uiContractLoseAdmin?: () => void;
   }
 }
 
@@ -162,6 +164,14 @@ function IssuedInvoice() {
       deliveries={null}
     />
   );
+}
+
+function WaitingRecord({ page }: { page: WaitingPage }) {
+  const [isAdmin, setIsAdmin] = useState(page.isAdmin);
+  useEffect(() => {
+    window.uiContractLoseAdmin = () => setIsAdmin(false);
+  }, []);
+  return <InvoiceWaiting {...page} isAdmin={isAdmin} />;
 }
 
 function DraftPage({ page, issued }: { page: Page; issued: boolean }) {
@@ -214,7 +224,7 @@ export function InvoiceDraftContractFixture() {
               </RecordNavigation>
             </OrganizationProvider>
           ) : isWaiting(example) ? (
-            <InvoiceWaiting {...WAITING_EXAMPLES[example]} />
+            <WaitingRecord page={WAITING_EXAMPLES[example]} />
           ) : (
             <DraftPage page={example === 'issued' ? OPEN : EXAMPLES[example]} issued={example === 'issued'} />
           )}

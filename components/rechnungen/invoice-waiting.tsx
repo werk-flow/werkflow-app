@@ -44,6 +44,8 @@ export function InvoiceWaiting({
   // What the last „Freigeben“ found at fault; the invoice keeps waiting.
   const [findings, setFindings] = useState<IssueFinding[]>([]);
   const [open, setOpen] = useState<'release' | 'return' | null>(null);
+  // Who is no Admin any more keeps no dialog of the Admin's.
+  if (!isAdmin && open !== null) setOpen(null);
   const confirmation = useIssueConfirmation({ invoice, onFindings: setFindings, releasing: true });
   const changeRelease = (next: boolean) => {
     confirmation.onOpenChange(next);
