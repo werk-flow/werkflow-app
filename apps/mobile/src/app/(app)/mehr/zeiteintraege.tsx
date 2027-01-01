@@ -6,15 +6,19 @@ import {
   TIME_ENTRY_STATUS_LABELS,
 } from '@werkflow/copy/time-entries';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { OwnTimePage, Section } from '@/components/own-time/own-time-page';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonLine } from '@/components/ui/skeleton-line';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
+import { openCorrectionsOnWeb } from '@/components/web-pages';
 import {
   ADDED_LATER,
+  ANSWER_ON_WEB,
   CORRECT,
   CORRECT_END,
   dateRange,
@@ -38,24 +42,49 @@ const styles = StyleSheet.create({
   activity: { gap: 6 },
   // The words of a button stand where the row's do.
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -8, marginBottom: -8 },
+  failure: { marginTop: 8 },
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
 });
 
+/** The way to answer the office's question about the correction of `target`, which says so when the phone opens no browser. */
+function AnswerOnWeb({ target }: { target: string }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      {error && (
+        <View style={styles.failure}>
+          <Banner tone="error" message={error} />
+        </View>
+      )}
+      <View style={styles.actions}>
+        <Button
+          variant="link"
+          label={ANSWER_ON_WEB}
+          spoken={`${ANSWER_ON_WEB}, ${target}`}
+          onPress={() => void openCorrectionsOnWeb().then(setError)}
+        />
+      </View>
+    </>
+  );
+}
+
 /**
  * One activity: from when to when and how long, its job, what the office decides or decided about it, and
- * the ways to correct it.
+ * the ways to correct it, or to answer the office's question about a correction.
  */
 function ActivityRow({ activity, time }: { activity: OwnActivity; time: OwnTimeView }) {
   const router = useRouter();
   const { filed } = useOwnTime();
   const pill = STATUS_PILLS[activity.status];
   const review = reviewOf(activity, filed);
+  const open = review === 'month_closed' ? null : review;
   const job = activity.jobId && time.jobs.find(({ id }) => id === activity.jobId);
-  const edges = review === 'in_review' ? [] : correctableEdges(activity, time);
+  const edges = open ? [] : correctableEdges(activity, time);
   const notes = [
     ...(activity.start?.isManual || activity.end?.isManual ? [ADDED_LATER] : []),
     ...(review === 'month_closed' ? [REVIEW_LABELS.month_closed] : []),
   ];
+  const target = `${TIME_ACTIVITY_LABELS[activity.kind]} ${intervalSpanLabel(activity)}`;
   return (
     <View className="border-b border-border" style={styles.row}>
       <View accessible style={styles.activity}>
@@ -65,10 +94,10 @@ function ActivityRow({ activity, time }: { activity: OwnActivity; time: OwnTimeV
           <Text tone="quiet">{intervalDurationLabel(activity)}</Text>
         </View>
         {job && <Text tone="quiet">{jobLabel(job)}</Text>}
-        {(pill || review === 'in_review') && (
+        {(pill || open) && (
           <View style={styles.line}>
             {pill && <StatusPill state={pill} label={TIME_ENTRY_STATUS_LABELS[activity.status]} />}
-            {review === 'in_review' && <StatusPill state="waiting" label={REVIEW_LABELS.in_review} />}
+            {open && <StatusPill state="waiting" label={REVIEW_LABELS[open]} />}
           </View>
         )}
         {notes.length > 0 && (
@@ -87,7 +116,7 @@ function ActivityRow({ activity, time }: { activity: OwnActivity; time: OwnTimeV
                 key={edge}
                 variant="quiet"
                 label={label}
-                spoken={`${label}, ${TIME_ACTIVITY_LABELS[activity.kind]} ${intervalSpanLabel(activity)}`}
+                spoken={`${label}, ${target}`}
                 onPress={() =>
                   router.push({ pathname: '/mehr/zeitkorrektur', params: { activity: activity.id, edge } })
                 }
@@ -96,6 +125,7 @@ function ActivityRow({ activity, time }: { activity: OwnActivity; time: OwnTimeV
           })}
         </View>
       )}
+      {review === 'question' && <AnswerOnWeb target={target} />}
     </View>
   );
 }

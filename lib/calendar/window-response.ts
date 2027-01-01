@@ -36,6 +36,7 @@ const recordedEntry = z.object({
   pendingCorrectionKind: z
     .enum(['add', 'edit', 'delete', 'split', 'reclassify', 'reallocate', 'reassign', 'missed_clock'])
     .optional(),
+  pendingCorrectionAwaitsCaller: z.boolean().optional(),
   isProvisionalCorrection: z.boolean().optional(),
 });
 const timeEntry = recordedEntry.extend({ recorded: z.array(recordedEntry).optional() });
