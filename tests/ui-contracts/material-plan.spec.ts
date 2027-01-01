@@ -63,6 +63,12 @@ for (const scenario of ['unchanged', 'changed quantity', 'already listed'] as co
     await expectHeldWrite(page, 'create-job-material-line', 'create-job-material-line');
     await expect(lines).toHaveCount({ unchanged: 0, 'changed quantity': 1, 'already listed': 1 }[scenario]);
     await expect(dialog).toBeVisible({ visible: !changed });
+    if (!changed) {
+      // The waiting dialog takes no edit that its save would not send.
+      const quantity = dialog.getByRole('textbox', { name: 'Menge', exact: true });
+      await quantity.focus();
+      await expect(quantity).not.toBeFocused();
+    }
     await answerHeldWrite(page, null);
     await expect(dialog).toBeHidden();
     await expect(lines.getByRole('status', { name: 'Wird gespeichert', exact: true })).toHaveCount(0);
