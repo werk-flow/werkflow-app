@@ -25,6 +25,7 @@ mock.module('next/cache', () => ({ updateTag: () => {}, revalidatePath: () => {}
 
 const { updateOffer } = await import('@/lib/offers/actions');
 const { readWorkSkontoTerms } = await import('@/lib/offers/reads');
+const { readSentRevision } = await import('@/lib/offers/decision-reads');
 
 const header = {
   offerId: ownOfferId,
@@ -239,3 +240,15 @@ for (const role of ['admin', 'buero'] as const) {
   world.rpc = () => ({ data: null, error: { code: '08006', message: 'connection_failure' } });
   assert.deepEqual(await readWorkSkontoTerms(jobTarget), { success: false, error: 'load_failed' });
 }
+
+// The Annahme asks for a tier only when the sent revision hands it the tiers it froze.
+const revisionRow = { organization_id: ORGANIZATION_A, offer_id: ownOfferId, content: [] };
+world.tables.offer_revisions = [
+  { ...revisionRow, revision: 1, skonto_tiers: [] },
+  { ...revisionRow, revision: 2, skonto_tiers: willert },
+];
+assert.deepEqual(await readSentRevision(ORGANIZATION_A, ownOfferId, 1), { content: [], skontoTiers: [] });
+assert.deepEqual(await readSentRevision(ORGANIZATION_A, ownOfferId, 2), {
+  content: [],
+  skontoTiers: willert,
+});
