@@ -1,0 +1,122 @@
+tests/ui-contracts/accounting-month.spec.ts#1	keep	yes	A failed refresh could leave closing enabled on stale totals or discard the expanded booking list before retry.	-
+tests/ui-contracts/accounting-month.spec.ts#2	keep	yes	An earlier reversal number could open an editor for the current customer account despite the mismatch.	-
+tests/ui-contracts/accounting-month.spec.ts#3	keep	yes	A batch retry could change the submitted numbers or mark unrelated fields invalid after a transport failure.	-
+tests/ui-contracts/accounting-month.spec.ts#4	keep	yes	Refreshing during a DATEV name repair could replace the draft or drop the original version, city or VAT identifier on retry.	-
+tests/ui-contracts/accounting-month.spec.ts#5	keep	yes	An address repair could start from the moved customer's address or a later number change could overwrite partner details.	-
+tests/ui-contracts/accounting-month.spec.ts#6	keep	yes	An unanswered close could lose its original fingerprint or attempt key when a newer preview arrives and then fails to refresh.	-
+tests/ui-contracts/accounting-month.spec.ts#7	keep	yes	A first close could navigate before confirmation, open the wrong batch or leave the returned list without its draft.	-
+tests/ui-contracts/accounting-months.spec.ts#1	keep	yes	Removing reserved summary space could move the phone's accounting tabs when only one month or none remains outstanding.	-
+tests/ui-contracts/accounting-months.spec.ts#2	keep	yes	The office could open the wrong predecessor or see another handover's amount and status in the month list.	-
+tests/ui-contracts/accounting-months.spec.ts#3	keep	yes	A late document could merge with a rejected batch or lose its negative balance after a realtime signal.	-
+tests/ui-contracts/accounting-months.spec.ts#4	keep	yes	An empty month could prompt unnecessary account setup or show the wrong first available date.	-
+tests/ui-contracts/accounting-months.spec.ts#5	keep	yes	Failed refresh could leave stale handovers actionable or keep the previous summary after a successful retry.	-
+tests/ui-contracts/accounting-months.spec.ts#6	keep	yes	The loading note could offer restricted settings during a company change or shift when six months appear.	-
+tests/ui-contracts/accounting-months.spec.ts#7	keep	yes	An initial read failure could leave placeholder rows and no working retry to restore months and summary.	-
+tests/ui-contracts/accounting-months.spec.ts#8	keep	yes	Mismatched breakpoints could hide both accounting layouts or show duplicate handovers as the tablet table appears.	-
+tests/ui-contracts/calendar.spec.ts#1	keep	yes	Removing the organization filter could subscribe the calendar to foreign rows or let another company's job trigger a read.	-
+tests/ui-contracts/calendar.spec.ts#2	keep	yes	A clock event could supersede a manual refresh and silently leave the board and queues behind.	-
+tests/ui-contracts/calendar.spec.ts#3	keep	yes	A failed board could count as complete, so clock events never recover its missing changes.	-
+tests/ui-contracts/calendar.spec.ts#4	keep	yes	Clock events could skip the time window entirely or reload both unchanged planning sources for every punch.	-
+tests/ui-contracts/calendar.spec.ts#5	keep	yes	A time event could mask a visit move in the same batch, leaving the board and queues stale.	-
+tests/ui-contracts/calendar.spec.ts#6	keep	yes	A clock event during reconnection could narrow recovery to the window and miss planning changes made offline.	-
+tests/ui-contracts/calendar.spec.ts#7	keep	yes	Typing could drop a clock event or leave planning data stale after the note loses focus.	-
+tests/ui-contracts/calendar.spec.ts#8	keep	yes	Manual refresh could join a clock read that never requested the board.	-
+tests/ui-contracts/calendar.spec.ts#9	keep	yes	A successful parked list could hide a failed undated list and prevent the next clock event repairing it.	-
+tests/ui-contracts/calendar.spec.ts#10	keep	yes	A clock event could discard the first pending queue response and leave parked jobs missing.	-
+tests/ui-contracts/calendar.spec.ts#11	keep	yes	A parked request that never answers could block all later visit updates even after a save completes.	-
+tests/ui-contracts/calendar.spec.ts#12	keep	yes	A late parked read failure could leave the queue marked complete so later clock changes never retry it.	-
+tests/ui-contracts/calendar.spec.ts#13	keep	yes	A clock result arriving mid-edit could suppress the full read needed after typing ends.	-
+tests/ui-contracts/calendar.spec.ts#14	keep	no	Bypassing the shared delay could read before cache invalidation and leave the calendar stale after a burst across job and visit tables.	-
+tests/ui-contracts/calendar.spec.ts#15	keep	no	A job event could move the calendar during typing or never appear after blur.	-
+tests/ui-contracts/calendar.spec.ts#16	keep	no	A job read already underway could replace the calendar under the cursor before the user finishes typing.	-
+tests/ui-contracts/calendar.spec.ts#17	keep	no	The parked list could apply its separate pending response mid-edit or miss the replacement read after blur.	-
+tests/ui-contracts/calendar.spec.ts#18	keep	no	A late blocker note could change the parking panel during typing or leave the old note after blur.	-
+tests/ui-contracts/calendar.spec.ts#19	keep	no	Focusing an untouched field could freeze live updates indefinitely until the user clicks away.	-
+tests/ui-contracts/calendar.spec.ts#20	keep	no	Treating search as an edit could freeze the filtered list while the user watches for changes.	-
+tests/ui-contracts/calendar.spec.ts#21	keep	yes	A manual read during disconnection could suppress recovery of a later write that emitted no event to this client.	-
+tests/ui-contracts/calendar.spec.ts#22	keep	yes	A failed manual read during a gap could count as current and prevent recovery on reconnect.	-
+tests/ui-contracts/calendar.spec.ts#23	keep	yes	A response started before reconnection could overwrite the recovered calendar with an older snapshot.	-
+tests/ui-contracts/calendar.spec.ts#24	keep	no	After a long absence the calendar could miss changes, or a reconnect could incorrectly wait for the absence threshold.	-
+tests/ui-contracts/calendar.spec.ts#25	keep	yes	Treating channel join as replication readiness could leave route and calendar readers missing database changes after a connection error.	-
+tests/ui-contracts/calendar.spec.ts#26	keep	yes	Queued row, deletion or readiness callbacks from the previous organization could still refresh the new organization's views.	-
+tests/ui-contracts/calendar.spec.ts#27	keep	yes	Navigation or a manual refresh could overwrite an optimistic change before the save finishes or leave refresh stuck afterward.	-
+tests/ui-contracts/calendar.spec.ts#28	keep	yes	A day save could refresh only that day and leave the retained week stale when reopened.	-
+tests/ui-contracts/calendar.spec.ts#29	keep	yes	A week seeded only with time entries could count as complete for missing jobs and prevent the requested day loading correctly.	-
+tests/ui-contracts/calendar.spec.ts#30	keep	yes	Switching companies could leave the previous company's optimistic data visible or run its delayed save refresh.	-
+tests/ui-contracts/calendar.spec.ts#31	keep	yes	Rapid day and week switches could let an obsolete day response replace the newer window or cancel the needed week.	-
+tests/ui-contracts/calendar.spec.ts#32	keep	yes	Returning to a loaded day could let the abandoned day's response replace it or leave the calendar loading.	-
+tests/ui-contracts/calendar.spec.ts#33	keep	yes	Cancelling an in-flight catch-up on return could leave the previously loaded day showing data from before the event.	-
+tests/ui-contracts/calendar.spec.ts#34	keep	yes	A late response from the previous organization could replace the new organization's calendar.	-
+tests/ui-contracts/calendar.spec.ts#35	keep	no	A cancelled request could falsely signal failure or a real refresh failure could silently discard the displayed week.	-
+tests/ui-contracts/calendar.spec.ts#36	keep	yes	A pending read could report a spurious error over an optimistic save or erase its result before confirmation.	-
+tests/ui-contracts/calendar.spec.ts#37	keep	yes	A failed or twice-completed save could release another active save, allowing refresh too soon or blocking it permanently.	-
+tests/ui-contracts/calendar.spec.ts#38	keep	yes	Space or a label click could toggle working hours twice or inadvertently switch appointments too.	-
+tests/ui-contracts/calendar.spec.ts#39	keep	yes	A failed closure refresh could erase an existing closure or a successful retry could leave a removed closure visible.	-
+tests/ui-contracts/calendar.spec.ts#40	keep	no	The assignment deletion in a move's own transaction could restart the pending confirmation read and delay showing the confirmed visit.	-
+tests/ui-contracts/calendar.spec.ts#41	keep	yes	A visit event arriving before save confirmation could trigger a premature read or prevent the required read after confirmation.	-
+tests/ui-contracts/calendar.spec.ts#42	keep	yes	Filtering all earlier commits as save echoes could silently discard another person's delayed job update.	-
+tests/ui-contracts/calendar.spec.ts#43	keep	yes	Matching only the transaction timestamp could hide another visit moved in the same millisecond.	-
+tests/ui-contracts/client-relations.spec.ts#1	keep	yes	A denied contact archive could leave the contact hidden or attach its permission error to the wrong section.	-
+tests/ui-contracts/client-relations.spec.ts#2	keep	no	The customer list could show the original job date instead of the next visit or strand users in an empty filter.	-
+tests/ui-contracts/client-relations.spec.ts#3	delete	no	Reducing project count padding to ten pixels or shifting a placeholder slightly leaves the same work and controls available.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#4	keep	yes	A failed work refresh could discard an open creation dialog or leave stale filtered jobs actionable.	-
+tests/ui-contracts/client-relations.spec.ts#5	delete	no	A slightly taller placeholder heading at 340 pixels changes no assignment or available action.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#6	keep	yes	An accepted archive could reappear as an active site when refreshed route data arrives.	-
+tests/ui-contracts/client-relations.spec.ts#7	keep	yes	Removing the edited record during refresh could turn an update into creation of a duplicate contact or site.	-
+tests/ui-contracts/client-relations.spec.ts#8	keep	yes	Retrying an address edit could overwrite a newer access code or silently compare against the colleague's changed city.	-
+tests/ui-contracts/client-relations.spec.ts#9	keep	yes	Phone formatting could trigger an unintended write or a notes edit could reset another person's new primary contact.	-
+tests/ui-contracts/client-relations.spec.ts#10	keep	yes	A failed refresh around an archive could hide the refusal inside inert content or lose the restored row.	-
+tests/ui-contracts/client-relations.spec.ts#11	keep	yes	A failed refresh or subsequent recovery could erase unsaved notes or omit them from the eventual update.	-
+tests/ui-contracts/client-relations.spec.ts#12	keep	yes	A malformed stored email could submit without marking and focusing the problem, or clearing it could still block saving.	-
+tests/ui-contracts/client-relations.spec.ts#13	delete	no	Changing the desktop field gap from 24 to 20 pixels preserves both editable fields and their order.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#14	keep	no	Dismissing a contact or site editor could leave keyboard focus on the page body instead of the add or edit button.	-
+tests/ui-contracts/client-relations.spec.ts#15	keep	yes	Changing an unrelated name could hide a refused site assignment or clearing the site could leave the role selector active.	-
+tests/ui-contracts/client-relations.spec.ts#16	keep	yes	A rejected site number could lose its accessible error on an unrelated edit or remain marked after correction.	-
+tests/ui-contracts/client-relations.spec.ts#17	keep	yes	Closing the role list could submit an unintended role change if the editor form also wraps the list.	-
+tests/ui-contracts/client-relations.spec.ts#18	rows	no	Drop only the cancel border width assertion. A visible border changes neither validation focus nor keyboard return to the selected role.	nothing, accepted
+tests/ui-contracts/client-relations.spec.ts#19	keep	yes	Clearing the required date could erase the server's holder refusal and move focus past the first unresolved error.	-
+tests/ui-contracts/client-relations.spec.ts#20	keep	yes	The role editor could close during a pending end request or fail to focus the refused end date for correction.	-
+tests/ui-contracts/client-relations.spec.ts#21	keep	yes	Ending the scheduled owner's role could target the current owner or submit a date before the future role starts.	-
+tests/ui-contracts/client-relations.spec.ts#22	keep	yes	A future invoice recipient could appear responsible today if the site summary omitted the effective date.	-
+tests/ui-contracts/client-relations.spec.ts#23	keep	yes	The editor could announce an unconfirmed role end or lose focus when the previous action disappears.	-
+tests/ui-contracts/client-relations.spec.ts#24	keep	yes	An accepted write with unchanged route data could falsely announce an updated role list and discard the open edit.	-
+tests/ui-contracts/client-relations.spec.ts#25	keep	yes	A failed role read could expose actions against an unknown history or strand keyboard users after retry.	-
+tests/ui-contracts/entry-details.spec.ts#1	keep	yes	Deletion could close both dialogs before confirmation or leave the calendar showing a deleted block.	-
+tests/ui-contracts/entry-details.spec.ts#2	keep	yes	A refused deletion could dismiss confirmation or imply that recorded time changed despite the refusal.	-
+tests/ui-contracts/entry-details.spec.ts#3	keep	yes	The editor could split or clip the Berlin date or break and shift digits, obscuring the recorded times.	-
+tests/ui-contracts/entry-details.spec.ts#4	keep	yes	A break without an end could keep accruing after clock-out or count as work while still running.	-
+tests/ui-contracts/entry-details.spec.ts#5	keep	yes	Office staff could open the wrong worker or project job from recorded time, or leave the dialog covering the destination.	-
+tests/ui-contracts/entry-details.spec.ts#6	keep	yes	Employees could get a link to the office personnel page from their own time entry.	-
+tests/ui-contracts/entry-details.spec.ts#7	keep	yes	A pending approval could allow a concurrent break edit or navigation away before a refusal appears.	-
+tests/ui-contracts/entry-details.spec.ts#8	keep	yes	Approval or rejection could confirm changed hours without requiring a fresh look at the new block.	-
+tests/ui-contracts/entry-details.spec.ts#9	keep	yes	Removing a break or cancelling an edit could strand keyboard focus when the pressed control disappears.	-
+tests/ui-contracts/entry-details.spec.ts#10	keep	yes	A refused correction could erase the typed clock-out or leave an obsolete error after editing again.	-
+tests/ui-contracts/entry-details.spec.ts#11	keep	yes	The dialog could omit the second break from total minutes or retain the old total after refresh.	-
+tests/ui-contracts/entry-details.spec.ts#12	keep	yes	Editing two breaks could lose the divider between the first end and second start, making their paired times harder to distinguish.	-
+tests/ui-contracts/entry-details.spec.ts#13	keep	yes	A submitted block could expose deletion or clip the approval and rejection controls on narrow screens.	-
+tests/ui-contracts/entry-details.spec.ts#14	keep	yes	A closed period could still offer edits or approvals without explaining why the block is locked.	-
+tests/ui-contracts/request-edit.spec.ts#1	keep	yes	A summary edit after refresh could overwrite hidden caller details or rewrite untouched receipt and callback times.	-
+tests/ui-contracts/request-edit.spec.ts#2	keep	yes	A reverted edit could create a spurious write, while removing a callback could omit the explicit null and leave it scheduled.	-
+tests/ui-contracts/request-edit.spec.ts#3	keep	yes	An assignee access refusal could discard the typed summary or leave the user unaware that another assignee is needed.	-
+tests/ui-contracts/request-edit.spec.ts#4	keep	yes	A stale retry could adopt the changed caller as its comparison value, overwrite a colleague's edit or lose the draft before reopening.	-
+tests/ui-contracts/time-approvals.spec.ts#1	keep	yes	A card could stay available for a second approval or announce success before the server accepts the entry.	-
+tests/ui-contracts/time-approvals.spec.ts#2	keep	yes	Adding a break could leave the accessible work total unchanged or lose the saved break times when reopening the card.	-
+tests/ui-contracts/time-approvals.spec.ts#3	keep	yes	An already reviewed entry could stay hidden after refusal or appear changed despite a failed decision.	-
+tests/ui-contracts/time-approvals.spec.ts#4	keep	yes	Loss of approval responsibility could trigger a success banner or leave the session visible after a manual refresh.	-
+tests/ui-contracts/time-approvals.spec.ts#5	keep	yes	A responsibility refusal could bring back a session already removed from the reviewer's queue until someone refreshes manually.	-
+tests/ui-contracts/time-approvals.spec.ts#6	keep	yes	A refused change request could disappear permanently from the queue or misleadingly appear approved.	-
+tests/ui-contracts/time-approvals.spec.ts#7	keep	yes	A stale correction revision could leave its approval card missing or disabled after refusal.	-
+tests/ui-contracts/time-approvals.spec.ts#8	keep	yes	Bulk approval could cover a changed clock-out without requiring the reviewer to see and confirm the revised hours.	-
+tests/ui-contracts/time-approvals.spec.ts#9	keep	yes	A single card could approve or reject hours changed since display without restoring the updated time for another decision.	-
+tests/ui-contracts/time-approvals.spec.ts#10	keep	yes	A refresh down to one session could unmount the bulk confirmation and hide the refusal before the reviewer dismisses it.	-
+tests/ui-contracts/time-approvals.spec.ts#11	keep	yes	Retrying bulk approval could rebuild the submitted entry list from refreshed cards instead of repeating the exact confirmed versions and order.	-
+tests/ui-contracts/time-approvals.spec.ts#12	keep	yes	Moving a submitted shift could leave its break on the original date or inflate the displayed working time.	-
+tests/ui-contracts/time-approvals.spec.ts#13	keep	yes	Typing midnight for a lone clock-out could advance its business date twice when the reviewer moves it one day.	-
+tests/ui-contracts/time-approvals.spec.ts#14	keep	yes	Reviewing one submission split across jobs could omit entries from the decision or allow deletion of a shared break boundary.	-
+tests/ui-contracts/time-approvals.spec.ts#15	keep	yes	A failed detail read could leave a card with no retry or trigger unnecessary detail reads before editing.	-
+tests/ui-contracts/time-approvals.spec.ts#16	keep	yes	Open details could ignore a changed end time or fail to deduct a newly recorded break outside the submission.	-
+tests/ui-contracts/time-approvals.spec.ts#17	keep	yes	Refreshing during an edit could replace the typed end or submit newer versions that bypass conflict detection.	-
+tests/ui-contracts/time-approvals.spec.ts#18	keep	yes	A job split could discard an open edit, silently change its target or leave the old dialog covering the new choices.	-
+tests/ui-contracts/time-approvals.spec.ts#19	keep	yes	Losing the clock-out on refresh could turn a typed end into a falsely successful save with no change sent.	-
+tests/ui-contracts/time-approvals.spec.ts#20	keep	yes	An empty queue could discard the active draft or keep the removed submission actionable after cancellation.	-
+tests/ui-contracts/time-approvals.spec.ts#21	keep	yes	Saving an edit after its submission disappears could resurrect its card or leave another session's approval disabled.	-
