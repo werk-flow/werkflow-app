@@ -86,6 +86,17 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-conversion-dialog.tsx#OfferConversionDialog|In Arbeit übernehmen': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
   },
+  'components/rechnungen/incoming/credit-dialogs.tsx#CreditDialog|{title}': {
+    audits: [
+      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.credit-expect' },
+      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.credit-assign' },
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.credit-give-up',
+      },
+    ],
+  },
   ...INVOICE_DIALOG_INVENTORY,
   'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {
     audits: [{ route: '/rechnungen/eingang', role: 'admin', opener: 'commercial.incoming-duplicate' }],

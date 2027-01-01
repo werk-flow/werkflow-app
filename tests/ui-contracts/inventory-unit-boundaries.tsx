@@ -6,8 +6,10 @@ import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
 import { InventoryContent } from '@/components/inventar/inventory-content';
+import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
 import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
@@ -16,8 +18,9 @@ import { answerReads } from './background-read-boundaries';
 import { ENTRIES, basket, order } from './inventory-movements-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
-// An article saved before the unit list with a unit outside it: its form
-// refuses a save until a unit from the list is chosen.
+// An article saved before the unit list with a unit outside it, beside one
+// with a listed unit: the catalog card and row mark only the first, and its
+// form refuses a save until a unit from the list is chosen.
 
 declare global {
   interface Window {
@@ -153,6 +156,22 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>
+      <section aria-label="Katalogkarten" className="space-y-2">
+        {[legacyItem, listedItem].map((item) => (
+          <article key={item.id} aria-label={`Karte ${item.name}`} className="rounded-md border p-3">
+            <InventoryItemPhoneRow locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
+          </article>
+        ))}
+      </section>
+      <Table aria-label="Katalogtabelle">
+        <TableBody>
+          {[legacyItem, listedItem].map((item) => (
+            <TableRow key={item.id} aria-label={`Zeile ${item.name}`}>
+              <InventoryItemCells locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
       <LocationsView
         locations={places}
         transferLocations={places}

@@ -136,6 +136,19 @@ async function openWithStarters(page: Page, width: number, given: KiStarter[] = 
   await openStart(page, width);
 }
 
+test('the phone start offers the first three questions of the company and leaves out the fourth', async ({
+  page,
+}) => {
+  await openWithStarters(page, 375);
+  const shown = starters(page).getByRole('button').filter({ visible: true });
+  await expect(shown).toHaveText([
+    /^Welche Aufträge haben noch keinen/,
+    /^Fasse die Anfrage/,
+    /^Welche Aufträge sind geparkt/,
+  ]);
+  await expect(starters(page).getByRole('button', { name: /^Was ist bei Familie Berger/ })).toBeHidden();
+});
+
 test('a tapped question sends the Anfrage by its number, never its customer, and leaves the draft', async ({
   page,
 }) => {

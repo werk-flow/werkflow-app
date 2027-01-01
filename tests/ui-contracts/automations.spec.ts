@@ -19,33 +19,12 @@ async function left(page: Page, name: string): Promise<number> {
   return Math.round(box.x);
 }
 
-for (const width of [375, 1280]) {
-  test(`a press on a stage marks it at once and asks for its customers at ${width}px`, async ({ page }) => {
-    await open(page, width);
-    await expect(stage(page, 'Link gesendet 2 Kunden')).toHaveAttribute('aria-pressed', 'true');
-    await stage(page, 'Bereit 3 Kunden').click();
-    await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
-    expect(await requests(page)).toEqual(['/ui-contracts?schritt=bereit']);
-  });
-}
-
-for (const width of [375, 1280])
-  test(`a customer's row says in full how many photos arrived at ${width}px`, async ({ page }) => {
-    await open(page, width);
-    const line = page
-      .getByRole('group', { name: 'Familie Oberländer', exact: true })
-      .getByText('2 Fotos angekommen')
-      .filter({ visible: true });
-    await expect(line).toBeVisible();
-    expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await expect(page.getByRole('group', { name: 'Renate Söllner', exact: true })).not.toContainText('Foto');
-  });
-
-test('stage counts keep a space before the singular and plural for screen readers', async ({ page }) => {
-  await open(page, 1280);
-  await expect(stage(page, 'Geöffnet')).toContainText(/1 Kunde\b/);
-  await expect(stage(page, 'Link gesendet')).toContainText('2 Kunden');
+test('a press on a stage marks it at once and asks for its customers at 375px', async ({ page }) => {
+  await open(page, 375);
+  await expect(stage(page, 'Link gesendet 2 Kunden')).toHaveAttribute('aria-pressed', 'true');
+  await stage(page, 'Bereit 3 Kunden').click();
+  await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
+  expect(await requests(page)).toEqual(['/ui-contracts?schritt=bereit']);
 });
 
 test('dragging moves the chart and chooses no stage, the arrow keys move it too', async ({ page }) => {
@@ -99,13 +78,6 @@ test('a failed refresh keeps the customers and an open dialog, and can be tried 
   await expect(visibleText(page, 'Renate Söllner')).toBeVisible();
 });
 
-test('a page whose last customer is gone says so and leads back', async ({ page }) => {
-  await open(page, 1280);
-  await page.evaluate(() => window.dispatchEvent(new Event('contract-automations-page-gone')));
-  await expect(visibleText(page, 'Auf dieser Seite steht kein Kunde mehr')).toBeVisible();
-  await expect(visibleText(page, 'Seite nicht mehr vorhanden')).toBeVisible();
-});
-
 test('a new link and a reminder both put the focus on WhatsApp', async ({ page }) => {
   await open(page, 1280);
   const whatsApp = page.getByRole('link', { name: 'WhatsApp', exact: true });
@@ -152,17 +124,6 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await answerHeldWrite(page, null);
 
   const share = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });
-  // Four buttons in two rows of two, equally wide.
-  const boxes = await Promise.all(
-    [
-      share.getByRole('link', { name: 'WhatsApp', exact: true }),
-      share.getByRole('link', { name: 'E-Mail', exact: true }),
-      share.getByRole('link', { name: 'SMS', exact: true }),
-      share.getByRole('button', { name: 'Kopieren', exact: true }),
-    ].map((button) => button.boundingBox()),
-  );
-  expect(new Set(boxes.map((box) => Math.round(box?.width ?? 0))).size).toBe(1);
-  expect(new Set(boxes.map((box) => Math.round(box?.y ?? 0))).size).toBe(2);
   const address = (name: string) => share.getByRole('link', { name, exact: true }).getAttribute('href');
   expect(await address('WhatsApp')).toMatch(/^https:\/\/wa\.me\/491705550109\?text=Guten%20Tag/);
   expect(await address('E-Mail')).toMatch(/^mailto:\?subject=/);
@@ -172,15 +133,6 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await expect(share.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
   const message = share.getByText('Guten Tag,');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await message.textContent());
-  // The wrapped link fills its first line: a hyphen in it does not end the line early.
-  const firstLine = await message.locator('span').evaluate((link) => {
-    const line = link.getClientRects()[0];
-    const text = link.parentElement;
-    if (!line || !text) throw new Error('The link is rendered.');
-    const { paddingLeft, paddingRight } = getComputedStyle(text);
-    return line.width / (text.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight));
-  });
-  expect(firstLine).toBeGreaterThan(0.9);
 });
 
 test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({

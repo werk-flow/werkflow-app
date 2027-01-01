@@ -197,9 +197,6 @@ function Figures() {
   return week && <WeeklyFigures read={week} icon={<KindIcon action={ChartColumn} />} />;
 }
 
-/** The page column beside the 256 px sidebar at 768 px, where the placeholder is measured. */
-const COLUMN_AT_768 = { width: 512, height: 900, display: 'flex', flexDirection: 'column' } as const;
-
 export function OfficeStartContractFixture() {
   const { view, role, saved, figures } = calendarCase();
   const office = role !== 'employee';
@@ -270,12 +267,6 @@ export function OfficeStartContractFixture() {
           <OfficeStartView attention={attention} />
         </div>
       ))}
-      {/* What the office sees first: the server's placeholder until the calendar's code arrives. */}
-      <main data-testid="office-start-placeholder" style={COLUMN_AT_768}>
-        <ListPanesPage title="Start">
-          <OfficeStartPanesSkeleton />
-        </ListPanesPage>
-      </main>
     </>
   );
 }

@@ -161,6 +161,36 @@ for (const width of [375, 1280]) {
   });
 }
 
+test('the outdated notice keeps the gutter of the record and the place of the phone search and report', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'period-record-admin', {
+    ...settings,
+    // The app shell's own value for the phone (components/sidebar/app-shell.tsx).
+    extraCss: settings.extraCss + '@media (width < 48rem) { main { --shell-actions: 5rem; } }',
+  });
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'November 2026', exact: true })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  const notice = main.getByRole('status').filter({ hasText: 'eventuell nicht mehr aktuell' });
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const region = await main.locator('[data-stale]').boundingBox();
+    const box = await notice.boundingBox();
+    const heading = await main
+      .getByRole('heading', { name: 'November 2026', exact: true, includeHidden: true })
+      .boundingBox();
+    const step = await nextStepPanel(page).boundingBox();
+    if (!region || !box || !heading || !step) throw new Error('Missing notice or record');
+    expect(box.x, `left edge at ${width}`).toBe(heading.x);
+    expect(box.y, `space above at ${width}`).toBeGreaterThan(region.y);
+    const right = box.x + box.width;
+    // The phone's two 44 px buttons stand 4 px from the edge.
+    if (width < 768) expect(right, 'clear of the buttons').toBeLessThanOrEqual(region.x + region.width - 92);
+    else expect(right, `right edge at ${width}`).toBe(step.x + step.width);
+  }
+});
+
 test('the close remains pending until the server answers and names a running clock on refusal', async ({
   page,
 }) => {

@@ -2,6 +2,7 @@
 // and every legacy entry write maps the database's closed-period refusal
 // (SQLSTATE WFP01, a close that won the race against the action's own check)
 // to period_closed. The file spawns itself: module mocks stay in the child.
+import { insertManualTimeEntries } from '@/lib/testing/fixtures/manual-entry-insert';
 import assert from 'node:assert/strict';
 import { expect, mock, test } from 'bun:test';
 import { createInMemoryAdmin, seenRows, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
@@ -104,10 +105,13 @@ async function runFixture(): Promise<void> {
           ? refusingWrites(admin.from(table))
           : admin.from(table),
       // The trigger refuses writes only: the read of approved corrections still answers.
-      rpc: (name: string, args?: Record<string, unknown>) =>
-        database.refusesEntryWrites && name !== 'read_time_correction_applications'
-          ? Promise.resolve(triggerRefusal)
-          : admin.rpc(name, args),
+      rpc: (name: string, args?: Record<string, unknown>) => {
+        if (database.refusesEntryWrites && name !== 'read_time_correction_applications')
+          return Promise.resolve(triggerRefusal);
+        if (name === 'insert_manual_time_entries' && args)
+          return Promise.resolve(insertManualTimeEntries(tables, args));
+        return admin.rpc(name, args);
+      },
     };
   };
 

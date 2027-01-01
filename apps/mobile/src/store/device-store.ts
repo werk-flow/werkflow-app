@@ -188,6 +188,8 @@ const MIGRATIONS: readonly string[] = [
   END`,
   // An explicit resend renews delivery without changing the recorder's capture time.
   'ALTER TABLE customer_decisions ADD COLUMN resent_at TEXT',
+  // When a lost membership stopped a booking. One the server refused by itself has none and stays.
+  'ALTER TABLE material_bookings ADD COLUMN lost_at TEXT',
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
