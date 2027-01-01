@@ -9,16 +9,24 @@ function runQueue({
   position,
   reason,
   failing = 'nothing',
+  file = { filename: 'lib/example.ts' },
   stack = null,
   results = [],
+  frontBuildStartedAt,
+  afterWait = {},
 }: {
   position?: number;
   reason?: string;
   /** The `gh` command or mutation that fails. */
   failing?: string;
+  /** The PR's one changed file, as GitHub lists it. */
+  file?: { filename: string; previous_filename?: string };
   stack?: { size: number } | null;
   /** GitHub's answers for a stacked entry: first to the request, then to each read of its result. */
   results?: unknown[];
+  frontBuildStartedAt?: string;
+  /** What GitHub answers differently about the PR from the second read on. */
+  afterWait?: { isDraft?: boolean };
 } = {}) {
   const stub = temporaryDirectory('queue-pr-');
   const pullRequest = {
@@ -31,7 +39,10 @@ function runQueue({
     changedFiles: 1,
     mergeQueueEntry: position ? { position } : null,
   };
-  const mergeQueue = { entries: { totalCount: 0, nodes: [] } };
+  const headCommit = frontBuildStartedAt && { checkSuites: { nodes: [{ createdAt: frontBuildStartedAt }] } };
+  const mergeQueue = { entries: { totalCount: 0, nodes: headCommit ? [{ headCommit }] : [] } };
+  const answer = (pull: typeof pullRequest) =>
+    JSON.stringify({ data: { repository: { pullRequest: pull, mergeQueue } } });
   const writes = join(stub, 'writes');
   writeFileSync(writes, '');
   const answers = join(stub, 'answers');
@@ -40,7 +51,10 @@ function runQueue({
     join(stub, 'gh'),
     `#!/bin/sh
 case "$*" in
-  *query=query*) echo "$PULL" ;;
+  *query=query*)
+    if [ -e "$WRITES.read" ]; then echo "$PULL_AFTER_WAIT"; else echo "$PULL"; fi
+    : > "$WRITES.read"
+    ;;
   *'/files?'*) echo "$FILES"  ;;
   *)
     echo "$*" >> "$WRITES"
@@ -58,20 +72,36 @@ esac
 `,
     { mode: 0o755 },
   );
-  const args = ['442', ...(reason ? ['--reason', reason] : [])];
+  // Each wait then ends at once and leaves its length.
+  const waits = join(stub, 'waits');
+  writeFileSync(waits, '');
+  const noWait = join(stub, 'no-wait.ts');
+  writeFileSync(
+    noWait,
+    `import { appendFileSync } from 'node:fs';
+Bun.sleep = async (length) => appendFileSync(${JSON.stringify(waits)}, length + '\\n');`,
+  );
+  const args = [
+    '--preload',
+    noWait,
+    'scripts/ci/queue-pr.ts',
+    '442',
+    ...(reason ? ['--reason', reason] : []),
+  ];
   const env = {
     NODE_ENV: 'test',
     PATH: stub,
     // Bun keeps its compiled files there; without them each start takes twice as long.
     HOME: homedir(),
-    FILES: JSON.stringify([[{ filename: 'lib/example.ts' }]]),
+    FILES: JSON.stringify([[file]]),
     WRITES: writes,
     ANSWERS: answers,
     FAILING: failing,
-    PULL: JSON.stringify({ data: { repository: { pullRequest, mergeQueue } } }),
+    PULL: answer(pullRequest),
+    PULL_AFTER_WAIT: answer({ ...pullRequest, ...afterWait }),
   } as const;
-  const result = spawnSync(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { encoding: 'utf8', env });
-  return { ...result, writes: readFileSync(writes, 'utf8') };
+  const result = spawnSync(process.execPath, args, { encoding: 'utf8', env });
+  return { ...result, writes: readFileSync(writes, 'utf8'), waits: readFileSync(waits, 'utf8') };
 }
 
 test('ordinary entry pins the head read from GitHub', () => {
@@ -112,11 +142,37 @@ test('a stacked PR that GitHub cannot queue fails with the reason', () => {
   expect(result.stdout).toBe('');
 });
 
+test('text far back in the queue leaves it and enters at the front, without a comment', () => {
+  const result = runQueue({ position: 7, file: { filename: 'docs/README.md' } });
+  expect(result.status).toBe(0);
+  // GitHub refuses a PR that is still queued.
+  expect(result.writes).toMatch(/dequeuePullRequest[^]*enqueuePullRequest[^]*jump: true/);
+  expect(result.writes).not.toContain('pr comment');
+});
+
+test('code renamed to text keeps its place', () => {
+  const file = { filename: 'docs/README.md', previous_filename: 'lib/example.ts' };
+  const result = runQueue({ position: 7, file });
+  expect(result.status).toBe(0);
+  expect(result.writes).toBe('');
+});
+
 test('queued code keeps its place without any write', () => {
   const result = runQueue({ position: 3 });
   expect(result.status).toBe(0);
   expect(result.writes).toBe('');
   expect(result.stdout).toContain('position 3');
+});
+
+test('a queued stacked PR keeps its place: a reason is refused, and text stays where it is', () => {
+  const jump = runQueue({ position: 3, reason: 'Repairs main', stack: { size: 2 } });
+  expect(jump.status).toBe(1);
+  expect(jump.stderr).toContain('dissolve its stack first');
+  expect(jump.writes).toBe('');
+  const text = runQueue({ position: 7, file: { filename: 'docs/README.md' }, stack: { size: 2 } });
+  expect(text.status).toBe(0);
+  expect(text.stdout).toContain('position 7');
+  expect(text.writes).toBe('');
 });
 
 test('a jump posts its reason, then leaves the queue and enters it with the read head', () => {
@@ -141,4 +197,19 @@ test('a reason that GitHub refuses moves nothing', () => {
   const result = runQueue({ position: 3, reason: 'Repairs main', failing: 'comment' });
   expect(result.status).not.toBe(0);
   expect(result.writes).not.toContain('PullRequest');
+});
+
+test('a PR that becomes a draft while its jump waits is refused, and nothing was written before', () => {
+  const result = runQueue({
+    position: 3,
+    reason: 'Repairs main',
+    frontBuildStartedAt: '2026-01-01T00:00:00Z',
+    afterWait: { isDraft: true },
+  });
+  expect(result.stdout).toContain('#442 waits');
+  // The refusal came with the second read, not after the longest wait.
+  expect(result.waits).toBe('60000\n');
+  expect(result.writes).toBe('');
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('not open and ready for review');
 });

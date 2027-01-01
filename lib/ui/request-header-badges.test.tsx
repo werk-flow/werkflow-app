@@ -8,3 +8,10 @@ test('an urgent request keeps its warning in the header while it is being clarif
   expect(header).toContain('In Klärung');
   expect(header).toContain('Hoch');
 });
+
+for (const status of ['umgewandelt', 'hinzugefuegt', 'geschlossen'] as const) {
+  test(`an urgent request keeps its warning in the header after ${status}`, () => {
+    const header = renderToStaticMarkup(<RequestHeaderBadges status={status} urgency="hoch" />);
+    expect(header).toContain('Hoch');
+  });
+}

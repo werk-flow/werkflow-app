@@ -1,6 +1,7 @@
 import { loadEnvLocal } from '../tests/golden/support/env';
 import { readDevProject } from '../lib/security/dev-management-api';
 import {
+  HOSTED_ADVISOR_EXCEPTIONS,
   advisorProblems,
   advisorResponseSchema,
   authConfigProblems,
@@ -22,10 +23,10 @@ async function problemsFor(mode: string): Promise<string[]> {
       readDevProject('advisors/security'),
       readDevProject('advisors/performance'),
     ]);
-    return advisorProblems([
-      ...advisorResponseSchema.parse(security).lints,
-      ...advisorResponseSchema.parse(performance).lints,
-    ]);
+    return advisorProblems(
+      [...advisorResponseSchema.parse(security).lints, ...advisorResponseSchema.parse(performance).lints],
+      HOSTED_ADVISOR_EXCEPTIONS,
+    );
   }
   throw new Error(`Unknown mode "${mode}". Use auth or advisors.`);
 }

@@ -5,7 +5,6 @@ import {
   DAY_LANE_HEIGHT,
   DAY_MIN_ITEM_WIDTH,
   DAY_NAME_COLUMN_PX,
-  DAY_TRAY_HEIGHT,
   type TimedItem,
 } from '@/lib/calendar/day-layout';
 import { cn } from '@/lib/utils';
@@ -74,11 +73,15 @@ export const timelineNameProps = {
   style: NAME_WIDTH,
 };
 
-export function timelineRowProps(lanes: number, trayHeight: number) {
-  const minHeight = trayHeight + lanes * DAY_LANE_HEIGHT;
+/** A field worker's touch target needs more than the tray (`--calendar-track` in app/globals.css). */
+const TRAY_HEIGHT = 'var(--calendar-track, 32px)';
+const trayOffset = (untimed: boolean) => (untimed ? TRAY_HEIGHT : '0px');
+
+export function timelineRowProps(lanes: number, untimed: boolean) {
+  const minHeight = `calc(${trayOffset(untimed)} + ${lanes * DAY_LANE_HEIGHT}px)`;
   return {
     className: 'group/row flex flex-1',
-    style: { minHeight, maxHeight: Math.max(minHeight, DAY_LANE_HEIGHT * 3) },
+    style: { minHeight, maxHeight: `max(${minHeight}, ${DAY_LANE_HEIGHT * 3}px)` },
   };
 }
 
@@ -93,13 +96,14 @@ export const DAY_TIMELINE_CLASS = 'calendar-hour-grid relative min-w-0 flex-1 bo
 
 export const timelineTrayProps = {
   className: 'sticky flex max-w-full items-center gap-1 overflow-x-hidden px-1',
-  style: { left: DAY_NAME_COLUMN_PX, width: 'min(100%, 100vw)', height: DAY_TRAY_HEIGHT },
+  style: { left: DAY_NAME_COLUMN_PX, width: 'min(100%, 100vw)', height: TRAY_HEIGHT },
 };
 
-export function timelineLane(lane: number, count: number, trayHeight: number) {
+export function timelineLane(lane: number, count: number, untimed: boolean) {
+  const tray = trayOffset(untimed);
   return {
-    laneTop: `calc(${trayHeight}px + (100% - ${trayHeight}px) * ${lane / count} + 3px)`,
-    laneHeight: `calc((100% - ${trayHeight}px) / ${count} - 6px)`,
+    laneTop: `calc(${tray} + (100% - ${tray}) * ${lane / count} + 3px)`,
+    laneHeight: `calc((100% - ${tray}) / ${count} - 6px)`,
   };
 }
 

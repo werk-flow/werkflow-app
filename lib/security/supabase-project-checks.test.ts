@@ -7,6 +7,7 @@ import {
   ADVISOR_EXCEPTIONS,
   AUTH_POSTURE,
   ENABLED_AUTH_SWITCHES,
+  HOSTED_ADVISOR_EXCEPTIONS,
   advisorProblems,
   authConfigProblems,
   cliAdvisorResponseSchema,
@@ -162,6 +163,15 @@ describe('Supabase advisors', () => {
   test('an exception the advisor no longer reports fails as stale', () => {
     expect(advisorProblems(reviewedLints.slice(1))).toEqual([
       `stale advisor exception ${reviewedLints[0]?.cache_key}: the advisor no longer reports it.`,
+    ]);
+  });
+
+  test('the accepted code length passes on a hosted project only, and fails once it is stale', () => {
+    const shortCode = lint('auth_otp_short_length', 'WARN', ['SECURITY'], 'auth_otp_short_length');
+    expect(advisorProblems([...reviewedLints, shortCode], HOSTED_ADVISOR_EXCEPTIONS)).toEqual([]);
+    expect(advisorProblems([...reviewedLints, shortCode])).toHaveLength(1);
+    expect(advisorProblems(reviewedLints, HOSTED_ADVISOR_EXCEPTIONS)).toEqual([
+      'stale advisor exception auth_otp_short_length: the advisor no longer reports it.',
     ]);
   });
 

@@ -30,7 +30,7 @@ async function openDialog(page: Page): Promise<Locator> {
 }
 
 /** Chooses the supplier and two synthetic files, then asks for the preview. */
-async function openPreview(page: Page): Promise<Locator> {
+async function requestPreview(page: Page): Promise<Locator> {
   const dialog = await openDialog(page);
   await dialog.getByRole('combobox', { name: /Großhändler/ }).click();
   await page.getByRole('option', { name: 'Großhandel Nordrohr', exact: true }).click();
@@ -42,6 +42,11 @@ async function openPreview(page: Page): Promise<Locator> {
     });
   }
   await dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
+  return dialog;
+}
+
+async function openPreview(page: Page): Promise<Locator> {
+  const dialog = await requestPreview(page);
   await expect(dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.')).toBeVisible();
   return dialog;
 }
@@ -81,7 +86,16 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
 });
 
 test('„Andere Dateien wählen“ leads back to the files and confirms nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
   const dialog = await openPreview(page);
+  const note = dialog.getByText('Vorschau der Lieferung. Noch ist nichts übernommen.');
+  await expect(note).toBeInViewport({ ratio: 1 });
+  // A truncated note keeps its text and its box.
+  const hidden = await note.evaluate((element) => ({
+    below: element.scrollHeight - element.clientHeight,
+    beside: element.scrollWidth - element.clientWidth,
+  }));
+  expect(hidden).toEqual({ below: 0, beside: 0 });
   await dialog.getByRole('button', { name: 'Andere Dateien wählen', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true })).toBeVisible();
   await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
@@ -323,6 +337,43 @@ test('the browser reads the files and sends only their parsed lines, each part s
       1024 * 1024,
     );
   }
+});
+
+test('closing the preview drops it on the server', async ({ page }) => {
+  const dialog = await openPreview(page);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
+  // The dropped preview must not come back: its „Übernehmen“ would name an import the server no longer has.
+  const again = await openDialog(page);
+  await expect(again.getByRole('button', { name: 'Übernehmen', exact: true })).toHaveCount(0);
+  // Its supplier and files are gone too: one press must not read the closed delivery a second time.
+  await again.getByRole('button', { name: 'Vorschau anzeigen', exact: true }).click();
+  await expect(again.getByText('Wähle den Großhändler, von dem die Lieferung stammt.')).toBeVisible();
+  await expect(again.getByText('Wähle mindestens eine Datei der Lieferung.')).toBeVisible();
+  expect((await contract(page)).opened).toHaveLength(1);
+});
+
+test('a delivery the browser cannot read says why and sends nothing', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractWholesalerImport.readerFails = true;
+  });
+  const dialog = await requestPreview(page);
+  await expect(
+    dialog.getByText(
+      'Die Lieferung konnte nicht gelesen werden. Prüfe, ob alle Dateien zu einer Lieferung gehören.',
+    ),
+  ).toBeVisible();
+  expect((await contract(page)).opened).toEqual([]);
+});
+
+test('the first part counts as transferred only after the server answers', async ({ page }) => {
+  await page.evaluate(() => {
+    window.uiContractWholesalerImport.stageHeld = true;
+  });
+  const dialog = await requestPreview(page);
+  await expect.poll(async () => (await contract(page)).staged).toHaveLength(1);
+  await expect(dialog.getByRole('status')).toHaveText('Die Zeilen werden übertragen … 0 von 167');
 });
 
 test('a part the server refuses drops the batch and shows no preview', async ({ page }) => {

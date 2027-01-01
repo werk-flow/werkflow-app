@@ -29,11 +29,12 @@ export const contractReplacements: BunPlugin = {
     }));
     builder.onResolve(
       {
-        filter:
-          /^(?:@\/lib\/(?:work-templates\/actions|data\/background-read-client)|\.\/work-template-editor-dialog)$/,
+        filter: /^@\/lib\/(?:work-templates\/actions|qualifications\/actions|data\/background-read-client)$/,
       },
       (args) => {
-        if (args.importer.endsWith('work-templates-content.tsx'))
+        if (
+          /\/(?:work-templates-content\.tsx|use-work-template-editor(?:-options)?\.ts)$/.test(args.importer)
+        )
           return { path: join(import.meta.dir, 'work-templates-boundaries.tsx') };
       },
     );
@@ -140,7 +141,7 @@ export const contractReplacements: BunPlugin = {
       },
     );
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
-      if (args.importer.endsWith('unified-auftraege-desktop-rows.tsx'))
+      if (/\/(?:unified-auftraege-desktop-rows|clients-table)\.tsx$/.test(args.importer))
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
     // The work list's project menu and create form write through these; no contract answers them.

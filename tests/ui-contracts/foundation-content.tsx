@@ -186,7 +186,7 @@ export function ListBlock() {
         <ScrollRegion name="calendar" axes="both">
           <div role="grid" aria-label="Tageskalender" style={{ width: DAY_NAME_COLUMN_PX + 24 * 60 }}>
             <TimelineHeader hourWidth={60} />
-            <div role="row" {...timelineRowProps(1, 0)}>
+            <div role="row" {...timelineRowProps(1, false)}>
               <div role="rowheader" {...timelineNameProps}>
                 <InitialsStack names people={[GRID_PEOPLE[0]]} />
               </div>

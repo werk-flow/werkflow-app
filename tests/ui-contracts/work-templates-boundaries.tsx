@@ -6,7 +6,7 @@ import { WorkTemplatesContentSkeleton } from '@/components/loading-states/work-t
 import { ListPage } from '@/components/shared/list-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
-import type { WorkTemplateSummary } from '@/lib/work-templates/types';
+import type { WorkTemplateDetail, WorkTemplateSummary } from '@/lib/work-templates/types';
 import { ContractPathname } from './service-boundaries';
 
 const published: WorkTemplateSummary = {
@@ -20,6 +20,21 @@ const published: WorkTemplateSummary = {
   updatedAt: '2026-12-01',
   draftVersionId: null,
   currentPublishedVersionId: 'v2',
+};
+/** The archived template as the detail read returns it, with its published version. */
+const archivedDetail: WorkTemplateDetail = {
+  ...published,
+  archivedAt: '2026-12-03',
+  draft: {
+    name: published.name,
+    description: null,
+    items: [],
+    evidence: [],
+    dependencies: [],
+    materials: [],
+    capabilities: [],
+  },
+  history: [],
 };
 const templates: WorkTemplateSummary[] = [
   published,
@@ -42,6 +57,8 @@ declare global {
     templateArchived?: boolean;
     templateReads: number;
     templateOpens: string[];
+    /** The detail read answers with the archived template; otherwise it fails. */
+    templateDetailAnswers?: boolean;
     templateArchives: [string, boolean][];
   }
 }
@@ -87,7 +104,8 @@ window.templateArchives = [];
 export async function readInBackground(kind: string, input: { templateId: string }) {
   if (kind === 'work-template-detail') {
     window.templateOpens.push(input.templateId);
-    return { success: false };
+    if (!window.templateDetailAnswers) return { success: false };
+    return { success: true, data: archivedDetail };
   }
   window.templateReads++;
   if (window.templateFailure) return { success: false };
@@ -103,7 +121,16 @@ export async function setWorkTemplateArchived(id: string, archived: boolean) {
 export async function createWorkTemplate() {
   return { success: false };
 }
-export function TemplateEditorDialog({ detail }: { detail: unknown }) {
-  if (detail) throw new Error('The detail read in this contract always fails.');
-  return null;
+// The editor's writes that no contract submits.
+export async function saveWorkTemplateDraft() {
+  return { success: false };
+}
+export async function publishWorkTemplate() {
+  return { success: false };
+}
+export async function createNextWorkTemplateDraft() {
+  return { success: false };
+}
+export async function createCapability() {
+  return { success: false };
 }
