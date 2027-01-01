@@ -113,7 +113,8 @@ function createInventoryItemOption(
       trackQuantity: true,
       initialQuantity: 0,
     }).catch(() => null);
-    if (result) attempt.settle(attemptKey);
+    // A lost database answer also arrives as a failure, and a refused create keeps no claim, so only success ends the attempt.
+    if (result?.success) attempt.settle(attemptKey);
     if (!result?.success) {
       setCreatedInventoryItems((current) => current.filter((created) => created.id !== tempId));
       resolveOptionId(tempId, '');

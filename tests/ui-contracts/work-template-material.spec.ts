@@ -14,9 +14,7 @@ async function createArticle(page: Page, line: Locator, name: string, saves: num
   if (first) await expectHeldWrite(page, first, ...more);
 }
 
-test('a quick-created article keeps its key after a lost answer, and an answer ends the attempt', async ({
-  page,
-}) => {
+test('a quick-created article keeps its key until it succeeds', async ({ page }) => {
   await openContractFixture(page, 'work-template-material', { heading: 'Geplantes Material' });
   await page.getByRole('button', { name: 'Material', exact: true }).click();
   const line = page.getByTestId('work-template-material');
@@ -38,10 +36,10 @@ test('a quick-created article keeps its key after a lost answer, and an answer e
   const create = z.object({ name: z.string(), attemptKey: uuidSchema });
   const sent = calls.map(({ input }) => create.parse(input));
   expect(sent.map(({ name }) => name)).toEqual(attempts.map(({ name }) => name));
-  const [lost, repeated, afterRefusal, otherName, afterSuccess] = sent.map(({ attemptKey }) => attemptKey);
-  // The repeat of the lost one is the same attempt; its refusal ended it.
-  expect(repeated).toBe(lost);
-  expect(new Set([lost, afterRefusal, otherName, afterSuccess]).size).toBe(4);
+  const [lost, repeated, afterFailure, otherName, afterSuccess] = sent.map(({ attemptKey }) => attemptKey);
+  // A reported failure can hide a saved article just like a lost answer, so each repeat is the same attempt.
+  expect([repeated, afterFailure]).toEqual([lost, lost]);
+  expect(new Set([lost, otherName, afterSuccess]).size).toBe(3);
 });
 
 test('the answer of an earlier quick create leaves the key of a later one alone', async ({ page }) => {
