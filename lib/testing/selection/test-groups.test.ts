@@ -312,7 +312,14 @@ describe('component contract areas', () => {
     expect(componentAreaOwns('customer-', 'tests/ui-contracts/customer.spec.ts')).toBe(false);
   });
 
-  test('the former group id ui:contracts runs every component area', () => {
-    expect(expandGroupAliases(['ui:contracts'], getTestGroups(root))).toEqual(areas.map((area) => area.id));
+  test('the former group id ui:contracts runs every component area beside the other named groups', () => {
+    const groups = getTestGroups(root);
+    const ids = areas.map((area) => area.id);
+    expect(expandGroupAliases(['ui:contracts'], groups)).toEqual(ids);
+    expect(expandGroupAliases(['unit:all', 'ui:contracts', 'sql:planning'], groups)).toEqual([
+      'unit:all',
+      ...ids,
+      'sql:planning',
+    ]);
   });
 });
