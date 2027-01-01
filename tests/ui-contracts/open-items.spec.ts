@@ -480,12 +480,18 @@ for (const width of [768, 1280]) {
     await expect(dialog.getByRole('radio')).toHaveCount(0);
     await amount.fill('5831,00');
     await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
+    // Phone rows offer no payment, but one already open keeps its entry when the window narrows.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(amount).toHaveValue('5831,00');
+    await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeChecked();
     // Playwright's text matchers normalize a non-breaking space to an ordinary one.
     const terms = dialog.getByText('Vereinbart sind 2 % Skonto bis 29.12.2026, das sind 119,00 €.');
     await expect(terms).toBeVisible();
     expect(await terms.textContent()).toContain('119,00\u00a0€.');
     await amount.fill('5800,00');
     await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
+    await page.setViewportSize({ width, height: 900 });
+    await expect(amount).toHaveValue('5800,00');
     await dialog.getByRole('radio', { name: 'Nachlass' }).check();
     const reason = dialog.getByRole('textbox', { name: 'Grund' });
     // A rest that equals the agreed Skonto keeps the Nachlass the office chose.
