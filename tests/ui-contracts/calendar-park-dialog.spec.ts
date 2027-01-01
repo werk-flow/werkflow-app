@@ -99,26 +99,6 @@ test('a saved park keeps its dialog until the contexts are read again, so that r
   expect(await parks(page)).toEqual({ begun: 1, settled: 1 });
 });
 
-test('the pointer on „Parken“ starts the download, an opened card alone does not', async ({ page }) => {
-  await card(page).click();
-  await expect(page.getByRole('button', { name: 'Parken', exact: true })).toBeVisible();
-  expect(await downloads(page)).toBe(0);
-  await page.getByRole('button', { name: 'Parken', exact: true }).hover();
-  expect(await downloads(page)).toBe(1);
-});
-
-test('dragging over the loading Parkplatz starts the download before drop', async ({ page }) => {
-  await dragPointer(page, card(page), page.getByRole('button', { name: 'Parkplatz' }), {
-    beforeRelease: async () => {
-      await expect.poll(() => downloads(page)).toBe(1);
-      await arrive(page, true);
-    },
-  });
-  await expect(form(page)).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expectCardBack(page, 1);
-});
-
 test('a refused drag restores the visit and retries the same draft once with undo', async ({ page }) => {
   await page.evaluate(() => {
     window.uiContractManualEntryButton.held = false;

@@ -12,6 +12,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { deleteEmploymentCondition } from '@/lib/personnel/actions';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getEffectiveCondition, type EmploymentCondition } from '@/lib/personnel/types';
+import { useSavedVersion } from './use-saved-version';
 import { VersionDeleteDialog } from './version-delete-dialog';
 import { EmploymentConditionDialog } from './employment-condition-dialog';
 import { CONDITION_ERROR_MESSAGES } from './employment-condition-format';
@@ -85,11 +86,12 @@ export function EmploymentConditionsSection({
   const router = useRouter();
   const { showBanner } = useBanner();
   const [dialogState, setDialogState] = useState<DialogState>({ mode: 'closed' });
+  const [shown, keepSaved] = useSavedVersion(conditions);
   const { deleteTarget, setDeleteTarget, isDeleting, deleteError, setDeleteError, handleDelete } =
     useEmploymentConditionDelete(router, showBanner);
 
-  const current = getEffectiveCondition(conditions);
-  const sorted = [...conditions].sort((a, b) => b.validFrom.localeCompare(a.validFrom));
+  const current = getEffectiveCondition(shown);
+  const sorted = [...shown].sort((a, b) => b.validFrom.localeCompare(a.validFrom));
   const todayIso = getBusinessTodayIso();
 
   return (
@@ -135,6 +137,7 @@ export function EmploymentConditionsSection({
         <EmploymentConditionDialog
           recordId={recordId}
           condition={dialogState.mode === 'edit' ? dialogState.condition : null}
+          onCorrected={keepSaved}
           onClose={(saved) => {
             setDialogState({ mode: 'closed' });
             if (saved) router.refresh();

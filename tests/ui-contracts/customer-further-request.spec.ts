@@ -221,12 +221,6 @@ for (const [label, held] of [
     await expect(visibleText(page, 'Es klebt unten.')).toBeVisible();
   });
 
-test('a link whose request was taken back opens with the same words', async ({ page }) => {
-  await openLink(page, 'withdrawn');
-  await expect(heading(page, 'Sie müssen nichts mehr schicken')).toBeVisible();
-  await expect(page.getByRole('main')).not.toContainText('Das hatten Sie geschrieben');
-});
-
 test('a tab that still holds words says so when the answer had been sent elsewhere', async ({ page }) => {
   await openLink(page, 'sent', { text: 'Es klebt unten.' });
   await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();

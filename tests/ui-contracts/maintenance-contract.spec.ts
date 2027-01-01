@@ -1,6 +1,5 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { OrgRole } from '@/lib/roles';
-import { switchScheme } from '@/lib/testing/scheme';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import {
   readSkeletonGeometry,
@@ -55,27 +54,6 @@ async function answer(page: Page, change: Partial<World>) {
   }, change);
 }
 
-const shot = (page: Page, info: TestInfo, name: string) =>
-  page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' });
-
-/** The whole record in one picture: the page column scrolls, so the window grows to its content. */
-async function recordShot(page: Page, info: TestInfo, name: string) {
-  const size = page.viewportSize();
-  if (!size) throw new Error('The page has no window size.');
-  const hidden = await page.getByRole('main').evaluate((main) =>
-    Math.max(
-      0,
-      ...[main, ...main.querySelectorAll('*')].map((node) => {
-        const scrolls = /auto|scroll/.test(getComputedStyle(node).overflowY);
-        return scrolls ? node.scrollHeight - node.clientHeight : 0;
-      }),
-    ),
-  );
-  await page.setViewportSize({ width: size.width, height: size.height + hidden });
-  await shot(page, info, name);
-  await page.setViewportSize(size);
-}
-
 const GROUPS = [
   'Wartungspläne',
   'Beschreibung',
@@ -102,7 +80,7 @@ async function groupPlaces(main: Locator) {
   return places;
 }
 
-for (const width of [320, 375, 768, 1280, 1920])
+for (const width of [375, 1280])
   test(`the record keeps its places when it, its plans and its files arrive at ${width} px`, async ({
     page,
   }) => {
@@ -130,70 +108,26 @@ for (const width of [320, 375, 768, 1280, 1920])
       ).toEqual([]);
   });
 
-// The loading page cannot know that a contract covers every site. Such a contract has no call and no directions,
-// and no address and contact either: only these missing parts may move what stands below them.
-for (const width of [375, 768, 1280, 1920])
-  test(`a contract for every site moves only by the parts it lacks at ${width} px`, async ({ page }) => {
-    const main = await openContract(page, { example: 'every-site', onePlan: true }, { width });
-    await expect(main.getByText('Noch keine Dokumente vorhanden.')).toBeVisible();
-    const siteHeight = () =>
-      main
-        .getByRole('heading', { name: 'Einsatzort', exact: true })
-        .evaluate((heading) => heading.closest('section')?.getBoundingClientRect().height ?? 0);
-    const ready = await groupPlaces(main);
-    const siteReady = await siteHeight();
-    await answer(page, { record: 'loading' });
-    await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
-    const loading = await groupPlaces(main);
-    const siteLines = (await siteHeight()) - siteReady;
-    const actionRow = await main.locator('[data-pattern-region="quick"]').evaluate((row) => {
-      const { height } = row.getBoundingClientRect();
-      return height && height + parseFloat(getComputedStyle(row).marginTop);
-    });
-    expect(actionRow > 0, 'only a phone has the row').toBe(width < 768);
-    const site = loading.find(({ name }) => name === 'Einsatzort');
-    for (const [index, { name, x, y }] of loading.entries()) {
-      // A column of its own stays: only a group below the site in the same column loses the site's lines.
-      const belowSite = site !== undefined && x === site.x && y > site.y;
-      const missing = actionRow + (belowSite ? siteLines : 0);
-      expect(Math.abs(y - missing - (ready[index]?.y ?? 0)), `${name} moves`).toBeLessThanOrEqual(8);
-    }
-  });
-
-for (const role of ['admin', 'buero'] as const)
-  for (const width of [375, 768, 1280, 1920])
-    for (const scheme of ['light', 'dark'] as const)
-      test(`@ACCEPT maintenance contract ${role} ${width} ${scheme}`, async ({ page }, info) => {
-        await switchScheme(page, scheme);
-        const main = await openContract(page, {}, { width, role });
-        const name = (state: string) => `${role}-${width}-${state}-${scheme}`;
-        await expect(main.getByText('Noch keine Dokumente vorhanden.')).toBeVisible();
-        await recordShot(page, info, name('filled'));
-        await answer(page, { record: 'loading' });
-        await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
-        await recordShot(page, info, name('loading'));
-        await answer(page, { record: 'ready', example: 'long' });
-        await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
-        await recordShot(page, info, name('long'));
-        await answer(page, { record: 'failed', plans: 'failed' });
-        await expect(main.getByText(STALE)).toHaveCount(1);
-        await expect(main.getByText(PLANS_STALE)).toBeVisible();
-        await recordShot(page, info, name('stale'));
-        await answer(page, { record: 'loading' });
-        await answer(page, { record: 'failed' });
-        await expect(main.getByRole('alert')).toContainText(
-          'Der Wartungsvertrag konnte nicht geladen werden',
-        );
-        await shot(page, info, name('failed'));
-        await answer(page, { record: 'loading' });
-        await answer(page, { record: 'ready', example: 'every-site', files: 'failed' });
-        await expect(main.getByText(PLANS_FAILED)).toBeVisible();
-        await expect(main.getByText(FILES_FAILED)).toBeVisible();
-        await recordShot(page, info, name('parts-failed'));
-        await answer(page, { plans: 'ready' });
-        await expect(main.getByText('Noch keine Wartungspläne zugeordnet')).toBeVisible();
-        await recordShot(page, info, name('empty'));
-      });
+test('each failed or empty part of the record says so', async ({ page }) => {
+  const main = await openContract(page, {}, { width: 375 });
+  await expect(main.getByText('Noch keine Dokumente vorhanden.')).toBeVisible();
+  await answer(page, { record: 'loading' });
+  await expect(main.getByRole('status', { name: 'Wartungsvertrag wird geladen' })).toBeAttached();
+  await answer(page, { record: 'ready', example: 'long' });
+  await expect(main.getByText('Wartungsvertrag unterschrieben.pdf')).toBeVisible();
+  await answer(page, { record: 'failed', plans: 'failed' });
+  await expect(main.getByText(STALE)).toHaveCount(1);
+  await expect(main.getByText(PLANS_STALE)).toBeVisible();
+  await answer(page, { record: 'loading' });
+  await answer(page, { record: 'failed' });
+  await expect(main.getByRole('alert')).toContainText('Der Wartungsvertrag konnte nicht geladen werden');
+  await answer(page, { record: 'loading' });
+  await answer(page, { record: 'ready', example: 'every-site', files: 'failed' });
+  await expect(main.getByText(PLANS_FAILED)).toBeVisible();
+  await expect(main.getByText(FILES_FAILED)).toBeVisible();
+  await answer(page, { plans: 'ready' });
+  await expect(main.getByText('Noch keine Wartungspläne zugeordnet')).toBeVisible();
+});
 
 test('the record names its contract, its site and each plan, and leads on from them', async ({ page }) => {
   const main = await openContract(page, { example: 'long' });

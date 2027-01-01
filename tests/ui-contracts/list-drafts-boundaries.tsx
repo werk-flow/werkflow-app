@@ -16,7 +16,6 @@ const TITLE = 'Heizung austauschen im Mehrfamilienhaus an der Gartenstraße, Obe
 const job = buildJobDraft('record', { title: TITLE, clientId: 'client', plannedDate: '2026-10-05' });
 const project = buildProjectDraft('record', { name: TITLE, clientId: 'client' });
 const none = new Set<string>();
-const record = new Set(['record']);
 const noop = () => undefined;
 
 function WorkRow({ entry, state }: { entry: UnifiedListEntry; state: RowState }) {
@@ -29,8 +28,8 @@ function WorkRow({ entry, state }: { entry: UnifiedListEntry; state: RowState })
       isAdminOrManager
       activeJobIds={none}
       rowFeedback={{
-        pendingIds: state === 'Entwurf' ? record : none,
-        settlingIds: state === 'Speichern' ? record : none,
+        pendingIds: state === 'Entwurf' ? new Set(['record']) : none,
+        settlingIds: none,
       }}
       memberLookup={new Map()}
       jobAssignmentMap={{}}
@@ -40,10 +39,10 @@ function WorkRow({ entry, state }: { entry: UnifiedListEntry; state: RowState })
   );
 }
 
-const ROW_STATES = ['Entwurf', 'Speichern', 'Bestätigt'] as const;
+const ROW_STATES = ['Entwurf', 'Bestätigt'] as const;
 type RowState = (typeof ROW_STATES)[number];
 
-/** The phone rows of a new job, project and customer: as a draft, while saving and confirmed. */
+/** The phone rows of a new job, project and customer: as a draft and confirmed. */
 export function ListDraftsFixture() {
   return (
     <BannerProvider>
@@ -58,7 +57,7 @@ export function ListDraftsFixture() {
           <section aria-label={`Kunde ${state}`}>
             <ClientsTable
               rows={[{ item: customerContractRow(TITLE), isOptimistic: state === 'Entwurf', tempId: null }]}
-              isBusy={() => state === 'Speichern'}
+              isBusy={() => false}
               actions={{
                 isArchivedView: false,
                 onSaved: noop,

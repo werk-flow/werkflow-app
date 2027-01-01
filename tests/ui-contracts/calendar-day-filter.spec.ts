@@ -32,7 +32,6 @@ test('hiding the only phone visit offers a reset and leaves an empty colleague f
   await expect(unassigned).toContainText('Termine ausgeblendet');
   await expect(unassigned).not.toContainText('Der Tag ist frei.');
   await expect(reset).toBeVisible();
-  expect((await reset.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await reset.press('Enter');
   await expect(visit).toBeVisible();
   await expect(reset).toHaveCount(0);

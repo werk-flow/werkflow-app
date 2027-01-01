@@ -20,10 +20,3 @@ Ansicht speichern
 Fällige Wartungen
 Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze Organisation.
 Fällige Wartungen anzeigen
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

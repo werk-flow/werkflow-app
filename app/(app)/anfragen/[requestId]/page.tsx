@@ -30,7 +30,8 @@ import {
   readRequestRow,
   type LabelWave,
 } from '@/lib/requests/detail-reads';
-import { formatProfileName, getManagerAssigneeOptions } from '@/lib/members/profile-name';
+import { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
+import { formatProfileName } from '@/lib/members/profile-name';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 
 /** The request's history as its card lists it: who acted, and whether WerkFlow KI made the change. */

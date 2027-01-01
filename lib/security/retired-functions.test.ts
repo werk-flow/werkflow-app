@@ -94,6 +94,10 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  update_work_schedule:
+    'the deployed production build corrects a Wochenplan through it, without the values the form opened with; update_shown_work_schedule replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
+  update_employment_condition:
+    'the deployed production build corrects a Kondition through it, without the values the form opened with; update_shown_employment_condition replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
   review_time_entries:
     'the deployed production build decides pending entries through it, without the versions the approver saw; review_seen_time_entries replaced it and still calls it (werk-flow/werkflow-planning#1531), so move its body in there and drop it in the first migration after the next production release',
   save_inventory_supplier_connection:
@@ -108,6 +112,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build completes maintenance through it; complete_maintenance_visit replaced it, so drop it in the first migration after the next production release',
   create_organization_with_defaults:
     'the deployed production build creates organizations through it; create_organization_from_subscription replaced it (werk-flow/werkflow-planning#248), so drop it in the first migration after the next production release',
+  update_instruction_item_details:
+    'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   import_inventory_row:
     'the deployed production build books CSV rows through it; drop it in the first migration after the release that ships book_inventory_import (werk-flow/werkflow-planning#371)',
   ensure_inventory_defaults:

@@ -20,6 +20,8 @@ type OutcomeState = 'saved' | 'sent' | 'recorded';
 /** One report. Its id and time belong to the press, so saving it again makes no second one. */
 export type NewOutcome = {
   readonly owner: Owner;
+  /** The sign-in of the press. A lost membership voids it (session/losses.ts). */
+  readonly signIn?: number | undefined;
   readonly operationId: string;
   readonly capturedAt: string;
   readonly report: JobVisitOutcomePayload;

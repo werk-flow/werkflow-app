@@ -11,7 +11,17 @@ assert.match(await refusal(open), /^redirect:\/dashboard$/);
 assert.equal(world.adminClientRequests, 0);
 world.rpc = ({ args }) =>
   args.p_organization_id === ORGANIZATION_A
-    ? { data: { total: 0, has_any: false, to_check_count: 0, disputed_count: 0, rows: [] }, error: null }
+    ? {
+        data: {
+          total: 0,
+          has_any: false,
+          to_check_count: 0,
+          credit_expected_count: 2,
+          disputed_count: 0,
+          rows: [],
+        },
+        error: null,
+      }
     : { data: null, error: { code: 'P0001', message: 'not_authorized' } };
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);

@@ -8,8 +8,6 @@ import { firstOpenWorkspace } from './example-handover';
 
 declare global {
   interface Window {
-    /** Set by a spec's init script: the job has no content to hand over yet. */
-    uiContractHandoverWithoutSources?: boolean;
     /** Renders the review with the props a revalidating action's answer carries. */
     uiContractHandoverServerRender?: (
       patch: Partial<WorkHandoverWorkspace>,
@@ -22,9 +20,7 @@ const NO_OPEN_CHECKS: WorkHandoverGates = { activeClocks: 0, overrideable: [], w
 
 /** The handover review of a job opened for the first time. */
 export function WorkHandoverContractFixture(): React.JSX.Element {
-  const [workspace, setWorkspace] = useState(() =>
-    firstOpenWorkspace(!window.uiContractHandoverWithoutSources),
-  );
+  const [workspace, setWorkspace] = useState(() => firstOpenWorkspace(true));
   const [gates, setGates] = useState(NO_OPEN_CHECKS);
   useEffect(() => {
     window.uiContractHandoverServerRender = (patch, nextGates) => {
