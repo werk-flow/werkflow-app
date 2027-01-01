@@ -24,17 +24,17 @@ type ProjectStatusPill = StatusPillProps<'work' | 'project'> & { children: strin
 
 /**
  * What `StatusPill` shows for a project: its set work state, its set status, or the one its jobs give it.
- * `withOrigin` also says where a status without a work state comes from; `word` leaves that out.
+ * `withOrigin` joins the status and its source for surfaces that show both in one pill.
  */
 export function projectStatusPills(
   project: Pick<Project, 'statusOverride' | 'executionStateOverride'>,
   statusByJobs: ProjectStatusByJobs,
-): { word: ProjectStatusPill; withOrigin: ProjectStatusPill } {
+): { word: ProjectStatusPill; origin: string | null; withOrigin: ProjectStatusPill } {
   const status = effectiveProjectStatus(project.statusOverride, statusByJobs);
   if (project.executionStateOverride || status === 'cancelled' || status === 'interrupted') {
     const state = project.executionStateOverride ?? (status === 'interrupted' ? 'interrupted' : 'cancelled');
     const word: ProjectStatusPill = { domain: 'work', state, children: WORK_EXECUTION_LABELS[state] };
-    return { word, withOrigin: word };
+    return { word, origin: null, withOrigin: word };
   }
   const word: ProjectStatusPill = {
     domain: 'project',
@@ -42,7 +42,7 @@ export function projectStatusPills(
     children: PROJECT_STATUS_LABELS[status],
   };
   const origin = project.statusOverride ? 'Altbestand' : 'automatisch';
-  return { word, withOrigin: { ...word, children: `${word.children} · ${origin}` } };
+  return { word, origin, withOrigin: { ...word, children: `${word.children} · ${origin}` } };
 }
 
 /** The pill of a project in a list, which knows the counts of its jobs. */

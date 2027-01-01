@@ -4,10 +4,10 @@ import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
 import { openContractFixture } from './open-fixture';
 
-async function openField(page: Page) {
-  await page.addInitScript(() => {
-    window.uiContractDriftLayout = { page: 'field', fault: 'live-field' };
-  });
+async function openField(page: Page, example: 'ready' | 'refused' = 'ready') {
+  await page.addInitScript((example) => {
+    window.uiContractDriftLayout = { page: 'field', fault: 'live-field', example };
+  }, example);
   await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
 }
 
@@ -73,4 +73,18 @@ test('a same-job search link reveals equipment when Next changes the fragment wi
   await page.getByRole('link', { name: 'Zur Anlage' }).click();
   await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('main').locator('#anlage-1')).toBeFocused();
+});
+
+test('a link to equipment that failed to load focuses the error and exposes its retry', async ({ page }) => {
+  await openField(page, 'refused');
+  await page.evaluate(() => {
+    location.hash = 'anlage-1';
+  });
+  await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('alert')).toBeFocused();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  const main = page.getByRole('main');
+  await expect(main.locator('[aria-disabled] #anlage-1')).toHaveCount(0);
+  await expect(main.locator('#anlage-1')).toBeVisible();
 });

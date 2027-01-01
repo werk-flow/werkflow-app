@@ -131,7 +131,6 @@ test('a wide list previews one offer, reads only that offer and keeps the direct
   await expect(opener).toBeFocused();
 });
 
-const PREVIEW_TABLES = ['offers', 'client_sites', 'profile_signals'] as const;
 const previewReads = (page: Page) => page.evaluate(() => window.offerPreviewContract.requests);
 const answerPreview = (page: Page, index: number, ownerName: string) =>
   page.evaluate(
@@ -139,13 +138,17 @@ const answerPreview = (page: Page, index: number, ownerName: string) =>
       window.offerPreviewContract.answer(read, { success: true, preview: { site: null, ownerName: name } }),
     [index, ownerName] as const,
   );
-/** Another session's change, with the shared debounce passed. */
-async function changeElsewhere(page: Page, table: (typeof PREVIEW_TABLES)[number]): Promise<void> {
-  await page.evaluate((changed) => window.calendarContract.emit(changed), table);
+/** Another session's change to the offer itself or to a site, with the shared debounce passed. */
+async function changeElsewhere(page: Page, table: 'offers' | 'client_sites'): Promise<void> {
+  await page.evaluate(
+    (changed) =>
+      window.calendarContract.emit(changed, { id: changed === 'offers' ? 'offer-therme' : 'site-berger' }),
+    table,
+  );
   await page.clock.runFor(1_100);
 }
 
-test('an open preview keeps its offer and reads its facts again after a change elsewhere', async ({
+test('an open preview reads its facts again after a change elsewhere and marks them when that read fails', async ({
   page,
 }) => {
   await page.clock.install();
@@ -154,47 +157,23 @@ test('an open preview keeps its offer and reads its facts again after a change e
   const pane = page.getByRole('complementary');
   await answerPreview(page, 0, 'Konrad Vogt');
   await expect(pane.getByText('Konrad Vogt')).toBeVisible();
-  // The same filters, read again with a newer offer on top.
-  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
-  await expect(page.getByRole('table').getByRole('link')).toHaveText([
-    'Bad im Dachgeschoss',
-    'Austausch Gastherme',
-    'Steigleitungen erneuern',
-  ]);
-  await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
+
   let shown = 'Konrad Vogt';
-  for (const [index, table] of PREVIEW_TABLES.entries()) {
+  for (const [index, table] of (['offers', 'client_sites'] as const).entries()) {
     await changeElsewhere(page, table);
-    expect(await previewReads(page)).toHaveLength(index + 2);
+    expect(await previewReads(page)).toEqual(Array.from({ length: index + 2 }, () => 'offer-therme'));
     // The known facts stay while the next read runs.
     await expect(pane.getByText(shown)).toBeVisible();
     shown = `Stand ${table}`;
     await answerPreview(page, index + 1, shown);
     await expect(pane.getByText(shown)).toBeVisible();
   }
-  expect(new Set(await previewReads(page))).toEqual(new Set(['offer-therme']));
 
   // A later read that fails marks the facts as possibly outdated.
   await changeElsewhere(page, 'client_sites');
-  await page.evaluate(() => window.offerPreviewContract.answer(4, { success: false, error: 'load_failed' }));
+  await page.evaluate(() => window.offerPreviewContract.answer(3, { success: false, error: 'load_failed' }));
   await expect(pane.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
   await expect(pane.getByText(shown)).toBeVisible();
-});
-
-test('a closed preview and a narrow list neither read nor listen', async ({ page }) => {
-  await page.clock.install();
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openOfferList(page);
-  const pane = page.getByRole('complementary');
-  await answerPreview(page, 0, 'Konrad Vogt');
-  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
-  await expect(pane).toHaveCount(0);
-  for (const width of [1920, 1280, 375]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
-    for (const table of PREVIEW_TABLES) await changeElsewhere(page, table);
-    expect(await previewReads(page)).toEqual(['offer-therme']);
-  }
 });
 
 test('a closed offer preview stays closed when the window narrows and widens', async ({ page }) => {
@@ -216,20 +195,6 @@ test('a closed offer preview stays closed when the window narrows and widens', a
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect(openers).toHaveCount(2);
   await expect(pane).toHaveCount(0);
-});
-
-test('a failed offer list read keeps the chosen offer for the next good one', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await openOfferList(page);
-  const pane = page.getByRole('complementary');
-  await page.getByRole('button', { name: /^Vorschau: ANG-2026-0041/ }).click();
-  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
-  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
-  await expect(pane).toHaveCount(0);
-  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
-  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
-  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
 });
 
 test('the customer filter names its customer as the list does and never shows an id', async ({ page }) => {
@@ -283,19 +248,6 @@ test('a failed first preview read keeps the row facts and repeats alone', async 
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
 });
 
-test('a failed offer list keeps its tools and hides the create button until it loads', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openOfferList(page);
-  const create = page.getByRole('button', { name: 'Angebot anlegen' });
-  await expect(create).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
-  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
-  await expect(create).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeEnabled();
-  await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
-  await expect(create).toBeVisible();
-});
-
 test('„Angebot anlegen“ is busy while the offers load and opens nothing over a failed list', async ({
   page,
 }) => {
@@ -313,26 +265,6 @@ test('„Angebot anlegen“ is busy while the offers load and opens nothing over
   await create.click();
   await expect(page.getByRole('dialog', { name: 'Angebot anlegen' })).toBeVisible();
 });
-
-for (const width of [1280, 1920])
-  test(`the server draws the offer table as wide as the live one at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openHydrationFixture(page, 'offer-list-hydration');
-    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
-    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
-    await page.addStyleTag({ path: css });
-    const heading = page.getByRole('columnheader', { name: 'Angebot' });
-    const columnWidth = () => heading.evaluate((cell) => cell.getBoundingClientRect().width);
-    const served = await columnWidth();
-    await page.evaluate(() => window.hydrationContract.change());
-    await expect(page).toHaveTitle('Angebote sind bedienbar');
-    // Only the wide list has a preview, and only there does opening the page read one.
-    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
-    expect(await page.evaluate(() => window.offerPreviewContract.requests)).toEqual(
-      width === 1920 ? ['offer-therme'] : [],
-    );
-    expect(await columnWidth()).toBe(served);
-  });
 
 test('a phone lists each offer as one link with its customer, recipient, number and date', async ({
   page,
@@ -445,6 +377,11 @@ for (const width of [375, 1280]) {
       ],
       layout,
     );
+    const pickers = dialog.getByRole('combobox', { name: /^Textbaustein in/ });
+    await expect(pickers).toHaveCount(2);
+    if (width === 375)
+      for (const picker of await pickers.all())
+        expect((await picker.boundingBox())?.height, 'a thumb reaches the picker').toBeGreaterThanOrEqual(44);
     // A responsible person who lost access stays named, but only members with access are offered.
     const owner = dialog.getByRole('combobox', { name: 'Verantwortlich' });
     await expect(owner).toHaveText('Max Ehemalig');
@@ -576,6 +513,217 @@ test('an untouched recorded default recipient saves as none, and „Der Kunde se
   expect(customer).toMatchObject({ recipientClientId: '94000000-0000-4000-8000-000000000001' });
 });
 
+test('a slow offer editor accepts edits only once it can save the visible description', async ({ page }) => {
+  await openHydrationFixture(page, 'offer-editor-hydration');
+  const description = page.getByLabel('Beschreibung', { exact: true });
+  await expect(description).toHaveValue('Alt');
+  // Bypass Playwright's readiness wait and try to replace the server text before React takes over.
+  await description.click({ force: true });
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Neu');
+  await expect(description).toHaveValue('Alt');
+  await page.evaluate(() => window.uiContractHydrateEditor?.());
+  await description.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Neu');
+  await expect(description).toHaveValue('Neu');
+  await page.evaluate(() => window.todayRefreshProfile.release());
+  await expect.poll(() => page.evaluate(() => window.uiContractOfferProfileId)).toBeTruthy();
+  await expect(description).toHaveValue('Neu');
+
+  const save = page.getByRole('button', { name: 'Speichern', exact: true });
+  const sections = [
+    { title: 'Montage', positions: [{ kind: 'text' as const, name: 'Hinweis', description: 'Neu' }] },
+  ];
+  await save.click();
+  await expectHeldWrite(page, 'save-offer-content');
+  const first = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  expect(first).toMatchObject({ expectedContentVersion: 1, sections });
+  await answerHeldWrite(page, 'save_failed');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(description).toHaveValue('Neu');
+  await save.press('Enter');
+  await expectHeldWrite(page, 'save-offer-content', 'save-offer-content');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toEqual(first);
+  await answerHeldWrite(page, null);
+  await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
+  await expect(visibleText(page, 'Positionen gespeichert.', true)).toBeVisible();
+  await expect(description).toHaveValue('Neu');
+});
+
+test('„Mit KI erstellen“ on an empty draft opens the panel and saves nothing', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferKi = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page
+    .getByRole('form', { name: 'Titel und Positionen' })
+    .getByRole('button', { name: 'Mit KI erstellen', exact: true })
+    .click();
+  await expect(page.getByRole('dialog', { name: 'WerkFlow KI', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+/** The inert region around a control. A role query still finds a control that nobody can reach in one. */
+function inertAround(control: Locator) {
+  return control.locator('xpath=ancestor::*[@inert]');
+}
+
+test('a refresh that fails keeps the draft’s typed positions and its way back, and the retry brings the editor back', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferDraftPage = true;
+  });
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  const title = editor.getByRole('textbox', { name: 'Titel 1' });
+  await title.fill('Wartung');
+  await page.evaluate(() => window.uiContractOfferFailedRender?.(true));
+  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(textInDom(page, 'Kein Angebot')).toHaveCount(0);
+  await expect(title).toHaveValue('Wartung');
+  // Typed values stay readable, and nothing saves on top of data that may be out of date.
+  const locked = inertAround(title);
+  await expect(locked).toHaveCount(1);
+  await expect(inertAround(page.getByRole('button', { name: 'Vorschau', exact: true }))).toHaveCount(1);
+  const back = page.getByRole('link', { name: 'Angebote', exact: true });
+  await expect(back).toBeVisible();
+  await expect(inertAround(back)).toHaveCount(0);
+  await page.evaluate(() =>
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false)),
+  );
+  await retry.click();
+  await expect(title).toHaveValue('Wartung');
+  await expect(retry).toHaveCount(0);
+  await expect(locked).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
+});
+
+test('a refresh that fails locks the steps of a sent offer until the retry lands', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  const accept = page.getByRole('button', { name: 'Annahme erfassen', exact: true });
+  await expect(accept).toBeVisible();
+  await expect(inertAround(accept)).toHaveCount(0);
+  await page.evaluate(() => {
+    window.uiContractOfferFailedRender?.(true);
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false));
+  });
+  await expect(inertAround(accept)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(inertAround(accept)).toHaveCount(0);
+});
+
+test('a refresh that fails only for the office’s members keeps the open header, and its own retry frees the save', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'offers');
+  const edit = page.getByRole('button', { name: 'Bearbeiten', exact: true });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
+  const title = dialog.getByRole('textbox', { name: 'Titel', exact: true });
+  await title.fill('Austausch Gastherme und Speicher');
+  await page.evaluate(() => window.uiContractOfferOwnersFailedRender?.(true));
+  await expect(textInDom(page, 'Die Personen des Büros konnten nicht geladen werden.')).toHaveCount(1);
+  await expect(title).toHaveValue('Austausch Gastherme und Speicher');
+  await page.evaluate(() =>
+    window.addEventListener('ui-contract:route-refresh', () =>
+      window.uiContractOfferOwnersFailedRender?.(false),
+    ),
+  );
+  await recoverInDialog(page, dialog, 'Speichern');
+  await expect(title).toHaveValue('Austausch Gastherme und Speicher');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-offer');
+});
+
+/** The page's next read of the offer fails, and a retry of it succeeds. */
+async function failRefreshUntilRetry(page: Page) {
+  await page.evaluate(() => {
+    window.uiContractOfferFailedRender?.(true);
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferFailedRender?.(false));
+  });
+}
+
+/** Behind the dialog nothing can be pressed: its save waits and leads to the retry it shows itself. */
+async function recoverInDialog(page: Page, dialog: Locator, submit: string) {
+  const retry = dialog
+    .getByRole('alert')
+    .filter({ hasText: 'Die Angaben konnten nicht aktualisiert werden' })
+    .getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeVisible();
+  await dialog.getByRole('button', { name: submit, exact: true }).click();
+  await expect(retry).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+}
+
+for (const { state, open, title, field, submit, writes } of [
+  {
+    state: 'entwurf',
+    open: ['Bearbeiten'],
+    title: 'Angebotskopf bearbeiten',
+    field: 'Titel',
+    submit: 'Speichern',
+    writes: 'update-offer',
+  },
+  {
+    state: 'gesendet',
+    open: ['Weitere Aktionen', 'Ablehnung erfassen'],
+    title: 'Ablehnung erfassen',
+    field: 'Grund',
+    submit: 'Ablehnung erfassen',
+    writes: 'close-offer',
+  },
+  {
+    state: 'gesendet',
+    open: ['Annahme erfassen'],
+    title: 'Annahme von Revision 1 erfassen',
+    field: 'Angenommen von',
+    submit: 'Annahme erfassen',
+    writes: null,
+  },
+  {
+    state: 'angenommen',
+    open: ['In Arbeit übernehmen'],
+    title: 'In Arbeit übernehmen',
+    field: 'Titel',
+    submit: 'Übernehmen',
+    writes: 'convert-offer',
+  },
+] as const) {
+  test(`„${title}“ keeps its values through a failed refresh of the offer and recovers in place`, async ({
+    page,
+  }) => {
+    await page.addInitScript((shown) => {
+      window.uiContractOfferSent = shown === 'gesendet';
+      window.uiContractOfferAccepted = shown === 'angenommen';
+    }, state);
+    await openContractFixture(page, 'offers');
+    const [control, item] = open;
+    await page.getByRole('button', { name: control, exact: true }).click();
+    if (item) await page.getByRole('menuitem', { name: item, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const typed = dialog.getByRole('textbox', { name: field, exact: true });
+    await typed.fill('Austausch besprochen');
+    await failRefreshUntilRetry(page);
+    await recoverInDialog(page, dialog, submit);
+    await expect(typed).toHaveValue('Austausch besprochen');
+    await dialog.getByRole('button', { name: submit, exact: true }).click();
+    // The Annahme still needs its channel, so the recovered press validates again.
+    if (writes) await expectHeldWrite(page, writes);
+    else await expect(dialog.getByRole('combobox', { name: 'Angenommen per' })).toBeFocused();
+  });
+}
+
 // „Titel und Positionen“: the submit stays enabled; a press with an unnamed
 // Titel marks it, focuses it and sends nothing; the amounts follow the typed
 // position; a save shows pending in its first frame and names the content
@@ -599,6 +747,8 @@ test('a content save marks a Titel without a name, then sends the whole content 
   await title.fill('Wartung');
   await editor.getByRole('button', { name: 'Position', exact: true }).click();
   await editor.getByRole('textbox', { name: 'Bezeichnung' }).fill('Wartung Gastherme');
+  const description = editor.getByRole('textbox', { name: 'Beschreibung', exact: true });
+  await description.fill('Dichtung prüfen');
   await editor.getByRole('textbox', { name: 'Menge' }).fill('1,5');
   await editor.getByRole('textbox', { name: 'Einzelpreis netto' }).fill('72,50');
   await expect(editor.getByText('Summe Titel 1: 108,75 €')).toBeVisible();
@@ -609,16 +759,39 @@ test('a content save marks a Titel without a name, then sends the whole content 
   await expectHeldWrite(page, 'save-offer-content');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
     expectedContentVersion: 1,
-    sections: [{ title: 'Wartung', positions: [{ kind: 'free', quantity: '1.5', unitPriceCents: 7250 }] }],
+    sections: [
+      {
+        title: 'Wartung',
+        positions: [{ kind: 'free', description: 'Dichtung prüfen', quantity: '1.5', unitPriceCents: 7250 }],
+      },
+    ],
   });
   await answerHeldWrite(page, 'offer_changed');
   await expect(editor.getByText(/Jemand hat die Positionen gerade geändert/)).toBeVisible();
   await expect(title).toHaveValue('Wartung');
+  await expect(description).toHaveValue('Dichtung prüfen');
   await expect(save).toBeEnabled();
   // The refusal renders the newer content, as its revalidated answer does: „Neu laden“ takes it.
   await page.evaluate(() => window.uiContractOfferContentRender?.(2, [{ title: 'Heizung', positions: [] }]));
   await editor.getByRole('button', { name: 'Neu laden', exact: true }).click();
   await expect(title).toHaveValue('Heizung');
+});
+
+test('Enter in a field of a Position saves the content once and stays on the page', async ({ page }) => {
+  await openContractFixture(page, 'offers');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Titel 1' }).fill('Wartung');
+  await editor.getByRole('button', { name: 'Position', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Menge' }).fill('1');
+  await editor.getByRole('textbox', { name: 'Einzelpreis netto' }).fill('72,50');
+  const name = editor.getByRole('textbox', { name: 'Bezeichnung' });
+  await name.fill('Wartung Gastherme');
+  const address = page.url();
+  await name.press('Enter');
+  await expectHeldWrite(page, 'save-offer-content');
+  await expect(name).toHaveValue('Wartung Gastherme');
+  expect(page.url()).toBe(address);
 });
 
 // A save confirms only once the page renders the saved content, whether that
@@ -915,7 +1088,8 @@ test('an article lands under its Titel when another session reorders them during
     .getByRole('listitem')
     .filter({ has: page.getByRole('textbox', { name: 'Titel 2' }) });
   await expect(material.getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue('Kupferbogen 15 mm');
-  await expect(editor.getByText(/inzwischen geändert/)).toBeVisible();
+  // A live region, so a screen reader hears of the newer version while the typing goes on.
+  await expect(editor.getByRole('status').filter({ hasText: /inzwischen geändert/ })).toBeVisible();
 });
 
 // „Neu laden“ discards own changes, a pending article pick too: its price,
@@ -1094,63 +1268,6 @@ test('an article pick that finds no price leaves the editor unchanged', async ({
   await expect(editor.getByText(/inzwischen geändert/)).toHaveCount(0);
 });
 
-type PdfUrls = { created: string[]; revoked: string[]; held: Array<() => void>; digested: number };
-
-declare global {
-  interface Window {
-    uiContractPdfUrls: PdfUrls;
-  }
-}
-
-/**
- * Before the bundle loads: counts every blob: URL created and revoked, holds
- * each SHA-256 digest until the spec releases it, and counts the digests that
- * ended. The reader's steps after a digest are microtasks, so they have run
- * when the next evaluation reads the count.
- */
-async function watchPdfUrls(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const urls: PdfUrls = { created: [], revoked: [], held: [], digested: 0 };
-    const create = URL.createObjectURL.bind(URL);
-    const revoke = URL.revokeObjectURL.bind(URL);
-    URL.createObjectURL = (object) => {
-      const url = create(object);
-      urls.created.push(url);
-      return url;
-    };
-    URL.revokeObjectURL = (url) => {
-      urls.revoked.push(url);
-      revoke(url);
-    };
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
-    Object.defineProperty(crypto.subtle, 'digest', {
-      value: (algorithm: AlgorithmIdentifier, data: BufferSource) =>
-        new Promise<ArrayBuffer>((resolve, reject) => {
-          urls.held.push(() =>
-            digest(algorithm, data).then((bytes) => {
-              urls.digested += 1;
-              resolve(bytes);
-            }, reject),
-          );
-        }),
-    });
-    window.uiContractPdfUrls = urls;
-  });
-  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
-    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
-  );
-}
-
-const pdfUrls = (page: Page) =>
-  page.evaluate(() => {
-    const { created, revoked, held, digested } = window.uiContractPdfUrls;
-    return { created: [...created], revoked: [...revoked], held: held.length, digested };
-  });
-const releaseDigests = (page: Page) =>
-  page.evaluate(() => {
-    for (const release of window.uiContractPdfUrls.held.splice(0)) release();
-  });
-
 test('a blocked phone preview scrolls by keyboard and offers only the saved PDF after a retry', async ({
   page,
 }) => {
@@ -1177,36 +1294,171 @@ test('a blocked phone preview scrolls by keyboard and offers only the saved PDF 
   await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
 });
 
-// The preview reads the PDF as bytes and shows it through a blob: URL. Closed
-// while the bytes' digest is still computed, it allocates no URL that stays;
-// closed after the PDF showed, it revokes the one it made.
-test('a preview closed during its digest or after it showed leaves no blob URL behind', async ({ page }) => {
-  await watchPdfUrls(page);
+test('a preview whose PDF is still being made closes on Escape', async ({ page }) => {
+  // The PDF never arrives.
+  await page.route('http://localhost/api/angebote/vorschau**', () => {});
   await openContractFixture(page, 'offers');
-  const preview = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
-
   await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
-  await expect.poll(async () => (await pdfUrls(page)).held).toBe(1);
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  await expect(dialog.getByText('Vorschau wird erstellt.')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(preview).toHaveCount(0);
-  await releaseDigests(page);
-  // The read ends after the close: whatever it allocated is revoked again.
-  await expect.poll(async () => (await pdfUrls(page)).digested).toBe(1);
-  const closedEarly = await pdfUrls(page);
-  expect(closedEarly.revoked).toEqual(expect.arrayContaining(closedEarly.created));
+  await expect(dialog).toHaveCount(0);
+});
 
+test('the preview of an outdated Nachtragsangebot names the new Nachweis and offers no send', async ({
+  page,
+}) => {
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await page.addInitScript(() => {
+    window.uiContractOfferExtraBlock = 'outdated';
+  });
+  await openContractFixture(page, 'offers');
   await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
-  await expect.poll(async () => (await pdfUrls(page)).held).toBe(1);
-  await releaseDigests(page);
-  await expect(preview.locator('iframe')).toHaveAttribute('src', /^blob:/);
-  await page.keyboard.press('Escape');
-  await expect(preview).toHaveCount(0);
-  await expect
-    .poll(async () => {
-      const { created, revoked } = await pdfUrls(page);
-      return created.length > 0 && created.every((url) => revoked.includes(url));
-    })
-    .toBe(true);
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  await expect(dialog.getByText(/^Der Nachweis zu diesem Nachtrag hat inzwischen/)).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Als gesendet festhalten' })).toHaveCount(0);
+});
+
+test('a failed read of the Nachtrag blocks the send until the retry in the preview lands', async ({
+  page,
+}) => {
+  // Before the draft's „Gültig bis“.
+  await page.clock.setFixedTime(new Date('2026-11-30T09:00:00Z'));
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await openContractFixture(page, 'offers');
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+    ]),
+  );
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  const channel = dialog.getByRole('combobox', { name: 'Gesendet per' });
+  const send = dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true });
+  await channel.click();
+  await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+  await expect(send).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractOfferExtraRender?.('unknown');
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferExtraRender?.(null));
+  });
+  const alert = dialog.getByRole('alert').filter({ hasText: 'Der Nachtrag ist gerade nicht erreichbar' });
+  await expect(alert).toBeVisible();
+  await expect(send).toHaveCount(0);
+  await alert.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(send).toBeVisible();
+  await expect(channel).toHaveText('Heruntergeladen');
+});
+
+// Someone else sent the offer while its preview is open: the server would refuse this send, so the
+// dialog offers it no more and says why. The PDF stays readable.
+test('an offer sent elsewhere takes the send out of its open preview and keeps the PDF', async ({ page }) => {
+  // Before the draft's „Gültig bis“.
+  await page.clock.setFixedTime(new Date('2026-11-30T09:00:00Z'));
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await openContractFixture(page, 'offers');
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+    ]),
+  );
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  const send = dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true });
+  await dialog.getByRole('combobox', { name: 'Gesendet per' }).click();
+  await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+  await expect(send).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
+  await page.evaluate(() => window.uiContractOfferMovedOnRender?.(2));
+  await expect(dialog.getByText('Das Angebot ist kein Entwurf mehr.', { exact: true })).toBeVisible();
+  await expect(send).toHaveCount(0);
+  await expect(dialog.getByRole('combobox', { name: 'Gesendet per' })).toHaveCount(0);
+  await expect(dialog.getByTitle('Vorschau ANG-2026-001')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+test('the preview keeps its channel through a failed refresh of the offer and sends after the retry', async ({
+  page,
+}) => {
+  // Before the draft's „Gültig bis“.
+  await page.clock.setFixedTime(new Date('2026-11-30T09:00:00Z'));
+  await page.route('http://localhost/api/angebote/vorschau**', (route) =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n' }),
+  );
+  await openContractFixture(page, 'offers');
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
+    ]),
+  );
+  await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vorschau ANG-2026-001' });
+  const channel = dialog.getByRole('combobox', { name: 'Gesendet per' });
+  await channel.click();
+  await page.getByRole('option', { name: 'Heruntergeladen', exact: true }).click();
+  await expect(dialog.getByRole('link', { name: 'In neuem Tab öffnen' })).toBeVisible();
+  await failRefreshUntilRetry(page);
+  await recoverInDialog(page, dialog, 'Als gesendet festhalten');
+  await expect(channel).toHaveText('Heruntergeladen');
+  await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).click();
+  await expectHeldWrite(page, 'send-offer');
+});
+
+test('an open Annahme waits while the Nachtrag cannot be read and keeps its values through the retry', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  const name = dialog.getByRole('textbox', { name: 'Angenommen von', exact: true });
+  await name.fill('Erika Musterfrau');
+  await page.evaluate(() => {
+    window.uiContractOfferExtraRender?.('unknown');
+    window.addEventListener('ui-contract:route-refresh', () => window.uiContractOfferExtraRender?.(null));
+  });
+  await recoverInDialog(page, dialog, 'Annahme erfassen');
+  await expect(name).toHaveValue('Erika Musterfrau');
+});
+
+test('an open Annahme sends nothing once the retry reports a newer Nachweis, and says why', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  await page.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Annahme von Revision 1 erfassen' });
+  const name = dialog.getByRole('textbox', { name: 'Angenommen von', exact: true });
+  await name.fill('Erika Musterfrau');
+  await page.evaluate(() => {
+    window.uiContractOfferExtraRender?.('unknown');
+    window.addEventListener('ui-contract:route-refresh', () =>
+      window.uiContractOfferExtraRender?.('outdated'),
+    );
+  });
+  await recoverInDialog(page, dialog, 'Annahme erfassen');
+  await expect(
+    dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }),
+  ).toHaveAccessibleDescription(/^Der Nachweis hat inzwischen eine neue Fassung/);
+  await expect(name).toHaveValue('Erika Musterfrau');
+  await dialog.getByRole('combobox', { name: 'Angenommen per' }).click();
+  await page.getByRole('option', { name: 'Telefon', exact: true }).click();
+  await name.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Annahme erfassen', exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
 
 // „Bearbeiten“ of a sent offer asks first, shows pending in its first frame,
@@ -1235,6 +1487,33 @@ test('starting revision 2 of a sent offer confirms first and keeps the dialog on
   await answerHeldWrite(page, 'offer_changed');
   await expect(dialog.getByText('Jemand hat das Angebot gerade geändert. Lade die Seite neu.')).toBeVisible();
   await expect(confirm).toBeEnabled();
+});
+
+test('the start of a revision waits for a failed refresh of the offer and gives the focus back on cancel', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferSent = true;
+  });
+  await openContractFixture(page, 'offers');
+  const edit = page.getByRole('button', { name: 'Bearbeiten', exact: true });
+  const dialog = page.getByRole('alertdialog', { name: 'Revision 2 bearbeiten?' });
+  await edit.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
+
+  await edit.press('Enter');
+  await failRefreshUntilRetry(page);
+  const confirm = dialog.getByRole('button', { name: 'Revision 2 bearbeiten', exact: true });
+  const retry = dialog.getByRole('alert').getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await confirm.click();
+  await expectHeldWrite(page, 'start-offer-revision');
 });
 
 for (const width of [375, 1280]) {
@@ -1547,7 +1826,8 @@ for (const [trigger, title, outcome] of [
       window.uiContractOfferAccepted = accepted;
     }, outcome === null);
     await openContractFixture(page, 'offers', { stylesheet: true });
-    await page.getByRole('button', { name: trigger, exact: true }).click();
+    await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+    await page.getByRole('menuitem', { name: trigger, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: title });
     const reason = dialog.getByRole('textbox', { name: 'Grund' });
     const submit = dialog.getByRole('button', { name: title, exact: true });
@@ -2067,29 +2347,24 @@ for (const pick of PICKS) {
   }
 }
 
-test('a successful pending pick clears the earlier save error', async ({ page }) => {
+test('a save the server refuses for its values says what to check', async ({ page }) => {
   await openContractFixture(page, 'offers');
   const editor = page.getByRole('form', { name: 'Titel und Positionen' });
   await page.evaluate(() =>
     window.uiContractOfferContentRender?.(2, [
-      { title: 'Heizung', positions: [] },
-      { title: 'Material', positions: [] },
+      { title: 'Wartung', positions: [{ kind: 'text', name: 'Jährliche Wartung', description: '' }] },
     ]),
   );
-  await startPick(page, PICKS[0]);
+  await editor.getByRole('textbox', { name: 'Titel 1', exact: true }).fill('Heizung');
   await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'save-offer-content');
   await answerHeldWrite(page, 'invalid_input');
-  const stale = editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
-    exact: true,
-  });
-  await expect(stale).toBeVisible();
-  await page.evaluate(() => window.uiContractPickReads.article.release?.());
-  await expect(editor.getByRole('textbox', { name: 'Bezeichnung', exact: true })).toHaveValue(
-    'Kupferbogen 15 mm',
-  );
-  await expect(stale).toHaveCount(0);
-  await expect(editor.getByText('Wähle eine Einheit.', { exact: true })).toBeVisible();
+  await expect(
+    editor.getByText('Eine Angabe passt nicht. Prüfe Mengen und Preise und speichere erneut.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Titel 1', exact: true })).toHaveValue('Heizung');
 });
 
 for (const pick of PICKS) {

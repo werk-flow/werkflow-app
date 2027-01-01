@@ -197,7 +197,9 @@ begin
         'note','Fehler','recorded_by',admin_id,'payment_date',day_paid) and f ->> 'recorded_at' is not null) then
     raise exception 'a reversal must undo exactly its fact and preserve both rows: %', detail;
   end if;
-  perform public.record_invoice_payment(office,org,plain,gen_random_uuid(),'payment',2700,day_paid);
+  -- As the release before record_open_item_payment calls it: by these names, without a note.
+  perform public.record_invoice_payment(p_actor_id => office, p_organization_id => org, p_attempt_key => gen_random_uuid(),
+    p_amount_cents => 2700, p_payment_date => day_paid, p_kind => 'payment', p_invoice_id => plain);
   if exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = plain) then
     raise exception 'settled invoice is still open';
   end if;

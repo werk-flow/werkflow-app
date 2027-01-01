@@ -33,16 +33,14 @@ export function PositionDescriptionField({
           disabled={disabled}
         />
       </Field>
-      <Field density="form" label={pickerLabel} htmlFor={pickerId} hideLabel className="grid-cols-1">
-        <TextBlockPicker
-          kind="position"
-          id={pickerId}
-          label={pickerLabel}
-          current={position.description}
-          onInsert={(description) => onChange({ ...position, description })}
-          disabled={disabled}
-        />
-      </Field>
+      <TextBlockPicker
+        kind="position"
+        id={pickerId}
+        label={pickerLabel}
+        current={position.description}
+        onInsert={(description) => onChange({ ...position, description })}
+        disabled={disabled}
+      />
     </div>
   );
 }

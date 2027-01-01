@@ -194,6 +194,7 @@ test('refreshing the real clock after an access check does not retry a failed op
     outboxStore: running.store,
     unsentTime: running.unsent,
     files: newPhone().files,
+    platform: 'android',
     packs: { renew: async () => 'ok' },
     createId: () => crypto.randomUUID(),
     onOutcomeAnswered: () => undefined,

@@ -549,10 +549,7 @@
     "time_sessions"
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/page.tsx": [
-    "client_contacts",
     "client_requests",
-    "client_sites",
-    "clients",
     "employee_capabilities",
     "employee_records",
     "employment_conditions",
@@ -576,7 +573,6 @@
     "planning_dispatches",
     "planning_occurrence_assignments",
     "planning_occurrences",
-    "profiles",
     "school_days",
     "service_cases",
     "sickness_reports",

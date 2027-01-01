@@ -87,6 +87,13 @@ describe('the tables still owed a committed read', () => {
     });
   }
 
+  test('a reconnect and a row change in one batch need everything', () => {
+    const causes = createReadCauses();
+    causes.scheduled(resync('reconnect'));
+    causes.scheduled({ ...rowChange, table: 'time_sessions' });
+    expect(start(causes)).toBeNull();
+  });
+
   test('manual reads, empty batches and a suspension all require the full answer', () => {
     const causes = createReadCauses();
     expect(start(causes)).toBeNull();

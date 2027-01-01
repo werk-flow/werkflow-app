@@ -124,7 +124,10 @@ export async function prepareLayoutDetails(world: TestWorld): Promise<LayoutDeta
   const jobId = randomUUID();
   const nestedJobId = randomUUID();
   const requestId = randomUUID();
-  const projectNumber = `PRJ-${world.runId}-LAYOUT`;
+  // Only this group measures the office's project page, whose loading page reserves one line for a number like
+  // the app's own. Every other group keeps the long number, which proves that a page wraps it.
+  const projectNumber =
+    world.auditGroup === 'layout/skeletons-work-2.spec.ts' ? 'PRJ-2026-0901' : `PRJ-${world.runId}-LAYOUT`;
   const jobNumber = `AUF-${world.runId}-LAYOUT`;
   const nestedJobNumber = `AUF-${world.runId}-LAYOUT-P`;
   // All rows cascade from the already archived disposable organization. No

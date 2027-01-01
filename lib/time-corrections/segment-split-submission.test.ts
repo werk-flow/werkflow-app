@@ -91,6 +91,7 @@ test('the time account credits both split pieces with their stored route and rol
       employeeRecordId,
       periodStart: '2026-10-14',
       periodEnd: '2026-10-14',
+      accountOpenedOn: '2026-10-14',
       previousBalanceMinutes: 0,
       policy: {
         id: 'policy',

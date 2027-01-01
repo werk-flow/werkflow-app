@@ -69,7 +69,7 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-sending.tsx#OfferPreviewDialog|Vorschau {offer.offerNumber}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-preview' }],
   },
-  'components/angebote/offer-revision-start.tsx#StartOfferRevisionButton|{`Revision ${next} bearbeiten?`}': {
+  'components/angebote/offer-revision-start.tsx#StartOfferRevisionDialog|{`Revision ${next} bearbeiten?`}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-revision' }],
   },
   'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|{`Annahme von Revision ${opened.revision.revision} erfassen`}':

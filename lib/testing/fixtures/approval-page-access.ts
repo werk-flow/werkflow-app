@@ -281,6 +281,27 @@ actAs(adminId, 'admin');
 assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
 world.tables.organization_members = memberships ?? [];
 
+// An entry outside the caller's queue opens like one that is gone: for a member who approves no time,
+// and for the admin when the entry belongs to another organization, also of a person who works in both.
+// The same hours in the admin's own organization open.
+const ownOrganizationEntries = world.tables.time_entries;
+const hoursIn = (organizationId: string) =>
+  submission(employeeId, 3).map((row) => ({ ...row, organization_id: organizationId }));
+for (const [userId, role, organizationId, error] of [
+  [employeeId, 'employee', ORGANIZATION_A, 'stale_version'],
+  [adminId, 'admin', ORGANIZATION_B, 'stale_version'],
+  [adminId, 'admin', ORGANIZATION_A, null],
+] as const) {
+  const entries = hoursIn(organizationId);
+  world.tables.time_entries = entries;
+  actAs(userId, role);
+  const details = await getPendingSessionDetails(
+    entries.map((row) => ({ id: row.id, version: row.updated_at })),
+  );
+  assert.equal(details.success ? null : details.error, error, `${role}: entry of ${organizationId}`);
+}
+world.tables.time_entries = ownOrganizationEntries ?? [];
+
 // Selected time approvers Admin and field worker (P1-05): the field worker
 // approves Büro's entry but never their own; Büro, no longer a holder, sees
 // nothing and is refused; the admin approves the field worker's entry.

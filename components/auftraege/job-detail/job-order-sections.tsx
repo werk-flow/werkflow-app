@@ -8,9 +8,8 @@ import { WorkChargingBasisSection } from './work-charging-basis-section';
 import { WorkOrdersSection } from './work-orders-section';
 
 /**
- * The job page's „Auftragsumfang“: after a failed refresh the last read stays, marked as outdated.
- * The project page renders `WorkOrdersSection` on the server, so the hold lives here. The page keys
- * both sections by their job.
+ * The „Auftragsumfang“ of a job or a project in the office: after a failed refresh the last read stays,
+ * marked as outdated. The page keys both sections by their record.
  */
 export function JobOrdersSection(props: ComponentProps<typeof WorkOrdersSection>) {
   const failed = props.orders === 'failed' || props.extras === 'failed' || props.skontoTerms === 'failed';
@@ -27,7 +26,7 @@ export function JobOrdersSection(props: ComponentProps<typeof WorkOrdersSection>
   );
 }
 
-/** The job page's „Abrechnungsgrundlage“, held like the orders above it. */
+/** The „Abrechnungsgrundlage“, held like the orders above it. */
 export function JobChargingBasisSection(props: ComponentProps<typeof WorkChargingBasisSection>) {
   const { shown, stale } = useGroupRead(props.bases === 'failed' ? null : props);
   const empty =

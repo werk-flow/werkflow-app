@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
-import { installPageWorld, refusal, renderTree } from './page-render';
+import { field, installPageWorld, refusal, renderTree } from './page-render';
 
 const ownClientId = '94000000-0000-4000-8000-000000000001';
 const foreignClientId = '94000000-0000-4000-8000-000000000009';
@@ -368,8 +368,30 @@ assert.deepEqual(
   [
     ['list_offer_page', ORGANIZATION_A],
     ['get_offer_with_revisions', ORGANIZATION_A],
+    ['get_offer_extra', ORGANIZATION_A],
   ],
 );
+
+// The call shortcut dials the contact the caller's own offer names, and nobody in that contact's place.
+const { readOfferPhone } = await import('@/lib/offers/contact-phone-read');
+const contact = { id: ownClientId, phone: ' 030 1234567 ', is_active: true };
+world.tables.offers = [
+  { id: ownOfferId, organization_id: ORGANIZATION_A, contact },
+  { id: foreignOfferId, organization_id: ORGANIZATION_B, contact: { ...contact, id: foreignClientId } },
+];
+const ownPhone = () => readOfferPhone(ORGANIZATION_A, ownOfferId);
+assert.deepEqual(await ownPhone(), {
+  contactId: ownClientId,
+  phone: '030 1234567',
+  href: 'tel:0301234567',
+});
+assert.equal(await readOfferPhone(ORGANIZATION_A, foreignOfferId), null, 'another organization’s contact');
+contact.is_active = false;
+assert.equal(await ownPhone(), null, 'a contact that left is not called');
+world.failingTables.add('offers');
+assert.equal(await ownPhone(), 'failed');
+world.failingTables.clear();
+world.tables.offers = [];
 
 // A site may lack address parts (client_sites.street, postal_code and city allow null):
 // its offer still reads, and the header names what the site has.
@@ -413,6 +435,127 @@ world.rpc = ({ name }) =>
     : { data: null, error: null };
 const sparse = (await readOfferWithRevisions(ORGANIZATION_A, ownOfferId))?.offer;
 assert.equal(sparse?.site?.address, '12345');
+
+// A record's page: the snapshot decides whose number shows and whether the offer awaits work.
+const { OfferRecord } = await import('@/components/angebote/offer-record');
+const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
+const { KeptOffer } = await import('@/components/angebote/kept-offer');
+const showRecord = async (status: string, contactId: string) => {
+  world.rpc = ({ name }) => ({
+    data:
+      name === 'get_offer_with_revisions'
+        ? pageOf({
+            costs: [],
+            priceSources: [],
+            packageSources: [],
+            offer: { ...sparse, status, site: null, contact: { id: contactId, name: 'Lea Schulz' } },
+          })
+        : null,
+    error: null,
+  });
+  world.rpcCalls.length = 0;
+  const page = await renderTree(() => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }));
+  const record = page.find((element) => element.type === OfferRecord);
+  assert.ok(record, 'the page shows no record');
+  return { phone: field(record, 'props', 'phone'), reads: world.rpcCalls.map((call) => call.name) };
+};
+world.tables.offers = [
+  { id: ownOfferId, organization_id: ORGANIZATION_A, contact: { ...contact, is_active: true } },
+];
+const sentRecord = await showRecord('gesendet', ownClientId);
+assert.equal(field(sentRecord.phone, 'phone'), '030 1234567');
+assert.ok(!sentRecord.reads.includes('get_offer_order'), 'only an accepted offer becomes work');
+assert.equal(
+  (await showRecord('gesendet', foreignClientId)).phone,
+  null,
+  'the page dials a contact the offer no longer names',
+);
+assert.deepEqual(
+  (await showRecord('angenommen', ownClientId)).reads,
+  ['get_offer_with_revisions', 'get_offer_extra', 'get_offer_order'],
+  'work read before the snapshot could miss the conversion',
+);
+// The draft after a sent Nachtragsangebot: once its Nachweis has a newer revision, or while that is unknown, nothing accepts or sends it.
+const { OfferDraft } = await import('@/components/angebote/offer-draft');
+const { OfferDraftAcceptance } = await import('@/components/angebote/offer-step-controls');
+const { OfferSteps } = await import('@/components/angebote/offer-steps');
+const sentRevision = {
+  revision: 1,
+  sentOn: '2026-11-30',
+  channel: 'email',
+  validUntil: '2099-12-31',
+  grossCents: 100,
+  recipientName: 'Haustechnik Sonnenberg GmbH',
+  documentId: ownOfferId,
+  sentBy: null,
+};
+const extraWork = { kind: 'job', workId: ownClientId, number: 'A-1', title: 'Bad', projectNumber: null };
+const pricedExtra = {
+  extraId: ownClientId,
+  title: 'Heizkörper',
+  orderOfferNumber: 'ANG-2026-2',
+  baseline: 'order',
+  work: extraWork,
+};
+world.tables.offer_revisions = [
+  { organization_id: ORGANIZATION_A, offer_id: ownOfferId, revision: 1, content: [], skonto_tiers: [] },
+];
+world.tables.organization_members = [];
+for (const read of ['current', 'outdated', 'failed'] as const) {
+  world.rpc = ({ name }) => {
+    if (name === 'get_offer_extra') {
+      return read === 'failed'
+        ? { data: null, error: { code: 'P0001', message: 'unavailable' } }
+        : { data: { ...pricedExtra, current: read === 'current' }, error: null };
+    }
+    if (name !== 'get_offer_with_revisions') return { data: null, error: null };
+    const offer = { ...sparse, site: null, contact: null };
+    const snapshot = pageOf({ costs: [], priceSources: [], packageSources: [], offer });
+    return { data: { ...snapshot, revisions: [sentRevision] }, error: null };
+  };
+  const page = await renderTree(
+    () => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }),
+    new Set([OfferDraft]),
+  );
+  const named = `with a Nachweis read as ${read}`;
+  assert.equal(
+    page.some((element) => element.type === OfferDraftAcceptance),
+    read === 'current',
+    `the Annahme ${named}`,
+  );
+  assert.equal(
+    field(
+      page.find((element) => element.type === OfferSteps),
+      'props',
+      'extraBlock',
+    ),
+    { current: null, outdated: 'outdated', failed: 'unknown' }[read],
+    `the sending ${named}`,
+  );
+}
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'unavailable' } });
+const letteredOfferId = '95000000-0000-4000-8000-00000000000a';
+const failedPage = await renderTree(() =>
+  OfferPage({ params: Promise.resolve({ offerId: letteredOfferId.toUpperCase() }) }),
+);
+assert.equal(
+  field(
+    failedPage.find((element) => element.type === KeptOffer),
+    'props',
+    'offerId',
+  ),
+  letteredOfferId,
+  'an address in capitals drops the offer it already shows',
+);
+assert.equal(
+  field(
+    failedPage.find((element) => element.type === RecordPageFrame),
+    'props',
+    'state',
+    'kind',
+  ),
+  'failed',
+);
 
 // The list's preview reads one offer's Einsatzort and responsible person for the office of its organization.
 const site = { name: 'Lindenhof 3', street: 'Lindenhof 3', postal_code: '34117', city: 'Kassel' };

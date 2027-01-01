@@ -17,7 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
-import { assertRefused } from './operations-boundary-refusals';
+import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownFolderId = '8f000000-0000-4000-8000-000000000001';
 const childFolderId = '8f000000-0000-4000-8000-000000000013';
@@ -148,11 +148,18 @@ const {
   unlinkDocument,
   updateDocumentLinks,
 } = await import('@/lib/documents/actions');
-const { getDocumentFolderOptions, createDocumentFolder, moveDocumentFolder, copyDocumentFolder } =
-  await import('@/lib/documents/folder-actions');
+const {
+  getDocumentFolderOptions,
+  createDocumentFolder,
+  renameDocumentFolder,
+  moveDocumentFolder,
+  copyDocumentFolder,
+  deleteDocumentFolder,
+} = await import('@/lib/documents/folder-actions');
 const {
   copyDocument,
   deleteDocument,
+  getDocumentLibrary,
   moveDocument,
   renameDocument,
   restoreDocument,
@@ -178,6 +185,7 @@ const recordReads = [
     'maintenance_coverage_not_found',
   ],
   ['getEmployeeDocuments', () => getEmployeeDocuments(foreignMemberId), 'employee_not_found'],
+  ['getDocumentLibrary', () => getDocumentLibrary({ folderId: foreignFolderId }), 'folder_not_found'],
 ] as const;
 const libraryWrites = [
   [
@@ -213,6 +221,11 @@ const libraryWrites = [
     'folder_not_found',
   ],
   ['copyDocumentFolder', () => copyDocumentFolder({ folderId: foreignFolderId }), 'folder_not_found'],
+  [
+    'renameDocumentFolder',
+    () => renameDocumentFolder({ folderId: foreignFolderId, name: 'Angebote' }),
+    'update_failed',
+  ],
   ['copyDocument', () => copyDocument({ documentId: foreignDocumentId }), 'document_not_found'],
   ['restoreDocument', () => restoreDocument(foreignDeletedDocumentId), 'document_not_found'],
   [
@@ -243,6 +256,7 @@ const libraryWrites = [
     'document_not_found',
   ],
 ] as const;
+const deleteForeignFolder = ['deleteDocumentFolder', () => deleteDocumentFolder(foreignFolderId)] as const;
 const optionReads = [
   ['getDocumentFolderOptions', () => getDocumentFolderOptions()],
   ['getDocumentLinkEmployees', () => getDocumentLinkEmployees()],
@@ -253,7 +267,7 @@ const asCall = ([name, call]: readonly [string, () => Promise<unknown>, string?]
 signInAs(world, 'employee');
 await assertRefused(
   world,
-  [...optionReads, ...recordReads.map(asCall), ...libraryWrites.map(asCall)],
+  [...optionReads, ...recordReads.map(asCall), ...libraryWrites.map(asCall), deleteForeignFolder],
   { success: false, error: 'not_authorized' },
   'reads',
 );
@@ -264,6 +278,11 @@ signInAs(world, 'buero');
 for (const [name, call, error] of [...recordReads, ...libraryWrites]) {
   await assertRefused(world, [[name, call]], { success: false, error }, 'reads');
 }
+// The one call that deletes a folder names the caller's organization, so it finds no foreign folder.
+const answerNothing = world.rpc;
+refuseForeignIds(world, new Map([[foreignFolderId, 'folder_not_found']]));
+await assertRefused(world, [deleteForeignFolder], { success: false, error: 'folder_not_found' }, 'one-call');
+world.rpc = answerNothing;
 const options = await getDocumentFolderOptions();
 assert.ok(options.success, 'the folder options failed');
 assert.deepEqual(
@@ -428,7 +447,7 @@ assert.deepEqual(
 );
 
 // Only the database sees the name at the time of the move. The action returns that name,
-// even if it sent an older one. A copy and a restore still ask for their preferred name.
+// even if it sent an older one. A copy still asks for its preferred name.
 const namedDocumentId = '19100000-0000-4000-8000-0000000000e1';
 const ordinaryDocument = tableRows(world, 'documents').find((row) => row.id === standardDeletedDocumentId);
 assert.ok(ordinaryDocument);
@@ -469,10 +488,42 @@ assert.deepEqual(
     .map((call) => [call.name, call.args.p_display_name]),
   [
     ['move_document', 'Plan.pdf'],
-    ['copy_document', 'Kopie von Plan.pdf'],
+    ['copy_document_file', 'Kopie von Plan.pdf'],
     ['restore_document', 'Plan.pdf'],
   ],
 );
+
+// A new folder is written by its function, which checks the parent again: a parent deleted after
+// the action's check is not found, and any other failure is create_failed.
+for (const [answer, expected] of [
+  ['folder_not_found', 'folder_not_found'],
+  ['duplicate key value violates unique constraint', 'create_failed'],
+] as const) {
+  world.rpcCalls.length = 0;
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: answer } });
+  assert.deepEqual(
+    await createDocumentFolder({
+      expectedOrganizationId: ORGANIZATION_A,
+      name: ' Angebote ',
+      parentFolderId: ownFolderId,
+    }),
+    { success: false, error: expected },
+  );
+  assert.deepEqual(
+    world.rpcCalls.map((call) => [call.name, call.args]),
+    [
+      [
+        'create_document_folder',
+        {
+          p_actor_id: CALLER_ID,
+          p_organization_id: ORGANIZATION_A,
+          p_parent_folder_id: ownFolderId,
+          p_name: 'Angebote',
+        },
+      ],
+    ],
+  );
+}
 
 // The other move puts the target below the source just before this move writes.
 // A direct update creates a cycle. The database function refuses the second move.

@@ -44,7 +44,8 @@ mock.module('expo-router', () => ({
   useLocalSearchParams: mock(),
 }));
 mock.module('@/components/stopped-work-banner', () => ({
-  useStoppedWork: () => (refused ? { message: refusedNotice('Auftrag AUF-2026-2') } : null),
+  useStoppedWork: () =>
+    refused ? { message: refusedNotice({ jobLabel: 'Auftrag AUF-2026-2', lostAt: null }) } : null,
   StoppedWorkBanner: () => (refused ? 'Auftrag AUF-2026-2' : null),
 }));
 mock.module('@/components/session-banner', () => ({

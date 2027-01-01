@@ -47,6 +47,17 @@ export type OfferExtra = {
   work: OfferWork;
 };
 
+/**
+ * Why an offer is neither sent nor accepted because of its Nachtrag: `outdated` when the Nachtrag reports a later
+ * revision than the offer priced, `unknown` while its read failed. Null for a current one and for any other offer.
+ */
+export type OfferExtraBlock = 'outdated' | 'unknown' | null;
+
+export function offerExtraBlock(extra: OfferExtra | null | 'failed'): OfferExtraBlock {
+  if (extra === 'failed') return 'unknown';
+  return extra && !extra.current ? 'outdated' : null;
+}
+
 /** An order as Admin and Büro read it on its work: the offer, the Annahme and the Auftragsumfang with its prices. */
 export type WorkOrder = {
   id: string;

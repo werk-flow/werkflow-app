@@ -16,9 +16,12 @@ function offerWorkHref(work: OfferWork): string {
 /**
  * Whether a change can move the work's route: its own row (a new number or
  * project), or, for a job of a project, any project, whose id the page does
- * not hold.
+ * not hold. With `nachweise`, also one of the work's Nachweise; a removal names no work.
  */
-function movesOfferWork(work: OfferWork, event: RealtimeChangeEvent): boolean {
+function changesOfferWork(work: OfferWork, nachweise: boolean, event: RealtimeChangeEvent): boolean {
+  if (event.table === 'work_artifacts') {
+    return nachweise && (!event.new || event.new[work.kind === 'job' ? 'job_id' : 'project_id'] === work.id);
+  }
   if (event.table === 'projects') {
     return work.kind === 'project' ? isEventForRow(event, work.id) : work.projectNumber !== null;
   }
@@ -30,10 +33,17 @@ function movesOfferWork(work: OfferWork, event: RealtimeChangeEvent): boolean {
  * project reads the page again, so an open offer page never links to a number
  * the work no longer has.
  */
-export function OfferWorkLink({ work }: { work: OfferWork }) {
+export function OfferWorkLink({
+  work,
+  nachweise = false,
+}: {
+  work: OfferWork;
+  /** A Nachtragsangebot's page also reads again when a Nachweis of the work changes: a new revision outdates it. */
+  nachweise?: boolean;
+}) {
   useRealtimeRouterRefresh({
-    tables: ['jobs', 'projects'],
-    eventFilter: (event) => movesOfferWork(work, event),
+    tables: ['jobs', 'projects', 'work_artifacts'],
+    eventFilter: (event) => changesOfferWork(work, nachweise, event),
   });
   return <TextLink href={offerWorkHref(work)}>{`${work.number} „${work.title}“`}</TextLink>;
 }

@@ -1,6 +1,5 @@
 [
   "admin-anfragen",
-  "admin-angebot-versendet",
   "admin-angebote",
   "admin-auftrag",
   "admin-einstellungen-auftraege",
@@ -13,8 +12,6 @@
   "admin-projekt",
   "admin-projektauftrag",
   "admin-wartung",
-  "buero-angebot-entwurf",
-  "buero-angebot-positionen",
   "buero-rechnung-entwurf",
   "employee-auftrag",
   "employee-projektauftrag"
