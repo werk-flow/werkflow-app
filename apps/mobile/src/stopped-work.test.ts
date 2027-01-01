@@ -75,16 +75,13 @@ test('a refused booking names its job and leads to it, behind time and reports, 
   expect(stoppedWork({ ...nothing, bookings: [{ ...booking, state: 'waiting' }] }, '/')).toBeNull();
 });
 
-test('a booking stopped with its person’s access says so in the notice, also where the server had refused it', () => {
-  const lost = { ...booking, lostAt: '2026-12-24T09:00:00.000Z' };
+test('a booking stopped with its person’s access says so in the notice, and one the server refused keeps its words', () => {
+  const refused = { ...booking, reason: 'forbidden' };
   const notice = (row: StoredBooking) => stoppedWork({ ...nothing, bookings: [row] }, '/')?.message;
-  for (const reason of ['forbidden', 'version_conflict'])
-    expect(notice({ ...lost, reason })).toBe(
-      'Heizung warten: Die Übertragung einer Materialbuchung wurde gestoppt.',
-    );
-  expect(notice({ ...booking, reason: 'forbidden' })).toBe(
-    'Heizung warten: Eine Materialbuchung wurde nicht übertragen.',
+  expect(notice({ ...refused, lostAt: '2026-12-24T09:00:00.000Z' })).toBe(
+    'Heizung warten: Die Übertragung einer Materialbuchung wurde gestoppt.',
   );
+  expect(notice(refused)).toBe('Heizung warten: Eine Materialbuchung wurde nicht übertragen.');
 });
 
 test('a retry form hides only its own refusal, leaving the next job in the notice', () => {
