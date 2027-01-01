@@ -126,6 +126,7 @@ const {
   createJobMaterialLine,
   createProjectMaterialLine,
   deleteJobMaterialLine,
+  updateJobMaterialLine,
   getJobMaterialLines,
   getProjectMaterialSummary,
   takeJobMaterial,
@@ -153,6 +154,11 @@ const adjust = [
   'adjustInventoryStock',
   () => adjustInventoryStock({ itemId: foreignItemId, locationId: foreignLocationId, quantityDelta: 5 }),
 ] as const;
+const changeForeignLine = [
+  'updateJobMaterialLine',
+  () => updateJobMaterialLine({ lineId: foreignLineId, plannedQuantity: 3 }),
+] as const;
+const deleteForeignLine = ['deleteJobMaterialLine', () => deleteJobMaterialLine(foreignLineId)] as const;
 const officeOnly = [
   ['getInventoryOverview', () => getInventoryOverview()],
   ['getInventoryLocationOptions', () => getInventoryLocationOptions()],
@@ -174,6 +180,8 @@ const officeOnly = [
   ],
   // The movement history names people and job material: office only.
   ['getInventoryMovementHistory', () => getInventoryMovementHistory({ tab: 'movements' })],
+  changeForeignLine,
+  deleteForeignLine,
 ] as const;
 
 // Field workers are refused the catalog and its writes before the service-role client exists.
@@ -340,6 +348,12 @@ await assertRefused(
   { success: false, error: 'project_not_found' },
   'reads',
 );
+
+// Büro neither changes nor removes another organization's material line: the change does not find it,
+// and the one removing call names the caller's organization.
+await assertRefused(world, [changeForeignLine], { success: false, error: 'line_not_found' }, 'reads');
+refuseForeignIds(world, new Map([[foreignLineId, 'line_not_found']]));
+await assertRefused(world, [deleteForeignLine], { success: false, error: 'line_not_found' }, 'one-call');
 
 // A line with recorded use stays on its job: remove_job_material_line refuses
 // it in its one call, under the caller's organization and actor.

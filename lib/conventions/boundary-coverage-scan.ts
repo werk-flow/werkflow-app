@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
+import { refusedActions } from './action-refusals';
 import { resolveSpecifier } from './module-specifier';
 
 // The pure scanner behind lib/security/boundary-coverage.test.ts. It reads
@@ -10,7 +11,6 @@ export type ActionModule = { readonly path: string; readonly actions: readonly s
 /** Reads a repository file by its path, or `null` when it does not exist. */
 export type ReadSource = (path: string) => string | null;
 
-const REFUSAL = /'(not_authorized|not_a_member|no_active_org)'|_not_found'/;
 const BOUNDARY_NAME = /boundar|authorization|access/;
 /** A parameter or property that carries a row, member or organization id. */
 const ID_NAME = /(?:^ids?|Ids?)(?:[A-Z_]|$)|_ids?(?:_|$)/;
@@ -109,41 +109,43 @@ function importedModules(file: SourceFile): Set<string> {
   return modules;
 }
 
-/** A boundary file: it builds on the action world or is named as a check, asserts a refusal, and a test runs it. */
+/** A boundary file: it builds on the action world or is named as a check, and a test runs it. */
 function isBoundaryFile(file: SourceFile, runnerText: string): boolean {
   const base = posix.basename(file.path).replace(/\.tsx?$/, '');
   const isTest = /\.test\.tsx?$/.test(file.path);
   const marked = BOUNDARY_NAME.test(base) || file.text.includes('action-boundary-world');
-  return marked && REFUSAL.test(file.text) && (isTest || runnerText.includes(base));
+  return marked && (isTest || runnerText.includes(base));
 }
 
-/**
- * The covered actions as `module#action`, each with the boundary files that
- * cover it: a file imports the module, names the action beyond the import
- * (a call or a reference) and asserts a refusal.
- */
+export type BoundaryCoverage = {
+  /** Every action a boundary file imports and names beyond the import, as `module#action`. */
+  readonly driven: ReadonlySet<string>;
+  /** Those whose own call is expected to end in a refusal (`refusedActions`). */
+  readonly refused: ReadonlySet<string>;
+};
+
+/** Which actions the boundary files drive, and which of them into a refusal. */
 export function boundaryCoverage(
   modules: readonly ActionModule[],
   candidates: readonly SourceFile[],
   runnerText: string,
-): Map<string, string[]> {
-  const boundaries = candidates.filter((file) => isBoundaryFile(file, runnerText));
-  const coverage = new Map<string, string[]>();
-  for (const actionModule of modules) {
-    const modulePath = actionModule.path.replace(/\.tsx?$/, '');
-    const importing = boundaries.filter((file) => importedModules(file).has(modulePath));
-    for (const action of actionModule.actions) {
-      const pattern = new RegExp(`\\b${action}\\b`, 'g');
-      const covering = importing.filter((file) => (file.text.match(pattern) ?? []).length >= 2);
-      if (covering.length > 0) {
-        coverage.set(
-          `${actionModule.path}#${action}`,
-          covering.map((file) => file.path),
-        );
-      }
+): BoundaryCoverage {
+  const driven = new Set<string>();
+  const refused = new Set<string>();
+  for (const file of candidates.filter((candidate) => isBoundaryFile(candidate, runnerText))) {
+    const imported = importedModules(file);
+    const named = modules
+      .filter(({ path }) => imported.has(path.replace(/\.tsx?$/, '')))
+      .flatMap(({ path, actions }) => actions.map((action) => ({ action, key: `${path}#${action}` })))
+      .filter(({ action }) => (file.text.match(new RegExp(`\\b${action}\\b`, 'g')) ?? []).length >= 2);
+    if (named.length === 0) continue;
+    const refusedHere = refusedActions(parse(file), new Set(named.map(({ action }) => action)));
+    for (const { action, key } of named) {
+      driven.add(key);
+      if (refusedHere.has(action)) refused.add(key);
     }
   }
-  return coverage;
+  return { driven, refused };
 }
 
 type TypeScope = { readonly source: ts.SourceFile; readonly read: ReadSource; readonly depth: number };
