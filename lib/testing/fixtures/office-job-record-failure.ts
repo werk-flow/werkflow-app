@@ -249,4 +249,5 @@ assert.deepEqual(field(withoutSkonto, 'props', 'skontoTerms'), []);
 world.tables.jobs = [{ ...job, job_charging_bases: [{ id: festpreisId }] }];
 const basis = (await renderTree(page)).find((element) => element.type === WorkChargingBasisSection);
 assert.equal(field(basis, 'props', 'order'), 'none');
+assert.deepEqual(field(basis, 'props', 'target'), { targetType: 'job', targetId: job.id });
 assert.equal(field(basis, 'props', 'bases', 'versions', '0', 'basis', 'fixedPriceCents'), 48000);
