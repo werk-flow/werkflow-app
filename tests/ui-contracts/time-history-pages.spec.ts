@@ -122,6 +122,28 @@ for (const width of [375, 1280]) {
     const loadingTop = await rows.evaluateAll(firstRowTop);
     await page.evaluate(() => window.releaseHistory());
     await expect(history.getByText('6 Einträge gefunden')).toBeVisible();
+    if (table) {
+      const headings = [
+        'Mitarbeiter',
+        'Typ',
+        'Zeitstempel',
+        'Status',
+        'Manuell',
+        'Bearbeitet am',
+        'Aktionen',
+      ];
+      await expect(results.getByRole('columnheader')).toHaveText(headings);
+      const entry = results.locator('[data-time-entry="correction:day:start"]');
+      await expect(entry.getByRole('cell')).toHaveText([
+        'Alex Test',
+        'Arbeit · Start',
+        '07.09.2026, 07:00',
+        'Genehmigt',
+        '',
+        '08.09.2026, 12:00',
+        'Korrigieren',
+      ]);
+    }
     const ready = await positions();
     // Leave the other half of the 8 px allowance for the correction above the list.
     expect(Math.abs((await rows.evaluateAll(firstRowTop)) - loadingTop)).toBeLessThanOrEqual(4);

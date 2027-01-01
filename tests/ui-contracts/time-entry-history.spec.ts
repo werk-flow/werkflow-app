@@ -18,9 +18,19 @@ test('the office phone shows whose time was recorded, when and in which state', 
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
   await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
   const card = row(page, 'correction:day:start');
-  // Approved on 08.09.2026 at 12:00: the recorded time stays the start of the work.
+  // The recorded time is the start of the work, never the moment of its approval.
   for (const fact of ['Arbeit · Start', 'Alex Test', '07.09.2026, 07:00', 'Genehmigt'])
     await expect(card.getByText(fact, { exact: true })).toBeVisible();
+  await expect(card.getByText(/^Bearbeitet am/)).toHaveText('Bearbeitet am 08.09.2026, 12:00');
+});
+
+test('an employee corrects the start and the end of an applied correction separately', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-employee', { stylesheet: true });
+  await expect(row(page, 'correction:day:start').getByRole('button')).toHaveText([
+    'Korrigieren',
+    'Ende korrigieren',
+  ]);
 });
 
 for (const role of ['admin', 'buero', 'employee'] as const) {

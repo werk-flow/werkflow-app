@@ -101,6 +101,22 @@ for (const width of [375, 1280])
       state.sessions.push({ ...first, id: 'second', entryIds: ['second-in'] });
       for (const release of window.holdApprovalDownloads ?? []) release();
     });
-    await expect(main.getByRole('button', { name: 'Alle genehmigen', exact: true })).toBeEnabled();
+    const bulk = main.getByRole('button', { name: 'Alle genehmigen', exact: true });
+    await expect(bulk).toBeEnabled();
     expect(Math.abs((await offset()) - loading)).toBeLessThanOrEqual(8);
+    // Two sessions and the change request.
+    await expect(main.getByTestId('pending-approvals-panel').getByText('3', { exact: true })).toBeVisible();
+    await bulk.press('Enter');
+    const confirmation = page.getByRole('alertdialog', {
+      name: 'Alle Zeiteinträge genehmigen?',
+      exact: true,
+    });
+    await expect(confirmation).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(confirmation).toBeHidden();
+    await expect(bulk).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(main.getByRole('button', { name: 'Anträge aktualisieren', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(2);
   });
