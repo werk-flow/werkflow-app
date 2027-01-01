@@ -367,7 +367,6 @@ type SchedulingInputs = {
   runRead: (kind: LiveReadRequest) => Promise<void>;
   causes: ReadCauses;
   liveRead: LiveReadMarker;
-  clearTimer: () => void;
   suspended: boolean;
 };
 
@@ -397,7 +396,7 @@ function useEventReads(
     schedulerRef,
     eventFilterRef,
   } = refs;
-  const { runRead, causes, liveRead, clearTimer, suspended } = inputs;
+  const { runRead, causes, liveRead, suspended } = inputs;
   const { subscribe, tables, enabled, serverData, saveEchoes, resetKey } = subscription;
   // A held event can outlive its subscription. Never schedule it in a later scope.
   const scope = useRef(0);
@@ -450,7 +449,7 @@ function useEventReads(
   useEffect(() => {
     suspendedRef.current = suspended;
     holdBoundary(suspended);
-  }, [suspended, clearTimer, holdBoundary, suspendedRef]);
+  }, [suspended, holdBoundary, suspendedRef]);
   useLiveUpdateHoldChanges(holdBoundary);
 
   useRealtimeTables({
@@ -575,15 +574,11 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
     { read, readKey, eventFilter, enabled },
   );
 
-  const clearTimer = useCallback(() => {
-    schedulerRef.current?.cancel();
-  }, []);
-
   /** The read in flight, its follow-up and a queued event read are dropped; none commits. */
   const discard = useCallback(() => {
     reads.discard();
-    clearTimer();
-  }, [reads, clearTimer]);
+    schedulerRef.current?.cancel();
+  }, [reads]);
 
   // An uncovered event still needs its queued read even if a save refreshes the view.
   const runRead = useCallback(
@@ -596,7 +591,7 @@ export function useLiveView<T>(options: UseLiveViewOptions<T>): LiveViewState<T>
 
   useEventReads(
     { enabledRef, invalidatedAtRef, suspendedRef, pendingWhileSuspendedRef, schedulerRef, eventFilterRef },
-    { runRead, causes, liveRead, clearTimer, suspended },
+    { runRead, causes, liveRead, suspended },
     { subscribe, tables, enabled, serverData: initialData !== undefined, saveEchoes, resetKey },
   );
 
