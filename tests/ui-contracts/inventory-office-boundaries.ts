@@ -22,5 +22,6 @@ export async function saveArticleSupplier(input: unknown) {
 }
 export async function upsertInventoryItem(input: unknown) {
   const refusal = await holdWrite('create-article', input);
+  if (refusal === 'answer_lost') throw new Error('Failed to fetch');
   return refusal ? { success: false, error: refusal } : { success: true, item: { id: 'pipe' } };
 }

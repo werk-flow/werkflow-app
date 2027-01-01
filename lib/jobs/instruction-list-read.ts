@@ -8,7 +8,7 @@ import type { GetJobInstructionItemsResult, JobInstructionItemRow } from './type
 export type InstructionListQuery = { column: 'job_id' | 'project_id'; id: string };
 
 /** The list rows in display order, or null when the read fails. */
-export async function readInstructionItemRows(
+async function readInstructionItemRows(
   admin: AdminClient,
   orgId: string,
   owner: InstructionListQuery,

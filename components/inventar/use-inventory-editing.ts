@@ -7,7 +7,6 @@ import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { ANSWER_LOST } from '@werkflow/copy/action-messages';
 import { adjustInventoryStock, createInventoryLocation } from '@/lib/inventory/actions';
 import { upsertInventoryItem } from '@/lib/inventory/catalog-actions';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
@@ -17,6 +16,7 @@ import {
   EMPTY_LOCATION_FORM,
   getInventoryActionErrorMessage,
   itemToForm,
+  REPEAT_HERE_MESSAGE,
   type ItemFormState,
   type LocationFormState,
   type PendingItemDraft,
@@ -82,8 +82,9 @@ type ItemCreateFeedback = Pick<SharedItemFeedback, 'setFormError' | 'waitForItem
 
 /**
  * Create: the dialog closes at once and the table carries the draft as a
- * pending row until the refreshed list contains the new item. A refusal
- * reopens the dialog with the submitted values and the error.
+ * pending row until the refreshed list contains the new item. A refusal or a
+ * lost answer reopens the dialog with the submitted values, their attempt key
+ * and the error.
  */
 function createItemWithDraft(
   itemForm: ItemFormState,
@@ -117,7 +118,7 @@ function createItemWithDraft(
     if (!result?.success) {
       setPendingItemDraft((current) => (current === draft ? null : current));
       setItemForm(submittedForm);
-      setFormError(getInventoryActionErrorMessage(result?.error ?? 'save_failed'));
+      setFormError(result ? getInventoryActionErrorMessage(result.error) : REPEAT_HERE_MESSAGE);
       setItemDialogOpen(true);
       return;
     }
@@ -149,7 +150,7 @@ function useInventoryItemEditor(
 
   function openCreateItemDialog() {
     setFormError(null);
-    setItemForm(EMPTY_ITEM_FORM);
+    setItemForm({ ...EMPTY_ITEM_FORM, attemptKey: crypto.randomUUID() });
     setItemDialogOpen(true);
   }
 
@@ -292,12 +293,7 @@ function useInventoryStockAdjuster(
         })
         .catch(() => null);
       if (!result?.success) {
-        // The dialog keeps the operation id, so only a repeat from here cannot book twice.
-        setFormError(
-          result
-            ? getInventoryActionErrorMessage(result.error)
-            : ANSWER_LOST + ' Bleib dafür in diesem Fenster.',
-        );
+        setFormError(result ? getInventoryActionErrorMessage(result.error) : REPEAT_HERE_MESSAGE);
         return;
       }
       setStockDialog(null);

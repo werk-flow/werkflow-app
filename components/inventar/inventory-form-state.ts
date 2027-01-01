@@ -1,4 +1,4 @@
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import type { UpsertInventoryItemInput } from '@/lib/inventory/action-inputs';
 import type { InventoryItemType, InventoryLocationType, InventoryOverviewItem } from '@/lib/inventory/types';
 import { NEW_SUPPLIER_VALUE } from './supplier-quick-create-dialog';
@@ -6,6 +6,8 @@ import { parseDecimalInput } from '@/lib/ui/decimal';
 
 export type ItemFormState = {
   id: string | null;
+  /** The create attempt of this opening; empty while an article is edited. */
+  attemptKey: string;
   name: string;
   itemType: InventoryItemType;
   description: string;
@@ -57,6 +59,7 @@ export const NONE_VALUE = '__none__';
 
 export const EMPTY_ITEM_FORM: ItemFormState = {
   id: null,
+  attemptKey: '',
   name: '',
   itemType: 'material',
   description: '',
@@ -166,6 +169,9 @@ export function itemToForm(item: InventoryOverviewItem): ItemFormState {
   };
 }
 
+/** The dialog keeps its attempt key, so only a repeat from here cannot book twice. */
+export const REPEAT_HERE_MESSAGE = ANSWER_LOST + ' Bleib dafür in diesem Fenster.';
+
 /** The same attempt reached the ledger before with other values. */
 export const STOCK_ALREADY_BOOKED_MESSAGE =
   'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestände.';
@@ -206,7 +212,7 @@ export function buildItemSaveInput(
   initialQuantity: number,
 ): UpsertInventoryItemInput {
   return {
-    ...(itemForm.id !== null ? { id: itemForm.id } : {}),
+    ...(itemForm.id !== null ? { id: itemForm.id } : { attemptKey: itemForm.attemptKey }),
     name: itemForm.name,
     itemType: itemForm.itemType,
     description: itemForm.description,

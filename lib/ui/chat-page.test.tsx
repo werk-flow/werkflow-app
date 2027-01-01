@@ -1,7 +1,39 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ChatPrompt } from '@/components/shared/chat-message';
-import { ChatHistoryLink } from '@/components/shared/chat-page';
+import { ChatComposer } from '@/components/shared/chat-composer';
+import { ChatMessage, ChatPrompt } from '@/components/shared/chat-message';
+import { ChatHistoryLink, ChatPage } from '@/components/shared/chat-page';
+
+test('loading a chat keeps the reading column, the composer and the way to a new chat without offering a send', () => {
+  const html = renderToStaticMarkup(
+    <ChatPage
+      title="WerkFlow KI"
+      kind="loading"
+      start={false}
+      memory={{ href: '/ki/gedaechtnis', label: 'Was WerkFlow KI sich merkt' }}
+      newChat="/ki"
+      conversation={{
+        kind: 'loading',
+        skeleton: (
+          <ol>
+            <ChatMessage kind="loading" />
+          </ol>
+        ),
+      }}
+      composer={<ChatComposer kind="loading" />}
+    />,
+  );
+  expect(html).toContain('data-pattern="chat-page"');
+  expect(Array.from(html.matchAll(/data-pattern-region="([^"]+)"/g), (match) => match[1])).toEqual([
+    'chats',
+    'conversation',
+    'header',
+    'composer',
+  ]);
+  expect(html).toMatch(/<a [^>]*href="\/ki"[^>]*>.*Neuer Chat<\/a>/);
+  expect(html).not.toContain('<button');
+  expect(html).not.toContain('<textarea');
+});
 
 test('an answered question keeps the written answer and never puts a link inside an option', () => {
   const html = renderToStaticMarkup(
