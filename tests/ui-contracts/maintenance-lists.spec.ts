@@ -31,52 +31,53 @@ for (const width of [375, 1280])
   });
 
 test('a due row says its state, its overdue mark and its one next step', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 900 });
   await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
   await page.getByRole('button', { name: 'Laden', exact: true }).click();
 
-  const overdue = shown(page, 'maintenance-due-row', '12.11.2037');
-  await expect(overdue.getByText('Überfällig', { exact: true })).toBeVisible();
-  await expect(overdue.getByRole('button')).toHaveText(['Auftrag anlegen']);
+  // The phone and the table each draw their own rows.
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overdue = shown(page, 'maintenance-due-row', '12.11.2037');
+    await expect(overdue.getByText('Überfällig', { exact: true })).toBeVisible();
+    await expect(overdue.getByRole('button')).toHaveText(['Auftrag anlegen']);
 
-  const unplanned = shown(page, 'maintenance-due-row', '03.12.2037');
-  await expect(unplanned.getByText('Überfällig', { exact: true })).toHaveCount(0);
-  await expect(unplanned.getByText('Auftrag AUF-2037-10042', { exact: true })).toBeVisible();
-  await expect(unplanned.getByRole('button')).toHaveText(['Termin planen', 'Weitere Aktionen']);
+    const unplanned = shown(page, 'maintenance-due-row', '03.12.2037');
+    await expect(unplanned.getByText('Überfällig', { exact: true })).toHaveCount(0);
+    await expect(unplanned.getByText('Auftrag AUF-2037-10042', { exact: true })).toBeVisible();
+    await expect(unplanned.getByRole('button')).toHaveText(['Termin planen', 'Weitere Aktionen']);
 
-  const saving = shown(page, 'maintenance-due-row', '10.12.2037');
-  await expect(saving.getByRole('button', { name: 'Abschließen', exact: true })).toBeDisabled();
-  await expect(saving.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeDisabled();
-  await expect(saving.getByRole('status', { name: 'Änderungen werden übernommen' })).toBeVisible();
-
-  // The table draws its own mark.
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(overdue.getByRole('cell').getByText('Überfällig', { exact: true })).toBeVisible();
+    const saving = shown(page, 'maintenance-due-row', '10.12.2037');
+    await expect(saving.getByRole('button', { name: 'Abschließen', exact: true })).toBeDisabled();
+    await expect(saving.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toBeDisabled();
+    await expect(saving.getByRole('status', { name: 'Änderungen werden übernommen' })).toBeVisible();
+  }
 });
 
 test('a contract leads to its page and one being saved leads nowhere', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
   await openContractFixture(page, 'maintenance-lists', { stylesheet: true });
 
-  const contract = shown(page, 'maintenance-coverage-row', 'WV-2037-1009');
-  await expect(contract.getByRole('link')).toHaveAttribute('href', '/service/wartung/vertraege/WV-2037-1009');
-  await expect(contract.getByText('2 laufende Pläne')).toBeVisible();
-  const everywhere = shown(page, 'maintenance-coverage-row', 'WV-2037-1010');
-  await expect(everywhere.getByText('Alle Einsatzorte')).toBeVisible();
-  await expect(everywhere.getByText('Kein laufender Plan')).toBeVisible();
-  // Without a date the row says so once.
-  await expect(everywhere.getByText('Frist nicht festgelegt', { exact: true })).toBeVisible();
-  await expect(everywhere).not.toContainText('Nicht festgelegt');
+  // The table and the phone each draw their own rows.
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const contract = shown(page, 'maintenance-coverage-row', 'WV-2037-1009');
+    await expect(contract.getByRole('link')).toHaveAttribute(
+      'href',
+      '/service/wartung/vertraege/WV-2037-1009',
+    );
+    await expect(contract.getByText('2 laufende Pläne')).toBeVisible();
+    const everywhere = shown(page, 'maintenance-coverage-row', 'WV-2037-1010');
+    await expect(everywhere.getByText('Alle Einsatzorte')).toBeVisible();
+    await expect(everywhere.getByText('Kein laufender Plan')).toBeVisible();
+    // Without a date the row says so once.
+    await expect(everywhere.getByText('Frist nicht festgelegt', { exact: true })).toBeVisible();
+    await expect(everywhere).not.toContainText('Nicht festgelegt');
 
-  const saving = list(page, 'Verträge').locator('[data-pending-row]').filter({ visible: true });
-  await expect(saving).toHaveCount(1);
-  await expect(saving).toHaveAttribute('aria-busy', 'true');
-  await expect(saving.getByRole('link')).toHaveCount(0);
-  await expect(saving.getByRole('button')).toHaveCount(0);
-
-  // The phone row draws its own link.
-  await page.setViewportSize({ width: 375, height: 900 });
-  await expect(contract.getByRole('link')).toHaveAttribute('href', '/service/wartung/vertraege/WV-2037-1009');
+    const saving = list(page, 'Verträge').locator('[data-pending-row]').filter({ visible: true });
+    await expect(saving).toHaveCount(1);
+    await expect(saving).toHaveAttribute('aria-busy', 'true');
+    await expect(saving.getByRole('link')).toHaveCount(0);
+    await expect(saving.getByRole('button')).toHaveCount(0);
+  }
 });
 
 test('a plan offers the steps of its state, and one being saved offers none', async ({ page }) => {

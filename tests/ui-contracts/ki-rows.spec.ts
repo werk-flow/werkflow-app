@@ -310,6 +310,31 @@ test('a question waits for one tap, which sends the answer as the next message a
   await expect(options.getByRole('button', { name: 'Müller Haustechnik' })).toBeDisabled();
 });
 
+test('a question about two customers keeps both records to open and „Kopieren“ for its answer', async ({
+  page,
+}) => {
+  const command = await sendMessage(page, 'Was steht bei Müller an?');
+  const customers = [
+    { label: 'Kunde Müller Haustechnik', href: '/kunden/K-1001' },
+    { label: 'Kunde Müller Bau', href: '/kunden/K-1002' },
+  ];
+  for (const [index, source] of customers.entries())
+    await emit(page, {
+      type: 'row',
+      row: toolRow(command, 2, { key: `${command}:tool:${index + 1}`, sequence: index + 3, source }),
+    });
+  await emit(page, { type: 'text', delta: 'Es gibt zwei Müller.' });
+  await emit(page, { type: 'row', row: { ...question(command), key: `${command}:tool:3`, sequence: 5 } });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  for (const { label, href } of customers)
+    await expect(timeline(page).getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      href,
+    );
+  await expect(timeline(page).getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
+});
+
 test('a to-do list ticks off in place, and a saved thread opens with its rows', async ({ page }) => {
   const command = await sendMessage(page, 'Prüf die Kunden.');
   await emit(page, { type: 'row', row: todo(command, 1, false) });
@@ -333,6 +358,15 @@ test('a to-do list ticks off in place, and a saved thread opens with its rows', 
     'Antwort schreiben, offen',
   ]);
   await expect(plan).toHaveCount(1);
+  const marker = (step: string) =>
+    plan.getByRole('listitem').filter({ hasText: step }).locator('[data-slot="marker-disc"]');
+  await expect(marker('Kunden suchen')).toHaveClass(/\bglyph-done\b/);
+  await expect(marker('Antwort schreiben')).toHaveClass(/\bglyph-open\b/);
+  const toggle = timeline(page).getByRole('button', { name: 'Plan', exact: true });
+  await toggle.click();
+  await expect(plan).toHaveCount(0);
+  await toggle.click();
+  await expect(plan).toBeVisible();
 
   const saved: AiThreadWindow = {
     messages: [
@@ -458,7 +492,7 @@ test('a saved thread says why a read was refused or broke off, and offers no sec
 
   await expect(
     timeline(page).getByRole('status').filter({ hasText: 'Die Antwort konnte nicht fertig werden' }),
-  ).toBeVisible();
+  ).toContainText('Deine Frage ist gespeichert. Was schon angelegt wurde, siehst du oben.');
   // Sent again, the question would make its draft twice.
   await expect(timeline(page).getByRole('button', { name: 'Erneut senden' })).toHaveCount(0);
 });

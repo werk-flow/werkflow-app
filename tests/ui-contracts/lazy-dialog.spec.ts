@@ -340,30 +340,32 @@ test('a job number taken meanwhile closes the warning and gets the focus, and th
   expect(await page.evaluate(() => window.uiContractWarnings?.createdNumbers)).toEqual(['AUF-2026-157']);
 });
 
-test("the time area's „Freigaben“ loads on the retry once the signal is back, without a reload", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    window.uiContractLazySections = { signal: false, loads: 0 };
-  });
-  await openContractFixture(page, 'lazy-sections');
-  const downloads = () => page.evaluate(() => window.uiContractLazySections.loads);
-  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
-  await page.getByRole('button', { name: 'Freigaben' }).click();
-  await expect(page.getByRole('alert')).toContainText('Diese Seite konnte nicht geladen werden');
-  expect(await downloads(), 'the failed section asks once, not in a loop').toBe(1);
+// Each section hands on the failure of its own download.
+for (const name of ['Urlaubsanträge', 'Freigaben', 'Zeitkorrekturen', 'Verlauf', 'Zeitachse'])
+  test(`the time area's „${name}“ loads on the retry once the signal is back, without a reload`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.uiContractLazySections = { signal: false, loads: 0 };
+    });
+    await openContractFixture(page, 'lazy-sections');
+    const downloads = () => page.evaluate(() => window.uiContractLazySections.loads);
+    const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+    await page.getByRole('button', { name }).click();
+    await expect(page.getByRole('alert')).toContainText('Diese Seite konnte nicht geladen werden');
+    expect(await downloads(), 'the failed section asks once, not in a loop').toBe(1);
 
-  await retry.click();
-  await expect.poll(downloads).toBe(2);
-  await expect(retry).toBeEnabled();
+    await retry.click();
+    await expect.poll(downloads).toBe(2);
+    await expect(retry).toBeEnabled();
 
-  await page.evaluate(() => {
-    window.uiContractLazySections.signal = true;
+    await page.evaluate(() => {
+      window.uiContractLazySections.signal = true;
+    });
+    await retry.click();
+    await expect(page.getByRole('main').getByText('Bereich geladen')).toBeVisible();
+    expect(await downloads()).toBe(3);
   });
-  await retry.click();
-  await expect(page.getByRole('main').getByText('Bereich geladen')).toBeVisible();
-  expect(await downloads()).toBe(3);
-});
 
 test.describe('„Zeit nachtragen“ in the header of the time area', () => {
   // The head holds the button twice, for the phone and for wider screens; the page shows one.
