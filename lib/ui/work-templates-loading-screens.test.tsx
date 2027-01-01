@@ -6,6 +6,8 @@ import { expect, mock, test } from 'bun:test';
 import type { OrgRole } from '@/lib/roles';
 
 const FIXTURE_FLAG = 'WORK_TEMPLATES_LOADING_SCREENS_FIXTURE';
+const CONTROL = /<(?:a|button)[ >]/;
+const HEADING = /<h1[ >](?:(?!<\/h1>).)*Arbeitsvorlagen/s;
 const OFFICE_ONLY = /<(?:a|button|h1)[ >]|Arbeitsvorlagen/;
 
 async function runFixture(): Promise<void> {
@@ -25,12 +27,15 @@ async function runFixture(): Promise<void> {
     '@/components/loading-states/work-templates-switch-placeholder'
   );
   for (const Screen of [WorkTemplatesPageSkeleton, WorkTemplatesSwitchPlaceholder]) {
-    activeOrg = { orgId: 'org-1', role: 'buero' };
-    assert.match(
-      renderToStaticMarkup(<Screen />),
-      OFFICE_ONLY,
-      `${Screen.name}: the office waits for its page`,
-    );
+    for (const role of ['admin', 'buero'] as const) {
+      activeOrg = { orgId: 'org-1', role };
+      const office = renderToStaticMarkup(<Screen />);
+      assert.match(office, HEADING, `${Screen.name}: ${role} waits for the page`);
+      // During a switch the links would still act for the organization the person leaves.
+      if (Screen === WorkTemplatesSwitchPlaceholder)
+        assert.doesNotMatch(office, CONTROL, `${Screen.name}: ${role} gets no control`);
+      else assert.match(office, CONTROL, `${Screen.name}: ${role} keeps the navigation`);
+    }
     activeOrg = { orgId: 'org-1', role: 'employee' };
     assert.doesNotMatch(renderToStaticMarkup(<Screen />), OFFICE_ONLY, `${Screen.name}: a field worker`);
     activeOrg = null;
@@ -41,7 +46,7 @@ async function runFixture(): Promise<void> {
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test('the loading screens of Arbeitsvorlagen show their navigation to the office alone', async () => {
+  test('the loading screens of Arbeitsvorlagen show their title to the office alone, and a switch offers no control', async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },

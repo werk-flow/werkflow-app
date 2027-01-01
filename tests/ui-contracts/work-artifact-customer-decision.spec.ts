@@ -120,6 +120,10 @@ test('a refusal with an image signature needs the reason, and the image control 
 
   const reason = dialog.getByRole('textbox', { name: 'Begründung der Kundin oder des Kunden' });
   await expect(reason).toBeFocused();
+  // The browser cuts a longer entry without a word, so each field takes all that the server accepts.
+  await expect(reason).toHaveAttribute('maxlength', '2000');
+  for (const name of [/^Name/, /^Rolle\/Funktion/, /^Bezug zum Kunden/])
+    await expect(dialog.getByRole('textbox', { name })).toHaveAttribute('maxlength', '200');
   expect(await decisions(page)).toEqual([]);
   await reason.fill('Kundin prüft die Anlage erst selbst.');
   await saveButton(dialog).click();

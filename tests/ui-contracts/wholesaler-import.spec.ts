@@ -80,6 +80,14 @@ test('an unmapped unit text rejects its articles until the office picks a unit, 
   ]);
 });
 
+test('„Andere Dateien wählen“ leads back to the files and confirms nothing', async ({ page }) => {
+  const dialog = await openPreview(page);
+  await dialog.getByRole('button', { name: 'Andere Dateien wählen', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Vorschau anzeigen', exact: true })).toBeVisible();
+  await expect.poll(async () => (await contract(page)).abandoned).toEqual(['import-1']);
+  expect((await contract(page)).confirmations).toEqual([]);
+});
+
 test('the unit choice is locked while the confirm runs, so the preview never shows a choice it did not send', async ({
   page,
 }) => {

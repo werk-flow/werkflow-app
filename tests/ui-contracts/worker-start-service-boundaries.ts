@@ -28,6 +28,8 @@ declare global {
   interface Window {
     /** What the device answers from the first read on; set before the bundle loads. */
     workerStartDevice?: DeviceAnswer;
+    /** How many own Aufgaben are open, none of them an approval; set before the bundle loads. */
+    workerStartOpenTasks?: number;
     /** What the on-call overview answers; set before the bundle loads. */
     workerStartOnCall?: OnCallOverview;
     /** The on-call overview read fails, as a lost connection does; set before the bundle loads. */
@@ -53,7 +55,11 @@ let scope: Scope = {
   organizationId: '9b000000-0000-4000-8000-0000000000a1',
   role: 'employee',
 };
-const counts: AttentionCounts = { actionableCount: 0, approvalsCount: 0, unreadNotificationCount: 0 };
+const counts: AttentionCounts = {
+  actionableCount: window.workerStartOpenTasks ?? 0,
+  approvalsCount: 0,
+  unreadNotificationCount: 0,
+};
 
 function changed(): void {
   for (const listener of changeListeners) listener();

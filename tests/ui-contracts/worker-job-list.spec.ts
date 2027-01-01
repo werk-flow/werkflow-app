@@ -81,6 +81,23 @@ test('a failed refresh holds assigned work inert and a failed organization chang
   await expect(main.getByRole('tab', { name: 'Alle', exact: true })).toBeVisible();
 });
 
+for (const [width, view] of [
+  [375, 'card'],
+  [1920, 'table row'],
+] as const) {
+  test(`a field worker’s project ${view} shows its planned dates and its team`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 950 });
+    await openAssigned(page, true);
+    const main = page.getByRole('main');
+    const project =
+      width === 375
+        ? main.getByRole('link', { name: 'Heizzentrale erneuern', exact: true })
+        : main.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
+    await expect(project.getByText('28.12.2026 – 08.01.2027', { exact: true })).toBeVisible();
+    await expect(project.getByRole('img', { name: 'Lara Stein' })).toBeVisible();
+  });
+}
+
 const sectionLabels = { active: 'Aufträge', parked: 'Parkplatz', archived: 'Archiv' };
 for (const section of ['active', 'parked', 'archived'] as const) {
   test(`a failed ${section} search keeps the new query usable and drops the previous results`, async ({

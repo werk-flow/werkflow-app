@@ -24,6 +24,30 @@ test('a published template with a draft counts as draft and as published', async
   await expect(page.getByRole('button', { name: 'Ausbau', exact: true })).toBeVisible();
 });
 
+test('„Filter zurücksetzen“ shows every active template again, and „Öffnen“ only opens one', async ({
+  page,
+}) => {
+  await openTemplates(page);
+  await page.evaluate(() => window.showTemplateRows());
+  const search = page.getByRole('textbox', { name: 'Arbeitsvorlagen suchen' });
+  const row = (name: string) => page.getByRole('row').filter({ hasText: name });
+  await page.getByRole('button', { name: 'Ziel: Alle', exact: true }).click();
+  await page.getByRole('radio', { name: 'Nur Projekte' }).check();
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Veröffentlicht 1', exact: true }).click();
+  await search.fill('fehlt');
+  await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('tab', { name: 'Aktive Vorlagen 2', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(row('Ausbau')).toBeVisible();
+  await row('Wartung').getByRole('button', { name: 'Öffnen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.templateOpens)).toEqual(['job']);
+  expect(await page.evaluate(() => window.templateArchives)).toEqual([]);
+});
+
 test('on a phone „Ziel“ filters by the pressed choice and its clear shows every template again', async ({
   page,
 }) => {

@@ -456,6 +456,25 @@ test('a day whose end passes leaves the page even when the read after it fails',
   );
 });
 
+test('the own open Aufgaben show their count, and the links to Aufgaben and Kalender lead there', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.workerStartOpenTasks = 3;
+  });
+  await openStart(page, { stored: EMPTY_DAY });
+  const personal = MAIN(page).getByRole('region', { name: 'Für dich', exact: true });
+  await expect(personal.getByText('3 offen', { exact: true })).toBeVisible();
+  for (const [name, href] of [
+    ['Alle Aufgaben', '/aufgaben'],
+    ['Kalender', '/kalender'],
+  ] as const) {
+    const link = MAIN(page).getByRole('link', { name, exact: true });
+    await expect(link).toHaveAttribute('href', href);
+    await expect(link).toHaveAttribute('data-automatic-prefetch', 'false');
+  }
+});
+
 test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with who is on call and the own next shift', async ({
   page,
 }) => {
@@ -532,8 +551,9 @@ test('„Bereitschaft jetzt“ whose first read fails shows its failure with a r
   await expect(failure).toHaveCount(0);
 });
 
-async function confirmFirstVisit(page: Page) {
-  const jobId = '9b000000-0000-4000-8000-000000000021';
+const confirmFirstVisit = (page: Page) => confirmVisit(page, '9b000000-0000-4000-8000-000000000021');
+
+async function confirmVisit(page: Page, jobId: string) {
   const working: LiveClockState = {
     ...RUNNING_CLOCK_STATE,
     organizationId: TWO_EINSAETZE.snapshot.organizationId,
@@ -702,15 +722,17 @@ test('a late current visit keeps the focused Kalender in place at 375px', async 
   expect(left).toBeGreaterThanOrEqual(Math.min(shown, before) - 8);
 });
 
-test('a focused „Einsatz öffnen“ keeps the focus as it moves between the dock and the panel', async ({
+test('a running all-day project visit shows its place and leads to its job, and the link keeps the focus between the dock and the panel', async ({
   page,
 }) => {
   await loadWorkerStyles(page);
   await page.setViewportSize({ width: 1280, height: 550 });
   await openStart(page, { stored: TWO_EINSAETZE }, '2026-11-17T07:15:00Z');
-  await confirmFirstVisit(page);
+  await confirmVisit(page, '9b000000-0000-4000-8000-000000000022');
   const open = MAIN(page).getByRole('link', { name: 'Einsatz öffnen', exact: true });
-  const dockTitle = MAIN(page).getByText('Jetzt: Heizung tauschen', { exact: true });
+  const dockTitle = MAIN(page).getByText('Jetzt: Wartung Gastherme', { exact: true });
+  await expect(open).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
+  await expect(MAIN(page).getByRole('paragraph').filter({ hasText: 'Wohnung Musterfrau' })).toBeVisible();
   await open.focus();
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 550 });

@@ -29,3 +29,26 @@ test.each([
   expect(errorAt('0202-11-15T08:00')).toBe('Bitte wähle ein gültiges Datum.');
   expect(errorAt(everyDraftField[field])).toBeUndefined();
 });
+
+// The form focuses the first message of this map.
+test('an early date and an empty location are named in the order of the form', () => {
+  const errors = workArtifactDraftErrors(
+    {
+      kind: 'measurement',
+      title: 'Heizung gewartet',
+      capturedAt: '2026-11-09T07:00',
+      // A draft needs a location once it has no position.
+      content: {
+        ...everyDraftField,
+        measurementDate: '0202-11-15',
+        measurementLocation: '',
+        measurementLines: [],
+      },
+    },
+    false,
+  );
+  expect(Object.keys(errors).filter((id) => errors[id])).toEqual([
+    WORK_ARTIFACT_CONTROL_IDS.measurementDate,
+    WORK_ARTIFACT_CONTROL_IDS.measurementLocation,
+  ]);
+});
