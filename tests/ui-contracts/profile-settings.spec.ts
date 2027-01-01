@@ -248,6 +248,28 @@ test('a failed refresh holds an open crop, and its retry keeps the chosen pictur
   await expect(save).toBeEnabled();
 });
 
+test('an open crop keeps its picture when the retry brings the name saved meanwhile', async ({ page }) => {
+  await openProfile(page, { stylesheet: true });
+  await firstName(page).fill('Marie');
+  await saveNames(page).click();
+  await expectHeldWrite(page, 'profile-names');
+  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
+  await expect(save).toBeEnabled();
+  await page.evaluate(() => {
+    window.profileWorld.read = 'row-failed';
+  });
+  await answerHeldWrite(page, null);
+  await expect(save).toBeDisabled();
+  await page.evaluate(() => {
+    window.profileWorld.read = 'row';
+  });
+  await cropDialog(page).getByRole('button', RETRY).click();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expectHeldWrite(page, 'profile-names', 'profile-picture');
+});
+
 test('a refused picture with a failed cleanup can be deleted after closing the crop', async ({ page }) => {
   await openProfile(page, { stylesheet: true });
   await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);

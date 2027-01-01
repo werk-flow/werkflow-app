@@ -7,7 +7,7 @@ import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import type { WorkHandoverTargetSnapshot, WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { HandoverFeedback, HandoverOperation } from './work-handover-feedback';
 import type { WorkHandoverGates } from './work-handover-gates';
 
@@ -45,6 +45,9 @@ const HANDOVER_REALTIME_TABLES: readonly RealtimeTable[] = [
   'work_handover_packages',
   'jobs',
   'projects',
+  'clients',
+  'client_contacts',
+  'client_sites',
   'work_blockers',
   'work_dependencies',
   'work_artifacts',
@@ -59,6 +62,7 @@ type WorkHandoverPreview = {
   documentLinkId: string;
   contentHash: string;
   packageVersion: number;
+  target: WorkHandoverTargetSnapshot;
 };
 
 /** One key over every authoritative workspace prop the review resets from. */
@@ -105,7 +109,7 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
   const [reopenReason, setReopenReason] = useState('');
   // The action whose click was refused for a missing reason; its fields show the error.
   const [attempted, setAttempted] = useState<'release' | 'withdraw' | 'correction' | null>(null);
-  const [preview, setPreview] = useState<WorkHandoverPreview | null>(null);
+  const [createdPreview, setPreview] = useState<WorkHandoverPreview | null>(null);
   const [feedback, setFeedback] = useState<HandoverFeedback | null>(null);
   const { run: runHandoverTask, isBusy, anyBusy } = useBusyIds<HandoverOperation>();
   useRealtimeRouterRefresh({ tables: HANDOVER_REALTIME_TABLES });
@@ -120,14 +124,6 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
       value: initialWorkspace.packageVersion,
     });
     setDirty(false);
-    // A preview stays valid when the fresh authoritative props confirm the
-    // exact package version it was created against — a route refresh landing
-    // right after the save (whose bump the client already adopted) must not
-    // permanently disable the release button. Any other version change
-    // invalidates the preview as before.
-    setPreview((current) =>
-      current && current.packageVersion === initialWorkspace.packageVersion ? current : null,
-    );
     // This key represents every authoritative prop read above. Keeping typed
     // reasons outside the reset avoids losing reviewer input on refresh.
   }
@@ -138,6 +134,14 @@ export function useWorkHandoverReview(initialWorkspace: WorkHandoverWorkspace, g
       : initialWorkspace.packageVersion;
   const canEdit =
     initialWorkspace.executionState === 'execution_complete' && initialWorkspace.packageState !== 'released';
+  // A preview holds for the package version and the job and customer data it was created from: the server
+  // refuses to release anything else. A route refresh that only confirms both keeps it.
+  const preview =
+    canEdit &&
+    createdPreview?.packageVersion === packageVersion &&
+    JSON.stringify(createdPreview.target) === JSON.stringify(initialWorkspace.targetSnapshot)
+      ? createdPreview
+      : null;
   const canPreview = canEdit && selectedKeys.length > 0;
 
   return {

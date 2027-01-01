@@ -17,7 +17,6 @@ export const TIMELINE_START_HOUR = 5;
 export const TIMELINE_MIN_ZOOM = 0.5;
 export const TIMELINE_MAX_ZOOM = 4;
 export const DAY_LANE_HEIGHT = 96;
-export const DAY_TRAY_HEIGHT = 32;
 export const DAY_NAME_COLUMN_PX = 160;
 export const DEFAULT_VISIT_MINUTES = 240;
 export const MIN_ITEM_MINUTES = 15;

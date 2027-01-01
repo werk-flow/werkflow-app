@@ -138,6 +138,29 @@ for (const [role, action, dialog] of [
   });
 }
 
+test('an employee takes a join request back inside the switcher’s dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    window.sidebarFitRole = 'employee';
+  });
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+  await page.getByRole('combobox', { name: 'Organisation wählen' }).click();
+  await page.getByRole('button', { name: 'Organisation beitreten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Organisation beitreten' });
+  const code = dialog.getByRole('textbox', { name: 'Organisationscode' });
+  await code.fill('abc123');
+  await dialog.getByRole('button', { name: 'Beitritt anfragen' }).click();
+  await expectHeldWrite(page, 'request');
+  await answerHeldWrite(page, null);
+  await expect(code).toHaveCount(0);
+  const withdraw = dialog.getByRole('button', { name: 'Anfrage zurückziehen' });
+  await expect(withdraw).toBeEnabled();
+  await withdraw.click();
+  await expectHeldWrite(page, 'request', 'withdraw');
+  await answerHeldWrite(page, null);
+  await expect(code).toHaveValue('');
+});
+
 // The phone keeps every link two taps away: three beside the clock and all of them in „Mehr“.
 const PHONE_TABS = {
   admin: ['Aufgaben', 'Aufträge', 'Kalender'],

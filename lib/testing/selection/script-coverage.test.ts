@@ -80,6 +80,9 @@ test('direct tests reference the actual shell path in executable source', () => 
   expect(check({ coverage, testText: `const label = '${shell}';` })).toEqual([
     `Script ${shell} is absent from ${unit}. Pass its path to an import, invocation or file read in the unit test.`,
   ]);
+  expect(check({ coverage, testText: `// check:changed scans ${shell}` })).toHaveLength(1);
+  const otherCall = `// check:changed scans ${shell}\nBun.spawn(['bash', 'scripts/other.sh']);`;
+  expect(check({ coverage, testText: otherCall })).toHaveLength(1);
 });
 
 test('a file read consumes the inner declaration and leaves the shadowed path unused', () => {

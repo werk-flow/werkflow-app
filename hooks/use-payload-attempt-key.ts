@@ -6,8 +6,12 @@ import { useState } from 'react';
 export type PayloadAttemptKey = {
   /** The key for `payload`: the pressed one's again when it is unchanged, else a new one. */
   keyFor: (payload: string) => string;
-  /** The server answered: the next press is a new attempt. */
-  settle: () => void;
+  /**
+   * The server answered: the next press is a new attempt. A form that takes a
+   * second press before the first answer names the answered key, so the
+   * answer leaves the later attempt alone.
+   */
+  settle: (answeredKey?: string) => void;
 };
 
 /**
@@ -24,6 +28,7 @@ export function usePayloadAttemptKey(): PayloadAttemptKey {
       setPressed({ payload, key });
       return key;
     },
-    settle: () => setPressed(null),
+    settle: (answeredKey) =>
+      setPressed((current) => (answeredKey && current?.key !== answeredKey ? current : null)),
   };
 }

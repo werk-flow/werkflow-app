@@ -5,7 +5,7 @@
 -- job with its due link (20261004170200_create_maintenance_visits_atomically.sql).
 -- A refusal of a later step leaves no work behind, a foreign organization is
 -- refused, and only the service role executes the functions.
--- Runs inside one transaction against the local stack and rolls back.
+-- The single-session cases roll back. The two-session case cleans up its own rows.
 begin;
 
 insert into auth.users (
@@ -285,6 +285,16 @@ declare
   v_converted_project public.projects;
   v_listed jsonb;
   v_visit public.jobs;
+  v_other_due public.maintenance_due_work;
+  v_rows bigint;
+  v_actor uuid;
+  v_org constant uuid := '26104170-0000-0000-0000-000000000010';
+  v_admin constant uuid := '26104170-0000-0000-0000-000000000001';
+  v_key constant uuid := '26104170-0000-0000-0000-0000000000a2';
+  v_repeat constant text := $sql$
+    select public.create_maintenance_visit_job(%L, %L, %L, %L, %L, %L,
+      '{"title":"Neu vorbereitet"}', '{}', pg_temp.berlin_today(), '{}', '[]', '{}', 'new', null, null, false, null, false)
+  $sql$;
   v_due public.maintenance_due_work;
 begin
   v_job := pg_temp.create_job(
@@ -363,9 +373,11 @@ begin
   select * into v_due from public.maintenance_due_work
   where maintenance_plan_id = '26104170-0000-0000-0000-000000000090' and status = 'open'
   order by due_date limit 1;
-  v_visit := public.create_maintenance_visit_job('26104170-0000-0000-0000-000000000010',
-    '26104170-0000-0000-0000-000000000001', array[v_due.id], array[v_due.version], 'Besuch',
-    '26104170-0000-0000-0000-0000000000a2',
+  select * into strict v_other_due from public.maintenance_due_work
+  where maintenance_plan_id = v_due.maintenance_plan_id and status = 'open' and id <> v_due.id
+  order by due_date limit 1;
+  v_visit := public.create_maintenance_visit_job(v_org, v_admin, array[v_due.id, v_other_due.id],
+    array[v_due.version, v_other_due.version], 'Besuch', v_key,
     '{"title": "Wartung", "client_id": "26104170-0000-0000-0000-000000000020", "site_id": "26104170-0000-0000-0000-000000000021"}',
     '{}', pg_temp.berlin_today(), '{}', '[]', '{}', 'fingerprint', null, null, false,
     (select job_version from pg_temp.world), false);
@@ -375,6 +387,32 @@ begin
   then
     raise exception 'the visit job was not created with its number, template and due link';
   end if;
+
+  v_rows := pg_temp.work_rows();
+  if public.create_maintenance_visit_job(v_org, v_admin, array[v_other_due.id, v_due.id],
+       array[v_other_due.version + 1, v_due.version + 1], ' Besuch ', v_key,
+       '{"title":"Neu vorbereitet"}', '{}', pg_temp.berlin_today(), '{}', '[]', '{}', 'new', null, null, false, null, false)
+     is distinct from v_visit
+  then raise exception 'a repeated visit lost the first job'; end if;
+  perform pg_temp.expect_refusal('changed visit reason', format(v_repeat, v_org, v_admin,
+    array[v_due.id, v_other_due.id], array[v_due.version, v_other_due.version], 'Geändert', v_key), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed visit items', format(v_repeat, v_org, v_admin,
+    array[v_due.id], array[v_due.version], 'Besuch', v_key), 'attempt_changed');
+  foreach v_actor in array array['26104170-0000-0000-0000-000000000002',
+                                '26104170-0000-0000-0000-000000000003']::uuid[]
+  loop
+    perform pg_temp.expect_refusal('unauthorized visit retry', format(v_repeat, v_org, v_actor,
+      array[v_due.id, v_other_due.id], array[v_due.version, v_other_due.version], 'Besuch', v_key),
+      'maintenance_not_authorized');
+  end loop;
+  if pg_temp.work_rows() is distinct from v_rows
+    or (select count(*) from public.maintenance_due_work_events
+        where organization_id = v_org and idempotency_key = v_key) <> 2
+    or (select count(*) from public.maintenance_due_work
+        where organization_id = v_org and job_id = v_visit.id
+          and ((id = v_due.id and version = v_due.version + 1)
+            or (id = v_other_due.id and version = v_other_due.version + 1))) <> 2
+  then raise exception 'a visit retry changed the job or its due links'; end if;
 end;
 $$;
 
@@ -425,4 +463,94 @@ begin
 end;
 $$;
 
+rollback;
+
+-- Two presses reach the database before the first answer. The sessions need
+-- committed fixtures, so clean up this organization even after an interrupted run.
+\connect postgres supabase_admin
+begin;
+set local search_path = public, extensions, pg_temp;
+create extension if not exists dblink with schema extensions;
+select dblink_connect('visit_first', 'dbname=postgres user=supabase_admin');
+select dblink_connect('visit_second', 'dbname=postgres user=postgres');
+
+do $$
+declare
+  cleanup constant text := $clean$
+    delete from public.organizations where id = 'e1613000-0000-4000-8000-000000000010';
+    delete from auth.users where id = 'e1613000-0000-4000-8000-000000000001';
+  $clean$;
+  press constant text := $press$
+    select id, job_number from public.create_maintenance_visit_job(
+      'e1613000-0000-4000-8000-000000000010', 'e1613000-0000-4000-8000-000000000001',
+      array['e1613000-0000-4000-8000-000000000040']::uuid[], array[1::bigint], 'Besuch',
+      'e1613000-0000-4000-8000-000000000050',
+      '{"title":"Wartung","client_id":"e1613000-0000-4000-8000-000000000020","site_id":"e1613000-0000-4000-8000-000000000021"}',
+      '{}', (now() at time zone 'Europe/Berlin')::date, '{}', '[]', '{}', 'fingerprint', null, null, false, null, false)
+  $press$;
+  first_job record;
+  second_job record;
+  second_pid integer;
+begin
+  perform dblink_exec('visit_first', cleanup);
+  perform dblink_exec('visit_first', $setup$
+    do $seed$
+    declare
+      org constant uuid := 'e1613000-0000-4000-8000-000000000010';
+      actor constant uuid := 'e1613000-0000-4000-8000-000000000001';
+      client constant uuid := 'e1613000-0000-4000-8000-000000000020';
+      site constant uuid := 'e1613000-0000-4000-8000-000000000021';
+      plan constant uuid := gen_random_uuid();
+      revision constant uuid := gen_random_uuid();
+      template constant uuid := gen_random_uuid();
+      version_id constant uuid := gen_random_uuid();
+    begin
+      insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+      values (actor, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+        'visit-race@example.test', '', now(), '{}', '{"first_name":"Visit","last_name":"Admin"}', now(), now());
+      insert into public.organizations (id, name, admin_id, unique_code) values (org, 'Visit race', actor, 'VISRACE');
+      insert into public.clients (id, organization_id, name) values (client, org, 'Kunde');
+      insert into public.client_sites (id, organization_id, client_id, name, is_primary, created_by)
+      values (site, org, client, 'Heizraum', true, actor);
+      set local session_replication_role = replica;
+      insert into public.work_templates (id, organization_id, target_type) values (template, org, 'job');
+      insert into public.work_template_versions (id, organization_id, template_id, version_number, name)
+      values (version_id, org, template, 1, 'Wartung');
+      insert into public.maintenance_plans (id, organization_id, plan_number, client_id, site_id, status,
+        current_revision_id, created_by, updated_by)
+      values (plan, org, 'WPL-1', client, site, 'active', revision, actor, actor);
+      insert into public.maintenance_plan_revisions (id, organization_id, maintenance_plan_id, revision_number,
+        template_version_id, effective_from_date, first_due_date, interval_months, planned_duration_minutes,
+        next_due_basis, reason, created_by)
+      values (revision, org, plan, 1, version_id, '2026-01-01', '2026-01-10', 6, 90, 'planned_due_date', 'Wartung', actor);
+      insert into public.maintenance_due_work (id, organization_id, maintenance_plan_id, maintenance_plan_revision_id,
+        original_due_date, due_date, window_start_date, window_end_date, created_by, updated_by)
+      values ('e1613000-0000-4000-8000-000000000040', org, plan, revision,
+        '2026-01-10', '2026-01-10', '2026-01-01', '2026-01-20', actor, actor);
+    end $seed$;
+  $setup$);
+  perform dblink_exec('visit_first', 'begin; set local role service_role');
+  select * into strict first_job from dblink('visit_first', press) as answer(id uuid, job_number text);
+  select pid into strict second_pid from dblink('visit_second', 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('visit_second', 'set role service_role');
+  perform dblink_send_query('visit_second', press);
+  while cardinality(pg_blocking_pids(second_pid)) = 0 and dblink_is_busy('visit_second') = 1 loop
+  end loop;
+  if cardinality(pg_blocking_pids(second_pid)) = 0 then
+    raise exception 'the second visit creation did not wait for the first';
+  end if;
+  perform dblink_exec('visit_first', 'commit');
+  select * into strict second_job from dblink_get_result('visit_second') as answer(id uuid, job_number text);
+  perform * from dblink_get_result('visit_second') as answer(id uuid, job_number text);
+  if second_job is distinct from first_job or first_job.job_number is null
+    or (select count(*) from public.jobs where organization_id = 'e1613000-0000-4000-8000-000000000010') <> 1
+    or (select count(*) from public.maintenance_due_work_events
+        where organization_id = 'e1613000-0000-4000-8000-000000000010' and event_type = 'visit_linked') <> 1
+  then raise exception 'concurrent visit creations did not return one job with one link'; end if;
+  perform dblink_exec('visit_first', cleanup);
+end $$;
+
+select dblink_disconnect('visit_second');
+select dblink_disconnect('visit_first');
 rollback;

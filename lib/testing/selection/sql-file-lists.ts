@@ -47,11 +47,13 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'standby_allowance_rules.sql',
 ];
 
-/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time (`sql:own-time-entry-changes`). */
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time, the end at sign-out (`sql:own-time-entry-changes`). */
 export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
   'own_time_entry_changes.sql',
   'manual_time_entries.sql',
   'manual_time_entries_concurrency.sql',
+  'sign_out_clock_out.sql',
+  'sign_out_and_open_start_concurrency.sql',
   'pending_entry_withdrawals.sql',
   'time_entry_block_saves.sql',
   'time_entry_block_saves_concurrency.sql',
@@ -242,6 +244,7 @@ export const INVENTORY_LEDGER_SQL_FILES: readonly string[] = [
 export const EQUIPMENT_REPLACEMENT_SQL_FILES: readonly string[] = [
   'equipment_replacement_carry_over.sql',
   'equipment_replacement_concurrency.sql',
+  'maintenance_saves_concurrency.sql',
   'equipment_replacement_ends_plans.sql',
 ];
 

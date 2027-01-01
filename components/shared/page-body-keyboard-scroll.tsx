@@ -4,6 +4,10 @@ import { useEffect, type RefObject } from 'react';
 import { isKeyboardReachable, KEYBOARD_CONTROL } from '@/components/ui/keyboard-controls';
 import { keepPlace } from './page-body-place';
 
+const PAGE_BODY = '[data-page-body]';
+/** The calendar scrolls in its own pane inside the page body, so its place is kept the same way. */
+const KEPT = `${PAGE_BODY}, [data-calendar-scroll-container]`;
+
 /** Whether the body holds a control the keyboard can reach. */
 function holdsKeyboardControl(body: HTMLElement): boolean {
   return Array.from(body.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)).some(isKeyboardReachable);
@@ -61,7 +65,7 @@ function followPageBody(body: HTMLElement): () => void {
  * content fits, it is a plain container again, so no page gains a tab stop
  * it does not need.
  *
- * Every body also keeps the person's scroll position (`keepPlace`).
+ * Every body and the calendar's pane also keep the person's scroll position (`keepPlace`).
  *
  * The app shell runs this once for every `PageBody` inside its `<main>`. A
  * client component inside the server-rendered `PageBody` put its client
@@ -78,7 +82,7 @@ export function usePageBodies(main: RefObject<HTMLElement | null>): void {
     // A navigation or a resolved loading state replaces the page body element.
     const sync = (): void => {
       frame = 0;
-      const bodies = new Set(root.querySelectorAll<HTMLElement>('[data-page-body]'));
+      const bodies = new Set(root.querySelectorAll<HTMLElement>(KEPT));
       const gone = [...followed.keys()].filter((body) => !bodies.has(body));
       for (const body of gone) {
         followed.get(body)?.();
@@ -86,7 +90,14 @@ export function usePageBodies(main: RefObject<HTMLElement | null>): void {
       }
       for (const body of bodies) {
         if (followed.has(body)) continue;
-        const stops = [followPageBody(body), keepPlace(body, gone)];
+        const isPageBody = body.matches(PAGE_BODY);
+        const stops = [
+          keepPlace(
+            body,
+            gone.filter((node) => node.matches(PAGE_BODY) === isPageBody),
+          ),
+        ];
+        if (isPageBody) stops.push(followPageBody(body));
         followed.set(body, () => stops.forEach((stop) => stop()));
       }
     };

@@ -145,6 +145,10 @@ for (const width of [375, 1280]) {
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     await expect(page.getByRole('heading', { name: 'Prüfhinweise', exact: true })).toBeVisible();
     const ready = await measure();
+    if (width >= 768) {
+      const group = page.getByRole('article', { name: 'Zeit ohne Zuordnung', exact: true });
+      await expect(group.getByRole('button', { name: 'Ablehnen' })).toBeEnabled();
+    }
     for (const key of ['header', 'next', 'findings', 'results', 'facts', 'export']) {
       const after = ready[key];
       const before = loading[key];

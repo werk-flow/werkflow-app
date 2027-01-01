@@ -6,12 +6,13 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { sqlShape } from './migration-drift';
+import { migrationDrift, sqlShape } from './migration-drift';
 
 import {
   GUARD_QUERY,
   GUARD_SQL,
   RESET_CONFIRMATION,
+  SYNC_OPTIONS,
   localSchemaChangeRefusal,
   syncDecision,
   withoutStackGuard,
@@ -36,6 +37,18 @@ test('a stack that matches main is current, and one that lacks merged migrations
     kind: 'behind',
     pending: ['merged_one', 'merged_two'],
   });
+});
+
+test('a pending main migration older than the latest ledger entry still needs applying', () => {
+  const tree = [
+    { version: '20261101000000', name: 'a', sql: 'select 1;' },
+    { version: '20261102000000', name: 'b', sql: 'select 2;' },
+  ];
+  const decision = syncDecision(
+    migrationDrift(tree, [{ version: '20261102000000', name: 'b', statements: ['select 2'] }]),
+    [],
+  );
+  expect(decision).toEqual({ kind: 'behind', pending: ['a'] });
 });
 
 test('a stack that holds anything main lacks is refused, pending migrations or not', () => {
@@ -145,6 +158,8 @@ test('a stack without a guard trigger, or with an older or disabled one, gets th
 test('the sync decides on the ledger and the record each time, and writes in its own session', () => {
   const script = read('scripts/local-stack.ts');
   expect(script).toContain('sql(GUARD_SQL, SYNC_OPTIONS)');
+  const [, setting, value] = /current_setting\('([^']+)', true\) = '([^']+)'/.exec(GUARD_SQL) ?? [];
+  expect(SYNC_OPTIONS).toBe(`-c ${setting}=${value}`);
   expect(script).toContain('PGOPTIONS: SYNC_OPTIONS');
   expect(script.match(/syncDecision\(readMigrationDrift\(folder\), readStackDdl\(\)\)/g)).toHaveLength(3);
 });

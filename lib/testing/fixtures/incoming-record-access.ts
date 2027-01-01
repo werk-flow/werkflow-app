@@ -41,11 +41,14 @@ const id = '4abcdef0-0000-4000-8000-000000000001';
 const open = (supplierInvoiceId = id) => Page({ params: Promise.resolve({ supplierInvoiceId }) });
 const answer = async (value?: string) => {
   const tree = await renderTree(() => open(value));
-  return field(
+  const read = field(
     tree.find((node) => field(node, 'props', 'invoiceId') !== undefined),
     'props',
     'read',
   );
+  if (!read || typeof read !== 'object') return read;
+  // A read of its own beside the record (invoice-reversal-access.ts).
+  return Object.fromEntries(Object.entries(read).filter(([name]) => name !== 'reversals'));
 };
 signInAs(world, 'employee');
 assert.equal(await refusal(() => open()), 'redirect:/dashboard');

@@ -93,8 +93,19 @@ test('an address that leaves the app stays readable as text', () => {
   expect(markup).not.toContain('<a');
 });
 
-test('a numbered list goes on with the number the answer gives', () => {
-  expect(render('1. eins\n2. zwei\n\n3. drei\n4. vier')).toContain('<ol start="3"');
+test('the Markdown subset renders as structure', () => {
+  const markup = render(
+    '# Plan\n\n**fett** und *kursiv* und `code`\n\n- eins\n- zwei\n\n3. drei\n4. vier\n\n> Zitat',
+  );
+  expect(markup).toMatch(/<p class="(?:[^"]*\s)?font-semibold(?:\s[^"]*)?">Plan<\/p>/);
+  expect(markup).toContain('<strong>fett</strong>');
+  expect(markup).toContain('<em>kursiv</em>');
+  expect(markup).toContain('<code>code</code>');
+  expect(markup).toMatch(/<li(?:\s[^>]*)?>zwei<\/li>/);
+  expect(markup).toMatch(
+    /<ol(?:\s[^>]*)?\sstart="3"[^>]*><li(?:\s[^>]*)?>drei<\/li><li(?:\s[^>]*)?>vier<\/li><\/ol>/,
+  );
+  expect(markup).toContain('<blockquote');
 });
 
 const ANSWER = [

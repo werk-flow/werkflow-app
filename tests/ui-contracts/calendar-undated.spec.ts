@@ -979,6 +979,12 @@ for (const [width, week] of [
   });
 }
 
+test('an employee without a board row sees their assigned visit in the day', async ({ page }) => {
+  await openWeek(page, 375, 'calendar&populated&today&employee&outside');
+  await page.evaluate(() => window.hydrateWeek());
+  await expect(page.getByRole('button', { name: /Rohrprüfung/ })).toBeVisible();
+});
+
 for (const width of [320, 375]) {
   test(`the first ${width} px frame of an own week holds the days without a name or the desktop grid`, async ({
     page,
@@ -1036,11 +1042,11 @@ for (const width of [320, 375]) {
 }
 
 // The visit count wraps the first period beside the button. Today's date wraps the second beside the arrows.
-for (const [width, date] of [
-  [768, '2026-09-29'],
-  [320, '2026-10-28'],
+for (const [width, date, people] of [
+  [768, '2026-09-29', ['office', 'employee', 'office&overlap']],
+  [320, '2026-10-28', ['office', 'employee']],
 ] as const) {
-  for (const who of ['office', 'employee']) {
+  for (const who of people) {
     test(`a long period keeps the ${who} week in place through hydration at ${width} px`, async ({
       page,
     }) => {
@@ -1051,6 +1057,8 @@ for (const [width, date] of [
       await page.evaluate(() => window.hydrateWeek());
       await expect(page.getByRole('button', { name: 'Nächste Woche', exact: true })).toBeEnabled();
       await nextFrames(page);
+      if (who === 'office&overlap')
+        await expect(page.getByRole('banner')).toContainText(/1 Konflikt · 6 ohne Termin/);
       expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
     });
   }

@@ -16,6 +16,7 @@ import {
 } from '../../../lib/testing/skeleton-geometry/geometry';
 import type { CaptureSpec } from './acceptance-rounds';
 import { prepareLayoutDetails } from './layout-fixtures';
+import { finishedHandoverRoute } from './ordinary-handover';
 import { giveJobsTheirUsualRows } from './ordinary-job';
 import { giveProjectItsUsualRows } from './ordinary-project';
 import type { SurfaceContext } from './surface-fixtures';
@@ -153,13 +154,17 @@ async function giveMemberTheirFirstReport(
 
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
-  context: SurfaceContext,
+  opened: SurfaceContext,
   testInfo: TestInfo,
   set: string,
   capture: CaptureSpec,
 ): Promise<void> {
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
+  const context = {
+    ...opened,
+    route: (await finishedHandoverRoute(opened.world, capture.route)) ?? opened.route,
+  };
   if (OFFICE_JOB_PAGES.includes(capture.route) && capture.role !== 'employee')
     await giveJobsTheirUsualRows(context.world);
   if (capture.route === '/auftraege/projekt/[projectNumber]' && capture.role !== 'employee')

@@ -7,7 +7,7 @@ import { isJsonRecord } from '@/lib/supabase/json';
  * `previous` is its confirmed row before a later update, which a revert restores.
  */
 export type OptimisticOverlayEntry<Item> = (
-  | { kind: 'insert'; item: Item; tempId: string; previous?: Item }
+  | { kind: 'insert'; item: Item; tempId: string | null; previous?: Item }
   | { kind: 'update'; item: Item; previous: Item }
   | { kind: 'remove'; previous: Item }
 ) & { settled?: true };

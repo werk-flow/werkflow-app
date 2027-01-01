@@ -60,7 +60,7 @@ for (const width of [375, 1280]) {
         'href',
         /eingang\/.*2$/,
       );
-      await expect(history.getByRole('button')).toHaveCount(0);
+      await expect(history.getByRole('button')).toHaveAccessibleName('Aktionen öffnen');
       await refresh(page, 'credit');
       await expect(nextStepPanel(page).filter({ visible: true })).toContainText('214,20 € Guthaben');
       await expect(nextStepPanel(page).filter({ visible: true })).toContainText(

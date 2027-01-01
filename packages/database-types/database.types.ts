@@ -5301,6 +5301,7 @@ export type Database = {
       };
       inventory_items: {
         Row: {
+          attempt_key: string | null;
           category_id: string | null;
           created_at: string;
           created_by: string | null;
@@ -5329,6 +5330,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          attempt_key?: string | null;
           category_id?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -5356,6 +5358,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          attempt_key?: string | null;
           category_id?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -23985,6 +23988,38 @@ export type Database = {
         };
         Returns: string;
       };
+      create_client_contact_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_organization_id: string;
+          p_values: Json;
+        };
+        Returns: {
+          client_id: string;
+          created_at: string;
+          created_by: string | null;
+          email: string | null;
+          id: string;
+          is_active: boolean;
+          is_primary: boolean;
+          name: string;
+          notes: string | null;
+          organization_id: string;
+          phone: string | null;
+          role: string | null;
+          site_id: string | null;
+          site_role: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "client_contacts";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_client_follow_up: {
         Args: {
           p_actor_id: string;
@@ -24092,6 +24127,39 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_client_site_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_organization_id: string;
+          p_values: Json;
+        };
+        Returns: {
+          access_notes: string | null;
+          city: string | null;
+          client_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          is_active: boolean;
+          is_primary: boolean;
+          name: string;
+          notes: string | null;
+          organization_id: string;
+          postal_code: string | null;
+          primary_contact_id: string | null;
+          source_number: string | null;
+          street: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "client_sites";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_document_folder: {
         Args: {
           p_actor_id: string;
@@ -24186,6 +24254,64 @@ export type Database = {
         SetofOptions: {
           from: "*";
           to: "installed_equipment";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      create_instruction_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_after_item_id: string;
+          p_attempt_key: string;
+          p_content: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: string;
+      };
+      create_inventory_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_barcode: string;
+          p_initial_location_id: string;
+          p_initial_quantity: number;
+          p_item: Json;
+          p_organization_id: string;
+          p_supplier_name: string;
+        };
+        Returns: {
+          attempt_key: string | null;
+          category_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          currency_code: string;
+          description: string | null;
+          global_minimum_stock: number;
+          global_target_stock: number | null;
+          id: string;
+          internal_sku: string | null;
+          is_active: boolean;
+          is_billable: boolean;
+          item_type: string;
+          manufacturer: string | null;
+          name: string;
+          notes: string | null;
+          organization_id: string;
+          purchase_price_cents: number | null;
+          sale_price_cents: number | null;
+          supplier_article_number: string | null;
+          supplier_id: string | null;
+          tax_rate_basis_points: number;
+          track_individual_assets: boolean;
+          track_quantity: boolean;
+          unit: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "inventory_items";
           isOneToOne: true;
           isSetofReturn: false;
         };
@@ -26131,6 +26257,15 @@ export type Database = {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      insert_sign_out_clock_out: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_timeline_revision: number;
+          p_timestamp: string;
+        };
+        Returns: string;
       };
       issue_final_invoice: {
         Args: {
@@ -29345,6 +29480,7 @@ export type Database = {
           p_supplier_name: string;
         };
         Returns: {
+          attempt_key: string | null;
           category_id: string | null;
           created_at: string;
           created_by: string | null;
@@ -31648,6 +31784,15 @@ export type Database = {
         };
         Returns: undefined;
       };
+      update_job_material_line: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_line_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       update_job_with_assignments: {
         Args: {
           p_actor_id: string;
@@ -31917,6 +32062,41 @@ export type Database = {
           p_shown: Json;
         };
         Returns: undefined;
+      };
+      update_shown_project: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: {
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          execution_override_reason: string | null;
+          execution_state_override:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          name: string;
+          organization_id: string;
+          planned_end_date: string | null;
+          planned_start_date: string | null;
+          project_number: string | null;
+          site_id: string | null;
+          status_override: Database["public"]["Enums"]["project_status"] | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "projects";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
       update_shown_work_schedule: {
         Args: {

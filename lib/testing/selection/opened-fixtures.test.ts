@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openedFixtures } from './opened-fixtures';
+import { temporaryDirectory } from '../temporary-directory';
 
 const directory = mkdtempSync(join(tmpdir(), 'werkflow-opened-fixtures-'));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -42,6 +43,10 @@ test('a name put together at run time counts as every fixture it can become', ()
 
 test('a name in a support module the spec runs counts for the spec', () => {
   expect(opened("import { openDay } from './calendar-support'; openDay();")).toEqual(['calendar-day']);
+  const link = join(temporaryDirectory('werkflow-opened-fixtures-link-'), 'link');
+  symlinkSync(directory, link);
+  const fixtures = openedFixtures(link, FIXTURES, ['one.spec.ts']);
+  expect(fixtures.get('one.spec.ts')).toEqual(new Set(['calendar-day']));
 });
 
 test('a spec that can open a fixture and names none gets all of them, and one that cannot gets none', () => {

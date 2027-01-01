@@ -446,6 +446,16 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     expect(await downloads(page), 'the page alone downloads no form').toBe(0);
   }
 
+  test('the pointer on the button starts the one download, and the form opens from it', async ({ page }) => {
+    await openTimeHeader(page);
+    await opener(page).hover();
+    expect(await downloads(page)).toBe(1);
+    await arrive(page, true);
+    await opener(page).click();
+    await expect(form(page)).toBeVisible();
+    expect(await downloads(page)).toBe(1);
+  });
+
   test('a form opened before its download stays until the save ends, then the clock is read and the focus returns', async ({
     page,
   }) => {
@@ -468,5 +478,23 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     await expect(form(page)).toHaveCount(0);
     await expect(opener(page)).toBeFocused();
     expect(await page.evaluate(() => window.uiContractManualEntryButton.clockReads)).toBe(1);
+  });
+
+  test('a failed download says so and gives the focus back, and a second press opens the form', async ({
+    page,
+  }) => {
+    await openTimeHeader(page);
+    await opener(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(waiting(page)).toBeVisible();
+    await arrive(page, false);
+    await expect(page.getByRole('alert')).toContainText('Das Formular konnte nicht geladen werden.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(opener(page)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect.poll(() => downloads(page)).toBe(2);
+    await arrive(page, true);
+    await expect(form(page)).toBeVisible();
   });
 });

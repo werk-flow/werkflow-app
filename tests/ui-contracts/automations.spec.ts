@@ -51,6 +51,9 @@ for (const width of [375, 1280])
     await stage(page, 'Bereit 3 Kunden').click();
     await answer(page, 'bereit');
     await expect(customers(page)).toHaveCount(3);
+    // The press has ended: the page itself marks the step it lists.
+    await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
+    await expect(stage(page, 'Link gesendet 2 Kunden')).toHaveAttribute('aria-pressed', 'false');
 
     // Seen before: its last rows at once, then the fresh ones.
     await stage(page, 'Link gesendet 2 Kunden').click();
@@ -65,6 +68,10 @@ test('a step whose read fails says so, and one seen before keeps its customers; 
   page,
 }) => {
   await open(page, 1280);
+  await expect(list(page, 'Link gesendet')).toContainText('Familie Oberländer');
+  await expect(stage(page, 'Link gesendet')).toHaveAccessibleName('Link gesendet 2 Kunden');
+  await expect(stage(page, 'Link gesendet')).toHaveAttribute('aria-pressed', 'true');
+  await expect(stage(page, 'Geöffnet')).toHaveAccessibleName('Geöffnet 1 Kunde');
   await stage(page, 'Bereit 3 Kunden').click();
   await expect(list(page, 'Bereit')).toBeVisible();
   // The browser's own way back ends the held press.
@@ -192,6 +199,23 @@ test('„Neuer Link“ keeps a refused name and number, then offers the finished
   await expect(share.getByRole('button', { name: 'Kopiert', exact: true })).toBeVisible();
   const message = share.getByText('Guten Tag,');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await message.textContent());
+});
+
+test('a customer whose photos arrived shows how many, one who sent none says nothing', async ({ page }) => {
+  await open(page, 1280);
+  const sent = page.getByRole('group', { name: 'Familie Oberländer', exact: true });
+  await expect(sent).toBeVisible();
+  await expect(sent).not.toContainText('angekommen');
+  await stage(page, 'KI hat geprüft 1 Kunde').click();
+  await answer(page, 'geprueft');
+  const checked = page.getByRole('group', { name: 'Heinz Brandt', exact: true });
+  await expect(checked).toContainText('2 Fotos angekommen');
+  // Photos that wait to be sent do not keep the case.
+  await checked.getByRole('button', { name: 'Aktionen öffnen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Löschen', exact: true }).click();
+  await expect(
+    page.getByRole('alertdialog', { name: 'Link für „Heinz Brandt“ löschen?', exact: true }),
+  ).toBeVisible();
 });
 
 test('„Erinnern“ stands only on a due customer and opens its link; a failure can be tried again', async ({

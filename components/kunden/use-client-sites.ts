@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useBanner } from '@/components/ui/banner';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { createClientSite, updateClientSite } from '@/lib/clients/actions';
+import { previousRelationKey } from '@/lib/clients/relation-attempt';
 import { buildSiteEcho, demotePrimaryHolders } from '@/lib/clients/relation-echo';
 import type { ClientSite } from '@/lib/clients/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -16,7 +16,9 @@ import {
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
-  provisionalRelationId,
+  useRelationDialog,
+  useRelationRows,
+  failedRelationDialog,
   relationEdit,
   type SiteDialogState,
 } from './client-relation-drafts';
@@ -26,8 +28,9 @@ import type { RelationRowTasks } from './use-relation-row-tasks';
 
 interface ClientSitesState {
   activeSites: ClientSite[];
+  savedSites: ClientSite[];
   inactiveSites: ClientSite[];
-  isOptimistic: (id: string) => boolean;
+  pendingIds: Set<string>;
   siteDialog: SiteDialogState | null;
   setSiteDialog: (next: SiteDialogState | null) => void;
   openNewSite: () => void;
@@ -88,13 +91,24 @@ function adoptedAddressDialogState(clientAddress: string, isPrimary: boolean): S
 
 /** The row a save shows until the server confirms it, and the edit it sends; no edit for a new or unchanged site. */
 function siteSave(
-  { opened, draft }: SiteDialogState,
+  { opened, draft, attempt }: SiteDialogState,
   clientId: string,
   sites: ClientSite[],
 ): { edit: ReturnType<typeof relationEdit<ClientSite>>; echo: ClientSite } {
-  const edited = buildSiteEcho(opened ?? { id: provisionalRelationId(), clientId }, draft);
+  const edited = buildSiteEcho(
+    opened ?? { id: previousRelationKey(draft, attempt) ?? crypto.randomUUID(), clientId },
+    draft,
+  );
   const edit = opened && relationEdit(opened, edited, ['street', 'postalCode', 'city'], sites);
   return { edit, echo: edit?.echo ?? edited };
+}
+
+interface ClientSitesInput {
+  clientId: string;
+  clientAddress: string | null;
+  sites: ClientSite[];
+  rowTasks: RelationRowTasks;
+  setSectionError: (error: string | null) => void;
 }
 
 /** The optimistic work-site list of one customer with its dialog and row actions. */
@@ -104,28 +118,20 @@ export function useClientSites({
   sites,
   rowTasks,
   setSectionError,
-}: {
-  clientId: string;
-  clientAddress: string | null;
-  sites: ClientSite[];
-  rowTasks: RelationRowTasks;
-  setSectionError: (error: string | null) => void;
-}): ClientSitesState {
+}: ClientSitesInput): ClientSitesState {
   const router = useRouter();
   const siteList = useOptimisticList({ items: sites, getId: getRelationId, placement: SITE_PLACEMENT });
+  const { pendingIds, isListed } = useRelationRows(siteList.items, sites);
   const waitForSites = useSettleOnChange(sites);
   const { showBanner } = useBanner();
-  const [siteDialog, setSiteDialog] = useState<SiteDialogState | null>(null);
+  const showSaved = () => showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
+  const [siteDialog, setSiteDialog, addFailedDialog] = useRelationDialog<SiteDialogState>();
 
   const { active: activeSites, inactive: inactiveSites } = splitByActive(siteList.items);
 
-  function openNewSite(): void {
-    setSiteDialog(newSiteDialogState(activeSites.length === 0));
-  }
+  const openNewSite = () => setSiteDialog(newSiteDialogState(activeSites.length === 0));
 
-  function openSiteEditor(site: ClientSite): void {
-    setSiteDialog(siteEditorDialogState(site));
-  }
+  const openSiteEditor = (site: ClientSite) => setSiteDialog(siteEditorDialogState(site));
 
   function adoptAddressAsSite(): void {
     if (!clientAddress) return;
@@ -139,27 +145,36 @@ export function useClientSites({
     const { siteId, opened, draft } = siteDialog;
     const { edit, echo } = siteSave(siteDialog, clientId, sites);
     if (opened && !edit) return setSiteDialog(null);
+    if (!opened && isListed(echo.id)) {
+      setSiteDialog(null);
+      showSaved();
+      return;
+    }
     const demoted = demotePrimaryHolders(siteList, echo);
     // The opened id decides, never the list: a site missing from it must not become a second one.
     if (siteId) siteList.update(echo.id, echo);
     else siteList.insert(echo.id, echo);
     setSiteDialog(null);
-    void (async () => {
+    const save = async (): Promise<void> => {
       const result = await (
-        siteId && edit ? updateClientSite(siteId, edit.input) : createClientSite(clientId, draft)
+        siteId && edit ? updateClientSite(siteId, edit.input) : createClientSite(clientId, draft, echo.id)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
-      if (!result.success) {
-        const reopen = (error: string) => setSiteDialog({ siteId, opened, draft, error });
+      // A listed create was saved, also when the answer to its retry got lost.
+      const isStored = !opened && isListed(echo.id);
+      if (!result.success && !isStored) {
+        const reopen = (error: string) => addFailedDialog(failedRelationDialog(siteDialog, echo.id, error));
         siteList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
-      showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
+      showSaved();
       for (const id of demoted) siteList.settle(id);
       if (siteId) return rowTasks.settleRow(siteList, echo.id, waitForSites);
-      siteList.commit(echo.id, result.site);
+      if (result.success && !isStored) siteList.commit(echo.id, result.site);
       router.refresh();
-    })();
+    };
+    // A created row the list does not carry yet waits for its edit as well.
+    void (siteId ? rowTasks.runRowTask(siteId, save) : save());
   }
 
   function toggleSiteActive(site: ClientSite): void {
@@ -174,8 +189,9 @@ export function useClientSites({
 
   return {
     activeSites,
+    savedSites: siteList.items.filter(({ item, tempId }) => item.id !== tempId).map(({ item }) => item),
     inactiveSites,
-    isOptimistic: siteList.isOptimistic,
+    pendingIds,
     siteDialog,
     setSiteDialog,
     openNewSite,

@@ -227,6 +227,8 @@ export function MaterialSelectionDialog({
           className="flex min-h-0 flex-1 flex-col"
         >
           <DialogBody
+            // The save sends the rows as they were; an edit made meanwhile would be lost.
+            inert={isSaving}
             className={cn(
               'grid grid-cols-1 gap-5 py-1',
               twoColumns && 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]',

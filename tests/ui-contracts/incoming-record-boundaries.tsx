@@ -6,6 +6,7 @@ import {
 } from '@/lib/testing/fixtures/supplier-invoice-comparison';
 import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparison-read';
 import { creditSnapshot } from './incoming-credit-boundaries';
+import { reversalSnapshot, withSetOff } from './incoming-reversal-boundaries';
 import { holdWrite } from './held-write-boundary';
 import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
@@ -146,7 +147,10 @@ export async function linkSupplierInvoiceOrder(input: unknown) {
 }
 
 function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceComparison | null> | undefined {
-  const mode = window.comparisonMode === 'missing' && invoice.version === 3 ? 'fits' : window.comparisonMode;
+  // The database leaves a reversed link out of the comparison.
+  const unlinked = window.comparisonMode && window.invoiceEntries?.undone.order !== undefined;
+  const linked = window.comparisonMode === 'missing' && invoice.version === 3;
+  const mode = unlinked ? 'missing' : linked ? 'fits' : window.comparisonMode;
   if (!mode || !invoice.values) return;
   if (mode === 'credit') {
     invoice.values = { ...invoice.values, kind: 'credit_note' };
@@ -384,10 +388,13 @@ export function IncomingRecordFixture() {
   if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
     invoice.approval_refusal = 'decision_not_allowed';
   const comparison = comparisonAnswer(invoice);
+  const credits = creditSnapshot(invoice);
+  const entries = invoice.values ? reversalSnapshot(invoice, credits) : {};
   const snapshot = {
     record: invoice,
     original,
-    ...creditSnapshot(invoice),
+    ...credits,
+    ...entries,
     ...(invoice.state === 'approved' && { payments: paymentAnswer(invoice) }),
     ...(comparison && { comparison }),
   } as const;
@@ -517,5 +524,5 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
   const original = balance.offsets[0];
   if (mode === 'offset-undone' && original)
     balance.offsets.unshift({ ...original, id, reverses_id: original.id, reason: 'Falsche Rechnung' });
-  return Promise.resolve(balance);
+  return Promise.resolve(withSetOff(balance));
 }

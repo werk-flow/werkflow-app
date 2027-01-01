@@ -386,3 +386,20 @@ for (const { record, says } of [
     await expect(question(page)).not.toContainText('Prüfe dein Netz');
     expect(attached).toEqual([]);
   });
+
+test('after a send that leaves a draft waiting for the network and an incomplete one, the question names both kinds of reason', async ({
+  page,
+}) => {
+  await onDraftsDay(page);
+  const server = await mountClock(page, CLOCKED_OUT_STATE);
+  await setNetwork(page, server, false);
+  await storeDrafts(page, [{ id: DRAFT_ID }, { id: '60000000-0000-4000-8000-000000000006', ready: false }]);
+
+  await page.getByRole('button', { name: 'Abmelden prüfen', exact: true }).click();
+
+  await expect(question(page)).toContainText(
+    'Noch nicht alles konnte gesendet werden. Manches wartet auf Netz, anderes kann so nicht gesendet werden.',
+  );
+  const drafts = question(page).getByRole('list', { name: 'Berichtsentwürfe', exact: true });
+  await expect(drafts.getByRole('listitem').filter({ hasText: 'Unvollständig' })).toHaveCount(1);
+});

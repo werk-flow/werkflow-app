@@ -3,10 +3,12 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { join } from 'node:path';
 import { getListenerGroup } from '../runner/app-listener';
 import { assertAppPortFree, awaitAppPortFree } from '../runner/app-port';
 import { guardTestServer, stopTestServer } from './test-server-stop';
 
+const SESSION = join(import.meta.dir, '../local-stack/test-session.ts');
 const leftovers: number[] = [];
 
 afterEach(() => {
@@ -83,6 +85,38 @@ function guard(server: number | undefined, port: number): ReturnType<typeof guar
   });
   return guarded;
 }
+
+test('a server stopped before it was ready ends the commands it started in groups of their own', async () => {
+  // The real test session (scripts/test-server.ts) ends its command on SIGTERM. Nothing recorded the
+  // listener yet, so nobody else can.
+  const groups = await startServer(`
+    const { runSessionCommand, withTestSession } = require(${JSON.stringify(SESSION)});
+    await withTestSession((signal) => runSessionCommand([process.execPath, '-e', ${JSON.stringify(LISTENER)}], { signal }));
+  `);
+  await guard(groups.server, groups.port).stop();
+  expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
+});
+
+test('a stop keeps looking while its port is held, and ends once the port is released', async () => {
+  // As a descendant that still closes its socket when the server's group is gone.
+  const closing = createServer();
+  const port = await new Promise<number>((resolvePort) =>
+    closing.listen(0, '127.0.0.1', () => {
+      const address = closing.address();
+      resolvePort(typeof address === 'object' && address !== null ? address.port : 0);
+    }),
+  );
+  const pauses = spyOn(globalThis, 'setTimeout');
+  let over = false;
+  const stopped = Promise.allSettled([stopTestServer(undefined, port, undefined)]).finally(
+    () => (over = true),
+  );
+  // The stop pauses after each look that finds the port held.
+  while (!over && pauses.mock.calls.length < 3) await new Promise((next) => setImmediate(next));
+  pauses.mockRestore();
+  closing.close();
+  expect(await stopped).toEqual([{ status: 'fulfilled', value: undefined }]);
+});
 
 test('a stop that leaves the port held fails and names the port', async () => {
   // A server that forgets its child: the listener's group outlives the server's.
