@@ -2,7 +2,7 @@ import { expect, mock } from 'bun:test';
 import { resolve } from 'node:path';
 
 // Run in a child process so replaced framework modules cannot leak into other tests.
-// Drives the real upsertInventoryItem, takeJobMaterial, takeProjectMaterial,
+// Drives the real createInventoryItem, takeJobMaterial, takeProjectMaterial,
 // returnJobMaterial and recordJobMaterialUse against a fake service-role
 // client: each save or booking is one database function call with the
 // server-resolved organization and actor and the caller's operation id, no
@@ -95,7 +95,7 @@ console.error = (...args: unknown[]) => logged.push(args);
 
 const { returnJobMaterial, takeJobMaterial, takeProjectMaterial } = await import('../../inventory/actions');
 const { recordJobMaterialUse } = await import('../../inventory/material-use-actions');
-const { upsertInventoryItem } = await import('../../inventory/catalog-actions');
+const { createInventoryItem } = await import('../../inventory/catalog-actions');
 
 function reset(result: RpcResult, { isManager = true }: { isManager?: boolean } = {}) {
   tables = {
@@ -138,7 +138,7 @@ const createInput = {
 //    from the server, the item payload carries neither, and the barcode and
 //    the first count travel in the same call. No table write follows.
 reset({ data: savedRow, error: null });
-const created = await upsertInventoryItem(createInput);
+const created = await createInventoryItem(createInput);
 expect(created).toMatchObject({ success: true, item: { id: ITEM, name: 'Kupferrohr' } });
 expect(rpcCalls).toHaveLength(1);
 expect(rpcCalls[0]).toMatchObject({
@@ -160,7 +160,7 @@ expect(tableWrites).toBe(0);
 // 2. An edit never books a first count.
 reset({ data: savedRow, error: null });
 expect(
-  (await upsertInventoryItem({ ...createInput, id: ITEM, initialLocationId: null, initialQuantity: 0 }))
+  (await createInventoryItem({ ...createInput, id: ITEM, initialLocationId: null, initialQuantity: 0 }))
     .success,
 ).toBe(true);
 expect(rpcCalls[0]?.args).toMatchObject({
@@ -182,25 +182,25 @@ for (const [result, expected] of [
   [{ data: null, error: { code: '23505', message: 'duplicate key Artikel 4711' } }, 'save_failed'],
 ] as const) {
   reset(result);
-  expect(await upsertInventoryItem(createInput)).toEqual({ success: false, error: expected });
+  expect(await createInventoryItem(createInput)).toEqual({ success: false, error: expected });
   expect(tableWrites).toBe(0);
   expect(JSON.stringify(logged)).not.toContain('4711');
 }
-expect(logged).toEqual([['upsertInventoryItem: save_inventory_item failed', { code: '23505' }]]);
+expect(logged).toEqual([['createInventoryItem: save_inventory_item failed', { code: '23505' }]]);
 
 // 4. An employee never reaches the function.
 reset({ data: savedRow, error: null }, { isManager: false });
-expect(await upsertInventoryItem(createInput)).toEqual({ success: false, error: 'not_authorized' });
+expect(await createInventoryItem(createInput)).toEqual({ success: false, error: 'not_authorized' });
 expect(rpcCalls).toEqual([]);
 
 // 4b. A create that carries its dialog's key is one create_inventory_item_once
 //     call with the same values. An edit ignores the key, a malformed one never
 //     reaches the database, and a changed repeat is refused by its code.
 reset({ data: savedRow, error: null });
-await upsertInventoryItem(createInput);
+await createInventoryItem(createInput);
 const keyless = rpcCalls[0]?.args;
 reset({ data: savedRow, error: null });
-expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toMatchObject({
+expect(await createInventoryItem({ ...createInput, attemptKey: OPERATION })).toMatchObject({
   success: true,
   item: { id: ITEM, name: 'Kupferrohr' },
 });
@@ -212,7 +212,7 @@ expect(rpcCalls[0]?.args).not.toHaveProperty('p_item_id');
 expect(tableWrites).toBe(0);
 
 reset({ data: savedRow, error: null });
-await upsertInventoryItem({
+await createInventoryItem({
   ...createInput,
   id: ITEM,
   initialLocationId: null,
@@ -223,21 +223,21 @@ expect(rpcCalls.map(({ name }) => name)).toEqual(['save_inventory_item']);
 expect(rpcCalls[0]?.args).not.toHaveProperty('p_attempt_key');
 
 reset({ data: savedRow, error: null });
-expect(await upsertInventoryItem({ ...createInput, attemptKey: 'no-uuid' })).toEqual({
+expect(await createInventoryItem({ ...createInput, attemptKey: 'no-uuid' })).toEqual({
   success: false,
   error: 'invalid_input',
 });
 expect(rpcCalls).toEqual([]);
 
 reset(refusal('attempt_changed'));
-expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
+expect(await createInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
   success: false,
   error: 'attempt_changed',
 });
 expect(logged).toEqual([]);
 
 reset({ data: savedRow, error: null }, { isManager: false });
-expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
+expect(await createInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
   success: false,
   error: 'not_authorized',
 });

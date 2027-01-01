@@ -116,7 +116,7 @@ const {
   getInventoryOverview,
   getInventoryMovementHistory,
   getInventoryLocationOptions,
-  upsertInventoryItem,
+  createInventoryItem,
 } = await import('@/lib/inventory/catalog-actions');
 const {
   getInventoryPickerPage,
@@ -141,9 +141,9 @@ const use = { operationId, quantity: 1, note: null };
 const booking = { operationId, locationId: foreignLocationId, quantity: 1 };
 const take = { ...booking, itemId: foreignItemId };
 const upsert = [
-  'upsertInventoryItem',
+  'createInventoryItem',
   () =>
-    upsertInventoryItem({
+    createInventoryItem({
       id: foreignItemId,
       name: 'Kupferrohr',
       itemType: 'material',

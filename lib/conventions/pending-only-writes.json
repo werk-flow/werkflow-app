@@ -143,7 +143,7 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
+  "components/arbeitsvorlagen/use-work-template-editor-options.ts::createInventoryItem": {
     "pending": "inline",
     "reason": "baseline"
   },
@@ -679,7 +679,7 @@
     "pending": "inline",
     "reason": "baseline"
   },
-  "components/inventar/use-inventory-editing.ts::upsertInventoryItem": {
+  "components/inventar/use-inventory-editing.ts::createInventoryItem": {
     "pending": "inline",
     "reason": "baseline"
   },

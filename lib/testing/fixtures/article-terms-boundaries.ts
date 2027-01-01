@@ -51,7 +51,7 @@ mock.module('next/cache', () => ({
   revalidateTag: () => {},
 }));
 
-const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupplier, upsertInventoryItem } =
+const { addArticlePrice, getArticleTerms, removeArticleSupplier, saveArticleSupplier, createInventoryItem } =
   await import('@/lib/inventory/catalog-actions');
 
 const supplierInput = (fields: Partial<Parameters<typeof saveArticleSupplier>[0]> = {}) => ({
@@ -292,7 +292,7 @@ world.rpc = () => ({
   error: null,
 });
 world.rpcCalls.length = 0;
-await upsertInventoryItem({
+await createInventoryItem({
   id: ownItemId,
   name: 'Kupferrohr 15 mm',
   itemType: 'material',

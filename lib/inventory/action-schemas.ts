@@ -25,7 +25,7 @@ export const createInventoryLocationSchema = z.object({
   parentLocationId: optionalId,
 });
 
-export const upsertInventoryItemSchema = z.object({
+export const createInventoryItemSchema = z.object({
   id: uuidSchema.optional(),
   attemptKey: uuidSchema.optional(),
   name: boundedText(300),

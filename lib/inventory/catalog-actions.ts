@@ -11,7 +11,7 @@ import {
   addArticlePriceSchema,
   removeArticleSupplierSchema,
   saveArticleSupplierSchema,
-  upsertInventoryItemSchema,
+  createInventoryItemSchema,
   type AddArticlePriceInput,
   type RemoveArticleSupplierInput,
   type SaveArticleSupplierInput,
@@ -24,7 +24,7 @@ import {
 } from './catalog-reads';
 import { inventoryPageQuerySchema } from './list-page';
 import { readInventoryOverview } from './overview-read';
-import type { UpsertInventoryItemInput } from './action-inputs';
+import type { CreateInventoryItemInput } from './action-inputs';
 import type { InventoryItem, InventoryLocation, InventoryMovementPage, InventoryOverview } from './types';
 import { toInventoryItem } from './types';
 import { normalizeInventoryUnitInput } from './units';
@@ -135,10 +135,10 @@ export async function getInventoryLocationOptions(): Promise<
   return loadActiveInventoryLocations(admin, auth.context.orgId);
 }
 
-export async function upsertInventoryItem(
-  rawInput: UpsertInventoryItemInput,
+export async function createInventoryItem(
+  rawInput: CreateInventoryItemInput,
 ): Promise<ActionResult<{ item: InventoryItem }>> {
-  const parsedInput = upsertInventoryItemSchema.safeParse(rawInput);
+  const parsedInput = createInventoryItemSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
   const auth = await authenticateAndAuthorize();
@@ -209,7 +209,7 @@ export async function upsertInventoryItem(
         'save_inventory_item',
         rpcArgs('save_inventory_item', { ...values, p_item_id: input.id ?? null }),
       );
-  if (error) return inventoryWriteFailure(`upsertInventoryItem: ${save} failed`, error, 'save_failed');
+  if (error) return inventoryWriteFailure(`createInventoryItem: ${save} failed`, error, 'save_failed');
 
   invalidateInventory();
   return { success: true, item: toInventoryItem(data) };

@@ -1,5 +1,5 @@
 import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
-import type { UpsertInventoryItemInput } from '@/lib/inventory/action-inputs';
+import type { CreateInventoryItemInput } from '@/lib/inventory/action-inputs';
 import type { InventoryItemType, InventoryLocationType, InventoryOverviewItem } from '@/lib/inventory/types';
 import { NEW_SUPPLIER_VALUE } from './supplier-quick-create-dialog';
 import { parseDecimalInput } from '@/lib/ui/decimal';
@@ -210,7 +210,7 @@ export function getInventoryActionErrorMessage(error: string): string {
 export function buildItemSaveInput(
   itemForm: ItemFormState,
   initialQuantity: number,
-): UpsertInventoryItemInput {
+): CreateInventoryItemInput {
   return {
     ...(itemForm.id !== null ? { id: itemForm.id } : { attemptKey: itemForm.attemptKey }),
     name: itemForm.name,

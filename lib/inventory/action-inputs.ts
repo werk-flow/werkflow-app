@@ -12,7 +12,7 @@ export type CreateInventoryLocationInput = {
   parentLocationId?: string | null;
 };
 
-export type UpsertInventoryItemInput = {
+export type CreateInventoryItemInput = {
   id?: string;
   /** One create attempt. Tabs opened before creates had a key omit it, and an edit needs none. */
   attemptKey?: string;

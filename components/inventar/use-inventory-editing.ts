@@ -8,7 +8,7 @@ import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { adjustInventoryStock, createInventoryLocation } from '@/lib/inventory/actions';
-import { upsertInventoryItem } from '@/lib/inventory/catalog-actions';
+import { createInventoryItem } from '@/lib/inventory/catalog-actions';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import {
   buildItemSaveInput,
@@ -114,7 +114,7 @@ function createItemWithDraft(
   };
   setPendingItemDraft(draft);
   void (async () => {
-    const result = await upsertInventoryItem(input).catch(() => null);
+    const result = await createInventoryItem(input).catch(() => null);
     if (!result?.success) {
       setPendingItemDraft((current) => (current === draft ? null : current));
       setItemForm(submittedForm);
@@ -141,7 +141,7 @@ function useInventoryItemEditor(
   const [pendingItemDraft, setPendingItemDraft] = useState<PendingItemDraft | null>(null);
   // Dialog edits: the button spins while the action runs; the changed row
   // shows an inline indicator until the refreshed props land.
-  const itemSave = useServerAction(upsertInventoryItem);
+  const itemSave = useServerAction(createInventoryItem);
 
   const visiblePendingItemDraft =
     pendingItemDraft?.confirmedId && overview.items.some((item) => item.id === pendingItemDraft.confirmedId)
