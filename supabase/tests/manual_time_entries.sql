@@ -105,10 +105,14 @@ begin
   end if;
 end;
 $$;
+-- Every entry of this transaction has the same created_at. Ascending ids make the one recorded last
+-- also the newest, so an order that ignores the entry's type gives the wrong answer every time.
+create temporary sequence recorded_entry;
 create function pg_temp.record(p_organization integer, p_type text, p_at timestamptz, p_status text default 'approved')
 returns void language sql as $$
-  insert into public.time_entries (organization_id, user_id, entry_type, timestamp, is_manual, status)
-  values (('15330000-0000-4000-8000-0000000000' || p_organization)::uuid,
+  insert into public.time_entries (id, organization_id, user_id, entry_type, timestamp, is_manual, status)
+  values (('15330000-0000-4000-9000-' || lpad(nextval('pg_temp.recorded_entry')::text, 12, '0'))::uuid,
+    ('15330000-0000-4000-8000-0000000000' || p_organization)::uuid,
     '15330000-0000-4000-8000-000000000002', p_type, p_at, true, p_status::public.time_entry_status)
 $$;
 
