@@ -277,6 +277,10 @@ test('a worker sees the empty count only after a failed first read succeeds on r
 
 test('a visit report names its order, because its title drops the number', async ({ page }) => {
   await openInbox(page, 375);
+  // One of the two open tasks waits for an approval; the handover does not.
+  await expect(page.getByRole('main').locator('[data-page-header]')).toContainText('1 zur Prüfung', {
+    useInnerText: true,
+  });
   await page.evaluate(() => {
     const answer = window.uiContractAttentionRead;
     if (answer)
@@ -284,7 +288,7 @@ test('a visit report names its order, because its title drops the number', async
         {
           sourceType: 'job_visit_review',
           sourceId: 'visit',
-          jobLabel: 'A-12 · Heizung warten',
+          jobLabel: 'A-12 · Heizung warten · Bad',
           outcome: 'partial',
           detail: 'Ersatzteil fehlt.',
           reporterName: 'Max Mustermann',
@@ -296,7 +300,7 @@ test('a visit report names its order, because its title drops the number', async
   });
   await refreshInbox(page);
   const row = page.getByRole('main').getByRole('link', { name: 'Auftrag A-12' });
-  await expect(row.getByText('Heizung warten', { exact: true })).toBeVisible();
+  await expect(row.getByText('Heizung warten · Bad', { exact: true })).toBeVisible();
   await expect(row).toContainText('Ersatzteil fehlt. · A-12 · Max Mustermann');
 });
 
@@ -325,6 +329,32 @@ test('Aufgaben defaults an unknown tab to tasks, follows history and resets a mi
 test('the address of the notices opens Aufgaben on them', async ({ page }) => {
   await openInbox(page, 375, '?tab=notes');
   await expect(page.getByRole('tab', { name: /Mitteilungen/ })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a notice about an expiring qualification leads to the person on a phone', async ({ page }) => {
+  await openInbox(page, 375, '?tab=notes');
+  await page.evaluate(() => {
+    const answer = window.uiContractAttentionRead;
+    if (answer)
+      answer.notifications = [
+        {
+          sourceType: 'employee_certification_expiry',
+          sourceId: 'expiry',
+          employeeRecordId: 'person',
+          personName: 'Erika Musterfrau',
+          capabilityName: 'Kälteschein',
+          validUntil: '2026-12-20',
+          phase: 'approaching',
+          stateVersion: '1',
+          occurredAt: '2026-12-10T09:00:00Z',
+          unread: false,
+        },
+      ];
+  });
+  await refreshInbox(page);
+  const notice = page.locator('[data-notification-source=expiry]');
+  await expect(notice).toContainText('Kälteschein');
+  await expect(notice.getByRole('link')).toHaveAttribute('href', '/mitarbeiter/person');
 });
 
 // The button stands in the section's header, and above the notices once they have a column of their own.
