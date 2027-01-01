@@ -612,6 +612,11 @@ test('a contract follow-up names a failed owner read once, takes its retry and s
   await expect(dialog.getByLabel('Titel')).toHaveValue('Wartungsvertrag WV-2037-9 prüfen');
   await save.click();
   await expectHeldWrite(page, 'create-follow-up', 'create-follow-up');
+  const [first, retryInput] = await page.evaluate(() =>
+    window.uiContractWrites.calls.map(({ input }) => input),
+  );
+  expect(first).toMatchObject({ attemptKey: expect.any(String) });
+  expect(retryInput).toEqual(first);
   await expect(owner).toBeFocused();
   await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();

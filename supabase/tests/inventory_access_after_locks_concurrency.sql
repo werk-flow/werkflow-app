@@ -51,6 +51,9 @@ begin
     '84600000-0000-4000-8000-000000000071', '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}');
   perform public.create_client_site_once(v_org, '84600000-0000-4000-8000-000000000002',
     '84600000-0000-4000-8000-000000000072', '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}');
+  perform public.create_client_follow_up_once(v_org, '84600000-0000-4000-8000-000000000002',
+    '84600000-0000-4000-8000-000000000075', '84600000-0000-4000-8000-000000000070',
+      '{"title":"Delta","owner_user_id":"84600000-0000-4000-8000-000000000001","due_at":"2037-09-01T08:00:00Z"}');
   insert into public.inventory_suppliers (id, organization_id, name)
   values ('84600000-0000-4000-8000-000000000060', v_org, 'Großhandel Nordrohr');
   insert into public.inventory_items (id, organization_id, name, item_type, unit)
@@ -108,6 +111,16 @@ cross join (values
     'select id from public.client_sites where id = ''84600000-0000-4000-8000-000000000072'' for update',
     $call$select public.create_client_site_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000072',
       '84600000-0000-4000-8000-000000000070', '{"name":"Delta","is_primary":true}')$call$),
+  ('create_client_follow_up_once',
+    'select id from public.clients where id = ''84600000-0000-4000-8000-000000000070'' for update',
+    $call$select public.create_client_follow_up_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000076',
+      '84600000-0000-4000-8000-000000000070',
+      '{"title":"Delta","owner_user_id":"84600000-0000-4000-8000-000000000001","due_at":"2037-09-01T08:00:00Z"}')$call$),
+  ('create_client_follow_up_once repeated',
+    'select id from public.client_follow_ups where id = ''84600000-0000-4000-8000-000000000075'' for update',
+    $call$select public.create_client_follow_up_once(%1$L, %2$L, '84600000-0000-4000-8000-000000000075',
+      '84600000-0000-4000-8000-000000000070',
+      '{"title":"Delta","owner_user_id":"84600000-0000-4000-8000-000000000001","due_at":"2037-09-01T08:00:00Z"}')$call$),
   ('create_instruction_item_once',
     'select id from public.jobs where id = ''84600000-0000-4000-8000-000000000050'' for update',
     $call$select public.create_instruction_item_once(%1$L, %2$L, '84600000-0000-4000-8000-0000000000c1',

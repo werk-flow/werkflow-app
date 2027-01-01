@@ -126,8 +126,8 @@ export const createMaintenancePlan = (input: unknown) => answerDueWrite('create-
 export const reviseMaintenancePlan = (input: unknown) => answerDueWrite('revise-plan', input);
 
 // `@/lib/customer-relationships/actions`
-export const createCustomerFollowUp = (clientId: string, input: unknown) =>
-  answerDueWrite('create-follow-up', { clientId, input });
+export const createCustomerFollowUp = (clientId: string, input: unknown, attemptKey: string) =>
+  answerDueWrite('create-follow-up', { clientId, input, attemptKey });
 
 export function MaintenanceDialogContractFixture() {
   const [open, setOpen] = useState(false);
