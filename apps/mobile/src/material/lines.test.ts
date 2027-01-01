@@ -31,7 +31,7 @@ const booking = (change: Partial<StoredBooking>): StoredBooking => ({
   capturedAt: '2026-12-24T12:00:00.000Z',
   state: 'waiting',
   reason: null,
-  lost: false,
+  lostAt: null,
   ...change,
 });
 /** The lines of a job whose pack holds only `counted`. */
@@ -134,7 +134,7 @@ test('the deletion question counts what waits for a new line, and nothing for a 
   const take = booking({ newLine: true, state: 'refused' });
   const line = [take, booking({ action: 'use', state: 'held' }), booking({ action: 'use' })];
   expect(deletedWith(take, line)).toBe(1);
-  expect(deletedWith({ ...take, lost: true }, line)).toBe(0);
+  expect(deletedWith({ ...take, lostAt: '2026-12-24T12:00:00.000Z' }, line)).toBe(0);
   expect(deletedWith({ ...take, newLine: false }, line)).toBe(0);
 });
 
