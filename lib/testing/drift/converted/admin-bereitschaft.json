@@ -1,0 +1,52 @@
+{
+  "screens": ["admin-bereitschaft"],
+  "files": [
+    "app/(app)/service/(lists)/layout.tsx",
+    "components/service/service-navigation.tsx",
+    "app/(app)/service/(lists)/bereitschaft/page.tsx",
+    "app/(app)/service/(lists)/bereitschaft/loading.tsx",
+    "components/on-call/on-call-week-content.tsx",
+    "components/on-call/on-call-week-switch.tsx",
+    "components/on-call/on-call-shift-row.tsx",
+    "components/on-call/on-call-history-dialog.tsx",
+    "components/loading-states/on-call-skeletons.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "tabs", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tools": ["input"],
+        "tabs": ["button"],
+        "results": ["list-row", "button"],
+        "primary": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tabs", "tools"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["button"],
+        "tools": ["input"],
+        "results": ["list-row", "button"],
+        "primary": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tabs", "tools"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tabs": ["button"],
+        "tools": ["input"],
+        "results": ["list-row", "button"],
+        "primary": ["button"]
+      }
+    }
+  },
+  "note": "The shared toolbar marks the week switch as tabs. The history opens beside the rows from a shift's Verlauf."
+}

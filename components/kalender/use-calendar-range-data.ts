@@ -478,7 +478,8 @@ function useDatasetUpdaters(scopeKey: string, dispatch: Dispatch<Action>) {
 // Every table whose change can alter one of the six datasets. Provisional
 // corrections are projected from `time_correction_requests` (PF-05); the
 // board context follows schedules, teams, memberships, dispatches, and the
-// exits and access ends that take a person off a visit.
+// exits and access ends that take a person off a visit. The Parkplatz and the
+// jobs without a date ride this read (`readPlanningExtras`), so their tables count too.
 const CALENDAR_TABLES = [
   'organization_closure_days',
   'organization_settings',
@@ -491,6 +492,7 @@ const CALENDAR_TABLES = [
   'projects',
   'clients',
   'job_assignments',
+  'work_blockers',
   'planning_series',
   'planning_occurrences',
   'planning_occurrence_assignments',

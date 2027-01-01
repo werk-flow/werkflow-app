@@ -4,7 +4,12 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { git } from '../fixtures/ci-job-repository';
-import { committedFileText, SHRINK_ONLY_LISTS, shrinkOnlyProblems } from '../publication/shrink-only-lists';
+import {
+  committedFileText,
+  renamedFiles,
+  SHRINK_ONLY_LISTS,
+  shrinkOnlyProblems,
+} from '../publication/shrink-only-lists';
 import { temporaryDirectory } from '../temporary-directory';
 import { verifyDesignComparison } from './design-comparison';
 
@@ -195,20 +200,19 @@ test('a page file that leaves takes its screens back to the unconverted ones, wh
   const files = { 'lib/testing/drift/converted-files.json': '{}', ...pageFile('kunden', 'kunden-buero') };
   const base = pr.commit(files);
   const lists = SHRINK_ONLY_LISTS.filter(({ id }) => id === 'converted screen files');
-  const problems = (head: string, growthApproved = false): string[] =>
+  const problems = (head: string): string[] =>
     shrinkOnlyProblems(
       (file) => committedFileText(pr.root, base, file),
       (file) => committedFileText(pr.root, head, file),
+      { renamed: renamedFiles(pr.root, base, head) },
       lists,
-      { growthApproved },
     );
-  const lost = (key: string): string =>
-    `converted screen files (lib/testing/drift/converted-files.json) lost "${key}"`;
   expect(problems(pr.commit(pageFile('anlagen')))).toEqual([]);
   git(pr.root, 'rm', '--quiet', 'lib/testing/drift/converted/kunden.json');
   const without = pr.commit(pageFile('kunden-buero'));
-  expect(problems(without)).toEqual([lost('kunden'), lost(`kunden#${PAGE}`)]);
-  expect(problems(without, true)).toEqual([]);
+  expect(problems(without)).toEqual([
+    'converted screen files (lib/testing/drift/converted-files.json) lost "kunden", which lib/testing/drift/unconverted-screens.json still names: a screen leaves both when it is gone',
+  ]);
   // An entry that moves between the file and the folder is no loss.
   const moved = pr.commit({
     'lib/testing/drift/converted-files.json': JSON.stringify({ kunden: [PAGE] }),

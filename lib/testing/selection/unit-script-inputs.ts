@@ -48,19 +48,12 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/boat/machine-speed.ts',
-    coveredBy: [
-      { module: 'lib/testing/boat/machine-speed.ts', test: 'lib/testing/boat/machine-speed.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
     ],
   },
-  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
-  { path: 'scripts/boat/wipe-machine.sh', tests: ['lib/testing/boat/run-machine.test.ts'] },
+  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/remote-verify.test.ts'] },
   {
     path: 'scripts/boat/result-files.ts',
     coveredBy: [
@@ -176,6 +169,19 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/testing/ci-cost/summary.ts', test: 'lib/testing/ci-cost/summary.test.ts' }],
   },
   {
+    path: 'scripts/compare-screen.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/drift/screen-comparison.ts',
+        test: 'lib/testing/spec-support/drift-comparison.test.ts',
+      },
+      {
+        module: 'lib/testing/drift/compare-run.ts',
+        test: 'lib/testing/spec-support/drift-comparison.test.ts',
+      },
+    ],
+  },
+  {
     path: 'scripts/date-lookahead-plan.ts',
     coveredBy: [{ module: 'lib/testing/date-lookahead.ts', test: 'lib/testing/date-lookahead.test.ts' }],
   },
@@ -253,10 +259,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: 'scripts/manage-playwright-runs.ts',
     coveredBy: [
-      {
-        module: 'lib/testing/skeleton-geometry/comparison.ts',
-        test: 'lib/testing/skeleton-geometry/comparison.test.ts',
-      },
       { module: 'lib/testing/runs/run-inventory.ts', test: 'lib/testing/runs/run-inventory.test.ts' },
       { module: 'lib/testing/runs/run-retention.ts', test: 'lib/testing/runs/run-retention.test.ts' },
       { module: 'lib/testing/runs/archive-state.ts', test: 'lib/testing/runs/archive-state.test.ts' },
@@ -338,15 +340,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/run-coderabbit-review.ts',
-    coveredBy: [
-      {
-        module: 'lib/testing/publication/coderabbit-review-command.ts',
-        test: 'lib/testing/publication/coderabbit-review-command.test.ts',
-      },
-    ],
-  },
-  {
     path: 'scripts/run-notified.ts',
     tests: ['lib/testing/notified-run-launch.test.ts', 'lib/testing/notified-run.test.ts'],
   },
@@ -400,14 +393,28 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
+    path: 'scripts/staging/members.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
     path: 'scripts/staging/onboarding.ts',
     coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
+  },
+  {
+    path: 'scripts/staging/photo-business.ts',
+    coveredBy: [
+      { module: 'lib/testing/staging/owner-test.ts', test: 'lib/testing/staging/owner-test.test.ts' },
+    ],
   },
   {
     path: 'scripts/staging/photo-link.ts',
     coveredBy: [
       { module: 'lib/testing/staging/photo-link.ts', test: 'lib/testing/staging/photo-link.test.ts' },
     ],
+  },
+  {
+    path: 'scripts/staging/photo-steps.ts',
+    coveredBy: [{ module: 'lib/testing/staging/runs.ts', test: 'lib/testing/staging/runs.test.ts' }],
   },
   {
     path: 'scripts/unit-test-preload.ts',
@@ -494,6 +501,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: '.github/scripts/credential-expiry.tsv',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],
+  },
+  {
+    path: 'lib/testing/drift/removed-views.json',
+    tests: ['lib/testing/publication/shrink-only-lists.test.ts'],
   },
   {
     path: 'lib/testing/runner/gateway-client-preload.mjs',

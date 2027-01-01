@@ -21,7 +21,11 @@ import {
   entryDialogTab,
 } from '../../golden/support/steps/calendar';
 import { dismissDialog, hydratedAndSettled, pressKey } from '../../golden/support/steps/interaction';
-import { materialRowNotes, materialRowQuantity } from '../../golden/support/steps/inventory';
+import {
+  materialRowNotes,
+  materialRowQuantity,
+  openMaterialLineCommand,
+} from '../../golden/support/steps/inventory';
 import { openSeededCustomerDetail } from '../../golden/support/steps/customers';
 import {
   convertRequestToJobViaDialog,
@@ -398,7 +402,12 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
       }),
     ]);
 
-    await adminPage.getByRole('button', { name: TEMPLATE_AUDIT_COPY.jobPlanning.editMaterial }).click();
+    const editMaterial = await openMaterialLineCommand(
+      adminPage,
+      world.inventory.itemName,
+      TEMPLATE_AUDIT_COPY.jobPlanning.editMaterial,
+    );
+    await editMaterial.click();
     const materialDialog = materialPositionDialog(adminPage);
     await materialRowQuantity(materialDialog).fill('4');
     await materialRowNotes(materialDialog).fill('Am Auftrag angepasst.');
@@ -437,7 +446,7 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
       .poll(async () => (await getWorkTemplateStateByName(world.orgId, name)).template.archived_at)
       .not.toBeNull();
     await adminPage.goto('/auftraege');
-    await adminPage.getByRole('button', { name: SHARED_COPY.action.create, exact: true }).click();
+    await workCreateButton(adminPage).click();
     await workCreateTab(adminPage, 'job').click();
     await workTemplatePicker(adminPage.getByRole('dialog')).click();
     const templateOptions = adminPage.getByRole('listbox');

@@ -26,9 +26,9 @@ export type EntryDetailsDraft = {
   error: string | null;
   setError: Dispatch<SetStateAction<string | null>>;
   editedClockIn: Date | null;
-  setEditedClockIn: Dispatch<SetStateAction<Date | null>>;
+  setEditedClockIn: (value: Date) => void;
   editedClockOut: Date | null;
-  setEditedClockOut: Dispatch<SetStateAction<Date | null>>;
+  setEditedClockOut: (value: Date) => void;
   editedBreaks: EditableBreak[];
   removedBreaks: EditableBreak[];
   editedBlockDate: Date | null;
@@ -243,28 +243,43 @@ export function useEntryDetailsDraft({
     setError(null);
   };
 
+  /** A refusal is about the times it was sent with: the next change takes it back. */
+  const changing =
+    <Value>(change: (value: Value) => void) =>
+    (value: Value) => {
+      setError(null);
+      change(value);
+    };
+  const breakHandlers = draftBreakHandlers({ editedBreaks, setEditedBreaks, setRemovedBreaks });
+
   return {
     isEditing,
     setIsEditing,
     error,
     setError,
     ...blockTimes,
-    setEditedClockIn,
-    setEditedClockOut,
+    setEditedClockIn: changing(setEditedClockIn),
+    setEditedClockOut: changing(setEditedClockOut),
     removedBreaks,
     readOpenedEntries: openedEntries.read,
     handleStartEdit: () => restartDraft(true),
     handleCancelEdit: () => restartDraft(false),
-    handleAddBreak: () =>
-      addBreakBetween(blockTimes.editedClockIn, blockTimes.editedClockOut, setEditedBreaks),
+    handleAddBreak: () => {
+      setError(null);
+      addBreakBetween(blockTimes.editedClockIn, blockTimes.editedClockOut, setEditedBreaks);
+    },
     handleStartEditWithBreak: () => {
       restartDraft(true);
       addBreakBetween(clockInDate, clockOutDate, setEditedBreaks);
     },
-    handleBlockDateChange: (nextDate) => {
+    handleBlockDateChange: changing((nextDate) => {
       const day = nextDate && pickedBlockDay(nextDate, blockTimes.editedBlockDate);
       if (day) setEditedBlockDate(day);
+    }),
+    handleRemoveBreak: changing(breakHandlers.handleRemoveBreak),
+    handleBreakChange: (key, field, value) => {
+      setError(null);
+      breakHandlers.handleBreakChange(key, field, value);
     },
-    ...draftBreakHandlers({ editedBreaks, setEditedBreaks, setRemovedBreaks }),
   };
 }

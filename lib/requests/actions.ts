@@ -240,7 +240,10 @@ const requestWriteResult = rowWriteResultFor(REQUEST_WRITE_REFUSALS, (row: Clien
 // Capture And Maintain
 // ============================================
 
-/** Captures a request; a retry under `attemptKey` answers with the request the first capture made. */
+/**
+ * Captures a request. The same capture again under `attemptKey` answers with the request the first one
+ * made; a changed one is refused with `attempt_changed` and writes nothing.
+ */
 export async function createClientRequest(
   rawInput: CreateClientRequestInput,
   rawAttemptKey?: string,
@@ -280,7 +283,7 @@ export async function createClientRequest(
     // One call checks the customer references, the Anlage, the assignee and the number
     // under lock, stores the request and records its 'created' history row, or
     // refuses with one of REQUEST_WRITE_REFUSALS and changes nothing. Under a
-    // key it already stored, it returns that request.
+    // key it already claimed, it returns that request or refuses a changed one.
     const admin = createSupabaseAdminClient();
     const outcome = await admin.rpc(
       'create_client_request',
@@ -312,6 +315,9 @@ export async function createClientRequest(
       captureUsage(orgId, 'request', 'started');
       // The capture dialog lives on the list, and the client navigates to the new
       // request next: this response renders the list, so Back restores it with the request.
+      revalidatePath('/anfragen');
+    } else if (created.error === 'attempt_changed') {
+      // The first capture landed and its answer was lost: the list behind the dialog shows it now.
       revalidatePath('/anfragen');
     }
     return created;

@@ -751,3 +751,24 @@ The decision follows the [draft's access and retention rules](#amendment-2026-11
 ## Amendment 2026-12-29: the job page brings the report dialog's code
 
 It replaces the way the **Dialog code** rule loads the code; what the field worker gets stays the same. The report dialog's code is now part of a field worker's job page, which their job list prefetches. The first open without signal therefore finds it, and opening a job downloads no code. The page takes the code up once it is idle. An office page still downloads it on the first open, and the next open loads again after a failure and shows one that persists.
+
+## Amendment 2026-12-31: a late operation leaves a newer decision alone
+
+Decided for werk-flow/werkflow-planning#1548. The text above stays as written; where it differs, this section wins.
+
+- **Visit reports.** When the office closed the job, or opened it again, after `capturedAt`, every outcome answers `conflict` with `office_changed`, whatever state the job is in now. A job closed before the report and still closed answers `rejected` with `forbidden`, as before.
+- **Clock-ins.** The server records a clock-in, switch or break end captured before the job was interrupted, and the job stays interrupted, so „Besuch prüfen“ stays in Aufgaben. An open blocker does not refuse that time. An interruption by a visit report counts from the report's `capturedAt`, any other from the server's time. A later report on the same interruption counts too. Work that has not started still starts.
+- **Known limit.** A phone whose clock is slow within the tolerance can stamp a clock-in before an interruption it followed: the time is recorded, and the job stays interrupted until the next clock-in.
+- **Blocked job.** This corrects [the rule of 2026-11-09](#amendment-2026-11-09-an-offline-time-event-is-never-recorded-after-its-receipt). An open blocker or start dependency refuses only a clock-in that would start or resume the job. Work in progress accepts it, so a blocker never stops a worker from ending a break.
+- **Unchanged.** An „Erledigt“ from before a colleague's „Teilweise erledigt“ still completes the job, because the two in their real order end the same way.
+
+## Amendment 2026-12-31: a blocker and the end of a break
+
+Decided for werk-flow/werkflow-planning#1548. It limits the last sentence of the **Blocked job** point above to a job that is still in progress: there a worker can end a break despite an open blocker. When the job was interrupted during the break, a break end from after the interruption would resume it, so an open blocker or start dependency refuses it.
+
+## Amendment 2026-12-31: a booking, a correction and a photo refuse text the database cannot hold
+
+Decided for werk-flow/werkflow-planning#1551. It extends the "Text" rule of [the report draft's amendment](#amendment-2026-12-22-a-report-draft-the-server-cannot-store-as-sent-is-refused) to the note of a `material.booking`, the `reason` of a `time.correction_request` and the `fileName` of a `document.register`. Each answers `rejected` with `invalid`, and the operations behind it go on. No outcome code is new.
+
+- **Kept operations.** The phone reads a stored booking or photo by its own looser format, never by the payload's contract. One that an earlier app version kept with such a text stays readable, is sent and comes back refused. Its person books anew or takes the photo again.
+- **File names.** The person does not type a photo's name, so the phone never asks about it: a name the database cannot hold becomes the name of a photo without one.

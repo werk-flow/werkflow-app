@@ -1,5 +1,6 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
-import { act, createRef, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import { act, createRef, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
+import type { ViewInstance } from 'react-native';
 
 // The other screen tests replace the registry fields. Mount the real ones in a fresh module registry.
 const name = 'focusing a marked field scrolls its label into view and keeps it there when the keyboard opens';
@@ -15,7 +16,21 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   const scrollTo = mock();
   const focus = mock();
   const sendAccessibilityEvent = mock();
-  const input = { focus };
+  /** Where each thing stands in the window: its top and its height. */
+  const frames = { page: [100, 700], content: [100, 900], field: [600, 200], text: [630, 60] };
+  let keyboardTop: number | undefined;
+  /** What waits for the phone to draw the layout the app already knows. */
+  const waiting: FrameRequestCallback[] = [];
+  globalThis.requestAnimationFrame = (step) => waiting.push(step);
+  const draw = () => act(async () => waiting.splice(0).forEach((step) => step(0)));
+  const at = (name: keyof typeof frames) => ({
+    measureInWindow: (found: (x: number, y: number, width: number, height: number) => void) => {
+      const [y = 0, height = 0] = frames[name];
+      found(0, y, 300, height);
+    },
+  });
+  const input = { focus, ...at('text') };
+  let onInput: Partial<Entry> = {};
   const choice = {
     focus: mock(),
     measureLayout: (_content: object, found: (x: number, y: number) => void) => found(0, top + 48),
@@ -27,6 +42,8 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   const dismiss = mock(() => moveCursor());
   const signIn = mock(async () => null);
   type Entry = {
+    onFocus?: () => void;
+    onBlur?: () => void;
     returnKeyType?: string;
     submitBehavior?: string;
     onSubmitEditing: () => void;
@@ -37,6 +54,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
   mock.module('expo-router', () => ({ useIsFocused: () => active, useRouter: mock() }));
   let top = 640;
   let keyboard: (() => void) | undefined;
+  let grow: () => void;
   let touch: () => void;
   let stockReady = false;
   const field = {
@@ -59,6 +77,7 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     },
     Keyboard: {
       dismiss,
+      metrics: () => keyboardTop && { screenY: keyboardTop },
       addListener: (event: string, handler: () => void) => {
         if (event === 'keyboardDidShow') keyboard = handler;
         return { remove: mock() };
@@ -68,24 +87,38 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
     ScrollView: ({ ref, children, onTouchStart }: Props & { onTouchStart: () => void }) => {
       touch = onTouchStart;
       // Native parents keep their refs during the child's layout effect on updates.
-      useImperativeHandle(ref, () => ({ scrollTo }), []);
+      useImperativeHandle(ref, () => ({ scrollTo, ...at('page') }), []);
       return children;
     },
-    View: ({ ref, children }: Props) => {
-      useImperativeHandle(ref, () => field, []);
+    View: ({
+      ref,
+      children,
+      style,
+      onLayout,
+    }: Props & { style?: { gap?: number }; onLayout?: () => void }) => {
+      if (onLayout) grow = onLayout;
+      // The gap between a field's label and its box tells it from the page's content.
+      const name = style?.gap === 8 ? 'field' : 'content';
+      useImperativeHandle(ref, () => ({ ...field, ...at(name) }), [name]);
       return children;
     },
     TextInput: ({ ref, ...props }: Props & Entry) => {
       const key = props.returnKeyType;
       if (key) entries.set(key, props);
+      onInput = props;
       useImperativeHandle(ref, () => (key ? { focus: () => moveCursor(key) } : input), [key]);
       return null;
     },
     StyleSheet: { create: Object },
+    Text: words,
     useWindowDimensions: () => ({ fontScale: 2 }),
   }));
   mock.module('@/components/notices', () => ({ PageNotices: () => null }));
   mock.module('@/components/ui/bar-buttons', () => ({ CLOCK_OVERLAP: 0 }));
+  mock.module('@/components/ui/dictation-row', () => ({
+    DictationRow: () => null,
+    DictationForm: ({ children }: { children: ReactNode }) => children,
+  }));
   mock.module('@/components/ui/icon', () => ({ Icon: words }));
   mock.module('@/role-color', () => ({ useRoleColor: () => 'white' }));
   mock.module('@/session/phone-session', () => ({
@@ -169,6 +202,128 @@ if (process.env.PHONE_FIELD_TEST !== '1') {
         expect(scrollTo).not.toHaveBeenCalled();
       }
     } finally {
+      host.close();
+    }
+  });
+
+  test('the open keyboard leaves the microphone under a typed text free, as long as the text fits', async () => {
+    const { TextField } = await import('./text-field');
+    const host = textHost();
+    /** Where the page went once the keyboard was there. */
+    const opened = async (kind: 'lines' | 'line', field: number[], text: number[]) => {
+      Object.assign(frames, { field, text });
+      scrollTo.mockClear();
+      await act(async () =>
+        host.root.render(
+          <Screen testID="report">
+            <TextField label="Notiz" kind={kind} onChange={mock()} />
+          </Screen>,
+        ),
+      );
+      await act(async () => {
+        onInput.onBlur?.();
+        keyboardTop = undefined;
+        onInput.onFocus?.();
+      });
+      await draw();
+      expect(scrollTo).not.toHaveBeenCalled();
+      keyboardTop = 500;
+      await act(async () => keyboard?.());
+      expect(scrollTo).not.toHaveBeenCalled();
+      await draw();
+      return scrollTo.mock.lastCall?.[0]?.y;
+    };
+    try {
+      // Its end at 800 comes to 484, a gap above the keyboard.
+      expect(await opened('lines', [600, 200], [630, 60])).toBe(316);
+      // It speaks and grows past the room of 400: the text stays in view, from the label on.
+      expect(await opened('lines', [600, 450], [630, 60])).toBe(500);
+      // Its label wraps, so the page starts below it: the microphone ends right at the keyboard.
+      expect(await opened('lines', [600, 500], [900, 90])).toBe(538);
+      expect(await opened('lines', [600, 600], [760, 300])).toBe(608);
+      // Android's keyboard ends the page itself, here at 450.
+      frames.page = [100, 350];
+      expect(await opened('lines', [600, 200], [630, 60])).toBe(366);
+      frames.page = [100, 700];
+      expect(await opened('lines', [150, 200], [180, 60])).toBeUndefined();
+      expect(await opened('lines', [150, 700], [180, 560])).toBeUndefined();
+      expect(await opened('line', [600, 80], [630, 48])).toBeUndefined();
+      await opened('lines', [600, 200], [630, 60]);
+      // It grows while the keyboard is open, on a page that is taller than all of it.
+      Object.assign(frames, { field: [600, 260] });
+      await act(async () => grow());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 376, animated: false });
+      // An iPhone's field takes its height from an unseen copy of what is typed, the empty new line included.
+      act(() => onInput.onChangeText?.('Keller 12\n'));
+      expect(host.text()).toContain('Keller 12\n ');
+      await act(async () => keyboard?.());
+      act(() => onInput.onBlur?.());
+      scrollTo.mockClear();
+      await act(async () => keyboard?.());
+      await draw();
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      keyboardTop = undefined;
+      host.close();
+    }
+  });
+
+  test('a marked field holds the page until the person types a text that can grow', async () => {
+    const { TextField } = await import('./text-field');
+    const host = textHost();
+    const marked = createRef<{ focus: () => void }>();
+    const { useShowPart } = await import('./form-scroll');
+    const { VisitSection } = await import('../visit-section');
+    const card = createRef<{ show: () => void }>();
+    const Card = ({ ref }: { ref: Ref<{ show: () => void }> }) => {
+      const part = useRef<ViewInstance>(null);
+      const showPart = useShowPart();
+      useImperativeHandle(ref, () => ({ show: () => showPart(part.current) }), [showPart]);
+      return (
+        <VisitSection ref={part} title="Abschluss">
+          {null}
+        </VisitSection>
+      );
+    };
+    try {
+      await act(async () =>
+        host.root.render(
+          <Screen testID="report">
+            <TextField ref={marked} label="Notiz" kind="lines" onChange={mock()} />
+            <Card ref={card} />
+          </Screen>,
+        ),
+      );
+      act(() => marked.current?.focus());
+      scrollTo.mockClear();
+      await act(async () => grow());
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      // Under its wrapped label the microphone would stand behind the keyboard: the label gives way to it.
+      Object.assign(frames, { field: [600, 500], text: [900, 90] });
+      act(() => onInput.onFocus?.());
+      keyboardTop = 500;
+      await act(async () => keyboard?.());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 538, animated: false });
+      // Another part that the page holds, such as a report's card, stays.
+      act(() => card.current?.show());
+      await act(async () => grow());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 624, animated: false });
+      // The save is refused again. The field still has the cursor, so the phone tells of no new focus.
+      act(() => marked.current?.focus());
+      await draw();
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 538, animated: false });
+      scrollTo.mockClear();
+      keyboardTop = undefined;
+      await act(async () => grow());
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      act(() => onInput.onChangeText?.('Dichtung'));
+      await act(async () => grow());
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    } finally {
+      keyboardTop = undefined;
       host.close();
     }
   });

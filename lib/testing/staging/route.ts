@@ -62,6 +62,23 @@ export function navigationTo(target: string): string {
 }
 
 /**
+ * Whether a redirect only answers Next's background prefetch of the login page's logo link: `/` sends a
+ * signed-out visitor back to `/login`. It is aborted like every other photo redirect, but fails no journey
+ * unless it carried credentials.
+ */
+function isSignedOutPrefetch(request: RouteHop['request'], from: string, target: string | null): boolean {
+  const url = URL.parse(from);
+  return (
+    !request.navigation &&
+    request.method === 'GET' &&
+    request.headers['next-router-prefetch'] === '1' &&
+    url?.origin === STAGING_ORIGIN &&
+    url.pathname === '/' &&
+    target === STAGING_ORIGIN + '/login'
+  );
+}
+
+/**
  * Sends one browser request hop by hop. A refused hop is aborted before it is sent and reported through
  * `refuse` with its request; nothing else about it leaves this function.
  */
@@ -95,15 +112,14 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
       method === 'GET' &&
       hop.url === STAGING_ORIGIN + '/' &&
       target === STAGING_ORIGIN + '/dashboard';
-    if (
-      REDIRECTS.includes(response.status()) &&
-      ((photo && !signIn) ||
-        (!hop.navigation &&
-          Object.keys(route.request.headers).some((key) =>
-            /^(authorization|apikey|cookie|x-vercel-protection-bypass)$/i.test(key),
-          )))
-    ) {
-      refuse({ ...hop, url: refusedOrigin(target ?? hop.url) }, true);
+    const replaysCredentials =
+      !hop.navigation &&
+      Object.keys(route.request.headers).some((key) =>
+        /^(authorization|apikey|cookie|x-vercel-protection-bypass)$/i.test(key),
+      );
+    if (REDIRECTS.includes(response.status()) && ((photo && !signIn) || replaysCredentials)) {
+      const fatal = replaysCredentials || !isSignedOutPrefetch(route.request, hop.url, target);
+      refuse({ ...hop, url: refusedOrigin(target ?? hop.url) }, fatal);
       await route.abort();
       return;
     }

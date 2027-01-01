@@ -129,7 +129,7 @@ const MAINTENANCE_TABS = {
   coverages: /Verträge/,
 } as const;
 
-/** The buttons of a due row (maintenance-lists.tsx). */
+/** The buttons of a due row (maintenance-due-list.tsx). */
 const MAINTENANCE_DUE_ROW_ACTIONS = {
   createJob: 'Auftrag anlegen',
   schedule: 'Termin planen',
@@ -187,7 +187,7 @@ export function serviceEditButton(page: Page): Locator {
   return page.getByRole('button', { name: SHARED_COPY.action.edit });
 }
 
-/** What an edit dialog offers up to its save click, so a test can stand in for it without a browser. */
+/** What an edit dialog offers up to its save click. */
 type EditDialogBeforeSave = {
   getByLabel: (...args: Parameters<Locator['getByLabel']>) => Pick<Locator, 'fill'>;
   locator: (...args: Parameters<Locator['locator']>) => Pick<Locator, 'fill'>;
@@ -396,8 +396,8 @@ export async function updateInstalledEquipmentModel(
   await expect(visibleText(page, model)).toBeVisible();
 }
 
-/** @internal The steps up to the save click, a seam for pre-submit-callbacks.test.ts. */
-export async function saveInstalledEquipmentModelDialog(
+/** The steps up to the save click. */
+async function saveInstalledEquipmentModelDialog(
   dialog: EditDialogBeforeSave,
   model: string,
   reason: string,
@@ -725,8 +725,8 @@ export async function updateServiceCaseViaDialog(
   await expect(dialog).toHaveCount(0);
 }
 
-/** @internal The steps up to the save click, a seam for pre-submit-callbacks.test.ts. */
-export async function saveServiceCaseDialog(
+/** The steps up to the save click. */
+async function saveServiceCaseDialog(
   dialog: EditDialogBeforeSave,
   options: { reason: string; beforeSubmit?: () => void | Promise<void> },
 ): Promise<void> {
@@ -804,14 +804,16 @@ export function maintenanceDuePanel(page: Page, planNumber: string, dueDateLabel
     });
 }
 
-/** The column header of a due list panel. */
-export function maintenanceDueHeader(panel: Locator): Locator {
-  return panel.getByTestId('maintenance-due-header');
+/** The header row of the table in a list panel; a narrow page stacks its rows and shows none. */
+export function maintenanceListHeader(panel: Locator): Locator {
+  return confirmed(panel.getByRole('row')).filter({ has: panel.page().getByRole('columnheader') });
 }
+
+// Each record of these lists renders as a stacked and as a table row: a locator takes the one its width shows.
 
 /** Every due row of one plan inside a due list panel. */
 export function maintenanceDueRowsOfPlan(panel: Locator, planNumber: string): Locator {
-  return confirmed(panel.getByTestId('maintenance-due-row').filter({ hasText: planNumber }));
+  return confirmed(panel.getByTestId('maintenance-due-row').filter({ hasText: planNumber, visible: true }));
 }
 
 /** The due row of one plan for one ISO due date inside a due list panel. */
@@ -819,7 +821,7 @@ export function maintenanceDueRowOnDate(panel: Locator, planNumber: string, dueD
   return confirmed(
     panel
       .locator(`[data-testid="maintenance-due-row"][data-due-date="${dueDateIso}"]`)
-      .filter({ hasText: planNumber }),
+      .filter({ hasText: planNumber, visible: true }),
   );
 }
 
@@ -831,11 +833,6 @@ export function maintenanceCoveragePanel(page: Page, reference: string): Locator
     .filter({ has: confirmed(page.getByTestId('maintenance-coverage-row').filter({ hasText: reference })) });
 }
 
-/** The column header of a coverage list panel. */
-export function maintenanceCoverageHeader(panel: Locator): Locator {
-  return panel.getByTestId('maintenance-coverage-header');
-}
-
 /** A field of the service case edit dialog. */
 export function serviceCaseField(dialog: Locator, field: 'triage' | 'reason'): Locator {
   return dialog.locator(`#service-${field}`);
@@ -844,7 +841,10 @@ export function serviceCaseField(dialog: Locator, field: 'triage' | 'reason'): L
 /** The coverage row that names this reference. */
 export function maintenanceCoverageRow(page: Page, reference: string): Locator {
   return confirmed(
-    page.getByRole('main').getByTestId('maintenance-coverage-row').filter({ hasText: reference }),
+    page
+      .getByRole('main')
+      .getByTestId('maintenance-coverage-row')
+      .filter({ hasText: reference, visible: true }),
   );
 }
 
@@ -883,7 +883,7 @@ export function maintenanceDueRow(page: Page, planNumber: string, dueDateLabel: 
     page
       .getByRole('main')
       .getByTestId('maintenance-due-row')
-      .filter({ hasText: planNumber })
+      .filter({ hasText: planNumber, visible: true })
       .filter({ hasText: dueDateLabel }),
   );
 }
@@ -1060,7 +1060,7 @@ export async function openMaintenancePlanAction(
   await page.goto(maintenanceSearchUrl(planNumber));
   await maintenanceTab(page, 'plans').click();
   const card = confirmed(page.getByRole('main').getByTestId('maintenance-plan-card')).filter({
-    has: page.getByRole('heading', { name: planNumber }),
+    hasText: planNumber,
   });
   await card.getByRole('button', { name: MAINTENANCE_PLAN_ACTIONS[action].open, exact: true }).click();
   return page.getByRole('dialog');
@@ -1172,7 +1172,7 @@ export function maintenancePlanCreateButton(page: Page): Locator {
 /** The first confirmed due row that names this text, such as a customer name. */
 export function maintenanceDueRowNaming(page: Page, text: string): Locator {
   return confirmed(
-    page.getByRole('main').getByTestId('maintenance-due-row').filter({ hasText: text }),
+    page.getByRole('main').getByTestId('maintenance-due-row').filter({ hasText: text, visible: true }),
   ).first();
 }
 

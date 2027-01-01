@@ -393,6 +393,37 @@ test('an issued invoice offers only the steps its caller may take', async ({ pag
   await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
 });
 
+test('another cancel after a lost answer leads to the first Stornorechnung', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+  await page.getByRole('button', { name: 'Korrigieren', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const submit = dialog.getByRole('button', { name: 'Stornieren und Entwurf anlegen' });
+  await dialog.getByRole('textbox').fill('Menge falsch');
+  await submit.click();
+  await expectHeldWrite(page, 'cancelInvoice');
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByRole('alert')).toContainText('Bitte versuche es erneut.');
+  // Closing the dialog and choosing the other action still names the first request.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Stornieren', exact: true }).click();
+  await dialog.getByRole('textbox').fill('Preis falsch');
+  await dialog.getByRole('button', { name: 'Stornorechnung ausstellen' }).click();
+  await expectHeldWrite(page, 'cancelInvoice', 'cancelInvoice');
+  const [first, second] = await heldInputs(page, 'cancelInvoice');
+  expect(first).toMatchObject({ attemptKey: expect.any(String), reason: 'Menge falsch', correct: true });
+  if (!first || typeof first !== 'object') throw new Error('Missing first cancellation request');
+  expect(second).toEqual({ ...first, reason: 'Preis falsch', correct: false });
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog).toHaveCount(0);
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText('Die Stornorechnung wurde mit deinen ersten Angaben ausgestellt.');
+  await expect(banner).toContainText('Deine Änderungen wurden nicht übernommen.');
+  await banner.getByRole('button', { name: 'Stornorechnung öffnen' }).click();
+  await expect(page).toHaveURL(/\/rechnungen\/96000000-0000-4000-8000-000000000102$/);
+});
+
 // A confirmed delivery makes room for payment.
 test('an invoice asks for its first send before payment', async ({ page }) => {
   const steps = nextStepPanel(page).getByRole('button');

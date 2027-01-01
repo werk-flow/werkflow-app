@@ -6,6 +6,7 @@ import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
+import { createStandInDictation } from './stand-in-dictation';
 import { createStandInCorrections, OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
 import {
   createStandInMaterial,
@@ -244,6 +245,9 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   let revoked = false;
   /** Whether something keeps each job from completing. */
   let blocked: boolean | 'changed' = false;
+  let dictation = createStandInDictation();
+  /** Whether each send waits for its answer until the flow sets the network again. */
+  let held: PromiseWithResolvers<void> | undefined;
   /** How often a phone asked for documents. */
   let documentsAsked = 0;
   /** Who signed in last. */
@@ -286,6 +290,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     outdated = false;
     revoked = false;
     blocked = false;
+    dictation = createStandInDictation();
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -369,6 +374,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         if (path === FIELD_SYNC_CLOCK_PATH)
           return json(response, 200, clock.read({ userId, organizationId }));
         const body = await bodyOf(request);
+        await held?.promise;
         if (reports.takes(body)) return json(response, 200, reports.take(body));
         const outcomes = outcomesFor(owner, session.name);
         if (outcomes.takes(body)) return json(response, 200, outcomes.take(body, blocked, clock.runsOn));
@@ -451,8 +457,11 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         revoked = searchParams.get('revoked') === 'true';
         const block = searchParams.get('blocked');
         blocked = block === 'changed' ? block : block === 'true';
+        held?.resolve();
+        held = searchParams.get('held') === 'true' ? Promise.withResolvers() : undefined;
         return json(response, 200, {});
       }
+      if (pathname === '/stand-in/dictation') return json(response, 200, dictation(searchParams));
       if (pathname === '/stand-in/documents') return json(response, 200, { asked: documentsAsked });
       if (pathname === '/stand-in/document')
         return void response.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Schaltplan</p>');

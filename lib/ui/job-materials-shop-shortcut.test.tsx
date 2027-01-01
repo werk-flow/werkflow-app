@@ -1,17 +1,16 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
+import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { BannerProvider } from '@/components/ui/banner';
 
 const section = (target: { jobId: string } | { projectId: string }, workCancelled?: boolean) =>
   renderToStaticMarkup(
     <BannerProvider>
-      <JobMaterialsSection
+      <OfficeMaterialsSection
         {...target}
         initialLines={[]}
         inventoryItems={[]}
         locations={[]}
-        isAdminOrManager
         {...(workCancelled === undefined ? {} : { workCancelled })}
       />
     </BannerProvider>,

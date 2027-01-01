@@ -8,7 +8,7 @@ begin;
 -- them and writes nothing. One operation id answers one report. An
 -- unassigned worker, another organization's job, a removed member, a job
 -- closed before the report and a teilweise without what is left are refused;
--- a job the office closed after the report is the office's change.
+-- a job the office closed or opened again after the report is the office's change.
 -- read_manager_attention_sets holds one „Besuch prüfen“ entry per visit until
 -- the work moved on, and on a maintenance visit until E11's outcome is
 -- recorded. Admin, Büro and the reporter hear of a report; a coworker and
@@ -1218,6 +1218,146 @@ begin
     raise exception 'a suspended member''s report must write nothing';
   end if;
 end $$;
+reset role;
+
+-- 10. A report from before the office closed the job and opened it again changes
+--     nothing (werk-flow/werkflow-planning#1548). Every step of the office is dated now, so a
+--     report captured an hour ago is older than all of them. Job 74 closed two hours ago.
+insert into public.jobs (id, organization_id, title, job_number, created_by)
+select ('72200000-0000-4000-8000-0000000000' || n)::uuid, '72200000-0000-4000-8000-000000000010',
+  'Wieder geöffnet', 'AUF-VO-' || n, '72200000-0000-4000-8000-000000000001'
+from generate_series(70, 77) n;
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
+select '72200000-0000-4000-8000-000000000010', ('72200000-0000-4000-8000-0000000000' || n)::uuid,
+  '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-000000000001'
+from generate_series(70, 77) n;
+
+create function pg_temp.move_job(p_part integer, p_states public.work_execution_state[]) returns void
+language plpgsql as $$
+declare
+  v_job constant uuid := ('72200000-0000-4000-8000-0000000000' || p_part)::uuid;
+  v_state public.work_execution_state;
+begin
+  foreach v_state in array p_states loop
+    perform public.transition_work_execution(
+      p_organization_id => '72200000-0000-4000-8000-000000000010',
+      p_actor_id => '72200000-0000-4000-8000-000000000001', p_target_type => 'job', p_target_id => v_job,
+      p_expected_version => (select execution_version from public.jobs where id = v_job),
+      p_to_state => v_state, p_reason => 'Entscheidung des Büros');
+  end loop;
+end;
+$$;
+-- The answer to the worker's report, or its refusal, and the job after it.
+create function pg_temp.report_on(
+  p_part integer, p_outcome text, p_captured_at timestamptz, p_operation_id uuid default gen_random_uuid()
+) returns text language plpgsql as $$
+declare
+  v_job constant uuid := ('72200000-0000-4000-8000-0000000000' || p_part)::uuid;
+  v_answer text;
+begin
+  begin
+    v_answer := case (public.record_job_visit_outcome(
+      '72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000002', p_operation_id, v_job, p_outcome,
+      case when p_outcome = 'partial' then 'Pumpe fehlt' end,
+      case when p_outcome = 'not_possible' then 'no_access' end, null, p_captured_at
+    ) ->> 'replayed')::boolean when true then 'replayed' else 'recorded' end;
+  exception when raise_exception then v_answer := sqlerrm;
+  end;
+  return (select v_answer || ', ' || execution_state || ' ' || execution_version from public.jobs where id = v_job);
+end;
+$$;
+create function pg_temp.expect(p_what text, p_actual text, p_expected text) returns void language plpgsql as $$
+begin
+  if p_actual is distinct from p_expected
+  then raise exception '%: got %, expected %', p_what, coalesce(p_actual, 'nothing'), p_expected; end if;
+end;
+$$;
+grant execute on function pg_temp.move_job(integer, public.work_execution_state[]),
+  pg_temp.report_on(integer, text, timestamptz, uuid), pg_temp.expect(text, text, text) to service_role;
+
+set local role service_role;
+do $$
+declare
+  c_before constant timestamptz := now() - interval '1 hour';
+  c_first constant uuid := '72200000-0000-4000-8000-000000001548';
+begin
+  -- The first report arrives in time, the others after the office closed and reopened the job.
+  perform pg_temp.move_job(70, '{in_progress}');
+  perform pg_temp.expect('a teilweise that arrives in time', pg_temp.report_on(70, 'partial', c_before, c_first),
+    'recorded, interrupted 2');
+  perform pg_temp.move_job(70, '{in_progress,execution_complete,in_progress}');
+  perform pg_temp.expect('an erledigt from before the office closed and reopened the job',
+    pg_temp.report_on(70, 'done', c_before), 'job_visit_office_changed, in_progress 5');
+  perform pg_temp.expect('the resend of a report recorded before the office closed and reopened the job',
+    pg_temp.report_on(70, 'partial', c_before, c_first), 'replayed, in_progress 5');
+  perform pg_temp.move_job(76, '{in_progress,execution_complete,in_progress}');
+  perform pg_temp.expect('a teilweise from before the office closed and reopened the job',
+    pg_temp.report_on(76, 'partial', c_before), 'job_visit_office_changed, in_progress 3');
+  perform pg_temp.move_job(77, '{in_progress,execution_complete,in_progress}');
+  perform pg_temp.expect('a nicht möglich from before the office closed and reopened the job',
+    pg_temp.report_on(77, 'not_possible', c_before), 'job_visit_office_changed, in_progress 3');
+  if (select count(*) from public.job_visit_reports where job_id in ('72200000-0000-4000-8000-000000000070',
+      '72200000-0000-4000-8000-000000000076', '72200000-0000-4000-8000-000000000077')) <> 1
+  then raise exception 'a report from before the reopening must write nothing'; end if;
+
+  perform pg_temp.move_job(71, '{in_progress,execution_complete,in_progress}');
+  perform pg_temp.expect('an erledigt captured after the reopening',
+    pg_temp.report_on(71, 'done', clock_timestamp()), 'recorded, execution_complete 4');
+
+  -- The office interrupted the reopened job: the erledigt would resume and complete it.
+  perform pg_temp.move_job(72, '{in_progress,execution_complete,in_progress,interrupted}');
+  perform pg_temp.expect('an erledigt from before the office reopened and interrupted the job',
+    pg_temp.report_on(72, 'done', c_before), 'job_visit_office_changed, interrupted 4');
+
+  perform pg_temp.move_job(73, '{in_progress,execution_complete,in_progress,execution_complete}');
+  perform pg_temp.expect('an erledigt from before a job was closed, reopened and closed again',
+    pg_temp.report_on(73, 'done', c_before), 'job_visit_office_changed, execution_complete 4');
+  perform pg_temp.expect('an erledigt captured after a job was closed again',
+    pg_temp.report_on(73, 'done', clock_timestamp()), 'job_visit_job_closed, execution_complete 4');
+
+  perform pg_temp.move_job(75, '{cancelled,not_started}');
+  perform pg_temp.expect('an erledigt from before the office cancelled and restored the job',
+    pg_temp.report_on(75, 'done', c_before), 'job_visit_office_changed, not_started 2');
+  perform pg_temp.move_job(74, '{in_progress,execution_complete}');
+end $$;
+
+reset role;
+set local session_replication_role = replica;
+update public.work_execution_events set created_at = now() - interval '2 hours'
+where job_id = '72200000-0000-4000-8000-000000000074';
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  perform pg_temp.expect('an erledigt captured while the job was closed',
+    pg_temp.report_on(74, 'done', now() - interval '1 hour'), 'job_visit_job_closed, execution_complete 2');
+  perform pg_temp.move_job(74, '{in_progress}');
+  perform pg_temp.expect('an erledigt captured while the job was closed, sent after the office reopened it',
+    pg_temp.report_on(74, 'done', now() - interval '1 hour'), 'job_visit_office_changed, in_progress 3');
+end $$;
+reset role;
+
+-- Older work closed by its legacy status, without an event, and handed over after the report:
+-- it was closed when the worker reported.
+insert into public.jobs (id, organization_id, title, job_number, status, created_by) values
+('72200000-0000-4000-8000-000000000078', '72200000-0000-4000-8000-000000000010', 'Altbestand', 'AUF-VO-78', 'fertig',
+ '72200000-0000-4000-8000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000078',
+ '72200000-0000-4000-8000-000000000002', '72200000-0000-4000-8000-000000000001');
+set local session_replication_role = replica;
+insert into public.work_execution_events (
+  organization_id, job_id, event_type, from_state, to_state, previous_version, resulting_version,
+  gate_fingerprint, created_by
+) values
+('72200000-0000-4000-8000-000000000010', '72200000-0000-4000-8000-000000000078', 'handed_over',
+ 'execution_complete', 'handed_over', 0, 1, repeat('0', 64), '72200000-0000-4000-8000-000000000001');
+update public.jobs set execution_state = 'handed_over', execution_version = 1
+where id = '72200000-0000-4000-8000-000000000078';
+set local session_replication_role = origin;
+set local role service_role;
+select pg_temp.expect('an erledigt on older closed work that was handed over after it',
+  pg_temp.report_on(78, 'done', now() - interval '1 hour'), 'job_visit_job_closed, handed_over 1');
 reset role;
 
 rollback;

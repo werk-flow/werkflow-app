@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { AlarmClock, BriefcaseBusiness, Coffee, PhoneCall, Route, Users } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -116,6 +116,9 @@ export function TimeActivityJobField({
   );
 }
 
+/** `form` inside the shared form layout; the clock's own dialog keeps its look without it. */
+type FieldDensity = ComponentProps<typeof Field>['density'];
+
 export function TimeActivityQualifierFields({
   kind,
   internalType,
@@ -127,6 +130,7 @@ export function TimeActivityQualifierFields({
   standbyContext,
   onStandbyContextChange,
   idPrefix = 'time-',
+  density,
 }: {
   kind: TimeSegmentKind;
   internalType: TimeInternalActivity;
@@ -139,12 +143,14 @@ export function TimeActivityQualifierFields({
   onStandbyContextChange: (standbyContext: TimeStandbyContext) => void;
   /** Starts the control ids, so several activities in one form keep their ids apart. */
   idPrefix?: string;
+  density?: FieldDensity;
 }): ReactElement {
   return (
     <>
       {kind === 'internal_activity' && (
         <TimeInternalActivityField
           idPrefix={idPrefix}
+          density={density}
           internalType={internalType}
           onInternalTypeChange={onInternalTypeChange}
         />
@@ -153,6 +159,7 @@ export function TimeActivityQualifierFields({
       {kind === 'travel' && (
         <TimeTravelFields
           idPrefix={idPrefix}
+          density={density}
           travelRoute={travelRoute}
           onTravelRouteChange={onTravelRouteChange}
           travelRole={travelRole}
@@ -163,6 +170,7 @@ export function TimeActivityQualifierFields({
       {kind === 'standby' && (
         <TimeStandbyContextField
           idPrefix={idPrefix}
+          density={density}
           standbyContext={standbyContext}
           onStandbyContextChange={onStandbyContextChange}
         />
@@ -173,15 +181,17 @@ export function TimeActivityQualifierFields({
 
 function TimeInternalActivityField({
   idPrefix,
+  density,
   internalType,
   onInternalTypeChange,
 }: {
   idPrefix: string;
+  density: FieldDensity;
   internalType: TimeInternalActivity;
   onInternalTypeChange: (internalType: TimeInternalActivity) => void;
 }): ReactElement {
   return (
-    <Field label="Interne Tätigkeit" htmlFor={`${idPrefix}internal-type`}>
+    <Field label="Interne Tätigkeit" htmlFor={`${idPrefix}internal-type`} density={density}>
       <Select
         value={internalType}
         onValueChange={(value) => {
@@ -205,12 +215,14 @@ function TimeInternalActivityField({
 
 function TimeTravelFields({
   idPrefix,
+  density,
   travelRoute,
   onTravelRouteChange,
   travelRole,
   onTravelRoleChange,
 }: {
   idPrefix: string;
+  density: FieldDensity;
   travelRoute: TimeTravelRoute;
   onTravelRouteChange: (travelRoute: TimeTravelRoute) => void;
   travelRole: TimeTravelRole;
@@ -218,7 +230,7 @@ function TimeTravelFields({
 }): ReactElement {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Strecke" htmlFor={`${idPrefix}travel-route`}>
+      <Field label="Strecke" htmlFor={`${idPrefix}travel-route`} density={density}>
         <Select
           value={travelRoute}
           onValueChange={(value) => {
@@ -239,7 +251,7 @@ function TimeTravelFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label="Rolle" htmlFor={`${idPrefix}travel-role`}>
+      <Field label="Rolle" htmlFor={`${idPrefix}travel-role`} density={density}>
         <Select
           value={travelRole}
           onValueChange={(value) => {
@@ -263,15 +275,17 @@ function TimeTravelFields({
 
 function TimeStandbyContextField({
   idPrefix,
+  density,
   standbyContext,
   onStandbyContextChange,
 }: {
   idPrefix: string;
+  density: FieldDensity;
   standbyContext: TimeStandbyContext;
   onStandbyContextChange: (standbyContext: TimeStandbyContext) => void;
 }): ReactElement {
   return (
-    <Field label="Bereitschaft" htmlFor={`${idPrefix}standby-context`}>
+    <Field label="Bereitschaft" htmlFor={`${idPrefix}standby-context`} density={density}>
       <Select
         value={standbyContext}
         onValueChange={(value) => {

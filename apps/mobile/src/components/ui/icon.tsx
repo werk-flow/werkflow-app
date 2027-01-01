@@ -32,6 +32,7 @@ const SYMBOLS = {
   'log-out': '\ue10e',
   'map-pin': '\ue111',
   menu: '\ue115',
+  mic: '\ue118',
   minus: '\ue11c',
   navigation: '\ue123',
   'package-plus': '\ue268',

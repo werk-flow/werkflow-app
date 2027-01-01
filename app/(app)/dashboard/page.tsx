@@ -1,22 +1,26 @@
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { ChartColumn } from 'lucide-react';
 
 import { resolveActiveOrgId } from '@/lib/org/cookies';
 import { getCachedUser, getCachedMemberCount, getCachedMemberships } from '@/lib/data/cached';
 import { UrlFlashBanner } from '@/components/ui/banner';
+import { KindIcon } from '@/components/ui/kind-icon';
 import { DashboardCards } from '@/components/dashboard/dashboard-cards';
 import { OfficeStart, OfficeStartCalendar } from '@/components/dashboard/office-start';
+import { WeeklyFiguresFrame } from '@/components/dashboard/weekly-figures-frame';
 import { WorkerStart } from '@/components/dashboard/worker-start';
 import { DashboardContentSkeleton } from '@/components/loading-states/dashboard-content-skeleton';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { readCalendarPage } from '@/components/kalender/calendar-page-read';
 import { CalendarReadError } from '@/components/kalender/calendar-read-error';
-import { OfficeStartPageSkeleton } from '@/components/loading-states/office-start-page-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { OfficeStartPanesSkeleton } from '@/components/loading-states/office-start-page-skeleton';
+import { ListDayPage } from '@/components/shared/list-day-page';
+import { ListPanesPage, ListPanesPlain } from '@/components/shared/list-panes';
 import { RoleName } from '@/components/sidebar/role-name';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
 
@@ -107,36 +111,39 @@ export default async function DashboardPage() {
   const keepsToday = role === 'employee';
 
   if (activeOrgId && role && canDoOfficeWork(role)) {
-    // The office's start page has no header of its own: the calendar's carries the page title.
     return (
-      <PageShell>
+      <ListPanesPage title={<RoleName href="/dashboard" />}>
         <FlashBanners />
         <OfficeStart
-          fallback={<OfficeStartPageSkeleton />}
+          figuresIcon={canAdminister(role) && <KindIcon action={ChartColumn} />}
+          fallback={<OfficeStartPanesSkeleton figures={canAdminister(role) && <WeeklyFiguresFrame />} />}
           calendar={
             <Suspense fallback={<KalenderPageSkeleton embedded />}>
               <OfficeCalendarData activeOrgId={activeOrgId} userId={user.id} role={role} />
             </Suspense>
           }
         />
-      </PageShell>
+      </ListPanesPage>
+    );
+  }
+
+  if (keepsToday) {
+    return (
+      <ListDayPage title={<RoleName href="/dashboard" />}>
+        <FlashBanners />
+        <WorkerStart />
+      </ListDayPage>
     );
   }
 
   return (
-    <PageShell>
-      <PageHeader title={<RoleName href="/dashboard" />} />
+    <ListPanesPage title={<RoleName href="/dashboard" />}>
       <FlashBanners />
-      <PageBody className="space-y-4">
-        {/* Each start reads in the browser: every clock action renders this page again. */}
-        {keepsToday ? (
-          <WorkerStart />
-        ) : (
-          <Suspense fallback={<DashboardContentSkeleton />}>
-            <DashboardData activeOrgId={activeOrgId} />
-          </Suspense>
-        )}
-      </PageBody>
-    </PageShell>
+      <ListPanesPlain>
+        <Suspense fallback={<DashboardContentSkeleton />}>
+          <DashboardData activeOrgId={activeOrgId} />
+        </Suspense>
+      </ListPanesPlain>
+    </ListPanesPage>
   );
 }

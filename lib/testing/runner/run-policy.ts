@@ -1,4 +1,5 @@
 import type { GroupTimingRequirements } from '../selection/test-groups';
+import { comparedScreen } from './screen-comparison-run';
 import { isVisualReferenceUpdateRun } from './visual-reference-updates';
 
 // "certification" is retired (pre-Wave-3 step 2, 2026-09-14, decision D4 of
@@ -61,6 +62,10 @@ export type RunRequest = {
   reuseRunKey: string | null;
   /** A fresh-world diagnostic of this failed group run (`freshDiagnosisProblem` in group-recovery.ts). */
   freshForRunKey?: string | null;
+  /** The screen a comparison records instead of asserting (screen-comparison-run.ts). */
+  comparedScreen?: string | null;
+  /** Whether WERKFLOW_UPDATE_VISUAL_REFERENCES asks to rewrite visual references. */
+  referenceUpdate?: boolean;
 };
 
 export type FocusedIterationAttempt = {
@@ -70,6 +75,18 @@ export type FocusedIterationAttempt = {
   classifiedAt: string | null;
 };
 
+/** Why a run may not compare a screen; checked before Boat is asked, and again where the run starts. */
+export function comparisonProblems(
+  request: Pick<RunRequest, 'comparedScreen' | 'referenceUpdate'> & { lane?: string; suite?: string },
+): string[] {
+  if (!request.comparedScreen) return [];
+  if (request.lane !== 'iteration' || request.suite !== 'audit')
+    return ['--compare is available only in a focused audit iteration; every other run asserts.'];
+  return request.referenceUpdate
+    ? ['--compare writes no visual reference; update them in a run of their own.']
+    : [];
+}
+
 export function validateRunRequest(request: RunRequest): string[] {
   const errors: string[] = [];
   if (request.suite === 'canary' && request.target !== 'cloud') {
@@ -78,6 +95,7 @@ export function validateRunRequest(request: RunRequest): string[] {
   if (request.lane === 'iteration' && !request.grep?.trim()) {
     errors.push('Iteration runs require --grep. Complete evidence comes from bun run test:verify.');
   }
+  errors.push(...comparisonProblems(request));
   if (request.lane !== 'diagnostic') {
     if (request.reuseRunKey) errors.push('--reuse-run is available only in diagnostic mode.');
     if (request.freshForRunKey) errors.push('--fresh-for is available only in diagnostic mode.');
@@ -135,7 +153,8 @@ export type FocusedIterationRun = {
 /**
  * The focused iterations of the same tests since their last pass, oldest first. A
  * visual reference update run is no attempt: before 2026-10-03 its writes counted
- * as failed iterations, and two of them blocked the documented update for good.
+ * as failed iterations, and two of them blocked the documented update for good. A
+ * screen comparison is none either: it passes with drift on the screen.
  */
 export function focusedIterationAttemptsSinceLastPass(
   runs: readonly FocusedIterationRun[],
@@ -146,6 +165,7 @@ export function focusedIterationAttemptsSinceLastPass(
     (run) =>
       run.lane === 'iteration' &&
       !isVisualReferenceUpdateRun(run) &&
+      comparedScreen(run) === null &&
       run.suite === request.suite &&
       (run.target ?? 'cloud') === request.target &&
       JSON.stringify([...(run.selectedTestIds ?? [])].sort()) === selection &&

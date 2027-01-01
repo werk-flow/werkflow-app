@@ -30,7 +30,6 @@ do $$
 declare
   global_tables constant text[] := array[
     'email_change_challenges',    -- one row per Auth account; the change is account-wide.
-    'organization_join_attempts', -- failed join attempts of a user before any membership exists.
     'organizations',              -- the tenant itself; its id is the organization key.
     'profiles',                   -- one row per Auth account; a person can belong to several organizations.
     'rate_limit_attempts',        -- keyed subject hashes; a limit can apply before an organization is known.

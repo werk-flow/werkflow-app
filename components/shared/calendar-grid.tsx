@@ -1,6 +1,7 @@
 import { memo, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import { CALENDAR_LAYER_CLASS } from '@/components/kalender/surface/layers';
+import { WeekVisitContext } from '@/components/shared/calendar-visit';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   WEEKDAY_SHORT,
@@ -18,7 +19,14 @@ type PartProps = Omit<ComponentProps<'div'>, 'className' | 'style' | 'children'>
   Partial<Record<`data-${string}`, string | number | undefined>>;
 
 type GridStyle = CSSProperties &
-  Record<'--calendar-columns' | '--calendar-inset' | '--calendar-gap' | '--calendar-name-edge', string>;
+  Record<
+    | '--calendar-columns'
+    | '--calendar-inset'
+    | '--calendar-gap'
+    | '--calendar-name-edge'
+    | '--calendar-compact',
+    string
+  >;
 
 const NAME_WIDTH = 184;
 /** For the week's scroller: a control that focus or a script brings into view stops beside the sticky names. */
@@ -26,8 +34,14 @@ export const CALENDAR_WEEK_SCROLL_STYLE = { scrollPaddingLeft: NAME_WIDTH } as c
 /** One week fits a page of 1280 px; several weeks keep wider days and scroll sideways. */
 const DAY_MIN_WIDTH = { week: 104, weeks: 140 } as const;
 // Minimum occupied lane in both the skeleton and the board. Longer titles and chips can grow it.
-const CARD_HEIGHT = { comfortable: 84, compact: 62 } as const;
+const CARD_HEIGHT = {
+  compact: 'var(--calendar-compact)',
+  // Reserve one 20px dispatch pill and its gap before wrapped details grow the lane.
+  comfortable: 'max(84px, var(--calendar-compact) + 21px)',
+} as const;
 const LINE = 1;
+// Jumps past every bound at Tailwind's `2xl`, so the wide lanes stand in the server's first frame.
+const WIDE = '(100vw - 96rem + 1px) * 99';
 
 export type CalendarDensity = keyof typeof CARD_HEIGHT;
 
@@ -36,12 +50,15 @@ export type CalendarDensity = keyof typeof CARD_HEIGHT;
  * 208 px where the grid itself is wide, so Start's narrower pane keeps 184.
  */
 function gridStyle(columns: readonly BoardColumn[]): GridStyle {
+  // Until the landing week is known, reserve one undivided area next to the names.
+  const tracks = Math.max(1, columns.length);
   const dayMinWidth = columns.length > 7 ? DAY_MIN_WIDTH.weeks : DAY_MIN_WIDTH.week;
   const nameWidth = columns.length > 7 ? `${NAME_WIDTH}px` : `clamp(${NAME_WIDTH}px, 100% - 1216px, 208px)`;
   return {
-    minWidth: NAME_WIDTH + columns.length * dayMinWidth,
-    '--calendar-columns': `${nameWidth} repeat(${columns.length}, minmax(${dayMinWidth}px, 1fr))`,
-    '--calendar-inset': 'clamp(5px, 100vw - 1535px, 6px)',
+    minWidth: NAME_WIDTH + tracks * dayMinWidth,
+    '--calendar-columns': `${nameWidth} repeat(${tracks}, minmax(${dayMinWidth}px, 1fr))`,
+    '--calendar-compact': `clamp(58.75px, ${WIDE}, 65.25px)`,
+    '--calendar-inset': `clamp(5px, ${WIDE}, 6px)`,
     '--calendar-gap': 'calc(var(--calendar-inset) - 1px)',
     // Today's frame is the edge of its own column.
     '--calendar-name-edge': columns[0]?.isToday ? 'transparent' : 'var(--calendar-grid)',
@@ -57,11 +74,13 @@ export function CalendarGrid({
   ...props
 }: PartProps & { columns: readonly BoardColumn[]; children: ReactNode }): ReactElement {
   return (
-    <div {...props} className="relative min-w-0">
-      <div className="relative" style={gridStyle(columns)}>
-        {children}
+    <WeekVisitContext value>
+      <div {...props} className="relative min-w-0">
+        <div className="relative" style={gridStyle(columns)}>
+          {children}
+        </div>
       </div>
-    </div>
+    </WeekVisitContext>
   );
 }
 
@@ -85,8 +104,7 @@ const TODAY_FRAME_ROWS = { top: -8, bottom: 0, clipPath: 'inset(8px 0 0)' } as c
 
 /**
  * The sticky head: „Mitarbeiter“, then a day per column with its date, today's
- * mark and its holiday. `loading` draws it before the grid is there: with the
- * days it will show, or with `dates` before the browser knows today.
+ * mark and its holiday. The route reserves the header until it knows the days.
  */
 export const CalendarGridHead = memo(function CalendarGridHead({
   columns,
@@ -96,7 +114,7 @@ export const CalendarGridHead = memo(function CalendarGridHead({
   columns: readonly BoardColumn[];
   /** The holiday or closure per date. */
   labels?: ReadonlyMap<string, string>;
-  loading?: 'rows' | 'dates';
+  loading?: 'rows';
 }): ReactElement {
   return (
     <div
@@ -117,14 +135,18 @@ export const CalendarGridHead = memo(function CalendarGridHead({
       >
         Mitarbeiter
       </div>
+      {columns.length === 0 && (
+        <div className="border-b border-calendar-grid">
+          <Skeleton className="m-2 h-5" />
+        </div>
+      )}
       {columns.map((column, index) => {
         const label = labels?.get(column.date);
-        const today = column.isToday && loading !== 'dates';
-        const date = dayMonth(column.date);
+        const today = column.isToday;
         return (
           <div
             key={column.date}
-            ref={index === 0 && columns.length <= 7 && loading !== 'dates' ? revealWeek : undefined}
+            ref={index === 0 && columns.length <= 7 ? revealWeek : undefined}
             role="columnheader"
             data-today={today ? '' : undefined}
             {...(loading ? {} : { 'data-board-column': column.date })}
@@ -141,14 +163,7 @@ export const CalendarGridHead = memo(function CalendarGridHead({
               style={{ gap: 'clamp(2px, 100% - 99px, 6px)' }}
             >
               <span>
-                {WEEKDAY_SHORT[column.weekday]}{' '}
-                {loading === 'dates' ? (
-                  <Skeleton className="inline-block">
-                    <span className="invisible">{date}</span>
-                  </Skeleton>
-                ) : (
-                  date
-                )}
+                {WEEKDAY_SHORT[column.weekday]} {dayMonth(column.date)}
               </span>
               {today && (
                 <span className="rounded-sm bg-primary-text px-1.5 py-0.5 text-2xs text-background">
@@ -227,6 +242,7 @@ export function CalendarRow({
   density: CalendarDensity;
   children: ReactNode;
 }): ReactElement {
+  const minimum = lanes ? CARD_HEIGHT[density] : '26px';
   return (
     <div
       role="row"
@@ -234,7 +250,7 @@ export function CalendarRow({
       className="grid"
       style={{
         ...COLUMNS_STYLE,
-        gridTemplateRows: `${overlaps ? 'auto' : LINE + 'px'} repeat(${Math.max(1, lanes)}, minmax(${lanes ? CARD_HEIGHT[density] : 26}px, auto)) 1fr`,
+        gridTemplateRows: `${overlaps ? 'auto' : LINE + 'px'} repeat(${Math.max(1, lanes)}, minmax(${minimum}, auto)) 1fr`,
         rowGap: 'var(--calendar-gap)',
       }}
     >
@@ -363,8 +379,8 @@ export function CalendarLane({
       style={{
         gridColumn: `${column + 2} / span ${span}`,
         gridRow: lane + 2,
-        // A margin, so the day behind keeps its edge for the pointer.
-        marginInline: 'var(--calendar-inset)',
+        // Leave the day's left border and both insets free for the pointer.
+        marginInline: 'calc(var(--calendar-inset) + 1px) var(--calendar-inset)',
       }}
     >
       {children}

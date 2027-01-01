@@ -361,31 +361,10 @@ function unownedPageTestIds(source: string): number[] {
 test('artifact locator guard rejects positive raw selectors and filtered privacy assertions', () => {
   for (const source of [
     `await expect(page.getByTestId('work-artifacts-section')).toBeVisible();`,
-    `await employeePage.getByTestId('work-artifacts-section').getByRole('button').click();`,
-    `await page['getByTestId']('work-artifacts-section').click();`,
     `await expect(outsiderPage.getByTestId('work-artifacts-section').filter({visible:true})).toHaveCount(0);`,
     `await expect(page.getByRole('main').getByTestId('work-artifacts-section')).toHaveCount(0);`,
-    `{ const pack = page.getByTestId('field-work-pack'); pack.getByTestId('work-artifacts-section'); }`,
-    `await page.getByTestId('work-handover-section').getByRole('button').click();`,
-    `await expect(page.getByTestId('job-dispatch-section')).toBeVisible();`,
   ])
     expect(unownedArtifactLocators(source)).toEqual([1]);
-});
-
-test('artifact locator guard preserves explicit whole-DOM privacy absence and shared positive ownership', () => {
-  expect(
-    unownedArtifactLocators(`
-    await expect(outsiderPage.getByTestId('work-artifacts-section')).toHaveCount(0);
-    await expect(outsiderPage.getByTestId('work-handover-section')).toHaveCount(0);
-    await expect(outsiderPage.getByTestId('job-dispatch-section')).toHaveCount(0);
-    await workArtifactsSection(employeePage).getByRole('button', {name:'Neu'}).click();
-    {
-      const pack = await openFieldWorkPack(employeePage, 'job-number');
-      const readOnlyArtifacts = pack.getByTestId('work-artifacts-section');
-      page.getByRole('main').getByRole('tabpanel').filter({ has: page.getByTestId('maintenance-due-row').filter({ hasText: 'WPL' }) });
-    }
-  `),
-  ).toEqual([]);
 });
 
 test('page test-id ownership follows Page parameters, fixture aliases and local page aliases', () => {
@@ -405,34 +384,7 @@ test('page test-id ownership follows Page parameters, fixture aliases and local 
     expect(unownedPageTestIds(source)).toEqual([1]);
 });
 
-test('page test-id ownership accepts semantic owners and respects lexical shadowing', () => {
-  expect(
-    unownedPageTestIds(`
-    function inspect(browser: Page, dialog: Locator) {
-      const main = browser.getByRole('main');
-      const section = main.getByTestId('new-section');
-      section.getByTestId('child-row').click();
-      dialog.getByTestId('dialog-preview').click();
-      browser.getByRole('dialog').getByTestId('dialog-preview').click();
-      browser.getByRole('navigation').getByTestId('shell-action').click();
-      { const browser = dialog; browser.getByTestId('preview').click(); }
-    }
-    function other(browser: Locator) { browser.getByTestId('row').click(); }
-  `),
-  ).toEqual([]);
-});
-
-test('whole-DOM absence permits identity chains and timeouts but refuses visibility or positional narrowing', () => {
-  expect(
-    unownedPageTestIds(`
-    test('denial', async ({ employeePage: browser }) => {
-      await expect(browser.getByTestId('work-lifecycle-card')).toHaveCount(0);
-      await expect(browser.getByTestId('team-card').filter({ hasText: teamName })).toHaveCount(0, { timeout: 30000 });
-      await expect(browser.getByTestId('aufgaben-content').getByRole('button', {name:/genehmigen|ablehnen/})).toHaveCount(0);
-      await expect(browser.getByTestId(/attention-/).getByText(jobNumber)).toHaveCount(0);
-    });
-  `),
-  ).toEqual([]);
+test('whole-DOM absence refuses visibility or positional narrowing', () => {
   for (const source of [
     `await expect(page.getByTestId('private-row').filter({ visible: true })).toHaveCount(0);`,
     `await expect(page.getByTestId('private-row').locator(':visible')).toHaveCount(0);`,

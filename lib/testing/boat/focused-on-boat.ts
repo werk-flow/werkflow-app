@@ -18,8 +18,8 @@ import { type BoatOutcome, runOnBoat, withRunFolder } from './verify-on-boat';
 // A focused browser run, `bun run test:audit:focused` or `test:golden:focused`, runs on a Boat
 // machine when this workstation has a Boat key and the run needs the app built at this tree's
 // migrations (docs/technical/boat-verification.md, "Focused runs on Boat"):
-// - a rendered acceptance capture (`--grep "@ACCEPT <set>"`) always, since locally it needs a
-//   production build and its server, one of the largest loads on the shared PC;
+// - a rendered acceptance capture (`--grep "@ACCEPT <set>"`, or `--compare <screen>`) always, since
+//   locally it needs a production build and its server, one of the largest loads on the shared PC;
 // - a visual reference update (WERKFLOW_UPDATE_VISUAL_REFERENCES=1) always, for the same reason;
 //   the references it rewrote come back into the checkout (reference-updates.ts);
 // - any other focused run, and a fresh-world diagnostic replay (`--fresh-for <run-key>`), when the
@@ -54,7 +54,7 @@ export function focusedKind(argv: readonly string[], env: Environment): FocusedK
   if (lane === 'diagnostic') return option(args, '--fresh-for') ? 'replay' : undefined;
   if (lane !== 'iteration') return undefined;
   if (suite !== 'audit') return 'focused';
-  if (ACCEPTANCE_GREP.test(option(args, '--grep') ?? '')) return 'capture';
+  if (option(args, '--compare') || ACCEPTANCE_GREP.test(option(args, '--grep') ?? '')) return 'capture';
   return env[VISUAL_REFERENCE_UPDATE_ENV] === '1' ? 'reference-update' : 'focused';
 }
 
@@ -69,7 +69,7 @@ function scriptFor(kind: FocusedKind, suite: string | undefined): string {
  * Why a focused run with these runner arguments runs here: a reason to print, '' for a silent local
  * run (CI, the Boat machine itself), or undefined when Boat may run it.
  */
-export function focusedLocalReason(args: readonly string[], env: Environment): string | undefined {
+function focusedLocalReason(args: readonly string[], env: Environment): string | undefined {
   if (env.WERKFLOW_BOAT_MACHINE === '1' || env.CI === 'true') return '';
   if (env.WERKFLOW_VERIFY_LOCAL === '1') return 'WERKFLOW_VERIFY_LOCAL=1 asks for a local run.';
   if (option(args, '--reuse-run')) return "a retained world lives on this workstation's stack.";

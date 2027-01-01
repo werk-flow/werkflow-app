@@ -151,7 +151,8 @@ for (const width of [375, 1280, 1920])
         const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
         const dismissSaved = async () => {
           const banner = page.getByRole('alert').filter({ hasText: 'Die Angaben wurden gespeichert.' });
-          await banner.getByRole('button', { name: 'Hinweis schließen' }).click();
+          // A click waits for drawn frames, and the notice closes by itself after 3 s. A key press does not wait.
+          await banner.getByRole('button', { name: 'Hinweis schließen' }).press('Enter');
           await expect(banner).toHaveCount(0);
         };
         return { ...month, dialog, save, dismissSaved };
