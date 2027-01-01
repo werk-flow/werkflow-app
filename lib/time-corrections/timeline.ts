@@ -325,7 +325,7 @@ export function timelineRowsFromKeptEvents(
         end: next ? berlinWallTime(next.capturedAt) : '',
         endsNextDay:
           next !== undefined && formatBerlinLocalDate(next.capturedAt) !== formatBerlinLocalDate(capturedAt),
-        endsSession: next?.action === 'end',
+        endsSession: selection?.kind === 'break' && next?.action === 'end',
       }),
     ];
   });

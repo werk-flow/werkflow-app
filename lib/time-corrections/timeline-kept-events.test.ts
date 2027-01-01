@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildTimelineFacts,
   MAX_TIMELINE_ROWS,
+  editTimelineRow,
   newTimelineRow,
   resolveCorrectionTimeline,
   timelineRowsFromKeptEvents,
@@ -152,7 +153,12 @@ describe('the rows of a session a phone kept without signal', () => {
     );
     const later = newTimelineRow('later', { start: '12:00', end: '13:00' });
     const added = rows.map((row) => ({ ...row, endsSession: false }));
-    for (const refused of [[...rows, later], added, rows.slice(1)])
+    const workedToTheEnd = rowsOf(
+      ['start', '2026-11-09T06:00:00.000Z', WORK],
+      ['switch', '2026-11-09T10:00:00.000Z', WORK_ON_JOB],
+      ['end', '2026-11-09T10:30:00.000Z', null],
+    ).rows.map((row, index) => (index === 1 ? editTimelineRow(row, { kind: 'break' }) : row));
+    for (const refused of [[...rows, later], added, rows.slice(1), workedToTheEnd])
       expect(resolveCorrectionTimeline('2026-11-09', refused).valid).toBe(false);
   });
 
