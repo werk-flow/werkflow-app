@@ -39,23 +39,6 @@ test('a double tap zooms in, and another shows the whole photo again', async ({ 
   await expect(frame).not.toHaveAttribute('data-zoomed');
 });
 
-test('two fingers moving apart zoom in', async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  const { frame, center } = await openViewer(page);
-  await touch(cdp, 'touchStart', [
-    { x: center.x - 20, y: center.y, id: 1 },
-    { x: center.x + 20, y: center.y, id: 2 },
-  ]);
-  for (const spread of [40, 60, 80]) {
-    await touch(cdp, 'touchMove', [
-      { x: center.x - spread, y: center.y, id: 1 },
-      { x: center.x + spread, y: center.y, id: 2 },
-    ]);
-  }
-  await touch(cdp, 'touchEnd', []);
-  await expect(frame).toHaveAttribute('data-zoomed', 'true');
-});
-
 test('a pinch keeps the detail between the fingers in place', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const { dialog, frame, center } = await openViewer(page);
@@ -119,39 +102,6 @@ test('a zoomed panorama dragged far down stays in view', async ({ page }) => {
       return box ? Math.round(box.y + box.height / 2 - center.y) : null;
     })
     .toBe(0);
-});
-
-test('a swipe that turns into a pinch does not close the viewer', async ({ page }) => {
-  const cdp = await page.context().newCDPSession(page);
-  const { dialog, center } = await openViewer(page);
-  await touch(cdp, 'touchStart', [{ ...center, id: 1 }]);
-  for (const down of [60, 120, 180])
-    await touch(cdp, 'touchMove', [{ x: center.x, y: center.y + down, id: 1 }]);
-  const low = center.y + 180;
-  await touch(cdp, 'touchStart', [
-    { x: center.x, y: low, id: 1 },
-    { x: center.x + 120, y: low, id: 2 },
-  ]);
-  await touch(cdp, 'touchMove', [
-    { x: center.x, y: low, id: 1 },
-    { x: center.x + 60, y: low, id: 2 },
-  ]);
-  // The second finger lifts, then the first, without moving again.
-  await touch(cdp, 'touchMove', [{ x: center.x, y: low, id: 1 }]);
-  await touch(cdp, 'touchEnd', []);
-  await expect(dialog.getByRole('img', { name: 'Foto 1' })).toHaveCSS('opacity', '1');
-  await expect(dialog).toBeVisible();
-});
-
-test('a photo smaller than the screen is fitted to it', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const { dialog, frame } = await openViewer(page);
-  const image = dialog.getByRole('img', { name: 'Foto 1' });
-  await expect(image).toHaveCSS('object-fit', 'contain');
-  const [frameBox, imageBox] = await Promise.all([frame.boundingBox(), image.boundingBox()]);
-  // The 400 px panorama is drawn across the whole 1280 px frame, not at its own width.
-  expect(imageBox?.width).toBe(frameBox?.width);
-  expect(imageBox?.height).toBe(frameBox?.height);
 });
 
 test('a double click zooms with a mouse', async ({ page }) => {

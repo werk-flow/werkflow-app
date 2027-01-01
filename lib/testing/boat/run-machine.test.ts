@@ -1,5 +1,5 @@
 // Rule test: each Boat run deletes its machine. A later run cleans up only its own checkout.
-import { expect, spyOn, test } from 'bun:test';
+import { expect, jest, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 
 import { temporaryDirectory } from '../temporary-directory';
@@ -138,6 +138,21 @@ test('a failed deletion leaves the result intact and the failure visible', async
   expect(await withMachine(machine, input.signal, async () => 1)).toBe(1);
   expect(lines[0]).toContain('refused');
   expect(lines.at(-1)).toBe('Boat machine bx_00000001 deletion unconfirmed; 2 s of large, $0.0010.');
+});
+
+test('an uninterrupted run confirms deletion when DELETE answers after 16 s', async () => {
+  const { machine, input, lines } = fakeBoat();
+  spyOn(machine.client, 'delete').mockImplementationOnce(async (_id, signal) => {
+    jest.advanceTimersByTime(16_000);
+    signal?.throwIfAborted();
+  });
+  jest.useFakeTimers();
+  try {
+    expect(await withMachine(machine, input.signal, async () => 0)).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(lines).toEqual(['Boat machine bx_00000001 deleted; 2 s of large, $0.0010.']);
 });
 
 test('a setup that ran out of time gets one more machine, and any other end none', async () => {

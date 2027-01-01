@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Angebote
 ANG-2026-001
 Austausch Gas-Brennwerttherme
@@ -66,4 +36,3 @@ Summe netto
 Gesamt brutto
 0,00 €
 Kalkulation
-Nicht eingestempelt

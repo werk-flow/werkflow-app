@@ -76,11 +76,6 @@ export function boardScroller(page: Page): Locator {
   return page.locator('[data-calendar-scroll-container]');
 }
 
-/** A person's row of the loading week; hidden from assistive technology, so found by its attributes. */
-export function loadingRow(loading: Locator, index: number): Locator {
-  return loading.locator('[role="rowgroup"] > [role="row"]').nth(index);
-}
-
 /** The engine's ghost lives in the provider's portal, outside the region. */
 export function dragGhost(page: Page): Locator {
   return page.locator('[data-calendar-drag-ghost]');
@@ -119,22 +114,6 @@ export async function dragPointer(
   });
   await options.beforeRelease?.();
   if (options.release !== false) await page.mouse.up();
-}
-
-/** Presses on a card, crosses the threshold and moves to an absolute point without releasing. */
-export async function beginDragToPoint(
-  page: Page,
-  from: Locator,
-  point: { x: number; y: number },
-): Promise<void> {
-  const source = await from.boundingBox();
-  if (!source) throw new Error('Drag source has no layout.');
-  const startX = source.x + 20;
-  const startY = source.y + source.height / 2;
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  await page.mouse.move(startX + 10, startY, { steps: 2 });
-  await page.mouse.move(point.x, point.y, { steps: 8 });
 }
 
 /** Drags a resize handle by `deltaPx` and releases. */

@@ -30,7 +30,6 @@ function article(file: string, line: number, articleNumber: string, unit: string
 export function readDelivery(files: { name: string; bytes: Uint8Array }[]) {
   const contract = window.uiContractWholesalerImport;
   contract.read.push(...files.map((file) => file.name));
-  if (contract.readerFails) throw new Error('unreadable');
   const articleFile = files[0]?.name ?? '';
   const priceFile = files[1]?.name ?? articleFile;
   const articles: FakeArticle[] = [];

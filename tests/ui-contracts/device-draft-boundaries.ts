@@ -5,7 +5,6 @@
 // sync handler is the spec's `page.route`.
 import { contractDocument } from './document-upload-boundaries';
 import { answerReads } from './background-read-boundaries';
-import { waitForHeldList } from './work-artifact-boundaries';
 
 type UploadClient = typeof import('@/lib/documents/upload-client');
 
@@ -66,8 +65,5 @@ function readDraftJobAccessContract():
 }
 
 answerReads({
-  'work-artifacts': async () => {
-    await waitForHeldList();
-    return readDraftJobAccessContract();
-  },
+  'work-artifacts': async () => readDraftJobAccessContract(),
 });

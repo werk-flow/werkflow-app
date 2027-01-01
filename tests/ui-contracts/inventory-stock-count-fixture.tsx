@@ -22,7 +22,7 @@ const ARTICLES = [
   SIPHON,
 ];
 
-export const COUNT: StockCount = {
+const COUNT: StockCount = {
   id: '33400000-0000-4000-8000-000000000004',
   status: 'open',
   locationId: '33400000-0000-4000-8000-000000000005',

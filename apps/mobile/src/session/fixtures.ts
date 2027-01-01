@@ -40,9 +40,12 @@ export const meOf = (userId: string, organizationId = ORGANIZATION): FieldSyncMe
   ],
 });
 
-/** A phone in memory: `key` is its key store, `file` the plain storage every backup can read. */
+/**
+ * A phone in memory: `key` is its key store, `file` the plain storage every backup can read, `mark` the
+ * empty file that says the stored session has ended.
+ */
 export function memoryVault() {
-  const phone: { key: string | null; file: Uint8Array | null } = { key: null, file: null };
+  const phone: { key: string | null; file: Uint8Array | null; mark?: true } = { key: null, file: null };
   const vault: Vault = {
     readKey: async () => phone.key,
     writeKey: async (key) => void (phone.key = key),
@@ -60,7 +63,13 @@ export function memoryVault() {
     },
     readFile: async () => phone.file,
     writeFile: async (bytes) => void (phone.file = bytes),
-    deleteFile: async () => void (phone.file = null),
+    deleteFile: async () => {
+      if (phone.file === null) throw new Error('does not exist');
+      phone.file = null;
+    },
+    hasMark: () => phone.mark === true,
+    writeMark: () => void (phone.mark = true),
+    deleteMark: () => void delete phone.mark,
   };
   return { phone, vault };
 }

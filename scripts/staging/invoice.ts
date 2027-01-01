@@ -18,7 +18,7 @@ import {
   cleanUpActors,
   createActor,
   failureLine,
-  loadKit,
+  startJourney,
   readDev,
   readStripe,
   signIn,
@@ -39,7 +39,7 @@ import { onboardAdmin } from './onboarding';
 // SEPA organization a `buero` and an `employee` member join and are refused the billing page. Every
 // run's rows go through the app's own deletion paths at the end.
 
-const kit = loadKit();
+const kit = await startJourney('invoice');
 const started = new Date().toISOString();
 /** Every actor this journey made, in cleanup order: the Admins before their members. */
 const actors: Actor[] = [];
