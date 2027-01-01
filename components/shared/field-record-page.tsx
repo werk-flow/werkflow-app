@@ -144,12 +144,7 @@ export function FieldRecordPage({
               ...(parts.project ? [{ label: parts.project.name, href: parts.project.href }] : []),
               { label: 'Einsatz' },
             ]}
-            actions={
-              <>
-                {parts.tools}
-                {desktop && <div ref={targets?.placeAction} className="contents" />}
-              </>
-            }
+            actions={desktop && <div ref={targets?.placeAction} className="contents" />}
           />
 
           <div className="record-summary mb-4.5 flow-root pt-3 md:pt-0">
@@ -158,6 +153,8 @@ export function FieldRecordPage({
               <RecordTitle title={title} />
             </RecordHeading>
             {goal && <div className="mt-1 text-action whitespace-pre-wrap text-muted-foreground">{goal}</div>}
+            {/* Beside the phone's back link and title there is no room for a labelled button. */}
+            {parts.tools && <div className="mt-2 empty:hidden">{parts.tools}</div>}
           </div>
           <div ref={targets?.placeNotice} className="contents" />
           <DetailColumns layout="field">

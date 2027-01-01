@@ -91,11 +91,7 @@ export function workLifecycleDependenciesSection({
   return (
     <section>
       <div className={pointHeader(record)}>
-        {record ? (
-          <SectionTitle className="text-foreground">Voraussetzungen</SectionTitle>
-        ) : (
-          <h3 className="text-sm font-medium">Voraussetzungen</h3>
-        )}
+        <SectionTitle className="text-foreground">Voraussetzungen</SectionTitle>
         {isManager && !cancelled && (
           <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />

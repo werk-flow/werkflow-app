@@ -132,15 +132,9 @@ export function WorkLifecycleReadinessSection({
   const titleId = useId();
   return (
     <section className="space-y-2" aria-labelledby={titleId}>
-      {officeChecks ? (
-        <SectionTitle as="h2" id={titleId} className="text-foreground">
-          Einsatzbereitschaft
-        </SectionTitle>
-      ) : (
-        <h3 id={titleId} className="text-sm font-medium">
-          Einsatzbereitschaft
-        </h3>
-      )}
+      <SectionTitle as={officeChecks ? 'h2' : 'h3'} id={titleId} className="text-foreground">
+        Einsatzbereitschaft
+      </SectionTitle>
       {snapshot.readinessLoadFailed ? (
         <SectionError title="Die Einsatzbereitschaft konnte nicht geladen werden" onRetry={onRetry}>
           Es wird nichts als erfüllt angenommen.

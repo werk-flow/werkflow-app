@@ -93,11 +93,7 @@ export function workLifecycleBlockersSection({
   return (
     <section>
       <div className={pointHeader(record)}>
-        {record ? (
-          <SectionTitle className="text-foreground">Blocker & Parkplatz</SectionTitle>
-        ) : (
-          <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
-        )}
+        <SectionTitle className="text-foreground">Blocker & Parkplatz</SectionTitle>
         {!(snapshot.targetType === 'project' && snapshot.executionState === 'cancelled') &&
           !readOnly &&
           (isManager || snapshot.targetType === 'job') && (

@@ -58,6 +58,18 @@ for (const width of [375, 768, 1280, 1920] as const) {
   });
 }
 
+test('the phone bar shows the whole page title beside the AI button', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openField(page);
+  // The app's shell keeps this room free in the bar for its search and report buttons.
+  await page.evaluate(() => document.documentElement.style.setProperty('--shell-actions', '80px'));
+  const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: 'Mit KI zusammenfassen' })).toBeVisible();
+  const title = main.getByRole('navigation', { name: 'Pfad' }).getByText('Einsatz', { exact: true });
+  const room = await title.evaluate((crumb) => crumb.clientWidth - crumb.scrollWidth);
+  expect(room, 'the title is cut off').toBeGreaterThanOrEqual(0);
+});
+
 test('a same-job search link reveals equipment when Next changes the fragment without hashchange', async ({
   page,
 }) => {

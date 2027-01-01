@@ -1,7 +1,7 @@
 'use client';
 
 import { formatBerlin } from '@/lib/utils';
-import { Clock3, LogIn, LogOut } from 'lucide-react';
+import { Clock, Play, Square } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 
 import { useClockState } from '@/components/clock-state-context';
@@ -130,7 +130,7 @@ function FieldWorkPackTimeHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <SectionTitle as="h2" id="field-time-heading" icon={<Clock3 className="size-4" />}>
+        <SectionTitle as="h2" id="field-time-heading" icon={<Clock className="size-4" />}>
           Meine Zeit
         </SectionTitle>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -146,7 +146,7 @@ function FieldWorkPackTimeHeader({
             disabled={clockUnavailable}
             onClick={onChangeClock}
           >
-            {isClockedIntoThisJob ? <LogOut className="size-4" /> : <LogIn className="size-4" />}
+            {isClockedIntoThisJob ? <Square className="size-4" /> : <Play className="size-4" />}
             {isClockedIntoThisJob
               ? 'Arbeitszeit beenden'
               : isClockedIntoAnotherJob
@@ -159,7 +159,7 @@ function FieldWorkPackTimeHeader({
             disabled={isClockBusy || clockUnavailable}
             onClick={onChooseActivity}
           >
-            <Clock3 className="size-4" />
+            <Clock className="size-4" />
             Aktivität wählen
           </Button>
         </div>
