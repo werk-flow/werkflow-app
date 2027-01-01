@@ -285,7 +285,9 @@ end;
 $$;
 
 -- Both tree writes lock the same rows in the same order. A subtree chosen
--- before waiting for a move could include the wrong children.
+-- before waiting for a move could include the wrong children. FOR UPDATE also
+-- waits for a copy or a new subfolder: their foreign key holds KEY SHARE on
+-- the folder, which the weaker FOR NO KEY UPDATE lets pass.
 create function app_private.lock_document_folders(p_organization_id uuid)
 returns uuid[]
 language sql
@@ -296,7 +298,7 @@ as $$
     select folder.id from public.document_folders folder
     where folder.organization_id = p_organization_id and folder.deleted_at is null
     order by folder.id
-    for no key update
+    for update
   );
 $$;
 
