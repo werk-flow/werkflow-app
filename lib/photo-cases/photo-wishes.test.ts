@@ -166,6 +166,23 @@ test('settling waits for an upload the returning connection starts again, also t
   expect(photos.missingOf('heizung')).toEqual([]);
 });
 
+test('the returning connection sends every photo it had stopped again, not only the first', async () => {
+  const { photos, calls, answer } = open();
+  photos.choose(DEVICE, picture);
+  photos.choose(PLATE, picture);
+  await flush();
+  await answer(0, LOST);
+  await answer(1, LOST);
+  const lost = calls();
+  photos.reconnect();
+  await flush();
+  // Each of the two once more; which goes first does not matter.
+  expect(calls().slice(lost.length).toSorted()).toEqual(lost.toSorted());
+  await answer(2, { success: true });
+  await answer(3, { success: true });
+  expect(photos.missingOf('heizung')).toEqual([]);
+});
+
 test('a removal the returning connection repeated while sending waits is no reason any more', async () => {
   const { photos, calls, answer } = open([stored]);
   photos.choose(PLATE, picture);

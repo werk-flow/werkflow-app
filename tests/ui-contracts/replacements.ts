@@ -140,7 +140,7 @@ export const contractReplacements: BunPlugin = {
       },
     );
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
-      if (args.importer.endsWith('unified-auftraege-desktop-rows.tsx'))
+      if (/\/(?:unified-auftraege-desktop-rows|clients-table)\.tsx$/.test(args.importer))
         return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
     });
     // The work list's project menu and create form write through these; no contract answers them.
