@@ -76,15 +76,7 @@ const SUPPLIERS = [
 
 const FILLED: ArticleTerms = {
   suppliers: [
-    {
-      id: 'ref-nord',
-      supplierId: 'nordrohr',
-      supplierArticleNumber: 'NR-1601',
-      purchaseUnit: 'bundle',
-      packQuantity: 1,
-      baseQuantity: 25,
-      isPreferred: true,
-    },
+    // The preferred supplier is not the first one, so a mark by position shows.
     {
       id: 'ref-sued',
       supplierId: 'suedrohr',
@@ -93,6 +85,15 @@ const FILLED: ArticleTerms = {
       packQuantity: 1,
       baseQuantity: 50,
       isPreferred: false,
+    },
+    {
+      id: 'ref-nord',
+      supplierId: 'nordrohr',
+      supplierArticleNumber: 'NR-1601',
+      purchaseUnit: 'bundle',
+      packQuantity: 1,
+      baseQuantity: 25,
+      isPreferred: true,
     },
   ],
   prices: [
