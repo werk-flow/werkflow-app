@@ -1,0 +1,34 @@
+tests/ui-contracts/tick-without-page.spec.ts#1	keep	yes	Handling the first tick’s early echo as a remote change can interrupt the second save or leave one step unchecked.	-
+tests/ui-contracts/tick-without-page.spec.ts#2	keep	yes	Waiting for the whole page before displaying the list response hides a colleague’s revised instruction when the page stalls.	-
+tests/ui-contracts/tick-without-page.spec.ts#3	keep	yes	Replacing rows unconditionally after a successful save lets an older list undo the tick while showing a colleague’s edit.	-
+tests/ui-contracts/tick-without-page.spec.ts#4	keep	yes	An outstanding read can erase a saved rename, and applying server order during a move can undo the new order.	-
+tests/ui-contracts/tick-without-page.spec.ts#5	keep	yes	Failing to reconcile the details dialog’s saved row lets an older list or page erase the new notes or duplicate the step.	-
+tests/ui-contracts/tick-without-page.spec.ts#6	keep	yes	Matching pending creates by text alone hides a colleague’s identical step. Appending every server row duplicates the user’s own step.	-
+tests/ui-contracts/tick-without-page.spec.ts#7	keep	yes	The first late page can resurrect deleted steps or lose new ones. Keeping the same protection indefinitely blocks the next authoritative page.	-
+tests/ui-contracts/tick-without-page.spec.ts#8	keep	yes	Dropping an event during Next’s pending job refresh leaves the first response on screen with no follow-up for the later change.	-
+tests/ui-contracts/tick-without-page.spec.ts#9	keep	yes	Showing both old pages consumes the list’s protection on the first, letting a separate refresh or save overwrite the newer instruction.	-
+tests/ui-contracts/tick-without-page.spec.ts#10	keep	yes	Forgetting IDs from earlier reads resurrects a deleted step. Rounding timestamps to milliseconds lets older wording replace a newer instruction.	-
+tests/ui-contracts/tick-without-page.spec.ts#11	keep	yes	A join can leave the job stale if it skips the page refresh or prevents the first subsequent step event from starting its read.	-
+tests/ui-contracts/tick-without-page.spec.ts#12	keep	yes	Filtering deletions by visible IDs alone misses a step deleted during its first read, leaving a nonexistent task on the checklist.	-
+tests/ui-contracts/tick-without-page.spec.ts#13	keep	yes	Treating a failed list read as an empty result clears both rows or prevents the page response from supplying the changed step.	-
+tests/ui-contracts/tick-without-page.spec.ts#14	keep	yes	Marking a discarded read answered while the editor holds updates loses the colleague’s change after blur.	-
+tests/ui-contracts/tick-without-page.spec.ts#15	keep	yes	Holding every event during a save hides a colleague’s tick on another step. Applying the whole list clears the pending local tick.	-
+tests/ui-contracts/tick-without-page.spec.ts#16	keep	yes	Starting a tick can cancel a colleague’s already scheduled update before its debounce expires, leaving the other step unchecked during the save.	-
+tests/ui-contracts/tick-without-page.spec.ts#17	delete	no	Letting the previous tick’s echo trigger a background read during the next save adds a request. This case never applies its result.	nothing, accepted
+tests/ui-contracts/tick-without-page.spec.ts#18	keep	yes	Failing to invalidate the outstanding list read when new page props arrive restores the old instruction after the page already showed its replacement.	-
+tests/ui-contracts/tick-without-page.spec.ts#19	keep	yes	A failed read during a tick can clear the pending checkmark or leave the other step stale without a scheduled page refresh.	-
+tests/ui-contracts/tick-without-page.spec.ts#20	keep	yes	Discarding all events for the step being saved also swallows a colleague’s different transaction, leaving no page refresh after settlement.	-
+tests/ui-contracts/tick-without-page.spec.ts#21	keep	yes	After a refusal, accepting the first recovery read can undo a subsequent rename and miss the server’s actual completion state.	-
+tests/ui-contracts/tick-without-page.spec.ts#22	delete	no	Treating an untouched visit as stale adds a redundant refresh on Back. Neither navigation variant checks a changed value or interrupted interaction.	nothing, accepted
+tests/ui-contracts/tick-without-page.spec.ts#23	keep	yes	Consuming a saved tick globally on the first Back leaves the earlier handover page stale, whether retained or remounted.	-
+tests/ui-contracts/tick-without-page.spec.ts#24	keep	yes	Marking a refresh complete when scheduled or started loses the update if navigation cancels it before the handover page receives it.	-
+tests/ui-contracts/tick-without-page.spec.ts#25	keep	yes	Restoring the job’s original props on Back without its saved completion version shows a completed step as open.	-
+tests/ui-contracts/tick-without-page.spec.ts#26	keep	yes	Remembering only successful write responses loses a tick confirmed by the recovery read when Back restores the old job.	-
+tests/ui-contracts/tick-without-page.spec.ts#27	keep	yes	An incomplete cache key exposes saved steps across accounts or organizations. Hiding old entries without clearing them restores them when switching back.	-
+tests/ui-contracts/tick-without-page.spec.ts#28	keep	yes	Checking only completed saves when returning to handover misses a tick that finishes after navigation, leaving that review stale.	-
+tests/ui-contracts/tick-without-page.spec.ts#29	keep	no	A rejected office tick can silently revert without an accessible alert while the recovery read is still pending.	-
+tests/ui-contracts/tick-without-page.spec.ts#30	keep	yes	Suppressing every lead update after a tick prevents the lead page from refreshing for a colleague’s transaction one microsecond later.	-
+tests/ui-contracts/tick-without-page.spec.ts#31	keep	yes	Suppressing the card’s own tick event or missing a save while hidden leaves completed requirements blocking the job on return.	-
+tests/ui-contracts/tick-without-page.spec.ts#32	keep	yes	Skipping the snapshot read on remount leaves an outdated completion count. Clearing the previous count meanwhile hides outstanding requirements.	-
+tests/ui-contracts/tick-without-page.spec.ts#33	delete	no	Reading the card again on a fresh visit or reload duplicates a background request. Neither branch checks an incorrect count.	nothing, accepted
+tests/ui-contracts/tick-without-page.spec.ts#34	delete	no	Applying tick invalidation to an unrelated jobs view adds one background read on remount. The fixture displays no result from that read.	nothing, accepted
