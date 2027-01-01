@@ -5,7 +5,7 @@
 -- for it and is stored: both lock the job before its steps, so neither holds what the other needs.
 --
 -- A field worker's tick beside a reorder or a save waits as well and is stored, whichever starts
--- first, and two ticks of different steps never wait for each other
+-- first, and two ticks of different steps of a job do not wait for each other
 -- (migration 20271222120209_tick_in_the_list_order.sql, werk-flow/werkflow-planning#1575).
 --
 -- The sessions need committed rows, so this file writes one synthetic organization through
