@@ -751,3 +751,11 @@ The decision follows the [draft's access and retention rules](#amendment-2026-11
 ## Amendment 2026-12-29: the job page brings the report dialog's code
 
 It replaces the way the **Dialog code** rule loads the code; what the field worker gets stays the same. The report dialog's code is now part of a field worker's job page, which their job list prefetches. The first open without signal therefore finds it, and opening a job downloads no code. The page takes the code up once it is idle. An office page still downloads it on the first open, and the next open loads again after a failure and shows one that persists.
+
+## Amendment 2027-01-01: notes beside a record the phone cannot read
+
+Decided by the E16 lead for werk-flow/werkflow-planning#1556. It applies [the rule for notes](#amendment-2026-12-24-a-time-event-of-a-device-whose-clock-is-wrong-is-not-recorded) to the phone, whose unreadable records lie in the chain itself. The web is unchanged.
+
+- **A deleted first record.** Its own verdict is unknown, because a newer version may have reinterpreted that field (invariant 8). So the first event that stays becomes a note, and nothing behind it is sent. Only a stop that waits in the secure store with another reason proves that the record was no time of a wrong clock; then the chain goes on.
+- **A record that stays.** The phone cannot mark it as a note. So a deletion that would take notes, or an unreadable first record that may be one, and leave an unreadable record fails whole. Deleting everything at once works.
+- **Why a note, not a refusal.** The clock's „Löschen“ names the whole chain, so only a tap made while its question is open stays. As a note it still shows its time, and the person files the right one and deletes it.

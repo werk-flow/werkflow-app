@@ -213,6 +213,12 @@ export function outboxIsOnlyNotes({ events }: Pick<TimeOutbox, 'events'>): boole
   return events[0]?.verdict?.code === DEVICE_CLOCK_WRONG;
 }
 
+/** The chain as notes: nobody can tell whether the event that stood in front of it was a time of a wrong clock. */
+export function outboxAsNotes({ clock, events: [head, ...behind] }: TimeOutbox): TimeOutbox {
+  const verdict = { outcome: 'conflict' as const, code: DEVICE_CLOCK_WRONG };
+  return { clock, events: head ? [{ ...head, verdict }, ...behind] : [] };
+}
+
 /**
  * Whether the person may file a correction for a stopped chain (decision record 0010, "a late chain
  * of a session that still runs"). Not while its session runs on the server: the approved addition and

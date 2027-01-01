@@ -1,5 +1,10 @@
 import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
-import { DEVICE_CLOCK_WRONG, outboxWithoutEvents } from '@werkflow/domain/time-outbox';
+import {
+  DEVICE_CLOCK_WRONG,
+  outboxAsNotes,
+  outboxIsOnlyNotes,
+  outboxWithoutEvents,
+} from '@werkflow/domain/time-outbox';
 import type { StoredTimeEvent, TimeOutbox } from '@werkflow/domain/time-outbox-record';
 import { storedHolderClockSchema, storedTimeEventSchema } from '@werkflow/domain/time-outbox-schema';
 import { z } from '@werkflow/contracts/zod';
@@ -146,37 +151,33 @@ export function createOutboxStore(device: DeviceStore) {
    * Deletes exactly the events `operationIds` names, at their person's wish, the ones this version cannot
    * read included. What stays goes on from `resume`, the clock the server confirmed, or from what the chain
    * left since that was read; null when unknown. What stays behind a time of a wrong clock is a note and must
-   * not go out as a tap. So this fails when an event would stay and a stop that waits cannot be read, or the
-   * stop belongs to a deleted event this version cannot read.
+   * not go out as a tap (decision 0010, "An unreadable record is settled before the notes"). A first event
+   * this version cannot read counts as such a time, unless a stop that waits names another reason. So this
+   * fails when notes would leave and an unreadable event stay, which cannot be marked as a note, and when any
+   * event would stay while the waiting stops cannot be read.
    */
   const remove = (owner: Owner, operationIds: readonly string[], resume: SeenClock): Promise<void> =>
     transact(owner, async (database, { unreadable }, waiting) => {
-      for (const { operationId } of unreadable)
-        if (operationIds.includes(operationId))
-          await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
-      const head = unreadable[0];
+      const named = ({ operationId }: { operationId: string }) => operationIds.includes(operationId);
+      for (const { operationId } of unreadable.filter(named))
+        await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
+      const head = unreadable.find((event) => event.first && named(event));
+      const stop = waiting.stops.find(({ timeEventId }) => timeEventId === head?.operationId);
+      const headMayBeNote = head !== undefined && (!stop || stop.code === DEVICE_CLOCK_WRONG);
       const held = await readRows(database, owner, waiting);
-      const readAt = resume?.readAt ?? null;
+      const notesLeave = headMayBeNote || (outboxIsOnlyNotes(held.outbox) && held.outbox.events.some(named));
       const next = outboxWithoutEvents(
-        held.outbox,
+        headMayBeNote ? outboxAsNotes(held.outbox) : held.outbox,
         owner,
         operationIds,
         resume?.state ?? null,
         'deleted',
-        readAt,
-        head?.first &&
-          operationIds.includes(head.operationId) &&
-          !held.unreadable[0]?.first &&
-          held.outbox.events.length > 0,
+        resume?.readAt ?? null,
+        head && !held.unreadable[0]?.first && held.outbox.events.length > 0,
       );
       const stays = held.unreadable.length + (next ?? held.outbox).events.length > 0;
-      const leavesNotes = waiting.stops.some(
-        ({ timeEventId, code }) =>
-          code === DEVICE_CLOCK_WRONG &&
-          operationIds.includes(timeEventId) &&
-          unreadable.some(({ operationId }) => operationId === timeEventId),
-      );
-      if (stays && (!waiting.known || leavesNotes)) throw new Error('What stays may be a note.');
+      if ((stays && !waiting.known) || (held.unreadable.length > 0 && notesLeave))
+        throw new Error('What stays may be a note.');
       if (next) await write(database, owner, held, next, true);
     });
 
