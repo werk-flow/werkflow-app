@@ -77,7 +77,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   if (invoice.status === 'entwurf')
     return (
       <KeptRecord recordId={invoice.id} failed={false}>
-        <InvoiceBeforeIssue invoice={invoice} release={release} role={role} title={title} />
+        {invoiceBeforeIssue(invoice, release, role, title)}
       </KeptRecord>
     );
   // A cancelled invoice shows its history, also when its original was never filed and so never sent.
@@ -102,17 +102,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
 }
 
 /** The draft with its fields, or the record of one that waits for the Admin's release. */
-function InvoiceBeforeIssue({
-  invoice,
-  release,
-  role,
-  title,
-}: {
-  invoice: InvoiceDetail;
-  release: InvoiceRelease;
-  role: 'admin' | 'buero';
-  title: string;
-}) {
+function invoiceBeforeIssue(
+  invoice: InvoiceDetail,
+  release: InvoiceRelease,
+  role: 'admin' | 'buero',
+  title: string,
+) {
   if (release.submission)
     return (
       <InvoiceWaiting
