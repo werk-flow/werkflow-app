@@ -679,7 +679,8 @@ test('a used up invoice leaves the other ones, a used up credit says so and offe
   await expectHeldWrite(page, 'offset');
   await refuseSetOffAsOutdated(page, { creditCents: 21420, openCents: 0 });
   await expect(dialog.getByRole('radio', { name: /NL-204377: 0,00 € offen/ })).toBeChecked();
-  await expect(dialog).toContainText('Der Betrag ist höher als das Guthaben');
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAccessibleDescription(/^Der Betrag ist höher als das Guthaben/);
   await dialog.getByRole('radio', { name: /NL-204518/ }).click();
   await expect(amount).toHaveValue('214,20');
   await save.click();
@@ -689,10 +690,9 @@ test('a used up invoice leaves the other ones, a used up credit says so and offe
   await refuseSetOffAsOutdated(page, { creditCents: 0, openCents: 148750 });
   await expect(dialog).toContainText('0,00 € Guthaben.');
   await expect(dialog.getByRole('button', { name: 'Erstattung erfassen' })).toHaveCount(0);
-  for (const typed of ['214,20', '0,00']) {
-    await amount.fill(typed);
-    await expect(dialog).toContainText('Der Betrag ist höher als das Guthaben');
-  }
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAccessibleDescription(/^Der Betrag ist höher als das Guthaben/);
+  await expect(amount).toHaveValue('214,20');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });

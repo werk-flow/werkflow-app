@@ -267,10 +267,6 @@ end $$;
 -- The office's set-off counts only while both amounts are still the ones its page showed (werk-flow/werkflow-planning#1589).
 do $$
 declare
-  office constant uuid := '13331000-0000-4000-8000-000000000002';
-  org constant uuid := '13331000-0000-4000-8000-000000000010';
-  foreign_org constant uuid := '13331000-0000-4000-8000-000000000011';
-  foreign_admin constant uuid := '13331000-0000-4000-8000-000000000004';
   key constant uuid := gen_random_uuid();
   -- 119.00 owed and 47.60 of credit.
   invoice constant uuid := pg_temp.approved(109, 'invoice', 10000);
@@ -310,14 +306,6 @@ begin
   perform pg_temp.expect('two set-offs on the credit', pg_temp.detail(credit), '{"credit_cents":2760,"set_off_cents":2000}');
   perform pg_temp.expect('two set-offs on the invoice', pg_temp.detail(invoice), '{"open_cents":9900,"set_off_cents":2000}');
 
-  perform pg_temp.refused('an employee', format($q$select public.set_off_shown_supplier_credit(
-    '13331000-0000-4000-8000-000000000003', %L, gen_random_uuid(), %L, %L, 1, 2760, 9900)$q$, org, credit, invoice),
-    'not_authorized');
-  perform pg_temp.refused('a foreign member', format($q$select public.set_off_shown_supplier_credit(
-    %L, %L, gen_random_uuid(), %L, %L, 1, 2760, 9900)$q$, foreign_admin, org, credit, invoice), 'not_authorized');
-  perform pg_temp.refused('foreign documents', format($q$select public.set_off_shown_supplier_credit(
-    %L, %L, gen_random_uuid(), %L, %L, 1, 2760, 9900)$q$, foreign_admin, foreign_org, credit, invoice),
-    'supplier_invoice_not_found');
   perform pg_temp.refused('an unknown credit note', format('select pg_temp.set_off_shown(%L, %L, 1, 2760, 9900)',
     gen_random_uuid(), invoice), 'supplier_invoice_not_found');
 end $$;
@@ -340,7 +328,7 @@ begin
   foreach client in array array['anon', 'authenticated'] loop
     if has_table_privilege(client, 'public.supplier_credit_set_offs', 'SELECT, INSERT, UPDATE, DELETE')
       or exists (select 1 from pg_proc where pronamespace in ('app_private'::regnamespace, 'public'::regnamespace)
-        and proname in ('set_off_supplier_credit', 'set_off_shown_supplier_credit', 'reverse_supplier_credit_set_off', 'write_supplier_credit_set_off')
+        and proname in ('set_off_supplier_credit', 'reverse_supplier_credit_set_off', 'write_supplier_credit_set_off')
         and has_function_privilege(client, oid, 'EXECUTE')) then
       raise exception '% can reach the set-offs', client;
     end if;

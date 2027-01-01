@@ -108,9 +108,14 @@ const offsetFailures = {
   set_off_exceeds_open: failures.set_off_exceeds_open + ' Öffne den Posten erneut und prüfe den Betrag.',
 };
 
-function offsetProblem(amount: number | null | undefined, maximum: number) {
-  if (maximum && !amount) return amountError;
-  return !amount || amount > maximum ? failures.set_off_exceeds_open : undefined;
+function offsetSubmit(pending: boolean, maximum: number) {
+  return {
+    label: 'Verrechnen',
+    pending,
+    pendingLabel: 'Wird verrechnet…',
+    // With nothing left on one side no amount can count, so the button waits for another invoice.
+    ...(!maximum && { blockedReason: failures.set_off_exceeds_open }),
+  };
 }
 
 function InvoiceField(picker: {
@@ -148,7 +153,7 @@ function useOffsetForm(props: OffsetProps): EmbeddedFormState {
   const maximum = Math.min(item.creditCents, invoice.open_cents);
   const text = draft.invoiceId ? draft.amount : amountText(maximum);
   const amount = amountOf(text);
-  const problem = offsetProblem(amount, maximum);
+  const problem = !amount ? amountError : amount > maximum ? failures.set_off_exceeds_open : undefined;
   const picker = {
     value: invoice.supplier_invoice_id,
     options,
@@ -161,7 +166,7 @@ function useOffsetForm(props: OffsetProps): EmbeddedFormState {
   return {
     kind: 'ready',
     error,
-    submit: { label: 'Verrechnen', pending, pendingLabel: 'Wird verrechnet…' },
+    submit: offsetSubmit(pending, maximum),
     onSubmit: () => {
       attempt(true);
       if (focusFirstInvalidField({ amount: problem }) || !amount) return;
@@ -192,7 +197,7 @@ function useOffsetForm(props: OffsetProps): EmbeddedFormState {
               label="Betrag"
               required
               htmlFor="amount"
-              error={attempted && problem}
+              error={attempted && maximum > 0 && problem}
               description={offsetHint(amount, invoice.open_cents, problem)}
             >
               <Input
