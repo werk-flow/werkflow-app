@@ -115,13 +115,17 @@ const ANSWER = [
 ].join('\n');
 
 test('every word of an answer stays readable, without the signs that mark it up', () => {
-  const words = render([ANSWER, '', '1. *Absperren*', '2. `DN 15` lösen'].join('\n'))
+  // Only a block ends a word: a lost space beside a bold number would name another material.
+  const words = render(
+    [ANSWER, '', '1. *Absperren*', '2. `DN 15` lösen', '3. Die **2** 15-mm-Rohre'].join('\n'),
+  )
+    .replace(/<\/?(?:strong|em|code|span|a)\b[^>]*>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .trim()
     .split(/\s+/)
     .join(' ');
   expect(words).toBe(
-    'Material für die Heizung Du brauchst: 2 × Kugelhahn 1 × Pumpe Kupferrohr 15 mm Pressfitting Danach prüfen . Hinweis Absperren DN 15 lösen',
+    'Material für die Heizung Du brauchst: 2 × Kugelhahn 1 × Pumpe Kupferrohr 15 mm Pressfitting Danach prüfen. Hinweis Absperren DN 15 lösen Die 2 15-mm-Rohre',
   );
 });
 
