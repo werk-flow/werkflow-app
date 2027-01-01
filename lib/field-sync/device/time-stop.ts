@@ -21,24 +21,32 @@ export function keepTimeStop(
   }
 }
 
-/** Let a storage read failure reach the transaction. After commit, clear only the copy it read. */
-export function readTimeStop(operationId: string): { value: string; clear: () => void } | null {
+/**
+ * Every copy of the operation's stop: the browser's, and this page's when a write was refused. A storage
+ * read failure reaches the transaction. After commit, clear only the copies it read.
+ */
+export function readTimeStops(operationId: string): { value: string; clear: () => void }[] {
   const key = PREFIX + operationId;
+  const stops: { value: string; clear: () => void }[] = [];
   const saved = localStorage.getItem(key);
-  const value = saved ?? onThisPage.get(key);
-  if (value === undefined) return null;
-  return {
-    value,
-    clear() {
-      if (saved === null) {
-        if (onThisPage.get(key) === value) onThisPage.delete(key);
-        return;
-      }
-      try {
-        if (localStorage.getItem(key) === saved) localStorage.removeItem(key);
-      } catch {
-        // best-effort: a stop left after commit can only hold the event again.
-      }
-    },
-  };
+  if (saved !== null)
+    stops.push({
+      value: saved,
+      clear() {
+        try {
+          if (localStorage.getItem(key) === saved) localStorage.removeItem(key);
+        } catch {
+          // best-effort: a stop left after commit can only hold the event again.
+        }
+      },
+    });
+  const held = onThisPage.get(key);
+  if (held !== undefined)
+    stops.push({
+      value: held,
+      clear() {
+        if (onThisPage.get(key) === held) onThisPage.delete(key);
+      },
+    });
+  return stops;
 }

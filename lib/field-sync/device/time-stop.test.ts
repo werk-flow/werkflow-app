@@ -197,6 +197,30 @@ test('when both writes fail the open page holds the stop until IndexedDB can tak
   expect((await readTimeOutbox(WORKER)).events[0]?.verdict).toEqual(WRONG);
 });
 
+for (const [onPage, inBrowser] of [
+  [WRONG, REFUSED],
+  [REFUSED, WRONG],
+] as const) {
+  test(`with ${onPage.code} on the page and ${inBrowser.code} from another tab, the clock is wrong until one retry clears both`, async () => {
+    const start = command('start');
+    await capture(WORKER, start);
+    spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(full);
+    spyOn(localStorage, 'setItem').mockImplementationOnce(full);
+    await settleFirstTimeEvent(WORKER, start.operationId, { kind: 'stopped', verdict: onPage }, RIGHT_TIME);
+    storage.set(`werkflow:time-stop:${start.operationId}`, JSON.stringify({ ...WORKER, ...inBrowser }));
+    const outbox = await readTimeOutbox(WORKER);
+    expect(outbox.events[0]?.verdict).toEqual(WRONG);
+    const view = clockDeviceView(outbox, RIGHT_TIME);
+    expect(view && correctionScope(view)).toEqual([]);
+    await changeTimeOutbox(WORKER, ({ clock, events }) => ({
+      clock,
+      events: events.map((event) => ({ ...event, verdict: null })),
+    }));
+    expect(storage.size).toBe(0);
+    expect((await readTimeOutbox(WORKER)).events[0]?.verdict).toBeNull();
+  });
+}
+
 test('when localStorage cannot be read, no event leaves and no change commits', async () => {
   await capture(WORKER, command('start'));
   const { received, options } = accepting();

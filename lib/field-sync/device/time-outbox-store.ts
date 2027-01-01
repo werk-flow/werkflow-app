@@ -11,7 +11,7 @@ import {
   type TimeOutbox,
 } from '@werkflow/domain/time-outbox-record';
 import { z } from '@/lib/zod';
-import { readTimeStop } from './time-stop';
+import { readTimeStops } from './time-stop';
 
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
@@ -148,12 +148,14 @@ function verdictFor(event: StoredTimeEvent, value: string): StoredTimeEvent['ver
 
 function withTimeStops(stored: StoredTimeEvent[], afterCommit?: (() => void)[]): StoredTimeEvent[] {
   return stored.map((event) => {
-    const stop = readTimeStop(event.operationId);
-    if (!stop) return event;
-    const verdict = verdictFor(event, stop.value);
-    if (!verdict) return event;
-    afterCommit?.push(stop.clear);
-    return event.verdict ? event : { ...event, verdict };
+    const verdicts = readTimeStops(event.operationId).flatMap(({ value, clear }) => {
+      const verdict = verdictFor(event, value);
+      if (verdict) afterCommit?.push(clear);
+      return verdict ?? [];
+    });
+    // Two tabs can hold different answers. Once one names a wrong clock, nothing may use the time.
+    const verdict = verdicts.find(({ code }) => code === DEVICE_CLOCK_WRONG) ?? verdicts[0];
+    return event.verdict || !verdict ? event : { ...event, verdict };
   });
 }
 
