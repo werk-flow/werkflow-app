@@ -1,0 +1,92 @@
+lib/ui/time-correction-berlin-time.test.ts#1	keep	yes	A correction typed on a device outside Berlin would be stored at another instant.	-
+lib/ui/time-correction-dialog-facts.test.ts#1	keep	yes	A split that loses its activity or job books recorded time to the wrong work.	-
+lib/ui/time-correction-dialog-facts.test.ts#2	keep	yes	Wrong default times would propose a correction nobody typed.	-
+lib/ui/time-correction-dialog-facts.test.ts#3	keep	yes	Times ordered by wall text instead of instant would be refused or stored wrongly.	-
+lib/ui/time-correction-dialog-facts.test.ts#4	keep	yes	A cleared time must ask for a time before the correction is sent, never become a guessed fact.	-
+lib/ui/time-correction-dialog-facts.test.ts#5	keep	yes	The proposed split point must lie inside the recorded interval.	-
+lib/ui/time-correction-dialog-facts.test.ts#6	keep	yes	In the repeated hour of October a split could gain or lose one hour of pay.	-
+lib/ui/time-correction-dialog-facts.test.ts#7	keep	yes	An interval without an inner minute cannot be split; a guess would write an empty piece.	-
+lib/ui/time-correction-dialog-facts.test.ts#8	keep	yes	A piece too short must be refused before it is sent as recorded time.	-
+lib/ui/time-correction-dialog-facts.test.ts#9	keep	yes	After a correction turned a break into work, its end and the next start must stay correctable.	-
+lib/ui/time-correction-dialog-facts.test.ts#10	keep	yes	Dialog and server must agree which corrections are allowed, or people send refused ones.	-
+lib/ui/time-correction-dialog-facts.test.ts#11	keep	yes	A deletion the server refuses must not be offered, and an allowed one must be.	-
+lib/ui/time-correction-dialog-facts.test.ts#12	keep	yes	An overnight split must keep both days' hours.	-
+lib/ui/time-correction-dialog-facts.test.ts#13	keep	yes	A pair clipped by the shown range would be split at invented bounds.	-
+lib/ui/time-correction-dialog-facts.test.ts#14	keep	yes	A legacy entry split as if complete would damage recorded time.	-
+lib/ui/time-correction-dialog-facts.test.ts#15	keep	yes	A deletion of stamped time must name exactly the facts it removes.	-
+lib/ui/time-correction-dialog-facts.test.ts#16	keep	yes	Running time must not offer a deletion that would break the open clock.	-
+lib/ui/time-correction-dialog-facts.test.ts#17	keep	yes	A forgotten clock-out must not take corrections away from a later shift.	-
+lib/ui/time-correction-dialog-send.test.ts#1	keep	yes	After a lost answer, an edited correction must not pass as saved.	-
+lib/ui/time-correction-dialog-send.test.ts#2	keep	yes	The same correction sent again after a lost answer must count as saved, not as a failure.	-
+lib/ui/time-correction-dialog-send.test.ts#3	keep	yes	A refusal after a lost answer must not forget what the server may already have saved.	-
+lib/ui/time-correction-review-refusal.test.ts#1	keep	yes	A refused approval must say why instead of looking decided. Slow: six child processes.	-
+lib/ui/time-correction-split-prefill.property.test.ts#1	keep	yes	A prefilled split must be accepted and keep both recorded ends to the second.	-
+lib/ui/time-correction-split-prefill.property.test.ts#2	keep	yes	A forgotten clock of up to 48 hours must split into two pieces the server accepts.	-
+lib/ui/time-correction-split-prefill.property.test.ts#3	keep	yes	A split beside a break over midnight must keep the break.	-
+lib/ui/time-period-findings.test.tsx#1	keep	yes	A person missing from a finding's card would be found only after payroll.	-
+lib/ui/time-period-findings.test.tsx#2	keep	yes	Admin must reach the screen that fixes each setup gap, or the month cannot close.	-
+lib/ui/time-period-findings.test.tsx#3	keep	yes	Büro must not be sent to a fix only Admin may make.	-
+lib/ui/time-period-findings.test.tsx#4	keep	yes	An approver without office role must read who fixes the schedule, without a forbidden link.	-
+lib/ui/time-period-findings.test.tsx#5	keep	yes	A running clock blocks the close and must be named with its person, once.	-
+lib/ui/time-period-findings.test.tsx#6	keep	yes	Time waiting for approval blocks the month; person, days and the way to approve must show.	-
+lib/ui/time-period-findings.test.tsx#7	keep	yes	Whoever decides on unallocated time must see day, minutes and entry.	-
+lib/ui/time-period-findings.test.tsx#8	keep	yes	Missing or overlapping clock entries: Büro gets the link, an approver without office role does not.	-
+lib/ui/time-period-findings.test.tsx#9	keep	yes	What a closed month misses, per person and day, changes what payroll must pay.	-
+lib/ui/time-period-findings.test.tsx#10	keep	yes	Only Admin may reopen a closed month; Büro must read whom to ask.	-
+lib/ui/time-period-findings.test.tsx#11	keep	yes	A viewer who is not told about differences must not see the card.	-
+lib/ui/time-period-findings.test.tsx#12	keep	yes	Recorded time outside the employment must show day and hours before the decision.	-
+lib/ui/time-period-findings.test.tsx#13	keep	yes	An approver without office role must get no link into the personnel record.	-
+lib/ui/time-period-findings.test.tsx#14	delete	yes	The browser contract presses the enabled button of a blocked month, reads the blocker and sees nothing sent.	tests/ui-contracts/time-period-record.spec.ts "a blocked close sends nothing and a phone keeps both finding actions in one row"
+lib/ui/time-views-loading-screen.test.tsx#1	keep	no	Unsure: a loading screen that leaves out or invents the tab „Anträge“ would make the page jump for office and approvers.	-
+lib/ui/two-digit-year-submissions.test.ts#1	keep	yes	A year typed as 26 must reach a correction and a closure day as 2026.	-
+lib/ui/until-page-leaves.test.ts#1	delete	no	The browser contract shows the button disabled one second after its answer, until Back.	tests/ui-contracts/wait-line.spec.ts "a press that left the page stays pending until then, and is free again after Back"
+lib/ui/url-flash-banner.test.tsx#1	keep	no	The confirmation after finishing field work once never appeared; people would finish twice.	-
+lib/ui/url-flash-banner.test.tsx#2	delete	no	A trivial guard: no parameter, no banner.	nothing, accepted
+lib/ui/use-active-jobs.test.tsx#1	rows	no	Keep start, unallocated start, travel, callout, switch to work, time_segments end, legacy start, job change, missing payload. Drop the other ten: they repeat branches.	the kept rows, one per table and branch of isActiveJobEventRelevant; nothing, accepted for malformed columns
+lib/ui/visible-link-preload.test.ts#1	keep	no	Guards our patch of Next; an update could silently drop it. Starts two child processes.	-
+lib/ui/wait-ladder.test.ts#1	keep	no	Without the cancelled timer every quick save would show a wait line later; the browser contract never answers early.	-
+lib/ui/wait-ladder.test.ts#2	delete	no	The browser contract proves show after five seconds and removal on the answer.	tests/ui-contracts/wait-line.spec.ts "past five seconds the line says what runs, and a second slow action shows its line after the first"
+lib/ui/wait-ladder.test.ts#3	delete	no	Same branch as an answer; a second end only matters to callers that do not exist.	tests/ui-contracts/wait-line.spec.ts "past five seconds the line says what runs, and a second slow action shows its line after the first"
+lib/ui/wait-ladder.test.ts#4	delete	no	Compares CSS text; a spinner shown one second early harms nobody.	nothing, accepted
+lib/ui/weekly-figures.test.tsx#1	keep	no	The owner's figures must equal the report; a wrong week or share misleads decisions.	-
+lib/ui/weekly-figures.test.tsx#2	delete	no	Empty state wording of a new company; it disappears with the first activity.	nothing, accepted
+lib/ui/weekly-figures.test.tsx#3	rows	no	Keep row 1 (overdue). Drop handover, workReports and timeCapture: same function, one more field each.	row 1 of the same table; nothing, accepted for the other three fields
+lib/ui/weekly-figures.test.tsx#4	delete	no	Only the loading placeholder: labels and count of grey bars.	nothing, accepted
+lib/ui/weekly-figures.test.tsx#5	delete	no	The browser contract shows the failure, retries it and sees the figures.	tests/ui-contracts/office-start.spec.ts "failed figures show their own retry and leave Admin's calendar and Aufgaben usable"
+lib/ui/wholesaler-loading-screen.test.tsx#1	delete	no	Number of placeholder cards while settings load; a mismatch is a short jump.	nothing, accepted
+lib/ui/withdraw-submission.test.ts#1	keep	yes	A lost answer must show a failure and read the list again, or the hours' state stays unknown.	-
+lib/ui/withdraw-submission.test.ts#2	keep	yes	A submission already decided must say so, or the person believes the hours are gone.	-
+lib/ui/withdraw-submission.test.ts#3	keep	yes	A finished withdrawal must be confirmed and leave the list.	-
+lib/ui/work-artifact-field-errors.test.ts#1	keep	yes	Site evidence saved as a draft would carry the year 0202; each kind has its own date field.	-
+lib/ui/work-artifact-field-errors.test.ts#2	delete	no	Only which of two messages gets the focus first.	nothing, accepted
+lib/ui/work-artifact-web-draft.test.ts#1	keep	yes	The draft schema refuses unknown fields, so a mismatch loses drafts on the device.	-
+lib/ui/work-artifacts-hydration.test.tsx#1	keep	no	An early tap on a site evidence action would be lost.	-
+lib/ui/work-handover-gates.test.ts#1	keep	no	An open defect or missing signature would vanish from the review before the handover.	-
+lib/ui/work-handover-gates.test.ts#2	keep	no	Unsure: a closed check shown as open would hold up the handover.	-
+lib/ui/work-orders-adjustments.test.tsx#1	keep	yes	Discount and surcharge in the work scope must equal the offer.	-
+lib/ui/work-orders-changes.test.tsx#1	keep	yes	Amounts of released changes and their total guide what the office bills.	-
+lib/ui/work-orders-changes.test.tsx#2	keep	yes	Field workers must see released changes without any price.	-
+lib/ui/work-orders-changes.test.tsx#3	keep	yes	Work by time and material must show the field no rate or amount.	-
+lib/ui/work-orders-changes.test.tsx#4	keep	yes	A change offer without baseline or customer would start a wrong commercial document.	-
+lib/ui/work-request-entries.test.tsx#1	delete	no	An empty or loading section that shows nothing; a stray heading harms nobody.	nothing, accepted
+lib/ui/work-request-entries.test.tsx#2	keep	no	A failed refresh behind an empty list hides a new customer request.	-
+lib/ui/work-request-entries.test.tsx#3	keep	no	A failed first read would look like work without requests; no browser contract breaks this read.	-
+lib/ui/work-request-entries.test.tsx#4	delete	no	Plain output of the entry's fields; the browser contract reads the section with its request text.	tests/ui-contracts/office-project-page.spec.ts "the request a project came from stays as outdated after a failed refresh"; nothing, accepted for name and link
+lib/ui/work-templates-loading-screens.test.tsx#1	keep	no	Unsure: the loading screen must offer no control during an organization switch and the office title only to the office.	-
+lib/ui/worker-start-rows.test.ts#1	keep	no	A wrong current visit sends a field worker to the wrong site.	-
+lib/ui/worker-start-rows.test.ts#2	keep	no	During a break, travel or an old confirmation the start page would name a site nobody works at.	-
+lib/ui/worker-start-rows.test.ts#3	keep	no	With two visits a wrong window would show; call and route without number or address lead nowhere.	-
+lib/ui/worker-start-rows.test.ts#4	keep	no	A night visit without both dates would be read as the wrong day.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#1	keep	yes	The break rule people read must name the minutes really deducted.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#2	delete	no	Only the place of a note below the figures.	nothing, accepted
+lib/ui/zeiterfassung-target-stale.test.tsx#3	rows	yes	Keep the assertion on the text of the parts: it alone proves the travel minutes arrive. Drop the whitespace-nowrap assertion.	the kept assertion; nothing, accepted for the line break
+lib/ui/zeiterfassung-target-stale.test.tsx#4	keep	yes	The deduction starts at exactly six hours and leaves standby out.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#5	keep	yes	Standby that has just begun must change the rule's wording, or the deduction looks wrong.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#6	delete	no	Singular or plural of one sentence.	nothing, accepted
+lib/ui/zeiterfassung-target-stale.test.tsx#7	keep	yes	A closed day must name the rule it was counted by, not today's.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#8	keep	yes	The start of a running clock must stay visible during a break.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#9	keep	yes	A clock forgotten yesterday must name its day; Berlin midnight decides.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#10	delete	no	Only that the text is one node.	nothing, accepted
+lib/ui/zeiterfassung-target-stale.test.tsx#11	keep	yes	Overtime measured against an old target must be marked as not current.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#12	keep	yes	A notice about an old target where none exists would suggest a target.	-
+lib/ui/zeiterfassung-target-stale.test.tsx#13	keep	yes	The week must mark old targets, and a failed week read must keep its own notice.	-
