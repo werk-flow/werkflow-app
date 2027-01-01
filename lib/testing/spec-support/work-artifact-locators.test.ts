@@ -363,6 +363,7 @@ test('artifact locator guard rejects positive raw selectors and filtered privacy
     `await expect(page.getByTestId('work-artifacts-section')).toBeVisible();`,
     `await expect(outsiderPage.getByTestId('work-artifacts-section').filter({visible:true})).toHaveCount(0);`,
     `await expect(page.getByRole('main').getByTestId('work-artifacts-section')).toHaveCount(0);`,
+    `{ const pack = page.getByTestId('field-work-pack'); pack.getByTestId('work-artifacts-section'); }`,
   ])
     expect(unownedArtifactLocators(source)).toEqual([1]);
 });

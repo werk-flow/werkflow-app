@@ -22,6 +22,7 @@ function stackFolder(name: string, projectId?: string): string {
   return folder;
 }
 const scratch = stackFolder('scratch-copy', 'scratch-types');
+const worktree = stackFolder('worktree', SHARED);
 const unnamed = stackFolder('unnamed-stack');
 
 const refusal = (command: string, cwd: string, environment: Record<string, string> = {}) =>
@@ -40,6 +41,7 @@ test('a start of another stack is refused in every form an agent types', () => {
     [`SUPABASE_WORKDIR=${scratch} bunx supabase start`, repositoryRoot],
     [`env SUPABASE_WORKDIR=${scratch} supabase start`, repositoryRoot],
     [`cd ${base} && cd scratch-copy && supabase start`, repositoryRoot],
+    [`(cd ${scratch}; supabase start)`, repositoryRoot],
     // The variable set on a shell around the start, or exported before it, is in force for it.
     [`SUPABASE_WORKDIR=${scratch} bash -lc 'supabase start'`, repositoryRoot],
     [`export SUPABASE_WORKDIR=${scratch}; bunx supabase start`, repositoryRoot],
@@ -65,8 +67,29 @@ test('a start of another stack is refused in every form an agent types', () => {
   expect(reason).toContain('bun run test:verify --group <id>');
 });
 
-test('the variable in the environment of the agent counts', () => {
+test('the variable in the environment of the agent counts, and the flag wins over it', () => {
   expect(refusal('bunx supabase start', repositoryRoot, { SUPABASE_WORKDIR: scratch })).toBeDefined();
+  expect(
+    refusal(`bunx supabase start --workdir ${worktree}`, repositoryRoot, { SUPABASE_WORKDIR: scratch }),
+  ).toBeUndefined();
+  expect(
+    refusal(`SUPABASE_WORKDIR=${worktree} bunx supabase start`, repositoryRoot, {
+      SUPABASE_WORKDIR: scratch,
+    }),
+  ).toBeUndefined();
+  // The assignment nearest the start wins over the ones around it.
+  expect(
+    refusal(
+      `SUPABASE_WORKDIR=${scratch} bash -c 'SUPABASE_WORKDIR=${worktree} supabase start'`,
+      repositoryRoot,
+    ),
+  ).toBeUndefined();
+  expect(
+    refusal(
+      `export SUPABASE_WORKDIR=${worktree}; SUPABASE_WORKDIR=${scratch} supabase start`,
+      repositoryRoot,
+    ),
+  ).toBeDefined();
 });
 
 test('the hook refuses a second stack and passes the shared one, a non-shell call and an unreadable call', () => {
