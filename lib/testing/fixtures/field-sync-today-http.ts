@@ -57,6 +57,7 @@ function job(id: string, organizationId: string, title: string, extra: Record<st
     job_number: `AUF-${id.slice(-2)}`,
     title,
     description: `Ziel von ${title}`,
+    status: 'nicht_bearbeitet',
     priority: 'mittel',
     planned_working_minutes: 90,
     location: null,
@@ -326,6 +327,7 @@ for (const column of [
   'customerNumber',
   'customer_number',
   'estimated_duration_minutes',
+  'status',
   'createdBy',
 ])
   assert.ok(!text.includes(`"${column}"`), `the snapshot carries the office-only field ${column}`);

@@ -39,6 +39,7 @@ declare
   series_visits uuid[];
   segment uuid;
   scheduled uuid;
+  moved_version integer;
   owner_id uuid;
 begin
   insert into public.organizations (id, name, admin_id, unique_code) values (org, 'Parking', actor, 'PARKTEST');
@@ -113,6 +114,12 @@ begin
   exception when raise_exception then if sqlerrm <> 'planning_job_parked' then raise; end if;
   end;
   begin
+    perform pg_temp.plan_visit(gen_random_uuid(), actor, null, visit, gen_random_uuid());
+    raise exception 'foreign parked job accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'planning occurrence job organization mismatch' then raise; end if;
+  end;
+  begin
     update public.planning_occurrences set status = 'scheduled' where id = saved[1];
     raise exception 'cancelled visit restored on parked job';
   exception when raise_exception then if sqlerrm <> 'planning_job_parked' then raise; end if;
@@ -139,8 +146,10 @@ begin
 
   -- Reproduce a visit left on a parked job before the guard existed.
   update public.jobs set status = 'geparkt' where id = legacy;
-  update public.planning_occurrences set start_date = day + 1, end_date_exclusive = day + 2 where id = scheduled;
-  update public.planning_occurrences set status = 'cancelled' where id = scheduled;
+  moved_version := public.update_planning_occurrence(org, actor, scheduled, 1,
+    jsonb_build_object('startDate', day + 1, 'endDateExclusive', day + 2),
+    '[]', '{}', 'capacity', '{}', 'qualification');
+  perform public.set_planning_occurrence_status(org, actor, scheduled, moved_version, 'cancelled', 'No longer needed');
   if not exists (select 1 from public.planning_occurrences
     where id = scheduled and job_id = legacy and start_date = day + 1 and status = 'cancelled')
   then raise exception 'could not move and cancel an old visit'; end if;

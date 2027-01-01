@@ -378,6 +378,7 @@ assert.deepEqual(await updateJob(parkedJobId, { plannedDate: '2099-11-11' }), {
   success: false,
   error: 'planning_job_parked',
 });
+assert.deepEqual(world.rpcCalls.at(-1)?.args.p_changes, { planned_date: '2099-11-11' });
 
 // The visit changed after the server assessed it: save again on the new state.
 world.rpcCalls = [];
