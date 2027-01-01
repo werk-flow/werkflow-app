@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import type { InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import {
+  clockOut,
+  corrected,
   LIVE_RECORD,
   LIVE_USER,
   liveSession,
   type LiveTime,
+  liveTimeRows,
+  reclassifyAsBreak,
 } from '@/lib/testing/fixtures/live-session-corrections';
-import { at, DRIVE } from '@/lib/testing/fixtures/live-time-arbitraries';
+import { at, DRIVE, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { prepareLiveTime, seedLiveTimePeriod } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
@@ -109,6 +113,17 @@ const stored = (prefix: string, rows: readonly Record<string, unknown>[]) =>
     ...row,
   }));
 
+/** The rows a closed month keeps of its preparation. */
+const storedResults = ({
+  employeePayload,
+  dailyPayload,
+  sourcePayload,
+}: Awaited<ReturnType<typeof prepareLiveTime>>['result']): InMemoryTables => ({
+  time_period_employee_results: stored('result', employeePayload),
+  time_period_daily_results: stored('daily', dailyPayload),
+  time_period_result_sources: stored('source', sourcePayload),
+});
+
 /** Exports a closed month from these stored rows; `rows` are what the organization holds by then. */
 async function exportMonth(month: typeof NOVEMBER, rows: InMemoryTables) {
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
@@ -153,13 +168,7 @@ async function exportMonth(month: typeof NOVEMBER, rows: InMemoryTables) {
 /** Prepares November with the drives and absences, and exports it once the organization holds `later`. */
 async function exportNovember(later: InMemoryTables = {}) {
   const { result } = await prepareLiveTime(DRIVES, NOVEMBER, { rows: RULES });
-  return exportMonth(NOVEMBER, {
-    ...RULES,
-    time_period_employee_results: stored('result', result.employeePayload),
-    time_period_daily_results: stored('daily', result.dailyPayload),
-    time_period_result_sources: stored('source', result.sourcePayload),
-    ...later,
-  });
+  return exportMonth(NOVEMBER, { ...RULES, ...storedResults(result), ...later });
 }
 
 /** The rule each exported day names; the month's totals stand on its last day. */
@@ -337,6 +346,31 @@ if (ownProcess) {
         if (correctionRows.length > 0) listedIn.push(month.start);
       }
       expect(listedIn).toEqual(months);
+    });
+
+    test('of a shift that still ran belongs to the next month too once the shift ran into it', async () => {
+      // Day -6 is 31 October. The correction holds no end, because the shift had none.
+      const running: LiveTime = {
+        segments: liveSession('shift', at('22:00', -6), [{ activity: WORK, until: null }]),
+        applications: [],
+        now: at('23:00', -6),
+      };
+      const time = clockOut(
+        corrected(running, (current) => reclassifyAsBreak(current, 'shift-0')),
+        at('02:00', -5),
+      );
+      for (const month of [OCTOBER, NOVEMBER]) {
+        const { result, rest } = await prepareLiveTime(time, month);
+        expect(rest).toBe(2 * 3_600);
+        const { correctionRows } = await exportMonth(month, {
+          ...storedResults(result),
+          time_correction_requests: [
+            { id: 'request0', organization_id, subject_employee_record_id: LIVE_RECORD },
+          ],
+          time_correction_applications: liveTimeRows(time).time_correction_applications ?? [],
+        });
+        expect(correctionRows.map(({ applicationId }) => applicationId)).toEqual(['application0']);
+      }
     });
   });
 }

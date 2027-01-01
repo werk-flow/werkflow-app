@@ -91,7 +91,12 @@ export function buildPayrollExportRows(
     resultById,
     externalByEmployee,
   });
-  const correctionRows = buildPayrollCorrectionRows({ correctionApplications, requestEmployeeById, period });
+  const correctionRows = buildPayrollCorrectionRows({
+    correctionApplications,
+    resultSources,
+    requestEmployeeById,
+    period,
+  });
   const allowanceRows = buildPayrollAllowanceRows({
     sources,
     period,
@@ -420,13 +425,21 @@ function buildPayrollAllocationRows(input: {
 
 function buildPayrollCorrectionRows(input: {
   correctionApplications: PayrollExportSources['correctionApplications'];
+  resultSources: PayrollExportSources['resultSources'];
   requestEmployeeById: Map<
     string,
     PayrollExportSources['correctionRequests'][number]['subject_employee_record_id']
   >;
   period: { period_start_date: string; period_end_date: string };
 }): PayrollExportCorrectionRow[] {
-  const { correctionApplications, requestEmployeeById, period } = input;
+  const { correctionApplications, resultSources, requestEmployeeById, period } = input;
+  // The month's time can come from a correction without a fact in it: a shift that still ran when it
+  // was corrected has no end there. Such a source's key is the application's id, a colon and the fact's id.
+  const countedApplicationIds = new Set(
+    resultSources
+      .filter(({ source_kind: kind }) => kind === 'correction_application')
+      .map(({ source_key: key }) => key?.split(':', 1)[0]),
+  );
   // A correction belongs to the day of each fact it replaced or set, as its closed-period guard in
   // the database counts it. A removal sets no fact. An end at 00:00 belongs to the day it ends.
   const changesPeriod = (snapshot: Json): boolean => {
@@ -445,7 +458,9 @@ function buildPayrollCorrectionRows(input: {
     (application) => {
       const employeeRecordId = requestEmployeeById.get(application.request_id);
       const affectsPeriod =
-        changesPeriod(application.before_snapshot) || changesPeriod(application.applied_snapshot);
+        countedApplicationIds.has(application.id) ||
+        changesPeriod(application.before_snapshot) ||
+        changesPeriod(application.applied_snapshot);
       if (!employeeRecordId || !affectsPeriod) return [];
       return [
         {
