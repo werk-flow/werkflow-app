@@ -78,17 +78,21 @@ function withSavedTicks(
   });
 }
 
-/** The server's list with what it cannot know yet: a tick, saved or still running, and a create in flight. */
+/**
+ * The server's list with what it cannot know yet: a tick, saved or still running, and a create in
+ * flight. A create's row has the id its step is saved under, so a list that has the step replaces it.
+ */
 function withUnsavedRows(
   scope: string | null,
   serverItems: JobInstructionItemWithDetails[],
   currentItems: RenderedInstructionItem[],
 ): RenderedInstructionItem[] {
+  const serverIds = new Set(serverItems.map((item) => item.id));
   return [
     ...withSavedTicks(scope, serverItems).map(
       (item) => currentItems.find((row) => row.isTicking && row.id === item.id) ?? item,
     ),
-    ...currentItems.filter((row) => row.isOptimistic),
+    ...currentItems.filter((row) => row.isOptimistic && !serverIds.has(row.id)),
   ];
 }
 
@@ -116,7 +120,7 @@ function withNewerSteps(
 ): JobInstructionItemWithDetails[] {
   const wasOnPage = new Set(lastPageItems.map((item) => item.id));
   const isOnPage = new Set(pageItems.map((item) => item.id));
-  const shown = new Map(currentItems.map((item) => [item.id, item]));
+  const shown = new Map(currentItems.filter((row) => !row.isOptimistic).map((row) => [row.id, row]));
   return [
     ...pageItems
       .filter((item) => shown.has(item.id) || !(wasOnPage.has(item.id) || readIds.has(item.id)))
@@ -151,24 +155,6 @@ function isOthersStep(
     !ownWrites.covers(event) &&
     (listOwner === undefined || listOwner === (owner.projectId ?? owner.jobId))
   );
-}
-
-/**
- * The rows with what a list read learned of a colleague's change, in the order shown now. A new step
- * by this person with the text of a running create is that create's row, so its answer brings it.
- */
-function withOthersSteps(
-  scope: string | null,
-  userId: string | undefined,
-  serverItems: JobInstructionItemWithDetails[],
-  currentItems: RenderedInstructionItem[],
-): RenderedInstructionItem[] {
-  const shownIds = new Set(currentItems.map((row) => row.id));
-  const creating = new Set(currentItems.filter((row) => row.isOptimistic).map((row) => row.content.trim()));
-  const items = serverItems.filter(
-    (item) => shownIds.has(item.id) || item.createdBy !== userId || !creating.has(item.content),
-  );
-  return inShownOrder(withUnsavedRows(scope, items, currentItems), currentItems);
 }
 
 /**
@@ -217,7 +203,6 @@ export function useJobInstructionItemList({
   refreshSignal,
 }: JobInstructionItemListOptions) {
   const scope = useTickScope();
-  const userId = useUserProfile().profile?.id;
   const [items, setRows] = useState<RenderedInstructionItem[]>(() => withSavedTicks(scope, initialItems));
   const rowChangesRef = useRef(0);
   const tickingIdsRef = useRef(new Set<string>());
@@ -288,7 +273,9 @@ export function useJobInstructionItemList({
     show: (serverItems) => {
       setIsReadSincePage(true);
       setReadIds((ids) => new Set([...ids, ...serverItems.map((item) => item.id)]));
-      setRows((currentItems) => withOthersSteps(scope, userId, serverItems, currentItems));
+      setRows((currentItems) =>
+        inShownOrder(withUnsavedRows(scope, serverItems, currentItems), currentItems),
+      );
     },
   });
 
