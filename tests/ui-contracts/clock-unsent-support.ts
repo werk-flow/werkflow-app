@@ -298,13 +298,14 @@ export function recorded(server: Server): Envelope[] {
 export async function keepLateChain(
   page: Page,
   base: LiveClockState,
-  chain: Array<[action: 'start' | 'switch' | 'end', capturedAt: string]>,
+  /** `switch` starts a break and `return` ends it: the app stores both as the action `switch`. */
+  chain: Array<[step: 'start' | 'switch' | 'return' | 'end', capturedAt: string]>,
   /** How many events the phone was given before: each gets an id of its own. */
   before = 0,
 ): Promise<void> {
   await page.evaluate(
     ({ userId, organizationId, base, chain, before }) => {
-      chain.forEach(([action, capturedAt], index) => {
+      chain.forEach(([step, capturedAt], index) => {
         const operationId = `50000000-0000-4000-8000-00000000030${before + index}`;
         localStorage.setItem(
           `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
@@ -312,12 +313,13 @@ export async function keepLateChain(
             userId,
             organizationId,
             operationId,
-            action,
+            action: step === 'return' ? 'switch' : step,
             selection: {
               start: { kind: 'work', allocationKind: 'unallocated', jobId: null },
               switch: { kind: 'break', allocationKind: 'none' },
+              return: { kind: 'work', allocationKind: 'unallocated', jobId: null },
               end: null,
-            }[action],
+            }[step],
             expectedSessionId: base.sessionId,
             expectedVersion: base.sessionVersion,
             capturedAt,
