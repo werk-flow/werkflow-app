@@ -20,7 +20,9 @@ const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
 // writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
-// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a connection that holds a stack port.
+// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a closed connection that holds the
+// database's port. As the real `ss`, it names one only when asked for every state (`-a` without `-l`) and
+// for a range of ports around it.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -41,7 +43,9 @@ esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
-if test "$4" = ss && test -s "$STUB/held"; then
+if test "$4" = ss && test -s "$STUB/held" && [[ $5 == -*a* && $5 != *l* ]] &&
+  [[ $6 =~ :([0-9]+)[^:]+:([0-9]+) ]] &&
+  ((BASH_REMATCH[1] <= 54322 && BASH_REMATCH[2] >= 54322)); then
   head -n 1 "$STUB/held"
   sed -i.done 1d "$STUB/held"
 fi
