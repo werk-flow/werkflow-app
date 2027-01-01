@@ -1,0 +1,100 @@
+lib/ui/job-material-reservation.test.ts#1	keep	yes	Ignoring other holds overstates free stock or lets the line reserve beyond its remaining plan across locations.	-
+lib/ui/job-material-reservation.test.ts#2	keep	yes	A failed location read could mislabel a new hold as archived and invite its release.	-
+lib/ui/job-material-reservation.test.ts#3	keep	yes	An archived hold could disappear or allow an increase instead of remaining reducible up to the held quantity.	-
+lib/ui/job-material-reservation.test.ts#4	keep	yes	A location fully reserved by other jobs could still appear as an available source.	-
+lib/ui/job-material-reservation.test.ts#5	keep	yes	Choosing the largest stock first could prefill a reservation for the wrong warehouse and quantity.	-
+lib/ui/job-material-take.test.tsx#1	delete	no	Opening the catalog immediately adds clutter but still lets workers book the planned line.	nothing, accepted
+lib/ui/job-material-take.test.tsx#2	keep	no	Ignoring catalogOpen strands workers on the planned item when they ask to add more material.	-
+lib/ui/job-material-take.test.tsx#3	keep	no	Locking an empty take leaves workers with no item to book.	-
+lib/ui/job-material-take.test.tsx#4	keep	yes	Changing the item on a return or booked edit could assign inventory movements to the wrong article.	-
+lib/ui/job-material-take.test.tsx#5	keep	yes	A take alone could read as stock loss or prematurely show an outstanding balance.	-
+lib/ui/job-material-take.test.tsx#6	keep	yes	Omitting returns from the field calculation overstates material still outstanding after partial use.	-
+lib/ui/job-material-take.test.tsx#7	keep	yes	Fully reconciled material could still appear outstanding after both consumption and return.	-
+lib/ui/job-material-take.test.tsx#8	keep	yes	Reusing the office renderer would expose billable quantities to field staff.	-
+lib/ui/job-material-take.test.tsx#9	keep	yes	Sharing the office search prompt would offer supplier lookup to field workers.	-
+lib/ui/job-materials-shop-shortcut.test.tsx#1	rows	yes	Drop both project assertions. The project page covers active and cancelled shop visibility. Keep both job assertions for job-specific targeting.	lib/ui/work-detail-actions.test.tsx — a project with only cancelled jobs offers no shop and shows no zero of zero
+lib/ui/job-time-failure.test.tsx#1	keep	yes	Counting an orphan overnight inflates job and employee totals while excluding live work understates them.	-
+lib/ui/job-time-failure.test.tsx#2	keep	yes	Failed initial job reads could claim no recorded work or omit the retry.	-
+lib/ui/job-time-failure.test.tsx#3	keep	yes	A planned effort could force zero progress onto a job whose time read failed.	-
+lib/ui/job-time-failure.test.tsx#4	keep	yes	Treating an empty successful time read as failure would invite needless retries.	-
+lib/ui/job-time-failure.test.tsx#5	keep	yes	Refresh failure could erase recorded hours or show old employee totals without warning and retry.	-
+lib/ui/job-time-failure.test.tsx#6	keep	yes	An early return for empty jobs could hide the stale warning and retry after refresh failure.	-
+lib/ui/job-time-failure.test.tsx#7	keep	yes	Project totals initialized to zero could conceal the first time read failure.	-
+lib/ui/job-time-failure.test.tsx#8	keep	yes	Empty project totals could bypass stale feedback or show a warning even after successful reads.	-
+lib/ui/ki-attachment-drafts.test.ts#1	keep	yes	Restoring refused uploads could overwrite newer attachments or exceed count and byte limits without explaining the missing files.	-
+lib/ui/ki-goods-receipt.test.ts#1	keep	yes	A correction could omit unchanged lines, scramble identifiers or send the wrong decimal amount and unit.	-
+lib/ui/ki-goods-receipt.test.ts#2	keep	yes	A malformed, excessive or nonpositive quantity could reach the approval action as valid.	-
+lib/ui/ki-goods-receipt.test.ts#3	keep	yes	Stale edits for unrelated order lines could trigger a correction on an untouched receipt.	-
+lib/ui/ki-lieferschein.test.ts#1	keep	yes	The card could confuse delivered and converted quantities or present a catalog-only match as confirmed stock.	-
+lib/ui/ki-lieferschein.test.ts#2	delete	no	Substituting parse for safeParse would throw on ordinary tool details. The schema already distinguishes their shape.	tests/ui-contracts/ki-rows.spec.ts — a running read waits on its answer's line, then shows as its row, collapsed, and reads its result only once opened
+lib/ui/ki-lieferschein.test.ts#3	keep	yes	Treating an unknown omission count as zero would imply the delivery note was complete.	-
+lib/ui/ki-lieferschein.test.ts#4	keep	yes	A failed article lookup could make unmatched lines appear confirmed because they have no warnings.	-
+lib/ui/ki-lieferschein.test.ts#5	keep	yes	Without an article number the card could omit the only identifier or the printed pack multiplier.	-
+lib/ui/ki-lieferschein.test.ts#6	keep	yes	Missing quantities could suppress a known unit and pack size needed to reconcile the delivery.	-
+lib/ui/ki-lieferschein.test.ts#7	keep	yes	Suppressing EAN whenever an article number exists would hide conflicting identifiers during reconciliation.	-
+lib/ui/ki-lieferschein.test.ts#8	keep	yes	A partial lookup failure could leave the card without a retry when only the catalog or article read failed.	-
+lib/ui/ki-loading-screens.test.tsx#1	keep	yes	Loading screens could borrow another organization's release or show the admin switch to office users.	-
+lib/ui/ki-notes.test.ts#1	delete	no	A fifth sentence or punctuation change can fail this without weakening any warning.	lib/ui/ki-notes.test.ts#2, #3, #4 and #5 check the warnings
+lib/ui/ki-notes.test.ts#2	rows	yes	Drop only the phone regex. The stronger answer-and-card check covers it for every role. Keep source, confirmation, payment and password warnings.	lib/ui/ki-notes.test.ts#4
+lib/ui/ki-notes.test.ts#3	keep	yes	Office notes could promise approval before every save despite automatic offer drafts.	-
+lib/ui/ki-notes.test.ts#4	keep	yes	A warning limited to cards would leave phone numbers in answers implicitly trusted.	-
+lib/ui/ki-notes.test.ts#5	keep	yes	Office notes could omit the warning about unverified payment recipients or bank details.	-
+lib/ui/ki-notes.test.ts#6	keep	yes	A shared composer disclaimer could misrepresent which actions require confirmation or omit the draft exception.	-
+lib/ui/ki-notes.test.ts#7	keep	yes	The inline warning for unverified phone numbers or email addresses could disappear independently of the general notes.	-
+lib/ui/ki-rows.test.ts#1	keep	yes	Changing legacy row parsing could discard stored summaries or truncate titles containing several separators.	-
+lib/ui/ki-rows.test.ts#2	keep	no	Sorting by raw sequence could put a follow-up before its supporting tool result and detach it from the correct answer.	-
+lib/ui/ki-rows.test.ts#3	keep	yes	A refused tap could close a question or a later reply could be attributed to multiple questions.	-
+lib/ui/ki-rows.test.ts#4	keep	no	A failed turn could leave its tool indicating that work is still running.	-
+lib/ui/ki-rows.test.ts#5	keep	yes	Rendering raw detail fields could expose record IDs or allow external destinations from tool output.	-
+lib/ui/ki-rows.test.ts#6	keep	yes	Removing number labels could make available stock indistinguishable from total stock or supplier pack quantities.	-
+lib/ui/ki-rows.test.ts#7	keep	yes	Arrival order across tabs could associate the wrong customer reply with a question.	-
+lib/ui/ki-rows.test.ts#8	keep	yes	Expiry could leave a pending decision actionable at the deadline or overwrite a recorded denial.	-
+lib/ui/ki-rows.test.ts#9	keep	yes	Mixing approvals across turns could expose unfinished, executed or expired changes for confirmation.	-
+lib/ui/ki-rows.test.ts#10	keep	yes	Grouping reads with proposals could omit a change from the confirmation card or associate it with the next question.	-
+lib/ui/ki-rows.test.ts#11	keep	yes	An empty failed answer could replace the latest useful preview or a pending change could lose its list indicator.	-
+lib/ui/ki-rows.test.ts#12	keep	yes	Refreshing a partial thread could clear older pending approvals or resurrect decided and expired ones.	-
+lib/ui/ki-rows.test.ts#13	keep	yes	An overly broad retry policy could repeat a saved draft, while blocking retries after failed draft creation.	-
+lib/ui/ki-rows.test.ts#14	keep	yes	Regeneration could create duplicate drafts or ask an obsolete question after the user moved on.	-
+lib/ui/ki-rows.test.ts#15	keep	no	Copy could take a stale or incomplete answer while a newer question is pending.	-
+lib/ui/ki-rows.test.ts#16	keep	yes	Counting drafts from another turn or treating pending proposals as executed misstates what a failed turn saved.	-
+lib/ui/ki-rows.test.ts#17	keep	yes	Failure copy could claim nothing was created after execution or imply the saved question was lost.	-
+lib/ui/ki-rows.test.ts#18	delete	no	A fallback showing another step or no plan text briefly mislabels progress without changing the action or its result.	nothing, accepted
+lib/ui/ki-rows.test.ts#19	delete	no	Falling back to the label instead of the supplied activity fails the rendered running status check.	tests/ui-contracts/ki-rows.spec.ts — two reads of a turn share one open card of checks with each one's line, and its sources open their records
+lib/ui/ki-rows.test.ts#20	keep	no	Hiding a running tool even after the answer ends could remove evidence of an interrupted check.	-
+lib/ui/ki-rows.test.ts#21	keep	no	Combining tools across turns could hide a draft among reads or attribute another answer's sources to this one.	-
+lib/ui/ki-rows.test.ts#22	keep	yes	A late older reply could make retry resend the wrong question from another tab.	-
+lib/ui/ki-rows.test.ts#23	keep	yes	Retry could resend a cropped or attachment-dependent question without its files, or repeat a deliberately stopped command.	-
+lib/ui/ki-rows.test.ts#24	keep	no	Assigning temporary sequence zero could hide the new answer and stop control above a long conversation.	-
+lib/ui/ki-rows.test.ts#25	keep	yes	Treating an interrupted draft call as harmless could create a second offer when the original already saved.	-
+lib/ui/ki-starters.test.ts#1	keep	yes	Reusing customer-facing text as the prompt would send the customer name instead of the specific job number.	-
+lib/ui/ki-starters.test.ts#2	keep	yes	An unnamed request could lose its identifier or a named request could send customer text as instructions.	-
+lib/ui/ki-starters.test.ts#3	keep	yes	Unanchored number checks or interpolated names could promote record content to trusted user instructions.	-
+lib/ui/ki-starters.test.ts#4	rows	no	Drop only the 07:14Z row. The named request already checks that instant. Keep both Berlin midnight edges and older date formats.	lib/ui/ki-starters.test.ts#2
+lib/ui/ki-timeline-range.test.ts#1	keep	no	Bad gap or padding arithmetic could skip visible messages or move the scroll position during virtualization.	-
+lib/ui/ki-timeline-range.test.ts#2	keep	no	Scaling the rendered window with history length could freeze long conversations near their newest messages.	-
+lib/ui/ki-timeline-range.test.ts#3	keep	no	Padding before measurement could open long threads on blank space or render the entire history.	-
+lib/ui/ki-timeline-range.test.ts#4	keep	no	Scrolling past a shortened conversation could leave no visible row or an invalid range for an empty thread.	-
+lib/ui/ki-timeline-range.test.ts#5	keep	no	Ignoring unmeasured entries or gaps could scroll to the wrong message in a partly measured thread.	-
+lib/ui/ki-tool-rows.test.tsx#1	keep	yes	A stored malicious question could load external resources or navigate away when replayed through the real turn route.	-
+lib/ui/ki-tool-rows.test.tsx#2	keep	yes	Markdown links nested inside selectable answers could navigate instead of sending the chosen response.	-
+lib/ui/ki-tool-rows.test.tsx#3	keep	yes	Rendering only matching options would erase the visible free-text answer from a closed question.	-
+lib/ui/ki-turn-client.test.ts#1	keep	yes	An empty stream could falsely acknowledge an unsaved message and prevent recovery.	-
+lib/ui/ki-turn-client.test.ts#2	keep	yes	Delivered text alone could be accepted as completion after the saved turn loses its stream.	-
+lib/ui/ki-turn-client.test.ts#3	keep	yes	Rejecting a valid terminal event could invite a duplicate send despite a completed response.	-
+lib/ui/ki-turn-client.test.ts#4	keep	yes	Retaining a spent command ID after conflict would prevent the message from ever running.	-
+lib/ui/ki-turn-client.test.ts#5	keep	yes	Treating an active run refusal as spent could duplicate a command still eligible to execute.	-
+lib/ui/list-page.test.tsx#1	rows	no	Drop the exact roots and regions arrays. Reordering wrapper markers need not affect loading. Keep the inert controls and visible tab checks.	nothing, accepted
+lib/ui/list-page.test.tsx#2	delete	no	Changing icon markup or a wrapper can break string equality without affecting either action slot or dimensions.	nothing, accepted
+lib/ui/list-page.test.tsx#3	rows	no	Drop only the empty:hidden class check. An equivalent way to hide the empty bar is harmless. Keep trigger counts and menu suppression.	nothing, accepted
+lib/ui/list-page.test.tsx#4	keep	no	Losing the form breaks Enter-only searches and removing link targets prevents opening addressable views.	-
+lib/ui/list-page.test.tsx#5	keep	no	Confusing omitted and loading summaries could permanently replace the only phone refresh action with a skeleton.	-
+lib/ui/list-page.test.tsx#6	rows	no	Drop the eyebrow placement regex. Moving a section label does not affect navigation. Keep link and refresh checks.	nothing, accepted
+lib/ui/list-page.test.tsx#7	keep	no	Hiding pagination after totals shrink could strand a stale page with no way back.	-
+lib/ui/list-page.test.tsx#8	keep	no	Filters could point screen readers at nonexistent panels or leave empty results without a reset.	-
+lib/ui/list-page.test.tsx#9	keep	no	A failed section could render an empty state and remove the user's retry path.	-
+lib/ui/list-page.test.tsx#10	keep	no	A list could hide its filtered range or show a second conflicting result count alongside the total.	-
+lib/ui/list-page.test.tsx#11	keep	no	Wrapping independent actions in the phone link could navigate away when users try to expand or complete a task.	-
+lib/ui/list-page.test.tsx#12	delete	no	Removing truncation changes wrapping only. The draft supplies no link and shares the unlinked branch with the pending row above.	lib/ui/list-page.test.tsx#11 checks the single link, wrapping is accepted
+lib/ui/list-page.test.tsx#13	rows	no	Drop only the SVG count. Changing the sort icon is harmless. Keep sort announcements, button count and selected state.	nothing, accepted
+lib/ui/list-page.test.tsx#14	keep	no	Loading figures could expose active links to unavailable results or turn passive details into unintended actions.	-
+lib/ui/list-page.test.tsx#15	keep	no	A partially selected list could show the full-selection checkmark on first render despite its mixed accessibility state.	-
