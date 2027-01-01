@@ -640,6 +640,30 @@ test('DATEV counts characters and keeps an overlong company name when switching 
   await expect(name).toHaveAccessibleDescription('Noch 9 Zeichen');
 });
 
+test('DATEV blur only marks the field just left and submit still focuses the first error', async ({
+  page,
+}) => {
+  const dialog = await openNumberDetails(page);
+  await dialog.getByRole('radio', { name: 'Nachname und Vorname' }).check();
+  const postal = dialog.getByLabel('PLZ');
+  const surname = dialog.getByRole('textbox', { name: 'Nachname', exact: true });
+  await postal.fill('12B');
+  await postal.press('Tab');
+  await expect(postal).toHaveAccessibleDescription(/höchstens 10 Ziffern/);
+  await expect(dialog.getByText(/Nachnamen an|gültiges Länderkürzel/)).toHaveCount(0);
+  await postal.fill('12345');
+  await postal.press('Tab');
+  await expect(postal).toHaveAccessibleDescription('');
+  await surname.focus();
+  await surname.press('Tab');
+  await expect(surname).toHaveAccessibleDescription(/Nachnamen an/);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(surname).toBeFocused();
+  await expect(dialog.getByLabel('Länderkürzel', { exact: true })).toHaveAccessibleDescription(
+    /gültiges Länderkürzel/,
+  );
+});
+
 for (const width of [375, 1280])
   test(`a month opens the folded account and focuses the visible input at ${width}`, async ({ page }) => {
     await open(page, 'saved', width, 'buero', '?konto=5');

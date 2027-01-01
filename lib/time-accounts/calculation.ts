@@ -325,6 +325,7 @@ function buildSupplementBuckets(
 export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): EmployeePeriodCalculation {
   assertIsoDate(input.periodStart);
   assertIsoDate(input.periodEnd);
+  assertIsoDate(input.accountOpenedOn);
   if (input.periodEnd < input.periodStart) throw new Error('invalid_period');
 
   const inPeriod = (localDate: string): boolean =>
@@ -353,7 +354,16 @@ export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): 
   const vacationMinutes = relevantTargets.reduce((total, target) => total + target.vacationMinutes, 0);
   const sicknessMinutes = relevantTargets.reduce((total, target) => total + target.sicknessMinutes, 0);
   const accountEventMinutes = relevantEvents.reduce((total, event) => total + event.minutes, 0);
-  const periodDeltaMinutes = creditedMinutes - targetMinutes + accountEventMinutes;
+  // Only the days the account counts; the totals above stay those of the whole month.
+  const sinceOpening = (localDate: string): boolean => localDate >= input.accountOpenedOn;
+  const overTargetMinutes =
+    activityBuckets
+      .filter((bucket) => sinceOpening(bucket.localDate))
+      .reduce((total, bucket) => total + bucket.creditedMinutes, 0) -
+    relevantTargets
+      .filter((target) => sinceOpening(target.localDate))
+      .reduce((total, target) => total + target.targetMinutes, 0);
+  const periodDeltaMinutes = overTargetMinutes + accountEventMinutes;
 
   return {
     employeeRecordId: input.employeeRecordId,
@@ -370,7 +380,7 @@ export function calculateEmployeePeriod(input: EmployeePeriodCalculationInput): 
     sicknessMinutes,
     accountEventMinutes,
     periodDeltaMinutes,
-    overtimeCandidateMinutes: Math.max(0, creditedMinutes - targetMinutes),
+    overtimeCandidateMinutes: Math.max(0, overTargetMinutes),
     previousBalanceMinutes: input.previousBalanceMinutes,
     closingBalanceMinutes: input.previousBalanceMinutes + periodDeltaMinutes,
     hasAuthoritativeTargets: hasScheduleTargets(relevantTargets),

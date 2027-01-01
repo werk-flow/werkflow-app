@@ -61,6 +61,7 @@ answerReads({
   'job-details': readJobDetails,
   'assignment-team-options': () => new Promise(() => undefined),
   'next-job-number': () => ({ success: true, jobNumber: 'AUF-2026-156' }),
+  'next-project-number': () => ({ success: true, projectNumber: 'P1' }),
   'published-work-templates': () => ({ success: true, data: [] }),
   'next-request-number': () => ({ success: true, requestNumber: 'ANF-2026-0001' }),
   // No contract waits for an own correction or submission.

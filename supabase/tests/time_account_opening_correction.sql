@@ -232,7 +232,8 @@ begin
       'policy_version_id', null, 'previous_balance_minutes', 0, 'target_minutes', 0,
       'source_seconds', 0, 'source_minutes', 0, 'credited_minutes', 0, 'vacation_minutes', 0,
       'sickness_minutes', 0, 'account_event_minutes', 0, 'period_delta_minutes', 0,
-      'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false))
+      'overtime_candidate_minutes', 0, 'closing_balance_minutes', 0, 'authoritative_targets', false,
+      'account_opened_on', (select opened_on from public.time_accounts where employee_record_id = record_id)))
      from unnest(array[v_admin_record, v_employee]) as person(record_id)),
     '[]', '[]', '[]', '16700000-0000-0000-0000-000000000030', repeat('9', 64));
   perform public.close_time_period(

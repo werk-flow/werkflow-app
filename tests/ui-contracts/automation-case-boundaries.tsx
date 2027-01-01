@@ -185,6 +185,10 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
+  'sent-without-address': {
+    ...sentCase,
+    sent: { ...sent, request: { ...sent.request, callerAddress: null } },
+  },
   closed: { ...sentCase, sent: { ...sent, request: closedRequest } },
   'corrected-phone': {
     ...sentCase,
