@@ -339,7 +339,8 @@ test('Heute pulls once without signal and once after it is back', () => {
 const RUNS_EVERY_FLOW = [
   "await logged( name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`], ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []), ...files, ],",
   '} catch (error) { const xctest = new Map(',
-  'const next = secondStart({ platform, start, keyboard: checks, output: says(), xctest, flows: files.map(',
+  'const next = secondStart({ platform, start, keyboard: checks, output: says(),',
+  "appCrashed: readdirSync(results, { encoding: 'utf8', recursive: true }).some( (file) => basename(file) === 'crash-report.txt', ), xctest, flows: files.map(",
   'if (next) { if (next.earlierFailure) process.exitCode = 1;',
   'console.warn(`::warning title=Maestro second start::${message}`);',
   "appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\\n`); return maestro('flows-second-start', next.files, 2);",

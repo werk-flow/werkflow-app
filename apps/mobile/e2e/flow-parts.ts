@@ -65,9 +65,11 @@ export function secondStart(run: {
   keyboard: boolean;
   flows: readonly { file: string; name: string }[];
   output: string;
+  appCrashed: boolean;
   xctest: ReadonlyMap<string, string>;
 }) {
-  if (run.platform !== 'ios' || run.start !== 1) return;
+  // An app that died is a real failure, and it can take the driver with it.
+  if (run.platform !== 'ios' || run.start !== 1 || run.appCrashed) return;
   const results = new Map(
     Array.from(run.output.matchAll(/^\[(Passed|Failed)\] (.+) \([^)]+\)$/gm), ([, result, name]) => [
       name,

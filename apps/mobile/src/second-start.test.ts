@@ -21,6 +21,7 @@ const run = {
 [Passed] Einsatz (11s)
 [Failed] ${interrupted} (2m 5s)
 [Failed] Today without signal (10s)`,
+  appCrashed: false,
   xctest: new Map([
     ['Keyboard ready', 'started'],
     ['Einsatz', 'started'],
@@ -77,6 +78,10 @@ test('an assertion, a lost tap or a driver that went on cannot start another run
     const xctest = new Map(run.xctest).set(interrupted, log).set('Today without signal', log);
     expect(plan.secondStart({ ...run, xctest }), log).toBeUndefined();
   }
+});
+
+test('a crash of the app itself keeps the job red, also beside a driver crash', () => {
+  expect(plan.secondStart({ ...run, appCrashed: true })).toBeUndefined();
 });
 
 test('a passed flow or a missing log cannot move a cumulative crash into the next failure', () => {

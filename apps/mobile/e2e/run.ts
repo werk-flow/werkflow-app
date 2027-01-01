@@ -345,6 +345,10 @@ try {
           start,
           keyboard: checks,
           output: says(),
+          // Maestro writes this file when the app under test died during a flow.
+          appCrashed: readdirSync(results, { encoding: 'utf8', recursive: true }).some(
+            (file) => basename(file) === 'crash-report.txt',
+          ),
           xctest,
           flows: files.map((file) => {
             const [header] = z.array(z.unknown()).parse(Bun.YAML.parse(readFileSync(file, 'utf8')));
