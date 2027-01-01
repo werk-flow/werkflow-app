@@ -1140,6 +1140,14 @@ test('the last step names a photo to take again only when it opens at 375 px', a
         ).length,
     ),
   ).toBe(0);
+  // Nor does „Weiter“ cover its last line, as it would below a box of a fixed height.
+  const next = await page.getByRole('button', { name: 'Weiter', exact: true }).boundingBox();
+  const lastLineEnd = await advice.evaluate((status) => {
+    const text = document.createRange();
+    text.selectNodeContents(status);
+    return text.getBoundingClientRect().bottom;
+  });
+  expect(lastLineEnd).toBeLessThanOrEqual(next?.y ?? 0);
   // Who saw the request there and goes on is not asked again.
   await page.clock.runFor(1000);
   await passPlate(page);
