@@ -108,7 +108,9 @@ const world = installActionWorld(
         updated_at: now,
       },
     ],
-    client_sites: [{ id: siteId, organization_id: ORGANIZATION_A, client_id: clientId }],
+    client_sites: [
+      { id: siteId, access_notes: 'Hinterhof', organization_id: ORGANIZATION_A, client_id: clientId },
+    ],
     client_contacts: [],
     jobs: [
       jobRow('job-in-project', ORGANIZATION_A, projectId, clientId),
@@ -129,6 +131,7 @@ const world = installActionWorld(
       {
         organization_id: ORGANIZATION_A,
         user_id: colleagueId,
+        person: { first_name: 'Team', last_name: 'Nord' },
         job_id: 'sibling-in-project',
         'jobs.project_id': projectId,
       },
@@ -233,6 +236,23 @@ assert.deepEqual(await actions.getProjectByNumber('P-2026-900'), {
   success: false,
   error: 'project_not_found',
 });
+const { readProjectOfficeFacts } = await import('@/lib/projects/project-office-facts');
+for (const role of ['admin', 'buero'] as const) {
+  const office = { orgId: ORGANIZATION_A, role };
+  const facts = await readProjectOfficeFacts(office, byNumber.details);
+  assert.equal(facts?.location?.site?.accessNotes, 'Hinterhof');
+  assert.deepEqual(facts?.names, { 'job-in-project': ['Unbekannt'], 'sibling-in-project': ['Team Nord'] });
+  assert.equal(await readProjectOfficeFacts({ ...office, orgId: ORGANIZATION_B }, byNumber.details), null);
+  world.failingTables.add('job_assignments');
+  const failed = await readProjectOfficeFacts(office, byNumber.details);
+  assert.equal(failed?.names, null);
+  assert.equal(failed?.location?.site?.accessNotes, 'Hinterhof');
+  world.failingTables.clear();
+}
+assert.equal(
+  await readProjectOfficeFacts({ orgId: ORGANIZATION_A, role: 'employee' }, byNumber.details),
+  null,
+);
 // A failed read is a load failure the page shows, never a missing project.
 world.failingTables.add('projects');
 assert.deepEqual(await actions.getProjectByNumber('P-2026-002'), { success: false, error: 'load_failed' });

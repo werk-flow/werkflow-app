@@ -260,13 +260,15 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
     return { success: false, error: 'copy_failed' };
   }
 
-  // The object exists first; only a refused registration discards it.
+  // The object exists first; only a refused registration discards it. A source that has another
+  // file by now is a refusal.
   const { data, error } = await auth.context.admin.rpc(
-    'copy_document',
-    rpcArgs('copy_document', {
+    'copy_document_file',
+    rpcArgs('copy_document_file', {
       p_actor_id: auth.context.userId,
       p_organization_id: auth.context.orgId,
       p_source_document_id: existing.document.id,
+      p_source_storage_path: existing.document.storage_path,
       p_document_id: documentId,
       p_folder_id: input.targetFolderId || null,
       p_storage_path: storagePath,
@@ -277,7 +279,7 @@ export async function copyDocument(rawInput: CopyDocumentInput): Promise<Documen
     const failure = documentWriteFailure(
       'Failed to create copied document metadata',
       error,
-      ['document_not_found', 'protected_document_boundary', 'folder_not_found'],
+      ['document_not_found', 'protected_document_boundary', 'folder_not_found', 'version_conflict'],
       'copy_failed',
     );
     if (isConfirmedWriteRefusal(error)) {
@@ -333,8 +335,8 @@ export async function restoreDocument(rawDocumentId: string): Promise<DocumentMu
   const existing = await getDeletedDocumentForManager(auth.context, documentId);
   if (!existing.success) return existing;
 
-  // The function restores into the document's folder, or without one when it is gone, and numbers
-  // a name that is taken there.
+  // Keep sending p_display_name for compatibility. The function restores into the document's folder,
+  // or without one when it is gone, and numbers the locked name only if it is taken there.
   const { error } = await auth.context.admin.rpc('restore_document', {
     p_actor_id: auth.context.userId,
     p_organization_id: auth.context.orgId,

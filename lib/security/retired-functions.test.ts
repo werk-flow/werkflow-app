@@ -96,6 +96,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  copy_document:
+    'the deployed production build copies a document through it, without the path of the file it copied; copy_document_file replaced it (werk-flow/werkflow-planning#1527), so move the seed in lib/testing/runs/recovery-rehearsal.ts to that function and drop it in the first migration after the next production release',
   update_work_schedule:
     'the deployed production build corrects a Wochenplan through it, without the values the form opened with; update_shown_work_schedule replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
   update_employment_condition:
@@ -136,6 +138,10 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'an app build from before set_off_shown_supplier_credit sets a credit off through it without the amounts its page showed (werk-flow/werkflow-planning#1589); drop it in the first migration after the production release that ships that function',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
+  get_supplier_invoice_reversals: reversalScreen,
+  reverse_expected_supplier_credit_entry: reversalScreen,
+  reverse_supplier_credit_set_off: reversalScreen,
+  unlink_supplier_invoice_order: reversalScreen,
 };
 
 const migrationsDirectory = join(repositoryRoot, 'supabase/migrations');
