@@ -117,7 +117,7 @@ for (const [message, error] of [
   ['request_not_found', 'request_not_found'],
   ['not_authorized', 'not_authorized'],
   ['connection failure', 'load_failed'],
-]) {
+] as const) {
   world.rpc = () => ({ data: null, error: { message } });
   for (const refused of [
     actions.convertRequestToProject(openRequestId, conversion, conversionKey),

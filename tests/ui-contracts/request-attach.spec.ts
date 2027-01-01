@@ -204,7 +204,7 @@ test('a project number suggested after the first press never changes the retry',
     await page.evaluate((suggested) => {
       window.uiContractSuggestProjectNumber?.(suggested);
       // The next opening of the target reads again and sets its own.
-      window.uiContractSuggestProjectNumber = undefined;
+      delete window.uiContractSuggestProjectNumber;
     }, projectNumber);
   };
   await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
