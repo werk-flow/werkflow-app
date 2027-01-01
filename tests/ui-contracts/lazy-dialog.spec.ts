@@ -271,6 +271,22 @@ test('a field of the job page saves with the value it opened with, not with a co
     .toEqual([{ estimatedDurationMinutes: 150, expected: { estimatedDurationMinutes: null } }]);
 });
 
+test('the customer dialog of the job page saves with the Einsatzort it opened with, not with a colleague’s newer one', async ({
+  page,
+}) => {
+  await openWarnedJob(page, 'planning');
+  await setDownloads(page, 'work');
+  await page.getByRole('button', { name: 'Kunde zuordnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Kunde zum Auftrag hinzufügen' });
+  await expect(dialog).toBeVisible();
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
+  await expect(page.getByText('Heizkörper tauschen')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWarnings?.edits))
+    .toEqual([{ clientId: '', expected: { clientId: null, siteId: null, contactId: null } }]);
+});
+
 test('a confirmed crew save runs until the next warning has downloaded, and taking that back saves nothing', async ({
   page,
 }) => {

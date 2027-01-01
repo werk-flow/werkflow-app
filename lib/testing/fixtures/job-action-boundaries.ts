@@ -398,6 +398,7 @@ for (const edit of [
 // A customer change clears the Einsatzort and the Ansprechpartner, so it compares them too.
 await actions.updateJob(assignedJobId, { clientId: '', expected: { ...noRelations, clientId } });
 // So does a project with another customer; one with the job's own customer leaves all three alone.
+// Each of the two compares the other, so a customer and a project saved at once never both land.
 for (const linkedProjectId of [projectWithoutClientId, projectId])
   await actions.updateJob(assignedJobId, {
     projectId: linkedProjectId,
@@ -409,12 +410,16 @@ await actions.updateJob(ownClientJobId, { title: 'Bad', expected: { title: 'Heiz
 await actions.updateJob(projectId, { title: 'Bad' });
 assert.deepEqual(sentChanges, [
   { title: 'Bad', _expected: { title: 'Heizungswartung' } },
-  { client_id: clientId, location: null, _expected: { client_id: null, location: ' Hof ' } },
+  {
+    client_id: clientId,
+    location: null,
+    _expected: { project_id: projectId, client_id: null, location: ' Hof ' },
+  },
   {
     client_id: null,
     site_id: null,
     contact_id: null,
-    _expected: { client_id: clientId, site_id: null, contact_id: null },
+    _expected: { project_id: null, client_id: clientId, site_id: null, contact_id: null },
   },
   {
     project_id: projectWithoutClientId,
@@ -423,7 +428,7 @@ assert.deepEqual(sentChanges, [
     contact_id: null,
     _expected: { project_id: null, client_id: clientId, site_id: null, contact_id: null },
   },
-  { project_id: projectId, _expected: { project_id: null } },
+  { project_id: projectId, _expected: { project_id: null, client_id: clientId } },
   { title: 'Bad', _expected: { title: 'Heizungswartung' } },
   { title: 'Bad', client_id: clientId },
 ]);

@@ -63,6 +63,7 @@ export function lazyDialog<P extends { open: boolean; onOpenChange: (open: boole
 }
 
 const MEMBER = '9a000000-0000-4000-8000-000000000201';
+const COLLEAGUES_SITE = '9a000000-0000-4000-8000-000000000202';
 
 const evaluation: AssignmentEvaluation = {
   jobId: job.id,
@@ -149,12 +150,13 @@ const members: OrgMemberOption[] = [
 
 function JobPage(): ReactElement {
   const [liveJob, setLiveJob] = useState(job);
-  // A route refresh brings a colleague's title, duration and effort.
+  // A route refresh brings a colleague's title, Einsatzort, duration and effort.
   useEffect(() => {
     const refresh = () =>
       setLiveJob({
         ...job,
         title: 'Heizkörper tauschen',
+        siteId: COLLEAGUES_SITE,
         estimatedDurationMinutes: 60,
         plannedWorkingMinutes: 150,
       });
@@ -180,6 +182,7 @@ function JobPage(): ReactElement {
       <h1>Komponentenverträge</h1>
       <Button onClick={assignment.openAssignDialog}>Zuweisen</Button>
       <Button onClick={() => dialogs.handleEditDialogOpenChange(true)}>Auftrag bearbeiten</Button>
+      <Button onClick={() => dialogs.setShowClientDialog(true)}>Kunde zuordnen</Button>
       <CreateJobDialog members={members} />
       <MetadataSection title="Details" fields={metadataFields} isEditable />
       <JobDetailContentDialogs

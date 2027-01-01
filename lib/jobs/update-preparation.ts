@@ -251,6 +251,7 @@ function jobUpdateArguments({
   jobId,
   actorId,
   input,
+  resultingProjectId,
   updateData,
   assignmentAssessment,
   finalSelectedUserIds,
@@ -259,6 +260,7 @@ function jobUpdateArguments({
   jobId: string;
   actorId: string;
   input: JobUpdateChanges;
+  resultingProjectId: string | null;
   updateData: Record<string, unknown>;
   assignmentAssessment: AssignmentEvaluation | null;
   finalSelectedUserIds: string[] | null;
@@ -275,8 +277,14 @@ function jobUpdateArguments({
       : null;
   const opened = input.expected && {
     ...input.expected,
-    // A new project or customer opened with these three; one the edit leaves alone is not compared.
-    clientId: 'client_id' in updateData ? input.expected.clientId : undefined,
+    // A new customer belongs to the project read above, and a new project to the customer the form showed:
+    // the other one, saved between this read and the write, refuses the edit.
+    projectId:
+      input.clientId !== undefined && input.projectId === undefined
+        ? resultingProjectId
+        : input.expected.projectId,
+    clientId: 'client_id' in updateData || input.projectId ? input.expected.clientId : undefined,
+    // These two are compared only when the edit replaces them.
     siteId: 'site_id' in updateData ? input.expected.siteId : undefined,
     contactId: 'contact_id' in updateData ? input.expected.contactId : undefined,
     // A new date assesses the team again: the people the server read must still be the team.
@@ -302,12 +310,14 @@ function jobUpdateArguments({
   });
 }
 
-/** The job columns the edit changes, after its references and customer were checked. */
+/** The project the edit leaves and the job columns it changes, after its references and customer were checked. */
 async function checkedJobChanges(
   admin: AdminClient,
   orgId: string,
   { jobId, input, existing }: { jobId: string; input: JobUpdateChanges; existing: StoredJob },
-): Promise<{ success: true; updateData: Record<string, unknown> } | ActionFailure> {
+): Promise<
+  { success: true; resultingProjectId: string | null; updateData: Record<string, unknown> } | ActionFailure
+> {
   const references = await checkJobReferences(admin, orgId, { jobId, input, existing });
   if (!references.success) return references;
   const { resultingProjectId, inheritedProjectClientId } = references;
@@ -322,6 +332,7 @@ async function checkedJobChanges(
 
   return {
     success: true,
+    resultingProjectId,
     updateData: jobChangeColumns({
       input,
       existing,
@@ -399,7 +410,7 @@ export async function prepareJobUpdate({
 
   const changes = await checkedJobChanges(admin, orgId, { jobId, input, existing });
   if (!changes.success) return changes;
-  const { updateData } = changes;
+  const { resultingProjectId, updateData } = changes;
 
   const shouldAssessAssignments = input.selectedUserIds !== undefined || input.plannedDate !== undefined;
   let assignmentAssessment: AssignmentEvaluation | null = null;
@@ -447,6 +458,7 @@ export async function prepareJobUpdate({
       jobId,
       actorId,
       input,
+      resultingProjectId,
       updateData,
       assignmentAssessment,
       finalSelectedUserIds,

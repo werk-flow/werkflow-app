@@ -33,8 +33,9 @@ type JobDetailRelationDialogsProps = {
 
 type SaveJobDetailClientInput = Pick<
   JobDetailRelationDialogsProps,
-  'liveJob' | 'parentProject' | 'applyLiveJobPatch' | 'setShowClientDialog'
+  'parentProject' | 'applyLiveJobPatch' | 'setShowClientDialog'
 > & {
+  openedJob: JobWithDetails;
   clientId: string;
   setClientSaveError: (error: string | null) => void;
 };
@@ -42,7 +43,7 @@ type SaveJobDetailClientInput = Pick<
 /** Saves the customer on the parent project, or else on the job; the dialog closes only on success. */
 async function saveJobDetailClient({
   clientId,
-  liveJob,
+  openedJob,
   parentProject,
   applyLiveJobPatch,
   setClientSaveError,
@@ -57,7 +58,7 @@ async function saveJobDetailClient({
         return;
       }
     } else {
-      const result = await updateJob(liveJob.id, { clientId, expected: openedRelations(liveJob) });
+      const result = await updateJob(openedJob.id, { clientId, expected: openedRelations(openedJob) });
       if (!result.success && result.error !== 'no_changes') {
         setClientSaveError(
           result.error === 'job_changed' ? CHANGED_MEANWHILE : 'Der Kunde konnte nicht gespeichert werden.',
@@ -78,8 +79,9 @@ async function saveJobDetailClient({
 
 type SaveJobDetailProjectInput = Pick<
   JobDetailRelationDialogsProps,
-  'liveJob' | 'applyLiveJobPatch' | 'suppressRefreshRef' | 'setShowProjectDialog'
+  'applyLiveJobPatch' | 'suppressRefreshRef' | 'setShowProjectDialog'
 > & {
+  openedJob: JobWithDetails;
   chosenProject: JobEntityOption;
   setProjectSaveError: (error: string | null) => void;
   replaceRoute: (href: string) => void;
@@ -88,7 +90,7 @@ type SaveJobDetailProjectInput = Pick<
 /** Moves the job into the chosen project, then follows its new project URL. */
 async function saveJobDetailProject({
   chosenProject,
-  liveJob,
+  openedJob,
   applyLiveJobPatch,
   suppressRefreshRef,
   setProjectSaveError,
@@ -98,9 +100,9 @@ async function saveJobDetailProject({
   suppressRefreshRef.current = true;
   let result: Awaited<ReturnType<typeof updateJob>>;
   try {
-    result = await updateJob(liveJob.id, {
+    result = await updateJob(openedJob.id, {
       projectId: chosenProject.value,
-      expected: { projectId: liveJob.projectId, ...openedRelations(liveJob) },
+      expected: { projectId: openedJob.projectId, ...openedRelations(openedJob) },
     });
   } catch {
     suppressRefreshRef.current = false;
@@ -131,7 +133,7 @@ async function saveJobDetailProject({
     });
   }
 
-  const nextJobNumber = result.success ? result.job.jobNumber : liveJob.jobNumber;
+  const nextJobNumber = result.success ? result.job.jobNumber : openedJob.jobNumber;
   // The dialog only opens for a job without a project and saves a selected one.
   if (!nextJobNumber || !chosenProject.number) {
     // updateJob's response already rendered the route.
@@ -161,6 +163,10 @@ export function JobDetailRelationDialogs({
   const [projectSaveError, setProjectSaveError] = useState<string | null>(null);
   const { run: runClientUpdateTask, isPending: isUpdatingClient } = usePendingTask();
   const { run: runProjectUpdateTask, isPending: isUpdatingProject } = usePendingTask();
+  // A page refresh while a dialog is open does not replace the relations its save compares.
+  const open = showClientDialog || showProjectDialog;
+  const [opened, setOpened] = useState({ open, job: liveJob });
+  if (open !== opened.open) setOpened({ open, job: liveJob });
 
   // updateProject's and updateJob's responses render the route, so no refresh follows a save.
   const handleClientSave = async (clientId: string) => {
@@ -168,7 +174,7 @@ export function JobDetailRelationDialogs({
     void runClientUpdateTask(() =>
       saveJobDetailClient({
         clientId,
-        liveJob,
+        openedJob: opened.job,
         parentProject,
         applyLiveJobPatch,
         setClientSaveError,
@@ -182,7 +188,7 @@ export function JobDetailRelationDialogs({
     void runProjectUpdateTask(() =>
       saveJobDetailProject({
         chosenProject,
-        liveJob,
+        openedJob: opened.job,
         applyLiveJobPatch,
         suppressRefreshRef,
         setProjectSaveError,
