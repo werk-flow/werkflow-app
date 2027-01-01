@@ -27820,20 +27820,12 @@ export type Database = {
         };
         Returns: string;
       };
-      record_organization_export_download: {
-        Args: {
-          p_actor_id: string;
-          p_organization_id: string;
-          p_part_id: string;
-        };
-        Returns: Json;
-      };
       record_open_item_payment: {
         Args: {
           p_actor_id: string;
           p_amount_cents: number;
           p_attempt_key: string;
-          p_expected_cents: number;
+          p_expected_balance_cents: number;
           p_invoice_id: string;
           p_kind: string;
           p_organization_id: string;
@@ -27841,6 +27833,14 @@ export type Database = {
           p_supplier_invoice_id: string;
         };
         Returns: string;
+      };
+      record_organization_export_download: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_part_id: string;
+        };
+        Returns: Json;
       };
       record_payment_with_rest: {
         Args: {

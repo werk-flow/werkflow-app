@@ -150,13 +150,20 @@ begin
     raise exception 'one key sent twice at once must answer the one payment: %', answer;
   end if;
 
+  -- Nothing was open before the last payment either, and it still counts as a change: nobody records it a second time.
+  perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'payment', 100, 0), false) as outdated(id text);
+  answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'an overpaid invoice must refuse a payment from a page that shows no credit: %', answer;
+  end if;
+
   -- 100 cents were paid too much, and two people record 70 as paid back: the second meets the credit the first left.
-  answer := pg_temp.race(format(enter, gen_random_uuid(), invoice, 'refund', 70, 100),
-    format(enter, gen_random_uuid(), invoice, 'refund', 70, 100));
+  answer := pg_temp.race(format(enter, gen_random_uuid(), invoice, 'refund', 70, -100),
+    format(enter, gen_random_uuid(), invoice, 'refund', 70, -100));
   if answer is distinct from 'ERROR:  open_amount_changed' then
     raise exception 'a refund from an outdated page must be refused: %', answer;
   end if;
-  perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'refund', 70, 30), false) as fresh(id text);
+  perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'refund', 70, -30), false) as fresh(id text);
   answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
   if answer is distinct from 'ERROR:  refund_exceeds_credit' then
     raise exception 'two refunds must not both use one credit: %', answer;

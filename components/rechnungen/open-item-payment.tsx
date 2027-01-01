@@ -17,7 +17,8 @@ import {
   formatScreenEuroCents,
   formatTaxRate,
 } from '@/lib/document-rendering/format';
-import { recordOpenItemPayment, type ItemBalance } from '@/lib/invoices/open-item-actions';
+import type { ItemBalance } from '@/lib/invoices/invoice-payment-read';
+import { recordOpenItemPayment } from '@/lib/invoices/open-item-actions';
 import type { OpenItem } from '@/lib/invoices/open-items';
 import { parseEuroCents } from '@/lib/price-catalog/money';
 import { AMOUNT_KIND } from '@/lib/ui/amount-input';
@@ -133,9 +134,9 @@ function usePayment(props: PaymentProps) {
   const balance = refund ? item.creditCents : item.openCents;
   const description =
     documentLabel(item) +
-    (refund
-      ? ', ' + formatScreenEuroCents(balance) + ' Guthaben.'
-      : '. Offen sind ' + formatScreenEuroCents(balance) + '.');
+    (item.creditCents > 0
+      ? ', ' + formatScreenEuroCents(item.creditCents) + ' Guthaben.'
+      : '. Offen sind ' + formatScreenEuroCents(item.openCents) + '.');
   const { draft, edit } = useFormDraft<{ amount: string; day: string; choice: Rest | null; reason: string }>(
     () => ({
       amount: formatGroupedEuroAmount(balance),
@@ -162,9 +163,10 @@ function usePayment(props: PaymentProps) {
     const action =
       canReduce && kind !== 'payment'
         ? { kind, expectedOpenCents: balance, reason: draft.reason }
-        : refund
-          ? { kind: 'refund' as const, expectedCreditCents: balance }
-          : { kind: 'payment' as const, expectedOpenCents: balance };
+        : {
+            kind: refund ? ('refund' as const) : ('payment' as const),
+            expectedBalanceCents: item.openCents - item.creditCents,
+          };
     save(
       async () => {
         const result = await recordOpenItemPayment({

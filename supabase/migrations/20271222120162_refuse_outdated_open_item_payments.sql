@@ -26,21 +26,21 @@ end $$;
 revoke all on function app_private.lock_open_item_balance(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.lock_open_item_balance(uuid, uuid, uuid) to service_role;
 
--- Records a payment or a refund on an issued or a supplier invoice and answers the entry. p_expected_cents is what the
--- caller's page showed: the open amount for a payment, the credit for a refund. Refusals: open_amount_changed,
+-- Records a payment or a refund on an issued or a supplier invoice and answers the entry. p_expected_balance_cents is
+-- what the caller's page showed: the open amount, negative for a credit. An overpaid invoice has nothing open, so the
+-- open amount alone would let two people record one more transfer twice. Refusals: open_amount_changed,
 -- read_committed_required, and those of record_invoice_payment and record_supplier_invoice_payment.
 create function public.record_open_item_payment(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_invoice_id uuid, p_supplier_invoice_id uuid,
-  p_kind text, p_amount_cents bigint, p_payment_date date, p_expected_cents bigint
+  p_kind text, p_amount_cents bigint, p_payment_date date, p_expected_balance_cents bigint
 )
 returns uuid language plpgsql security invoker set search_path = '' as $$
 declare
   v_first boolean;
-  v_balance numeric;
   v_id uuid;
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
-  -- The expected amount is no part of the claimed request: a repeat answers the saved entry whatever is open by then.
+  -- The expected balance is no part of the claimed request: a repeat answers the saved entry whatever is open by then.
   v_first := app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'record_open_item_payment',
     jsonb_build_array(p_invoice_id, p_supplier_invoice_id, p_kind, p_amount_cents, p_payment_date));
   if not v_first then
@@ -48,8 +48,8 @@ begin
       where f.organization_id = p_organization_id and f.attempt_key = p_attempt_key);
   end if;
   if (p_kind in ('payment', 'refund')) is not true then raise exception 'invalid_input'; end if;
-  v_balance := app_private.lock_open_item_balance(p_organization_id, p_invoice_id, p_supplier_invoice_id);
-  if greatest(case p_kind when 'refund' then -v_balance else v_balance end, 0) is distinct from p_expected_cents then
+  if app_private.lock_open_item_balance(p_organization_id, p_invoice_id, p_supplier_invoice_id)
+    is distinct from p_expected_balance_cents then
     raise exception 'open_amount_changed';
   end if;
   insert into public.invoice_payments (organization_id, invoice_id, supplier_invoice_id, kind, amount_cents,

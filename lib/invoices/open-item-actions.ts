@@ -3,13 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
-import {
-  readSetOffChoices,
-  readSupplierPayments,
-  type SetOffInvoice,
-} from '@/lib/incoming-invoices/payment-read';
-import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
-import { readInvoicePayments } from '@/lib/invoices/invoice-payment-read';
+import { readSetOffChoices, type SetOffInvoice } from '@/lib/incoming-invoices/payment-read';
+import { readItemBalance, type ItemBalance } from '@/lib/invoices/invoice-payment-read';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -19,13 +14,12 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
 const cents = z.number().int().positive();
-const shownCents = z.number().int().nonnegative();
 const entry = { attemptKey: uuidSchema, invoiceId: uuidSchema, amountCents: cents };
 const offset = z.object({ ...entry, creditNoteId: uuidSchema });
 const paid = { ...entry, side: z.enum(['customer', 'supplier']), day: z.iso.date() };
 const payment = z.union([
-  z.object({ ...paid, kind: z.literal('payment'), expectedOpenCents: shownCents }),
-  z.object({ ...paid, kind: z.literal('refund'), expectedCreditCents: shownCents }),
+  // The open amount the page showed, negative for a credit.
+  z.object({ ...paid, kind: z.enum(['payment', 'refund']), expectedBalanceCents: z.number().int() }),
   z.object({ ...paid, kind: z.literal('skonto'), expectedOpenCents: cents }),
   z.object({
     ...paid,
@@ -79,12 +73,6 @@ function saved(
   return side === 'supplier' ? { success: true, entryId: data } : { success: true };
 }
 
-/** What the dialog shows of an item, read again after another entry changed it. */
-export type ItemBalance = Pick<
-  InvoicePayments,
-  'openCents' | 'creditCents' | 'reducibleCents' | 'skontoCents'
->;
-
 export async function recordOpenItemPayment(
   rawInput: z.input<typeof payment>,
 ): Promise<ActionResult<{ entryId?: string }> | (ActionFailure & { balance: ItemBalance })> {
@@ -129,17 +117,13 @@ export async function recordOpenItemPayment(
               ...args,
               ...document,
               p_kind: input.kind,
-              p_expected_cents: input.kind === 'refund' ? input.expectedCreditCents : input.expectedOpenCents,
+              p_expected_balance_cents: input.expectedBalanceCents,
             }),
           ),
     );
     if (result.success || result.error !== 'open_amount_changed') return result;
-    const now = customer
-      ? await readInvoicePayments(userId, orgId, input.invoiceId)
-      : await readSupplierPayments(input.invoiceId);
-    if (!now) return result;
-    const { openCents, creditCents, reducibleCents, skontoCents } = now;
-    return { ...result, balance: { openCents, creditCents, reducibleCents, skontoCents } };
+    const balance = await readItemBalance(userId, orgId, input.side, input.invoiceId);
+    return balance ? { ...result, balance } : result;
   } catch (error) {
     logError('recordOpenItemPayment failed', error);
     return { success: false, error: 'unexpected_error' };

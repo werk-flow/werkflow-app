@@ -106,8 +106,8 @@ begin
   perform dblink_exec('payment_first','set role service_role');
   select pid into strict second_pid from dblink('payment_second','select pg_backend_pid()') as session(pid integer);
   perform dblink_exec('payment_first','begin');
-  perform * from dblink('payment_first',format(entry,admin_id,70,100)) as first(id uuid);
-  perform dblink_send_query('payment_second',format(entry,office,70,100));
+  perform * from dblink('payment_first',format(entry,admin_id,70,-100)) as first(id uuid);
+  perform dblink_send_query('payment_second',format(entry,office,70,-100));
   while cardinality(pg_blocking_pids(second_pid)) = 0 loop
     if dblink_is_busy('payment_second') = 0 then
       raise exception 'second refund never waited for the first invoice lock';
@@ -120,7 +120,7 @@ begin
     raise exception 'a refund from an outdated page must be refused: %', dblink_error_message('payment_second');
   end if;
   perform * from dblink_get_result('payment_second',false) as done(id uuid);
-  perform * from dblink('payment_second',format(entry,office,70,30),false) as fresh(id uuid);
+  perform * from dblink('payment_second',format(entry,office,70,-30),false) as fresh(id uuid);
   if dblink_error_message('payment_second') !~ 'refund_exceeds_credit' then
     raise exception 'the second refund must meet the credit the first left: %', dblink_error_message('payment_second');
   end if;

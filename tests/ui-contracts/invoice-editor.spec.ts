@@ -1074,7 +1074,7 @@ test('a credit on a negative invoice offers a refund without claiming overpaymen
   await page.getByRole('dialog').getByRole('button', { name: 'Erstattung erfassen' }).click();
   await expectHeldWrite(page, 'payment');
   expect(await heldInputs(page, 'payment')).toMatchObject([
-    { kind: 'refund', amountCents: 3201, expectedCreditCents: 3201 },
+    { kind: 'refund', amountCents: 3201, expectedBalanceCents: -3201 },
   ]);
 });
 for (const width of [375, 1280]) {

@@ -11,7 +11,7 @@ test('payments and refunds reject non-positive, fractional and unsafe cents befo
   await fc.assert(
     fc.asyncProperty(
       fc.constantFrom('customer', 'supplier'),
-      fc.constantFrom('payment' as const, 'refund' as const),
+      fc.constantFrom('payment', 'refund'),
       invalid,
       async (side, kind, amountCents) => {
         const result = await recordOpenItemPayment({
@@ -20,7 +20,8 @@ test('payments and refunds reject non-positive, fractional and unsafe cents befo
           day: '2026-12-28',
           side,
           amountCents,
-          ...(kind === 'payment' ? { kind, expectedOpenCents: 1 } : { kind, expectedCreditCents: 1 }),
+          kind,
+          expectedBalanceCents: 1,
         });
         expect(result).toEqual({ success: false, error: 'invalid_input' });
       },

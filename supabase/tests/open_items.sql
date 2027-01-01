@@ -133,8 +133,10 @@ begin
           'net_cents', given.net, 'tax_cents', given.net * 19 / 100))));
     if given.decision is not null then perform pg_temp.decide(given.n, given.decision); end if;
     if given.n = 208 then
-      perform public.record_supplier_invoice_payment(office, org, pg_temp.bill(208), gen_random_uuid(), 'payment', 500,
-        pg_temp.today());
+      -- As the release before record_open_item_payment calls it: by these names, without a note.
+      perform public.record_supplier_invoice_payment(p_actor_id => office, p_organization_id => org,
+        p_attempt_key => gen_random_uuid(), p_amount_cents => 500, p_payment_date => pg_temp.today(), p_kind => 'payment',
+        p_supplier_invoice_id => pg_temp.bill(208));
       perform pg_temp.decide(208, 'reopen');
       perform pg_temp.decide(208, 'reject');
       perform pg_temp.expect('a company whose one approved invoice was rejected later', pg_temp.page('supplier', 0) - 'rows',

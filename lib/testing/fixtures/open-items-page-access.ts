@@ -121,16 +121,20 @@ const payment = {
   invoiceId: ROW.id,
   side: 'customer',
   kind: 'payment',
-  expectedOpenCents: 102,
+  expectedBalanceCents: 102,
   day: '2026-12-28',
   amountCents: 100,
   attemptKey: ORGANIZATION_A,
 } as const;
-const refund = { ...payment, kind: 'refund', expectedCreditCents: 101 } as const;
+const refund = { ...payment, kind: 'refund', expectedBalanceCents: -101 } as const;
 const writes = [
   ['record_open_item_payment', 'customer', () => recordOpenItemPayment(payment)],
   ['record_open_item_payment', 'supplier', () => recordOpenItemPayment({ ...refund, side: 'supplier' })],
-  ['record_payment_with_rest', 'customer', () => recordOpenItemPayment({ ...payment, kind: 'skonto' })],
+  [
+    'record_payment_with_rest',
+    'customer',
+    () => recordOpenItemPayment({ ...payment, kind: 'skonto', expectedOpenCents: 102 }),
+  ],
 ] as const;
 signInAs(world, 'employee');
 world.adminClientRequests = 0;
@@ -177,47 +181,36 @@ for (const [, side, write] of writes) {
 }
 
 // The page showed 102 open or 101 credit, and a colleague's entry left less. The database gets what the page showed,
-// its refusal reaches the dialog with the amounts of now, and a write without the shown amount never starts.
+// its refusal reaches the dialog with the amounts of now, held ones of a disputed supplier invoice included, and a
+// write without the shown amount never starts.
 for (const side of ['customer', 'supplier'] as const) {
-  const now = { open_cents: side === 'customer' ? 40 : 0, credit_cents: side === 'customer' ? 0 : 30 };
+  const now =
+    side === 'customer'
+      ? { invoice_id: ROW.id, open_cents: 40 }
+      : { supplier_invoice_id: ROW.id, open_cents: 0, held_cents: 0, held_credit_cents: 30 };
   for (const input of [payment, refund]) {
-    const expected = input.kind === 'payment' ? 102 : 101;
     world.rpc = ({ name, args }) => {
       if (name === 'record_open_item_payment') {
         assert.equal(args.p_kind, input.kind);
-        assert.equal(args.p_expected_cents, expected);
+        assert.equal(args.p_expected_balance_cents, input.kind === 'payment' ? 102 : -101);
         return { data: null, error: { code: 'P0001', message: 'open_amount_changed' } };
       }
       assert.equal(name, side === 'customer' ? 'get_invoice_payments' : 'get_supplier_invoice_payments');
       assert.equal(args.p_organization_id, ORGANIZATION_A);
-      return {
-        data: {
-          ...ROW,
-          ...now,
-          ...(side === 'customer' ? { invoice_id: ROW.id } : { supplier_invoice_id: ROW.id }),
-          state: 'approved',
-          paid_cents: 0,
-          refunded_cents: 0,
-          reduction_cents: 0,
-          facts: [],
-          set_off_cents: 0,
-          set_offs: [],
-        },
-        error: null,
-      };
+      return { data: { ...ROW, ...now, reduction_cents: 0 }, error: null };
     };
     assert.deepEqual(await recordOpenItemPayment({ ...input, side }), {
       success: false,
       error: 'open_amount_changed',
       balance: {
-        openCents: now.open_cents,
-        creditCents: now.credit_cents,
+        openCents: side === 'customer' ? 40 : 0,
+        creditCents: side === 'customer' ? 0 : 30,
         reducibleCents: 475000,
         skontoCents: 1000,
       },
     });
     world.rpcCalls.length = 0;
-    const outdated: object = { ...input, side, expectedOpenCents: undefined, expectedCreditCents: undefined };
+    const outdated: object = { ...input, side, expectedBalanceCents: undefined };
     assert.deepEqual(await Reflect.apply(recordOpenItemPayment, null, [outdated]), {
       success: false,
       error: 'invalid_input',
@@ -403,7 +396,12 @@ for (const role of ['admin', 'buero'] as const) {
     const result =
       error === 'set_off_exceeds_open'
         ? await setOffCredit(offset)
-        : await recordOpenItemPayment({ ...payment, side: 'supplier', kind: 'skonto' });
+        : await recordOpenItemPayment({
+            ...payment,
+            side: 'supplier',
+            kind: 'skonto',
+            expectedOpenCents: 102,
+          });
     assert.deepEqual(result, { success: false, error });
     assert.deepEqual(refreshed, [
       '/rechnungen/offene-posten',

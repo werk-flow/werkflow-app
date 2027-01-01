@@ -591,7 +591,7 @@ for (const width of [768, 1280]) {
       kind: 'refund',
       side: 'supplier',
       amountCents: 21420,
-      expectedCreditCents: 21420,
+      expectedBalanceCents: -21420,
     });
     await refuseAsOutdated(page, { openCents: 0, creditCents: 5000 });
     await expect(refund.getByText(/Der offene Betrag hat sich geändert/)).toBeVisible();
@@ -605,7 +605,7 @@ for (const width of [768, 1280]) {
     expect((await calls(page)).at(-1)).toMatchObject({
       kind: 'refund',
       amountCents: 5000,
-      expectedCreditCents: 5000,
+      expectedBalanceCents: -5000,
     });
     await answerHeldWrite(page, null);
     await expect(refund).toHaveCount(0);
@@ -619,13 +619,13 @@ test('a payment stays a payment when the entry before it left a credit', async (
   await save.click();
   await expectHeldWrite(page, 'payment');
   await refuseAsOutdated(page, { openCents: 0, creditCents: 100 });
-  await expect(dialog).toContainText('Offen sind 0,00 €.');
+  await expect(dialog).toContainText('1,00 € Guthaben.');
   await save.click();
   await expectHeldWrite(page, 'payment', 'payment');
   expect((await calls(page)).at(-1)).toMatchObject({
     kind: 'payment',
     amountCents: 595000,
-    expectedOpenCents: 0,
+    expectedBalanceCents: -100,
   });
 });
 test('supplier Skonto uses the day alone and a larger payment records no reduction', async ({ page }) => {
