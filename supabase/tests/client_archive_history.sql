@@ -668,6 +668,72 @@ end;
 $$;
 reset role;
 
+-- A customer edit compares only the fields that were changed (20271222120218).
+set local role service_role;
+do $$
+declare
+  v_admin uuid := '44000000-0000-0000-0000-000000000001';
+  v_office uuid := '44000000-0000-0000-0000-000000000002';
+  v_org uuid := '44000000-0000-0000-0000-000000000010';
+  v_customer uuid := '44000000-0000-0000-0000-000000000023';
+  v_rename jsonb := '{"name":"Alpha","_expected":{"name":"Nur Nachfassen"}}';
+  v_saved public.clients;
+  v_tuple tid;
+  v_bad jsonb;
+begin
+  -- The previous release saves without opened values. Notes have no history.
+  perform public.update_client_master(v_office, v_org, v_customer, '{"notes":"Office"}');
+  perform pg_temp.expect_refusal('a stale customer note with a phone change',
+    format('select public.update_client_master(%L,%L,%L,%L)', v_admin, v_org, v_customer,
+      '{"notes":"Admin","phone":"030 123","_expected":{"notes":null,"phone":null}}'), 'client_changed');
+  if not exists (select 1 from public.clients where id = v_customer and notes = 'Office' and phone is null)
+    or exists (select 1 from public.client_master_events where client_id = v_customer)
+  then raise exception 'a refused note edit changed the customer or its history'; end if;
+
+  v_saved := public.update_client_master(v_office, v_org, v_customer, v_rename);
+  select ctid into v_tuple from public.clients where id = v_customer;
+  if public.update_client_master(v_office, v_org, v_customer, v_rename) is distinct from v_saved
+    or (select ctid from public.clients where id = v_customer) is distinct from v_tuple
+  then raise exception 'a repeated customer save rewrote the row or returned another customer'; end if;
+  perform pg_temp.expect_refusal('a stale customer name',
+    format('select public.update_client_master(%L,%L,%L,%L)', v_admin, v_org, v_customer,
+      '{"name":"Beta","_expected":{"name":"Nur Nachfassen"}}'), 'client_changed');
+  if (select name from public.clients where id = v_customer) is distinct from 'Alpha'
+    or (select count(*) from public.client_master_events where client_id = v_customer) <> 1
+    or not exists (select 1 from public.client_master_events where client_id = v_customer
+      and actor_id = v_office and event_payload = '{"field":"name","old":"Nur Nachfassen","new":"Alpha"}'::jsonb)
+  then raise exception 'a repeated or refused name edit changed the saved name or its history'; end if;
+
+  -- The other editor saw a blank phone for null. The new name and note stay.
+  v_saved := public.update_client_master(v_admin, v_org, v_customer, '{"phone":"030 123","_expected":{"phone":""}}');
+  if v_saved.name is distinct from 'Alpha' or v_saved.notes is distinct from 'Office'
+    or v_saved.phone is distinct from '030 123'
+  then raise exception 'a phone edit lost another customer field or treated null and empty as different'; end if;
+
+  for v_bad in select value from jsonb_array_elements('[null, [], false, 1, "Alpha", {}, {"name":"Alpha","phone":null}]')
+  loop
+    perform pg_temp.expect_refusal('malformed opened customer values',
+      format('select public.update_client_master(%L,%L,%L,%L)', v_admin, v_org, v_customer,
+        jsonb_build_object('name', 'Alpha', '_expected', v_bad)), 'invalid_input');
+  end loop;
+end;
+$$;
+
+-- Even a repeat with matching values must pass the actor and organization checks.
+select pg_temp.expect_refusal('a field worker repeating a customer edit',
+  $q$select public.update_client_master('44000000-0000-0000-0000-000000000003',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000023',
+    '{"name":"Alpha","_expected":{"name":"Alpha"}}')$q$, 'not_authorized');
+select pg_temp.expect_refusal('a manager editing in a foreign organization',
+  $q$select public.update_client_master('44000000-0000-0000-0000-000000000001',
+    '44000000-0000-0000-0000-000000000011', '44000000-0000-0000-0000-000000000029',
+    '{"notes":"Admin","_expected":{"notes":null}}')$q$, 'not_authorized');
+select pg_temp.expect_refusal('a manager editing a foreign customer',
+  $q$select public.update_client_master('44000000-0000-0000-0000-000000000001',
+    '44000000-0000-0000-0000-000000000010', '44000000-0000-0000-0000-000000000029',
+    '{"notes":"Admin","_expected":{"notes":null}}')$q$, 'client_not_found');
+reset role;
+
 -- Organization teardown still removes linked customers and their history.
 delete from public.organizations where id = '44000000-0000-0000-0000-000000000011';
 delete from public.organizations where id = '44000000-0000-0000-0000-000000000010';
