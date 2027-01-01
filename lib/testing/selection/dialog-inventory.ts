@@ -138,6 +138,9 @@ export const DIALOG_INVENTORY = {
   'components/automationen/case-request-dialogs.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
   },
+  'components/automationen/case-pdf-dialog.tsx#CasePdfDialog|{CASE_PDF.label}': {
+    audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-pdf' }],
+  },
   'components/automationen/case-request-dialogs.tsx#AskCustomerDialog|Noch etwas anfordern': {
     audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-ask' }],
   },

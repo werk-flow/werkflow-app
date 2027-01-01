@@ -4,14 +4,16 @@ import type { ReactElement } from 'react';
 import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 
 import StandaloneJobLoading, { JobDetailLoading } from '@/app/(app)/auftraege/[jobNumber]/loading';
+import ProjectDetailLoading from '@/app/(app)/auftraege/projekt/[projectNumber]/(page)/loading';
 import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import * as download from '@/components/auftraege/job-detail/job-detail-content-download';
+import * as projectDownload from '@/components/auftraege/project-detail/office-project-download';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { inertRouter } from '@/lib/testing/inert-router';
 
 const ORGANIZATION = '94000000-0000-4000-8000-000000000001';
-const views = [StandaloneJobLoading, JobDetailLoading];
+const views = [StandaloneJobLoading, JobDetailLoading, ProjectDetailLoading];
 
 function shownTo(role: 'buero' | 'employee', View: () => ReactElement) {
   return (
@@ -41,7 +43,7 @@ function shownTo(role: 'buero' | 'employee', View: () => ReactElement) {
 const COURSE = process.env.OFFICE_JOB_LOADING_COURSE;
 
 test.skipIf(COURSE !== undefined).each(['arrives', 'fails'])(
-  'the loading view of a job passes in an isolated process when the download %s',
+  'the loading views of a job and a project pass in an isolated process when the download %s',
   async (course) => {
     const child = Bun.spawn([process.execPath, 'test', import.meta.path], {
       env: { ...process.env, OFFICE_JOB_LOADING_COURSE: course },
@@ -58,9 +60,11 @@ test.skipIf(COURSE !== undefined).each(['arrives', 'fails'])(
   },
 );
 
-const FRAMES = [<RecordLoadingFrame key="job" />, <RecordLoadingFrame key="nested" nested />].map((frame) =>
-  renderToStaticMarkup(frame),
-);
+const FRAMES = [
+  <RecordLoadingFrame key="job" />,
+  <RecordLoadingFrame key="nested" record="project-job" />,
+  <RecordLoadingFrame key="project" record="project" />,
+].map((frame) => renderToStaticMarkup(frame));
 
 async function finished(View: () => ReactElement) {
   const markup = await renderToReadableStream(shownTo('buero', View));
@@ -71,14 +75,16 @@ async function finished(View: () => ReactElement) {
 test.skipIf(COURSE !== 'arrives')(
   "a field worker's loading view downloads nothing of the office's, and the office starts in its own columns",
   async () => {
-    using load = spyOn(download, 'loadJobDetailContent');
+    using loadJob = spyOn(download, 'loadJobDetailContent');
+    using loadProject = spyOn(projectDownload, 'loadOfficeProject');
     const field = views.map((View) => renderToStaticMarkup(shownTo('employee', View)));
-    expect(load, 'downloads started for a field worker').not.toHaveBeenCalled();
+    for (const load of [loadJob, loadProject])
+      expect(load, 'downloads started for a field worker').not.toHaveBeenCalled();
     for (const markup of field) expect(markup).not.toContain('record-standard');
 
     // React marks a view that still waits, so only the frame inside is compared.
     const waiting = views.map((View) => renderToStaticMarkup(shownTo('buero', View)));
-    expect(load).toHaveBeenCalledTimes(1);
+    for (const load of [loadJob, loadProject]) expect(load).toHaveBeenCalledTimes(1);
     for (const [index, markup] of waiting.entries()) {
       expect(markup, 'the office view while its code is under way').toContain(FRAMES[index] ?? 'missing');
       expect(markup).not.toContain(field[index] ?? 'missing');
@@ -91,10 +97,12 @@ test.skipIf(COURSE !== 'arrives')(
 test.skipIf(COURSE !== 'fails')(
   'a failed download of the office code leaves the light frame at this job and at the next one',
   async () => {
-    using load = spyOn(download, 'loadJobDetailContent').mockRejectedValue(new Error('offline'));
+    const offline = new Error('offline');
+    using loadJob = spyOn(download, 'loadJobDetailContent').mockRejectedValue(offline);
+    using loadProject = spyOn(projectDownload, 'loadOfficeProject').mockRejectedValue(offline);
     for (const frames of [FRAMES, FRAMES])
       for (const [index, View] of views.entries())
         expect(await finished(View)).toContain(frames[index] ?? 'missing');
-    expect(load).toHaveBeenCalled();
+    for (const load of [loadJob, loadProject]) expect(load).toHaveBeenCalled();
   },
 );

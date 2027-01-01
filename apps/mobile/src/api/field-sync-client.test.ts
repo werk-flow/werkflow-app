@@ -797,6 +797,62 @@ describe('the choice of an organization', () => {
     }
   });
 
+  test.each([
+    ['no membership is left asks once more', 'forbidden', 4, signedOut('no_membership')],
+    ['this app is too old asks nothing', 'outdated', 3, { status: 'signedIn', check: 'outdated' }],
+  ] as const)(
+    'a replaced choice that hears after a confirmation that %s',
+    async (_, answer, requests, state) => {
+      const held = Promise.withResolvers<Response>();
+      const { session, client, sent } = await annaWith((request, count) => {
+        if (count === 2) return held.promise;
+        return count === 4 ? verdict(403, 'forbidden') : me(request);
+      });
+      await client.checkAccess();
+      const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      await client.checkAccess();
+      expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      held.resolve(answer === 'forbidden' ? verdict(403, answer) : tooOld());
+      expect(await choice).toBe('replaced');
+      await settled();
+      expect(sent).toHaveLength(requests);
+      expect(session.state()).toEqual(state);
+    },
+  );
+
+  test.each(['before the return', 'in the background', 'after the return'])(
+    'a choice repeated %s with a new token can move the session only in the visit that sent it',
+    async (when) => {
+      const renewal = Promise.withResolvers<RefreshResult>();
+      const repeated = Promise.withResolvers<Response>();
+      const { session, client, sent } = await annaWith(
+        (request, count) => {
+          if (count === 1) return me(request);
+          if (count === 2) return verdict(401, 'unauthenticated');
+          if (count === 3) return repeated.promise;
+          throw new Error('no connection');
+        },
+        { refresh: () => renewal.promise },
+      );
+      await client.checkAccess();
+      const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      if (when !== 'before the return') session.setForeground(false);
+      if (when === 'after the return') session.setForeground(true);
+      renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+      await settled();
+      expect(sent[2]?.token).toBe('Bearer access-anna-new');
+      if (when === 'before the return') session.setForeground(false);
+      session.setForeground(true);
+      repeated.resolve(listing(BOTH, OTHER_ORGANIZATION));
+      const current = when === 'after the return';
+      expect(await choice).toBe(current ? 'chosen' : 'offline');
+      expect(session.binding()?.organizationId).toBe(current ? OTHER_ORGANIZATION : ORGANIZATION);
+      expect(sent).toHaveLength(current ? 3 : 4);
+    },
+  );
+
   test('the app closed right after a tap or a check: the answer waits for the return', async () => {
     for (const act of ['choice', 'check'] as const) {
       const { session, client, sent } = await annaWith((request, count) =>

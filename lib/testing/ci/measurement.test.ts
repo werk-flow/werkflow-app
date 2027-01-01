@@ -1,48 +1,7 @@
 // A job measures its own cost and reads the runner's measurement inputs without ever failing on
 // them: an unreadable input is recorded as unknown, so the result still parses for Check.
 import { expect, test } from 'bun:test';
-import { jobCost, measurementInputs, pullRequestsOf } from './measurement';
-import type { CiResult } from './results';
-
-const T0 = Date.parse('2026-11-21T08:00:00.000Z');
-const MINUTE = 60_000;
-const at = (minute: number): string => new Date(T0 + minute * MINUTE).toISOString();
-
-test('a job cost counts a shard server start as setup, and no gate step', () => {
-  const result: CiResult = {
-    version: 1,
-    job: 'browser',
-    shard: 1,
-    event: 'integration',
-    tree: 'c'.repeat(40),
-    commit: 'c'.repeat(40),
-    base: null,
-    status: 'passed',
-    groups: [],
-    planReason: 'Selection by diff',
-    reusedFrom: null,
-    producer: 'github-actions',
-    runUrl: 'https://ci.example/runs/1',
-    startedAt: at(10),
-    completedAt: at(30),
-  };
-  const groups: CiResult['groups'] = [
-    { id: 'step:server', outcome: 'passed', durationMs: 4 * MINUTE },
-    { id: 'golden:p1-01', outcome: 'passed', durationMs: 12 * MINUTE },
-  ];
-  expect(jobCost({ ...result, groups }, true)).toEqual({
-    machineStart: true,
-    setupMs: 4 * MINUTE,
-    wallMs: 20 * MINUTE,
-  });
-  expect(jobCost({ ...result, groups, completedAt: null }, false)).toEqual({
-    machineStart: false,
-    setupMs: 4 * MINUTE,
-    wallMs: null,
-  });
-  // A clock set back while the job ran leaves a readable result.
-  expect(jobCost({ ...result, completedAt: at(9) }, true).wallMs).toBe(0);
-});
+import { measurementInputs, pullRequestsOf } from './measurement';
 
 test('a pull request list is numbers or a merge-queue ref; anything else is unreadable', () => {
   expect(pullRequestsOf(undefined)).toEqual([]);

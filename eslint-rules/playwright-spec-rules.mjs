@@ -755,6 +755,36 @@ export const noOneShotCountComparisonRule = {
   },
 };
 
+/** Chromium loses a request that starts while a page's last route goes (tests/audit/support/network.ts). */
+export const noDirectUnrouteRule = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      unroute:
+        'Removing the last route turns request interception off, and Chromium loses a request that starts in that moment: a page then keeps its skeleton until a reload. End a page route with removeRoute (tests/audit/support/network.ts), and let a context route end with its context.',
+      times:
+        'A route with times removes itself and can lose a concurrent request in Chromium. Use routeFirst from tests/audit/support/network.ts to keep interception on.',
+    },
+  },
+  create(context) {
+    const ownsRemoval = context.filename === resolvePath(context.cwd, 'tests/audit/support/network.ts');
+    return {
+      MemberExpression(node) {
+        const { property, parent } = node;
+        const name = node.computed ? property.value : property.name;
+        if (!ownsRemoval && (name === 'unroute' || name === 'unrouteAll'))
+          context.report({ node, messageId: 'unroute' });
+        if (name !== 'route' || parent.type !== 'CallExpression' || parent.callee !== node) return;
+        const options = parent.arguments[2];
+        // `times` is Playwright's only route option. A parameter here belongs to another `route` method.
+        if (options && (options.type !== 'Identifier' || constantInitializer(context, options)))
+          context.report({ node: options, messageId: 'times' });
+      },
+    };
+  },
+};
+
 /**
  * Support modules that are measurement-digest inputs (lib/testing/performance-context.ts).
  * Their bytes are part of every reviewed performance reference, so no rule may
@@ -782,6 +812,7 @@ export const playwrightSpecRules = {
     'no-transport-internals': noTransportInternalsRule,
     'no-scoped-has-locator': noScopedHasLocatorRule,
     'no-one-shot-count-comparison': noOneShotCountComparisonRule,
+    'no-direct-unroute': noDirectUnrouteRule,
     'bounded-timeout': boundedTimeoutRule,
     'no-retried-action': noRetriedActionRule,
     'no-swallowed-failure': noSwallowedFailureRule,

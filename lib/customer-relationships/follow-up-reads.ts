@@ -3,16 +3,15 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import type { ClientManagerContext } from '@/lib/clients/manager-access';
 import { logReadFailure } from '@/lib/data/read-request-cache';
+import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import type { Database } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
-import { constrainedValue } from '@/lib/validation/constrained-value';
 import { customerJobHref, firstRelation, profileName } from './relationship-labels';
 import {
   FOLLOW_UP_PAGE_SIZE,
   toFollowUpSourceType,
   toFollowUpStatus,
   type ClientFollowUp,
-  type FollowUpOwner,
   type FollowUpSourceType,
 } from './types';
 
@@ -55,39 +54,39 @@ function toClientFollowUp(
   };
 }
 
-export async function loadFollowUpOwners(
+/**
+ * The names of the follow-ups' owners: those who can own one from `owners`, and everyone else the organization still
+ * has as a member, so a person who lost access keeps their name. Null after logging a failed read.
+ */
+async function loadOwnerNames(
   context: ClientManagerContext,
-): Promise<ActionResult<{ owners: FollowUpOwner[]; managerUserIds: Set<string> }>> {
-  const { data: memberships, error } = await context.admin
-    .from('organization_members')
-    .select('user_id,role')
-    .eq('organization_id', context.orgId)
-    .in('role', ['admin', 'buero']);
-  if (error) {
-    logReadFailure('loadFollowUpOwners: manager memberships read failed', error);
-    return { success: false, error: 'owners_load_failed' };
-  }
-  const userIds = (memberships ?? []).map((member) => member.user_id);
-  const profilesResult = await readInBatches(userIds, (batch) =>
+  ownerIds: readonly string[],
+  owners: readonly ManagerAssigneeOption[],
+): Promise<Map<string, string> | null> {
+  const names = new Map(owners.map((owner) => [owner.userId, owner.name]));
+  const others = [...new Set(ownerIds)].filter((id) => !names.has(id));
+  const members = await readInBatches(others, (batch) =>
     context.admin
-      .from('profiles')
-      .select('id,first_name,last_name,email')
-      .in('id', [...batch]),
+      .from('organization_members')
+      .select('user_id')
+      .eq('organization_id', context.orgId)
+      .in('user_id', [...batch]),
   );
-  if (profilesResult.error) {
-    logReadFailure('loadFollowUpOwners: profiles read failed', profilesResult.error);
-    return { success: false, error: 'owners_load_failed' };
+  const profiles = await readInBatches(
+    members.data.map((member) => member.user_id),
+    (batch) =>
+      context.admin
+        .from('profiles')
+        .select('id,first_name,last_name,email')
+        .in('id', [...batch]),
+  );
+  const error = members.error ?? profiles.error;
+  if (error) {
+    logReadFailure('loadFollowUps: owner names read failed', error);
+    return null;
   }
-  const profileById = new Map((profilesResult.data ?? []).map((profile) => [profile.id, profile]));
-  const owners: FollowUpOwner[] = (memberships ?? [])
-    .map((member) => ({
-      userId: member.user_id,
-      // The read filters on these two roles.
-      role: constrainedValue(['admin', 'buero'], member.role, 'organization_members.role'),
-      name: profileName(profileById.get(member.user_id) ?? null),
-    }))
-    .sort((left, right) => left.name.localeCompare(right.name, 'de'));
-  return { success: true, owners, managerUserIds: new Set(userIds) };
+  for (const profile of profiles.data) names.set(profile.id, profileName(profile));
+  return names;
 }
 
 /** The ids of one source type, read into `references` keyed `<type>:<id>`. */
@@ -267,8 +266,7 @@ async function loadFollowUpSourceReferences(
 export async function loadFollowUps(
   context: ClientManagerContext,
   clientId: string,
-  owners: FollowUpOwner[],
-  managerUserIds: Set<string>,
+  owners: readonly ManagerAssigneeOption[],
 ): Promise<ActionResult<{ followUps: ClientFollowUp[] }>> {
   const [openResult, historyResult] = await Promise.all([
     context.admin
@@ -303,7 +301,6 @@ export async function loadFollowUps(
   }
   const rows = [...(openResult.data ?? []), ...(historyResult.data ?? [])];
 
-  const ownerNameById = new Map(owners.map((owner) => [owner.userId, owner.name]));
   const sourceIdsByType = new Map<FollowUpSourceType, string[]>();
   for (const row of rows ?? []) {
     if (!row.source_type || !row.source_id) continue;
@@ -312,15 +309,24 @@ export async function loadFollowUps(
   }
 
   const sourceReferences = new Map<string, SourceReference>();
-  const sourceLoadResults = await Promise.all(
-    [...sourceIdsByType.entries()].map(([sourceType, ids]) =>
-      loadFollowUpSourceReferences(context, clientId, sourceType, [...new Set(ids)], sourceReferences),
+  const [ownerNames, sourceLoadResults] = await Promise.all([
+    loadOwnerNames(
+      context,
+      rows.map((row) => row.owner_user_id),
+      owners,
     ),
-  );
+    Promise.all(
+      [...sourceIdsByType.entries()].map(([sourceType, ids]) =>
+        loadFollowUpSourceReferences(context, clientId, sourceType, [...new Set(ids)], sourceReferences),
+      ),
+    ),
+  ]);
+  if (!ownerNames) return { success: false, error: 'owners_load_failed' };
   if (sourceLoadResults.some((success) => !success)) {
     return { success: false, error: 'follow_up_sources_load_failed' };
   }
 
+  const canOwn = new Set(owners.map((owner) => owner.userId));
   return {
     success: true,
     followUps: (rows ?? []).map((row: FollowUpRow) => {
@@ -330,8 +336,8 @@ export async function loadFollowUps(
           : null;
       return toClientFollowUp(
         row,
-        ownerNameById.get(row.owner_user_id) ?? 'Ehemalige Zuständigkeit',
-        managerUserIds.has(row.owner_user_id),
+        ownerNames.get(row.owner_user_id) ?? 'Ehemalige Zuständigkeit',
+        canOwn.has(row.owner_user_id),
         source,
       );
     }),

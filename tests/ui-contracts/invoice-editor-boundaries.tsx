@@ -23,6 +23,7 @@ import { CalendarOrganizationContext } from './calendar-service-boundaries';
 // is also server-rendered and hydrated, as the invoice page does.
 declare global {
   interface Window {
+    uiContractDeposit?: 'empty' | 'prefilled';
     /** Renders the page again as after another session issued the invoice as RE-2037-001. */
     uiContractInvoiceIssuedElsewhere: (() => void) | null;
     /** Renders the settings page again as read after New Year's midnight: the series restarts at 1. */
@@ -136,7 +137,30 @@ const TERMS: InvoiceSettings = {
 };
 
 export function InvoiceEditorContractFixture(): React.JSX.Element {
-  const [invoice, setInvoice] = useState(DRAFT);
+  const [invoice, setInvoice] = useState<InvoiceDetail>(() => {
+    const deposit = window.uiContractDeposit;
+    if (!deposit) return DRAFT;
+    const filled = deposit === 'prefilled';
+    return {
+      ...DRAFT,
+      kind: 'anzahlungsrechnung',
+      work: { kind: 'job', label: 'AUF-2037-1 Montage', href: '/auftraege/AUF-2037-1' },
+      lines: filled
+        ? [
+            {
+              ...LINE,
+              name: 'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+              unit: 'flat_rate',
+              unitPriceCents: 3001,
+              netCents: 3001,
+            },
+          ]
+        : [],
+      lineNetCents: filled ? 3001 : 0,
+      taxCents: filled ? 570 : 0,
+      grossCents: filled ? 3571 : 0,
+    };
+  });
   useEffect(() => {
     window.uiContractInvoiceIssuedElsewhere = () =>
       setInvoice({

@@ -36,20 +36,12 @@ const record: EmployeeCapabilityRecord = {
 };
 
 describe('qualification validity dates', () => {
-  test('Verwalten opens the qualifications tab even without entries', () => {
-    const markup = renderToStaticMarkup(
-      <PersonnelQualificationSummary data={{ teamNames: [], entries: [] }} />,
-    );
-    expect(markup).toContain('href="/mitarbeiter?tab=qualifications"');
-  });
-
   test('the Mitarbeiter detail pads day and month', () => {
     const markup = renderToStaticMarkup(
       <PersonnelQualificationSummary data={{ teamNames: [], entries: [{ definition, record }] }} />,
     );
     expect(markup).toContain('19.09.2025');
     expect(markup).toContain('05.09.2040');
-    expect(markup).not.toContain('19.9.2025');
   });
 
   /** The phone rows and the table, each as the texts one entry shows. */

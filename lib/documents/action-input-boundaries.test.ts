@@ -16,6 +16,7 @@ const invalidInput = { success: false, error: 'invalid_input' };
 async function runScenario(): Promise<void> {
   const tables: InMemoryTables = { document_folders: [] };
   let reads = 0;
+  const newFolders: unknown[] = [];
   const admin = createInMemoryAdmin(tables);
   mock.module('server-only', () => ({}));
   mock.module('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: ownOrganization }) }) }));
@@ -26,6 +27,10 @@ async function runScenario(): Promise<void> {
       from: (table: string) => {
         reads++;
         return admin.from(table);
+      },
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        newFolders.push([name, args.p_name, args.p_parent_folder_id]);
+        return { data: {}, error: null };
       },
     }),
   }));
@@ -164,8 +169,7 @@ async function runScenario(): Promise<void> {
     parentFolderId: '',
   });
   assert.equal(created.success, true);
-  assert.equal(tables.document_folders?.[0]?.name, 'Pläne');
-  assert.equal(tables.document_folders?.[0]?.parent_folder_id, null);
+  assert.deepEqual(newFolders, [['create_document_folder', 'Pläne', null]]);
 }
 
 if (process.env.DOCUMENT_ACTION_BOUNDARY_SCENARIO === '1') {

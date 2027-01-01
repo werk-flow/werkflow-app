@@ -14,6 +14,7 @@ import { namedStep, newRunId, StagingFailure } from '../../lib/testing/staging/r
 import { uuidSchema } from '../../lib/validation/uuid';
 import {
   askCustomer,
+  casePdfDialog,
   createPhotoLink,
   openPhotoCase,
   photoCaseSection,
@@ -38,7 +39,7 @@ import {
   inlineCustomerCreateButton,
 } from '../../tests/golden/support/steps/customers';
 import { documentOpenButton } from '../../tests/golden/support/steps/documents';
-import { hydrated } from '../../tests/golden/support/steps/interaction';
+import { dismissDialog, hydrated } from '../../tests/golden/support/steps/interaction';
 import {
   convertedJobLink,
   convertToJobSubmit,
@@ -226,6 +227,7 @@ async function followUp(office: Page, org: RunOrganization, request: string): Pr
   await expect(pdf).toHaveURL(url, network);
   await expect.poll(() => pdf.evaluate(() => document.contentType)).toBe('application/pdf');
   await pdf.close();
+  await dismissDialog(casePdfDialog(office));
   kit.log('follow-up answered and case PDF opened');
 }
 

@@ -24,8 +24,7 @@ $$;
 -- column, which the RLS policies and lib/conventions/tenant-scope.test.ts key
 -- on. A table that is not organization-owned joins this list with the reason
 -- its rows belong to no organization; a listed table that gains the column or
--- no longer exists fails until the list shrinks. The profiles filter column
--- must stay NULL (realtime_deletions.sql), so it cannot identify a tenant.
+-- no longer exists fails until the list shrinks.
 do $$
 declare
   global_tables constant text[] := array[
@@ -56,7 +55,7 @@ begin
   where to_regclass('public.' || quote_ident(name)) is null
     or exists (
       select 1 from pg_attribute a
-      where name <> 'profiles' and a.attrelid = to_regclass('public.' || quote_ident(name))
+      where a.attrelid = to_regclass('public.' || quote_ident(name))
         and a.attname = 'organization_id' and not a.attisdropped
     );
   if stale is not null then
@@ -384,7 +383,6 @@ language sql as $$
   with tenant as (
     select c.relname, c.reltype from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v')
-      and c.relname <> 'profiles' -- global despite its empty Realtime filter column
       and exists (
         select 1 from pg_attribute a
         where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped
@@ -1090,11 +1088,10 @@ rollback to savepoint profile_read;
 
 do $$
 begin
-  if not exists (
+  if exists (
     select 1 from pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles'
-      and 'id' = any(attnames) and 'organization_id' = any(attnames) and 'email' <> all(attnames)
-  ) then raise exception 'Realtime must publish the profile id and organization filter without email'; end if;
+  ) then raise exception 'Realtime must not publish profiles; profile_signals carries their changes'; end if;
 end;
 $$;
 
