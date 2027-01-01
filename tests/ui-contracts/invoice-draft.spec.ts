@@ -387,7 +387,9 @@ for (const [step, role] of [
   ['Freigeben', 'alertdialog'],
   ['Zurückgeben', 'dialog'],
 ] as const) {
-  test(`Escape from „${step}“ over old data goes to the page's retry, as its step waits`, async ({ page }) => {
+  test(`Escape from „${step}“ over old data goes to the page's retry, as its step waits`, async ({
+    page,
+  }) => {
     await openDraft(page, 'waiting');
     await nextStep(page).getByRole('button', { name: step }).click();
     await expect(page.getByRole(role)).toBeVisible();
