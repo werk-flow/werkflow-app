@@ -155,6 +155,16 @@ export const ADVISOR_EXCEPTIONS: Record<string, string> = {
     'Two access paths: managers and the workers assigned to the job or project read through can_access_work_artifact, and a lead reads the Regie- und Änderungsnachweise of their work that are not a draft.',
 };
 
+/**
+ * The reviewed findings of a hosted project. Its advisor also checks the Auth configuration, which the
+ * local stack's (scripts/check-local-advisors.ts) does not, so these entries would be stale there.
+ */
+export const HOSTED_ADVISOR_EXCEPTIONS: Record<string, string> = {
+  ...ADVISOR_EXCEPTIONS,
+  auth_otp_short_length:
+    'The owner keeps six-digit codes and accepts the guessing risk (docs/technical/security.md, "Known residual exposure").',
+};
+
 function needsReview(lint: AdvisorLint): boolean {
   if (lint.level !== 'INFO') return true;
   return lint.categories.includes('SECURITY') && !(lint.name in ACCEPTED_SECURITY_INFO_LINTS);
