@@ -11,9 +11,14 @@ export const contractReplacements: BunPlugin = {
   name: 'isolated-service-boundaries',
   setup(builder) {
     builder.onResolve(
-      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link)-actions$/ },
-      () => ({
-        path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+      { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit)-actions$/ },
+      (args) => ({
+        path: join(
+          import.meta.dir,
+          args.path.endsWith('/credit-actions')
+            ? 'incoming-credit-boundaries.ts'
+            : 'incoming-record-boundaries.tsx',
+        ),
       }),
     );
     // Next aliases its Flight client to the Turbopack build.
@@ -550,7 +555,7 @@ export const contractReplacements: BunPlugin = {
       { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
       (args) => {
         if (
-          !/\/(?:(?:open-items|incoming|accounting-months|month|handover)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+          !/\/(?:(?:open-items|incoming|accounting-months|month|handover)-[^/]+|incoming\/(?:record|next-step|credit-dialogs))\.tsx$/.test(
             args.importer,
           )
         )

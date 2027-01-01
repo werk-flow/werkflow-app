@@ -1,3 +1,4 @@
+import { purchasingCredit } from '../support/incoming-credit';
 import { expect, test } from '../support/fixtures';
 import { dismissDialog } from '../../golden/support/steps/interaction';
 import {
@@ -26,4 +27,11 @@ test('Büro receives an invoice and takes a duplicate with a reason @AUDIT-W3', 
   expect(copy.reason).toBe(incomingUploadCopy.reason);
   await dismissDialog(uploadLayer(page));
   await expect(page.getByRole('main')).toContainText(incomingUploadCopy.copy);
+});
+
+test('Büro approves a higher price on a part delivery and assigns the credit at the reviewed balance @AUDIT-W3', async ({
+  bueroPage,
+  world,
+}) => {
+  await purchasingCredit(bueroPage, world);
 });

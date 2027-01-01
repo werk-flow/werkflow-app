@@ -7,9 +7,10 @@ export const incomingLabels = {
   disputed: 'Strittig',
   approved: 'Freigegeben',
   rejected: 'Abgelehnt',
+  credit_expected: 'Gutschrift erwartet',
   all: 'Alle',
 };
-export type IncomingQuery = { status: IncomingState | 'all'; search: string; page: number };
+export type IncomingQuery = { status: keyof typeof incomingLabels; search: string; page: number };
 
 export function incomingQuery({
   status,
@@ -17,7 +18,10 @@ export function incomingQuery({
   page,
 }: Record<string, string | string[] | undefined>): IncomingQuery {
   return {
-    status: status === 'all' ? 'all' : (incomingStates.find((state) => state === status) ?? 'to_check'),
+    status:
+      status === 'all' || status === 'credit_expected'
+        ? status
+        : (incomingStates.find((state) => state === status) ?? 'to_check'),
     search: typeof q === 'string' ? q.slice(0, 250) : '',
     page: parseListPage(typeof page === 'string' ? page : undefined),
   };

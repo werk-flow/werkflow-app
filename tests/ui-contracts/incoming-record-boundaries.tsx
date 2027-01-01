@@ -5,6 +5,7 @@ import {
   unmatchedLine,
 } from '@/lib/testing/fixtures/supplier-invoice-comparison';
 import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparison-read';
+import { creditSnapshot } from './incoming-credit-boundaries';
 import { holdWrite } from './held-write-boundary';
 import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
@@ -15,7 +16,15 @@ import { ContractPathname } from './service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
-type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled' | 'thousand';
+type ComparisonCase =
+  | 'unknown'
+  | 'shared'
+  | 'incompatible'
+  | 'reference'
+  | 'many'
+  | 'filled'
+  | 'thousand'
+  | 'suffixed';
 declare global {
   interface Window {
     comparisonMode?: ComparisonState | ComparisonCase;
@@ -157,6 +166,10 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [unmatchedLine];
   }
   if (mode === 'filled') {
+    answer.net_cents = 12300;
+    answer.gross_cents = window.unknownCredit ? null : 14637;
+    answer.taxes = [{ net_cents: 12300, tax_cents: 2337, tax_category: 'S', tax_rate_basis_points: 1900 }];
+    answer.left_out = { names: ['Lieferung frei Baustelle'], net_cents: 6000 };
     const order_number = 'B-2026-0214';
     const pipe = comparedLine({
       order_number,
@@ -222,6 +235,14 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [
       comparedLine({ ...shared, unit_price_cents: '28400', findings: ['price_higher'] }),
       comparedLine({ ...shared, order_id: id, line_id: other, line_position: 2 }),
+    ];
+  }
+  if (mode === 'suffixed') {
+    const third = { order_id: '40000000-0000-4000-8000-000000000003', line_id: id, line_position: 3 };
+    answer.lines = [
+      comparedLine({}),
+      comparedLine({ order_id: id, line_id: other, line_position: 2 }),
+      comparedLine({ ...third, order_number: 'B-71 (1)' }),
     ];
   }
   if (mode === 'many') {
@@ -371,6 +392,7 @@ export function IncomingRecordFixture() {
   const snapshot = {
     record: invoice,
     original,
+    ...creditSnapshot(invoice),
     ...(invoice.state === 'approved' && { payments: paymentAnswer(invoice) }),
     ...(comparison && { comparison }),
   } as const;
@@ -432,8 +454,11 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
       window.addEventListener('payments-failed', () => resolve(null), { once: true }),
     );
   if (mode === 'failed') return Promise.resolve(null);
-  const credit = mode === 'credit' || mode === 'refund' || mode === 'refunded';
-  if (credit && invoice.values)
+  // Without a payment mode the balance follows the document that the credit fixture prepared.
+  const credit = mode
+    ? mode === 'credit' || mode === 'refund' || mode === 'refunded'
+    : invoice.values?.kind === 'credit_note';
+  if (mode && credit && invoice.values)
     invoice.values = {
       ...invoice.values,
       kind: 'credit_note',
@@ -448,13 +473,14 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
     };
   const entryId = window.entryRead === 'unrelated' ? id : other;
   const paid = mode === 'paid' ? 148750 : mode === 'partial' ? 10000 : 0;
-  const amount = credit ? -21420 : 148750;
+  const amount = credit ? -(invoice.values?.gross_cents ?? 0) : 148750;
+  const setOffCents = mode === 'offset' ? 21420 : mode || credit ? 0 : (window.creditSetOff ?? 0);
   const balance: SupplierPayments = {
     dueDate: invoice.values?.due_date ?? null,
     daysOverdue: 0,
     agreedSkonto: credit ? null : { until: '2027-01-01', basisPoints: null, amountCents: null },
-    openCents: credit ? 0 : amount - paid - (mode === 'offset' ? 21420 : 0),
-    creditCents: credit && mode !== 'refunded' ? 21420 : 0,
+    openCents: credit ? 0 : amount - paid - setOffCents,
+    creditCents: credit && mode !== 'refunded' ? -amount : 0,
     owedCents: amount,
     reducibleCents: credit ? 0 : amount,
     skontoCents: 0,
@@ -479,7 +505,7 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
             },
           ]
         : [],
-    setOffCents: mode === 'offset' ? 21420 : 0,
+    setOffCents,
     offsets:
       mode === 'offset' || mode === 'offset-undone'
         ? [
