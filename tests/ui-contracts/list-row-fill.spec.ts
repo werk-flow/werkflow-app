@@ -59,6 +59,9 @@ for (const width of [375, 1280]) {
     const selected = row(page, 'Gewählt');
     const edge = await selected.locator('> div').boundingBox();
     expect(edge).toMatchObject({ x: 0, width });
+    // An indented row stands 16 px in, though its fill starts at the edge.
+    const start = async (words: string) => (await visibleText(page, words, true).boundingBox())?.x ?? 0;
+    expect((await start('Eingerückte Zeile')) - (await start('Zeile mit Menü'))).toBe(16);
 
     for (const name of ['Mit Menü', 'Eingerückt', 'Aufklappbar', 'Lädt']) {
       const line = row(page, name).locator('[data-slot="list-row"]');

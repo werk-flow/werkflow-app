@@ -39,8 +39,8 @@ type MenuPosition = Pick<CSSProperties, 'top' | 'right' | 'bottom'>;
 
 /** Below the trigger when the items fit there, otherwise above it. */
 function menuPosition(bounds: DOMRect, itemCount: number): MenuPosition {
-  // An item is 44 px high where a field worker taps it.
-  const estimatedHeight = itemCount * 44 + 16;
+  // An item is never higher than the trigger, which grows with it where a field worker taps.
+  const estimatedHeight = itemCount * bounds.height + 16;
   const right = Math.max(8, window.innerWidth - bounds.right);
   return window.innerHeight - bounds.bottom >= estimatedHeight || bounds.top < estimatedHeight
     ? { top: bounds.bottom + 4, right }
