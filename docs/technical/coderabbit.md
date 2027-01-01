@@ -63,7 +63,7 @@ Once the gate holds, queue the PR and keep watching.
 3. Watch for a comment from `merge-queue-notice.yml`. A failed run reports checks on the queue commit, so the comment on your PR wakes your watch.
 4. On a comment, [classify the failure](testing.md#failures). If your PR is still queued and a PR ahead fails on its own for the same reason, leave yours alone. A push or removal costs its place. Otherwise push a fix and repeat these steps once the gate holds.
 
-A jump restarts every running entry. For a PR that changes more than text, ask for a jump only when [the benefit outweighs the restart](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-26-the-order-of-the-queue-follows-the-benefit). Waiting must cost money, the PR must repair a broken `main` or queue, or it must unblock a release or many finished PRs. Wanting it sooner never qualifies.
+A jump restarts every running entry. For a PR that changes more than text, ask for a jump only when [the benefit outweighs the restart](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-26-the-order-of-the-queue-follows-the-benefit). Waiting must cost money, the PR must repair a broken `main` or queue, or it must unblock a release or many finished PRs. While queue builds run, only the repair of a red `main` qualifies. Wanting it sooner never does.
 
 Once the gate holds, give the PR number and a one-line reason to the CI lead or the lead of werk-flow/werkflow-planning#1274. Only those leads may add `--reason "<why>"`. The command posts the reason on the PR.
 

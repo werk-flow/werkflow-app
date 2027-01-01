@@ -244,3 +244,11 @@ The owner withdrew the reservation on `AGENTS.md`, so rule 18 now holds only a "
 A PR waited for the owner's label on cases that were right for good, and the label taught nobody to fix the code. This withdraws rule 20, and with it the last sentence of rule 8 (werk-flow/werkflow-planning#1508). No label reruns the fast tier or waives a refusal, in a PR's run or in the queue.
 
 What the label covered now has one of two answers. Debt only shrinks, and [code that moves takes its entry along](../technical/testing.md#grow-a-shrink-only-list). A case that is right for good is no debt: its own check demands a reason beside it, refuses an entry that exempts nothing, and leaves the reason to review. A list that protects a customer's data, a permission or money left the comparison only where its own check is at least as strict.
+
+## Amendment 2027-01-01: A jump never restarts a running build
+
+A jump with `--reason "<why>"` now waits until no queue build runs. The one exception is the repair of a red `main`: its own last run failed, so every queued PR that selects the group fails too. This narrows "The order of the queue follows the benefit" of 2026-12-26. A test that fails at random on `main` is no red `main`.
+
+On 1 January, three jumps within 22 minutes canceled 17 running builds of other PRs, 10 machine hours, and nothing merged meanwhile (werk-flow/werkflow-planning#1274). Waiting for a young front build did not prevent it: each jump restarted builds that the jump before had just started.
+
+The script does not know why a PR jumps, so the two leads who may pass `--reason` apply this rule. Text-only PRs past a long queue keep their own rule of 2026-12-28.
