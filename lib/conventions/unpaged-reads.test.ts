@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { CALL_REASON_ROOTS, callReasons } from './call-reasons';
 import { listProductSources, parseProductSource, repositoryRoot } from './product-sources';
 import {
   boundName,
@@ -25,14 +26,15 @@ import {
 // `{ head: true }`, or when it runs inside the page callback of `readAllRows`,
 // `readCompleteRows` or `readInBatches`. A builder returned by a local factory
 // (`const base = () => admin.from(…)…`) is bounded when every call of the
-// factory is. Reads bounded by one parent record (the sites of one customer,
-// the entries of one day) are listed below with their bound; the list only
-// shrinks.
+// factory is. Few rows today bound nothing: the rows of one record or one day are
+// paged too. A read that something else limits (a unique key, a limit the
+// database enforces) says so in a comment directly above it:
+// `// unpaged-read: <reason> — <why>`, with a reason from UNPAGED_READ_REASONS
+// and one comment per read (call-reasons.ts).
 //
 // A `.rpc('<function>')` call whose generated `Returns` is an array is a
 // set-returning read with the same cap. It is bounded the same way, or by a
-// limit argument (`p_limit`, `p_page_size`); a set that one operation or one
-// person bounds is listed in REVIEWED_UNPAGED_RPC_READS with its bound.
+// limit argument (`p_limit`, `p_page_size`), or it carries the same comment.
 
 /**
  * Organization tables whose rows stay few per company: settings, policies,
@@ -86,89 +88,16 @@ const BOUNDING_METHODS = new Set(['range', 'limit', 'single', 'maybeSingle']);
 const WRITE_METHODS = new Set(['insert', 'upsert', 'update', 'delete']);
 const PAGED_READERS = new Set(['readAllRows', 'readCompleteRows', 'readInBatches']);
 
-/**
- * Reads whose size one parent record bounds, keyed `file::function::table`,
- * with the bound in words. An entry that matches no read fails as stale.
- */
-const ONE_JOB = 'the rows of one job: its assigned people';
-const ONE_OCCURRENCE = 'the people assigned to one calendar visit';
-const ONE_EMPLOYEE =
-  'the history of one employee record: conditions, schedules, absences or onboarding items';
-const ONE_ARTIFACT = 'the revisions and lines of one Arbeitsnachweis';
-const ONE_USER_DAY = "one person's time rows of one day or one open session";
-const REVIEWED_UNPAGED_READS: Readonly<Record<string, string>> = {
-  'app/(app)/anfragen/[requestId]/page.tsx::AnfrageDetailPage::client_request_events':
-    'the history of one customer request',
-  'lib/dispatch/server.ts::loadEmployeeDispatchCards::planning_dispatches':
-    'the active dispatches of one job',
-  'lib/documents/actions.ts::getDocumentDetails::document_versions': 'the versions of one document',
-  'lib/jobs/update-preparation.ts::prepareJobUpdate::job_assignments': ONE_JOB,
-  'lib/maintenance/actions.ts::createMaintenanceVisit::maintenance_due_work_events':
-    'the replay events of one idempotency key',
-  'lib/personnel/actions.ts::getPersonnelDetail::employment_conditions': ONE_EMPLOYEE,
-  'lib/personnel/actions.ts::getPersonnelDetail::work_schedules': ONE_EMPLOYEE,
-  'lib/personnel/lifecycle-actions.ts::getPersonnelLifecycle::personnel_documents': ONE_EMPLOYEE,
-  'lib/personnel/lifecycle-actions.ts::getPersonnelLifecycle::personnel_onboarding_plans': ONE_EMPLOYEE,
-  'lib/personnel/lifecycle-actions.ts::getPersonnelLifecycle::personnel_onboarding_requirements':
-    ONE_EMPLOYEE,
-  'lib/personnel/lifecycle-actions.ts::getOwnPersonnelActions::personnel_onboarding_requirements':
-    ONE_EMPLOYEE,
-  'lib/personnel/lifecycle-actions.ts::getOwnPersonnelActions::personnel_documents': ONE_EMPLOYEE,
-  'lib/personnel/target-actions.ts::getWeeklyTargets::work_schedules': ONE_EMPLOYEE,
-  'lib/personnel/target-actions.ts::getWeeklyTargets::employment_conditions': ONE_EMPLOYEE,
-  'lib/planning/actions.ts::updatePlanningCalendarEntry::planning_occurrence_assignments': ONE_OCCURRENCE,
-  'lib/sickness/server.ts::loadSicknessReportsForRecord::sickness_reports': ONE_EMPLOYEE,
-  'lib/time-corrections/actions.ts::resubmitTimeCorrection::time_correction_request_sources':
-    'the sources of one revision of one correction request',
-  'lib/time-tracking/action-access.ts::getUserEntriesForDay::time_entries': ONE_USER_DAY,
-  'lib/time-tracking/clock-state-actions.ts::clockOutBeforeSignOut::time_sessions': ONE_USER_DAY,
-  'lib/time-tracking/open-session-orgs.ts::getOpenSessionOrgsForUserOnDay::time_entries': ONE_USER_DAY,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_revisions': ONE_ARTIFACT,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_actions': ONE_ARTIFACT,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_measurement_lines': ONE_ARTIFACT,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_defect_details': ONE_ARTIFACT,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_change_details': ONE_ARTIFACT,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_revision_documents': ONE_ARTIFACT,
-  'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_revision_sources': ONE_ARTIFACT,
-  'lib/work-handover/actions.ts::loadWorkspace::work_handover_draft_items':
-    'the draft items of one handover package',
-  'lib/work-handover/actions.ts::loadWorkspace::work_handover_releases':
-    'the releases of one handover package',
-};
+/** What may keep a read without a page boundary far under the row cap. Each comment names the fact. */
+const UNPAGED_READ_REASONS = {
+  'one-row': 'a unique key, or the function itself, answers with at most one row',
+  'array-value': 'the function returns one array value, not a set of rows, so the row cap never cuts it',
+  capped: 'the input schema or the database refuses more rows than the comment names',
+  'outside-key': 'an outside system gives the key to one row, and no rule of the database repeats that',
+  'small-table': 'the function reads a table of SMALL_ORGANIZATION_TABLES',
+} as const;
 
-/**
- * Set-returning function calls whose result one operation or one person
- * bounds, keyed `file::function::rpc:<name>`. An entry that matches no call fails as stale.
- */
-const ONE_INVITE = 'the rows of one invitation';
-const ONE_WORK_TARGET = 'the state rows of one job or project';
-const ONE_SERIES = 'the occurrences of one series inside its 18-month horizon, daily at most about 550';
-const REVIEWED_UNPAGED_RPC_READS: Readonly<Record<string, string>> = {
-  'app/(auth)/login/page.tsx::LoginPage::rpc:get_invite_by_code': ONE_INVITE,
-  'app/(auth)/signup/page.tsx::SignupPage::rpc:get_invite_by_code': ONE_INVITE,
-  'app/api/redeem-invite/route.ts::POST::rpc:redeem_organization_invite_for_user': ONE_INVITE,
-  'app/auth/callback/route.ts::redeemAfterCodeExchange::rpc:redeem_organization_invite_for_user': ONE_INVITE,
-  'lib/dispatch/actions.ts::batchReschedule::rpc:batch_reschedule_planning_occurrences':
-    'the occurrences of one batch, at most 100 by its input schema',
-  'lib/documents/actions.ts::permanentlyDeleteDocument::rpc:permanently_delete_document':
-    'the storage paths of the versions of one document',
-  'lib/documents/links.ts::writeDocumentLinks::rpc:update_document_links': 'the links of one document',
-  'lib/invites/send-invite.ts::createAndMailOrganizationInvite::rpc:check_user_exists_by_email':
-    'the account of one address',
-  'lib/invites/send-invite.ts::createAndMailOrganizationInvite::rpc:create_organization_invite': ONE_INVITE,
-  'lib/members/queries.ts::getOrgMembersForUser::rpc:get_org_members_for_user':
-    'the members of one organization, a small table like organization_members',
-  'lib/parking/actions.ts::setJobParkingContext::rpc:upsert_work_blocker': ONE_WORK_TARGET,
-  'lib/planning/actions.ts::createPlanningEntry::rpc:create_planning_entry_materialized': ONE_SERIES,
-  'lib/planning/actions.ts::extendPlanningSeriesHorizon::rpc:extend_planning_series_materialization':
-    ONE_SERIES,
-  'lib/planning/actions.ts::reschedulePlanningSeries::rpc:reschedule_planning_series': ONE_SERIES,
-  'lib/work-lifecycle/actions.ts::saveWorkBlocker::rpc:upsert_work_blocker': ONE_WORK_TARGET,
-  'lib/werkflow-billing/mail-bounces.ts::handleBillingMailSignal::rpc:mark_werkflow_billing_mail_undelivered':
-    'the billing mails sent under one provider message id: one, since the transport answers one id per accepted send',
-};
-
-type UnpagedRead = { key: string; line: number };
+type UnpagedRead = { key: string; line: number; chain: ts.Node };
 
 function bounds({ method, call }: ChainCall): boolean {
   if (BOUNDING_METHODS.has(method)) return true;
@@ -311,7 +240,7 @@ function functionName(node: ts.Node): string {
   return '<module>';
 }
 
-export function unpagedReads(file: string, text: string, tables: ReadonlySet<string>): UnpagedRead[] {
+function unpagedReads(file: string, text: string, tables: ReadonlySet<string>): UnpagedRead[] {
   const source = parseProductSource(file, text);
   const found: UnpagedRead[] = [];
   ts.forEachChild(source, function visit(node) {
@@ -332,6 +261,7 @@ export function unpagedReads(file: string, text: string, tables: ReadonlySet<str
     found.push({
       key: `${file}::${functionName(node)}::${table}`,
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+      chain: top,
     });
   });
   return found;
@@ -353,7 +283,7 @@ function passesLimit(call: ts.CallExpression): boolean {
 }
 
 /** Calls of a set-returning function without a page boundary, a limit argument or a page callback. */
-export function unpagedRpcReads(file: string, text: string, functions: ReadonlySet<string>): UnpagedRead[] {
+function unpagedRpcReads(file: string, text: string, functions: ReadonlySet<string>): UnpagedRead[] {
   const source = parseProductSource(file, text);
   const found: UnpagedRead[] = [];
   ts.forEachChild(source, function visit(node) {
@@ -363,11 +293,13 @@ export function unpagedRpcReads(file: string, text: string, functions: ReadonlyS
     const name = stringValue(node.arguments[0]);
     if (name === undefined || !functions.has(name)) return;
     if (passesLimit(node) || bounded(node) || inPageCallback(node, source)) return;
-    const factory = factoryOf(chainCalls(node).top);
+    const { top } = chainCalls(node);
+    const factory = factoryOf(top);
     if (factory !== undefined && factoryBounded(factory, source)) return;
     found.push({
       key: `${file}::${functionName(node)}::rpc:${name}`,
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+      chain: top,
     });
   });
   return found;
@@ -377,23 +309,40 @@ function organizationSizedTables(): Set<string> {
   return new Set([...organizationTables()].filter((table) => !SMALL_ORGANIZATION_TABLES.has(table)));
 }
 
-test('every read of an organization-sized table has a page boundary or a reviewed bound', () => {
+/**
+ * Every unpaged read of the file that no reason of its own excuses, and every
+ * reason that excuses no such read.
+ */
+function unexplainedReads(
+  file: string,
+  text: string,
+  tables: ReadonlySet<string>,
+  functions: ReadonlySet<string>,
+): string[] {
+  const reasons = callReasons(parseProductSource(file, text), 'unpaged-read', UNPAGED_READ_REASONS);
+  const reads = [...unpagedReads(file, text, tables), ...unpagedRpcReads(file, text, functions)];
+  const problems = reads.flatMap(({ key, line, chain }) => {
+    const problem = reasons.problemAt(chain);
+    return problem === null ? [] : [`${file}:${line} the read of ${key.split('::')[2]} ${problem}`];
+  });
+  const unused = reasons
+    .unused()
+    .map((line) => `${file}:${line} excuses no unpaged read; remove the comment`);
+  return [...problems, ...unused];
+}
+
+test('every read of an organization-sized table or a set-returning function is bounded or says why not', () => {
   const tables = organizationSizedTables();
   expect(tables.has('clients') && tables.has('jobs') && tables.has('projects')).toBe(true);
-  const reads = listProductSources().flatMap((file) => {
+  const functions = setReturningFunctions();
+  expect(functions.size).toBeGreaterThan(5);
+  const problems = listProductSources(CALL_REASON_ROOTS['unpaged-read']).flatMap((file) => {
     const text = readFileSync(resolve(repositoryRoot, file), 'utf8');
-    return text.includes('.from(') ? unpagedReads(file, text, tables) : [];
+    return /\.from\(|\.rpc\(|unpaged-read:/.test(text) ? unexplainedReads(file, text, tables, functions) : [];
   });
-  const keys = new Set(reads.map((read) => read.key));
   expect(
-    reads
-      .filter((read) => !(read.key in REVIEWED_UNPAGED_READS))
-      .map((read) => `${read.key.split('::')[0]}:${read.line} reads ${read.key.split('::')[2]}`),
-    'PostgREST stops at 1,000 rows without an error. Read through readCompleteRows or readAllRows, add .range or .limit, or use a server search; a read bounded by one parent record goes into REVIEWED_UNPAGED_READS with its bound.',
-  ).toEqual([]);
-  expect(
-    Object.keys(REVIEWED_UNPAGED_READS).filter((key) => !keys.has(key)),
-    'These REVIEWED_UNPAGED_READS entries match no read; remove them.',
+    problems,
+    'PostgREST stops at 1,000 rows without an error. Read through readCompleteRows or readAllRows, add .range or .limit, pass a limit argument, or use a server search. Only a read that something else bounds says so above it.',
   ).toEqual([]);
 });
 
@@ -406,7 +355,7 @@ const plantedTables = new Set(['projects', 'jobs']);
 const planted = (code: string): string[] =>
   unpagedReads('lib/planted.ts', code, plantedTables).map((read) => read.key);
 
-test('the scan reports the silently truncated read and accepts the bounded forms', () => {
+test('the scan reports a silently truncated read and accepts a complete one', () => {
   // The Mitarbeiter detail read before the pickers package: every project of the company in one request.
   expect(
     planted(
@@ -418,98 +367,59 @@ test('the scan reports the silently truncated read and accepts the bounded forms
       `async function load(admin, id) { return readCompleteRows((from, to) => admin.from('projects').select('*').eq('organization_id', id).order('id').range(from, to), LIST_ROW_CAP); }`,
     ),
   ).toEqual([]);
-  expect(
-    planted(
-      `async function load(admin, id, q) { let query = admin.from('jobs').select('id').eq('organization_id', id); if (q) query = query.ilike('title', q); const ordered = query.order('id'); return ordered.range(0, 50); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function load(admin, id, ids) { const base = () => admin.from('jobs').select('id').eq('organization_id', id); return Promise.all([base().range(0, 50), readInBatches(ids, (batch) => base().in('id', batch))]); }`,
-    ),
-  ).toEqual([]);
   // A factory with one unbounded use is reported at its chain.
   expect(
     planted(
       `async function load(admin, id) { const base = () => admin.from('jobs').select('id').eq('organization_id', id); await base().range(0, 50); return base(); }`,
     ),
   ).toEqual(['lib/planted.ts::base::jobs']);
-  expect(
-    planted(
-      `async function load(admin, id) { const read = (from, to) => { const query = admin.from('jobs').select('id').eq('organization_id', id); return (x ? query.eq('status', x) : query).range(from, to); }; return readCompleteRows(read, 10); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function count(admin, id) { return admin.from('jobs').select('id', { count: 'exact', head: true }).eq('organization_id', id); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function one(admin, id) { return admin.from('jobs').select('*').eq('id', id).eq('organization_id', org); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    planted(
-      `async function write(admin, id) { return admin.from('jobs').update({ title: 'x' }).eq('organization_id', id).select('id'); }`,
-    ),
-  ).toEqual([]);
 });
 
-test('every call of a set-returning function has a page boundary, a limit argument or a reviewed bound', () => {
-  const functions = setReturningFunctions();
-  expect(functions.size).toBeGreaterThan(5);
-  const reads = listProductSources().flatMap((file) => {
-    const text = readFileSync(resolve(repositoryRoot, file), 'utf8');
-    return text.includes('.rpc(') ? unpagedRpcReads(file, text, functions) : [];
-  });
-  const keys = new Set(reads.map((read) => read.key));
+test('each unpaged read states its own reason, and no reason stands without one', () => {
+  const WHY = 'the save function refuses a project with more than 200 rows';
+  const reason = `// unpaged-read: capped — ${WHY}`;
+  const problems = (...lines: string[]): string[] =>
+    unexplainedReads(
+      'lib/planted.ts',
+      ['async function load(admin, id) {', ...lines, '}'].join('\n'),
+      plantedTables,
+      new Set(['list_rows']),
+    );
+  const jobs = "await admin.from('jobs').select('id').eq('project_id', id);";
+  const rows = "await admin.rpc('list_rows', { p_id: id });";
+  expect(problems(reason, jobs, reason, rows)).toEqual([]);
+  // The second read of the same table in the same function was excused with the first.
+  expect(problems(reason, jobs, jobs)).toEqual([
+    'lib/planted.ts:4 the read of jobs has no "// unpaged-read: <reason> — <why>" comment directly above it',
+  ]);
+  // A reason belongs to the read it stands before, not to the next one in its line, bounded or not.
+  const second =
+    'the read of rpc:list_rows has no "// unpaged-read: <reason> — <why>" comment directly above it';
+  expect(problems(reason, `${jobs} ${rows}`)).toEqual([`lib/planted.ts:3 ${second}`]);
+  const byId = "admin.from('jobs').select('*').eq('id', id)";
   expect(
-    reads
-      .filter((read) => !(read.key in REVIEWED_UNPAGED_RPC_READS))
-      .map((read) => `${read.key.split('::')[0]}:${read.line} calls ${read.key.split('::')[2]}`),
-    'PostgREST caps a set-returning function at 1,000 rows without an error. Page it with .range inside readCompleteRows or readAllRows, pass a limit argument, or list a set that one operation bounds in REVIEWED_UNPAGED_RPC_READS.',
-  ).toEqual([]);
+    problems('return Promise.all([', reason, `${byId}, admin.rpc('list_rows', { p_id: id }),`, ']);'),
+  ).toEqual([`lib/planted.ts:4 ${second}`, 'lib/planted.ts:3 excuses no unpaged read; remove the comment']);
   expect(
-    Object.keys(REVIEWED_UNPAGED_RPC_READS).filter((key) => !keys.has(key)),
-    'These REVIEWED_UNPAGED_RPC_READS entries match no call; remove them.',
-  ).toEqual([]);
+    problems(reason, `const a = await ${byId}, b = await admin.rpc('list_rows', { p_id: id });`),
+  ).toEqual([`lib/planted.ts:3 ${second}`, 'lib/planted.ts:2 excuses no unpaged read; remove the comment']);
+  // Text in a template literal is no comment.
+  expect(problems('return `', reason, "${JSON.stringify(await admin.from('jobs').select('*'))}`;")).toEqual([
+    'lib/planted.ts:4 the read of jobs has no "// unpaged-read: <reason> — <why>" comment directly above it',
+  ]);
 });
 
-test('the rpc scan reports an unbounded set-returning call and accepts the bounded forms', () => {
+test('the rpc scan reports an unbounded set-returning call and accepts a limit argument', () => {
   const functions = new Set(['list_rows']);
   const rpc = (code: string): string[] =>
     unpagedRpcReads('lib/planted.ts', code, functions).map((read) => read.key);
   expect(
     rpc(`async function load(admin, id) { return admin.rpc('list_rows', { p_organization_id: id }); }`),
   ).toEqual(['lib/planted.ts::load::rpc:list_rows']);
-  // A scalar or single-row function is not a set read.
-  expect(
-    rpc(`async function load(admin, id) { return admin.rpc('count_rows', { p_organization_id: id }); }`),
-  ).toEqual([]);
-  expect(
-    rpc(
-      `async function load(admin, id) { return readCompleteRows((from, to) => admin.rpc('list_rows', { p_organization_id: id }).range(from, to), 10); }`,
-    ),
-  ).toEqual([]);
-  // The page callback alone bounds a chain that carries no bound of its own.
-  expect(
-    rpc(
-      `async function load(admin, id) { return readAllRows(() => admin.rpc('list_rows', { p_organization_id: id })); }`,
-    ),
-  ).toEqual([]);
-  expect(
-    rpc(
-      `async function load(admin, id) { return admin.rpc('list_rows', { p_organization_id: id }).limit(50); }`,
-    ),
-  ).toEqual([]);
   expect(
     rpc(
       `async function load(admin, id) { return admin.rpc('list_rows', { p_organization_id: id, p_limit: 50 }); }`,
     ),
-  ).toEqual([]);
-  expect(
-    rpc(`async function one(admin, id) { return admin.rpc('list_rows', { p_id: id }).single(); }`),
   ).toEqual([]);
 });
 

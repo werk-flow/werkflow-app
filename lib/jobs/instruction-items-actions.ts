@@ -8,6 +8,7 @@ import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admi
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 
 import { authenticateAndAuthorize } from './auth';
+import { sanitizeFieldInstructionItem, sanitizeFieldInstructionItems } from './field-work-pack';
 import { readJobAssignmentOfUser, readOrganizationJob } from './job-access-reads';
 import { workWriteFailure } from './write-refusals';
 import { readSavedInstructionItem } from './instruction-item-hydration';
@@ -332,7 +333,12 @@ export async function getJobInstructionItems(rawJobId: string): Promise<GetJobIn
   const context = await getAuthorizedJobContext(parsedJobId.data);
   if (!context.success) return context;
 
-  return getHydratedInstructionItems(context.admin, context.orgId, { column: 'job_id', id: context.jobId });
+  const list = await getHydratedInstructionItems(context.admin, context.orgId, {
+    column: 'job_id',
+    id: context.jobId,
+  });
+  if (!list.success || context.isManagerOrAbove) return list;
+  return { success: true, items: sanitizeFieldInstructionItems(list.items) };
 }
 
 export async function createJobInstructionItem(
@@ -450,7 +456,7 @@ export async function deleteJobInstructionItem(
 
 export async function toggleJobInstructionItemCompletion(
   rawInput: ToggleJobInstructionItemCompletionInput,
-): Promise<ToggleJobInstructionItemCompletionResult> {
+): Promise<ToggleJobInstructionItemCompletionResult & { tickedAt?: string | null }> {
   const parsedInput = toggleItemSchema.safeParse(rawInput);
   if (!parsedInput.success) return { success: false, error: 'invalid_input' };
   const input = parsedInput.data;
@@ -458,7 +464,7 @@ export async function toggleJobInstructionItemCompletion(
   if (!context.success) return context;
 
   const nextCompleted = input.isCompleted ?? !context.item.is_completed;
-  const { error } = await context.admin.rpc('set_instruction_item_completion', {
+  const { data: savedVersion, error } = await context.admin.rpc('set_instruction_item_completion', {
     p_organization_id: context.orgId,
     p_actor_id: context.userId,
     p_instruction_item_id: context.item.id,
@@ -478,14 +484,24 @@ export async function toggleJobInstructionItemCompletion(
     return { success: false, error: known ?? 'toggle_failed' };
   }
 
-  revalidateInstructionItemPaths();
+  // No revalidation: the answer is the saved row, and the page around the list shows nothing else of a
+  // tick. What does show it follows its event (docs/technical/realtime-and-caching.md).
 
   // A tick names the caller; the state the item already had keeps who set it.
-  return readSavedInstructionItem(context.admin, context.orgId, context.item.id, [
+  const saved = await readSavedInstructionItem(context.admin, context.orgId, context.item.id, [
     context.item.created_by,
     context.item.last_status_changed_by,
     context.userId,
   ]);
+  if (!saved.success) return saved;
+  // The transaction of this tick; null when it changed nothing, or when somebody changed the state after it.
+  const isOwnState =
+    savedVersion > context.item.completion_version && savedVersion === saved.item.completionVersion;
+  return {
+    success: true,
+    item: context.isManagerOrAbove ? saved.item : sanitizeFieldInstructionItem(saved.item),
+    tickedAt: isOwnState ? saved.item.lastStatusChangedAt : null,
+  };
 }
 
 export async function reorderJobInstructionItems(

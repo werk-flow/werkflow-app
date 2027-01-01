@@ -5,9 +5,14 @@ import { createPortal } from 'react-dom';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
 import { PendingApprovalsSkeleton } from './pending-approvals-layout';
-import { ApprovalListSkeleton, VacationApprovalsSkeleton } from './vacation-approvals-layout';
-import { TimeCorrectionRequests } from './time-correction-requests';
-import { PendingApprovals, SectionPlaceholder, VacationApprovals } from './zeiterfassung-lazy-sections';
+import { ApprovalColumn, ApprovalListSkeleton, VacationApprovalsSkeleton } from './vacation-approvals-layout';
+import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
+import {
+  PendingApprovals,
+  SectionPlaceholder,
+  TimeCorrectionRequests,
+  VacationApprovals,
+} from './zeiterfassung-lazy-sections';
 
 export interface ApprovalSectionsProps {
   organizationId: string;
@@ -48,7 +53,7 @@ export function ApprovalSections({
   }
 
   return (
-    <div className="flex flex-col gap-6 md:gap-7">
+    <ApprovalColumn>
       {canApproveLeave && (
         <SectionPlaceholder
           value={
@@ -68,12 +73,14 @@ export function ApprovalSections({
       )}
       {canApproveTime && (
         <>
-          <TimeCorrectionRequests
-            organizationId={organizationId}
-            mode="approvals"
-            barSlot={barSlot}
-            onEmptyChange={setCorrectionsEmpty}
-          />
+          <SectionPlaceholder value={<TimeCorrectionRequestsSkeleton mode="approvals" />}>
+            <TimeCorrectionRequests
+              organizationId={organizationId}
+              mode="approvals"
+              barSlot={barSlot}
+              onEmptyChange={setCorrectionsEmpty}
+            />
+          </SectionPlaceholder>
           <SectionPlaceholder value={<PendingApprovalsSkeleton />}>
             <PendingApprovals
               otherQueuesEmpty={correctionsEmpty && (!canApproveLeave || leaveEmpty)}
@@ -92,6 +99,6 @@ export function ApprovalSections({
       )}
       {/* The selection bar reserves space after the last section, even when leave follows the corrections. */}
       {canApproveTime && <div className="contents" ref={setBarSlot} />}
-    </div>
+    </ApprovalColumn>
   );
 }

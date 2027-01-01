@@ -235,6 +235,7 @@ export async function saveWorkBlocker(input: {
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
+  // unpaged-read: one-row — the function saves one blocker and answers with its id and new version.
   const { data, error } = await createSupabaseAdminClient().rpc(
     'upsert_work_blocker',
     rpcArgs('upsert_work_blocker', {

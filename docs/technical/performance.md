@@ -1,14 +1,14 @@
 # Performance
 
-This doc owns how WerkFlow measures speed: journeys, lab counts, payload budgets, layout stability, and the procedure to make a flow faster. [Realtime and caching](realtime-and-caching.md) owns feedback, freshness and live-update targets. [Testing](testing.md#deadlines-and-measured-scenarios) owns wall-clock scenarios.
+This doc owns how WerkFlow measures speed: journeys, lab counts, payload budgets, layout stability, and making a flow faster. [Realtime and caching](realtime-and-caching.md) owns feedback, freshness and live-update targets. [Testing](testing.md#deadlines-and-measured-scenarios) owns wall-clock scenarios.
 
-Most cost sits in data loading: which reads a route render runs, how many renders one save causes, how many bytes reach the browser. The lab counts those, because a count repeats exactly between runs and a millisecond does not. A count never decides alone. Freshness comes first, and a person judges what the user sees.
+Most cost sits in data loading: which reads a route render runs, how many renders one save causes, how many bytes reach the browser. The lab counts those: a count repeats exactly between runs, a millisecond does not. A count never decides alone. Freshness comes first, and a person judges what the user sees.
 
 ## How to work
 
 ### Add a journey
 
-A journey is a step one role repeats many times a day, measured from the user's action to the usable result.
+A journey is a step one role repeats many times daily, measured from the user's action to the usable result.
 
 1. Take the step from a feature spec and its catalog flows. Add it to `JOURNEYS` in `lib/testing/journeys.ts` with its role, start action, usable result and catalog flow ids. Wrong turn: a journey that starts when a component mounts. The span starts at the click, the tap or the navigation.
 2. Add a lab step: a row in `LAB_STEPS` in `lib/testing/lab-steps.ts` with its absolute budgets (such as one route render for a save), and one test in the role's spec under `tests/audit/lab/` that calls `recordLabStep` with that id and [counts its clicks](standards-audit.md#design-rubric). Locators and setup go to `tests/audit/support/lab-journeys.ts`.
@@ -28,13 +28,13 @@ A journey is a step one role repeats many times a day, measured from the user's 
 
 ### Read a lab table
 
-Each lab group prints one table per step with reference, value, ceiling, floor and status per metric.
+Each lab group prints a table per step: reference, value, ceiling, floor and status per metric.
 
 - `regressed` or `budget-exceeded`: more work than the reference or budget allows. Find the cause; never raise the reference.
 - `ratchet-pending`: less work than the floor allows. The change that lowered the count lowers its reference with the command the table names. When CI fails but your own run measures inside the tolerance, `accept` your run's value and name CI's value as the reason. An `accept` of `requests` also takes the shapes, except script files, whose request count your run moved: read the shapes it prints, and let the reason cover them too.
 - `grew` or `shrank`: bytes above the ceiling or below the floor (a deliberate cut, or missing data). With more requests than its reference, a shape prints its bytes `ungated`, except script files: `requests` judges that change. With fewer, bytes above the ceiling still fail. Open the response, then `bun scripts/lab-counts.ts accept --run <run key> --step <id> --target <shape> --reason "<what changed>"`. A framework upgrade can shrink every payload at once: compare `backendByPath` and rows with the last passing run, open one response, and accept each target naming that comparison.
 - `measurement-missing`: a bounded value was not recorded. It fails like a regression.
-- `script#requests` is `regressed`: the page split its code. Compare each route's `entryJSFiles` with `main`'s, and rebuild without the change's imports one by one.
+- `script#requests` is `regressed`: the page split its code. Compare the `chunks` of each route's client modules with `main`'s, and rebuild without the change's imports one by one.
 - `shape-added` or `shape-removed`: a new or stopped request. Either is a behavior change that needs its reason.
 
 ### Change a lab reference
@@ -73,15 +73,15 @@ Wrong turn: an EXPLAIN check that the read uses an index. A filter on visit star
 
 ## Page-change targets
 
-From a sidebar click, every route shows its first change within 200 ms and is usable within 1 s, p90 over five runs per route and role, on one quiet machine with a production build. CI never gates them: shared runners make wall clock noise. Lab counts and the structural checks guard each PR. Tighten the targets once most routes meet them.
+From a sidebar click, every route shows its first change within 200 ms and is usable within 1 s, p90 over five runs per route and role, on one quiet machine with a production build. CI never gates them. Lab counts and the structural checks guard each PR. Tighten the targets once most routes meet them.
 
 ## What each instrument proves
 
-- **Wall-clock scenarios** (`audit:performance:*`) are a manual tool for one machine. They hold every sample to its budget and compare the median with a reference recorded on that machine, and run alone. No schedule judges their timing. CI's nightly run, the release gate and the [date look-ahead](recovery-and-incidents.md#monitoring) run them with `--untimed`: each step must complete and confirm every sample, while deadlines, budgets and reference comparisons are only recorded, because a shared runner's load makes wall clock noise. A broken scenario step reaches `CI alert: nightly` the next morning. A pull request never runs them. `bun run test:verify --group audit:performance:<name> --untimed` does so by hand ([where](boat-budget.md)). Boat cannot judge timing either: its machines share hosts, and whole groups ran up to 2.3 times slower. Lab counts catch a slowdown from more work instead. A moved digest fails on its PR. A change to what the reference records about the machine, such as its memory or CPU, shows only at the next `--fresh` run, as "no reviewed baseline"; recalibrate then. Without `--fresh`, a run can reuse an earlier pass. Anything it does not record shows as slower readings: measure a laptop on mains power.
+- **Wall-clock scenarios** (`audit:performance:*`) are a manual tool for one machine. They hold every sample to its budget and compare the median with a reference recorded on that machine, and run alone. No schedule judges their timing. CI's nightly run, the release gate and the [date look-ahead](recovery-and-incidents.md#monitoring) run them with `--untimed`: each step must complete and confirm every sample, while deadlines, budgets and reference comparisons are only recorded: a shared runner's load makes wall clock noise. A broken scenario step reaches `CI alert: nightly` the next morning. A pull request never runs them. `bun run test:verify --group audit:performance:<name> --untimed` does so by hand ([where](boat-budget.md)). Boat cannot judge timing either: its machines share hosts and ran whole groups up to 2.3 times slower. Lab counts catch a slowdown from more work instead. A moved digest fails on its PR. A change to what the reference records about the machine, such as its memory or CPU, shows only at the next `--fresh` run, as "no reviewed baseline"; recalibrate then. Without `--fresh`, a run can reuse an earlier pass. Anything it does not record shows as slower readings: measure a laptop on mains power.
 - **Lab counts** (`audit:lab:*`) prove a step does the same work as its reference. A count does not show when a page became usable, and it counts background reads that cost the user nothing. Read it with the wall-clock time. Every change plan that touches product code runs them ([selection](testing.md#how-selection-works)), so a regression fails its own PR.
 - **Payload budgets**: the ceiling catches growth, the floor lost data.
 - **Hot read volume** (`sql:hot-read-volume`) proves a read touches no more rows when its organization gains history. A read that drops its organization filter is a tenant leak, which the SQL security and list-page groups prove. It sees index entries returned, not walked past, so it also requires a whole (not partial) index that leads with `organization_id` on each table a read bounds.
-- **Frames at rest** (`tests/audit/support/frames-at-rest.ts`, one test in each lab group) prove that a settled page stops drawing: the field worker's pages while the clock runs, and the office's and the owner's. The test counts the frames the browser produced in three seconds, so it sees what no lab count shows: an animation without end, a transition a timer restarts, a `requestAnimationFrame` loop. A running clock stays far under the limit and an endless animation exceeds it tenfold, so the limit is absolute. Its control starts an endless animation and fails when the count misses it.
+- **Frames at rest** (`tests/audit/support/frames-at-rest.ts`, in each lab group) prove that a settled page stops drawing: the field worker's pages while the clock runs, and the office's and the owner's. It counts the browser's frames in three seconds, so it sees what no lab count shows: an endless animation, a transition a timer restarts, a `requestAnimationFrame` loop. A running clock stays far under the limit and an endless animation exceeds it tenfold, so the limit is absolute. Its control starts an endless animation and fails when the count misses it.
 
 A metric earns its gate by two jobs: it repeats across five runs within tolerance, and moving it in a recorded experiment moved the time the user waits.
 
@@ -97,12 +97,12 @@ A metric earns its gate by two jobs: it repeats across five runs within toleranc
 
 ## Prefetch
 
-A prefetch loads a route's static shell, loading state and code before the click. It never carries data.
+A prefetch loads a route's static shell, loading state and code before the click, never data.
 
 - A link inside a page keeps the framework's prefetch in view. Turning it off made navigations slower in the lab.
-- A table row that navigates on click warms its destination through `rowIntentPrefetch` (`lib/ui/row-intent.ts`) on the first pointer movement inside the row and on focus. A pointer enter alone is no intent: rows that move under a resting pointer after a save would prefetch inside the save. Any `pointermove` counts, because the first move after a navigation reports zero movement.
+- A table row that navigates on click warms its destination through `rowIntentPrefetch` (`lib/ui/row-intent.ts`) on the first pointer movement inside the row and on focus. A pointer enter alone is no intent: rows that move under a resting pointer after a save would prefetch inside the save. Any `pointermove` counts: the first after a navigation reports zero movement.
 - Sidebar links prefetch on intent only, because a prefetch in view re-reads every sidebar route after each invalidation.
-- A prefetch with data is refused: the detail would show data from the moment of the hover without an unconfirmed marker.
+- A prefetch with data is refused: the detail would show the hover's data without an unconfirmed marker.
 - A calendar entry opens its overview from the window the board already holds.
 
 ## Accepted limits
@@ -110,7 +110,7 @@ A prefetch loads a route's static shell, loading state and code before the click
 - A cold start renders its route twice: the document and the join catch-up's refresh, which covers writes made before the database listener was ready.
 - The clock button shows „—“ until it hydrates; a guess would flash a false state.
 - The live pulse (`animate-live`, `LiveDot`) stays where a block, a person or a job runs right now. The browser draws every frame while one shows, on the compositor alone. No page of the frames-at-rest test shows one.
-- There is no real-user telemetry. It needs the owner's consent for the analytics it implies.
+- No real-user telemetry: its analytics need the owner's consent.
 
 ## Taste defaults
 
@@ -119,21 +119,22 @@ Tier 3 defaults. Diverge after the owner tried the alternative.
 - Reveal finished units: a whole row, list or card.
 - A route shows its `loading.tsx` skeleton in the first frame. A delayed skeleton needs a measured load distribution that shows most loads finish before the delay.
 - An idle animation uses only `transform` and `opacity` and stops under `prefers-reduced-motion`.
-- Main-thread work over 50 ms leaves the interaction path: split it, defer it, or move it to a worker.
+- Main-thread work over 50 ms leaves the interaction path: split, defer or move it to a worker.
 - A list row, board row or day cell re-renders only when something it shows changed: its memo compares every prop (`lib/ui/memo-equality.ts`).
 
 ## Never
 
 - Lower a count by removing, delaying or throttling a read that keeps shown data current.
 - Raise a reference, a ceiling, a budget or a tolerance to make a run pass.
-- Leave an animation running on a page at rest, or put a transition on a value a timer changes. The clock redraws once a second; a 500 ms transition on its ring repainted half of every second.
+- Leave an animation running on a page at rest, or put a transition on a value a timer changes. A 500 ms transition on the clock's ring repainted half of every second.
 - Gate on a metric that failed the stability or relevance job.
 - Add a client cache of server data that outlives a navigation without an unconfirmed marker and a read on every load.
-- Enable viewport prefetch for a sidebar link, or prefetch a route's dynamic data on intent, except WerkFlow KI's thread list ([its spec](../features/ai-automations.md)).
+- Prefetch a route's dynamic data on intent, except WerkFlow KI's thread list ([its spec](../features/ai-automations.md)).
 - Report a speedup as a percentage alone.
-- Re-export a library's whole namespace from a module the client imports. A namespace object keeps everything the library exports; name the members, as `packages/contracts/src/zod-members.ts` does.
-- Import `react-dom/client` in product code. Next's bootstrap owns it, and a second importer, even a lazy one, makes the bundler cut React's DOM renderer out of the start-up chunk: one more script on every cold start. Render into a host a layout mounts (`components/shared/unsent-work-host.tsx`).
-- Let the app shell's lazy dialogs or skeletons import a component the pages use but the shell does not, such as `ListRow`: the bundler regroups the shell's shared chunks, two more scripts per cold start. Compare the `(app)` layout's `entryJSFiles` in a production build's client reference manifest before and after (`components/search/global-search-dialog.tsx`).
+- Re-export a library's whole namespace from a module the client imports. It keeps everything the library exports; name the members, as `packages/contracts/src/zod-members.ts` does.
+- Import `react-dom/client` in product code. Next's bootstrap owns it, and a second importer, even a lazy one, makes the bundler cut React's DOM renderer out of the start-up chunk: one more script per cold start. Render into a host a layout mounts (`components/shared/unsent-work-host.tsx`).
+- Let the app shell's lazy dialogs or skeletons import a component the pages use but the shell does not, like `ListRow`: the bundler regroups the shell's shared chunks, two more scripts per cold start. Compare `components/sidebar/app-shell.tsx`'s `chunks` with `main`'s in a production build's client reference manifest; the layout's `entryJSFiles` is empty (`components/search/global-search-dialog.tsx`).
+- Import into a page's browser code an icon only the sidebar draws. For „Wochenzahlen“ that added a module to the shell and cut a shared script in two, even when the sidebar's list exported the icon. Render it on the server and pass it in (`figuresIcon`, `app/(app)/dashboard/page.tsx`).
 - Render a client component inside a server primitive every page uses (`PageShell`, `PageBody`, the page headers). Its client reference and the route's chunk list ride in every route payload. Run page-wide client behavior once in the app shell.
 
 ## Verify your work

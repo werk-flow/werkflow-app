@@ -6,6 +6,14 @@ type RefreshChange = 'pending' | 'removed' | 'earlier';
 
 declare global {
   interface Window {
+    longHistory?: boolean;
+    holdHistory?: boolean;
+    /** Keeps the correction form loading until `releaseCorrectionOptions`. */
+    holdCorrectionOptions?: boolean;
+    releaseCorrectionOptions: () => void;
+    failHistory?: boolean;
+    historyWindowReads?: { kind: string; from: string; to: string; signal: AbortSignal }[];
+    releaseHistory: () => void;
     finishHistoryRefresh: (change: RefreshChange) => void;
   }
 }
@@ -57,7 +65,13 @@ function clockIn(userId: string, time: string, index: number): TimeEntry {
   };
 }
 
-export async function readInBackground(kind: string, input: { status?: string }) {
+export async function readInBackground(
+  kind: string,
+  input: { status?: string; from?: string; to?: string },
+  signal: AbortSignal,
+) {
+  const { from, to } = input;
+  if (from && to) window.historyWindowReads?.push({ kind, from, to, signal });
   switch (kind) {
     case 'time-entry-audit-events': {
       const before = {
@@ -111,6 +125,23 @@ export async function readInBackground(kind: string, input: { status?: string })
       return { success: true, events: [repeatedHour, employeeEdit, deletion, edit, decision] };
     }
     case 'time-entries': {
+      if (window.failHistory) return { success: false, error: 'fetch_failed' };
+      if (window.holdHistory)
+        await new Promise<void>((resolve) => {
+          window.releaseHistory = resolve;
+        });
+      if (input.status === 'rejected') return { success: true, entries: [] };
+      if (window.longHistory) {
+        const entries = Array.from({ length: 51 }, (_, index) => {
+          const time = (minute: number) =>
+            '0' + (5 + Math.floor(minute / 60)) + ':' + String(minute % 60).padStart(2, '0');
+          return [
+            applied('in' + index, 'clock_in', time(index * 2), 'work'),
+            applied('out' + index, 'clock_out', time(index * 2 + 1), 'work'),
+          ];
+        }).flat();
+        return { success: true, entries };
+      }
       const finalBreak = fixture === 'entry-history-final-break';
       const lastKind = finalBreak ? 'break' : 'work';
       const entries = [
@@ -147,6 +178,10 @@ export async function readInBackground(kind: string, input: { status?: string })
     case 'profiles-by-ids':
       return { success: true, profiles: { worker: { firstName: 'Alex', lastName: 'Test' } } };
     case 'time-correction-form-options':
+      if (window.holdCorrectionOptions)
+        await new Promise<void>((resolve) => {
+          window.releaseCorrectionOptions = resolve;
+        });
       return {
         success: true,
         options: { currentEmployeeRecordId: viewer.employeeRecordId, people: [worker, office] },

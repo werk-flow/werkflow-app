@@ -518,6 +518,8 @@ export const groupResultSchema = z.object({
   reason: z.string().nullable(),
   /** The application-to-backend probe before a blocked or after a failed browser group. */
   backendHealth: backendHealthSchema.optional(),
+  /** The only specs of the group that ran (`--specs`); absent when the whole group did. */
+  specs: z.array(z.string()).optional(),
 });
 /** The report snapshot a result was recorded under, attached when history is read. */
 export type GroupResult = z.infer<typeof groupResultSchema> & { snapshot?: InputSnapshot };

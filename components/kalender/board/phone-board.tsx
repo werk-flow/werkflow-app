@@ -1,7 +1,7 @@
 'use client';
 
-import { useId } from 'react';
-import { cardProps } from '@/components/ui/card';
+import { type CSSProperties, useId } from 'react';
+import { CalendarFreeRow } from '@/components/shared/calendar-visit';
 import { InitialsStack } from '@/components/ui/avatar';
 import { getNameInitials } from '@/lib/members/profile-name';
 import {
@@ -28,7 +28,16 @@ import { BarSegment } from '../surface/bar-segment';
 import { CalendarCard, unavailableAssigneeWarnings, visitDetails } from '../surface/calendar-card';
 import type { PlantafelProps } from './plantafel';
 import type { PlantafelModel } from './use-plantafel-model';
-import { PhoneDates, PhoneGroup, PHONE_DAY_CLASS, PHONE_DAY_OFFSET } from './phone-week-parts';
+import {
+  loadingPhoneGroup,
+  phonePreviewSpace,
+  UNASSIGNED_HEADING,
+  PHONE_NAME_CLASS,
+  PhoneDates,
+  PhoneGroup,
+  PHONE_DAY_CLASS,
+  PHONE_DAY_OFFSET,
+} from './phone-week-parts';
 
 type PhoneProps = Pick<
   PlantafelProps,
@@ -40,47 +49,42 @@ type PhoneProps = Pick<
 };
 
 /** Resolve each person's week once, including visits that continue past midnight. */
-function phoneWeekRows({
-  model: { columns, rowModels, jobsByRow, days, planned },
-  vacation,
-  sickness,
-  school,
-}: PhoneProps) {
-  const dates = columns.map((c) => c.date);
-  return rowModels.map((person) => {
-    const row = person.row;
-    const total = row && plannedHoursTotal(row.employeeRecordId, dates, days, planned);
-    const visits = (jobsByRow.get(person.key) ?? [])
-      .flatMap((job) => {
-        const span = occurrenceSpan(job);
-        return span ? [{ job, ...span }] : [];
-      })
-      .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.sortMinutes - b.sortMinutes);
-    const absences = row
-      ? absenceItems({
-          employeeRecordId: row.employeeRecordId,
-          vacation,
-          sickness,
-          school,
-          omitPersonName: true,
-        })
-      : [];
-    return { person, total, visits, absences };
+function phoneWeekRow(
+  { model: { jobsByRow, days, planned }, vacation, sickness, school }: PhoneProps,
+  person: BoardRowModel,
+  dates: string[] | null,
+) {
+  const row = person.row;
+  const total = dates && row ? plannedHoursTotal(row.employeeRecordId, dates, days, planned) : null;
+  const visits = (jobsByRow.get(person.key) ?? []).flatMap((job) => {
+    const span = occurrenceSpan(job);
+    return span ? [{ job, ...span }] : [];
   });
+  visits.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.sortMinutes - b.sortMinutes);
+  const absences = row
+    ? absenceItems({
+        employeeRecordId: row.employeeRecordId,
+        vacation,
+        sickness,
+        school,
+        omitPersonName: true,
+      })
+    : [];
+  return { person, total, visits, absences };
 }
 
-type PhoneRow = ReturnType<typeof phoneWeekRows>[number];
+type PhoneRow = ReturnType<typeof phoneWeekRow>;
 
 function phoneHeading({ person, total }: PhoneRow) {
   const row = person.row;
-  if (!row) return 'Ohne Zuweisung';
+  if (!row) return UNASSIGNED_HEADING;
   const hours = total && describePlannedHours(total);
   return (
     <>
       <span aria-hidden="true" className="flex">
         <InitialsStack people={[{ name: row.displayName, initials: getNameInitials(row.displayName) }]} />
       </span>
-      <span className="min-w-0 wrap-anywhere font-semibold">{row.displayName}</span>
+      <span className={PHONE_NAME_CLASS}>{row.displayName}</span>
       {hours && total && (
         <span
           title={hours.description}
@@ -121,6 +125,10 @@ function dayNotice({ model, preferences, headerLabels }: PhoneProps, { row }: Bo
   return null;
 }
 
+function hasConflict(model: PlantafelModel, key: string, job: CalendarJob, date: string) {
+  return model.overlaps.rows.get(key)?.visits.get(job.id)?.has(date) ?? false;
+}
+
 function PhoneVisit({
   props,
   person,
@@ -149,20 +157,32 @@ function PhoneVisit({
       {...unavailableAssigneeWarnings(job, people)}
       details={details}
       running={model.running.get(key) === job.id && column.isToday}
-      conflict={model.overlaps.rows.get(key)?.visits.get(job.id)?.has(column.date) ?? false}
+      conflict={hasConflict(model, key, job, column.date)}
       onOpen={(element) => actions.onOpenCard(job, element, row, details)}
     />
   );
 }
 
-function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn) {
-  const { person, visits, absences } = group;
-  const { date } = column;
-  const covers = (item: { startDate: string; endDateExclusive: string }) =>
+function coversDate(date: string) {
+  return (item: { startDate: string; endDateExclusive: string }) =>
     item.startDate <= date && date < item.endDateExclusive;
+}
+
+function phoneGroupDay(props: PhoneProps, group: PhoneRow, date: string) {
+  const { person, visits, absences } = group;
+  const covers = coversDate(date);
   const jobs = visits.filter(covers);
   const away = absences.filter(covers);
   if (!person.row && !jobs.length && props.model.rowModels.length > 1) return null;
+  return { jobs, away };
+}
+
+function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn) {
+  const { person } = group;
+  const { date } = column;
+  const items = phoneGroupDay(props, group, date);
+  if (!items) return null;
+  const { jobs, away } = items;
   const empty = !jobs.length && !away.length;
   return (
     <PhoneGroup key={person.key} heading={props.actions.isManager && phoneHeading(group)}>
@@ -182,26 +202,126 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
         <PhoneVisit key={job.id} {...{ props, person, column, job }} />
       ))}
       {empty && (
-        <div
-          {...cardProps(
-            'min-h-11 flex-row items-center gap-2 rounded-sm bg-transparent px-3 py-0 text-action text-muted-foreground',
-          )}
-        >
+        <CalendarFreeRow>
           {dayNotice(props, person, date) ?? (
             <>
               <span className="w-24 font-semibold">frei</span>Ganzer Tag frei
             </>
           )}
-        </div>
+        </CalendarFreeRow>
       )}
     </PhoneGroup>
+  );
+}
+
+function phoneDayTitle(column: BoardColumn, label: string | undefined) {
+  return (
+    <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
+      <b data-week-date="" className={cn('text-sm leading-normal', column.isToday && 'text-primary-text')}>
+        {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
+      </b>
+      {label && <span className="text-xs text-muted-foreground">{label}</span>}
+    </div>
+  );
+}
+
+function previewVisit(props: PhoneProps, key: string, job: CalendarJob, date: string) {
+  return {
+    conflict: hasConflict(props.model, key, job, date),
+    details: props.preferences.density === 'comfortable' && job.entryKind !== 'internal',
+  };
+}
+
+// After the cap, only count blocks on this date. Unassigned is always first,
+// so every remaining row has a person heading and at least one block.
+function remainingPeople(props: PhoneProps, start: number, date: string) {
+  const { model, vacation, sickness, school } = props;
+  if (start >= model.rowModels.length) return;
+  const absences = new Map<string, number>();
+  for (const entries of [vacation, sickness, school]) {
+    for (const { employeeRecordId, startDate, endDate } of entries) {
+      if (startDate <= date && date <= endDate)
+        absences.set(employeeRecordId, (absences.get(employeeRecordId) ?? 0) + 1);
+    }
+  }
+  const space = phonePreviewSpace();
+  const covers = coversDate(date);
+  for (let i = start; i < model.rowModels.length; i++) {
+    const person = model.rowModels[i];
+    if (!person) continue;
+    let hasVisit = false;
+    for (const job of model.jobsByRow.get(person.key) ?? []) {
+      const span = occurrenceSpan(job);
+      if (!span || !covers(span)) continue;
+      space.visit(previewVisit(props, person.key, job, date));
+      hasVisit = true;
+    }
+    space.person(absences.get(person.key) ?? (hasVisit ? 0 : 1));
+  }
+  return space.height();
+}
+
+// Build week rows only as far as the first paint needs them. Beyond the cap,
+// reserve space on the last date without sorting or rendering more groups.
+const PREVIEW_BLOCKS = 10;
+export function phoneWeekPreview(props: PhoneProps) {
+  const { model, phoneSelection, headerLabels } = props;
+  const { isManager } = props.actions;
+  const rows: PhoneRow[] = [];
+  const days = [];
+  let remaining = PREVIEW_BLOCKS;
+  // In the office, count both headings and cards. A search reset takes the space of three parts.
+  let partsLeft = model.searchHidesVisits ? 4 : 7;
+  for (const column of model.columns) {
+    const groups = [];
+    for (const [index, person] of model.rowModels.entries()) {
+      const group = (rows[index] ??= phoneWeekRow(props, person, null));
+      const items = phoneGroupDay(props, group, column.date);
+      if (!items) continue;
+      const away = Math.min(items.away.length, remaining);
+      const visits = items.jobs
+        .slice(0, remaining - away)
+        .map(({ job }) => previewVisit(props, person.key, job, column.date));
+      const blocks = Math.max(1, away + visits.length);
+      partsLeft -= isManager ? blocks + 1 : 0;
+      remaining -= blocks;
+      let style: CSSProperties | undefined;
+      if (!remaining) {
+        const space = phonePreviewSpace(items.away.length - away);
+        for (let i = visits.length; i < items.jobs.length; i++) {
+          const item = items.jobs[i];
+          if (item) space.visit(previewVisit(props, person.key, item.job, column.date));
+        }
+        // Padding completes the last group. Margin reserves the rest of the date.
+        style = {
+          paddingBottom: space.height(),
+          marginBottom: remainingPeople(props, index + 1, column.date),
+        };
+      }
+      groups.push(loadingPhoneGroup(person, isManager, away, visits, style));
+      if (!remaining) break;
+    }
+    days.push(
+      <section key={column.date} aria-hidden className={PHONE_DAY_CLASS}>
+        {phoneDayTitle(column, headerLabels.get(column.date))}
+        {groups}
+      </section>,
+    );
+    if (!remaining || partsLeft <= 0) break;
+  }
+  return (
+    <div className={model.searchHidesVisits ? 'order-last sm:hidden' : 'sm:hidden'}>
+      <PhoneDates columns={model.columns} loading="preview" selectedDate={phoneSelection.date} />
+      {days}
+    </div>
   );
 }
 
 export function PhoneBoard(props: PhoneProps) {
   const { model, headerLabels, phoneSelection } = props;
   const id = useId();
-  const rows = phoneWeekRows(props);
+  const dates = model.columns.map((column) => column.date);
+  const rows = model.rowModels.map((person) => phoneWeekRow(props, person, dates));
   return (
     <div data-plantafel="" data-layout="list" aria-label="Woche">
       <PhoneDates columns={model.columns} id={id} selection={phoneSelection} />
@@ -217,12 +337,7 @@ export function PhoneBoard(props: PhoneProps) {
             style={{ scrollMarginTop: PHONE_DAY_OFFSET }}
             aria-label={`${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`}
           >
-            <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
-              <span data-week-date="" className={cn('font-semibold', column.isToday && 'text-primary-text')}>
-                {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
-              </span>
-              {label && <span className="text-xs text-muted-foreground">{label}</span>}
-            </div>
+            {phoneDayTitle(column, label)}
             {rows.map((row) => phonePersonDay(props, row, column))}
           </section>
         );

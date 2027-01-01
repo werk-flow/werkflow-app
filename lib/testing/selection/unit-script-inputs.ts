@@ -48,19 +48,12 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/boat/machine-speed.ts',
-    coveredBy: [
-      { module: 'lib/testing/boat/machine-speed.ts', test: 'lib/testing/boat/machine-speed.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/boat/reference-updates.ts',
     coveredBy: [
       { module: 'lib/testing/boat/reference-updates.ts', test: 'lib/testing/boat/reference-updates.test.ts' },
     ],
   },
-  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/types-on-boat.test.ts'] },
-  { path: 'scripts/boat/wipe-machine.sh', tests: ['lib/testing/boat/run-machine.test.ts'] },
+  { path: 'scripts/boat/remote-verify.sh', tests: ['lib/testing/boat/remote-verify.test.ts'] },
   {
     path: 'scripts/boat/result-files.ts',
     coveredBy: [
@@ -174,6 +167,19 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: 'scripts/ci-cost.ts',
     coveredBy: [{ module: 'lib/testing/ci-cost/summary.ts', test: 'lib/testing/ci-cost/summary.test.ts' }],
+  },
+  {
+    path: 'scripts/compare-screen.ts',
+    coveredBy: [
+      {
+        module: 'lib/testing/drift/screen-comparison.ts',
+        test: 'lib/testing/spec-support/drift-comparison.test.ts',
+      },
+      {
+        module: 'lib/testing/drift/compare-run.ts',
+        test: 'lib/testing/spec-support/drift-comparison.test.ts',
+      },
+    ],
   },
   {
     path: 'scripts/date-lookahead-plan.ts',
@@ -342,15 +348,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/run-coderabbit-review.ts',
-    coveredBy: [
-      {
-        module: 'lib/testing/publication/coderabbit-review-command.ts',
-        test: 'lib/testing/publication/coderabbit-review-command.test.ts',
-      },
-    ],
-  },
-  {
     path: 'scripts/run-notified.ts',
     tests: ['lib/testing/notified-run-launch.test.ts', 'lib/testing/notified-run.test.ts'],
   },
@@ -498,6 +495,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: '.github/scripts/credential-expiry.tsv',
     tests: ['lib/testing/credential-expiry-workflow.test.ts'],
+  },
+  {
+    path: 'lib/testing/drift/removed-views.json',
+    tests: ['lib/testing/publication/shrink-only-lists.test.ts'],
   },
   {
     path: 'lib/testing/runner/gateway-client-preload.mjs',

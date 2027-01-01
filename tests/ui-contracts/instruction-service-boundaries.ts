@@ -1,5 +1,24 @@
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
+
+declare global {
+  interface Window {
+    /** How often the steps were read. */
+    uiContractInstructionReads: number;
+    /** Answers the held read of the steps with the list as it was before every write, but for `changes`. */
+    uiContractReleaseInstructionRead: (
+      changes?: Record<string, Partial<JobInstructionItemWithDetails>>,
+    ) => void;
+    uiContractFailInstructionRead: () => void;
+    /** Who is signed in on this tab, and where; a page mounted from now on belongs to them. */
+    uiContractStepViewer?: { orgId: string; userId: string };
+  }
+}
+
+const viewer = () => window.uiContractStepViewer ?? { orgId: 'org-1', userId: 'user-1' };
+export const useOrganization = () => ({ activeOrgId: viewer().orgId });
+export const useUserProfile = () => ({ profile: { id: viewer().userId } });
 
 const firstStep: JobInstructionItemWithDetails = {
   id: 'item-1',
@@ -34,6 +53,8 @@ export const instructionSteps: JobInstructionItemWithDetails[] = [
   { ...firstStep, id: 'item-2', content: 'Leitung entleeren', sortOrder: 1 },
 ];
 
+const savedVersions = new Map<string, number>();
+
 /** Holds the write; an accepted one answers with the changed step. */
 async function saveStep(
   kind: string,
@@ -42,7 +63,13 @@ async function saveStep(
   const error = await holdWrite(kind, input);
   if (error !== null) return { success: false, error };
   const { itemId, ...change } = input;
-  return { success: true, item: { ...instructionSteps.find((step) => step.id === itemId), ...change } };
+  const step = instructionSteps.find(({ id }) => id === itemId);
+  // As the database counts it: every change of a step's state raises its version.
+  const isTick = change.isCompleted !== undefined;
+  const completionVersion = (savedVersions.get(itemId) ?? 0) + (isTick ? 1 : 0);
+  savedVersions.set(itemId, completionVersion);
+  const item = { ...step, ...change, completionVersion };
+  return { success: true, item, ...(isTick && { tickedAt: step?.updatedAt }) };
 }
 
 // The instruction list's server actions. The hydration contracts only tick, edit and move a step,
@@ -66,3 +93,20 @@ export async function reorderJobInstructionItems(input: { jobId: string; itemIds
 }
 export const reorderProjectInstructionItems = (): never => unexpectedCall('reorderProjectInstructionItems');
 export const updateInstructionItemDetails = (): never => unexpectedCall('updateInstructionItemDetails');
+
+window.uiContractInstructionReads = 0;
+
+answerReads({
+  // Stays in flight until the spec releases it: a refused step shows its message before that.
+  'instruction-items': () => {
+    window.uiContractInstructionReads += 1;
+    return new Promise((resolve) => {
+      window.uiContractFailInstructionRead = () => resolve({ success: false, error: 'fetch_failed' });
+      window.uiContractReleaseInstructionRead = (changes = {}) =>
+        resolve({
+          success: true,
+          items: instructionSteps.map((step) => ({ ...step, ...changes[step.id] })),
+        });
+    });
+  },
+});

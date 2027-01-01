@@ -29,6 +29,8 @@ const [ownItem, plainItem, coworkerItem, foreignItem, projectItem, predecessor] 
 const [photo, protocol] = [id(3, 1), id(3, 2)];
 const [officeId, coworkerId, formerMemberId] = [id(4, 1), id(4, 2), id(4, 3)];
 const now = '2026-10-01T08:00:00.000Z';
+/** The transactions of the caller's tick and of a colleague's change right after it. */
+const [tickedAt, laterAt] = ['2026-10-02T08:00:00.123456+00:00', '2026-10-02T08:00:00.200000+00:00'];
 const inA = { organization_id: ORGANIZATION_A };
 
 const item = (itemId: string, target: Record<string, unknown>) => ({
@@ -48,7 +50,7 @@ const item = (itemId: string, target: Record<string, unknown>) => ({
   completion_version: 3,
   created_by: officeId,
   last_status_changed_by: null,
-  last_status_changed_at: null,
+  last_status_changed_at: String(now),
   created_at: now,
   updated_at: now,
   ...target,
@@ -127,7 +129,7 @@ const database = new RoundCountingDatabase(current, (name, args) => {
         .map(({ member, ...person }) => ({
           ...person,
           email: `${person.first_name.toLowerCase()}@example.test`,
-          avatar_path: null,
+          avatar_path: `avatars/${person.first_name.toLowerCase()}.png`,
           is_member: member,
         })),
     };
@@ -146,10 +148,13 @@ const database = new RoundCountingDatabase(current, (name, args) => {
       is_completed: args.p_is_completed,
       completion_version: row.completion_version + 1,
       last_status_changed_by: CALLER_ID,
+      last_status_changed_at: tickedAt,
+      updated_at: tickedAt,
     });
   }
+  const version = row.completion_version;
   afterWrite(row);
-  return { data: row.completion_version };
+  return { data: version };
 });
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => database.client() }));
 const logged = spyOn(console, 'error').mockImplementation(() => undefined);
@@ -182,9 +187,20 @@ for (const role of ['employee', 'buero'] as const) {
   assert.ok(result.success, JSON.stringify(result));
   const { item: saved } = result;
   assert.deepEqual([saved.isCompleted, saved.completionVersion], [true, 4]);
+  assert.equal(result.tickedAt, tickedAt);
+  assert.deepEqual(world.revalidations, [], `${role}: a tick answers with its row, never with a page`);
+  // The office gets the people's contact details, a field worker their names only.
+  const contact = (name: string) =>
+    role === 'buero'
+      ? { email: `${name}@example.test`, avatarPath: `avatars/${name}.png` }
+      : { email: null, avatarPath: null };
   assert.deepEqual(
-    [saved.creator?.email, saved.lastStatusChangedByProfile?.userId],
-    ['bea@example.test', CALLER_ID],
+    [saved.creator, saved.lastStatusChangedByProfile],
+    [
+      { userId: officeId, firstName: 'Bea', lastName: 'Büro', ...contact('bea') },
+      { userId: CALLER_ID, firstName: 'Hanna', lastName: 'Handwerk', ...contact('hanna') },
+    ],
+    role,
   );
   assert.deepEqual(saved.evidenceRequirements, [
     {
@@ -271,6 +287,7 @@ for (const table of [
 
 // Somebody else changed the state between the write and the read: that person is named by the same
 // rule, a former member without their email, for one more wait and still fewer requests than before.
+signInAs(world, 'buero');
 reset();
 afterWrite = (row) => Object.assign(row, { last_status_changed_by: formerMemberId });
 const overtaken = await toggleJobInstructionItemCompletion({ itemId: ownItem, isCompleted: true });
@@ -280,6 +297,23 @@ assert.deepEqual(
   ['Ehemalig', null],
 );
 assert.deepEqual(database.rounds, [[ITEM_READ], [TICK], [ITEM_READ, PEOPLE_READ], [PEOPLE_READ]]);
+
+// The answer names the caller's own transaction, never a colleague's that the read row already carries.
+for (const [change, named] of [
+  [{ content: 'Pumpe prüfen', updated_at: laterAt }, tickedAt],
+  [{ completion_version: 5, last_status_changed_at: laterAt, updated_at: laterAt }, null],
+] as const) {
+  reset();
+  afterWrite = (row) => Object.assign(row, change);
+  const changed = await toggleJobInstructionItemCompletion({ itemId: ownItem, isCompleted: true });
+  assert.ok(changed.success);
+  assert.equal(changed.tickedAt, named);
+}
+// The step already had the wanted state, so the caller wrote nothing.
+reset();
+const unchanged = await toggleJobInstructionItemCompletion({ itemId: ownItem, isCompleted: false });
+assert.ok(unchanged.success);
+assert.equal(unchanged.tickedAt, null);
 
 // Either read of the third wait fails then: a failure with its log line, although the people are read again.
 for (const index of [2, 3]) {

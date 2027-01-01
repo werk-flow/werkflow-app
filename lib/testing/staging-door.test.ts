@@ -54,7 +54,7 @@ beforeEach(() => {
   chmodSync(join(stub, 'curl'), 0o755);
 });
 
-function check(login: Answer, phone: Answer, breakCheck = 'none') {
+function check(login: Answer, phone: Answer) {
   for (const [name, answer] of Object.entries({ login, phone })) {
     writeFileSync(join(stub, `${name}.status`), answer.status);
     writeFileSync(join(stub, `${name}.headers`), answer.headers ?? '');
@@ -68,7 +68,6 @@ function check(login: Answer, phone: Answer, breakCheck = 'none') {
       PATH: `${stub}:${process.env.PATH ?? ''}`,
       STUB: stub,
       GITHUB_OUTPUT: join(stub, 'output'),
-      BREAK_CHECK: breakCheck,
     },
   });
   return { status: result.status, printed: `${result.stdout}${result.stderr}` };
@@ -121,14 +120,5 @@ test('an answer that is missing or cut off fails without claiming what it would 
   }
   const { status, printed } = check(DENIED, { ...REFUSED_BY_APP, exit: 18 });
   expect(printed).toContain('whether the staging app reaches staging is unknown');
-  expect(status).toBe(1);
-});
-
-test('BREAK_CHECK proves that an open page fails the step', () => {
-  const { status, printed } = check(DENIED, REFUSED_BY_APP, 'staging-door');
-  expect(printed).toContain('Manual proof run');
-  expect(printed).toContain('did not deny a page of the web app');
-  expect(printed).toContain('Change nothing in Vercel');
-  expect(printed).not.toContain('Remove the address');
   expect(status).toBe(1);
 });

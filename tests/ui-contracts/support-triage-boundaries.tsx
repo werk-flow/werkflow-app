@@ -17,7 +17,7 @@ import type {
   SupportReport,
 } from '@/lib/problem-reports/types';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // Support's report page for its contract: the real triage form and original
 // section run against stand-ins of `@/lib/problem-reports/support-actions`.

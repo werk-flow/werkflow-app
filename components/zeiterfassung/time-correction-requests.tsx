@@ -3,15 +3,18 @@
 import { useEmptyQueue } from './use-empty-queue';
 
 import { Check, MessageSquare, X } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { BulkBar } from '@/components/shared/bulk-bar';
 import { ListPagination } from '@/components/shared/list-pagination';
-import { Section } from '@/components/shared/section';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import { Section, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewState, type UseLiveViewOptions } from '@/hooks/use-live-view';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { RealtimeChangeEvent, RealtimeTable } from '@/components/realtime/realtime-provider';
@@ -128,6 +131,31 @@ function useCorrectionOverlay(mode: TimeCorrectionRequestsProps['mode'], data: C
   return { list, empty: data !== undefined && visibleRequests.length === 0 };
 }
 
+const PHONE_PREVIEW = 3;
+
+function HistoryRows({ children }: { children: ReactElement[] }) {
+  const wide = useMediaQuery('(min-width: 48rem)');
+  const [expanded, setExpanded] = useState(false);
+  if (wide || children.length <= PHONE_PREVIEW) return children;
+
+  // Keep the toggle before the revealed rows so Tab goes to the first new answer or action.
+  return [
+    ...children.slice(0, PHONE_PREVIEW),
+    <li key="disclosure" role="presentation">
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? 'Weniger anzeigen' : 'Alle anzeigen'}
+      </Button>
+    </li>,
+    ...(expanded ? children.slice(PHONE_PREVIEW) : []),
+  ];
+}
+
 function useCorrectionRows(
   view: LiveViewState<CorrectionList>,
   list: ReturnType<typeof useCorrectionOverlay>['list'],
@@ -157,34 +185,30 @@ function useCorrectionRows(
     setSelected(new Set()),
   );
 
-  const rows = (
-    <ul className="divide-y">
-      {requests.map((row) => {
-        const request = row.item;
-        const id = request.id;
-        return (
-          <TimeCorrectionRequestCard
-            key={id}
-            row={row}
-            busy={busy.isBusy(id)}
-            selection={
-              leavesOnDecision
-                ? {
-                    checked: selected.has(revisionKey(request)),
-                    toggle: () => setSelected((current) => toggleRequest(current, revisionKey(request))),
-                  }
-                : undefined
-            }
-            answer={comments[id] ?? ''}
-            onAnswer={(text) => setComments((current) => ({ ...current, [id]: text }))}
-            withdraw={() => void actions.withdraw(request)}
-            resubmit={() => void actions.resubmit(request)}
-            review={(action) => decide(request, action)}
-          />
-        );
-      })}
-    </ul>
-  );
+  const rows = requests.map((row) => {
+    const request = row.item;
+    const id = request.id;
+    return (
+      <TimeCorrectionRequestCard
+        key={id}
+        row={row}
+        busy={busy.isBusy(id)}
+        selection={
+          leavesOnDecision
+            ? {
+                checked: selected.has(revisionKey(request)),
+                toggle: () => setSelected((current) => toggleRequest(current, revisionKey(request))),
+              }
+            : undefined
+        }
+        answer={comments[id] ?? ''}
+        onAnswer={(text) => setComments((current) => ({ ...current, [id]: text }))}
+        withdraw={() => void actions.withdraw(request)}
+        resubmit={() => void actions.resubmit(request)}
+        review={(action) => decide(request, action)}
+      />
+    );
+  });
   return { rows, bar, dialog };
 }
 
@@ -210,40 +234,46 @@ export function TimeCorrectionRequests({
 
   if (view.isLoading) return <TimeCorrectionRequestsSkeleton mode={mode} />;
   const heading = CORRECTION_HEADINGS[mode];
-  if (!view.data)
-    return (
-      <Section
-        {...heading}
-        state={{
-          kind: 'failed',
-          message: 'Die Zeitkorrekturen konnten nicht geladen werden',
-          retry: view.replace,
-        }}
-      />
-    );
+  if (!view.data) {
+    const failure: RegionState = {
+      kind: 'failed',
+      message: 'Die Zeitkorrekturen konnten nicht geladen werden',
+      retry: view.replace,
+    };
+    return <Section {...heading} state={failure} />;
+  }
 
   // Hidden while empty: the time entries section covers an empty approval queue.
   if (mode === 'approvals' && !list.items.length && !view.isStale && !dialog) return null;
   const count = mode === 'approvals' ? list.items.length : view.data.total;
   const content = (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
-      {count === 0 && mode === 'history' && (
-        <EmptyState
-          size="compact"
-          title="Noch keine Zeitkorrekturen vorhanden."
-          reason="Du hast noch keine Korrektur beantragt."
-          nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
-        />
-      )}
-      {rows}
-      {mode === 'history' && count > 0 && (
-        <ListPagination
-          label="Zeitkorrekturen"
-          page={page}
-          total={count}
-          busy={view.isRefreshing}
-          onPageChange={setPage}
-        />
+      {mode === 'history' ? (
+        <>
+          {count === 0 && (
+            <EmptyState
+              size="compact"
+              className="[&>span]:text-inherit"
+              title="Noch keine Zeitkorrekturen vorhanden."
+              reason="Du hast noch keine Korrektur beantragt."
+              nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
+            />
+          )}
+          <ul className="divide-y">
+            <HistoryRows key={page}>{rows}</HistoryRows>
+          </ul>
+          {(count > LIST_PAGE_SIZE || page > 1) && (
+            <ListPagination
+              label="Zeitkorrekturen"
+              page={page}
+              total={count}
+              busy={view.isRefreshing}
+              onPageChange={setPage}
+            />
+          )}
+        </>
+      ) : (
+        <ul className="divide-y">{rows}</ul>
       )}
     </StaleRegion>
   );

@@ -11,7 +11,7 @@ import { z } from '@/lib/zod';
 
 type Request = Pick<
   JobOptionRequest,
-  'kind' | 'purpose' | 'clientId' | 'projectId' | 'siteId' | 'subjectUserId'
+  'kind' | 'purpose' | 'clientId' | 'projectId' | 'siteId' | 'subjectUserId' | 'supplierInvoiceId'
 >;
 export type JobEntityOptionsState = {
   options: JobEntityOption[];
@@ -34,16 +34,21 @@ type PageRead = { scope: string; query: string | null; offset: number; selectedK
 /** The selected ids: `selectedKey` is `JSON.stringify` of the caller's id list. */
 const selectedIdsSchema = z.array(z.string());
 
+function pickerReadKind(kind: Request['kind']) {
+  if (kind === 'supplier-invoice-orders') return 'invoice-order-options';
+  return kind === 'inventory-suppliers' ? 'supplier-options' : 'entity-options';
+}
+
 /** The background read of one page of the picker's options. */
 function entityOptionsInput(
   organizationId: string,
   request: Request,
   { query, offset, selectedKey }: PageRead,
-): BackgroundReadInput<'entity-options' | 'supplier-options'> {
-  return {
+): BackgroundReadInput<'entity-options' | 'supplier-options' | 'invoice-order-options'> {
+  const purpose = request.purpose ?? 'filter';
+  const page = {
     organizationId,
-    kind: request.kind,
-    purpose: request.purpose ?? 'filter',
+    purpose,
     ...(request.clientId ? { clientId: request.clientId } : {}),
     ...(request.projectId ? { projectId: request.projectId } : {}),
     ...(request.siteId ? { siteId: request.siteId } : {}),
@@ -52,6 +57,9 @@ function entityOptionsInput(
     offset,
     selectedIds: selectedIdsSchema.parse(JSON.parse(selectedKey)),
   };
+  return request.kind === 'supplier-invoice-orders'
+    ? { ...page, kind: request.kind, supplierInvoiceId: request.supplierInvoiceId ?? '' }
+    : { ...page, kind: request.kind };
 }
 
 /** The page an answer produces: a continuation extends the same search, and selected records keep their labels. */
@@ -156,7 +164,7 @@ export function useJobEntityOptions(
 ): JobEntityOptionsState {
   const { activeOrgId, activeOrg } = useOrganization();
   const { profile } = useUserProfile();
-  const scope = `${activeOrgId}:${profile?.id}:${activeOrg?.role}:${request.kind}:${request.purpose}:${request.clientId}:${request.projectId}:${request.siteId}:${request.subjectUserId}`;
+  const scope = `${activeOrgId}:${profile?.id}:${activeOrg?.role}:${request.kind}:${request.purpose}:${request.clientId}:${request.projectId}:${request.siteId}:${request.subjectUserId}:${request.supplierInvoiceId}`;
   const selectedKey = JSON.stringify(selectedIds);
   const [cursor, setCursor] = useState<Cursor>({ scope, query: null, offset: 0, revision: 0 });
   const query = cursor.scope === scope ? cursor.query : null;
@@ -182,7 +190,7 @@ export function useJobEntityOptions(
         setFailedScope(null);
         const read = { scope, query, offset, selectedKey };
         void readInBackground(
-          request.kind === 'inventory-suppliers' ? 'supplier-options' : 'entity-options',
+          pickerReadKind(request.kind),
           entityOptionsInput(activeOrgId, request, read),
           controller.signal,
         )

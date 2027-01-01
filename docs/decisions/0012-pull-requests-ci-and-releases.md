@@ -238,3 +238,9 @@ Use `env:staging` for canaries and inspection, `env:local` for application tests
 ## Amendment 2026-12-30: No PR waits for the owner because of its files
 
 The owner withdrew the reservation on `AGENTS.md`, so rule 18 now holds only a "full stop" PR for the owner: if the necessary tests pass and the CI system is valid, agents may merge any file. The review level and the merge gate judge such a PR like any other. "Full stop" stays as the owner's way to keep one merge. Releases and the `production` branch keep their own rules.
+
+## Amendment 2026-12-31: No label lets a list grow
+
+A PR waited for the owner's label on cases that were right for good, and the label taught nobody to fix the code. This withdraws rule 20, and with it the last sentence of rule 8 (werk-flow/werkflow-planning#1508). No label reruns the fast tier or waives a refusal, in a PR's run or in the queue.
+
+What the label covered now has one of two answers. Debt only shrinks, and [code that moves takes its entry along](../technical/testing.md#grow-a-shrink-only-list). A case that is right for good is no debt: its own check demands a reason beside it, refuses an entry that exempts nothing, and leaves the reason to review. A list that protects a customer's data, a permission or money left the comparison only where its own check is at least as strict.

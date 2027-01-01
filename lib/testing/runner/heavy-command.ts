@@ -194,22 +194,27 @@ export type LintPart = { readonly paths: readonly string[]; readonly ignores: re
  * The parts of a whole-repository lint, one eslint process each. A type-aware lint keeps what it
  * learned about each linted file until its process exits: the checker's types and the token nodes
  * typescript-estree caches on every source file. Each process starts from the whole program, about
- * 1.7 GiB live, and grows by 0.4 to 0.8 MiB per linted file, most under lib/. One process over the
- * repository's 4,200 files reached 3.8 GiB live of its 4 GiB heap. lib/testing and tests in one part
- * reached 2.9 GiB live and ran out of heap on Boat; components with everything outside lib and tests
- * did so in CI. In a folder split by letters, one part takes every name that the ranges of the
- * others leave out, so every file falls into one part.
+ * 2 GiB live, and grows by 0.4 to 0.9 MiB per linted file, most under lib/. The program grows with
+ * the repository, so a part comes near its ceiling without a new file of its own. apps/mobile has a
+ * program of its own, so a part that lints it beside other files holds two. In a folder split by
+ * letters, one part takes every name that the ranges of the others leave out, so every file falls
+ * into one part.
  */
 export const WHOLE_LINT_PARTS: readonly LintPart[] = [
-  { paths: ['lib'], ignores: ['lib/[g-z]*'] },
-  { paths: ['lib'], ignores: ['lib/[!g-m]*'] },
-  { paths: ['lib'], ignores: ['lib/[!n-s]*'] },
-  { paths: ['lib'], ignores: ['lib/[!t-z]*', 'lib/testing'] },
-  { paths: ['lib/testing'], ignores: [] },
-  { paths: ['tests'], ignores: [] },
+  { paths: ['lib'], ignores: ['lib/[d-z]*'] },
+  { paths: ['lib'], ignores: ['lib/[!d-h]*'] },
+  { paths: ['lib'], ignores: ['lib/[!i-n]*'] },
+  { paths: ['lib'], ignores: ['lib/[!o-r]*'] },
+  { paths: ['lib'], ignores: ['lib/[!st]*', 'lib/testing'] },
+  { paths: ['lib'], ignores: ['lib/[!u-z]*'] },
+  { paths: ['lib/testing/fixtures'], ignores: [] },
+  { paths: ['lib/testing'], ignores: ['lib/testing/fixtures'] },
+  { paths: ['tests/ui-contracts'], ignores: [] },
+  { paths: ['tests'], ignores: ['tests/ui-contracts'] },
   { paths: ['components'], ignores: ['components/[l-z]*'] },
   { paths: ['components'], ignores: ['components/[!l-z]*'] },
-  { paths: ['.'], ignores: ['lib', 'tests', 'components'] },
+  { paths: ['apps'], ignores: [] },
+  { paths: ['.'], ignores: ['lib', 'tests', 'components', 'apps'] },
 ];
 
 /**

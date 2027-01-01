@@ -128,6 +128,7 @@ export async function writeDocumentLinks(
     const access = await authorizeLinkTarget(context, target);
     if (!access.success) return access;
   }
+  // unpaged-read: one-row — answers with a single row that counts the added and the removed links.
   const { data, error } = await context.admin.rpc('update_document_links', {
     p_actor_id: context.userId,
     p_organization_id: context.orgId,

@@ -1,4 +1,5 @@
 {
+  "lib/accounting/month-actions.ts#readMonthPartners": "reads the current customer accounts, proposed numbers and invoice address when the office opens a repair; reserves nothing",
   "lib/customer-relationships/actions.ts#evaluateCustomerCommunicationGuidance": "evaluates the contact rules for a planned message from the stored consents; writes nothing",
   "lib/customer-relationships/actions.ts#getCustomerRelationshipBundle": "reads one customer's timeline sources; writes nothing",
   "lib/dispatch/actions.ts#previewBatchReschedule": "computes the moves of a batch reschedule without saving them; batchReschedule saves",

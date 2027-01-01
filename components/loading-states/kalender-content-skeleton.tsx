@@ -21,21 +21,14 @@ import {
 } from '@/components/shared/calendar-grid';
 import { VisitLegend, loadingVisit } from '@/components/shared/calendar-visit';
 import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
-import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
+import { DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
 import { FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
 import { monthWeeks } from '@/lib/calendar/month-layout';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 
 const PEOPLE = [0, 1, 2, 3, 4] as const;
-
-/** A week whose dates are not known yet: only its weekdays show. */
-const UNDATED_WEEK = boardColumns({
-  anchorIso: '2026-12-14',
-  horizonWeeks: 1,
-  hideWeekends: false,
-  todayIso: '',
-});
 
 /** The people of a loading week: the widths of their two lines in px and their cards from Monday to Friday. */
 const LOADING_ROWS = [
@@ -58,13 +51,16 @@ export function KalenderContentSkeleton({
   columns,
   selectedDate,
   monthAnchor,
+  dayLabel,
   density = DEFAULT_BOARD_DENSITY,
 }: {
   view: CalendarNavigationView;
   selectedDate?: string | undefined;
   monthAnchor?: string | undefined;
+  /** The line above an employee's own day, where it is known. Its length decides how many lines it takes. */
+  dayLabel?: string | undefined;
   isAdminOrManager: boolean;
-  /** The week's days; absent until the browser knows today. */
+  /** The week's days, once the saved preferences and anchor are known. */
   columns?: readonly BoardColumn[] | undefined;
   /** The saved density; before it is read the default of `lib/calendar/preferences.ts`. */
   density?: CalendarDensity;
@@ -84,7 +80,7 @@ export function KalenderContentSkeleton({
           people={isAdminOrManager ? LOADING_ROWS.length : 1}
         />
       )}
-      {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} />}
+      {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} ownLabel={dayLabel} />}
       {view === 'month' && <MonthSkeleton monthAnchor={monthAnchor} />}
     </div>
   );
@@ -93,7 +89,7 @@ export function KalenderContentSkeleton({
 /** The week grid with its days, and in the rows only what is still unknown. */
 function WeekSkeleton({
   selectedDate,
-  columns,
+  columns = [],
   density,
   people,
 }: {
@@ -102,21 +98,20 @@ function WeekSkeleton({
   people: number;
   selectedDate: string | undefined;
 }): ReactElement {
-  const days = columns ?? UNDATED_WEEK;
   return (
     <>
-      <div aria-hidden="true" className="hidden sm:block">
+      <div aria-hidden="true" className="contents max-sm:hidden">
         <VisitLegend />
-        <CalendarGrid columns={days}>
-          <CalendarGridHead columns={days} loading={columns ? 'rows' : 'dates'} />
-          <CalendarGridRows columns={days}>
+        <CalendarGrid columns={columns}>
+          <CalendarGridHead columns={columns} loading="rows" />
+          <CalendarGridRows columns={columns}>
             {LOADING_ROWS.slice(0, people).map((row) => (
-              <LoadingPerson key={row.name} row={row} columns={days} density={density} />
+              <LoadingPerson key={row.name} row={row} columns={columns} density={density} />
             ))}
           </CalendarGridRows>
         </CalendarGrid>
       </div>
-      {loadingPhoneWeek(days, Boolean(columns), people, selectedDate)}
+      {loadingPhoneWeek(columns, people, selectedDate)}
     </>
   );
 }
@@ -142,6 +137,7 @@ function LoadingPerson({
         // „Kompakt“ has no role line, so its second line stands for the hours.
         {...(comfortable ? { detail: secondLine } : { hours: secondLine })}
       />
+      {columns.length === 0 && <CalendarDayCell index={0} tone="open" />}
       {columns.map((column, index) => (
         <CalendarDayCell key={column.date} index={index} tone={column.isWeekend ? 'off' : 'open'}>
           {comfortable && <span className="mb-0.5 h-4" style={{ gridRow: -2 }} />}
@@ -158,7 +154,7 @@ function LoadingPerson({
   );
 }
 
-function DaySkeleton({ rows }: { rows: number }): ReactElement {
+function DaySkeleton({ rows, ownLabel }: { rows: number; ownLabel: string | undefined }): ReactElement {
   const people = PEOPLE.slice(0, rows);
   const label = <Skeleton className="h-5 w-32" />;
   const entry = <Skeleton className="h-11 w-full rounded-sm" />;
@@ -182,8 +178,12 @@ function DaySkeleton({ rows }: { rows: number }): ReactElement {
       </div>
       {rows === 1 ? (
         <>
-          <div className="mx-4 mt-3 sm:hidden">{label}</div>
-          <div className="mx-4 mt-2 sm:hidden">{entry}</div>
+          <div className="mx-4 mt-3 text-sm text-muted-foreground sm:hidden">{ownLabel ?? label}</div>
+          <div className="mx-4 mt-2 sm:hidden">
+            <ListRow variant="record" skeleton className="py-0">
+              {loadingVisit()}
+            </ListRow>
+          </div>
         </>
       ) : (
         <div aria-hidden="true" className="divide-y px-4 sm:hidden">

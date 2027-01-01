@@ -29,7 +29,7 @@ do $$ declare
   owner_id uuid := '74000000-0000-4000-8000-000000000001';
   worker_id uuid := '74000000-0000-4000-8000-000000000002';
   query jsonb := '{"page":1,"pageSize":50,"search":"","status":"alle","entryType":"alle","clientIds":[],"employeeIds":[],"dateFrom":"","dateTo":"","sort":"bezeichnung","direction":"asc","enabled":true}';
-  result jsonb; next_result jsonb; signature text;
+  result jsonb; next_result jsonb; signature text; variant jsonb;
 begin
   foreach signature in array array['public.list_customer_page(uuid,text,integer,integer)','public.list_job_entries_page(uuid,uuid,boolean,jsonb)','public.list_project_job_page(uuid,uuid,boolean,uuid,integer,integer)','public.list_document_page(uuid,jsonb)','public.list_request_page(uuid,text,text,text[],integer,integer)'] loop
     if has_function_privilege('anon',signature,'execute') or has_function_privilege('authenticated',signature,'execute') or not has_function_privilege('service_role',signature,'execute') then raise exception 'page RPC grant mismatch: %',signature; end if;
@@ -83,6 +83,19 @@ begin
   result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"entryType":"jobs"}'));
   next_result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"entryType":"jobs","enabled":false}'));
   if (result#>>'{active,total}')::int is distinct from 1051 or next_result#>'{active,total}' is distinct from result#>'{active,total}' then raise exception 'undated jobs differ between the list and its count: %, %',result#>'{active,total}',next_result#>'{active,total}'; end if;
+  -- The office's list carries that count for every query of the active section, so it equals the list „Planen“ opens.
+  result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true}'));
+  if (result#>>'{active,total}')::int is distinct from 1052 then raise exception 'the undated fixture changed: %',result#>'{active,total}'; end if;
+  foreach variant in array array['{}','{"page":2}','{"search":"Undatiert"}','{"entryType":"projekte"}','{"status":"in_progress"}','{"undated":true}','{"dateFrom":"2037-01-01"}','{"enabled":false}']::jsonb[] loop
+    next_result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||variant));
+    if next_result#>'{active,statusCounts,undated}' is distinct from result#>'{active,total}' then raise exception 'the undated count followed the query %: %',variant,next_result#>'{active,statusCounts}'; end if;
+  end loop;
+  next_result := public.list_job_entries_page('74000000-0000-4000-8000-000000000011',owner_id,true,jsonb_build_object('active',query));
+  if (next_result#>>'{active,statusCounts,undated}')::int is distinct from 1 then raise exception 'the undated count crossed the organization: %',next_result#>'{active,statusCounts}'; end if;
+  next_result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('parked',query,'archived',query));
+  if next_result#>'{parked,statusCounts}' ? 'undated' or next_result#>'{archived,statusCounts}' ? 'undated' then raise exception 'another section counts undated work: %',next_result; end if;
+  next_result := public.list_job_entries_page(org_id,worker_id,false,jsonb_build_object('active',query));
+  if (next_result#>'{active,statusCounts}' ? 'undated') is distinct from false then raise exception 'an employee received the office count: %',next_result#>'{active,statusCounts}'; end if;
   delete from public.jobs where id in(md5('undated-open')::uuid,md5('undated-parked')::uuid,md5('undated-complete')::uuid,md5('undated-handed')::uuid,md5('undated-cancelled')::uuid);
   delete from public.projects where id=md5('undated-dated-project')::uuid;
   update public.jobs set planned_date=null where id=md5('list-child-1')::uuid;

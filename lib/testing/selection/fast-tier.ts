@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import { changedDependencyInputs } from '../publication/dependency-audit';
+import type { SpecFiles } from './contract-inputs';
 import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 /** A component, unit, SQL or static group as the fast tier sees it. */
@@ -23,6 +24,8 @@ export type FastTierPlan = {
   textOnly: boolean;
   /** Groups with a concrete selecting input, including a file the unit suite exercises. */
   pathSelections: ReadonlySet<string>;
+  /** Why the component areas run whole though this diff alone would not keep them so, or undefined. */
+  wholeAreas: string | undefined;
 };
 
 const LINT = 'static:lint';
@@ -145,11 +148,14 @@ export function closure(
 }
 
 /**
- * The contract runner and the bundle it builds for every area. The bundle mounts and initializes
- * every boundary at load, and a spec opens its fixture by name, not by import, so whatever the
- * bundle reaches can break any area.
+ * The contract runner, the fixtures it bundles and their stand-ins. The build finds fixtures by file
+ * name and puts stand-ins in place of app modules, and a spec opens its fixture by name, so no import
+ * leads to them: whatever any of them reaches can break any area. The merge queue then compares the
+ * builds before and after the change and keeps the specs whose own fixture differs
+ * (component-specs.ts).
  */
-const CONTRACT_HARNESS = ['tests/ui-contracts/run.ts', 'tests/ui-contracts/fixture.tsx'];
+const isContractHarness = (file: string): boolean =>
+  file.startsWith('tests/ui-contracts/') && !file.endsWith('.spec.ts');
 /** What the SQL job runs besides the assertions: the SQL runner, the generated types' check, the advisors and the demo seeder. */
 const SQL_HARNESS = [
   'scripts/run-sql-assertions.ts',
@@ -158,7 +164,10 @@ const SQL_HARNESS = [
   'scripts/seed-demo-data.ts',
 ];
 /** Fast-tier entry points beyond the groups' own test files. */
-export const FAST_TIER_GRAPH_ROOTS: readonly string[] = [...CONTRACT_HARNESS, ...SQL_HARNESS];
+export const fastTierGraphRoots = (files: Iterable<string>): string[] => [
+  ...[...files].filter(isContractHarness),
+  ...SQL_HARNESS,
+];
 
 const GENERATED_TYPES = 'packages/database-types/database.types.ts';
 /** The registries whose rows define the SQL groups and the component areas (ci-plan.ts, `REGISTRY_ROWS`). */
@@ -170,9 +179,9 @@ const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
  * Which component, unit, SQL and static groups a CI run needs for its diff, as `test:verify`
  * decides locally from their inputs. It fails open: an unreadable diff or a full run
  * (`fullReason`) takes every group, and a tooling input every group of the kinds its jobs run
- * (`everyGroupOf`). Component areas run for their own specs, and all of
- * them for a change the contract runner or bundle reaches, any stylesheet or file Tailwind scans,
- * the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
+ * (`everyGroupOf`). Component areas run for their own specs and what
+ * those load, and all of them for a change the contract runner or bundle reaches, any stylesheet or
+ * file Tailwind scans, the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
  * change under `supabase/`, the generated types or the SQL job's scripts. The unit suite runs in
  * every plan with code, because its convention tests read the repository at run time, as do Lint and
  * the static gates, except the dependency audit: only a full run, an unreadable diff and a change to
@@ -197,11 +206,17 @@ type FastTierInputs = {
   graph: ReadonlyMap<string, readonly string[]>;
   /** `tailwindScan` of `app/globals.css`; undefined counts every file as scanned. */
   tailwindScans: ((file: string) => boolean) | undefined;
+  /**
+   * What each contract spec loads besides its imports (`readSpecFiles`), asked for only when a diff
+   * needs it. It gets the changed files, for a spec can also load one the diff deleted. Undefined when
+   * the specs cannot be read.
+   */
+  specFiles: (changed: readonly string[]) => ReadonlyMap<string, SpecFiles | undefined> | undefined;
 };
 
 /** Reuse the import closures when planning more than one diff against a tree. */
 export function prepareFastTier(input: FastTierInputs): (diff: FastTierDiff) => FastTierPlan {
-  const componentHarness = closure(input.graph, CONTRACT_HARNESS);
+  const componentHarness = closure(input.graph, [...input.graph.keys()].filter(isContractHarness));
   const sqlHarness = closure(input.graph, SQL_HARNESS);
   const componentAreas = input.groups
     .filter((group) => group.kind === 'ui')
@@ -219,6 +234,10 @@ export function fastTierPlan(input: FastTierInputs & FastTierDiff): FastTierPlan
   return prepareFastTier(input)(input);
 }
 
+/** Asks the whole diff: a new lint or type package can carry an advisory too. */
+const auditsPackages = ({ fullRun, changedFiles }: FastTierDiff): boolean =>
+  fullRun !== undefined || changedFiles === undefined || changedDependencyInputs(changedFiles).length > 0;
+
 function planFastTier(
   input: FastTierInputs & FastTierDiff,
   componentHarness: ReturnType<typeof closure>,
@@ -228,6 +247,7 @@ function planFastTier(
 ): FastTierPlan {
   const reasons: Record<string, string> = {};
   const pathSelections = new Set<string>();
+  let wholeAreas: string | undefined;
   const take: Take = (groups, reason, matched = true) => {
     for (const group of groups) {
       reasons[group.id] ??= reason;
@@ -236,14 +256,9 @@ function planFastTier(
   };
   const ofKind = (kind: string): FastTierGroup[] => input.groups.filter((group) => group.kind === kind);
   const changed = input.changedFiles?.filter((file) => !input.lintOnly.includes(file));
-  // From the whole diff: a new lint or type package can carry an advisory too.
-  const audits =
-    input.fullRun !== undefined ||
-    input.changedFiles === undefined ||
-    changedDependencyInputs(input.changedFiles).length > 0;
   const lint = input.groups.filter((group) => group.id === LINT);
   const gates = ofKind('static').filter(
-    (group) => group.id !== LINT && (audits || group.id !== ADVISORY_GROUP_ID),
+    (group) => group.id !== LINT && (auditsPackages(input) || group.id !== ADVISORY_GROUP_ID),
   );
   const unitFile = changed?.find(
     (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
@@ -265,6 +280,7 @@ function planFastTier(
       reasons,
       textOnly,
       pathSelections,
+      wholeAreas,
     };
   }
   if (unitFile) take(ofKind('unit'), `Unit tests or their inputs changed (${unitFile})`);
@@ -284,6 +300,7 @@ function planFastTier(
     const code = changed.filter((file) => !isDocsFile(file));
     const registry = input.rowChanges.find((file) => GROUP_REGISTRIES.includes(file));
     selectComponents(componentAreas, componentHarness, code, registry, take);
+    wholeAreas = selectReaders(ofKind('ui'), reasons, code, input.specFiles, take);
     const sqlRegistries = [registry, ...input.rowChanges.filter((file) => file === SQL_FILE_LISTS)];
     selectSql(ofKind('sql'), sqlHarness, code, sqlRegistries, take);
   }
@@ -298,6 +315,7 @@ function planFastTier(
     reasons,
     textOnly,
     pathSelections,
+    wholeAreas,
   };
 }
 
@@ -313,10 +331,7 @@ function selectComponents(
   const groups = areas.map(({ group }) => group);
   const shared = changed.find(
     (file) =>
-      harness.files.has(file) ||
-      (file.startsWith('tests/ui-contracts/') && !file.endsWith('.spec.ts')) ||
-      file.endsWith('.css') ||
-      file === registry,
+      harness.files.has(file) || isContractHarness(file) || file.endsWith('.css') || file === registry,
   );
   // An import loads a module, never documentation, so an unresolved one matters only beside a code change.
   if (harness.unresolved && changed.length)
@@ -328,6 +343,38 @@ function selectComponents(
     else if (imports.unresolved && changed.length)
       take([group], 'Its specs have an unresolved import', false);
   }
+}
+
+/**
+ * Selects the areas with a spec that loads a changed file by its path, or a path the code does not tell.
+ * Neither says that a test covers the file: some specs name a folder that holds most of the repository.
+ * Specs that cannot be read select every area, and the reason returned keeps them all whole.
+ */
+function selectReaders(
+  areas: readonly FastTierGroup[],
+  taken: Readonly<Record<string, string>>,
+  changed: readonly string[],
+  read: FastTierInputs['specFiles'],
+  take: Take,
+): string | undefined {
+  const groups = areas.filter(({ id }) => !(id in taken));
+  if (!groups.length || !changed.length) return undefined;
+  const specFiles = read(changed);
+  if (!specFiles) {
+    const reason = 'The files the contract specs load could not be read';
+    take(groups, reason, false);
+    return reason;
+  }
+  for (const group of groups) {
+    const specs = group.files.map((spec) => specFiles.get(spec));
+    const file = changed.find((candidate) =>
+      specs.some((spec) => spec?.modules.has(candidate) || spec?.data.has(candidate)),
+    );
+    if (file) take([group], `Its specs load it by its path (${file})`, false);
+    else if (specs.some((spec) => !spec || spec.anything))
+      take([group], 'One of its specs loads a path only its run knows', false);
+  }
+  return undefined;
 }
 
 function selectSql(

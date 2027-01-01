@@ -10,6 +10,9 @@ import { formatBerlin } from '@/lib/utils';
 /** An entry's state in the status map's domain `timeEntry`, with its word. */
 export type EntryStatus = { state: StatusStates['timeEntry']; label: string };
 
+/** Below a time that somebody typed instead of clocking it. */
+export const MANUAL_ENTRY_NOTE = 'Manuell eingetragen';
+
 export function formatDateTime(date: Date): string {
   return formatBerlin(date, 'weekdayDateTime');
 }

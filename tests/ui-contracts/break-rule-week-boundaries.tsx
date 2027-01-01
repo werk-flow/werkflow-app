@@ -17,6 +17,7 @@ import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@
 import { addLocalDays } from '@werkflow/domain/berlin';
 import type { BreakPolicy } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
+import { answerReads } from './background-read-boundaries';
 
 const ORGANIZATION_ID = '10000000-0000-4000-8000-000000000161';
 const USER_ID = '20000000-0000-4000-8000-000000000161';
@@ -83,7 +84,7 @@ const WEDNESDAY_CORRECTED_END = entry(
 );
 
 /** The `time-entries` read: the recorded entries inside the requested range, corrected once the contract says so. */
-export function readBreakRuleWeekEntries(input: unknown): { success: true; entries: TimeEntry[] } {
+function readBreakRuleWeekEntries(input: unknown): { success: true; entries: TimeEntry[] } {
   const range = input && typeof input === 'object' && 'from' in input && 'to' in input ? input : null;
   const from = range ? new Date(String(range.from)).getTime() : Number.NEGATIVE_INFINITY;
   const to = range ? new Date(String(range.to)).getTime() : Number.POSITIVE_INFINITY;
@@ -122,7 +123,7 @@ export function readBreakRuleWeekTargets(): { success: true; targets: DailyTarge
  * The `weekly-targets` read as the week views perform it: it answers the contract's daily hours as
  * they were when it started, or fails when they were `null`, after `targetsHeld` if that was set.
  */
-export async function readBreakRuleWeekTargetsLive(): Promise<
+async function readBreakRuleWeekTargetsLive(): Promise<
   { success: true; targets: DailyTarget[] } | { success: false; error: string }
 > {
   const { targetHours: hours, targetsHeld } = window.breakRuleWeekContract;
@@ -201,7 +202,7 @@ window.breakRuleWeekContract = {
 };
 
 /** The `break-policy` read: the rule the contract set, or a failure. */
-export function readBreakRuleWeekPolicy():
+function readBreakRuleWeekPolicy():
   | { success: true; breakPolicy: BreakPolicy }
   | { success: false; error: string } {
   window.breakRuleWeekContract.policyReads += 1;
@@ -345,3 +346,10 @@ export function BreakRuleWeekFixture() {
     </RealtimeProvider>
   );
 }
+
+answerReads({
+  'time-entries': (input) => readBreakRuleWeekEntries(input),
+  'break-policy': () => readBreakRuleWeekPolicy(),
+  // The week views read their targets: without them a week owes no overtime.
+  'weekly-targets': () => readBreakRuleWeekTargetsLive(),
+});

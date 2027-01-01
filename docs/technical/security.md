@@ -6,7 +6,7 @@ Every rule here is hard, even where only review enforces it; `AGENTS.md` virtue 
 
 ### Add a table
 
-1. Copy `supabase/migrations/20261001104036_limit_organization_join_attempts.sql`: RLS enabled, full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
+1. Copy `photo_case_rounds` (`supabase/migrations/20271222120122_ask_a_customer_for_what_is_missing.sql`): RLS enabled, full revoke, exactly the grants the code uses. Follow [the migration rule](environments.md#the-migration-rule).
 2. Give the table `organization_id`, or list it as global in `supabase/tests/security_boundaries.sql`.
 3. Start server-only: grant `service_role` only. A client read grant comes with its limiting policy and omits columns the server hides from that reader. A client write joins the reviewed inventory.
 4. A table feeding the period calculation gets the closed-period trigger unless it holds only facts [a closed month accepts](../features/time-tracking.md#current-product-baseline). A ledger refuses UPDATE and DELETE, and `security_boundaries.sql` asserts the denial.
@@ -32,13 +32,13 @@ Wrong turn: trusting an id because the UI offered it. Every export is a public P
 
 ### Add a privileged function
 
-1. Write `SECURITY DEFINER` only when one transaction must cross RLS, such as an approval that creates a membership. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor (step 3); (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
+1. Write `SECURITY DEFINER` only when one transaction must cross RLS. A Server Action's write function runs as `security invoker`, or as definer when (a) no role, not even `service_role`, executes a volatile `app_private` function it reaches; (b) only `service_role` executes it; (c) it rechecks the actor (step 3); (d) its `search_path` is `''`. `security_boundaries.sql` checks (a), (b) and (d) on public definer functions; review owns (c).
 2. A public function is executable by `service_role` only, except `get_caller_memberships`, for the token's own person. An RLS helper goes into `app_private`, granted to `authenticated` only, and joins the definer-execution inventory with its policy.
-3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`.
+3. The server caller resolves organization and role first; the function rechecks the actor with `app_private.effective_member_role`. Without an organization argument, each call carries a `tenant-scope:` comment.
 4. An `app_private` function reading tenant rows takes `p_organization_id` or a tenant row, or `security_boundaries.sql` exempts it.
-5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`.
+5. Run step 2 of [Verify your work](#verify-your-work) and `effective-member-checks.test.ts`. A `-- member-read:` comment excuses one read.
 
-Wrong turn: granting `authenticated`, so the browser runs the function past every policy as its owner.
+Wrong turn: granting `authenticated`, so browsers run the function past every policy.
 
 ### Add a storage path
 
@@ -170,24 +170,25 @@ Owner-accepted, until closed.
 | Data | Purpose and access | Retention |
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
-| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export leaves the app's access control. | The owner decides lawful purpose, recipients and retention. Ended access never authorizes deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
+| Dictated speech | Stays on the phone ([0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)); the form sends its text. | None; refused words until the form closes. |
 | Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Periods](../features/automations.md#current-product-baseline). |
-| Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
+| Refused phone operations | For the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or after an unwritten planned end, stays hidden in Aufgaben until access changes or membership ends. |
 | Deleted logins | The name; Auth keeps an address hash. | Until the last personnel record goes. |
-| Logs, traces, test artifacts | Diagnosis; fixtures are synthetic. | Limit access; export no secrets. Ignored files stay, unencrypted. |
+| Logs, traces, test artifacts | Diagnosis; synthetic fixtures. | Limit access; export no secrets. Ignored files stay, unencrypted. |
 | Backups and retained file versions | Recovery; database backups hold no files. | [Runbook](recovery-and-incidents.md): coverage and accepted loss. A live deletion erases no backup. |
 
-Before client data is imported, the owner retains the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)), defines responsibilities and retention, and confirms the setup. EU locations alone do not establish GDPR compliance. Per-person analytics or session replay needs owner approval.
+Before importing client data, the owner keeps the providers' data-processing agreements ([Supabase](https://supabase.com/legal/customer-resources/data-processing-addendum), [Vercel](https://vercel.com/legal/dpa), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [Resend](https://resend.com/legal/dpa), [PostHog](https://posthog.com/dpa)) and settles responsibilities, retention and setup. EU locations alone prove no GDPR compliance. Per-person analytics or session replay needs owner approval.
 
 ## Read-request authorization reuse
 
-A GET handler may share the identity and membership reads of one request through `lib/data/read-request-cache.ts`.
+One GET request may share its identity and membership reads through `lib/data/read-request-cache.ts`.
 
 - Never wrap a Server Action or a mutation. Never pass caller-supplied authorization context into a `'use server'` export.
-- An organization a handler takes from the request must equal the resolved active one.
-- The privileged profile lookup reads through the caller's RLS on every call.
+- A requested organization must equal the resolved active one.
+- The privileged profile lookup always reads through the caller's RLS.
 - A new consumer extends `lib/data/read-request-cache.test.ts`. Job-access facts share one read per render or GET scope (`lib/jobs/job-access-reads.ts`) and read fresh in a Server Action.
 
 Membership alone authorizes no retained data of a removed employee; clock-state reads check current membership themselves.

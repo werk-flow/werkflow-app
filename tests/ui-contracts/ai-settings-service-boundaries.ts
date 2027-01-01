@@ -5,7 +5,7 @@
 import type { AiOrganizationSwitch } from '@/lib/ai/settings';
 import type { SetAiEnabledResult } from '@/lib/ai/settings-actions';
 import { holdWrite } from './held-write-boundary';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {

@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { z } from 'zod';
 import {
   EMPTY_OUTPUTS,
   fixture,
@@ -17,31 +18,33 @@ import {
 import { CI_JOBS } from './dag';
 import { type CiResult, readResult, resultFileName, type RunPlan } from './results';
 
-test("Fast's migration gate sees the plan's base, and no child of the job sees its producer", () => {
+test("Fast's migration gate sees the plan's base, and no child of Fast or Build sees the job's producer", () => {
   inFolder((folder) => {
     const root = fixture(folder);
     const run = join(folder, 'run');
     const dumps = join(folder, 'dumps');
     mkdirSync(dumps);
     writePlan(root, run);
-    const code = runJob(root, 'fast', {
-      CI_EVENT: 'integration',
-      CI_RESULTS_DIR: run,
-      CI_PRODUCER: 'github-actions',
-      CI_RUN_URL: RUN_URL,
-      ENV_DUMP_DIR: dumps,
-    });
-    expect(code).toBe(0);
+    for (const job of ['fast', 'build'] as const) {
+      const code = runJob(root, job, {
+        CI_EVENT: 'integration',
+        CI_RESULTS_DIR: run,
+        CI_PRODUCER: 'github-actions',
+        CI_RUN_URL: RUN_URL,
+        ENV_DUMP_DIR: dumps,
+      });
+      expect([job, code]).toEqual([job, 0]);
+      expect(readResult(join(run, resultFileName(job, null)))).toMatchObject({
+        status: 'passed',
+        producer: 'github-actions',
+      });
+    }
     const seen = (name: string): Record<string, string> =>
       JSON.parse(readFileSync(join(dumps, `${name}.json`), 'utf8'));
     expect(seen('static:migration-order')).toMatchObject({ CI: 'true', CI_BASE_SHA: 'd'.repeat(40) });
     expect(seen('static:migration-order')).not.toHaveProperty('GITHUB_ACTIONS');
     for (const child of ['static:migration-order', 'env-local', 'build'])
       expect(seen(child)).not.toHaveProperty('CI_PRODUCER');
-    expect(readResult(join(run, resultFileName('fast', null)))).toMatchObject({
-      status: 'passed',
-      producer: 'github-actions',
-    });
   });
 });
 
@@ -52,8 +55,8 @@ test('a job records its cost and the runner measurement inputs, and an unreadabl
     const dumps = join(folder, 'dumps');
     mkdirSync(dumps);
     writePlan(root, run);
-    const fast = (measurement: Record<string, string>): CiResult => {
-      const code = runJob(root, 'fast', {
+    const build = (measurement: Record<string, string>): CiResult => {
+      const code = runJob(root, 'build', {
         CI_EVENT: 'integration',
         CI_RESULTS_DIR: run,
         CI_PRODUCER: 'github-actions',
@@ -61,16 +64,16 @@ test('a job records its cost and the runner measurement inputs, and an unreadabl
         ENV_DUMP_DIR: dumps,
         ...measurement,
       });
-      const result = readResult(join(run, resultFileName('fast', null)));
+      const result = readResult(join(run, resultFileName('build', null)));
       if ('unreadable' in result) throw new Error(result.unreadable);
       expect([measurement, code]).toEqual([measurement, 0]);
       return result;
     };
-    const measured = fast({ CI_PRS: '12', CI_RUN_ATTEMPT: '2' });
+    const measured = build({ CI_PRS: '12', CI_RUN_ATTEMPT: '2' });
     expect(measured).toMatchObject({ prs: [12], attempt: 2 });
     expect(measured.cost).toEqual({
       machineStart: true,
-      // Fast's build is a gate, not setup.
+      // Build's build is a gate, not setup.
       setupMs: 0,
       wallMs: Date.parse(measured.completedAt ?? '') - Date.parse(measured.startedAt),
     });
@@ -79,7 +82,7 @@ test('a job records its cost and the runner measurement inputs, and an unreadabl
       { CI_PRS: 'twelve', CI_RUN_ATTEMPT: 'x' },
       { CI_PRS: '9007199254740992', CI_RUN_ATTEMPT: '9007199254740992' },
     ])
-      expect(fast(inputs)).toMatchObject({ status: 'passed', prs: [], attempt: null });
+      expect(build(inputs)).toMatchObject({ status: 'passed', prs: [], attempt: null });
   });
 });
 
@@ -226,7 +229,7 @@ test('a push reuses the green merge-queue run of its commit, and runs its jobs f
     const reused = pushPlan(root, folder, answer);
     expect(reused).toMatchObject({ status: 'passed', reusedFrom: queueRun });
     expect(reused.plan?.jobs).toEqual(['plan', 'check']);
-    const everyJob = ['plan', 'lint', 'fast', 'sql', 'components', 'check'];
+    const everyJob = ['plan', 'lint', 'fast', 'build', 'sql', 'components', 'check'];
     for (const unreadable of ['', '{'])
       expect(pushPlan(root, folder, unreadable)).toMatchObject({
         reusedFrom: null,
@@ -300,10 +303,10 @@ test("an attempt that plans again never passes Check on an earlier Plan's result
     expect(runJob(root, 'plan', { ...second, CI_BASE_SHA: baseB })).toBe(0);
     expect(readResult(join(integration.CI_RESULTS_DIR, resultFileName('plan', null)))).toMatchObject({
       base: baseB,
-      plan: { jobs: ['plan', 'lint', 'fast', 'check'] },
+      plan: { jobs: ['plan', 'lint', 'fast', 'build', 'check'] },
     });
-    // Lint passes under the new Plan, so only Fast's earlier result can fail Check.
-    expect(runJob(root, 'lint', second)).toBe(0);
+    // Lint and Build pass under the new Plan, so only Fast's earlier result can fail Check.
+    for (const job of ['lint', 'build'] as const) expect(runJob(root, job, second)).toBe(0);
     expect(runJob(root, 'check', second)).toBe(1);
   });
 });
@@ -316,6 +319,7 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
       jobs: ['plan', 'fast', 'components', 'check'],
       skips: {
         lint: 'None.',
+        build: 'None.',
         sql: 'None.',
         invoices: 'None.',
         android: 'None.',
@@ -335,6 +339,36 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
     const second = { ...integration, CI_RUN_ATTEMPT: '2' };
     expect(runJob(root, 'components', { ...second, CI_SHARD: '1' })).toBe(0);
     expect(runJob(root, 'check', second)).toBe(0);
+  });
+});
+
+test('a component shard runs the specs its plan names, and only a run with component contracts asks for them', () => {
+  inFolder((folder) => {
+    const root = fixture(folder);
+    const head = git(root, 'rev-parse', 'HEAD');
+    const work = 'tests/ui-contracts/work-board.spec.ts';
+    const areas = 'ui:contracts:work,ui:contracts:sales';
+    const integration = integrationAttempt(root, folder, head, {
+      jobs: ['plan', 'components', 'check'],
+      skips: {},
+      shards: [],
+      outputs: {
+        ...EMPTY_OUTPUTS,
+        selected_components: areas,
+        component_shards: JSON.stringify([{ shard: 1, groups: areas }]),
+        component_specs: JSON.stringify({ 'ui:contracts:work': [work] }),
+      },
+    });
+    const argumentsOf = (name: string): string[] =>
+      z
+        .array(z.string())
+        .parse(JSON.parse(readFileSync(join(integration.ENV_DUMP_DIR, `${name}.arguments.json`), 'utf8')));
+    expect(runJob(root, 'components', { ...integration, CI_SHARD: '1' })).toBe(0);
+    expect(argumentsOf(areas).join(' ')).toContain(`--specs ${work}`);
+    for (const event of ['integration', 'pr']) {
+      expect(runJob(root, 'plan', { ...integration, CI_EVENT: event, CI_BASE_SHA: head })).toBe(0);
+      expect(argumentsOf('plan').includes('--component-specs'), event).toBe(event === 'integration');
+    }
   });
 });
 

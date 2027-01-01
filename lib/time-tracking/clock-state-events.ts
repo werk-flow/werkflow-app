@@ -1,13 +1,15 @@
+import type { LiveClockState } from '@werkflow/domain/clock-state';
+import type { RealtimeChangeEvent } from '@/lib/realtime/events';
+import { isUuid } from '@/lib/validation/uuid';
+
 /**
  * Which Realtime events the clock-state provider must re-read for. The
  * state depends on the caller's own time rows and on exactly one job: the
- * job of the running session (`activeJobInfo`). Every other `jobs` change
- * (planning writes touch `jobs` on every occurrence save) would re-read the
- * clock state on every open page and, because one client's Server Actions
- * run one after another, delay the content reads behind it.
+ * running session's, or on a break the one it interrupted.
  */
 export type ClockStateEvent = {
   table: string;
+  eventType?: RealtimeChangeEvent['eventType'];
   new: Record<string, unknown> | null;
   old: Record<string, unknown> | null;
 };
@@ -31,11 +33,30 @@ export function isCorrectionEventFor(event: ClockStateEvent, userIds: readonly s
   return userIds.some((userId) => userId === subject || userId === requester);
 }
 
+type ClockJobs = Pick<LiveClockState, 'activeJobId' | 'isOnBreak' | 'resumeActivity'>;
+
 export function isClockStateEventRelevant(
   event: ClockStateEvent,
-  activeJobId: string | null,
+  clock: ClockJobs | null,
   viewerId: string | null,
 ): boolean {
+  // transition_time_activity starts an employee segment as the person whose clock it is.
+  // A segment update can close work on someone else's behalf, so always read it.
+  if (
+    event.table === 'time_sessions' ||
+    (event.table === 'time_segments' &&
+      event.eventType === 'INSERT' &&
+      event.new?.start_source === 'employee')
+  ) {
+    const person = event.table === 'time_sessions' ? event.new?.user_id : event.new?.started_by;
+    return (
+      !viewerId ||
+      !isUuid(viewerId) ||
+      typeof person !== 'string' ||
+      !isUuid(person) ||
+      person.toLowerCase() === viewerId.toLowerCase()
+    );
+  }
   if (event.table === 'time_correction_requests')
     return isCorrectionEventFor(event, viewerId ? [viewerId] : []);
   if (event.table !== 'jobs') return true;
@@ -43,5 +64,9 @@ export function isClockStateEventRelevant(
   const rowId = row?.id;
   // A payload without an id is unknown territory: read rather than guess.
   if (rowId === undefined) return true;
-  return activeJobId !== null && rowId === activeJobId;
+  const jobId = clock?.activeJobId ?? clock?.resumeActivity?.jobId ?? null;
+  if (jobId !== null) return rowId === jobId;
+  // The break may have interrupted a job its person may not clock on now (`readClockJobs`), and the
+  // state does not name it: any job may be the one that is open again.
+  return clock?.isOnBreak === true && clock.resumeActivity?.allocationKind === 'unallocated';
 }

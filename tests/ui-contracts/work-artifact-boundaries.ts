@@ -9,6 +9,7 @@ import type {
 } from '@/lib/work-artifacts/types';
 import { contractDocument } from './document-upload-boundaries';
 import { unexpectedWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 type WorkArtifactActions = typeof import('@/lib/work-artifacts/actions');
 type CustomerDecisionActions = typeof import('@/lib/work-artifacts/customer-decision-actions');
@@ -246,7 +247,7 @@ export async function waitForHeldList(): Promise<void> {
 }
 
 /** The detail read of the fixture's report, as `getWorkArtifactDetail` answers it. */
-export async function readWorkArtifactDetailContract(): Promise<
+async function readWorkArtifactDetailContract(): Promise<
   { success: true; artifact: WorkArtifactDetail } | { success: false; error: string }
 > {
   const detail = window.uiContractWorkArtifacts.detail;
@@ -261,7 +262,7 @@ const SIGNATURE_IMAGE = `data:image/svg+xml,${encodeURIComponent(
 )}`;
 
 /** The signature document's short-lived view URL, as the `document-view-url` read answers it. */
-export async function readSignatureViewContract(): Promise<
+async function readSignatureViewContract(): Promise<
   { success: true; signedUrl: string } | { success: false; error: string }
 > {
   const state = window.uiContractWorkArtifacts;
@@ -378,3 +379,8 @@ export const fulfillInstructionEvidence = unexpectedWrite;
 export const linkWorkArtifactDocument = unexpectedWrite;
 export const linkWorkArtifactSource = unexpectedWrite;
 export const removeInstructionEvidenceFulfillment = unexpectedWrite;
+
+answerReads({
+  'work-artifact-detail': () => readWorkArtifactDetailContract(),
+  'document-view-url': () => readSignatureViewContract(),
+});

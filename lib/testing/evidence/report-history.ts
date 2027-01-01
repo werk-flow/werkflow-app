@@ -13,7 +13,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { writeJsonAtomically } from '../runner/file-lock';
-import { groupResultSchema, inputSnapshotSchema, type InputSnapshot } from './group-evidence';
+import {
+  groupResultSchema,
+  inputSnapshotSchema,
+  type GroupResult,
+  type InputSnapshot,
+} from './group-evidence';
 
 /** What the plan reads of a report besides its snapshot. */
 const historyReportSchema = z.object({
@@ -125,7 +130,14 @@ function readReport(file: string): HistoryReport {
   return { ...historyReportSchema.parse(raw), snapshot };
 }
 
-/** Every report of the archive in directory (start) order, read through the cache at `cachePath`. */
+/** Whether a result says something about its whole group: a pass of some of its specs does not, a failure does. */
+export const countsForGroup = (result: Pick<GroupResult, 'status' | 'specs'>): boolean =>
+  result.status !== 'passed' || result.specs === undefined;
+
+/**
+ * Every report of the archive in directory (start) order, read through the cache at `cachePath`,
+ * without the results that do not count for their group.
+ */
 export function readReportHistory(archive: string, cachePath: string): HistoryReport[] {
   if (!existsSync(archive)) return [];
   const cached = readCache(cachePath);
@@ -142,5 +154,5 @@ export function readReportHistory(archive: string, cachePath: string): HistoryRe
       return [{ directory, size, mtimeMs, report: readReport(file) }];
     });
   if (changed || entries.length !== cached.size) writeCache(cachePath, entries);
-  return entries.map((entry) => entry.report);
+  return entries.map(({ report }) => ({ ...report, results: report.results.filter(countsForGroup) }));
 }

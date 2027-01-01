@@ -1,18 +1,16 @@
 Aufträge
 A-2026-0101
+Rechnung erstellen
+Bearbeiten
 Gastherme warten und Abgasmessung
 Nicht begonnen
-Mittel
-Rechnung erstellen
+Nicht geplant
+Familie Hoffmann
+·
+Lindenstraße 4, 71032 Böblingen
 Nächster Schritt: Mitarbeiter zuweisen und einplanen
 Kein Termin · Kevin Schmid
 Einsatz planen
-Nicht begonnen
-Nicht geplant
-Kein Termin
-Ausführung starten
-Stornieren
-Parken
 Einsatzbereitschaft
 2
 von
@@ -34,29 +32,66 @@ Erfüllt
 Kein Materialbedarf geplant.
 Werkzeuge
 Nicht bewertet
+Ausführung starten
+Stornieren
+Parken
 Blocker & Parkplatz
-Blocker hinzufügen
+Hinzufügen
 Keine offenen Blocker.
 Nichts hält diese Arbeit gerade auf.
 Voraussetzungen
-Voraussetzung hinzufügen
+Hinzufügen
 Keine zusätzlichen Voraussetzungen.
-Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Voraussetzung hinzufügen“ ein.
+Diese Arbeit wartet auf keine andere. Muss vorher etwas fertig sein, trag es über „Hinzufügen“ ein.
 Abschlussprüfungen
-Verlauf
-Noch keine Änderung protokolliert.
-Der Status dieser Arbeit hat sich seit dem Anlegen nicht geändert. Jeder Wechsel erscheint hier mit Zeit und Person.
 Übergabe an das Büro
 Noch kein Übergabepaket
 Übergabestand ansehen
+Einsätze
+0
+Zur Plantafel
+Noch offen
+Kein Termin geplant
+Material
+Material planen
+Noch kein Material erfasst.
+Hier ist noch kein Material geplant oder entnommen. Planen speichert nur den Bedarf. Entnehmen bucht die tatsächliche Bewegung im Lager.
+Kunde
+Familie Hoffmann
+Privat
+Einsatzort
+Einfamilienhaus
+Lindenstraße 4, 71032 Böblingen
+Zugang:
+Heizungsraum im Keller, Schlüssel bei den Nachbarn (Nr. 6).
+Projekt
+Keinem Projekt zugeordnet
 Details
+Auftragsnr.
 Auftragsnummer
 A-2026-0101
 Titel
 Gastherme warten und Abgasmessung
 Beschreibung
 Keine Beschreibung
-Keinem Projekt zugeordnet
+Priorität
+Mittel
+Datum
+Geplantes Datum
+—
+Uhrzeit
+Geplante Uhrzeit
+—
+Dauer
+Geschätzte Dauer
+—
+Aufwand
+Geplanter Arbeitsaufwand
+—
+Ort
+—
+Erstellt am
+12.01.2026, 08:00
 Projektleitung
 Noch keine Projektleitung.
 Sie prüft die Regie- und Änderungsnachweise dieses Auftrags. Benenne sie, damit Nachweise nicht liegen bleiben.

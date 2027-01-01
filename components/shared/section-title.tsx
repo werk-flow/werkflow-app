@@ -35,10 +35,29 @@ export function SectionTitle({
   children: ReactNode;
 }) {
   return (
-    <Heading id={id} {...sectionTitleProps(fact ? 'text-action font-medium' : className)}>
+    <Heading id={id} {...sectionTitleProps(fact ? 'text-action' : className)}>
       {icon}
       {children}
     </Heading>
+  );
+}
+
+/** A day separates groups of rows inside a list section. */
+export function ListDayTitle({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h3
+      id={id}
+      // Day labels use the surrounding list’s medium weight. The heading face only has 600.
+      // Offset PageBody’s top padding at each phone width.
+      style={{
+        fontFamily: 'inherit',
+        minHeight: 'calc(var(--spacing) * 8.5)',
+        top: 'calc(var(--spacing) * -4)',
+      }}
+      className="sticky z-10 flex items-center bg-background text-xs font-medium text-muted-foreground sm:-top-6! md:static"
+    >
+      {children}
+    </h3>
   );
 }
 

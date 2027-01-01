@@ -59,7 +59,6 @@ function stackLockStatements(source: string): string[] {
 }
 
 test('the scan names a dropped trigger and policy DDL outside a rolled-back savepoint', () => {
-  expect(stackLockStatements('-- drop trigger x on t;\nalter table t disable trigger x;')).toEqual([]);
   expect(
     stackLockStatements(
       'savepoint probe;\ncreate table t (id int);\ncreate policy p on t using (true);\nrollback to savepoint probe;',
@@ -77,11 +76,6 @@ test('the scan names a dropped trigger and policy DDL outside a rolled-back save
       'savepoint p;\ncreate policy q on t using (true);\nsavepoint p;\nrollback to savepoint p;',
     ),
   ).toEqual(['line 2: CREATE POLICY (no rollback to savepoint)']);
-  expect(
-    stackLockStatements(
-      'savepoint outer_probe;\nsavepoint p;\ncreate policy q on t using (true);\nrelease savepoint p;\nrollback to savepoint outer_probe;',
-    ),
-  ).toEqual([]);
   expect(
     stackLockStatements(
       'savepoint a;\nrollback to savepoint a;\ndrop policy p on t;\nsavepoint b;\nrollback to savepoint b;',

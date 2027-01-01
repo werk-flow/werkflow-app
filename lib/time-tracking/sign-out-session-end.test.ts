@@ -51,8 +51,17 @@ async function runFixture(): Promise<void> {
   };
   // Each transition the sign-out sends, answered as the database ends it.
   const transitions: Record<string, unknown>[] = [];
+  // An empty HTTP 404 on the open sessions: neither rows nor an error.
+  let sessionsMissing = false;
   const createAdmin = () => ({
     ...createInMemoryAdmin(tables),
+    from: (table: string) => {
+      const query = createInMemoryAdmin(tables).from(table);
+      if (table === 'time_sessions' && sessionsMissing)
+        query.then = (onFulfilled, onRejected) =>
+          Promise.resolve({ data: null, error: null, count: null }).then(onFulfilled, onRejected);
+      return query;
+    },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
       assert.equal(name, 'transition_time_activity');
       transitions.push(args);
@@ -65,6 +74,15 @@ async function runFixture(): Promise<void> {
   const cached = await import('@/lib/data/cached');
   mock.module('@/lib/data/cached', () => ({ ...cached, getAuthenticatedUser: async () => ({ id: user }) }));
   const { clockOutBeforeSignOut } = await import('@/lib/time-tracking/clock-state-actions');
+
+  sessionsMissing = true;
+  assert.deepEqual(
+    await clockOutBeforeSignOut(),
+    { success: false, error: 'fetch_failed' },
+    'sessions that did not arrive are never reported as ended',
+  );
+  assert.equal(transitions.length, 0);
+  sessionsMissing = false;
 
   const result = await clockOutBeforeSignOut();
   assert.ok(result.success, JSON.stringify(result));

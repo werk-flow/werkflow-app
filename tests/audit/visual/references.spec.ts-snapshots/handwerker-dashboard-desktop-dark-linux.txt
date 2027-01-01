@@ -1,13 +1,17 @@
 Heute
+Guten Tag, Kevin
+Montag, 12. Januar
 Zeiterfassung
 Du bist nicht eingestempelt.
 Heute gearbeitet:
 0 Min.
-Deine Einsätze heute
+Dein Tag
+0 Einsätze
+Kalender
 Keine Einsätze heute
 Heute ist nichts für dich geplant. Erwartest du einen Einsatz, frag im Büro nach.
-Aufgaben
-Deine Aufgaben
+Für dich
+Alle Aufgaben
 Bereitschaft jetzt
 Wer außerhalb der Arbeitszeit erreichbar ist.
 Gerade hat niemand Bereitschaft.

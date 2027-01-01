@@ -1,3 +1,9 @@
+import {
+  comparisonFixture,
+  comparedLine,
+  unmatchedLine,
+} from '@/lib/testing/fixtures/supplier-invoice-comparison';
+import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparison-read';
 import { holdWrite } from './held-write-boundary';
 import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
@@ -5,10 +11,13 @@ import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-
 import { BannerProvider } from '@/components/ui/banner';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
 import { ContractPathname } from './service-boundaries';
-import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
+type ComparisonState = 'loading' | 'failed' | 'missing' | 'fits' | 'supplier' | 'credit';
+type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'many' | 'filled' | 'thousand';
 declare global {
   interface Window {
+    comparisonMode?: ComparisonState | ComparisonCase;
     invoiceHidden?: boolean;
     invoiceRevision?: number;
     invoiceState?: InvoiceRecord['state'];
@@ -122,6 +131,112 @@ export async function readInBackground() {
 }
 export const getDocumentSignedUrl = () => readInBackground();
 export const getDocumentViewSignedUrl = () => readInBackground();
+export async function linkSupplierInvoiceOrder(input: unknown) {
+  if (await holdWrite('link', input)) throw new Error('answer lost');
+  window.comparisonMode = 'fits';
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { success: true };
+}
+
+function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceComparison | null> | undefined {
+  const mode = window.comparisonMode === 'missing' && invoice.version === 3 ? 'fits' : window.comparisonMode;
+  if (!mode || !invoice.values) return;
+  if (mode === 'credit') {
+    invoice.values = { ...invoice.values, kind: 'credit_note' };
+    return;
+  }
+  if (mode === 'loading')
+    return new Promise((resolve) =>
+      window.addEventListener('comparison-failed', () => resolve(null), { once: true }),
+    );
+  if (mode === 'failed') return Promise.resolve(null);
+  const answer = { ...comparisonFixture };
+  if (mode === 'supplier' || mode === 'missing') {
+    invoice.values = { ...invoice.values, order_number: null, supplier_id: mode === 'supplier' ? null : id };
+    answer.lines = [unmatchedLine];
+  }
+  if (mode === 'filled') {
+    const order_number = 'B-2026-0214';
+    const pipe = comparedLine({
+      order_number,
+      line_name: 'Kupferrohr 22 × 1,0 mm, Stange 5 m',
+      base_unit: 'meter',
+      order_unit: 'm',
+      stated_unit: 'MTR',
+      ordered_quantity: '40',
+      received_quantity: '30',
+      stated_quantity: '40',
+      invoiced_quantity: '40',
+      unit_price_cents: '980',
+      order_price_cents: 980,
+      findings: ['more_than_received'],
+    });
+    const pump = comparedLine({
+      order_number,
+      line_name: 'Hocheffizienzpumpe 25-60, 180 mm',
+      line_id: other,
+      line_position: 2,
+      unit_price_cents: '28400',
+      findings: ['price_higher'],
+    });
+    const freight = comparedLine({
+      ...unmatchedLine,
+      line_id: id,
+      line_position: 3,
+      line_name: 'Lieferung frei Baustelle',
+      stated_quantity: '1',
+      stated_unit: 'pauschal',
+      unit_price_cents: '6000',
+      findings: ['article_not_on_order'],
+    });
+    const line_id = '41270000-0000-4000-8000-000000000004';
+    const fourth = comparedLine({ order_number, line_position: 4, line_id });
+    answer.lines = [pipe, pump, freight, fourth];
+    invoice.values = { ...invoice.values, order_number };
+  }
+  if (mode === 'thousand') {
+    const fewer = comparedLine({ received_quantity: '1', findings: ['more_than_received'] });
+    answer.lines = [{ ...fewer, price_quantity: '1000', order_price_quantity: 1000 }];
+  }
+  if (mode === 'unknown') {
+    const prices = { unit_price_cents: null, order_price_cents: null };
+    answer.lines = [comparedLine({ ...prices, findings: ['price_unknown'] })];
+  }
+  if (mode === 'reference') {
+    const lines = invoice.values.lines.map((line) => ({ ...line, order_number: 'AB 999' }));
+    invoice.values = { ...invoice.values, lines };
+    answer.lines = [unmatchedLine];
+  }
+  if (mode === 'incompatible') {
+    answer.other_invoices = [{ id: other, invoice_number: 'R-517' }];
+    const dozen = { stated_unit: 'DZN', counted_in: null, invoiced_quantity: null };
+    answer.lines = [
+      comparedLine({ ...dozen, other_invoice_ids: [other], findings: ['unit_not_convertible'] }),
+    ];
+  }
+  if (mode === 'shared' || mode === 'many')
+    answer.other_invoices = [{ id: other, invoice_number: 'NL-204102' }];
+  if (mode === 'shared') {
+    const shared = { stated_quantity: '1', other_invoice_ids: [other] };
+    answer.lines = [
+      comparedLine({ ...shared, unit_price_cents: '28400', findings: ['price_higher'] }),
+      comparedLine({ ...shared, order_id: id, line_id: other, line_position: 2 }),
+    ];
+  }
+  if (mode === 'many') {
+    answer.lines = [
+      comparedLine({
+        unit_price_cents: '28400',
+        received_quantity: '1',
+        other_invoice_ids: [other],
+        findings: ['more_than_received', 'price_higher'],
+      }),
+      comparedLine({ order_number: 'B-72', order_id: id, line_id: other, line_position: 2 }),
+    ];
+  }
+  return Promise.resolve(answer);
+}
+
 const states = { approve: 'approved', reject: 'rejected', dispute: 'disputed', reopen: 'to_check' } as const;
 async function write(kind: keyof typeof states | 'day', input: { day?: string | null; version: number }) {
   const error = await holdWrite(kind, input);
@@ -251,6 +366,8 @@ export function IncomingRecordFixture() {
   }
   if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
     invoice.approval_refusal = 'decision_not_allowed';
+  const comparison = comparisonAnswer(invoice);
+  const snapshot = { record: invoice, original, ...(comparison && { comparison }) } as const;
   return (
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>
@@ -262,9 +379,7 @@ export function IncomingRecordFixture() {
               <IncomingRecord
                 invoiceId={id}
                 organizationId="contract-organization"
-                read={
-                  mode === 'failed' ? null : mode === 'missing' ? 'missing' : { record: invoice, original }
-                }
+                read={mode === 'failed' ? null : mode === 'missing' ? 'missing' : snapshot}
               />
             )}
           </Activity>

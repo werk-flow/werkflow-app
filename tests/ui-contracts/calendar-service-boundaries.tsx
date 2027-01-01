@@ -2,9 +2,11 @@ import { createContext, useContext } from 'react';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/actions';
 import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/board-actions';
+import type { UndatedJobs } from '@/lib/calendar/calendar-undated-read';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
 import type { REALTIME_DELETION_TABLE, RealtimeTable } from '@/lib/realtime/tables';
+import { answerReads } from './background-read-boundaries';
 
 export const CalendarOrganizationContext = createContext('org-a');
 export function useOrganization(): { activeOrgId: string } {
@@ -64,6 +66,10 @@ declare global {
       /** While true, each parked-jobs read waits for `resolveParked`. */
       rejectParked: boolean;
       holdParked: boolean;
+      /** What a saved planning dialog calls in the calendar. */
+      planningSaved?: () => void;
+      /** The calendar's own read of the Parkplatz and the jobs without a date. */
+      readQueues?: () => Promise<unknown>;
       parkedReads: number;
       resolveParked: (label: string) => void;
       /** While true, each Parkplatz context read waits for `resolveContexts`. */
@@ -166,13 +172,33 @@ window.calendarContract = {
       }
   },
 };
+/** Nine jobs without a date for a case named `undated`, otherwise none. */
+function undatedContract(): UndatedJobs {
+  if (!location.hash.includes(':undated')) return { total: 0, jobs: [] };
+  return {
+    total: 9,
+    jobs: Array.from({ length: 6 }, (_, index) => ({
+      id: `80000000-0000-4000-8000-00000000000${index}`,
+      title: `Bad sanieren ${index + 1}`,
+      customer: 'Testbau',
+      location: 'Kassel',
+    })),
+  };
+}
 /** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
-export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
+export function readParkedJobsContract(): Promise<{
+  success: true;
+  jobs: CalendarJob[];
+  undated: UndatedJobs;
+}> {
   window.calendarContract.parkedReads += 1;
   if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
-  if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
+  if (!window.calendarContract.holdParked)
+    return Promise.resolve({ success: true, jobs: [], undated: undatedContract() });
   return new Promise((resolve) =>
-    parkedReads.push((label) => resolve({ success: true, jobs: [contractJob(label)] })),
+    parkedReads.push((label) =>
+      resolve({ success: true, jobs: [contractJob(label)], undated: undatedContract() }),
+    ),
   );
 }
 /** The Parkplatz context read of the calendar fixture; empty at once unless the spec holds it. */
@@ -264,7 +290,13 @@ export function createSupabaseBrowserClient() {
   };
 }
 
-export function CalendarDialogs() {
+export function CalendarDialogs({
+  data,
+}: {
+  data: { handleSilentRefresh: () => void; fetchParkedJobs: () => Promise<unknown> };
+}) {
+  window.calendarContract.planningSaved = data.handleSilentRefresh;
+  window.calendarContract.readQueues = data.fetchParkedJobs;
   return null;
 }
 export function CalendarEntryDialog() {
@@ -274,3 +306,8 @@ export function ManualEntryDialog() {
   return null;
 }
 export async function saveCalendarPreferences() {}
+
+answerReads({
+  'parked-jobs': () => readParkedJobsContract(),
+  'job-parking-contexts': () => readParkingContextsContract(),
+});

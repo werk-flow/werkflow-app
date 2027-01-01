@@ -1,14 +1,13 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from '../support/fixtures';
-import { UNIFIED_STATUS_LABELS } from '../../../lib/jobs/unified-list';
+import { UNIFIED_STATUS_LABELS } from '../../../lib/work-lifecycle/status-labels';
 import { WORK_EXECUTION_LABELS } from '../../../lib/work-lifecycle/types';
 import { createCustomer } from '../../golden/support/steps/customers';
 import { getPlanningState } from '../../golden/support/db/calendar';
 import { getJobAssignmentUserIds, seedJob, seedJobAssignment } from '../../golden/support/db/work';
 import { planningWarningRevert } from '../../golden/support/steps/calendar';
 import {
-  detailActionsButton,
   employeeAssignmentHeading,
   employeeAssignmentPicker,
   employeeAssignmentSearch,
@@ -25,8 +24,8 @@ import { createJob, createProject, expandProjectButton } from '../../golden/supp
 import {
   clearPlannedDateOnJobPage,
   jobDetailField,
-  jobDetailMenuItem,
-  jobEditDialog,
+  jobDetailAction,
+  openJobEditDialog,
   setPlannedDateOnJobPage,
   workEditField,
 } from '../../golden/support/steps/work-detail';
@@ -106,9 +105,7 @@ test.describe('A1 Aufträge, Lebenszyklus und Auftragsliste @AUDIT-W1-A1', () =>
     // Each save renders the route once at most (tests/golden/route-renders.json).
     const renders = observeRouteRenders(adminPage, 'a1-auftraege');
     await adminPage.goto(`/auftraege/${jobNumber}`);
-    await detailActionsButton(adminPage).click();
-    await jobDetailMenuItem(adminPage, 'edit').click();
-    const dialog = jobEditDialog(adminPage);
+    const dialog = await openJobEditDialog(adminPage);
     await workEditField(dialog, 'jobTitle').fill(`${title} geändert`);
     const employeePicker = employeeAssignmentPicker(dialog, 1);
     await expect(employeePicker).toBeEnabled();
@@ -131,8 +128,8 @@ test.describe('A1 Aufträge, Lebenszyklus und Auftragsliste @AUDIT-W1-A1', () =>
     await employeePage.reload();
     await expect(textInDom(employeePage, jobNumber)).toHaveCount(0);
 
-    await detailActionsButton(adminPage).click();
-    await jobDetailMenuItem(adminPage, 'delete').click();
+    const remove = await jobDetailAction(adminPage, 'delete');
+    await remove.click();
     await adminPage.getByRole('alertdialog').getByRole('button', { name: SHARED_COPY.action.delete }).click();
     await expect(adminPage).toHaveURL((url) => url.pathname === '/auftraege');
     await expect(adminPage.getByRole('row').filter({ hasText: jobNumber })).toHaveCount(0);

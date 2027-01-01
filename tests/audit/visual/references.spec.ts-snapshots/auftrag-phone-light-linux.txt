@@ -2,17 +2,13 @@ Aufträge
 A-2026-0101
 Gastherme warten und Abgasmessung
 Nicht begonnen
-Mittel
-Rechnung erstellen
+Nicht geplant
+Familie Hoffmann
+Lindenstraße 4, 71032 Böblingen
+Route
 Nächster Schritt: Mitarbeiter zuweisen und einplanen
 Kein Termin · Kevin Schmid
 Einsatz planen
-Nicht begonnen
-Nicht geplant
-Kein Termin
-Ausführung starten
-Stornieren
-Parken
 Einsatzbereitschaft
 2
 von
@@ -34,5 +30,6 @@ Erfüllt
 Kein Materialbedarf geplant.
 Werkzeuge
 Nicht bewertet
-Blocker & Parkplatz
-Blocker hinzufügen
+Ausführung starten
+Stornieren
+Parken

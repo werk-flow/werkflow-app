@@ -2915,7 +2915,7 @@
         {
           "file": "supabase/tests/p1_22_time_corrections.sql",
           "kind": "sql",
-          "description": "Stale batch refused without partial application, timeline fence, window projection, grants and Realtime publication; the requester reads own corrections, an outsider reads none of the five correction tables; only the author gets the first answer of a repeated resubmission or withdrawal, and none once suspended; teardown.",
+          "description": "Stale batch refused without partial application, timeline fence, window projection, grants and Realtime publication; the requester reads own corrections, an outsider reads none of the five correction tables; only the author gets the first answer of a repeated resubmission or withdrawal, and only the approver that of a repeated decision, for the same revision and decision, and none once suspended; teardown.",
           "titles": [
             "stale batch was accepted",
             "failed batch was partially applied",
@@ -2939,6 +2939,17 @@
             "a suspended author withdrew a request",
             "a suspended author was answered with their withdrawal",
             "a suspended author was answered with their resubmission",
+            "an outsider was answered with the decision of another person",
+            "the subject was answered with the decision of another person",
+            "another approver was answered with the decision of a colleague",
+            "a different decision was answered with the first one",
+            "a different revision was answered with the first one",
+            "the decision on another request was answered",
+            "a missing decision was accepted",
+            "a suspended approver was answered with their decision",
+            "the approver did not get the first answer again",
+            "a repeated decision was recorded again",
+            "a withdrawal was answered as a decision",
             "organization teardown retained correction requests",
             "organization teardown retained correction applications"
           ]

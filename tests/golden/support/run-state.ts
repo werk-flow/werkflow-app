@@ -16,6 +16,7 @@ import {
   type PlaywrightSuite,
   type PlaywrightTarget,
 } from '../../../lib/testing/runner/run-policy';
+import type { CaptureEnd } from '../../../lib/testing/runner/screen-comparison-run';
 import { withFileLock, writeJsonAtomically } from '../../../lib/testing/runner/file-lock';
 import { assertWorldSeedComplete } from '../../../lib/testing/seed-world-plan';
 import { type BuildInputs, recordedBuildInputs } from '../../../lib/testing/evidence/build-identity';
@@ -128,6 +129,8 @@ export type RunManifest = {
   businessDate?: string | undefined;
   /** Traces, reports and active state removed by `test:runs prune`; evidence files stay. */
   prunedAt?: string | null;
+  /** How the capture command of a screen comparison ended (captureRun in lib/testing/drift/compare-run.ts). */
+  captureEnd?: CaptureEnd;
   auditGroup?: string;
   completedAuditGroups?: Array<{
     group: string;
@@ -236,6 +239,7 @@ const runManifestSchema: z.ZodType<RunManifest> = z.looseObject({
     .exactOptional(),
   businessDate: z.string().optional(),
   prunedAt: z.string().nullable().exactOptional(),
+  captureEnd: z.object({ endedAt: z.string(), exit: z.number().nullable() }).exactOptional(),
   auditGroup: z.string().exactOptional(),
   completedAuditGroups: z
     .array(
@@ -306,7 +310,8 @@ export function manifestPath(runKey: string): string {
   return resolve(runDirectory(runKey), 'manifest.json');
 }
 
-function calculateSourceFingerprint(): string {
+/** The whole tree: HEAD, its uncommitted changes and untracked files. A Boat machine gets the same value. */
+export function calculateSourceFingerprint(): string {
   const hash = createHash('sha256');
   hash.update(commandOutput('git', ['rev-parse', 'HEAD']));
   hash.update(commandOutput('git', ['diff', '--no-ext-diff', '--binary', 'HEAD']));

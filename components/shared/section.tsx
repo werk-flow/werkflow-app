@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactElement, ReactNode } from 'react';
+import type { IntentLink } from '@/components/shared/intent-link';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
@@ -43,18 +44,22 @@ type SectionAction = {
   name?: string;
   /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   outline?: true;
-} & (
-  | { href: string }
-  | {
-      onClick: () => void;
-      pending?: boolean;
-      disabled?: boolean;
-      /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
-      focusKey?: string;
-    }
-  /** Its place beside a real heading while the page loads. */
-  | { loading: true }
-);
+} &
+  /**
+   * `prefetch: false` where the page refreshes often, and each refresh would read the target again. `link` takes
+   * `IntentLink` from the caller: imported here, it joins the first load of every page with a section.
+   */
+  (| { href: string; prefetch?: false; link?: typeof IntentLink }
+    | {
+        onClick: () => void;
+        pending?: boolean;
+        disabled?: boolean;
+        /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
+        focusKey?: string;
+      }
+    /** Its place beside a real heading while the page loads. */
+    | { loading: true }
+  );
 
 /** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -66,14 +71,20 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
     </>
   );
   if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
-  if ('href' in action)
+  if ('href' in action) {
+    const ActionLink = action.link ?? Link;
     return (
       <Button {...look} asChild>
-        <Link href={action.href} aria-label={action.name}>
+        <ActionLink
+          href={action.href}
+          aria-label={action.name}
+          {...(action.prefetch === false && { prefetch: false })}
+        >
           {words}
-        </Link>
+        </ActionLink>
       </Button>
     );
+  }
   return (
     <Button
       {...look}
@@ -118,7 +129,7 @@ type SectionHeading = {
    * A number, or a count in words („3 Einsätze“, „2 von 4“). Null reserves room for a short one while it is
    * unknown; pass a count that is already known while the content loads.
    */
-  count?: number | string | null;
+  count?: number | string | null | undefined;
   action?: SectionAction;
   /** Several steps of equal weight in place of the one `action`. */
   actions?: readonly SectionAction[] | undefined;

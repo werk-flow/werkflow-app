@@ -15,12 +15,14 @@ import {
   type OrganizationTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
 import { approvalBlocks } from '@/lib/time-tracking/pending-sessions';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { z } from '@/lib/zod';
 import { submittedEntries } from '@/lib/time-tracking/types';
 import type { getPendingSessionDetails } from '@/lib/time-tracking/review-actions';
 import type { deleteEntry, saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
+import { answerReads } from './background-read-boundaries';
 
 const organizationId = 'contract-organization';
 const createdAt = '2026-10-01T16:00:00.000Z';
@@ -131,10 +133,20 @@ export type RecordedWorkBlock = {
   clock_out?: string;
   break_start?: string;
   break_end?: string;
+  /** A second break after the first. */
+  laterBreak?: { start: string; end: string };
+  /** Its entries wait for their approval. */
+  pending?: true;
   /** The break ends on another job, so the block ends with it. */
   jobAfterBreak?: string;
   /** The organization deducts the automatic break instead of recorded ones. */
   automaticBreak?: boolean;
+  /** Whose block it is, when the dialog names the person. */
+  employeeName?: string;
+  /** The employee opens their own block; else the office opens it. */
+  own?: true;
+  /** The block's job; the dialog reads its title. */
+  jobId?: string;
   /** The version of its entries once somebody changed the block. */
   version?: string;
 };
@@ -156,6 +168,8 @@ declare global {
     uiContractWorkBlock?: RecordedWorkBlock;
     /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
+    correctionHistory?: { total: number; fail?: boolean; submitted?: 'own' | 'office' };
+    releaseCorrections: () => void;
     correctionRead?: 'fail' | 'pair';
     uiContractTimeApprovals: {
       detailReads: number;
@@ -182,7 +196,7 @@ window.uiContractTimeApprovals = {
   detailReads: 0,
 };
 
-export function readTimeApprovalContract(
+function readTimeApprovalContract(
   kind: 'pending-sessions' | 'pending-change-requests' | 'time-correction-requests',
 ):
   | { success: false; error: 'fetch_failed' }
@@ -203,7 +217,14 @@ export function readTimeApprovalContract(
   return { success: true, requests };
 }
 
-export function readOwnCorrectionContract() {
+async function readOwnCorrectionContract(input: unknown) {
+  const { page } = z.object({ page: z.number().int().positive() }).parse(input);
+  if (window.holdHistory)
+    await new Promise<void>((resolve) => {
+      window.releaseCorrections = resolve;
+    });
+  const { total, fail, submitted } = window.correctionHistory ?? { total: 1 };
+  if (fail) return { success: false, error: 'fetch_failed' };
   const request: TimeCorrectionRequest = {
     ...correctionRequest,
     canReview: false,
@@ -212,10 +233,67 @@ export function readOwnCorrectionContract() {
     status: 'clarification_required',
     decisionComment: 'Um wie viel Uhr?',
   };
-  return { success: true, page: { requests: [request], total: 1 } };
+  const offset = (page - 1) * LIST_PAGE_SIZE;
+  const requests = Array.from(
+    { length: Math.min(total - offset, LIST_PAGE_SIZE) },
+    (_, index): TimeCorrectionRequest => {
+      const position = offset + index + 1;
+      if (submitted) {
+        const office = submitted === 'office';
+        const fact = {
+          employeeRecordId: correctionRequest.subjectEmployeeRecordId,
+          userId: correctionRequest.subjectUserId,
+          jobId: null,
+          isManual: true,
+        };
+        return {
+          ...correctionRequest,
+          id: 'history-' + position,
+          kind: 'add',
+          canReview: office,
+          canWithdraw: !office,
+          revision: {
+            ...correctionRequest.revision,
+            reason: 'Arbeitsbeginn nach dem Materialeinkauf nachgetragen.',
+            proposedSnapshot: {
+              schemaVersion: 1,
+              facts: [
+                {
+                  ...fact,
+                  factId: 'in',
+                  entryType: 'clock_in',
+                  timestamp: '2026-10-01T05:00:00Z',
+                  activityKind: 'work',
+                },
+                {
+                  ...fact,
+                  factId: 'out',
+                  entryType: 'clock_out',
+                  timestamp: '2026-10-01T07:30:00Z',
+                  activityKind: null,
+                },
+              ],
+            },
+          },
+          activities: {
+            before: [],
+            proposed: [
+              {
+                times: '07:00–09:30',
+                kind: 'Arbeit',
+                job: position === 1 ? null : 'Heizung im Dachgeschoss des Hinterhauses instand setzen',
+              },
+            ],
+          },
+        };
+      }
+      return position === 1 ? request : { ...request, id: 'history-' + position, currentRevision: position };
+    },
+  );
+  return { success: true, page: { requests, total } };
 }
 
-export async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
+async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
   const state = window.uiContractTimeApprovals;
   state.detailReads += 1;
   const entries = z.array(z.object({ id: z.string() })).parse(input);
@@ -225,7 +303,7 @@ export async function pendingDetailsContract(input: unknown): ReturnType<typeof 
     return { success: false, error: 'fetch_failed' };
   }
   const breaks = state.savedBreaks?.flatMap(({ start, end }) =>
-    approvedEntries({ break_start: start, break_end: end }),
+    recordedEntries({ break_start: start, break_end: end }),
   );
   const day = [...submittedEntries(session), ...(breaks ?? [])];
   const blocks = approvalBlocks(session, day, getDefaultTimeTrackingSettings(organizationId));
@@ -279,14 +357,23 @@ export async function reviewTimeCorrectionContract(input: {
   };
 }
 
-function approvedEntries(recorded: Partial<RecordedWorkBlock>): TimeEntry[] {
-  return WORK_ENTRY_TYPES.flatMap((entryType) => {
+function recordedEntries(recorded: Partial<RecordedWorkBlock>): TimeEntry[] {
+  const status = recorded.pending ? 'pending' : 'approved';
+  const { laterBreak } = recorded;
+  const later = laterBreak
+    ? [
+        contractEntry('contract-later-break-start', 'break_start', laterBreak.start, status),
+        contractEntry('contract-later-break-end', 'break_end', laterBreak.end, status),
+      ]
+    : [];
+  const entries = WORK_ENTRY_TYPES.flatMap((entryType) => {
     const timestamp = recorded[entryType];
     if (!timestamp) return [];
-    const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, 'approved');
+    const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, status);
     const jobId = entryType === 'break_end' ? (recorded.jobAfterBreak ?? null) : null;
     return [{ ...entry, jobId, updatedAt: recorded.version ?? createdAt }];
   });
+  return [...entries, ...later].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
 /** The scripted work block as the calendar builds it, with the organization's break rule. */
@@ -294,7 +381,7 @@ export function calendarWorkBlock(recorded: RecordedWorkBlock): {
   block: CalendarWorkBlock;
   settings: OrganizationTimeTrackingSettings;
 } {
-  const [block] = calculateCalendarWorkBlocks(approvedEntries(recorded));
+  const [block] = calculateCalendarWorkBlocks(recordedEntries(recorded));
   if (!block) throw new Error('The recorded instants make no block.');
   const settings = getDefaultTimeTrackingSettings(organizationId);
   return { block, settings: recorded.automaticBreak ? { ...settings, breakMode: 'automatic' } : settings };
@@ -322,3 +409,11 @@ export async function deleteEntryBlockContract(
   const refusal = await holdWrite('delete-entry-block', block);
   return refusal ? { success: false, error: refusal } : { success: true };
 }
+
+answerReads({
+  'pending-session-details': (input) => pendingDetailsContract(input),
+  'time-correction-history': (input) => readOwnCorrectionContract(input),
+  'pending-sessions': () => readTimeApprovalContract('pending-sessions'),
+  'pending-change-requests': () => readTimeApprovalContract('pending-change-requests'),
+  'time-correction-requests': () => readTimeApprovalContract('time-correction-requests'),
+});

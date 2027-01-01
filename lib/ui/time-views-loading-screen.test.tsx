@@ -46,6 +46,7 @@ async function checkApprovalOrder() {
   const { BannerProvider } = await import('@/components/ui/banner');
   const { VacationApprovals } = await import('@/components/zeiterfassung/vacation-approvals');
   const { PendingApprovals } = await import('@/components/zeiterfassung/pending-approvals');
+  const { TimeCorrectionRequests } = await import('@/components/zeiterfassung/time-correction-requests');
   const { SectionPlaceholder } = await import('@/components/zeiterfassung/zeiterfassung-lazy-sections');
   const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
   const leaveOnly = renderToStaticMarkup(
@@ -64,6 +65,7 @@ async function checkApprovalOrder() {
     SectionPlaceholder,
     VacationApprovals,
     PendingApprovals,
+    TimeCorrectionRequests,
   }));
   const screen = renderToStaticMarkup(
     <BannerProvider>
@@ -131,7 +133,7 @@ async function runFixture(): Promise<void> {
   const { TimeCorrectionRequestsSkeleton } = await import(
     '@/components/zeiterfassung/time-correction-requests-skeleton'
   );
-  const { EntryHistorySkeleton } = await import('@/components/zeiterfassung/entry-history-skeleton');
+  const { HistoryLoading } = await import('@/components/zeiterfassung/entry-history-skeleton');
   const overview = renderToStaticMarkup(<ZeiterfassungDashboardSkeleton />);
   const approvals = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="approvals" />);
   const own = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="history" />);
@@ -139,8 +141,8 @@ async function runFixture(): Promise<void> {
   assert.match(own, />Vorschläge ändern die wirksame Zeit erst nach der Freigabe\.<\/p>/);
   assert.doesNotMatch(approvals, />Zeitkorrekturen prüfen<\/h2>|>Vorschläge ändern [^<]+<\/p>/);
 
-  const table = renderToStaticMarkup(<EntryHistorySkeleton layout="entries" />);
-  const cards = renderToStaticMarkup(<EntryHistorySkeleton layout="activities" />);
+  const table = renderToStaticMarkup(<HistoryLoading office />);
+  const cards = renderToStaticMarkup(<HistoryLoading office={false} />);
   assert.ok(table.includes('<table') && !cards.includes('<table'));
 
   for (const entry of CASES) {
@@ -157,6 +159,8 @@ async function runFixture(): Promise<void> {
       assert.equal(screen.split('Ablehnen').length, 10, words);
       assert.equal(screen.split('Genehmigen').length, 8, words);
       assert.equal(screen.split('Stornieren').length, 4, words);
+      // time-queues.spec.ts measures the rows after the page's own code arrived. Here they end at the same width.
+      assert.ok(screen.includes('max-width:calc(var(--spacing) * 294)'), `the rows' width: ${words}`);
     }
     const history = entry.view === 'history';
     assert.equal(screen.includes(table), history && entry.role !== 'employee', `the table: ${words}`);

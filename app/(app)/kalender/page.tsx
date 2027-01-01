@@ -6,8 +6,8 @@ import { readCalendarPage } from '@/components/kalender/calendar-page-read';
 import { CalendarContainer } from '@/components/kalender/calendar-container';
 import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { KalenderPageSkeleton } from '@/components/loading-states/kalender-page-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { CalendarNotice } from '@/components/shared/calendar-page';
+import { EmptyState } from '@/components/ui/empty-state';
 import type { OrgRole } from '@/lib/roles';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
@@ -22,10 +22,22 @@ async function KalenderData({
 }) {
   const businessDate = calendarDateFromQuery((await searchParams).date, getBusinessTodayIso());
   const read = await readCalendarPage({ ...scope, businessDate });
-  return read.kind === 'ready' ? (
-    <CalendarContainer {...read.props} />
-  ) : (
-    <CalendarReadError kind={read.kind} />
+  if (read.kind !== 'ready') return <CalendarReadError kind={read.kind} />;
+  const { props } = read;
+  return (
+    <CalendarContainer
+      organizationId={props.organizationId}
+      currentUserId={props.currentUserId}
+      currentUserRole={props.currentUserRole}
+      isAdminOrManager={props.isAdminOrManager}
+      members={props.members}
+      organizationSettings={props.organizationSettings}
+      holidayCalendar={props.holidayCalendar}
+      initialData={props.initialData}
+      initialDate={props.initialDate}
+      initialPreferences={props.initialPreferences}
+      initialView={props.initialView}
+    />
   );
 }
 
@@ -38,12 +50,13 @@ export default async function KalenderPage({
 
   if (!membership) {
     return (
-      <PageShell>
-        <PageHeader title="Kalender" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
+      <CalendarNotice>
+        <EmptyState
+          title="Keine Organisation ausgewählt"
+          reason="Der Kalender gehört zu einer Organisation."
+          nextStep="Bitte wähle zuerst eine Organisation aus."
+        />
+      </CalendarNotice>
     );
   }
 

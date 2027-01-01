@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { useClientRead } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
+import { LifecycleSubmit } from './work-lifecycle-submit';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -155,9 +156,7 @@ export function ArtifactApprovalDependencyDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Abbrechen
             </Button>
-            <Button pending={pending} type="submit" disabled={pending}>
-              Verknüpfen
-            </Button>
+            <LifecycleSubmit pending={pending}>Verknüpfen</LifecycleSubmit>
           </DialogFooter>
         </form>
       </DialogContent>

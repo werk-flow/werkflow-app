@@ -1,9 +1,8 @@
 import { redirect } from 'next/navigation';
 
-import { WeeklyNumbersView } from '@/components/kennzahlen/weekly-numbers-view';
-import { KENNZAHLEN_SUBTITLE, KENNZAHLEN_TITLE } from '@/components/loading-states/kennzahlen-page-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { WeeklyNumbersPage } from '@/components/kennzahlen/weekly-numbers-page';
+import { KENNZAHLEN_TITLE } from '@/components/loading-states/kennzahlen-page-skeleton';
+import { ListPage } from '@/components/shared/list-page';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { readWeeklyOutcomeNumbers } from '@/lib/weekly-numbers/reads';
 import { canAdminister } from '@/lib/org/can-administer';
@@ -16,28 +15,16 @@ export default async function KennzahlenPage() {
 
   if (!membership) {
     return (
-      <PageShell>
-        <PageHeader title={KENNZAHLEN_TITLE} />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
+      <ListPage title={KENNZAHLEN_TITLE}>
+        <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
+      </ListPage>
     );
   }
   if (!canAdminister(membership.role)) redirect('/dashboard');
 
   const result = await readWeeklyOutcomeNumbers();
-  // A failed read goes to the (app) error boundary, which every route already
-  // loads: a client component of this page's own regroups the start-up chunks
-  // of every route (werk-flow/werkflow-app#496).
-  if (!result.success) throw new Error(`Failed to load weekly numbers: ${result.error}`);
-
-  return (
-    <PageShell>
-      <PageHeader title={KENNZAHLEN_TITLE} subtitle={KENNZAHLEN_SUBTITLE} />
-      <PageBody>
-        <WeeklyNumbersView weeks={result.weeks} />
-      </PageBody>
-    </PageShell>
-  );
+  if (result.success) return <WeeklyNumbersPage weeks={result.weeks} />;
+  // Only a failed read of the numbers may be tried again in place. A caller the reader refuses sees no page.
+  if (result.error !== 'load_failed') throw new Error(`Failed to load weekly numbers: ${result.error}`);
+  return <WeeklyNumbersPage weeks={null} />;
 }

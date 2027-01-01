@@ -11627,25 +11627,6 @@ export type Database = {
           },
         ];
       };
-      organization_join_attempts: {
-        Row: {
-          attempted_at: string;
-          id: string;
-          user_id: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          attempted_at?: string;
-          id?: string;
-          user_id: string;
-        };
-        Update: {
-          attempted_at?: string;
-          id?: string;
-          user_id?: string;
-        };
-        Relationships: [];
-      };
       organization_join_requests: {
         Row: {
           decided_at: string | null;
@@ -23193,6 +23174,19 @@ export type Database = {
         };
         Returns: number;
       };
+      close_accounting_export: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_period_from: string;
+          p_period_to: string;
+          p_replaces_export_id?: string;
+          p_shown_fingerprint: string;
+          p_tax_splits?: Json;
+        };
+        Returns: string;
+      };
       close_client_request: {
         Args: {
           p_actor_id: string;
@@ -25737,6 +25731,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_supplier_invoice_comparison: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+          p_unit_codes: Json;
+        };
+        Returns: Json;
+      };
       get_time_period_source_fingerprint: {
         Args: {
           p_actor_id: string;
@@ -26220,6 +26223,16 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      link_supplier_invoice_order: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_order_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       link_work_artifact_document: {
         Args: {
           p_actor_id: string;
@@ -26599,6 +26612,17 @@ export type Database = {
           summary: string;
           urgency: Database["public"]["Enums"]["request_urgency"];
         }[];
+      };
+      list_orders_for_supplier_invoice: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: Json;
       };
       list_pending_dispatch_recipients: {
         Args: { p_employee_record_id: string; p_organization_id: string };
@@ -27136,6 +27160,14 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      propose_accounting_numbers: {
+        Args: {
+          p_actor_id: string;
+          p_client_ids: string[];
+          p_organization_id: string;
+        };
+        Returns: Json;
       };
       propose_organization_memory: {
         Args: {
@@ -28164,6 +28196,16 @@ export type Database = {
           p_file_id: string;
           p_link_hash: string;
           p_organization_id: string;
+        };
+        Returns: undefined;
+      };
+      remove_shown_inventory_item_supplier: {
+        Args: {
+          p_actor_id: string;
+          p_expected_supplier_article_number: string;
+          p_expected_supplier_id: string;
+          p_organization_id: string;
+          p_reference_id: string;
         };
         Returns: undefined;
       };

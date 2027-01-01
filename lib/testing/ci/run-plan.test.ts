@@ -2,7 +2,7 @@
 // nothing for a push whose tree already passed (lib/testing/ci/run-plan.ts).
 import { expect, test } from 'bun:test';
 import { ANDROID_SHARDS, type CiEvent } from './dag';
-import { jobShards, plannedGroups, planRun } from './run-plan';
+import { jobShards, plannedGroups, plannedSpecs, planRun } from './run-plan';
 
 const SHARDS = [
   { shard: 1, groups: 'audit:visual:one,audit:visual:two' },
@@ -34,7 +34,7 @@ const plan = (event: CiEvent, options: { outputs?: Record<string, string>; passe
 
 test("a pull request's run plans no browser shard, and says why", () => {
   const pr = plan('pr');
-  expect(pr.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
+  expect(pr.jobs).toEqual(['plan', 'lint', 'fast', 'build', 'sql', 'check']);
   expect(pr.shards).toEqual([]);
   expect(pr.outputs).toMatchObject({ browser: 'false', shards: '[]' });
   expect(pr.skips.browser).toContain('owner decision D1');
@@ -50,7 +50,7 @@ test('a PR defers component contracts to integration without changing the select
     integrationRunsComponents: integration.jobs.includes('components'),
     integrationShards: jobShards('components', integration),
   }).toEqual({
-    prJobs: ['plan', 'lint', 'fast', 'sql', 'check'],
+    prJobs: ['plan', 'lint', 'fast', 'build', 'sql', 'check'],
     prShards: [],
     deferred: true,
     integrationRunsComponents: true,
@@ -58,10 +58,31 @@ test('a PR defers component contracts to integration without changing the select
   });
 });
 
+test('an area runs the specs the plan names, and whole without an entry or without the output', () => {
+  const specs = { 'ui:contracts:work': ['tests/ui-contracts/work-board.spec.ts'] };
+  const narrowed = plan('integration', { outputs: { ...OUTPUTS, component_specs: JSON.stringify(specs) } });
+  expect(plannedSpecs(narrowed.outputs)).toEqual(specs);
+  expect(plannedSpecs(plan('integration').outputs)).toEqual({});
+});
+
+test('a plan that names specs of an area it does not select, or something that is no spec, plans nothing', () => {
+  for (const specs of [
+    { 'ui:contracts:sales': ['tests/ui-contracts/work-board.spec.ts'] },
+    { 'ui:contracts:work': [] },
+    { 'ui:contracts:work': ['tests/golden/p1-01.spec.ts'] },
+    { 'ui:contracts:work': ['tests/ui-contracts/work-board.spec.ts', 'tests/ui-contracts/offers.spec.ts'] },
+    { 'ui:contracts:work': ['tests/ui-contracts/a.spec.ts,tests/ui-contracts/b.spec.ts'] },
+  ])
+    expect(
+      () => plan('integration', { outputs: { ...OUTPUTS, component_specs: JSON.stringify(specs) } }),
+      JSON.stringify(specs),
+    ).toThrow();
+});
+
 test('the integration, main and full runs run the selected shards', () => {
   for (const event of ['integration', 'main', 'full'] as const) {
     const run = plan(event);
-    expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check']);
+    expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'build', 'sql', 'components', 'browser', 'check']);
     expect(run.shards).toEqual(SHARDS);
   }
 });
@@ -93,7 +114,7 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'static',
     'text_only',
   ]);
-  for (const job of ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'browser'] as const)
+  for (const job of ['lint', 'fast', 'build', 'sql', 'components', 'invoices', 'android', 'browser'] as const)
     expect(pushed.skips[job]).toBe('The integration run https://ci.example/runs/7 passed this exact tree.');
   // An empty run URL names no run: the push runs its jobs.
   expect(plan('main', { passedTree: '' }).jobs).toContain('fast');
@@ -172,14 +193,10 @@ test('shards that do not hold each selected group exactly once, under unique num
   }
 });
 
-test("Lint runs alone, and Fast exactly the plan's selected static gates and unit groups, then the build", () => {
+test("Lint runs alone, and Fast exactly the plan's selected static gates and unit groups, and Build the build", () => {
   expect(plannedGroups('lint', OUTPUTS)).toEqual(['static:lint']);
-  expect(plannedGroups('fast', OUTPUTS)).toEqual([
-    'static:typecheck',
-    'static:docs',
-    'unit:all',
-    'step:build',
-  ]);
+  expect(plannedGroups('fast', OUTPUTS)).toEqual(['static:typecheck', 'static:docs', 'unit:all']);
+  expect(plannedGroups('build', OUTPUTS)).toEqual(['step:build']);
 });
 
 test("SQL runs the selected SQL groups and its steps, and an empty selection skips it with the plan's reason", () => {
@@ -191,7 +208,7 @@ test("SQL runs the selected SQL groups and its steps, and an empty selection ski
     'step:seed',
   ]);
   const none = plan('pr', { outputs: { ...OUTPUTS, selected_sql: '' } });
-  expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'check']);
+  expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'build', 'check']);
   expect(none.skips.sql).toContain('selects no SQL group');
 });
 
@@ -206,7 +223,7 @@ test('Components runs one job per component shard of the plan, and an empty sele
   const none = plan('integration', {
     outputs: { ...OUTPUTS, browser: 'false', shards: '[]', selected_components: '', component_shards: '[]' },
   });
-  expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
+  expect(none.jobs).toEqual(['plan', 'lint', 'fast', 'build', 'sql', 'check']);
   expect(none.skips.components).toContain('selects no component area');
 });
 
@@ -227,6 +244,7 @@ test('a text-only plan runs its gates and the unit tests that read the change, w
     const run = plan(event, { outputs: docs });
     expect(run.jobs).toEqual(['plan', 'fast', 'check']);
     expect(run.skips.lint).toContain('Only text changed');
+    expect(run.skips.build).toContain('Only text changed');
   }
   expect(plannedGroups('fast', docs)).toEqual(['static:docs', 'static:coverage', 'step:text-tests']);
   // No build serves a shard and no unit suite stands behind the plan, so a contradiction plans nothing.

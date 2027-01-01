@@ -31,7 +31,8 @@ Verknüpfte Arbeit
 Verknüpfen
 Noch kein Auftrag oder Projekt verknüpft.
 An dieser Anlage lief noch keine Arbeit in WerkFlow. Verbinde Arbeit über „Verknüpfen“.
-Dokumente & Bilder (0)
+Dokumente & Bilder
+0
 Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie.
 Verknüpfen
 Hochladen

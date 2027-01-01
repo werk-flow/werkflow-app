@@ -1111,6 +1111,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/incoming/order-choice.tsx::linkSupplierInvoiceOrder": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/incoming/next-step.tsx::decideIncomingInvoice": {
     "pending": "dialog",
     "reason": "money"
@@ -1168,6 +1172,18 @@
     "reason": "money"
   },
   "components/rechnungen/invoice-release.tsx::submitInvoiceForRelease": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/month-close.tsx::closeAccountingMonth": {
+    "pending": "inline",
+    "reason": "money"
+  },
+  "components/rechnungen/month-numbers.tsx::saveMonthNumbers": {
+    "pending": "dialog",
+    "reason": "money"
+  },
+  "components/rechnungen/month-partner.tsx::saveCustomerNumber": {
     "pending": "dialog",
     "reason": "money"
   },
