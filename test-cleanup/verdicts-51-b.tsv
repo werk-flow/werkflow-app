@@ -1,0 +1,282 @@
+apps/mobile/src/components/dialog-order.test.ts#1	keep	yes	Android could promote leaving unsent time over sending it by reusing the iOS button order.	-
+apps/mobile/src/components/field-retries.test.ts#1	keep	yes	Removing the isolated runner silently skips the material and photo retry checks in normal test runs.	-
+apps/mobile/src/components/field-retries.test.ts#2	keep	no	A failed pack read without a day assignment could leave the report page stranded or reload another job.	-
+apps/mobile/src/components/field-retries.test.ts#3	keep	no	Resolving the target only on mount strands an existing material line when the pack arrives late.	-
+apps/mobile/src/components/field-retries.test.ts#4	keep	yes	Offering bookings against unread local quantities could duplicate material while hiding the planned amount and retry.	-
+apps/mobile/src/components/field-retries.test.ts#5	keep	yes	Treating lost access as an ordinary refusal could invite rebooking stopped movements and hide their deletion date.	-
+apps/mobile/src/components/field-retries.test.ts#6	keep	yes	A failed booking read could retry the pack instead of recovering local movements before booking.	-
+apps/mobile/src/components/field-retries.test.ts#7	keep	no	Fixing marked tiles to a square clips the failed upload status at large font sizes.	-
+apps/mobile/src/components/field-retries.test.ts#8	keep	yes	A retry could target a missing file instead of the rejected photo or finish before its upload attempt.	-
+apps/mobile/src/components/material-form.test.ts#1	keep	yes	Dropping the child invocation silently skips the isolated booking retry and save checks.	-
+apps/mobile/src/components/material-form.test.ts#2	keep	yes	Offline returns could lose the retry for unread locations when stock is known, while usage incorrectly demands a warehouse.	-
+apps/mobile/src/components/material-form.test.ts#3	keep	yes	Remounting the note input during a failed save could discard typed text or permit edits absent from the saved booking.	-
+apps/mobile/src/components/material-form.test.ts#4	keep	yes	The form could close on invalid notes or advise shortening text when an illegal character blocks saving.	-
+apps/mobile/src/components/notice-news.test.ts#1	keep	no	A background tab could announce duplicate notices or suppress a changed warning on the open screen.	-
+apps/mobile/src/components/outcome-screen.test.ts#1	keep	yes	Rapid taps could start two end requests during confirmation or permanently disable ending time after cancellation.	-
+apps/mobile/src/components/outcome-screen.test.ts#2	keep	yes	Retrying a failed completion could skip ending time first or allocate a second operation.	-
+apps/mobile/src/components/outcome-screen.test.ts#3	keep	yes	A late keyboard event during submission could change the partial or impossible outcome and replace its retry identity.	-
+apps/mobile/src/components/outcome-screen.test.ts#4	keep	yes	Without other attachment errors, losing assignment could leave resend and browser access available as though the job were merely offline.	-
+apps/mobile/src/components/outcome-screen.test.ts#5	keep	yes	A confirmation returned after a session change could delete another worker’s outcome.	-
+apps/mobile/src/components/outcome-screen.test.ts#6	keep	yes	A dispatch winning the deletion race could silently leave workers believing they removed a sent outcome.	-
+apps/mobile/src/components/outcome-screen.test.ts#7	keep	yes	Retrying a failed attachment could just reread storage and never dispatch the saved outcome.	-
+apps/mobile/src/components/outcome-screen.test.ts#8	keep	yes	The visit could hide an offline receipt or reveal it after confirmed access loss.	-
+apps/mobile/src/components/outcome-screen.test.ts#9	keep	yes	An earlier pending outcome could lose its only route from Heute or appear twice alongside a current assignment.	-
+apps/mobile/src/components/outcome-screen.test.ts#10	keep	yes	Accepting the draft could orphan its pending customer decision on Heute when the job has no current visit.	-
+apps/mobile/src/components/outcome-screen.test.ts#11	keep	yes	Replaying an expired decision after a lost receipt could duplicate a signature, change the revision or leave the waiting visit blocked.	-
+apps/mobile/src/components/outcome-screen.test.ts#12	keep	yes	Offline renewal could expose a forbidden answer, lose the refusal or leave an immediately repeatable resend button.	-
+apps/mobile/src/components/outcome-screen.test.ts#13	keep	yes	Closing another job’s draft could strand the original job’s expired decision without its resend action.	-
+apps/mobile/src/components/outcome-screen.test.ts#14	keep	yes	A detached refusal could appear renewable on one screen or expose customer details and browser access after denial.	-
+apps/mobile/src/components/outcome-screen.test.ts#15	keep	yes	Rejecting the parent draft could leave its attached decision marked pending or retain a forbidden answer.	-
+apps/mobile/src/components/outcome-screen.test.ts#16	keep	yes	An unrelated attachment failure could suppress valid work or leave a direct editing route open for sealed or inaccessible outcomes.	-
+apps/mobile/src/components/outcome-screen.test.ts#17	keep	yes	An accepted partial outcome could allow duplicate submission before pack renewal or leave the worker without a reload action.	-
+apps/mobile/src/components/outcome-screen.test.ts#18	keep	no	A completed handover could still instruct the worker to expect a future handover.	-
+apps/mobile/src/components/outcome-screen.test.ts#19	keep	yes	A storage failure mid-edit could allow submission against unknown state or discard typed details on retry.	-
+apps/mobile/src/components/outcome-screen.test.ts#20	keep	yes	A mounted editor could allow a second submission after dispatch, acceptance or pack renewal.	-
+apps/mobile/src/components/outcome-screen.test.ts#21	keep	yes	The editor could mistake its own replacement for an external update, dismiss prematurely or save twice before navigation finishes.	-
+apps/mobile/src/components/outcome-screen.test.ts#22	keep	yes	Confirmation after receipt retirement could report successful deletion even though the office already accepted the outcome.	-
+apps/mobile/src/components/outcome-screen.test.ts#23	keep	yes	Repairing a refused photo could discard a decision without confirmation, reopen the wrong operation or edit a sealed report.	-
+apps/mobile/src/components/outcome-screen.test.ts#24	keep	yes	Draft or ticket conflicts could strand comparison on one route or expose details after forbidden access and a failed local refresh.	-
+apps/mobile/src/components/outcome-screen.test.ts#25	keep	yes	A stale confirmation could release a blocked visit, or retrying a failed comparison read could reopen an interrupted customer review.	-
+apps/mobile/src/components/profile-links.test.ts#1	keep	yes	Removing the isolated runner silently skips the password recovery, account deletion and privacy link checks.	-
+apps/mobile/src/components/profile-links.test.ts#2	keep	yes	Before membership loads, account recovery or privacy links could disappear, open the wrong destination or silently fail when the browser refuses.	-
+apps/mobile/src/components/review-switch.test.ts#1	keep	yes	Removing the child runner silently skips the organization switch privacy test.	-
+apps/mobile/src/components/review-switch.test.ts#2	keep	yes	Switching organization during review could expose the next company’s notices or deliver the previous worker’s delayed navigation before hand-back.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#1	keep	yes	Without the subprocess, normal runs silently omit the mounted microphone tests.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#2	keep	yes	Expanding microphone eligibility could enable dictation in password fields or remove it from correction reasons.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#3	keep	yes	Interim speech could reach the form, or final words could overwrite existing text, bypass the field limit or move focus.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#4	keep	no	Touching beside the microphone could stop focusing the input or accept a typing gesture while saving.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#5	keep	yes	Using processing time instead of touch timestamps could keep recording after a hold or ignore the correction reason limit.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#6	keep	yes	A scroll taking over a short touch could leave the microphone recording.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#7	keep	yes	Dropping either platform’s accessibility callback could prevent screen reader users from starting or ending recording.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#8	keep	yes	A rejected insertion could lose speech, disable the wrong field or insert twice after retry and discard.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#9	keep	yes	Switching outcome choices could mix pending words between fields or leak them into the next form.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#10	keep	yes	During save, retry could restart recording or discard pending words while the input is locked.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#11	keep	yes	Locking, blurring or unmounting a field could leave recording active and accept late speech.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#12	keep	yes	An accessibility click could start recording on a locked field or cancellation could leave it running.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#13	keep	yes	Returning from settings after granting permission could strand the field on the blocked message.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#14	keep	no	A background download could interrupt another screen’s announcements or never announce readiness on return.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#15	keep	yes	Older iPhones could direct workers to enable only the microphone when speech recognition permission is also required.	-
+apps/mobile/src/components/ui/dictation-row.test.tsx#16	keep	no	The missing model action could start another recording instead of installing German, or transient errors could leave retry inert.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#1	keep	yes	Removing the wrapper silently disables mounted keyboard checks including sign-in and time correction.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#2	keep	no	Validation could focus the wrong control, hide its label under the keyboard or scroll a background screen.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#3	keep	no	Keyboard and layout changes could conceal the microphone, scroll oversized text away or move the page after blur.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#4	keep	no	Growing input could keep snapping to an old error or displace a separately selected visit card.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#5	keep	yes	Keyboard submission could blur an invalid password, authenticate on recovery or send credentials twice.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#6	keep	no	Immediate submission after choosing another reason could focus the previous choice instead of the newly required note.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#7	keep	no	Late warehouse choices could steal focus after another error, touch or tab switch, or never focus for the original refusal.	-
+apps/mobile/src/components/ui/form-scroll.test.tsx#8	keep	yes	A failed time correction could redraw late edits instead of the exact time and reason submitted.	-
+apps/mobile/src/components/ui/marked-fields.test.tsx#1	keep	no	Multiple validation errors could focus the last marked control or move focus on correction without resubmission.	-
+apps/mobile/src/components/ui/show-part.test.ts#1	keep	no	A delayed measurement could undo manual scrolling or override a newer position after a notice disappears.	-
+apps/mobile/src/components/visit-details.test.ts#1	keep	yes	Omitting the isolated runner would silently skip the document visibility check.	-
+apps/mobile/src/components/visit-details.test.ts#2	keep	yes	Reopening the same job could validate an old list’s pending document request and expose a file after navigation.	-
+apps/mobile/src/components/worker-feedback.test.ts#1	keep	yes	Worker callbacks could run in front of a customer, disappear on normal hand-back or leak from an interrupted session.	-
+apps/mobile/src/devices.test.ts#1	keep	no	Physical emulator keys could leave Android navigation buttons invisible over light sheets despite the selected navigation mode.	-
+apps/mobile/src/devices.test.ts#2	delete	no	Missing a driver timeout in the parser only removes diagnostic text. The runner still throws the original Maestro failure.	nothing, accepted
+apps/mobile/src/devices.test.ts#3	delete	no	Misreading empty contacts as a lost tap adds a misleading diagnostic. The failed run and original simulator logs remain available.	nothing, accepted
+apps/mobile/src/flow-parts.test.ts#1	keep	yes	Different directory orders could silently omit flows across runners or erase the offline fixture before the store check.	-
+apps/mobile/src/flow-parts.test.ts#2	keep	yes	Scheduling both longest journeys together could exhaust the Android job deadline and block merges.	-
+apps/mobile/src/flow-parts.test.ts#3	keep	yes	A full run could skip gesture coverage or overwrite the offline day before checking encryption.	-
+apps/mobile/src/flow-parts.test.ts#4	keep	yes	Missing mandatory journeys or invalid part numbers could let an incomplete run count as passing.	-
+apps/mobile/src/heute-messages.test.ts#1	keep	yes	The greeting could expose the full profile name or the screen could show yesterday’s date after Berlin midnight.	-
+apps/mobile/src/heute-messages.test.ts#2	keep	yes	The clock card could misidentify a break as work or show yesterday’s start as today’s.	-
+apps/mobile/src/heute-messages.test.ts#3	keep	yes	The clock could attribute unallocated or stopped time to a customer whose job remains cached.	-
+apps/mobile/src/heute-messages.test.ts#4	keep	yes	The end confirmation could omit which running activity and start time the worker is about to stop.	-
+apps/mobile/src/heute-messages.test.ts#5	keep	no	Cached assignments could look current while reloading or falsely indicate offline status after a server failure.	-
+apps/mobile/src/heute-messages.test.ts#6	keep	no	An older job pack could appear current across Berlin midnight or imply connectivity loss on a server error.	-
+apps/mobile/src/heute/drafts-elsewhere.test.ts#1	keep	yes	Filtering by assignment alone could hide earlier drafts offline or display unreadable and stopped reports as actionable drafts.	-
+apps/mobile/src/heute/drafts-elsewhere.test.ts#2	keep	yes	Treating a failed day load like initial loading could hide every earlier draft indefinitely.	-
+apps/mobile/src/heute/drafts-elsewhere.test.ts#3	keep	yes	Restricting the list to editable drafts could hide reports awaiting a server answer after their visit disappears.	-
+apps/mobile/src/heute/visits.test.ts#1	keep	no	Dropping a second appointment window or displaying UTC could send workers to a visit at the wrong time.	-
+apps/mobile/src/heute/visits.test.ts#2	keep	yes	Travel could display as work or the running clock could appear on an unrelated job.	-
+apps/mobile/src/heute/visits.test.ts#3	keep	yes	Pausing work could lose its job association or leave a stale break visible after clock-out.	-
+apps/mobile/src/heute/visits.test.ts#4	keep	yes	A fallback could dial the customer under the site contact’s name or prefer an unusable number.	-
+apps/mobile/src/heute/visits.test.ts#5	keep	yes	Combining two stored numbers or retaining the trunk zero could dial the wrong person instead of falling back safely.	-
+apps/mobile/src/heute/visits.test.ts#6	keep	yes	Unescaped address punctuation could truncate a customer destination or send the wrong query to the platform’s map app.	-
+apps/mobile/src/material-messages.test.ts#1	keep	yes	Rounding a fractional withdrawal or showing consumption as a withdrawal could misstate booked quantities and warehouse movements.	-
+apps/mobile/src/material-messages.test.ts#2	keep	yes	A stock conflict could give generic advice instead of identifying insufficient stock, or a new code could hide which movement failed.	-
+apps/mobile/src/material-messages.test.ts#3	keep	yes	The deletion prompt could omit the selected quantity or fail to warn that dependent bookings disappear too.	-
+apps/mobile/src/material-messages.test.ts#4	keep	yes	Omitting the SKU, zero stock or location could make workers select the wrong article for a booking.	-
+apps/mobile/src/messages.test.ts#1	keep	yes	Sign-out could offer sending stopped or foreign time, omit retry after a failed count or misstate when unsent time leaves.	-
+apps/mobile/src/messages.test.ts#2	keep	yes	Workers with multiple memberships could be promised automatic delivery instead of returning to the correct organization to settle stopped time.	-
+apps/mobile/src/messages.test.ts#3	keep	yes	After a failed handover send, guidance could omit outstanding time in another organization or invent it when none exists.	-
+apps/mobile/src/messages.test.ts#4	keep	yes	An unreadable or failed count could be presented as confirmed unsent time.	-
+apps/mobile/src/messages.test.ts#5	keep	yes	Reset and exit warnings could omit signatures, photos or other unsent records at risk when storage cannot be read.	-
+apps/mobile/src/messages.test.ts#6	keep	yes	Leaving could silently discard an unsaved tap or offer an ineffective retry when the device clock must be corrected first.	-
+apps/mobile/src/messages.test.ts#7	keep	yes	An outdated client could offer impossible sends or direct workers to resolve stopped time before the required update.	-
+apps/mobile/src/messages.test.ts#8	keep	yes	A refused device timestamp could trigger ordinary retry advice without explaining automatic clock correction and preservation of the original time.	-
+apps/mobile/src/messages.test.ts#9	keep	yes	Sign-in could promise transmission on an unsupported version instead of explaining that pending time survives updating.	-
+apps/mobile/src/outcome-messages.test.ts#1	keep	yes	A sent outcome could look editable or a local save could promise background delivery with the app closed.	-
+apps/mobile/src/outcome-messages.test.ts#2	keep	yes	A routine pending upload could mask a stopped prerequisite and direct workers away from the booking, photo, report or clock needing attention.	-
+apps/mobile/src/outcome-messages.test.ts#3	keep	yes	A saved or dispatched visit could offer sending despite a stopped decision or block a valid retry while prerequisites remain sendable.	-
+apps/mobile/src/outcome-messages.test.ts#4	keep	yes	Refusal handling could permit replay after access loss, hide a recoverable retry or display obsolete completion blockers.	-
+apps/mobile/src/outcome-messages.test.ts#5	keep	yes	An office cancellation could make the worker’s reported completion appear accepted instead of showing the conflicting job state.	-
+apps/mobile/src/outcome-messages.test.ts#6	keep	yes	Access loss could be confused with prior closure or the worker could be given the wrong local deletion date.	-
+apps/mobile/src/outcome-messages.test.ts#7	keep	yes	A running clock belonging to someone else could offer ending time, or a completion blocker could send workers to the wrong place.	-
+apps/mobile/src/outcome-messages.test.ts#8	keep	yes	Active sending could mask a blocking photo or reopen controls on an already dispatched visit.	-
+apps/mobile/src/report-messages.test.ts#1	keep	yes	Dropping the job number could make two similarly titled reports indistinguishable when choosing a draft on the phone.	-
+apps/mobile/src/report-messages.test.ts#2	keep	yes	Report actions could permit editing dispatched work, sending despite a stopped photo or reopening a draft after access loss.	-
+apps/mobile/src/report-messages.test.ts#3	keep	yes	Local storage could look like background delivery or the progress label could count unsent photos as registered.	-
+apps/mobile/src/report-messages.test.ts#4	keep	yes	Different refusals could give identical recovery advice or hide when an inaccessible draft will be erased.	-
+apps/mobile/src/report-messages.test.ts#5	keep	yes	The attention banner could overlook a stopped photo or flag ordinary drafts and pending transmissions as failures.	-
+apps/mobile/src/report-messages.test.ts#6	keep	yes	Missing files could invite futile retries or the refusal could identify the wrong photo in a multi-photo report.	-
+apps/mobile/src/report-messages.test.ts#7	keep	yes	Deleting a mixed draft could fail to warn that photos already transferred remain in the job documents.	-
+apps/mobile/src/report-messages.test.ts#8	keep	yes	A registered-only draft could falsely promise that all copies are local and disappear on deletion.	-
+apps/mobile/src/report-messages.test.ts#9	keep	yes	After a lost registration reply, removing a photo or unreadable draft could falsely imply the server copy will be erased.	-
+apps/mobile/src/report-messages.test.ts#10	keep	yes	An expired sealed report could become editable, replay automatically or offer replay despite unreadable content.	-
+apps/mobile/src/report-messages.test.ts#11	keep	yes	Photo recovery could advise retrying before saving an edited draft or waiting for a missing file to transfer.	-
+apps/mobile/src/reports/report-form.test.ts#1	keep	yes	Numeric keypad input could roll invalid dates into another month or accept nonexistent Berlin times during the spring transition.	-
+apps/mobile/src/reports/report-form.test.ts#2	keep	yes	New reports could expose internal work by default or substitute capture time for the job’s actual start.	-
+apps/mobile/src/reports/report-form.test.ts#3	keep	yes	A preview could accept unstorable text in customer, hidden or measurement fields and leave the worker unable to save it.	-
+apps/mobile/src/reports/report-form.test.ts#4	keep	yes	Report validation could attach errors to the wrong measurement row, accept reversed times or reject valid boundary lengths.	-
+apps/mobile/src/reports/report-form.test.ts#5	keep	yes	Switching report kinds could drop typed narrative, author or photo links or send unrelated measurement and defect fields.	-
+apps/mobile/src/reports/report-form.test.ts#6	keep	yes	Hidden authorizer data or signature requests could leak into a report, or a rejected authorization could lose its named respondent.	-
+apps/mobile/src/reports/report-form.test.ts#7	keep	yes	A digit-count check could reject valid labor minutes with leading zeroes or rewrite the entered value.	-
+apps/mobile/src/reports/reports.test.ts#1	keep	yes	Coalescing typed text with a picker claim could report a failed edit despite storing the latest title.	-
+apps/mobile/src/reports/reports.test.ts#2	keep	yes	Failed combined writes could lose the newest letters on reopening or leave a phantom picker claim.	-
+apps/mobile/src/reports/reports.test.ts#3	keep	yes	Correcting a title during photo storage could lose the picture or restore the older spelling after restart.	-
+apps/mobile/src/reports/reports.test.ts#4	keep	yes	A newer edit could displace the picker marker while the earlier caller still receives permission to recover a picture.	-
+apps/mobile/src/reports/reports.test.ts#5	keep	yes	Failure to persist a picker claim could mark unchanged text unsaved or discard genuinely changed text.	-
+apps/mobile/src/reports/reports.test.ts#6	keep	yes	Replacing a damaged store could revive failed edits or let a stale editor repopulate the new database.	-
+apps/mobile/src/reports/reports.test.ts#7	keep	yes	A rejected late edit could reappear as an unsaved draft after the office accepts the queued report.	-
+apps/mobile/src/reports/reports.test.ts#8	keep	yes	A failed write could incorrectly mark the next successful queued edit as failed.	-
+apps/mobile/src/reports/reports.test.ts#9	keep	yes	Navigating back after the first insert fails could discard all text because no draft row exists.	-
+apps/mobile/src/reports/reports.test.ts#10	keep	yes	A failed final edit could revert to stored text, appear for another worker or survive explicit deletion.	-
+apps/mobile/src/reports/reports.test.ts#11	keep	yes	Rapid writes could persist an earlier title or drop an incomplete next-visit date on restart.	-
+apps/mobile/src/reports/reports.test.ts#12	keep	yes	A first edit could remain invisible, trigger full list reads per keystroke or leave the final title stale on exit.	-
+apps/mobile/src/reports/reports.test.ts#13	keep	yes	A full disk could falsely acknowledge explicit save or prevent the next keystroke from persisting the recovered text.	-
+apps/mobile/src/reports/reports.test.ts#14	keep	yes	A failed database deletion could leave a permanent deletion flag that silently blocks further edits.	-
+apps/mobile/src/reports/reports.test.ts#15	keep	yes	Queued letters during deletion could resurrect the draft or upload a removed photo after reconnection.	-
+apps/mobile/src/reports/reports.test.ts#16	keep	yes	Opening a job could start a duplicate while its report waits or keep reopening accepted work instead of a fresh form.	-
+apps/mobile/src/reports/reports.test.ts#17	keep	yes	Missing job metadata could allow a new unidentified report or lock its author out of an existing draft.	-
+apps/mobile/src/reports/reports.test.ts#18	keep	yes	Reconnecting before explicit save could upload unfinished work or its photos through a separate photo pass.	-
+apps/mobile/src/reports/reports.test.ts#19	keep	yes	Restart could reorder photo registration, leak the local job label or duplicate the report on another reconnect.	-
+apps/mobile/src/reports/reports.test.ts#20	keep	yes	Offline saving could seal the draft too early or transmit the old title while its author edits it.	-
+apps/mobile/src/reports/reports.test.ts#21	keep	yes	A lost receipt could leave dispatched work mutable, permit photo removal or cause duplicate delivery on retry.	-
+apps/mobile/src/reports/reports.test.ts#22	keep	yes	Reconnecting after seven days could upload stale work automatically or fail to release it on explicit resend.	-
+apps/mobile/src/reports/reports.test.ts#23	keep	yes	A refused photo could allow incomplete delivery or leave its report stuck after retry or removal.	-
+apps/mobile/src/reports/reports.test.ts#24	keep	yes	Finishing an upload after removal could register a deleted photo and leave its file behind.	-
+apps/mobile/src/reports/reports.test.ts#25	keep	yes	Storage exhaustion could discard retryable originals or let a resumed batch exceed twenty photos.	-
+apps/mobile/src/reports/reports.test.ts#26	keep	yes	A server refusal could lose text or registered photos, leave a queued operation or prevent explicit resend.	-
+apps/mobile/src/reports/reports.test.ts#27	keep	yes	Removing an invalid instruction reference could erase unrelated work or keep sending the dead link after editing or resending.	-
+apps/mobile/src/reports/reports.test.ts#28	keep	yes	Losing access during photo or report delivery could allow resubmission or leave private files beyond retention when another user signs in.	-
+apps/mobile/src/reports/reports.test.ts#29	keep	yes	Switching workers could expose or send someone else’s draft, or attribute a delayed edit to the new user.	-
+apps/mobile/src/reports/reports.test.ts#30	keep	yes	An outdated client could create, mutate, release or delete reports despite the version block.	-
+apps/mobile/src/reports/reports.test.ts#31	keep	yes	A failed local settlement could announce acceptance before commit and repeat the receipt on replay.	-
+apps/mobile/src/reports/reports.test.ts#32	keep	yes	Retrying a picture after the first draft insert fails could upload it without a parent or lose the original editor.	-
+apps/mobile/src/reports/reports.test.ts#33	keep	yes	One malformed stored form could make every other report unreadable.	-
+apps/mobile/src/reports/reports.test.ts#34	keep	yes	A later autosave could be submitted without approval under an earlier explicit save.	-
+apps/mobile/src/reports/reports.test.ts#35	keep	yes	An expiry update based on stale data could cancel a concurrent explicit renewal.	-
+apps/mobile/src/reports/reports.test.ts#36	keep	yes	A failed eligibility read could silently halt dispatch or leave the failure flag stuck after recovery.	-
+apps/mobile/src/reports/reports.test.ts#37	keep	yes	An expired sealed report could replay automatically on sign-in or use a new operation identity when explicitly retried.	-
+apps/mobile/src/reports/reports.test.ts#38	keep	yes	Unreadable forms could release queued operations or photos, or leave undeletable entries in the outbox.	-
+apps/mobile/src/reports/reports.test.ts#39	keep	yes	Reopening during upload could let a queued registration or the next picture escape before another explicit save.	-
+apps/mobile/src/reports/reports.test.ts#40	keep	yes	Concurrent additions could both claim the twentieth slot or leak discarded picker files.	-
+apps/mobile/src/reports/reports.test.ts#41	keep	yes	A failed list refresh after successful deletion could let a stale editor recreate the removed report.	-
+apps/mobile/src/reports/reports.test.ts#42	keep	yes	Sealed writes and deletions could report success even when storage rejected them.	-
+apps/mobile/src/reports/reports.test.ts#43	keep	yes	Rejoining could release ready or sealed work from a lost membership or leave its operations behind after expiry.	-
+apps/mobile/src/reports/reports.test.ts#44	keep	yes	A handover could attribute Android’s pending picture to the previous worker or accept conflicting recovery claims.	-
+apps/mobile/src/reports/reports.test.ts#45	keep	yes	Prefill could end a visit at break start, invent same-minute duration or use incomplete time history.	-
+apps/mobile/src/reports/reports.test.ts#46	keep	yes	A second removal or server acceptance could clear deletion protection and let the old editor write again.	-
+apps/mobile/src/reports/reports.test.ts#47	keep	yes	Membership loss discovered during login or a database failure could be forgotten on restart and allow stale uploads after rejoining.	-
+apps/mobile/src/reports/reports.test.ts#48	keep	yes	A forbidden first upload ticket could still trigger another ticket request for a sibling photo.	-
+apps/mobile/src/reports/reports.test.ts#49	keep	yes	An older sender could silently strip a newer form’s fields while sending its photos or sealed report.	-
+apps/mobile/src/reports/reports.test.ts#50	keep	yes	Blank capture time could be filled with reconnection time instead of the earlier explicit save.	-
+apps/mobile/src/reports/reports.test.ts#51	keep	yes	A failed refresh on leaving could reopen an older cached form over newer stored work.	-
+apps/mobile/src/reports/reports.test.ts#52	keep	yes	Moving a refused draft into editing before a failed read could erase its refusal instead of rolling back.	-
+apps/mobile/src/reports/reports.test.ts#53	keep	yes	Reopening during conversion could allow delivery without the selected photo or permanently block saving after conversion finishes.	-
+apps/mobile/src/reports/reports.test.ts#54	keep	yes	Leaving after a failed import could lose retryable originals, allow incomplete delivery or leak cached files after deletion.	-
+apps/mobile/src/reports/reports.test.ts#55	keep	yes	A separate photo retry could bypass the draft’s editing hold.	-
+apps/mobile/src/reports/reports.test.ts#56	keep	yes	Another worker could discard a failed import or the author could remain unable to save text alone.	-
+apps/mobile/src/reports/reports.test.ts#57	keep	yes	A delayed failed deletion could undo concurrent acceptance and permit the old editor to recreate the draft.	-
+apps/mobile/src/reports/reports.test.ts#58	keep	yes	A locked refusal marker could prevent durable recording of new membership loss and release photos after restarting.	-
+apps/mobile/src/reports/reports.test.ts#59	keep	yes	A forbidden ticket or registration could allow sibling uploads when local settlement fails or another pass starts.	-
+apps/mobile/src/reports/reports.test.ts#60	keep	yes	Resend could release an edited draft without explicit saving, including after failed imports are discarded.	-
+apps/mobile/src/reports/reports.test.ts#61	keep	yes	An unknown nested text field could be stripped while the older app still uploads related photos.	-
+apps/mobile/src/reports/reports.test.ts#62	keep	yes	An unanswered registration could release a sibling before the first registration’s forbidden response arrives.	-
+apps/mobile/src/reports/reports.test.ts#63	keep	yes	Retrying stale imports could resurrect an expired forbidden draft, retain private originals or allow another submission.	-
+apps/mobile/src/reports/reports.test.ts#64	keep	yes	Conversion rejection after reopening could disappear, or an empty replacement selection could allow incomplete delivery.	-
+apps/mobile/src/reports/reports.test.ts#65	keep	yes	Retrying storage of another picture from the same batch could silently clear a previous conversion rejection.	-
+apps/mobile/src/reports/reports.test.ts#66	keep	yes	Recovering one interrupted registration could leave the second photo waiting for another send despite restored connectivity.	-
+apps/mobile/src/reports/reports.test.ts#67	keep	yes	Recovery could resume only once per pass and strand the third picture after a second interrupted registration.	-
+apps/mobile/src/reports/reports.test.ts#68	keep	yes	A temporarily unreadable photo could block unrelated jobs or be discarded instead of retrying when readable.	-
+apps/mobile/src/reports/reports.test.ts#69	keep	yes	Interrupted registrations across two reports could strand siblings or attach photos to the wrong report.	-
+apps/mobile/src/reports/reports.test.ts#70	keep	yes	Cleanup could erase retryable sources during live use or retain them past access expiry after restart.	-
+apps/mobile/src/reports/reports.test.ts#71	keep	yes	A storage retry for a genuine replacement could leave the original rejection blocking delivery.	-
+apps/mobile/src/reports/reports.test.ts#72	keep	yes	One unresolved registration could trigger an additional network retry for every sibling in the same pass.	-
+apps/mobile/src/reports/reports.test.ts#73	keep	yes	A failed decision read could erase an unrelated unsigned report’s valid receipt.	-
+apps/mobile/src/text-field-letters.test.ts#1	keep	yes	A React Native rename could silently disable the iOS comparison override and restore lost keystrokes while the app lags.	-
+apps/mobile/src/text-insertion.test.tsx#1	keep	yes	Dropping the child invocation silently skips mounted text insertion and native compatibility checks.	-
+apps/mobile/src/text-insertion.test.tsx#2	keep	yes	A bridge argument change could replace the wrong UTF-16 selection, ignore the limit or notify the form twice.	-
+apps/mobile/src/text-insertion.test.tsx#3	keep	yes	Passing zero instead of null could reject dictation in unlimited iPhone fields.	-
+apps/mobile/src/text-insertion.test.tsx#4	keep	yes	Reusing an input across lock cycles could insert stale speech into a new editing session instead of returning it intact.	-
+apps/mobile/src/text-insertion.test.tsx#5	keep	yes	A missing or replaced input could return an invalid insertion target for pending speech.	-
+apps/mobile/src/text-insertion.test.tsx#6	keep	yes	Forwarding empty speech to native replacement could erase selected text.	-
+apps/mobile/src/text-insertion.test.tsx#7	keep	yes	Native refusal codes could diverge from the bridge and leave dictated words unavailable for recovery.	-
+apps/mobile/src/text-insertion.test.tsx#8	keep	yes	React Native nesting or truncation changes could invalidate iPhone field lookup or silently cut dictated words.	-
+apps/mobile/src/visit-messages.test.ts#1	keep	no	A stale planned date could override today’s actual windows, or missing time could produce an invented appointment.	-
+apps/mobile/src/visit-messages.test.ts#2	keep	no	An unfamiliar server state could render a raw code or inherited property as a job or evidence status.	-
+apps/mobile/src/visit-messages.test.ts#3	keep	no	Parking could look like a material blocker, or the next action and review date could disappear.	-
+apps/mobile/src/visit-messages.test.ts#4	keep	no	A required instruction could appear optional or an unfinished checklist could look complete.	-
+apps/mobile/src/visit-messages.test.ts#5	keep	yes	Substituting job totals for personal withdrawals could misstate remaining quantities after a return.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#1	keep	yes	A sealed replay could overtake unsent clock events or unnecessarily hold later material behind time.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#2	keep	yes	Restart could replay a sealed visit before a newer material withdrawal reaches the office.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#3	keep	yes	A refused withdrawal could leave the sealed outcome sendable or allow it through before correction.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#4	keep	yes	An invalid replacement could destroy the original partial outcome before payload validation fails.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#5	keep	yes	Comparing raw job IDs could allow two outcomes for the same job under different UUID capitalization.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#6	keep	yes	A losing deletion could trigger an unintended replay or claim to have removed a sealed outcome.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#7	keep	yes	A successful read could hide a failed operation insert, or retry could attach a different outcome.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#8	keep	yes	An expired or unreadable submitted report could leave the visit marked sendable despite needing its author.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#9	keep	yes	A booking made during token acquisition or renewal could be bypassed by a sealed replay using stale eligibility.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#10	keep	yes	An access-triggered clock refresh could repeatedly retry a failing operation insert without worker intervention.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#11	keep	yes	A photo refusal could leave visible prerequisites stale because the parent report remains ready.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#12	keep	yes	Before organization selection, stopped time in one company could suppress sendable outcomes in another.	-
+apps/mobile/src/visit-outcome/dispatch.test.ts#13	keep	yes	Removing an accepted outcome after pack replacement could return an ordinary failure instead of confirming dispatch.	-
+apps/mobile/src/visit-outcome/outcome-form.test.ts#1	keep	yes	Reopening an outcome could lose its open point, reason or note and change the payload on resubmission.	-
+apps/mobile/src/visit-outcome/outcome-form.test.ts#2	keep	yes	Blank optional notes could block submission or a missing reason, required note or invalid open point could mark the wrong field.	-
+apps/mobile/src/visit-outcome/outcome-form.test.ts#3	keep	yes	Completion warnings could count another job’s clock or optional steps and miss a parked job or required work.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#1	keep	yes	Failure to persist a refusal could erase completion gates and cause a rejected outcome to replay automatically after restart.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#2	keep	yes	A rolled-back settlement could show a premature receipt or replay with a different operation ID.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#3	keep	yes	Failure writing the pack or retiring the outcome could leave stale job data without its accepted receipt.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#4	keep	yes	Membership restoration could resend saved or sealed outcomes or leave their operations queued despite prior access loss.	-
+apps/mobile/src/visit-outcome/recovery.test.ts#5	keep	yes	An outdated app could release an outcome before pending evidence, photos and time or omit it from retained work.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#1	keep	yes	Restart after disconnection could drop an outcome variant, deliver twice or leave a stale operation in the queue.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#2	keep	yes	A successful partial visit could remain pending without a receipt or fail to notify the job refresh handler.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#3	keep	yes	Repeated saves or a competing editor could overwrite the first outcome or submit two outcomes for one job.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#4	keep	yes	A failed local insert could claim success or make the original press impossible to save again.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#5	keep	yes	Losing a response could allow edits or deletion during replay, or a stale replacement after acceptance.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#6	keep	yes	A shared phone could expose or dispatch another person’s outcome or count it as sendable in the wrong organization.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#7	keep	yes	Direct outcome dispatch could overtake a pending clock end or remain stuck after the clock receipt.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#8	keep	yes	A failed upload on an unrelated job could block completion or let completion precede its own submitted evidence.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#9	keep	yes	An unfinished draft could block completion or have its photo uploaded without permission to send.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#10	keep	yes	A refused withdrawal could leave dependent work blocking completion after removal, or another job’s refusal could suppress dispatch.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#11	keep	yes	A missing file could let completion bypass submitted evidence or keep holding the visit after the worker deletes that report.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#12	keep	yes	Restart could silently replay a refused outcome or explicit resend could change its original ID, timestamp or payload.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#13	keep	yes	Replacing a refused completion with a partial visit could reuse the rejected operation’s identity.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#14	keep	yes	Discarding an office conflict could resend it, leave the refusal stored or create a false receipt.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#15	keep	yes	Forbidden work could be resent or removed before the retention boundary, or remain on the device beyond it.	-
+apps/mobile/src/visit-outcome/visit-outcomes.test.ts#16	keep	yes	A partial report could block more work, or an accepted completion could stop blocking too early after pack renewal fails.	-
+apps/mobile/src/visit-outcome/wake.test.ts#1	keep	yes	Repeated missing-upload responses could trigger an endless dispatch loop or let completion bypass a pending photo.	-
+apps/mobile/src/visit-outcome/wake.test.ts#2	keep	yes	An earlier failed clock list read could leave a visit blocked even after the clock event arrives.	-
+apps/mobile/src/visit-outcome/wake.test.ts#3	keep	yes	Renewing an expired sealed draft without a receipt could leave its outcome showing a stale manual intervention requirement.	-
+apps/mobile/src/visit-outcome/wake.test.ts#4	keep	yes	Intermittent reads during another job’s photo transfer could multiply network requests for a sealed outcome.	-
+apps/mobile/src/visit-outcome/wake.test.ts#5	keep	yes	A failed notification read could erase the last known prerequisites and miss a cleared clock event or trigger an unsolicited send.	-
+apps/mobile/src/visit-outcome/wake.test.ts#6	keep	yes	A burst of material notifications could cause redundant reads or dispatch an outcome without any prerequisite clearing.	-
+apps/mobile/src/visit-outcome/wake.test.ts#7	keep	yes	A failed opening read could send before checking prerequisites or lose the retry due on the next successful notice.	-
+apps/mobile/src/visit-outcome/wake.test.ts#8	keep	yes	A later attachment read failure could trigger unsolicited retries from ordinary refreshes or strand the saved visit on foreground return.	-
+apps/mobile/src/visit-outcome/wake.test.ts#9	keep	yes	A failed booking refresh after deletion could keep the visit visibly blocked despite the last refusal leaving storage.	-
+apps/mobile/src/visit-outcome/wake.test.ts#10	keep	yes	A repeated deletion of a stale booking could report failure or leave an already deleted row visible.	-
+apps/mobile/src/visit-outcome/wake.test.ts#11	keep	yes	After a failed refresh, deleting a refused withdrawal could strand its dependent return or let the outcome overtake it.	-
+apps/mobile/src/visit-outcome/work-order.test.ts#1	keep	yes	Losing any one receipt during a full offline visit could reorder prerequisites, duplicate operations, upload photo bytes twice or strand queued work.	-
+apps/mobile/src/work-messages.test.ts#1	keep	yes	Sign-out could offer to send unsaved drafts, omit waiting photos or mix another organization’s work into the local count.	-
+apps/mobile/src/work-messages.test.ts#2	keep	yes	Pending bookings could lose automatic delivery guidance, or stopped time could suppress sending otherwise eligible material.	-
+apps/mobile/src/work-messages.test.ts#3	keep	yes	A visit could be described as sending after sign-out or offered for dispatch despite stopped time.	-
+apps/mobile/src/work-messages.test.ts#4	keep	yes	The sign-in notice could omit signatures or other work from a mixed backlog or promise delivery from an outdated app.	-
+apps/mobile/src/work-messages.test.ts#5	keep	yes	The reset warning could omit that only unsent records are lost or exclude a category of work from the loss warning.	-
+apps/mobile/src/work-messages.test.ts#6	keep	yes	Stopped local time could hide another company’s reports or incorrectly offer immediate transmission.	-
+apps/mobile/src/work-messages.test.ts#7	keep	yes	A failed handover attempt could omit remaining photos and reports or withdraw the valid retry option.	-
+apps/mobile/src/work-messages.test.ts#8	keep	yes	Mixed pending work could hide which organization’s clock to revisit or omit office instructions for inaccessible time.	-
+apps/mobile/src/work-messages.test.ts#9	keep	yes	Work held only in lost organizations could invite pointless sends or updates instead of directing the worker to the office.	-
+apps/mobile/src/work-messages.test.ts#10	keep	yes	Adding inaccessible photos could replace the correct action for reachable work, including after an update block or failed send.	-
+apps/mobile/src/work-messages.test.ts#11	keep	yes	Handover could collapse local, other-company and inaccessible reports into one warning and lose the valid retry.	-
+apps/mobile/src/work-messages.test.ts#12	keep	yes	Update guidance could imply access to lost photos will return or direct a blocked client to switch organizations prematurely.	-
+apps/mobile/src/work-messages.test.ts#13	keep	yes	A stopped local booking could hide other organizations’ material or replace office guidance with an unusable send option.	-
