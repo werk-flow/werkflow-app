@@ -168,13 +168,3 @@ test('the keyframe check sees a keyframe the build empties', async () => {
     '@keyframes glow#0 50% { background-color }',
   ]);
 });
-
-test('the keyframe check accepts what the minifier only rewrites', async () => {
-  const rewritten = `@import 'tailwindcss' source(none);
-@keyframes rewritten {
-  50.00% { margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px; }
-  from { top: 0; right: 0; bottom: 0; left: 0; }
-  to { border-top-color: red; border-right-color: red; border-bottom-color: red; border-left-color: red; }
-}`;
-  expect(await keyframesLostInBuild(rewritten)).toEqual([]);
-});

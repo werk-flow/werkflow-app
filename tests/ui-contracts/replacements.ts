@@ -968,7 +968,7 @@ export const contractReplacements: BunPlugin = {
     // The profile and memberships the start page refresh fixtures read in the browser.
     builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
       if (
-        args.importer.endsWith('user-profile-context.tsx') ||
+        args.importer.endsWith('user-profile-provider.tsx') ||
         args.importer.endsWith('organization-context.tsx')
       )
         return { path: join(import.meta.dir, 'today-refresh-session-boundaries.ts') };

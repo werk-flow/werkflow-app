@@ -35,9 +35,18 @@ const priceFieldsSchema = z.object({
 
 export const createLeistungSchema = leistungFieldsSchema.extend(priceFieldsSchema.shape);
 // A Leistung's unit stays as created: its prices, customers' own prices and Pakete count in it.
-export const updateLeistungSchema = leistungFieldsSchema
-  .omit({ unit: true })
-  .extend({ leistungId: uuidSchema });
+// Only the new value is normalized. The comparison needs the exact value the list read.
+const editable = leistungFieldsSchema.shape;
+export const updateLeistungSchema = z.object({
+  leistungId: uuidSchema,
+  leistungNumber: z.object({ _expected: z.string().max(40), value: editable.leistungNumber }).optional(),
+  name: z.object({ _expected: z.string().max(200), value: editable.name }).optional(),
+  description: z.object({ _expected: z.string().max(4000), value: editable.description }).optional(),
+  kind: z.object({ _expected: leistungKindSchema, value: editable.kind }).optional(),
+  taxRateBasisPoints: z
+    .object({ _expected: z.number().int(), value: editable.taxRateBasisPoints })
+    .optional(),
+});
 export const addLeistungPriceSchema = priceFieldsSchema.extend({ leistungId: uuidSchema });
 export const setLeistungArchivedSchema = z.object({ leistungId: uuidSchema, archived: z.boolean() });
 

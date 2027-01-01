@@ -4,7 +4,7 @@ import { ResetPasswordForm } from '@/app/(auth)/reset-password/reset-password-fo
 import { OTPForm } from '@/components/otp-form';
 import { EmailChangeCard } from '@/components/settings/email-change-card';
 import { BannerProvider } from '@/components/ui/banner';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { emailChangeState } from './email-change-service-boundaries';
 
