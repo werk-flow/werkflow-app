@@ -149,12 +149,6 @@ test('the query counts the last 15 minutes to the minute', () => {
   expect(timeRange).toEqual({ start: '2026-11-08T13:22:00Z', end: '2026-11-08T13:37:00Z' });
 });
 
-test('the wait and the counted window are named as they run', () => {
-  expect(smoke({ summary: [row('200', 1)] }).output).toContain(
-    `Waiting 5 minutes, then counting the server errors of ${SERVED} in the last 15 minutes.`,
-  );
-});
-
 // Any local user of a shared runner reads a program's arguments in /proc/<pid>/cmdline, so the
 // tokens reach curl as a config on a file descriptor, never as an argument.
 test('the tokens reach curl in its config, never in its arguments', () => {

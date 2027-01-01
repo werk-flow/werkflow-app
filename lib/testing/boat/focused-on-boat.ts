@@ -69,7 +69,7 @@ function scriptFor(kind: FocusedKind, suite: string | undefined): string {
  * Why a focused run with these runner arguments runs here: a reason to print, '' for a silent local
  * run (CI, the Boat machine itself), or undefined when Boat may run it.
  */
-export function focusedLocalReason(args: readonly string[], env: Environment): string | undefined {
+function focusedLocalReason(args: readonly string[], env: Environment): string | undefined {
   if (env.WERKFLOW_BOAT_MACHINE === '1' || env.CI === 'true') return '';
   if (env.WERKFLOW_VERIFY_LOCAL === '1') return 'WERKFLOW_VERIFY_LOCAL=1 asks for a local run.';
   if (option(args, '--reuse-run')) return "a retained world lives on this workstation's stack.";

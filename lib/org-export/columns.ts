@@ -39,8 +39,6 @@ type ExcludedTable =
   | 'photo_case_files'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
-  // Rate-limit state of a person before any membership exists.
-  | 'organization_join_attempts'
   // Keyed subject hashes of the abuse limits.
   | 'rate_limit_attempts'
   // Transport signals of the live views, gone after an hour.

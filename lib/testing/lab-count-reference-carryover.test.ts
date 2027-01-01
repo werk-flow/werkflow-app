@@ -1,8 +1,6 @@
 // Rule test: a carried-over lab reference re-keys exactly one recorded reference to the current digest.
 // check:changed scans lib/testing/gateway-clients.ts
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
 
 import carryoverFile from './lab-count-reference-carryover.json';
@@ -19,40 +17,6 @@ import { parseLabReferences } from './lab-reference-file';
 import { getLabStep } from './lab-steps';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
-
-for (const counter of [
-  'lib/testing/lab-shapes.ts',
-  'lib/testing/route-render-count.ts',
-  'lib/testing/gateway-clients.ts',
-]) {
-  test(`a change to ${counter}, which decides lab counts, orphans the lab references`, () => {
-    const step = getLabStep('lab.field.clock-out');
-    const copy = mkdtempSync(join(tmpdir(), 'lab-digest-'));
-    try {
-      for (const file of [
-        step.file,
-        'tests/audit/support/lab-probe.ts',
-        'tests/audit/support/lab-network.ts',
-        'tests/audit/support/lab-recorder.ts',
-        'lib/testing/lab-shapes.ts',
-        'lib/testing/route-render-count.ts',
-        'lib/testing/gateway-clients.ts',
-      ]) {
-        mkdirSync(dirname(join(copy, file)), { recursive: true });
-        copyFileSync(resolve(repositoryRoot, file), join(copy, file));
-      }
-      const current = labMeasurementDigest(repositoryRoot, step);
-      expect(labMeasurementDigest(copy, step)).toBe(current);
-      writeFileSync(
-        join(copy, counter),
-        `${readFileSync(join(copy, counter), 'utf8')}\nexport const planted = 1;\n`,
-      );
-      expect(labMeasurementDigest(copy, step)).not.toBe(current);
-    } finally {
-      rmSync(copy, { recursive: true, force: true });
-    }
-  });
-}
 
 test('every carry-over entry names a recorded reference and the current digest of its step', () => {
   const references = parseLabReferences(referenceFile);

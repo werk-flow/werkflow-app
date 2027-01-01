@@ -20,6 +20,9 @@ export const ON_CALL_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   on_call_shift_exists: 'Diese Bereitschaft gibt es schon. Schließe den Dialog und versuche es erneut.',
 };
 
+/** The search of the week, which its loading view reserves. */
+export const ON_CALL_SEARCH = { label: 'Suchen', placeholder: 'Name oder Bereich …' };
+
 export const PHASE_LABELS: Readonly<Record<ShiftPhase, string>> = {
   running: 'Läuft',
   planned: 'Geplant',

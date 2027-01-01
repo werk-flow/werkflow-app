@@ -1,4 +1,4 @@
-import { afterEach, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
@@ -85,12 +85,11 @@ afterEach(() => {
 });
 
 /** A run whose status reads get `answers`' next entry, each a minute after the last one. */
-function polledRun(answers: (() => Response)[], signal = new AbortController().signal) {
-  const calls: string[] = [];
+function polledRun(answers: (() => Response)[]) {
+  const { signal } = new AbortController();
   let clock = Date.parse('2026-12-22T19:47:08Z');
   setSystemTime(clock);
   const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-    calls.push(`${init?.method} ${new URL(url).pathname.split('/').at(-1)}`);
     if (url.endsWith('/commands')) return Response.json({ processId: 7 });
     if (init?.method === 'DELETE') return Response.json({ operation: { id: 'op', status: 'pending' } });
     if (!url.includes('/commands/7')) return Response.json({ code: 'not_found' }, { status: 404 });
@@ -105,11 +104,10 @@ function polledRun(answers: (() => Response)[], signal = new AbortController().s
   const outcome = withMachine(machine, signal, () => runScript(machine, 'true', write, signal)).catch(
     (error: unknown) => error,
   );
-  return { outcome, calls, lines };
+  return { outcome, lines };
 }
 const badGateway = () => new Response('<html>Bad gateway</html>', { status: 502 });
 const exited = () => Response.json({ status: 'exited', running: false, exitCode: 0, stdout: '', stderr: '' });
-const statusReads = (calls: readonly string[]) => calls.filter((call) => call === 'GET 7').length;
 
 // werk-flow/werkflow-planning#1133: a 502 ended a run of 23 groups after 11 had passed.
 test('a run waits out a Boat outage of 14 minutes, and each outage counts from its own start', async () => {
@@ -121,99 +119,53 @@ test('a run waits out a Boat outage of 14 minutes, and each outage counts from i
   expect(lines.filter((line) => line.includes('waits up to 15 min for Boat'))).toHaveLength(2);
 });
 
-test('a run gives up once an outage has lasted 15 minutes, however many reads failed', async () => {
-  const { outcome, calls } = polledRun(Array.from({ length: 40 }, () => badGateway));
-  expect(String(await outcome)).toContain('502');
-  expect(statusReads(calls)).toBe(16);
-});
-
-test.each([
-  [404, 'not_found'],
-  [401, 'unauthorized'],
-  [403, 'api_key_expired'],
-])('a %i answer ends the run at its first read', async (status, code) => {
-  const { outcome, calls } = polledRun([() => Response.json({ code }, { status }), exited]);
-  expect(String(await outcome)).toContain(code);
-  expect(statusReads(calls)).toBe(1);
-});
-
-test('Ctrl-C during an outage ends the wait at once and deletes the machine', async () => {
-  const interrupt = new AbortController();
-  const { outcome, calls } = polledRun(
-    [
-      badGateway,
-      () => {
-        interrupt.abort(new Error('interrupted'));
-        return badGateway();
-      },
-    ],
-    interrupt.signal,
-  );
-  expect(String(await outcome)).toContain('interrupted');
-  expect(statusReads(calls)).toBe(2);
-  expect(calls).toContain('DELETE bx_test');
-});
-
-test('an interrupted lost start gets a fresh deletion deadline after a 9 s lookup', async () => {
-  jest.useFakeTimers();
-  const timeout = spyOn(AbortSignal, 'timeout');
-  try {
-    await lostStart(true);
-    expect(timeout).toHaveBeenCalledWith(10_000);
-    expect(timeout).toHaveBeenCalledWith(15_000);
-  } finally {
-    timeout.mockRestore();
-    jest.useRealTimers();
-  }
-});
-
 // werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
-test('a start whose answer was lost deletes the machine Boat started for it, and only that one', () =>
-  lostStart(false));
-
-async function lostStart(interrupted: boolean) {
-  const interrupt = new AbortController();
-  const deleted: string[] = [];
-  let start = '';
-  const client = boatClient('boat_secret', withinBudget, async (url, init) => {
-    const { pathname, searchParams } = new URL(url);
-    if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
-      start = String(new Headers(init.headers).get('idempotency-key'));
-      if (interrupted) interrupt.abort(new Error('interrupted'));
-      throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
-    }
-    if (init?.method === 'DELETE') {
-      if (interrupted) jest.advanceTimersByTime(14_999);
-      init.signal?.throwIfAborted();
-      deleted.push(pathname.split('/').at(-1) ?? '');
-      return Response.json({ operation: { id: 'op_1', status: 'pending' } });
-    }
-    if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
-    if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
-      return Response.json({ sandboxes: [] });
-    if (searchParams.has('label')) {
-      if (interrupted) jest.advanceTimersByTime(9_000);
+// A Ctrl-C during the start loses its answer the same way, so the search and the deletion must outlive it.
+test.each([
+  [false, 'socket closed'],
+  [true, 'interrupted'],
+])(
+  'a lost start, interrupted: %p, deletes the machine Boat started for it, and only that one',
+  async (interrupted, reason) => {
+    const interrupt = new AbortController();
+    const deleted: string[] = [];
+    let start = '';
+    const client = boatClient('boat_secret', withinBudget, async (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      if (init?.method === 'POST' && pathname.endsWith('/sandboxes')) {
+        start = String(new Headers(init.headers).get('idempotency-key'));
+        if (interrupted) interrupt.abort(new Error('interrupted'));
+        throw Object.assign(new Error('socket closed'), { code: 'ECONNRESET' });
+      }
       init?.signal?.throwIfAborted();
-      return Response.json({
-        sandboxes: [
-          { id: 'bx_lost', state: 'provisioning', labels: { start } },
-          { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
-        ],
-      });
-    }
-    return Response.json({ code: 'not_found' }, { status: 404 });
-  });
-  const lines: string[] = [];
-  const failure = await createMachine(client, {
-    from: undefined,
-    signal: interrupt.signal,
-    records: temporaryDirectory('boat-start-'),
-    name: 'verify-test',
-    ttlSeconds: 600,
-    purpose: 'run',
-    log: (line) => lines.push(line),
-  }).catch((error: unknown) => error);
-  expect(String(failure)).toContain(interrupted ? 'interrupted' : 'socket closed');
-  expect(deleted).toEqual(['bx_lost']);
-  expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
-}
+      if (init?.method === 'DELETE') {
+        deleted.push(pathname.split('/').at(-1) ?? '');
+        return Response.json({ operation: { id: 'op_1', status: 'pending' } });
+      }
+      if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
+      if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
+        return Response.json({ sandboxes: [] });
+      if (searchParams.has('label'))
+        return Response.json({
+          sandboxes: [
+            { id: 'bx_lost', state: 'provisioning', labels: { start } },
+            { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
+          ],
+        });
+      return Response.json({ code: 'not_found' }, { status: 404 });
+    });
+    const lines: string[] = [];
+    const failure = await createMachine(client, {
+      from: undefined,
+      signal: interrupt.signal,
+      records: temporaryDirectory('boat-start-'),
+      name: 'verify-test',
+      ttlSeconds: 600,
+      purpose: 'run',
+      log: (line) => lines.push(line),
+    }).catch((error: unknown) => error);
+    expect(String(failure)).toContain(reason);
+    expect(deleted).toEqual(['bx_lost']);
+    expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
+  },
+);

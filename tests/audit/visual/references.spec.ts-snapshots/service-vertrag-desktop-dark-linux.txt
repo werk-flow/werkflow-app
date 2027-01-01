@@ -28,33 +28,15 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Service
+Wartung
+WDV-2026-001
 Wartungsvertrag WDV-2026-001
 Aktiv
-Zur Wartung
-Vertragsnummer
-WDV-2026-001
-Vertragsnummer im Altsystem
-Altvertrag 4711
-Kunde
 Hausverwaltung Lindenhof GmbH
-Einsatzort
+·
 Alle Einsatzorte
-Gültig ab
-12.01.2026
-Gültig bis
-12.01.2026
-Kündigungsfrist prüfen am
-Nicht festgelegt
-Verlängerung
-Nicht festgelegt
-Interne Wiedervorlage
-Nicht festgelegt
-Beschreibung
-Nicht erfasst
-Interne Notiz
-Zugang zum Technikraum mit der Hausverwaltung abstimmen.
 Wartungspläne
+2
 Lindenhof 1
 WPL-2026-001
 Aktiv
@@ -72,4 +54,33 @@ Nächste Fälligkeit:
 1–2
 von
 2
+Beschreibung
+Nicht erfasst
+Interne Notiz
+Zugang zum Technikraum mit der Hausverwaltung abstimmen.
+Dokumente & Bilder (0)
+Bestätigte Vertrags- und Fristunterlagen dieses Wartungsvertrags.
+Verknüpfen
+Hochladen
+Noch keine Dokumente vorhanden.
+Hier hat noch niemand eine Datei abgelegt. Lade Dateien hoch oder verknüpfe vorhandene Dokumente aus der Dokumentenablage.
+Kunde
+Hausverwaltung Lindenhof GmbH
+Einsatzort
+Alle Einsatzorte
+Vertrag
+Vertragsnummer
+WDV-2026-001
+Vertragsnummer im Altsystem
+Altvertrag 4711
+Gültig ab
+12.01.2026
+Gültig bis
+12.01.2026
+Kündigungsfrist prüfen am
+Nicht festgelegt
+Verlängerung
+Nicht festgelegt
+Interne Wiedervorlage
+Nicht festgelegt
 Nicht eingestempelt
