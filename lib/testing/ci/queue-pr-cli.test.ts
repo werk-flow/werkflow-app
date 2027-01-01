@@ -72,9 +72,15 @@ esac
 `,
     { mode: 0o755 },
   );
-  // The wait for a cheap moment then ends at once.
+  // Each wait then ends at once and leaves its length.
+  const waits = join(stub, 'waits');
+  writeFileSync(waits, '');
   const noWait = join(stub, 'no-wait.ts');
-  writeFileSync(noWait, 'Bun.sleep = () => Promise.resolve();');
+  writeFileSync(
+    noWait,
+    `import { appendFileSync } from 'node:fs';
+Bun.sleep = async (length) => appendFileSync(${JSON.stringify(waits)}, length + '\\n');`,
+  );
   const args = [
     '--preload',
     noWait,
@@ -95,7 +101,7 @@ esac
     PULL_AFTER_WAIT: answer({ ...pullRequest, ...afterWait }),
   } as const;
   const result = spawnSync(process.execPath, args, { encoding: 'utf8', env });
-  return { ...result, writes: readFileSync(writes, 'utf8') };
+  return { ...result, writes: readFileSync(writes, 'utf8'), waits: readFileSync(waits, 'utf8') };
 }
 
 test('ordinary entry pins the head read from GitHub', () => {
@@ -158,6 +164,17 @@ test('queued code keeps its place without any write', () => {
   expect(result.stdout).toContain('position 3');
 });
 
+test('a queued stacked PR keeps its place: a reason is refused, and text stays where it is', () => {
+  const jump = runQueue({ position: 3, reason: 'Repairs main', stack: { size: 2 } });
+  expect(jump.status).toBe(1);
+  expect(jump.stderr).toContain('dissolve its stack first');
+  expect(jump.writes).toBe('');
+  const text = runQueue({ position: 7, file: { filename: 'docs/README.md' }, stack: { size: 2 } });
+  expect(text.status).toBe(0);
+  expect(text.stdout).toContain('position 7');
+  expect(text.writes).toBe('');
+});
+
 test('a jump posts its reason, then leaves the queue and enters it with the read head', () => {
   const result = runQueue({ position: 3, reason: 'Repairs main' });
   expect(result.status).toBe(0);
@@ -190,6 +207,8 @@ test('a PR that becomes a draft while its jump waits is refused, and nothing was
     afterWait: { isDraft: true },
   });
   expect(result.stdout).toContain('#442 waits');
+  // The refusal came with the second read, not after the longest wait.
+  expect(result.waits).toBe('60000\n');
   expect(result.writes).toBe('');
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('not open and ready for review');

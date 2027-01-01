@@ -51,7 +51,9 @@ test('an unknown Tailwind scan gives text the ordinary place', () => {
 
 test('only a stated reason moves code to the front, and only if it is not first', () => {
   expect(queueDecision(pull([code]), scans, ' ')).toEqual({ kind: 'ordinary' });
-  expect(queueDecision(pull([code], { queuePosition: 1 }), scans, 'Repairs main')).toMatchObject({
+  expect(
+    queueDecision(pull([code], { queuePosition: 1, entriesAhead: 0 }), scans, 'Repairs main'),
+  ).toMatchObject({
     kind: 'unchanged',
   });
 });

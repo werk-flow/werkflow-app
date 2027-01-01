@@ -97,9 +97,8 @@ test('a server stopped before it was ready ends the commands it started in group
   expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
 });
 
-test('a stop waits for a port that is released only after its first look', async () => {
-  // As a descendant that still closes its socket when the server's group is gone. The first look binds
-  // this address before the call returns.
+test('a stop keeps looking while its port is held, and ends once the port is released', async () => {
+  // As a descendant that still closes its socket when the server's group is gone.
   const closing = createServer();
   const port = await new Promise<number>((resolvePort) =>
     closing.listen(0, '127.0.0.1', () => {
@@ -107,9 +106,16 @@ test('a stop waits for a port that is released only after its first look', async
       resolvePort(typeof address === 'object' && address !== null ? address.port : 0);
     }),
   );
-  const stopped = stopTestServer(undefined, port, undefined);
+  const pauses = spyOn(globalThis, 'setTimeout');
+  let over = false;
+  const stopped = Promise.allSettled([stopTestServer(undefined, port, undefined)]).finally(
+    () => (over = true),
+  );
+  // The stop pauses after each look that finds the port held.
+  while (!over && pauses.mock.calls.length < 3) await new Promise((next) => setImmediate(next));
+  pauses.mockRestore();
   closing.close();
-  await expect(stopped).resolves.toBeUndefined();
+  expect(await stopped).toEqual([{ status: 'fulfilled', value: undefined }]);
 });
 
 test('a stop that leaves the port held fails and names the port', async () => {
