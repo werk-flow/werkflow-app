@@ -15,18 +15,18 @@ import { offeredReopen } from './work-handover-released';
  * refresh that follows unmounts the block they were started from, so the step confirms them. A refused
  * draft, withdrawal or correction answers at its own button, until someone else's change removes that
  * button: then the step says why nothing happened. A finished preview asks for the release, so it is said
- * only while the package can be released.
+ * only while that preview holds.
  */
 function stepFeedback(
   workspace: WorkHandoverWorkspace,
-  { canEdit, feedbackFor }: WorkHandoverReview,
+  { canEdit, preview, feedbackFor }: WorkHandoverReview,
 ): HandoverFeedback | null {
   const draft = feedbackFor('draft');
   if (draft) return draft.tone === 'error' && !canEdit ? draft : null;
   const reopened = feedbackFor('withdraw', 'correction');
   if (reopened?.tone === 'error' && reopened.operation === offeredReopen(workspace)) return null;
   const previewed = feedbackFor('preview');
-  if (previewed?.tone === 'success' && !canEdit) return null;
+  if (previewed?.tone === 'success' && !preview) return null;
   return reopened ?? previewed ?? feedbackFor('release', 'document');
 }
 
@@ -36,7 +36,7 @@ export function workHandoverStep(
   review: WorkHandoverReview,
   actions: WorkHandoverActions,
 ): RecordStep {
-  const { activeClocks, preview, packageVersion, canEdit, canPreview, isBusy, anyBusy } = review;
+  const { activeClocks, preview, canEdit, canPreview, isBusy, anyBusy } = review;
   const feedback = <FeedbackText feedback={stepFeedback(workspace, review)} />;
   if (canEdit)
     return {
@@ -47,7 +47,7 @@ export function workHandoverStep(
         id: 'freigeben',
         onClick: actions.release,
         pending: isBusy('release'),
-        disabled: anyBusy || !preview || preview.packageVersion !== packageVersion || activeClocks > 0,
+        disabled: anyBusy || !preview || activeClocks > 0,
       },
       secondary: [
         {

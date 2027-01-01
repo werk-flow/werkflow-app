@@ -9,6 +9,7 @@ import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { HANDOVER_BACK, HANDOVER_FALLBACK } from './work-handover-frame';
 import { workHandoverGatesOf } from './work-handover-gates';
 import { WorkHandoverNextStep } from './work-handover-next-step';
+import { WorkHandoverRead } from './work-handover-read';
 import { WorkHandoverArea, workHandoverFacts, WorkHandoverWorkLink } from './work-handover-record';
 import { WorkHandoverSection } from './work-handover-review';
 
@@ -30,7 +31,7 @@ export function WorkHandoverPage({
 }): ReactElement {
   if (!result.success) {
     if (HANDOVER_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return (
+    const failure = (
       <RecordPageFrame
         variant="standard"
         back={HANDOVER_BACK}
@@ -38,6 +39,7 @@ export function WorkHandoverPage({
         state={{ kind: 'failed', message: 'Die Übergabe konnte nicht geladen werden' }}
       />
     );
+    return <WorkHandoverRead review={null} failure={failure} />;
   }
   const { workspace } = result;
   const { targetType, targetId, targetSnapshot } = workspace;
@@ -47,7 +49,7 @@ export function WorkHandoverPage({
       ? jobDetailHref({ id: targetId, jobNumber: targetSnapshot.number })
       : projectDetailHref({ id: targetId, projectNumber: targetSnapshot.number });
   const callHref = contactTelHref(targetSnapshot.contactPhone ?? '');
-  return (
+  const review = (
     <WorkHandoverArea>
       <WorkHandoverSection
         initialWorkspace={workspace}
@@ -59,4 +61,5 @@ export function WorkHandoverPage({
       />
     </WorkHandoverArea>
   );
+  return <WorkHandoverRead review={review} />;
 }

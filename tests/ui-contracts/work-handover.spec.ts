@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
 import type { WorkHandoverPackageState, WorkHandoverWorkspace } from '@/lib/work-handover/types';
+import { firstOpenWorkspace } from './example-handover';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The office opens the handover of an execution-complete job for the first
@@ -130,6 +131,7 @@ type HandoverPatch = {
   currentReleaseId?: string;
   currentReleaseNumber?: number;
   commercialReadiness?: (typeof NEWEST)['commercial_readiness'];
+  targetSnapshot?: WorkHandoverWorkspace['targetSnapshot'];
 };
 
 function serverRender(page: Page, patch: HandoverPatch, gates?: Partial<WorkHandoverGates>): Promise<void> {
@@ -271,9 +273,8 @@ for (const { action, field, kind, before, after } of [
   });
 }
 
-test('a finished preview stops asking for the release once someone else released the handover', async ({
-  page,
-}) => {
+/** A draft in review with a finished preview, which asks for the release. */
+async function openPreviewedHandover(page: Page) {
   await openHandover(page, false);
   await serverRender(page, IN_REVIEW);
   const main = page.getByRole('main');
@@ -283,10 +284,58 @@ test('a finished preview stops asking for the release once someone else released
   await expectHeldWrite(page, 'preview');
   await answerHeldWrite(page, null);
   const done = main.getByText('Vorschau erstellt.', { exact: false });
+  const release = main.getByRole('button', { name: 'Freigeben und übergeben' });
   await expect(done).toBeVisible();
+  await expect(release).toBeEnabled();
+  return { main, done, release };
+}
+
+test('a finished preview stops asking for the release once someone else released the handover, also after its withdrawal', async ({
+  page,
+}) => {
+  const { main, done, release } = await openPreviewedHandover(page);
   await serverRender(page, { ...RELEASED, packageVersion: 5 });
   await expect(main.getByRole('button', { name: 'Übergabe zurücknehmen' })).toBeVisible();
   await expect(done).toHaveCount(0);
+  await serverRender(page, { ...WITHDRAWN, packageVersion: 6 });
+  await expect(release).toBeDisabled();
+  await expect(done).toHaveCount(0);
+});
+
+test('a preview ends when the customer data it shows changes, because the server refuses its release', async ({
+  page,
+}) => {
+  const { main, done, release } = await openPreviewedHandover(page);
+  const { targetSnapshot } = firstOpenWorkspace(true);
+  await serverRender(page, { ...IN_REVIEW, targetSnapshot: { ...targetSnapshot } });
+  await expect(release, 'a refresh that confirms the data keeps the preview').toBeEnabled();
+  await serverRender(page, {
+    ...IN_REVIEW,
+    targetSnapshot: { ...targetSnapshot, customerName: 'Familie Neu' },
+  });
+  await expect(release).toBeDisabled();
+  await expect(done).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Vorschau öffnen' })).toBeEnabled();
+});
+
+test('a failed refresh keeps the selection and the typed note, blocked until the retry succeeds', async ({
+  page,
+}) => {
+  await openHandover(page, false);
+  const main = page.getByRole('main');
+  const source = main.getByLabel('Arbeitsbericht Thermostat');
+  const note = main.getByLabel('Übergabevermerk');
+  await source.check();
+  await note.fill('Heizkreis entlüftet und geprüft.');
+  await page.evaluate(() => window.uiContractHandoverReadFails?.());
+  await expect(main.getByText('eventuell nicht mehr aktuell', { exact: false })).toBeVisible();
+  await expect(main.locator('[data-slot="stale-content"]')).toHaveAttribute('inert', '');
+  await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
+  await main.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(main.locator('[data-slot="stale-content"]')).toHaveCount(0);
+  await expect(source).toBeChecked();
+  await expect(note).toHaveValue('Heizkreis entlüftet und geprüft.');
+  await expect(main.getByRole('button', { name: 'Vorschau öffnen' })).toBeEnabled();
 });
 
 test('a long filename wraps on the phone and its whole label toggles the source', async ({ page }) => {
