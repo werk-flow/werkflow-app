@@ -1,8 +1,9 @@
 // Rule test: theme tokens agree across platforms and cannot change the web app's layout.
 // check:changed scans **/*.css
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import Color from 'colorjs.io';
 import { AtRule, Container, list, parse, Rule, type Declaration } from 'postcss';
 
@@ -58,23 +59,16 @@ function isShadow(value: string): boolean {
   });
 }
 
-/** Every stylesheet of the web app: those in its folders, and those they import from anywhere else. */
+/** Every stylesheet of the repository but the phone app's own, however the web app would load it. */
 function webStylesheets(): string[] {
-  const folders = readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !/^(?:\.|(?:node_modules|apps|packages)$)/.test(entry.name))
-    .map(({ name }) => name);
-  const files = new Set(
-    [...new Bun.Glob(`{${folders.join(',')}}/**/*.css`).scanSync({ cwd: root })].map((file) =>
-      join(root, file),
-    ),
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.css'],
+    { cwd: root, encoding: 'utf8' },
   );
-  for (const file of files) {
-    parse(readFileSync(file, 'utf8')).walkAtRules('import', ({ params }) => {
-      const target = /^(?:url\(\s*)?['"]?(\.[^'")\s]+)/.exec(params)?.[1];
-      if (target) files.add(join(dirname(file), target));
-    });
-  }
-  return [...files];
+  const files = listed.split('\0').filter((file) => file && !file.startsWith('apps/'));
+  expect(files).toContain(WEB);
+  return files.map((file) => join(root, file));
 }
 
 // The skeleton sweep measures one theme. Follow aliases across stylesheets so even a
