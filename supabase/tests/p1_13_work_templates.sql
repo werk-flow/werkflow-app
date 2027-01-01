@@ -190,7 +190,7 @@ begin
   end;
 
   -- The same request replays; the same version is not applied twice.
-  v_result := public.apply_work_template(v_org, v_first_version, v_admin, 'p113-sql-apply-1', p_job_id => v_job);
+  v_result := public.apply_work_template(v_org, v_first_version, v_office, 'p113-sql-apply-1', p_job_id => v_job);
   if (v_result->>'applicationId')::uuid is distinct from v_application or (v_result->>'wasCreated')::boolean
   then raise exception 'an idempotent replay created a second application'; end if;
   begin
