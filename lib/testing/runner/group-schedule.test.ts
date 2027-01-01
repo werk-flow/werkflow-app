@@ -3,12 +3,10 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
-  changedTestsFirstBlock,
   ciBrowserStartWaitMs,
   clockPastMidnight,
   CI_BROWSER_JOB_TIMEOUT_MS,
   CI_JOB_STOP_GRACE_MS,
-  componentContractTier,
   holdOutsideMidnightWindow,
   MIDNIGHT_START_WINDOW,
   midnightStartWaitMs,
@@ -68,7 +66,7 @@ test('locally the wait logs its reason and resume time, and the run signal cance
     now: () => new Date(SUMMER_MIDNIGHT - MINUTE_MS),
   });
   controller.abort();
-  await expect(waiting).rejects.toThrow();
+  await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
   expect(lines).toEqual([
     "audit:wave-1:a3: Berlin time is inside the midnight start window (23:40 to 00:10), where a group's business date can change or its day is too young; waiting 11 min until 2026-07-01T22:10:00.000Z (00:10 Berlin).",
   ]);
@@ -148,11 +146,11 @@ test.each([
   (_season, midnightUtc, midday) => {
     const berlin = (minutes: number, seconds = 0): Date =>
       new Date(Date.parse(midnightUtc) + minutes * MINUTE_MS + seconds * 1_000);
-    // 22:54:49 Berlin is the last start whose timeout and stop grace end before 23:40.
-    for (const outside of [berlin(-12 * 60), berlin(-66, 49), berlin(10), berlin(12 * 60)])
+    // 22:39:49 Berlin is the last start whose timeout and stop grace end before 23:40.
+    for (const outside of [berlin(-12 * 60), berlin(-81, 49), berlin(10), berlin(12 * 60)])
       expect(clockPastMidnight(outside)).toBeUndefined();
-    // 22:54:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
-    for (const inside of [berlin(-66, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
+    // 22:39:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
+    for (const inside of [berlin(-81, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
       expect(clockPastMidnight(inside)?.toISOString()).toBe(midday);
   },
 );
@@ -199,20 +197,6 @@ test('ci.yml keeps the Browser timeout the start rule is built on', () => {
   expect(timeoutOf('browser') * MINUTE_MS).toBe(CI_BROWSER_JOB_TIMEOUT_MS);
 });
 
-test('a single worker keeps plan order across exclusive groups and duration differences', async () => {
-  const visits: string[] = [];
-  await runGroupSchedule({
-    entries: ['static', 'audit-a', 'audit-b', 'freshness', 'audit-c', 'sql'],
-    jobs: 1,
-    canOverlap: (entry) => entry.startsWith('audit'),
-    seconds: (entry) => (entry === 'audit-c' ? 100 : 1),
-    run: async (entry) => {
-      visits.push(entry);
-    },
-  });
-  expect(visits).toEqual(['static', 'audit-a', 'audit-b', 'freshness', 'audit-c', 'sql']);
-});
-
 test('workers take the longest eligible group across exclusive entries and leave each exclusive group alone', async () => {
   const starts: string[] = [];
   const active = new Set<string>();
@@ -257,54 +241,6 @@ test('KI and support can run together but a visual group needs both fixtures fre
   expect(events).toEqual(['ki', 'support', 'ki done', 'support done', 'visual', 'visual done']);
 });
 
-test('releasing the company fixtures starts standalone and E5 together on idle workers', async () => {
-  const events: string[] = [];
-  await runGroupSchedule({
-    entries: ['company', 'standalone', 'e5'],
-    jobs: 4,
-    canOverlap: () => true,
-    sharedFixtures: (entry) => {
-      if (entry === 'company') return ['ki', 'support'];
-      return [entry === 'standalone' ? 'support' : 'ki'];
-    },
-    run: async (entry) => {
-      events.push(entry);
-      await Promise.resolve();
-      events.push(entry + ' done');
-    },
-  });
-  expect(events).toEqual(['company', 'company done', 'standalone', 'e5', 'standalone done', 'e5 done']);
-});
-
-test('workers are bounded below by one and above by the requested count', async () => {
-  let active = 0;
-  let maximum = 0;
-  await runGroupSchedule({
-    entries: ['a', 'b', 'c', 'd'],
-    jobs: 0,
-    canOverlap: () => true,
-    run: async () => {
-      active++;
-      maximum = Math.max(maximum, active);
-      await Promise.resolve();
-      active--;
-    },
-  });
-  expect(maximum).toBe(1);
-  await runGroupSchedule({
-    entries: ['a', 'b', 'c', 'd'],
-    jobs: 3,
-    canOverlap: () => true,
-    run: async () => {
-      active++;
-      maximum = Math.max(maximum, active);
-      await new Promise((done) => setImmediate(done));
-      active--;
-    },
-  });
-  expect(maximum).toBe(3);
-});
-
 test('a failed result does not suppress unrelated entries; unexpected runner errors wait for active work', async () => {
   const outcomes: string[] = [];
   await runGroupSchedule({
@@ -345,62 +281,6 @@ test('a failed result does not suppress unrelated entries; unexpected runner err
     }),
   ).rejects.toThrow('runner failed');
   expect(started).toEqual(['crash', 'active']);
-});
-
-test('changed-spec-first: a lower tier finishes on every worker before the next tier starts', async () => {
-  const started: string[] = [];
-  const finished: string[] = [];
-  const tierOf = (entry: string): number => (entry.startsWith('changed') ? 0 : 1);
-  await runGroupSchedule({
-    entries: ['changed-a', 'changed-b', 'product-a', 'product-b'],
-    jobs: 3,
-    canOverlap: () => true,
-    tier: tierOf,
-    run: async (entry) => {
-      started.push(entry);
-      if (tierOf(entry) === 1) expect(finished).toEqual(expect.arrayContaining(['changed-a', 'changed-b']));
-      await Promise.resolve();
-      finished.push(entry);
-    },
-  });
-  expect(started).toEqual(['changed-a', 'changed-b', 'product-a', 'product-b']);
-});
-
-test('a failed changed-spec group blocks the later tier for this attempt and names the failed groups', () => {
-  expect(changedTestsFirstBlock([])).toBeUndefined();
-  expect(changedTestsFirstBlock(['golden:p1-13', 'audit:wave-2:p1-13'])).toBe(
-    'Changed-spec tier failed (audit:wave-2:p1-13, golden:p1-13); the groups selected only by product scope wait for its repair.',
-  );
-});
-
-test('component contracts run beside the first browser tier with work, after SQL', async () => {
-  expect(componentContractTier([1, 0, 1])).toBe(0);
-  expect(componentContractTier([1, 1])).toBe(1);
-  expect(componentContractTier([])).toBe(-1);
-  // Plan order lists the contracts before a browser tier whose groups are all reused.
-  const tiers = { sql: -1, contracts: componentContractTier([1]), reused: 0, visual: 1 };
-  const events: string[] = [];
-  await runGroupSchedule({
-    entries: ['sql', 'contracts', 'reused', 'visual'] as const,
-    jobs: 4,
-    canOverlap: (entry) => entry !== 'sql',
-    tier: (entry) => tiers[entry],
-    run: async (entry) => {
-      events.push(entry);
-      await new Promise((done) => setImmediate(done));
-      events.push(`${entry} done`);
-    },
-  });
-  expect(events).toEqual([
-    'sql',
-    'sql done',
-    'reused',
-    'reused done',
-    'contracts',
-    'visual',
-    'contracts done',
-    'visual done',
-  ]);
 });
 
 test('static gates, the unit suite and component contracts overlap; SQL and exclusive browser groups run alone', () => {

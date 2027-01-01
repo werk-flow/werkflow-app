@@ -25,8 +25,10 @@ import type {
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PAST_DAY_EARLIER_VERSION_SAVED, submitPastDayTime } from '@/components/manual-entry-past-day';
 import { sendUnderOperation, type CorrectionOperation } from '@/components/correction-operation';
-import type { TimelineFact } from '@/lib/time-corrections/timeline';
-import type { CorrectionTimelineHandle } from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
+import type {
+  CorrectionTimelineCheck,
+  CorrectionTimelineHandle,
+} from '@/components/zeiterfassung/time-correction-dialog-timeline-section';
 import {
   manualEntryFieldIds,
   NO_MANUAL_ENTRY_FIELD_ERRORS,
@@ -54,10 +56,13 @@ const DAY_READ_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   unexpected_error: SHARED_FAILURE_MESSAGES.load_failed,
 };
 
-/** Whose time the filed request records, and on which day (`YYYY-MM-DD`). */
-type FiledManualTime = { userId: string; day: string };
+/**
+ * What the filed request records: whose time, on which day (`YYYY-MM-DD`), and whether it still holds
+ * the start the form opened with, edited or not.
+ */
+export type FiledManualTime = { userId: string; day: string; holdsKeptStart: boolean };
 
-/** What the form reports once the server confirmed the request: the entries it answered, and whose time on which day. */
+/** What the form reports once the server confirmed the request: the entries it answered, and what was filed. */
 export type ManualEntrySuccess = (entries: TimeEntry[], filed: FiledManualTime) => void | Promise<void>;
 
 type ManualEntrySubmitInput = ManualEntryFormValues & {
@@ -66,7 +71,7 @@ type ManualEntrySubmitInput = ManualEntryFormValues & {
   currentUserId: string | null;
   canAssignJob: boolean;
   selectedJobId: string;
-  /** The timeline own time of an earlier day carries; null until its section loaded. */
+  /** The timeline of own time that needs a reason; null until its section loaded. */
   timelineRef: { current: CorrectionTimelineHandle | null };
   onSuccess: ManualEntrySuccess | undefined;
 };
@@ -164,18 +169,22 @@ async function saveManualEntries({
         ? 'Antrag wurde zur Genehmigung eingereicht.'
         : 'Eintrag erfolgreich erstellt!',
     });
-    await onSuccess?.(result.entries, { userId: targetUserId, day: dateIso });
+    await onSuccess?.(result.entries, {
+      userId: targetUserId,
+      day: dateIso,
+      holdsKeptStart: entries.some(({ entryType }) => entryType === 'clock_in'),
+    });
   } else {
     setError(describeManualEntryFailure(result, targetUserId, currentUserId));
   }
 }
 
-/** Own time of an earlier day goes in as a correction with its timeline and reason; a refusal stays in the form. */
+/** Own time with a timeline goes in as a correction with its activities and reason; a refusal stays in the form. */
 async function savePastDayTime({
   organizationId,
   userId,
   dateIso,
-  facts,
+  timeline,
   reason,
   operationRef,
   setError,
@@ -183,16 +192,17 @@ async function savePastDayTime({
   onSuccess,
 }: {
   organizationId: string;
-  /** The person whose own earlier day this is. */
+  /** The person whose own time this is. */
   userId: string;
   dateIso: string;
-  facts: (employeeRecordId: string) => TimelineFact[];
+  timeline: Extract<CorrectionTimelineCheck, { valid: true }>;
   reason: string;
   operationRef: { current: CorrectionOperation | null };
   setError: (error: string | null) => void;
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   onSuccess: ManualEntrySubmitInput['onSuccess'];
 }): Promise<void> {
+  const { facts, holdsKeptStart } = timeline;
   // The content a retry compares: the day, every activity with its details, and the reason.
   const content = JSON.stringify([dateIso, facts(''), reason]);
   const outcome = await sendUnderOperation(operationRef, content, (operationId) =>
@@ -208,7 +218,7 @@ async function savePastDayTime({
   }
   showBanner({ variant: 'success', message: 'Die Korrektur wurde zur Prüfung eingereicht.' });
   // The correction applies once the office approved it, so it answers no entries yet.
-  await onSuccess?.([], { userId, day: dateIso });
+  await onSuccess?.([], { userId, day: dateIso, holdsKeptStart });
 }
 
 /** Validates the manual entry form, saves the entries and reports the outcome. */
@@ -267,13 +277,13 @@ export function useManualEntrySubmit(input: ManualEntrySubmitInput): {
     void runPendingTask(async () => {
       try {
         if (plan.kind === 'past-day') {
-          // An earlier day always carries its checked timeline (needsReason above).
+          // Such time always carries its checked timeline (needsReason above).
           if (!timelineCheck?.valid) return;
           await savePastDayTime({
             organizationId: activeOrgId,
             userId: targetUserId,
             dateIso: plan.dateIso,
-            facts: timelineCheck.facts,
+            timeline: timelineCheck,
             reason: plan.reason,
             operationRef,
             setError,

@@ -17,7 +17,19 @@ function filedDay(day: Date | undefined): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-export function ManualEntryDialog({
+declare global {
+  interface Window {
+    /** The app's own form, where a fixture shows it in place of the stand-in (fixtures/clock-correction.tsx). */
+    contractCorrectionForm?: (props: ManualEntryDialogProps) => React.JSX.Element;
+  }
+}
+
+export function ManualEntryDialog(props: ManualEntryDialogProps) {
+  const CorrectionForm = window.contractCorrectionForm ?? StandInForm;
+  return <CorrectionForm {...props} />;
+}
+
+function StandInForm({
   controlledOpen,
   onOpenChange,
   onSuccess,
@@ -25,6 +37,7 @@ export function ManualEntryDialog({
   preselectedDate,
   preselectedClockInTime,
   preselectedClockOutTime,
+  lockEntryMode,
 }: ManualEntryDialogProps) {
   if (!controlledOpen) return null;
   return (
@@ -36,12 +49,18 @@ export function ManualEntryDialog({
           preselectedClockOutTime ?? 'kein Ende',
         ].join(' | ')}
       </output>
+      {/* The real form offers a start or an end alone only while its mode is not locked. */}
+      {!lockEntryMode && <span role="img" aria-label="Art des Eintrags wählbar" />}
       <button
         type="button"
         onClick={() =>
           void Promise.resolve(
             // An employee's own earlier day answers no entries until the office approves it.
-            onSuccess?.([], { userId: preselectedUserId ?? COLLEAGUE_ID, day: filedDay(preselectedDate) }),
+            onSuccess?.([], {
+              userId: preselectedUserId ?? COLLEAGUE_ID,
+              day: filedDay(preselectedDate),
+              holdsKeptStart: true,
+            }),
           ).then(() => onOpenChange(false))
         }
       >
@@ -51,11 +70,25 @@ export function ManualEntryDialog({
         type="button"
         onClick={() =>
           void Promise.resolve(
-            onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate) }),
+            onSuccess?.([], { userId: COLLEAGUE_ID, day: filedDay(preselectedDate), holdsKeptStart: true }),
           ).then(() => onOpenChange(false))
         }
       >
         Für Kollegin einreichen
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          void Promise.resolve(
+            onSuccess?.([], {
+              userId: preselectedUserId ?? COLLEAGUE_ID,
+              day: filedDay(preselectedDate),
+              holdsKeptStart: false,
+            }),
+          ).then(() => onOpenChange(false))
+        }
+      >
+        Nur das Ende einreichen
       </button>
       <button type="button" onClick={() => onOpenChange(false)}>
         Formular schließen

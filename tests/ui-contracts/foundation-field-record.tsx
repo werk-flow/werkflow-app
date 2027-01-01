@@ -1,8 +1,5 @@
 import { useState } from 'react';
-import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
-import { BannerProvider } from '@/components/ui/banner';
 import { SectionError } from '@/components/ui/section-error';
-import { instructionSteps } from './instruction-service-boundaries';
 import { FieldNext } from '@/components/shared/field-record-slots';
 import { FieldRecordPage } from '@/components/shared/field-record-page';
 import { Button } from '@/components/ui/button';
@@ -18,7 +15,6 @@ export function FieldRecordFixture({
   failed?: boolean;
 }) {
   const [unavailable, setUnavailable] = useState(failed);
-  const author = { userId: 'user-1', firstName: 'Anne', lastName: null, email: null, avatarPath: null };
   return (
     <FieldRecordPage
       title="Wärmepumpe prüfen"
@@ -27,25 +23,7 @@ export function FieldRecordFixture({
       place="Musterstraße 1"
       quick={<Button variant="outline">Route</Button>}
       contact={contact}
-      steps={
-        failed ? (
-          <BannerProvider>
-            <JobInstructionItemsCard
-              jobId="job-1"
-              initialItems={instructionSteps.map((item) => ({
-                ...item,
-                creator: author,
-                lastStatusChangedAt: item.createdAt,
-                lastStatusChangedByProfile: { ...author, firstName: 'Otto' },
-              }))}
-              isAdminOrManager={false}
-              currentUserActor={author}
-            />
-          </BannerProvider>
-        ) : (
-          <p>Arbeitsschritte</p>
-        )
-      }
+      steps={<p>Arbeitsschritte</p>}
       photos={<Button variant="ghost">Foto</Button>}
       material={<p>Material</p>}
       proofs={<Input aria-label="Notiz" />}
@@ -61,6 +39,10 @@ export function FieldRecordFixture({
         unavailable ? (
           <div id="anlagen">
             <SectionError title="Anlagendaten nicht verfügbar" onRetry={() => setUnavailable(false)} />
+            {/* A failed refresh keeps the last card inside a disabled frame, as FieldWorkPackSource does. */}
+            <div aria-disabled="true">
+              <p id="anlage-1">Wärmepumpe</p>
+            </div>
           </div>
         ) : (
           <p id="anlage-1">Wärmepumpe</p>

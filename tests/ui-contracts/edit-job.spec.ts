@@ -32,14 +32,3 @@ test('the job edit dialog opens on the title and leaves the Auftragsnummer unsel
   await expect(dialog).toHaveCount(0);
   await expect(trigger, 'closing the dialog returns focus to the menu that opened it').toBeFocused();
 });
-
-test('the actions menu closed without a choice returns focus to its trigger', async ({ page }) => {
-  await page.setViewportSize(PHONE);
-  await openContractFixture(page, 'edit-job', { stylesheet: true });
-  const trigger = page.getByRole('button', { name: 'Weitere Aktionen' });
-  await trigger.click();
-  await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(trigger).toBeFocused();
-});

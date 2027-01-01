@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  projectDates,
   projectProgress,
   workState as rowState,
 } from '@/components/auftraege/list/unified-auftraege-display';
@@ -178,6 +179,13 @@ describe('a project in the list of Aufträge', () => {
       const entries = buildUnifiedList([job], [shownProject(example, [job])]);
       expect(entries.map(getEntryUnifiedStatus)).toEqual([example.listState]);
     }
+  });
+
+  test('names its start and its end, across the turn of the year', () => {
+    const [example] = cases;
+    if (!example) throw new Error('Missing project');
+    const dates = { plannedStartDate: '2026-12-28', plannedEndDate: '2027-01-08' };
+    expect(projectDates({ ...shownProject(example), ...dates })).toBe('28.12.2026 – 08.01.2027');
   });
 
   test('the progress bar leaves out cancelled jobs', () => {

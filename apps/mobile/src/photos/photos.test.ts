@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
+import { documentRegisterPayloadSchema } from '@werkflow/contracts/uploads';
 import { ANNA, BEN } from '../session/fixtures';
 import { anna, app, ben, JOB, newPhone, quiet } from './fixtures';
 
@@ -299,6 +300,50 @@ describe('the way to the server', () => {
     expect(phone.server.documents).toEqual([next.documentId]);
   });
 
+  test('goes out under a name the database can hold, also where the length limit cuts an emoji in half', async () => {
+    const { phone, photos, cached, signIn } = app();
+    await signIn('anna');
+    // The length limit cuts the first name inside its emoji, and the new ending cuts the second one there.
+    for (const name of [
+      `${'a'.repeat(254)}😀`,
+      `${'a'.repeat(249)}😀`,
+      'Heizraum\u0000.jpg',
+      'Heizraum 😀.jpg',
+    ]) {
+      const taken = photos.take(
+        { owner: anna, reportId: crypto.randomUUID(), jobId: JOB },
+        { ...cached(), name },
+      );
+      if (!taken) throw new Error('Photo capture blocked');
+      expect(await photos.save({ ...taken, reportId: null })).toBe('on_device');
+    }
+    await photos.send();
+    await quiet();
+    expect(phone.server.documents).toHaveLength(4);
+    const names = phone.server.envelopes.map(
+      ({ payload }) => documentRegisterPayloadSchema.parse(payload).fileName,
+    );
+    expect(names).toEqual([`${'a'.repeat(250)}.jpg`, 'Foto.jpg', 'Foto.jpg', 'Heizraum 😀.jpg']);
+  });
+
+  test('that waits under a name the database cannot hold is refused, stays readable and holds no other back', async () => {
+    const first = await onePhoto();
+    const { phone, picture, photos, id } = first;
+    const other = picture();
+    await photos.save(other);
+    // An earlier app version kept such a name.
+    phone.database.phone.file?.sqlite.run(
+      "UPDATE photos SET file_name = 'IMG' || char(0) || '.jpg' WHERE document_id = ?",
+      [id],
+    );
+    const next = await restarted(phone);
+    expect(phone.server.documents).toEqual([other.documentId]);
+    expect(await next.store.read(anna)).toMatchObject([
+      { documentId: id, state: 'stopped', reason: 'invalid' },
+    ]);
+    expect(await next.box.read(anna)).toEqual([]);
+  });
+
   test('a photo the server registered already is done, not refused', async () => {
     const running = await onePhoto();
     const { phone, photos, id } = running;
@@ -457,7 +502,7 @@ describe('a shared phone', () => {
     phone.server.members.delete(ANNA);
     await client.checkAccess();
     await quiet();
-    expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+    expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'no_membership' });
     expect(phone.server.asked).toEqual([]);
     expect(await store.read(anna)).toMatchObject([{ documentId: id, state: 'saved' }]);
     expect(phone.disk.kept.has(id)).toBe(true);

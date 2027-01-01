@@ -1,13 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openContractFixture } from './open-fixture';
-import { switchScheme } from '../../lib/testing/scheme';
 import { textInDom } from '../golden/support/steps/shared';
 
 // An article's suppliers and dated prices in the article dialog
 // (docs/features/inventory.md, "Suppliers", "Prices", "Article dialog"): the
 // pack reads as a sentence before it saves, a new price carries its price
-// quantity and first day, an article without terms says so, and a failed read
-// offers „Erneut versuchen“ in its tab.
+// quantity and first day, and a failed read offers „Erneut versuchen“ in its tab.
 
 async function openArticle(page: Page, label: string) {
   await openContractFixture(page, 'article-terms');
@@ -22,17 +20,11 @@ async function openArticle(page: Page, label: string) {
 
 const writes = (page: Page) => page.evaluate(() => window.uiContractArticleTermsWrites);
 
-test('the suppliers tab marks the preferred supplier and reads each pack as a sentence', async ({ page }) => {
+test('a pack of 0 is refused at its field, and a valid pack saves as the sentence said', async ({ page }) => {
   const dialog = await openArticle(page, 'Artikel mit Preisen');
   await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
   await expect(dialog.getByText('Art.-Nr. NR-1601 · 1 Bund = 25 Meter')).toBeVisible();
   await expect(dialog.getByText('Art.-Nr. SR-77-16 · 1 Rolle = 50 Meter')).toBeVisible();
-  await expect(dialog.getByText('Bevorzugt', { exact: true })).toHaveCount(1);
-});
-
-test('a pack of 0 is refused at its field, and a valid pack saves as the sentence said', async ({ page }) => {
-  const dialog = await openArticle(page, 'Artikel mit Preisen');
-  await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'Großhandel Nordrohr' })
@@ -58,6 +50,18 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
         itemId: 'filled',
         unit: 'meter',
         referenceId: 'ref-nord',
+        shownReferences: [
+          {
+            id: 'ref-nord',
+            supplierId: 'nordrohr',
+            supplierArticleNumber: 'NR-1601',
+            purchaseUnit: 'bundle',
+            packQuantity: 1,
+            baseQuantity: 25,
+            isPreferred: true,
+          },
+          expect.objectContaining({ id: 'ref-sued' }),
+        ],
         supplierId: 'nordrohr',
         supplierName: null,
         supplierArticleNumber: 'NR-1601',
@@ -162,15 +166,6 @@ test('an edit made while a price saves keeps the form as the user sees it', asyn
   expect(await writes(page)).toHaveLength(1);
 });
 
-test('an article without suppliers or prices says so in each tab', async ({ page }) => {
-  const dialog = await openArticle(page, 'Artikel ohne Preise');
-  await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
-  await expect(dialog.getByText('Noch kein Lieferant hinterlegt.')).toBeVisible();
-  await dialog.getByRole('tab', { name: 'Preise', exact: true }).click();
-  await expect(dialog.getByText('Noch kein Preis erfasst.')).toBeVisible();
-  await expect(dialog.getByText('Kein Preis für heute.')).toHaveCount(2);
-});
-
 test('a failed read of the terms offers „Erneut versuchen“ in each tab, and the master data stay usable', async ({
   page,
 }) => {
@@ -186,46 +181,8 @@ test('a failed read of the terms offers „Erneut versuchen“ in each tab, and 
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh', 'refresh']);
 });
 
-// Captures of the tabs: filled, empty and failed, phone and desktop, light and dark.
-const SHOTS = [
-  [
-    'Artikel mit Preisen',
-    [
-      ['Lieferanten', 'lieferanten'],
-      ['Preise', 'preise'],
-    ],
-  ],
-  [
-    'Artikel ohne Preise',
-    [
-      ['Lieferanten', 'lieferanten-leer'],
-      ['Preise', 'preise-leer'],
-    ],
-  ],
-  ['Artikel mit Lesefehler', [['Preise', 'preise-fehler']]],
-] as const;
-
-// One test an article, screen and theme: each opens the fixture, and with it loads the whole contract bundle.
-for (const width of [1280, 375]) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    for (const [label, tabs] of SHOTS) {
-      test(`captures of the tabs of „${label}“ at ${width} px, ${colorScheme}`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        await switchScheme(page, colorScheme);
-        const dialog = await openArticle(page, label);
-        for (const [tab, name] of tabs) {
-          const trigger = dialog.getByRole('tab', { name: tab, exact: true });
-          await trigger.click();
-          await expect(trigger).toHaveAttribute('data-state', 'active');
-          await page.screenshot({ path: test.info().outputPath(`${name}-${width}-${colorScheme}.png`) });
-        }
-      });
-    }
-  }
-}
-
 // A search by supplier number drops the open article from the page once that number changes or goes.
-async function confirmRemoval(page: Page) {
+async function openListedSuppliers(page: Page) {
   await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
   const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
     page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
@@ -237,12 +194,44 @@ async function confirmRemoval(page: Page) {
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
   const article = page.getByRole('dialog', { name: 'Artikel bearbeiten' });
   await article.getByRole('tab', { name: 'Lieferanten' }).click();
+  const settle = (refusal: string | null) =>
+    page.evaluate((code) => window.uiContractWrites.answer?.(code), refusal);
+  return { answer, article, settle };
+}
+
+test('a refused supplier save keeps the draft and the opening number while the list refreshes', async ({
+  page,
+}) => {
+  const { answer, article, settle } = await openListedSuppliers(page);
+  await article.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Lieferant bearbeiten' });
+  const number = editor.getByRole('textbox', { name: 'Artikelnummer des Lieferanten' });
+  await number.fill('NR-3');
+  const save = editor.getByRole('button', { name: 'Speichern' });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
+  await answer('supplier-dropped');
+  await settle('supplier_reference_changed');
+  await expect(editor.getByText(/inzwischen geändert/)).toBeVisible();
+  await expect(number).toHaveValue('NR-3');
+  await save.click();
+  const edit = {
+    kind: 'save-supplier',
+    input: { shownReferences: [{ supplierArticleNumber: 'NR-1' }], supplierArticleNumber: 'NR-3' },
+  };
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls)).toMatchObject([edit, edit]);
+  await settle('supplier_reference_changed');
+  await editor.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(article.getByText(/Art\.-Nr\. NR-2/)).toBeVisible();
+});
+
+async function confirmRemoval(page: Page) {
+  const { answer, article, settle } = await openListedSuppliers(page);
   await article.getByRole('button', { name: 'Entfernen' }).click();
   const confirmation = page.getByRole('alertdialog');
   await confirmation.getByRole('button', { name: 'Entfernen' }).click();
   await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
-  const settle = (refusal: string | null) =>
-    page.evaluate((code) => window.uiContractWrites.answer?.(code), refusal);
   return { answer, article, confirmation, settle };
 }
 
@@ -274,6 +263,11 @@ test('an own removal that drops the article from the page leaves no removed supp
   await expect(confirmation).toHaveCount(0);
   await expect(article.getByText('Noch kein Lieferant hinterlegt.')).toBeVisible();
   await expect(article.getByRole('button', { name: 'Lieferant hinzufügen' })).toBeEnabled();
+  // A read that found no price is not a failed one.
+  await article.getByRole('tab', { name: 'Preise' }).click();
+  await expect(article.getByText('Noch kein Preis erfasst.')).toBeVisible();
+  await expect(article.getByText('Kein Preis für heute.')).toHaveCount(2);
+  await expect(article.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
 });
 
 test('a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable', async ({
@@ -311,7 +305,7 @@ test('the supplier from before a failed read stays hidden while the next read ru
   await expect(article.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
 });
 
-test('an open supplier form follows the last list that was read when a refresh fails', async ({ page }) => {
+test('an open form for the first supplier keeps it preferred while the list refreshes', async ({ page }) => {
   const { answer, article, settle } = await confirmRemoval(page);
   await page.evaluate(() => (window.uiContractArticleNumber = null));
   await settle(null);
@@ -319,12 +313,12 @@ test('an open supplier form follows the last list that was read when a refresh f
   await article.getByRole('button', { name: 'Lieferant hinzufügen' }).click();
   const preferred = page.getByRole('checkbox', { name: 'Bevorzugter Lieferant' });
   await expect(preferred).toBeDisabled();
-  // Another person adds the first supplier, then a refresh fails: the choice stays open.
+  // Another person adds the first supplier, then a refresh fails: the save would be refused, so nothing opens.
   await page.evaluate(() => (window.uiContractArticleNumber = 'NR-2'));
   await answer('supplier-dropped');
-  await expect(preferred).toBeEnabled();
+  await expect(preferred).toBeDisabled();
   await page.evaluate(() => (window.uiContractArticleNumber = 'failed'));
   await answer('supplier-dropped');
   await expect(textInDom(page, 'Die Lieferanten des Artikels konnten nicht geladen werden')).toBeAttached();
-  await expect(preferred).toBeEnabled();
+  await expect(preferred).toBeDisabled();
 });

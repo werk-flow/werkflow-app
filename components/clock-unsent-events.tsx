@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
+import type { FiledManualTime } from '@/components/use-manual-entry-form-submit';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { clockHolder } from '@/lib/field-sync/device/clock-device';
 import {
@@ -109,8 +110,10 @@ function useOutboxAction() {
 }
 
 /**
- * The addition the first day's kept events prefill: their day, its first start and its last end. A
+ * The addition the first day's kept events prefill: their day, its first start and its last end, and
+ * the events themselves, from which the form's timeline starts when a start and an end can't hold them. A
  * chain of a session the server holds or held is replaced instead (clock-unsent-replacement.tsx).
+ * With a captured end the form asks for start and end: a filed start alone would let that end leave the phone.
  * Notes prefill no time, only the day `noteDay` was captured on.
  */
 function correctionPrefill(day: ClockDeviceView['events'], noteDay: string | undefined) {
@@ -120,19 +123,25 @@ function correctionPrefill(day: ClockDeviceView['events'], noteDay: string | und
   const date = formatBerlinLocalDate(first.capturedAt);
   return {
     preselectedDate: parseIsoLocalDate(date),
+    keptEvents: day,
     ...(first.action === 'start' ? { preselectedClockInTime: formatBerlinTime(first.capturedAt) } : {}),
-    ...(end ? { preselectedClockOutTime: formatBerlinTime(end.capturedAt) } : {}),
+    ...(end ? { preselectedClockOutTime: formatBerlinTime(end.capturedAt), lockEntryMode: true } : {}),
   };
 }
 
-/** Whether the filed request records the person's own time on the day of the kept session it replaces. */
+/**
+ * Whether the filed request records the kept session: the person's own time, on its day, that still holds
+ * the start the form opened with. The person may correct that start, so its time is not compared. An end
+ * filed alone, or other hours after the start was removed, cover nothing the phone holds.
+ */
 function coversSession(
-  filed: { userId: string; day: string },
+  filed: FiledManualTime,
   userId: string | undefined,
   session: ClockDeviceView['events'],
 ): boolean {
-  const day = session[0] && formatBerlinLocalDate(session[0].capturedAt);
-  return filed.userId === userId && filed.day === day;
+  const first = session[0];
+  if (!first || !filed.holdsKeptStart) return false;
+  return filed.userId === userId && filed.day === formatBerlinLocalDate(first.capturedAt);
 }
 
 /** The order that keeps the captured times and counts them once, where the phone cannot replace the session's end itself. */

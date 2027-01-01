@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { saveCompanyDocumentProfile } from '@/lib/company-profile/actions';
 import {
   STANDARD_TAX_RATE_OPTIONS,
@@ -43,8 +43,7 @@ import {
 
 const SAVE_FAILURES = {
   not_authorized: 'Nur Admins und das Büro können die Firmenangaben ändern.',
-  profile_changed:
-    'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu und trag deine Änderung noch einmal ein.',
+  profile_changed: CHANGED_MEANWHILE,
   organization_changed:
     'Inzwischen ist eine andere Organisation aktiv. Lade die Seite neu und trag deine Änderung noch einmal ein.',
   margins_leave_no_room:

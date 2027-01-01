@@ -5,7 +5,6 @@ import type { StockDialogState } from '@/components/inventar/inventory-form-stat
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
-import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { InventoryContent } from '@/components/inventar/inventory-content';
 import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
 import { LocationsView } from '@/components/inventar/inventory-locations-view';
@@ -29,7 +28,6 @@ declare global {
     uiContractArticleNumber: string | null;
     uiContractHeldArticleReads?: number;
     uiContractInventorySaves: string[];
-    uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
     uiContractAnswerInventoryRead: (
       answer:
@@ -231,18 +229,15 @@ type OfficeRead = {
 
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
-  const [loading, setLoading] = useState(false);
   const [read, setRead] = useState<OfficeRead | Promise<OfficeRead>>(() => ({
     readKey: 'all',
     overview: officeOverview(),
   }));
   // The dialog covers the page, so the spec answers the reads from outside it.
   useEffect(() => {
-    window.uiContractInventoryLoading = setLoading;
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = inventoryRead(answer);
-      window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
       // Let the contract measure the first render before a lazy tab's import resolves.
       else flushSync(() => setRead(next));
@@ -257,33 +252,29 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     read instanceof Promise ? use(read) : read;
   return (
     <main style={{ height: '100vh' }}>
-      {loading ? (
-        <InventarPageSkeleton />
-      ) : (
-        <InventoryContent
-          readKey={readKey}
-          overview={overview}
-          history={
-            readKey !== 'movements'
-              ? null
-              : historyFailed
-                ? { status: 'failed' }
-                : { status: 'loaded', entries: ENTRIES, total: ENTRIES.length, hasAny: true, people: [] }
-          }
-          orders={
-            readKey !== 'orders'
-              ? null
-              : ordersFailed
-                ? { status: 'failed' }
-                : {
-                    status: 'loaded',
-                    rows: [order, { ...order, id: 'second', supplierOrderNumber: 'GM-20500' }],
-                    total: 2,
-                  }
-          }
-          waitingBaskets={waitingBaskets ?? null}
-        />
-      )}
+      <InventoryContent
+        readKey={readKey}
+        overview={overview}
+        history={
+          readKey !== 'movements'
+            ? null
+            : historyFailed
+              ? { status: 'failed' }
+              : { status: 'loaded', entries: ENTRIES, total: ENTRIES.length, hasAny: true, people: [] }
+        }
+        orders={
+          readKey !== 'orders'
+            ? null
+            : ordersFailed
+              ? { status: 'failed' }
+              : {
+                  status: 'loaded',
+                  rows: [order, { ...order, id: 'second', supplierOrderNumber: 'GM-20500' }],
+                  total: 2,
+                }
+        }
+        waitingBaskets={waitingBaskets ?? null}
+      />
     </main>
   );
 }

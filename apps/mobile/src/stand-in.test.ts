@@ -75,7 +75,7 @@ test('each made-up person gets the answer their flow shows', async () => {
     monteur: signedIn('confirmed'),
     abgelaufen: signedIn('confirmed'),
     beendet: signedOut('expired'),
-    gesperrt: signedOut('forbidden'),
+    gesperrt: signedOut('no_membership'),
     stoerung: signedIn('failed'),
     funkloch: signedIn('offline'),
     umleitung: signedIn('failed'),

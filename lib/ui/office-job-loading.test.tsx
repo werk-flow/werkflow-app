@@ -63,8 +63,8 @@ test.skipIf(COURSE !== undefined).each(['arrives', 'fails'])(
 
 const FRAMES = [
   <RecordLoadingFrame key="job" />,
-  <RecordLoadingFrame key="nested" nested />,
-  <RecordLoadingFrame key="project" />,
+  <RecordLoadingFrame key="nested" record="project-job" />,
+  <RecordLoadingFrame key="project" record="project" />,
 ].map((frame) => renderToStaticMarkup(frame));
 
 // A field worker's project page uses the record's columns too, so only the way back tells the two apart.

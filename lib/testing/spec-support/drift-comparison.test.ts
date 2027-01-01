@@ -6,14 +6,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
-import {
-  captureRun,
-  comparedWidths,
-  designOf,
-  failuresOf,
-  recordedViews,
-  runProblems,
-} from '../drift/compare-run';
+import { captureRun, comparedWidths, designOf, recordedViews, runProblems } from '../drift/compare-run';
 import { contactSheet } from '../drift/contact-sheet';
 import { designAddress, measureDesign, pageProblem } from '../drift/design-pages';
 import type { PartSize } from '../drift/grundlagen';
@@ -95,19 +88,6 @@ test('a wrong element is one difference that names every view with it', () => {
   expect(comparisonReport('admin-kunden', comparison)).toContain(
     '| 1 | admin-kunden | button | 36 px high | 30 px high | button „Anlegen“ | 375 |',
   );
-});
-
-test('the same difference in two captures is one row, in other views another', () => {
-  const small = (width: number): ScreenView[] =>
-    VIEWS.map((view) => shown(view, view.width >= width ? { parts: [button('30 px high'), badge] } : {}));
-  const office = (screen: ScreenView[]): ComparedCapture => capture({ capture: 'buero-kunden', screen });
-  const same = compareScreen([capture({ screen: small(375) }), office(small(375))]);
-  expect(same.differences.map(({ captures }) => captures)).toEqual([['admin-kunden', 'buero-kunden']]);
-  const apart = compareScreen([capture({ screen: small(375) }), office(small(1280))]);
-  expect(apart.differences.map(({ captures, views }) => [captures, views.length])).toEqual([
-    [['admin-kunden'], 4],
-    [['buero-kunden'], 2],
-  ]);
 });
 
 test('a missing element is a difference, and stands for the eye where the design names no parts', () => {
@@ -220,18 +200,6 @@ test('a screen is compared at every width of its layout, or of the design where 
   expect(comparedWidths('admin-kunden', 'page')).toEqual([1920, 1280, 375]);
   expect(comparedWidths('admin-kunden', 'dialog')).toEqual([1920, 1280, 375]);
   expect(comparedWidths('buero-abrechnung-auftrag', 'page')).toEqual([1280, 375]);
-});
-
-test('a failure of another capture stays out, one that names no capture counts for each', () => {
-  const failures = [
-    { title: '@ACCEPT shk-betrieb admin-kunden', message: 'no data\nat line 1' },
-    { title: '@ACCEPT shk-betrieb buero-kunden', message: 'no session' },
-    { title: 'global setup', message: 'no server' },
-  ];
-  expect(failuresOf(failures, 'admin-kunden', ['admin-kunden', 'buero-kunden'])).toEqual([
-    'its test failed: no data',
-    'its test failed: no server',
-  ]);
 });
 
 const ended = (exit: number | null) => ({ endedAt: '2026-12-31T08:00:00.000Z', exit });

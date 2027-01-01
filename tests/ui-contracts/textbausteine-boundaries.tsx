@@ -1,4 +1,3 @@
-import { TextBlockPageSkeleton } from '@/components/angebote/textbausteine/textbausteine-skeleton';
 import { useState } from 'react';
 import { TextBlocksContent } from '@/components/angebote/textbausteine/textbausteine-content';
 import { Button } from '@/components/ui/button';
@@ -31,8 +30,7 @@ const fullPage = Array.from({ length: LIST_PAGE_SIZE }, (_, index) => ({
 export function TextBlocksContractFixture() {
   const [entries, setEntries] = useState<TextBlockListEntry[] | null>([existing]);
   const params = Object.fromEntries(useSearchParams().entries());
-  const rows = params.ansicht === 'archiviert' ? [] : entries;
-  const total = rows === fullPage ? LIST_PAGE_SIZE + 1 : (rows?.length ?? 0);
+  const total = entries === fullPage ? LIST_PAGE_SIZE + 1 : (entries?.length ?? 0);
   return (
     <CatalogContext>
       <Button onClick={() => setEntries(fullPage)}>Volle Seite lesen</Button>
@@ -55,23 +53,11 @@ export function TextBlocksContractFixture() {
       </Button>
       <Button onClick={() => setEntries([])}>Archivierten Stand lesen</Button>
       <Button onClick={() => setEntries(null)}>Fehler lesen</Button>
-      {params.laedt ? (
-        <TextBlockPageSkeleton />
-      ) : (
-        <TextBlocksContent
-          page={
-            !params.fehler && rows
-              ? {
-                  entries: rows,
-                  total,
-                  hasAnyTextBlock: true,
-                }
-              : null
-          }
-          query={parseTextBlockListQuery(params)}
-          organizationId={ORGANIZATION}
-        />
-      )}
+      <TextBlocksContent
+        page={!params.fehler && entries ? { entries, total, hasAnyTextBlock: true } : null}
+        query={parseTextBlockListQuery(params)}
+        organizationId={ORGANIZATION}
+      />
     </CatalogContext>
   );
 }

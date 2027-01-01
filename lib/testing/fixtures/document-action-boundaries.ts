@@ -17,7 +17,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
-import { assertRefused } from './operations-boundary-refusals';
+import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownFolderId = '8f000000-0000-4000-8000-000000000001';
 const childFolderId = '8f000000-0000-4000-8000-000000000013';
@@ -148,11 +148,18 @@ const {
   unlinkDocument,
   updateDocumentLinks,
 } = await import('@/lib/documents/actions');
-const { getDocumentFolderOptions, createDocumentFolder, moveDocumentFolder, copyDocumentFolder } =
-  await import('@/lib/documents/folder-actions');
+const {
+  getDocumentFolderOptions,
+  createDocumentFolder,
+  renameDocumentFolder,
+  moveDocumentFolder,
+  copyDocumentFolder,
+  deleteDocumentFolder,
+} = await import('@/lib/documents/folder-actions');
 const {
   copyDocument,
   deleteDocument,
+  getDocumentLibrary,
   moveDocument,
   renameDocument,
   restoreDocument,
@@ -178,6 +185,7 @@ const recordReads = [
     'maintenance_coverage_not_found',
   ],
   ['getEmployeeDocuments', () => getEmployeeDocuments(foreignMemberId), 'employee_not_found'],
+  ['getDocumentLibrary', () => getDocumentLibrary({ folderId: foreignFolderId }), 'folder_not_found'],
 ] as const;
 const libraryWrites = [
   [
@@ -213,6 +221,11 @@ const libraryWrites = [
     'folder_not_found',
   ],
   ['copyDocumentFolder', () => copyDocumentFolder({ folderId: foreignFolderId }), 'folder_not_found'],
+  [
+    'renameDocumentFolder',
+    () => renameDocumentFolder({ folderId: foreignFolderId, name: 'Angebote' }),
+    'update_failed',
+  ],
   ['copyDocument', () => copyDocument({ documentId: foreignDocumentId }), 'document_not_found'],
   ['restoreDocument', () => restoreDocument(foreignDeletedDocumentId), 'document_not_found'],
   [
@@ -243,6 +256,7 @@ const libraryWrites = [
     'document_not_found',
   ],
 ] as const;
+const deleteForeignFolder = ['deleteDocumentFolder', () => deleteDocumentFolder(foreignFolderId)] as const;
 const optionReads = [
   ['getDocumentFolderOptions', () => getDocumentFolderOptions()],
   ['getDocumentLinkEmployees', () => getDocumentLinkEmployees()],
@@ -253,7 +267,7 @@ const asCall = ([name, call]: readonly [string, () => Promise<unknown>, string?]
 signInAs(world, 'employee');
 await assertRefused(
   world,
-  [...optionReads, ...recordReads.map(asCall), ...libraryWrites.map(asCall)],
+  [...optionReads, ...recordReads.map(asCall), ...libraryWrites.map(asCall), deleteForeignFolder],
   { success: false, error: 'not_authorized' },
   'reads',
 );
@@ -264,6 +278,11 @@ signInAs(world, 'buero');
 for (const [name, call, error] of [...recordReads, ...libraryWrites]) {
   await assertRefused(world, [[name, call]], { success: false, error }, 'reads');
 }
+// The one call that deletes a folder names the caller's organization, so it finds no foreign folder.
+const answerNothing = world.rpc;
+refuseForeignIds(world, new Map([[foreignFolderId, 'folder_not_found']]));
+await assertRefused(world, [deleteForeignFolder], { success: false, error: 'folder_not_found' }, 'one-call');
+world.rpc = answerNothing;
 const options = await getDocumentFolderOptions();
 assert.ok(options.success, 'the folder options failed');
 assert.deepEqual(
@@ -427,8 +446,8 @@ assert.deepEqual(
   'the permanent deletion removed an object before the backup window passed',
 );
 
-// A move, a copy and a restore send the wished name, also when the target has it: the database function
-// numbers a taken name, and the action reads no name (werk-flow/werkflow-planning#1303).
+// Only the database sees the name at the time of the move. The action returns that name,
+// even if it sent an older one. A copy and a restore still ask for their preferred name.
 const namedDocumentId = '19100000-0000-4000-8000-0000000000e1';
 const ordinaryDocument = tableRows(world, 'documents').find((row) => row.id === standardDeletedDocumentId);
 assert.ok(ordinaryDocument);
@@ -446,7 +465,17 @@ world.tables.documents?.push(
   named({ id: '19100000-0000-4000-8000-0000000000e3', display_name: 'Kopie von Plan.pdf' }),
 );
 world.rpcCalls.length = 0;
-await moveDocument({ documentId: namedDocumentId, folderId: ownFolderId });
+world.rpc = ({ name }) => {
+  if (name === 'list_profile_references') return { data: [], error: null };
+  const data =
+    name === 'move_document'
+      ? named({ id: namedDocumentId, folder_id: ownFolderId, display_name: 'Neuer Plan (1).pdf' })
+      : null;
+  return { data, error: null };
+};
+const moved = await moveDocument({ documentId: namedDocumentId, folderId: ownFolderId });
+assert.ok(moved.success);
+assert.equal(moved.document.displayName, 'Neuer Plan (1).pdf');
 await copyDocument({ documentId: namedDocumentId });
 Object.assign(tableRows(world, 'documents').find((row) => row.id === namedDocumentId) ?? {}, {
   deleted_at: '2026-10-01T08:00:00.000Z',
@@ -454,7 +483,9 @@ Object.assign(tableRows(world, 'documents').find((row) => row.id === namedDocume
 });
 await restoreDocument(namedDocumentId);
 assert.deepEqual(
-  world.rpcCalls.map((call) => [call.name, call.args.p_display_name]),
+  world.rpcCalls
+    .filter((call) => call.name !== 'list_profile_references')
+    .map((call) => [call.name, call.args.p_display_name]),
   [
     ['move_document', 'Plan.pdf'],
     ['copy_document', 'Kopie von Plan.pdf'],
@@ -462,21 +493,46 @@ assert.deepEqual(
   ],
 );
 
-// A folder move or copy whose folder tree, sibling names or documents cannot be read answers the load failure
-// before it changes anything. The source folder's own read, the first one, succeeds.
+// The other move puts the target below the source just before this move writes.
+// A direct update creates a cycle. The database function refuses the second move.
+const otherFolder = { ...folder(childFolderId, ORGANIZATION_A), name: 'Pläne' };
+world.tables.document_folders?.push(otherFolder);
+function moveTargetBelowSource(): void {
+  Object.assign(otherFolder, { parent_folder_id: ownFolderId });
+}
+world.beforeNextWrite = moveTargetBelowSource;
+world.rpc = ({ name, args }) => {
+  assert.equal(name, 'move_document_folder');
+  assert.deepEqual(args, {
+    p_actor_id: CALLER_ID,
+    p_organization_id: ORGANIZATION_A,
+    p_folder_id: ownFolderId,
+    p_parent_folder_id: childFolderId,
+  });
+  moveTargetBelowSource();
+  return { data: null, error: { code: 'P0001', message: 'invalid_target' } };
+};
+assert.deepEqual(await moveDocumentFolder({ folderId: ownFolderId, parentFolderId: childFolderId }), {
+  success: false,
+  error: 'invalid_target',
+});
+assert.equal(
+  tableRows(world, 'document_folders').find((row) => row.id === ownFolderId)?.parent_folder_id,
+  null,
+);
+world.beforeNextWrite = null;
+
+// A folder move or copy stops on a failed source read. For a copy the tree, sibling names
+// and documents must also be readable.
 world.rpcCalls.length = 0;
 storageCalls.length = 0;
-world.tables.document_folders?.push({
-  ...folder(childFolderId, ORGANIZATION_A),
-  parent_folder_id: ownFolderId,
-});
 const foldersBefore = structuredClone(world.tables.document_folders);
 const failReadsAfter = (table: string, successes: number): void => {
   let reads = 0;
   world.failingTables.has = (name) => name === table && ++reads > successes;
 };
 for (const [call, table, successes] of [
-  [() => moveDocumentFolder({ folderId: childFolderId, parentFolderId: null }), 'document_folders', 1],
+  [() => moveDocumentFolder({ folderId: childFolderId, parentFolderId: null }), 'document_folders', 0],
   [() => copyDocumentFolder({ folderId: childFolderId }), 'document_folders', 1],
   // The third read of the folders names the siblings of the new folder.
   [() => copyDocumentFolder({ folderId: childFolderId }), 'document_folders', 2],

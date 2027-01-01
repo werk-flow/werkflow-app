@@ -17,7 +17,7 @@ export const SUMMARY_REQUIRED_MESSAGE = 'Bitte beschreibe kurz das Anliegen.';
 export const INVALID_RECEIVED_AT_MESSAGE = 'Bitte gib eine gültige Eingangszeit ein.';
 const INVALID_CALLBACK_DUE_AT_MESSAGE = 'Bitte gib eine gültige Rückrufzeit ein.';
 
-/** The Anlage refusals of capture and edit, shared by both dialogs. */
+/** Refusals of capture and edit, shared by both dialogs. */
 export const REQUEST_EQUIPMENT_ERROR_MESSAGES = {
   invalid_callback_due_at: INVALID_CALLBACK_DUE_AT_MESSAGE,
   equipment_not_found: 'Die Anlage wurde nicht gefunden.',
@@ -25,6 +25,7 @@ export const REQUEST_EQUIPMENT_ERROR_MESSAGES = {
   equipment_client_mismatch: 'Die Anlage gehört zu einem anderen Kunden.',
   equipment_site_mismatch: 'Die Anlage gehört zu einem anderen Einsatzort.',
   equipment_not_active: 'Die Anlage ist archiviert. Wähle eine aktive Anlage.',
+  assignee_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
 } satisfies Record<string, string>;
 
 const ERROR_MESSAGES = {
@@ -215,16 +216,17 @@ function useCreateRequestCustomerFields(): IntakeCustomerFields {
 
 /**
  * The intake fields; `applySuggestedNumber` never overwrites a number the user
- * typed. The capturing user owns the next step until someone else is chosen.
+ * typed, nor changes one after `keepRequestNumber`. The capturing user owns the next step until someone else is chosen.
  */
 function useCreateRequestFields(currentUserId: string): {
   fields: IntakeFields;
   applySuggestedNumber: (suggestion: string) => void;
+  keepRequestNumber: () => void;
 } {
   const [summary, setSummary] = useState('');
   const [details, setDetails] = useState('');
   const [requestNumber, setRequestNumber] = useState('');
-  const requestNumberEditedRef = useRef(false);
+  const requestNumberKeptRef = useRef(false);
   const customer = useCreateRequestCustomerFields();
   const [category, setCategory] = useState<RequestCategory>('sonstiges');
   const [urgency, setUrgency] = useState<RequestUrgency>('normal');
@@ -233,13 +235,19 @@ function useCreateRequestFields(currentUserId: string): {
   const [callbackDueAt, setCallbackDueAt] = useState('');
   const [assignedTo, setAssignedTo] = useState(currentUserId);
 
+  // Sets the number again as it was rendered, over a suggestion React has queued but not yet shown.
+  const keepRequestNumber = () => {
+    requestNumberKeptRef.current = true;
+    setRequestNumber(requestNumber);
+  };
+
   const handleRequestNumberChange = (nextRequestNumber: string) => {
-    requestNumberEditedRef.current = true;
+    requestNumberKeptRef.current = true;
     setRequestNumber(nextRequestNumber);
   };
 
   const applySuggestedNumber = (suggestion: string) => {
-    if (!requestNumberEditedRef.current) setRequestNumber((current) => current || suggestion);
+    if (!requestNumberKeptRef.current) setRequestNumber((current) => current || suggestion);
   };
 
   return {
@@ -265,6 +273,7 @@ function useCreateRequestFields(currentUserId: string): {
       setAssignedTo,
     },
     applySuggestedNumber,
+    keepRequestNumber,
   };
 }
 
@@ -302,11 +311,12 @@ export function useCreateRequestForm(currentUserId: string, onClose: () => void)
   const router = useRouter();
   const { showBanner } = useBanner();
 
-  const { fields, applySuggestedNumber } = useCreateRequestFields(currentUserId);
+  const { fields, applySuggestedNumber, keepRequestNumber } = useCreateRequestFields(currentUserId);
   const { run: runCreate, isPending: isLoading } = useServerAction(createClientRequest);
   const [error, setError] = useState<string | null>(null);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
-  // One capture per opening: a retry after a lost answer returns its request.
+  // One capture per opening: the same retry after a lost answer returns its request, a changed one is
+  // refused (attempt_changed). The key stays after that refusal, since a new one would capture a second request.
   const { attemptKey } = useAttemptKey();
 
   // Suggest the next free number when the dialog opens; the field stays
@@ -328,6 +338,8 @@ export function useCreateRequestForm(currentUserId: string, onClose: () => void)
     setHasAttemptedSubmit(true);
     setError(null);
     if (focusFirstInvalidField(checks.errors)) return;
+    // A number suggested after this press would make an unchanged retry a changed one.
+    keepRequestNumber();
 
     try {
       const input = createRequestInput(fields, checks.receivedAtDate, checks.callbackDueAtDate);

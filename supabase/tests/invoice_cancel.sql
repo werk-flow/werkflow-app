@@ -264,11 +264,46 @@ begin
     -- Also with the empty number the server sends once the series is used up.
     or public.cancel_invoice('38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010',
       v_original.id, '38080000-0000-4000-8000-000000000301', 'Falscher Rechnungsempfänger', false, '',
-      (now() at time zone 'Europe/Berlin')::date) is distinct from v_answer
+      v_original.issue_date - 1) is distinct from v_answer
     or (select count(*) from public.invoices where cancels_invoice_id = v_original.id) <> 1 then
     raise exception 'a retried cancel cancelled again';
   end if;
   insert into ids values ('storno', v_storno.id);
+end;
+$$;
+
+-- A lost answer leaves the same dialog open. Only the original request may replay its result.
+select pg_temp.expect_refusal(label, format('select pg_temp.cancel(%L, %L, %L, %L, %L, %L)',
+  '38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010', invoice,
+  '38080000-0000-4000-8000-000000000301', reason, correct), 'attempt_changed')
+from (values
+  ('a retry with another reason', 'cancelled', 'Menge falsch', false),
+  ('a retry requesting a correction draft', 'cancelled', 'Falscher Rechnungsempfänger', true),
+  ('a retry for another invoice', 'kept', 'Falscher Rechnungsempfänger', false)
+) as cases(label, invoice, reason, correct);
+
+-- A cancellation from before request claims has only its event. It still answers the first result.
+reset role;
+delete from app_private.write_attempts
+where organization_id = '38080000-0000-4000-8000-000000000010'
+  and attempt_key = '38080000-0000-4000-8000-000000000301';
+set local role service_role;
+-- A changed first retry is refused too, and leaves no claim that would refuse the original request below.
+select pg_temp.expect_refusal(label, format('select pg_temp.cancel(%L, %L, %L, %L, %L, %L)',
+  '38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010', 'cancelled',
+  '38080000-0000-4000-8000-000000000301', reason, correct), 'attempt_changed')
+from (values
+  ('another reason for a cancellation predating claims', 'Menge falsch', false),
+  ('a correction draft for a cancellation predating claims', 'Falscher Rechnungsempfänger', true)
+) as cases(label, reason, correct);
+do $$
+begin
+  if pg_temp.cancel('38080000-0000-4000-8000-000000000002', '38080000-0000-4000-8000-000000000010',
+      'cancelled', '38080000-0000-4000-8000-000000000301', 'Falscher Rechnungsempfänger', false)
+      is distinct from (select payload || jsonb_build_object('originalDocumentId', null)
+        from public.invoice_events where invoice_id = pg_temp.id('cancelled') and event_type = 'cancelled') then
+    raise exception 'a retry of a cancellation predating claims lost the first result';
+  end if;
 end;
 $$;
 
@@ -690,11 +725,52 @@ begin
 end;
 $$;
 
--- Deleting an organization removes its invoices and their links with it.
+-- A line of an issued invoice goes only inside a cascade and only for an organization the deletion's setting
+-- names: not by a direct delete under that setting, and not in a trigger while it names another organization.
+select set_config('app.deleting_organization_ids', '38080000-0000-4000-8000-000000000010', true);
+select pg_temp.expect_refusal('a direct line delete under the organization deletion setting',
+  format('delete from public.invoice_lines where invoice_id = %L', pg_temp.id('kept')), 'invoice_issued');
+create temp table nested_delete (invoice_id uuid) on commit drop;
+create function pg_temp.delete_lines_nested() returns trigger language plpgsql as $$
+begin
+  delete from public.invoice_lines where invoice_id = new.invoice_id;
+  return new;
+end;
+$$;
+create trigger delete_lines_nested after insert on nested_delete
+  for each row execute function pg_temp.delete_lines_nested();
+select set_config('app.deleting_organization_ids', '38080000-0000-4000-8000-000000000011', true);
+select pg_temp.expect_refusal('a nested line delete while another organization is deleted',
+  format('insert into nested_delete values (%L)', pg_temp.id('kept')), 'invoice_issued');
+select set_config('app.deleting_organization_ids', '', true);
+
+-- Deleting an organization removes its invoices and their links with it, also when the lines go before the
+-- invoices, as in a database restored from a logical dump (werk-flow/werkflow-planning#1142). The cascades run
+-- in the order of their triggers' names, which end in a number that grows with each new key.
+set constraints all immediate;
+alter table public.invoice_lines drop constraint invoice_lines_organization_id_fkey,
+  add constraint invoice_lines_organization_id_fkey foreign key (organization_id)
+    references public.organizations (id) on delete cascade;
+alter table public.invoices drop constraint invoices_organization_id_fkey,
+  add constraint invoices_organization_id_fkey foreign key (organization_id)
+    references public.organizations (id) on delete cascade;
+do $$
+begin
+  if (select array_agg(key.conrelid::regclass::text order by cascade.tgname)
+      from pg_trigger cascade join pg_constraint key on key.oid = cascade.tgconstraint
+      where cascade.tgrelid = 'public.organizations'::regclass
+        and cascade.tgfoid = 'pg_catalog."RI_FKey_cascade_del"'::regproc
+        and key.conrelid in ('public.invoices'::regclass, 'public.invoice_lines'::regclass))
+    is distinct from array['invoice_lines', 'invoices'] then
+    raise exception 'the lines'' cascade does not come before the invoices''';
+  end if;
+end;
+$$;
 delete from public.organizations where id = '38080000-0000-4000-8000-000000000010';
 do $$
 begin
-  if exists (select 1 from public.invoices where organization_id = '38080000-0000-4000-8000-000000000010') then
+  if exists (select 1 from public.invoices where organization_id = '38080000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.invoice_lines where organization_id = '38080000-0000-4000-8000-000000000010') then
     raise exception 'organization teardown left invoice rows';
   end if;
 end;

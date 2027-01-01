@@ -151,13 +151,15 @@ function plateCase(url: string, year: string | null): PhotoCaseDetail {
 }
 
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  // The sent case before the check of its last photo; the other photo was checked already.
   'plate-unchecked': {
     ...sentCase,
-    sent: { ...sent, checked: false, photos: [{ ...plate, note: 'Nicht geprüft' }] },
-  },
-  'plate-blurry': {
-    ...sentCase,
-    sent: { ...sent, photos: [{ ...plate, note: 'Unscharf' }] },
+    sent: {
+      ...sent,
+      photos: sent.photos.map((photo) =>
+        photo.documentId === 'schild' ? { ...photo, note: 'Nicht geprüft' } : photo,
+      ),
+    },
   },
   'plate-expired': plateCase('data:image/gif,x', null),
   'plate-renewed': plateCase(PHOTO, null),
@@ -217,11 +219,6 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
     ...sentCase,
     stageDate: laterAnswer.answeredAt,
     sent: { ...sent, answers: [laterAnswer] },
-  },
-  'answered-only': {
-    ...sentCase,
-    stageDate: laterAnswer.answeredAt,
-    sent: { ...sent, photos: [], answers: [laterAnswer] },
   },
   replaced: {
     ...sentCase,

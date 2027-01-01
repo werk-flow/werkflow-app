@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Qualifikationen
 Deine Teams, Fähigkeiten und Zertifizierungen im Überblick.
 Meine Teams
@@ -37,4 +7,3 @@ Meine Qualifikationen
 Noch keine Qualifikationen hinterlegt.
 Für dich ist noch keine Fähigkeit und kein Nachweis eingetragen. Hast du einen Schein oder eine Schulung, gib dem Büro Bescheid.
 Die Angaben dienen der internen Planung. Sie sind keine rechtliche Bewertung deiner Einsatzberechtigung.
-Nicht eingestempelt

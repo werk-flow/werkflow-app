@@ -342,3 +342,12 @@ assert.deepEqual(
   ],
 );
 assert.equal(world.rpcCalls[0]?.args.p_note, 'Bitte prüfen');
+
+// A repeated return with another note reaches the function with it, and the Admin reads the refusal.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+world.rpcCalls.length = 0;
+assert.deepEqual(await returnInvoiceToDraft({ ...returnInput, note: 'Menge prüfen' }), {
+  success: false,
+  error: 'attempt_changed',
+});
+assert.equal(world.rpcCalls[0]?.args.p_note, 'Menge prüfen');

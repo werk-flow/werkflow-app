@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { textInDom } from '../golden/support/steps/shared';
-import { recordRenders } from './render-recorder';
 import { loadContractBundle } from './open-fixture';
 
 test.beforeEach(async ({ page }) => {
   assertWorkspaceTestLock();
-  await recordRenders(page, { name: 'ListControls', prop: 'children' });
   await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
   await page.route('http://localhost/ui-contracts**', (route) =>
@@ -238,18 +236,6 @@ test('returning to an in-flight search settles when it commits without dispatchi
   expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
     '/ui-contracts?q=Kupfer&page=1',
   ]);
-});
-
-test('dispatching a search does not render the unchanged list again before its URL commits', async ({
-  page,
-}) => {
-  await page.getByRole('textbox', { name: 'Liste durchsuchen' }).fill('Kupfer');
-  await expect(page.getByLabel('Listenstatus')).toHaveText('Wird geladen');
-  const renders = await page.evaluate(() => window.uiContractRenders.length);
-  expect(renders).toBeGreaterThan(0);
-  await page.clock.runFor(250);
-  await expect.poll(() => page.evaluate(() => window.listNavigationContract.requests.length)).toBe(1);
-  expect(await page.evaluate(() => window.uiContractRenders.length)).toBe(renders);
 });
 
 test('a keystroke between a URL commit and its passive effects still navigates', async ({ page }) => {

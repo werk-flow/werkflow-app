@@ -38,6 +38,8 @@ export type UpsertInventoryItemInput = {
 };
 
 export type AdjustInventoryStockInput = {
+  /** Tabs opened before stock adjustments had an operation id omit it. */
+  operationId?: string;
   itemId: string;
   locationId: string;
   direction?: 'add' | 'remove';
@@ -75,7 +77,8 @@ export type TakeJobMaterialInput = {
   operationId: string;
   jobId: string;
   lineId?: string | null;
-  itemId?: string | null;
+  /** The article the person saw; a line that holds another by now refuses the take. */
+  itemId: string;
   locationId: string;
   quantity: number;
   reason?: string | null;

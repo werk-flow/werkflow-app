@@ -1,6 +1,6 @@
 // Rule test: loading frames hold geometry within 8 px of the settled page.
 import { expect, test } from 'bun:test';
-import { frameBreaches, skeletonFrameBreaches, type LoadingFrame } from './geometry';
+import { frameBreaches, type LoadingFrame } from './geometry';
 
 const box = { x: 24, y: 80, width: 800, height: 48 };
 const frame: LoadingFrame = { headerRetained: true, parts: { header: box }, skeletons: { body: [box] } };
@@ -24,22 +24,11 @@ test('only a region with varying list rows ignores height; its position and widt
   const rows = { ...taller, rowCountDependentParts: ['content:0'] };
   expect(frameBreaches(listFrame, rows)).toEqual([]);
   expect(frameBreaches(rows, listFrame)).toEqual([]);
-  expect(
-    frameBreaches(listFrame, { ...rows, parts: { 'content:0': { ...box, width: box.width + 40 } } }),
-  ).toEqual(['content:0']);
-});
-
-test('a single late skeleton is compared with its settled region; unrelated ready regions are ignored', () => {
-  const ready: LoadingFrame = {
-    headerRetained: true,
-    parts: { 'content:0': box, 'content:1': box },
-    skeletons: {},
-  };
-  const late = {
-    ...ready,
-    parts: { 'content:0': { ...box, width: 100 }, 'content:1': { ...box, width: 100 } },
-    skeletons: { 'content:0': [box] },
-  };
-  expect(frameBreaches(ready, ready)).toEqual([]);
-  expect(skeletonFrameBreaches([ready, late, ready], ready)).toEqual(['content:0']);
+  for (const edge of ['x', 'y', 'width'] as const) {
+    const moved = {
+      ...rows,
+      parts: { 'content:0': { ...taller.parts['content:0'], [edge]: box[edge] + 40 } },
+    };
+    expect(frameBreaches(listFrame, moved)).toEqual(['content:0']);
+  }
 });

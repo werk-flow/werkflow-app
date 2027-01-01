@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import type { LiveClockState } from '@/lib/time-tracking/types';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { z } from '@/lib/zod';
 import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
@@ -294,30 +295,41 @@ export function recorded(server: Server): Envelope[] {
   return [...first.values()];
 }
 
+/** A kept tap; without a selection, its step names the activity. */
+export type KeptStep = [
+  step: 'start' | 'switch' | 'return' | 'end',
+  capturedAt: string,
+  selection?: TimeActivitySelection,
+];
+
 /** Keeps `chain` on the phone as kept clock actions on `base`, its first expecting `base`'s session, and goes online. */
 export async function keepLateChain(
   page: Page,
   base: LiveClockState,
-  chain: Array<[action: 'start' | 'switch' | 'end', capturedAt: string]>,
+  /** `switch` starts a break and `return` ends it: the app stores both as the action `switch`. */
+  chain: KeptStep[],
   /** How many events the phone was given before: each gets an id of its own. */
   before = 0,
 ): Promise<void> {
   await page.evaluate(
     ({ userId, organizationId, base, chain, before }) => {
-      chain.forEach(([action, capturedAt], index) => {
-        const operationId = `50000000-0000-4000-8000-00000000030${before + index}`;
+      chain.forEach(([step, capturedAt, selection], index) => {
+        const operationId = `50000000-0000-4000-8000-${String(300 + before + index).padStart(12, '0')}`;
         localStorage.setItem(
           `werkflow:unsent:clock:${String(Date.parse(capturedAt)).padStart(15, '0')}:1:${operationId}`,
           JSON.stringify({
             userId,
             organizationId,
             operationId,
-            action,
-            selection: {
-              start: { kind: 'work', allocationKind: 'unallocated', jobId: null },
-              switch: { kind: 'break', allocationKind: 'none' },
-              end: null,
-            }[action],
+            action: step === 'return' ? 'switch' : step,
+            selection:
+              selection ??
+              {
+                start: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+                switch: { kind: 'break', allocationKind: 'none' },
+                return: { kind: 'work', allocationKind: 'unallocated', jobId: null },
+                end: null,
+              }[step],
             expectedSessionId: base.sessionId,
             expectedVersion: base.sessionVersion,
             capturedAt,

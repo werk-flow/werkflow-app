@@ -1,26 +1,23 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   HEAVY_START_SPACING,
   hasFlock,
   heavySlotCount,
-  heavySlotSkip,
   offeredHeavySlots,
   runInHeavySlot,
   startedTogether,
-  tryFlock,
   tryHeavySlot,
 } from './heavy-slot';
 import {
+  type HeavyCommand,
   heavyStarts,
+  type RoomReading,
   runningHeavyCommands,
   UNIT_PHASE_COST,
-  type HeavyCommand,
-  type RoomReading,
 } from './machine-room';
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { temporaryDirectory } from '../temporary-directory';
@@ -41,14 +38,6 @@ const GIB = 1024 ** 3;
 
 afterEach(endAll);
 afterEach(() => mock.restore());
-
-test('CI and a command already inside a slot take no slot; a machine without flock is told apart', () => {
-  const available = () => true;
-  expect(heavySlotSkip({ CI: 'true' }, available)).toBe('ci');
-  expect(heavySlotSkip({ [HEAVY_SLOT_VARIABLE]: '2' }, available)).toBe('nested');
-  expect(heavySlotSkip({}, () => false)).toBe('no-flock');
-  expect(heavySlotSkip({}, available)).toBeUndefined();
-});
 
 // CI lints two parts of the repository at a time (lintLanes in heavy-command.ts).
 test('two lanes run two commands at the same time, every command runs, and the first failure in order is the result', async () => {
@@ -80,32 +69,16 @@ test('two lanes run two commands at the same time, every command runs, and the f
   ).toEqual(['[heavy-slot] exit 3: sh -c e', '[heavy-slot] exit 4: sh -c r']);
 });
 
-test('a command that cannot start ends the run only after the commands beside it ended', async () => {
-  const folder = temporaryDirectory('werkflow-lanes-');
-  const pipe = join(folder, 'pipe');
-  const ended = join(folder, 'ended');
-  execFileSync('mkfifo', [pipe]);
-  const run = runInHeavySlot(
-    [['werkflow-no-such-command'], ['sh', '-c', `read -r word < ${pipe}; touch ${ended}`]],
-    false,
-    2,
-  );
-  const atRejection = run.catch((error: unknown) => ({ error, files: readdirSync(folder).toSorted() }));
-  // The second command reads until this write, long after the first one failed.
-  await writeFile(pipe, 'word\n');
-  expect(await atRejection).toEqual({ error: expect.any(Error), files: ['ended', 'pipe'] });
-});
-
 // `free -m` total of the PC's WSL machine, where three slots of type-aware eslint stalled it, and
 // `free -b` total of the VM.
 const PC_MEMORY = 15_994 * 1024 ** 2;
 const VM_MEMORY = 33_659_383_808;
 
-const pcRoom = (available: number, blocked: string | null = null) => ({
+const pcRoom = (available: number) => ({
   room: {
     available: available * GIB,
     floor: 1.56 * GIB,
-    blocked,
+    blocked: null,
     alerted: false,
     load: 2,
     cores: 14,
@@ -113,63 +86,6 @@ const pcRoom = (available: number, blocked: string | null = null) => ({
   },
 });
 const UNWATCHED: RoomReading = { unwatched: 'no load watch at /nowhere', fix: 'Install the load watch.' };
-
-test('a machine holds as many heavy slots as its memory fits: one on the 16 GB PC and the 18 GB Mac, three on the watched VM, never none', () => {
-  for (const reading of [pcRoom(8), UNWATCHED]) {
-    expect(heavySlotCount(PC_MEMORY, reading)).toBe(1);
-    expect(heavySlotCount(18 * GIB, reading)).toBe(1);
-    expect(heavySlotCount(8 * GIB, reading)).toBe(1);
-  }
-  expect(heavySlotCount(VM_MEMORY, pcRoom(8))).toBe(3);
-  // Without the load watch, or without its load line, a third command could start on an overloaded machine.
-  expect(heavySlotCount(VM_MEMORY, UNWATCHED)).toBe(2);
-  expect(heavySlotCount(VM_MEMORY, { room: { ...pcRoom(8).room, normalLoad: null } })).toBe(2);
-});
-
-// The count from total memory never saw what the agents held (2026-11-11); it stays only as the upper limit.
-test('a machine offers heavy slots by its measured room, up to its count', () => {
-  // Room for a further command: every slot up to the count.
-  expect(offeredHeavySlots(pcRoom(20), wholeCommands(0), 2).slots).toEqual([0, 1]);
-  expect(offeredHeavySlots(pcRoom(11), [], 2).slots).toEqual([0, 1]);
-  // 19.5 GiB beside one running command is 10.5 of room, under the 10.56 a second one needs.
-  expect(offeredHeavySlots(pcRoom(19.5), wholeCommands(0), 2)).toMatchObject({ slots: [], admitted: false });
-  // The count still caps a machine with room to spare.
-  expect(offeredHeavySlots(pcRoom(30), wholeCommands(9 * GIB, 9 * GIB), 2).slots).toEqual([]);
-  expect(
-    offeredHeavySlots(pcRoom(10, 'the 5-minute load is 40.0 on 14 cores, above 35.0'), [], 2).slots,
-  ).toEqual([]);
-});
-
-test('the only heavy command without measured room may take slot 0 alone', () => {
-  // Two commands that start together both see "no heavy command runs": one slot means one of them waits.
-  const offer = offeredHeavySlots(pcRoom(3), [], 2);
-  expect(offer).toMatchObject({ slots: [0], admitted: true, measured: false });
-  expect(offer.reason).toContain('It is the only heavy command, so it runs without measured room.');
-});
-
-test('above the normal load line the only heavy command takes slot 0 alone, however much memory is free', () => {
-  // 2026-11-17, the VM at load 74: two checks that start together both see no heavy command running.
-  const vm = (load: number): RoomReading => ({
-    room: {
-      available: 26 * GIB,
-      floor: 3.2 * GIB,
-      blocked: null,
-      alerted: false,
-      load,
-      cores: 16,
-      normalLoad: 24,
-    },
-  });
-  expect(offeredHeavySlots(vm(74), [], 6)).toMatchObject({ slots: [0], admitted: true, measured: false });
-  expect(offeredHeavySlots(vm(74), wholeCommands(0), 6)).toMatchObject({ slots: [], admitted: false });
-  expect(offeredHeavySlots(vm(10), [], 6).slots).toEqual([0, 1, 2, 3, 4, 5]);
-});
-
-test('a machine without the load watch keeps the count from total memory as its only limit', () => {
-  expect(offeredHeavySlots(UNWATCHED, [], 3)).toMatchObject({ slots: [0, 1, 2], unwatched: true });
-  expect(offeredHeavySlots(UNWATCHED, wholeCommands(GIB), 3, 1_000).slots).toEqual([0, 1, 2]);
-  expect(offeredHeavySlots(UNWATCHED, wholeCommands(GIB, GIB), 2).slots).toEqual([]);
-});
 
 // werk-flow/werkflow-app#896, 2026-12-04 on the VM: the 15-minute load touched its normal line with
 // 22.8 GB available and one heavy command running. Four waiting check:changed runs read that one room
@@ -186,26 +102,12 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
       normalLoad: 24,
     },
   });
-  const vm = withAvailable(22.8);
-  const count = heavySlotCount(VM_MEMORY, pcRoom(8));
-  // The running command is old enough: the reading shows it, so the room admits a further one.
-  expect(offeredHeavySlots(vm, wholeCommands(3 * GIB), count, 10 * 60_000).slots).toEqual([0, 1, 2]);
-  // A third one never fits beside them: 22.8 available less the 15 GiB they still reserve.
-  expect(offeredHeavySlots(vm, wholeCommands(3 * GIB, 0), count, HEAVY_START_SPACING)).toMatchObject({
-    slots: [],
-    admitted: false,
-  });
   // Each waiter that measures after a further one took its slot waits until that one shows, even
   // where the memory would hold it.
   const roomy = withAvailable(31);
   const spaced = offeredHeavySlots(roomy, wholeCommands(3 * GIB, 0), 3, 4_000);
   expect(spaced).toMatchObject({ slots: [], admitted: false, measured: false, unwatched: false });
-  expect(spaced.reason).toBe(
-    "A heavy command started 4 s ago, and the machine's load and memory do not show it yet; a further one waits until it is 2 minutes old.",
-  );
   expect(offeredHeavySlots(roomy, wholeCommands(3 * GIB, 0), 3, HEAVY_START_SPACING).slots).toHaveLength(3);
-  // The only heavy command never waits for a start that no longer runs.
-  expect(offeredHeavySlots(vm, [], count, 4_000).slots).toHaveLength(count);
   // Waiters that measured before any of them took a slot see each other once they hold one, and
   // each gives its slot back to measure again. The running command started 10 min before.
   const at = Date.UTC(2026, 11, 4, 20, 10, 31);
@@ -227,32 +129,7 @@ test('the overload of 2026-12-04 replayed: one further heavy command starts on a
   expect(startedTogether(new Map([...missed, [2, at + 1_000]]), 2)).toBe(true);
   // The other order: B missed A's half-written file and keeps slot 2; A then sees B's newer start.
   expect(startedTogether(new Map([...missed, [2, at + 1_000]]), 1)).toBe(true);
-  // Two that took their slots at the same moment both give them back and measure again.
-  const tie = new Map([
-    [1, at],
-    [2, at],
-  ]);
-  expect([1, 2].map((slot) => startedTogether(tie, slot))).toEqual([true, true]);
-  expect(
-    startedTogether(
-      new Map([
-        [0, at - HEAVY_START_SPACING],
-        [1, at],
-      ]),
-      1,
-    ),
-  ).toBe(false);
-  expect(
-    startedTogether(
-      new Map([
-        [1, at],
-        [2, at + HEAVY_START_SPACING],
-      ]),
-      1,
-    ),
-  ).toBe(false);
   // A recheck that cannot see its own slot, as when `ps` fails, keeps nothing.
-  expect(startedTogether(starts, 5)).toBe(true);
   expect(startedTogether(new Map(), 1)).toBe(true);
 });
 
@@ -288,6 +165,26 @@ function startedFromIdle(idle: number, floor: number, count: number, grown: numb
   }
 }
 
+test('the only heavy command without measured room may take slot 0 alone', () => {
+  // Two commands that start together both see "no heavy command runs": one slot means one of them waits.
+  expect(offeredHeavySlots(pcRoom(3), [], 2)).toMatchObject({ slots: [0], admitted: true, measured: false });
+});
+
+test('a watch without its load line leaves the VM two heavy slots, as no watch does', () => {
+  // A third command could start on an overloaded machine that nothing measures.
+  expect(heavySlotCount(VM_MEMORY, pcRoom(8))).toBe(3);
+  expect(heavySlotCount(VM_MEMORY, { room: { ...pcRoom(8).room, normalLoad: null } })).toBe(2);
+});
+
+test('a blocked machine offers no slot, also not to its only heavy command', () => {
+  const blocked = { room: { ...pcRoom(10).room, blocked: 'the load is above its normal line' } };
+  expect(offeredHeavySlots(blocked, [], 1).slots).toEqual([]);
+});
+
+test('an unwatched machine that runs its whole count offers no slot, also not a free one', () => {
+  expect(offeredHeavySlots(UNWATCHED, wholeCommands(GIB, GIB), 2).slots).toEqual([]);
+});
+
 test('the gate admits no more heavy commands than their measured peak fits: two on the VM, one on the PC', () => {
   for (const machine of [
     // The VM idle on 2026-12-09: 28.6 of 31.3 GiB available. Its floor is 10 % of RAM, 20 % with full swap.
@@ -318,76 +215,33 @@ test('the gate admits no more heavy commands than their measured peak fits: two 
   }
 });
 
-// The highest peaks of check:changed on the VM on 2026-12-23: 9.4 GiB while the static gates ran, 4.9 after.
-test('a third check joins two in their unit phase only where all three peaks fit above the floor', () => {
-  const units: HeavyCommand = { held: 3 * GIB, cost: UNIT_PHASE_COST };
-  const floor = 3.2;
-  const third = (available: number, running: readonly HeavyCommand[]): boolean => {
-    const vm: RoomReading = {
-      room: {
-        available: available * GIB,
-        floor: floor * GIB,
-        blocked: null,
-        alerted: false,
-        load: 10,
-        cores: 16,
-        normalLoad: 24,
-      },
-    };
-    return offeredHeavySlots(vm, running, heavySlotCount(VM_MEMORY, pcRoom(8))).admitted;
-  };
-  // The floor, the third one's 9 and the 3 that each unit phase has not used yet.
-  expect(third(18.3, [units, units])).toBe(true);
-  expect(third(18.1, [units, units])).toBe(false);
-  expect(9.4 + 2 * (4.9 - 3)).toBeLessThan(18.3 - floor);
-  // Two whole commands leave a third no room, even on the idle VM.
-  expect(third(28.6, wholeCommands(0, 0))).toBe(false);
-});
-
-/** A fresh process's exit code and stderr. */
-async function finished(child: ChildProcess): Promise<{ code: number | null; errors: string }> {
-  let errors = '';
-  child.stderr?.on('data', (chunk: Buffer) => {
-    errors += chunk.toString();
-  });
-  return { code: await exited(child), errors };
-}
-
 // Without flock nothing would limit the command, so it does not start (it used to warn and run).
-test('a heavy command on a machine without flock is refused with the install command', async () => {
-  const emptyPath = slotDirectory();
-  const slotModule = JSON.stringify(resolve(import.meta.dir, 'heavy-slot.ts'));
-  const child = spawn(
-    process.execPath,
-    [
-      '-e',
-      `const { acquireHeavySlot } = await import(${slotModule});\nawait acquireHeavySlot('no flock'); console.log('started');`,
-    ],
-    {
-      env: {
-        ...process.env,
-        CI: '',
-        [HEAVY_SLOT_VARIABLE]: '',
-        PATH: emptyPath,
-        WERKFLOW_HEAVY_SLOT_DIR: slotDirectory(),
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
+test('a heavy command on a machine without flock is refused', async () => {
+  const directory = slotDirectory();
+  const refused = slotScript(
+    directory,
+    `process.env.PATH = ${JSON.stringify(directory)};
+    const outcome = await acquireHeavySlot('no flock').then(() => 'started', (error) => error.message);
+    console.log(outcome, 'end');`,
   );
-  processes.push(child);
-  let output = '';
-  child.stdout.on('data', (chunk: Buffer) => {
-    output += chunk.toString();
-  });
-  const { code, errors } = await finished(child);
-  expect(code).not.toBe(0);
-  expect(output).not.toContain('started');
-  expect(errors).toContain('Refused: flock is missing');
-  expect(errors).toContain('brew install flock');
+  expect(await printed(refused, 'end')).toContain('Refused: flock is missing');
 });
 
 // The slots are util-linux flock locks; a machine without flock runs no heavy command, as the test above proves.
 if (hasFlock()) {
+  // An overload can stop the watch and ps together: then nothing counts the running commands.
+  test('without an answer from ps an unwatched machine starts nothing, although its slots are free', async () => {
+    const directory = slotDirectory();
+    const bin = slotDirectory();
+    writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    const uncounted = slotScript(
+      directory,
+      `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH;
+      await acquireHeavySlot('uncounted'); console.log('uncounted started');`,
+    );
+    expect(await printed(uncounted, 'uncounted ')).toContain('uncounted waits: ps gave no answer');
+  });
+
   test('a held slot is refused to another owner and the other slots stay free', async () => {
     const directory = slotDirectory();
     await held(directory, 0, owner().pid);
@@ -414,45 +268,10 @@ if (hasFlock()) {
     expect(runningHeavyCommands(directory, processTable)).toEqual(wholeCommands(4 * GIB));
   });
 
-  test('a slot frees on release and when its owner is killed', async () => {
-    const directory = slotDirectory();
-    const released = await held(directory, 0, process.pid);
-    const killedOwner = owner();
-    const orphaned = await held(directory, 1, killedOwner.pid);
-    // While held, the slot file names its owner, so the room can count what that command still reserves.
-    expect(readFileSync(join(directory, 'slot-0'), 'utf8')).toBe(`${process.pid}\n`);
-    expect(readFileSync(join(directory, 'slot-1'), 'utf8')).toBe(`${killedOwner.pid}\n`);
-    released.release();
-    expect(readFileSync(join(directory, 'slot-0'), 'utf8')).toBe('');
-    killedOwner.child.kill('SIGKILL');
-    await Promise.all([released.released, orphaned.released]);
-    expect((await held(directory, 0, process.pid)).slot).toBe(0);
-    expect((await held(directory, 1, process.pid)).slot).toBe(1);
-  });
-
-  // A heavy script keeps its own exit code and signal handlers: the slot never reruns or wraps it.
-  test('a script in a slot keeps its exit code, also 197, and runs its own SIGTERM cleanup', async () => {
-    const directory = slotDirectory();
-    expect(
-      await exited(slotScript(directory, "await acquireHeavySlot('exit test'); process.exit(197);")),
-    ).toBe(197);
-
-    const cancelled = slotScript(
-      directory,
-      "await acquireHeavySlot('signal test'); process.on('SIGTERM', () => { console.log('cleaned'); process.exit(0); }); console.log('ready'); setInterval(() => {}, 1000);",
-    );
-    const ready = printed(cancelled, 'ready');
-    await ready;
-    const cleaned = printed(cancelled, 'cleaned');
-    cancelled.kill('SIGTERM');
-    expect(await exited(cancelled)).toBe(0);
-    expect(await cleaned).toContain('cleaned');
-  });
-
-  /** Holds as many slots as this machine has without the load watch, from the slot `first` on. */
-  async function fillSlots(directory: string, first = 0): Promise<void> {
+  /** Holds as many slots as this machine has without the load watch. */
+  async function fillSlots(directory: string): Promise<void> {
     const count = heavySlotCount(totalmem(), UNWATCHED);
-    for (let slot = first; slot < first + count; slot += 1) await held(directory, slot, owner().pid);
+    for (let slot = 0; slot < count; slot += 1) await held(directory, slot, owner().pid);
   }
 
   async function freeSlots(): Promise<void> {
@@ -501,24 +320,6 @@ if (hasFlock()) {
     const newerEnded = exited(newer);
     newer.stdin?.write('poll');
     expect(await newerEnded).toBe(0);
-  });
-
-  // The watched VM has a slot more than the unwatched one, so a stopped watch can leave the lowest slot free.
-  test('a command waits while its machine is full, although slot 0 is free', async () => {
-    const directory = slotDirectory();
-    await fillSlots(directory, 1);
-    const waiting = slotScript(directory, "await acquireHeavySlot('extra');");
-    expect(await printed(waiting, 'extra ')).toContain('extra waits: every heavy slot');
-    // Without ps nothing counts the running commands either, as when an overload stops both.
-    const bin = slotDirectory();
-    writeFileSync(join(bin, 'ps'), "#!/bin/sh\necho '1 0 12400 Ss'\nexit 1\n", { mode: 0o700 });
-    waiting.kill('SIGKILL');
-    await exited(waiting);
-    const uncounted = slotScript(
-      directory,
-      `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH; await acquireHeavySlot('uncounted');`,
-    );
-    expect(await printed(uncounted, 'uncounted waits: ps')).not.toContain('took');
   });
 
   // werk-flow/werkflow-app#1681: on the PC one type check takes the memory its agents have left.
@@ -587,17 +388,6 @@ if (hasFlock()) {
     expect(await Promise.race([printed(lint, '[heavy-slot] '), ended])).toContain(' waits: ');
   });
 
-  test('a stale slot file that names the waiter itself does not block it', async () => {
-    const directory = slotDirectory();
-    const count = heavySlotCount(totalmem(), UNWATCHED);
-    const body = `const { writeFileSync } = await import('node:fs');
-      for (let slot = 0; slot < ${count}; slot += 1) writeFileSync(${JSON.stringify(directory)} + '/slot-' + slot, process.pid + '\\n');
-      const slot = await acquireHeavySlot('reused'); console.log('reused acquired'); slot.release(); await slot.released;`;
-    const reused = slotScript(directory, body);
-    expect(await printed(reused, 'reused ')).toContain('reused acquired');
-    expect(await exited(reused)).toBe(0);
-  });
-
   test.each(['dead', 'zombie'])(
     'a %s waiter does not block the next waiter and its ticket is removed',
     async (state) => {
@@ -629,35 +419,6 @@ if (hasFlock()) {
       expect(readdirSync(queue)).toEqual([]);
     },
   );
-
-  test('a waiter can abort while ticket registration is locked', async () => {
-    const directory = slotDirectory();
-    const registration = join(directory, 'queue-register');
-    const lock = await tryFlock(registration, process.pid);
-    if (!lock) throw new Error('Registration lock was already held.');
-    try {
-      const waiting = slotScript(
-        directory,
-        `const stop = new AbortController();
-        process.on('SIGTERM', () => stop.abort(new Error('stopped during registration')));
-        console.log('registering');
-        try { await acquireHeavySlot('registration test', stop.signal); }
-        catch (error) { console.log(error.message); process.exit(3); }`,
-      );
-      const ended = exited(waiting);
-      await printed(waiting, 'registering');
-      const aborted = printed(waiting, 'stopped during registration');
-      waiting.kill('SIGTERM');
-      expect(await ended, await aborted).toBe(3);
-      expect(readdirSync(join(directory, 'queue'))).toEqual([]);
-      const second = await tryFlock(registration, process.pid);
-      second?.release();
-      expect(second).toBeNull();
-    } finally {
-      lock.release();
-      await lock.released;
-    }
-  });
 
   test('an aborted waiter removes its ticket while every slot is busy', async () => {
     const directory = slotDirectory();

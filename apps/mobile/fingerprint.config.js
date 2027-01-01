@@ -44,12 +44,16 @@ const config = {
   extraSources: [
     // The previous sender would upload a draft's photos before its author released them.
     { type: 'contents', id: 'reportPhotoStore', contents: '1', reasons: ['storeCompatibility'] },
-    // The older sender drops an accepted take without releasing the use or return it holds.
-    { type: 'contents', id: 'materialBookingStore', contents: '1', reasons: ['storeCompatibility'] },
+    // Version 1 takes a waiting lost membership without stopping the bookings, and would send them.
+    { type: 'contents', id: 'materialBookingStore', contents: '2', reasons: ['storeCompatibility'] },
     // Older senders cannot settle an outcome or recover its refusal.
     { type: 'contents', id: 'visitOutcomeStore', contents: '1', reasons: ['storeCompatibility'] },
     // Version 1 reads a decision refusal as lost membership and would expire unrelated work.
     { type: 'contents', id: 'customerDecisionStore', contents: '2', reasons: ['storeCompatibility'] },
+    // An older reader does not know the mark of an ended session and would open that session.
+    { type: 'contents', id: 'sessionEndMark', contents: '1', reasons: ['storeCompatibility'] },
+    // Older senders do not see a stop that waits beside the database and would send its time again.
+    { type: 'contents', id: 'timeStopStore', contents: '1', reasons: ['storeCompatibility'] },
     ...builders.map((file) => ({
       type: /** @type {const} */ ('dir'),
       filePath: relative(__dirname, dirname(file)).split(sep).join('/'),

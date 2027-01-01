@@ -3,7 +3,7 @@ import { ListResultRow } from '@/components/shared/list-rows';
 
 type Props =
   | { loading: true }
-  | { loading?: false; title: string; amount: ReactNode; menu: ReactNode; meta: ReactNode };
+  | { loading?: false; title: ReactNode; amount: ReactNode; menu: ReactNode; meta: ReactNode };
 
 /** Trim list padding to record spacing. The menu slot stays beside the first line even after reversal. */
 export function PaymentRow(props: Props) {

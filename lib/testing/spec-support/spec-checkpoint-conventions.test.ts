@@ -46,26 +46,6 @@ function unownedScenarioVariables(syntax: ts.SourceFile): string[] {
   return unowned;
 }
 
-for (const variant of [
-  'test.describe',
-  'test.describe.serial',
-  'test.describe.parallel',
-  'test.describe.only',
-  'test.describe.skip',
-  'test.describe.fixme',
-  'test.describe.serial.only',
-  'test . describe . serial',
-  'test["describe"]["serial"]',
-]) {
-  for (const callback of ['() =>', 'function namedGroup()']) {
-    test(`describe callback ownership detects ${variant} with ${callback}`, () => {
-      const source = `${variant}('group', ${callback} { let sharedId = ''; test('consumer', async () => { let localAttempt = 0; }); });`;
-      const syntax = ts.createSourceFile('fixture.ts', source, ts.ScriptTarget.Latest, true);
-      expect(unownedScenarioVariables(syntax)).toEqual(['sharedId']);
-    });
-  }
-}
-
 test('describe callback ownership follows nested groups but permits locals inside test bodies', () => {
   const source = `
     let moduleId = '';

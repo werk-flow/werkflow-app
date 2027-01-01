@@ -30,6 +30,7 @@ import {
   getDefaultTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs, UNANSWERED_RPC } from './action-boundary-world';
+import { seenRows } from './in-memory-admin';
 import { installRequestWaits } from './request-waits';
 import { field, installPageWorld, renderTree } from './page-render';
 
@@ -220,7 +221,11 @@ async function expectDecision(
 }
 
 const review = (entryIds: string[], expected: string) =>
-  expectDecision(() => reviewEntries(entryIds, 'approved'), 'review_time_entries', expected);
+  expectDecision(
+    () => reviewEntries(seenRows(world.tables.time_entries ?? [], entryIds), 'approved'),
+    'review_seen_time_entries',
+    expected,
+  );
 const decideVacation = (requestId: string, expected: string) =>
   expectDecision(
     () => decideVacationRequest({ requestId, decision: 'reject', comment: 'Betriebsurlaub' }),
@@ -275,6 +280,27 @@ assert.deepEqual(await queuedTimeUsers(), []);
 actAs(adminId, 'admin');
 assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
 world.tables.organization_members = memberships ?? [];
+
+// An entry outside the caller's queue opens like one that is gone: for a member who approves no time,
+// and for the admin when the entry belongs to another organization, also of a person who works in both.
+// The same hours in the admin's own organization open.
+const ownOrganizationEntries = world.tables.time_entries;
+const hoursIn = (organizationId: string) =>
+  submission(employeeId, 3).map((row) => ({ ...row, organization_id: organizationId }));
+for (const [userId, role, organizationId, error] of [
+  [employeeId, 'employee', ORGANIZATION_A, 'stale_version'],
+  [adminId, 'admin', ORGANIZATION_B, 'stale_version'],
+  [adminId, 'admin', ORGANIZATION_A, null],
+] as const) {
+  const entries = hoursIn(organizationId);
+  world.tables.time_entries = entries;
+  actAs(userId, role);
+  const details = await getPendingSessionDetails(
+    entries.map((row) => ({ id: row.id, version: row.updated_at })),
+  );
+  assert.equal(details.success ? null : details.error, error, `${role}: entry of ${organizationId}`);
+}
+world.tables.time_entries = ownOrganizationEntries ?? [];
 
 // Selected time approvers Admin and field worker (P1-05): the field worker
 // approves Büro's entry but never their own; Büro, no longer a holder, sees

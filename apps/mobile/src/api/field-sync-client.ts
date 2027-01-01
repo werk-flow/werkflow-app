@@ -165,8 +165,8 @@ export function createFieldSyncClient({
     if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
     if (isForbidden(answer)) {
       // The server answers the same for one job that is not theirs. This read names no object, so its
-      // refusal is about the person.
-      if (asked.path === FIELD_SYNC_ME_PATH) session.end(binding, 'forbidden');
+      // refusal is about the person: with any membership left, the server would name that organization.
+      if (asked.path === FIELD_SYNC_ME_PATH) session.end(binding, 'no_membership');
       else {
         try {
           await asked.onForbidden?.();

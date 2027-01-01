@@ -6,6 +6,7 @@ export function useRealtimeRouterRefresh(): void {}
 export const addArticlePrice = unexpectedWrite;
 export async function adjustInventoryStock(input: unknown) {
   const refusal = await holdWrite('adjust-stock', input);
+  if (refusal === 'answer_lost') throw new Error('Failed to fetch');
   return refusal ? { success: false, error: refusal } : { success: true };
 }
 export const createInventoryLocation = unexpectedWrite;
@@ -15,7 +16,10 @@ export async function removeArticleSupplier(input: unknown) {
   const refusal = await holdWrite('remove-supplier', input);
   return refusal ? { success: false, error: refusal } : { success: true };
 }
-export const saveArticleSupplier = unexpectedWrite;
+export async function saveArticleSupplier(input: unknown) {
+  const refusal = await holdWrite('save-supplier', input);
+  return refusal ? { success: false, error: refusal } : { success: true, referenceId: 'reference' };
+}
 export async function upsertInventoryItem(input: unknown) {
   const refusal = await holdWrite('create-article', input);
   return refusal ? { success: false, error: refusal } : { success: true, item: { id: 'pipe' } };

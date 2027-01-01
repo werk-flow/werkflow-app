@@ -155,18 +155,19 @@ for (const visits of [1, 2])
     expect(title.y).toBeGreaterThan(tools.y + tools.height);
   });
 
-for (const project of [false, true])
-  test(`the frame shown before the office code arrives holds the place of the full ${project ? 'project' : 'standalone'} loading view`, async ({
+for (const [view, frame, loading] of [
+  ['standalone job', 'frame', 'loading'],
+  ['project job', 'project-frame', 'project-loading'],
+  ['project', 'office-project-frame', 'office-project-loading'],
+] as const)
+  test(`the frame shown before the office code arrives holds the place of the full ${view} loading view`, async ({
     page,
     context,
   }) => {
     const full = await context.newPage();
-    await Promise.all([
-      openRecord(page, project ? 'project-frame' : 'frame'),
-      openRecord(full, project ? 'project-loading' : 'loading'),
-    ]);
+    await Promise.all([openRecord(page, frame), openRecord(full, loading)]);
     for (const width of [375, 768, 1024, 1280, 1920]) {
-      const [frame, loading] = await Promise.all(
+      const [light, complete] = await Promise.all(
         [page, full].map(async (view) => {
           await view.setViewportSize({ width, height: 900 });
           return view.getByRole('main').evaluate((main) => {
@@ -193,8 +194,8 @@ for (const project of [false, true])
           });
         }),
       );
-      if (!frame || !loading) throw Error('missing view');
-      expect(frameBreaches(frame, loading), `at ${width}`).toEqual([]);
+      if (!light || !complete) throw Error('missing view');
+      expect(frameBreaches(light, complete), `at ${width}`).toEqual([]);
     }
   });
 

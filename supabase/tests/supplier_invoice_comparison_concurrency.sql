@@ -60,7 +60,7 @@ begin
     elsif document between 106 and 110 then
       perform public.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
     else
-      perform app_private.expect_supplier_credit(actor, org, gen_random_uuid(), invoice, 1, 100, 'Preis', true);
+      perform public.expect_supplier_credit(actor, org, gen_random_uuid(), invoice, 1, 100, 'Preis', true);
     end if;
   end loop;
 end $$
@@ -133,7 +133,7 @@ $$;
 -- A call of `name` by the Admin, or by the Büro member whose role another session changes.
 create function pg_temp.call(name text, arguments text, person text default '1') returns text language sql as $$
   select format('select %I.%I(%L, %L, gen_random_uuid(), %s)::text',
-    case when name = 'link_supplier_invoice_order' then 'public' else 'app_private' end, name,
+    case when name in ('link_supplier_invoice_order', 'expect_supplier_credit', 'settle_expected_supplier_credit') then 'public' else 'app_private' end, name,
     '10662000-0000-4000-8000-00000000000' || person, '10662000-0000-4000-8000-000000000010', arguments);
 $$;
 create function pg_temp.settle(credit integer, note integer) returns text language sql as $$
@@ -142,7 +142,7 @@ create function pg_temp.settle(credit integer, note integer) returns text langua
 $$;
 -- Approves the unchecked note and assigns it, in one call.
 create function pg_temp.assign(note integer, credit integer, key uuid default gen_random_uuid()) returns text language sql as $$
-  select format('select app_private.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, 100, 100, true)::text',
+  select format('select public.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, 100, 100, true)::text',
     '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', key, pg_temp.document(note),
     pg_temp.credit(credit));
 $$;
@@ -233,6 +233,19 @@ begin
       where entry.organization_id = '10662000-0000-4000-8000-000000000010'$q$) as seen(set_offs text))
     is distinct from '100 100 100' then
     raise exception 'three assignments must leave one set-off each';
+  end if;
+
+  -- The review saw a full set-off. A payment gets the same invoice lock first.
+  answer := pg_temp.race(format($q$select record_supplier_invoice_payment(
+    '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', %s,
+    gen_random_uuid(), 'payment', 50, (clock_timestamp() at time zone 'Europe/Berlin')::date)::text$q$,
+    pg_temp.document(104)), pg_temp.assign(119, 104));
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'an assignment racing a payment must refuse the old set-off: %', answer;
+  end if;
+  if (select seen.state from dblink('credit_first', format('select state from public.supplier_invoices
+      where id = %s', pg_temp.document(119))) as seen(state text)) is distinct from 'to_check' then
+    raise exception 'a payment that changes the set-off must leave the note unapproved';
   end if;
 
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.

@@ -8,6 +8,7 @@ import {
   useJobDetailRefreshHolds,
 } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
+import { ProjectRecordLoading } from '@/components/auftraege/project-detail/project-record-loading';
 import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import {
   JobProjectFact,
@@ -32,6 +33,8 @@ declare global {
     uiContractJobRecord?:
       | 'frame'
       | 'project-frame'
+      | 'office-project-frame'
+      | 'office-project-loading'
       | 'loading'
       | 'ready'
       | 'project'
@@ -58,8 +61,14 @@ export function EditJobContractFixture(): React.JSX.Element {
           initialActiveOrgCookieNeedsSync={false}
         >
           <RealtimeProvider>
-            {view?.endsWith('frame') ? (
-              <RecordLoadingFrame nested={view === 'project-frame'} />
+            {view === 'frame' ? (
+              <RecordLoadingFrame />
+            ) : view === 'project-frame' ? (
+              <RecordLoadingFrame record="project-job" />
+            ) : view === 'office-project-frame' ? (
+              <RecordLoadingFrame record="project" />
+            ) : view === 'office-project-loading' ? (
+              <ProjectRecordLoading />
             ) : view?.endsWith('loading') ? (
               <JobRecordLoading nested={view === 'project-loading'} />
             ) : (
