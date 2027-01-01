@@ -6,6 +6,7 @@ import {
   type MaterialDialogRow,
   type MaterialDialogState,
 } from '@/components/inventar/job-material-dialog-model';
+import { MaterialItemPicker } from '@/components/inventar/job-material-item-picker';
 import { fieldMaterialLine } from '@/components/inventar/job-material-line-row';
 import type { JobMaterialLine } from '@/lib/inventory/types';
 
@@ -116,5 +117,30 @@ describe('a booked material line', () => {
 
   test('a field worker sees no billing figure', () => {
     expect(renderLine({ ...takenLine, billableQuantity: 2 })).not.toContain('Abrechenbar');
+  });
+});
+
+describe('the material search', () => {
+  function renderPicker(showSupplier: boolean): string {
+    return renderToStaticMarkup(
+      <MaterialItemPicker
+        mode="take"
+        showSupplier={showSupplier}
+        search=""
+        onSearchChange={() => {}}
+        filteredItems={[]}
+        hasMoreItems={false}
+        catalogFailed={false}
+        isSearching={false}
+        searchFailed={false}
+        onRetrySearch={() => {}}
+        onAdd={() => {}}
+      />,
+    );
+  }
+
+  test('a field worker is never offered a supplier search', () => {
+    expect(renderPicker(false)).not.toContain('Lieferant');
+    expect(renderPicker(true)).toContain('Lieferant');
   });
 });

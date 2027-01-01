@@ -95,6 +95,12 @@ for (const [width, view] of [
         : main.getByRole('row').filter({ hasText: 'Heizzentrale erneuern' });
     await expect(project.getByText('28.12.2026 – 08.01.2027', { exact: true })).toBeVisible();
     await expect(project.getByRole('img', { name: 'Lara Stein' })).toBeVisible();
+    if (width === 375) {
+      const toggle = main.getByRole('button', { name: 'Projekt aufklappen', exact: true });
+      await expect(toggle).toBeVisible();
+      await toggle.click();
+      await expect(main.getByRole('button', { name: 'Projekt zuklappen', exact: true })).toBeVisible();
+    }
   });
 }
 

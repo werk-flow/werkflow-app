@@ -467,6 +467,8 @@ test('the own open Aufgaben show their count, and the links to Aufgaben and Kale
   await openStart(page, { stored: EMPTY_DAY });
   const personal = MAIN(page).getByRole('region', { name: 'Für dich', exact: true });
   await expect(personal.getByText('3 offen', { exact: true })).toBeVisible();
+  await page.evaluate(() => window.workerStartContract.setActionableCount(2));
+  await expect(personal.getByText('2 offen', { exact: true })).toBeVisible();
   for (const [name, href] of [
     ['Alle Aufgaben', '/aufgaben'],
     ['Kalender', '/kalender'],
@@ -735,6 +737,8 @@ test('a running all-day project visit shows its place and leads to its job, and 
   const dockTitle = MAIN(page).getByText('Jetzt: Wartung Gastherme', { exact: true });
   await expect(open).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
   await expect(MAIN(page).getByRole('paragraph').filter({ hasText: 'Wohnung Musterfrau' })).toBeVisible();
+  await expect(MAIN(page).getByRole('link', { name: 'Route', exact: true })).toHaveCount(0);
+  await expect(MAIN(page).getByRole('link', { name: 'Anrufen', exact: true })).toHaveCount(0);
   await open.focus();
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 550 });

@@ -262,6 +262,8 @@ test('„Angebot anlegen“ is busy while the offers load and opens nothing over
   await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
   await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeEditable();
   await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
   await expect(create).not.toHaveAttribute('aria-busy');
   await create.click();
