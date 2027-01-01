@@ -27,7 +27,7 @@ export type AccessCheck = 'entering' | 'restored' | 'confirmed' | 'outdated' | N
 
 export type SessionState =
   | { readonly status: 'loading' }
-  /** `wipeFailed`: the phone could not delete the stored session, so the next start would open it. */
+  /** `wipeFailed`: the phone could not delete the stored session, or neither mark nor delete it yet. */
   | { readonly status: 'signedOut'; readonly reason: EndReason | null; readonly wipeFailed: boolean }
   | { readonly status: 'signedIn'; readonly check: AccessCheck };
 
@@ -117,7 +117,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
 
   /** Opens the app with the session this phone kept. */
   async function restore(): Promise<void> {
-    // A key store that does not answer opens nothing, and deletes nothing: the next start asks again.
+    // A phone that does not answer opens nothing, and deletes nothing: the next start asks again.
     const stored = await store.load().catch(() => undefined);
     if (state.status !== 'loading') return;
     if (stored) return begin(stored, 'restored');
@@ -147,7 +147,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function end(binding: Binding, reason: EndReason | null): void {
     if (!liveFor(binding)) return;
     live = null;
-    setState({ status: 'signedOut', reason, wipeFailed: false });
+    // Without the mark the session is not over before its deletion worked, so the page says so until then.
+    setState({ status: 'signedOut', reason, wipeFailed: !store.markEnded() });
     void wipe();
   }
 

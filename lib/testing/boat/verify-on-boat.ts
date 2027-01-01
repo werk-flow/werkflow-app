@@ -480,7 +480,7 @@ export async function withRunFolder(
 }
 
 /** Uploads the packed run and the script that runs it to the machine's home folder. */
-async function uploadRun(
+export async function uploadRun(
   machine: Machine,
   run: { repository: string; folder: string; bundle: boolean },
   context: TransferContext,

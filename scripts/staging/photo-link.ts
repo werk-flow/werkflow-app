@@ -46,7 +46,7 @@ import {
 } from '../../tests/golden/support/steps/requests';
 import { customerPicker } from '../../tests/golden/support/steps/shared';
 import {
-  loadKit,
+  startJourney,
   readDev,
   readPhotoAttempts,
   runPhotoJourney,
@@ -56,7 +56,7 @@ import {
 } from './kit';
 import { choosePicture, issuedLink, onboardReleasedAdmin, openAutomations } from './photo-steps';
 
-const kit = loadKit();
+const kit = await startJourney('photo-link');
 const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
 const customer = 'Jule Musterbogen';
 const details = 'Seit heute früh bleibt das Wasser kalt.';
