@@ -354,15 +354,16 @@ export function createPhotos({
     send,
     tidy,
     dropSources,
-    emptyPicker: (current: () => boolean) =>
-      inTurn(async () => {
-        if (platform !== 'android') return true;
+    async emptyPicker(current: () => boolean) {
+      if (platform !== 'android') return true;
+      return inTurn(async () => {
         for (const uri of await files.pickerFiles(true)) {
           if (!current()) return false;
           if (!inUse?.(uri)) await files.removeSource(uri).catch(() => undefined);
         }
         return (await files.pickerFiles(true)).length === 0;
-      }),
+      });
+    },
     async recoverPicker() {
       if (platform !== 'android') return null;
       const [uri, ...others] = await files.pickerFiles(true);

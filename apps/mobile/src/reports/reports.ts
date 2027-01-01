@@ -544,10 +544,12 @@ export function createReports({
       return discarded;
     },
     picker: { clear: store.clearPicker, empty: photos.emptyPicker, recover: photos.recoverPicker },
-    canRecover: ({ owner, reportId }: OpenReport, fromFolder = false) =>
-      keyOf(ownerNow()) === keyOf(owner)
-        ? store.canRecover(owner, reportId, fromFolder).catch(() => false)
-        : Promise.resolve(false),
+    /** Whether the report may take its picture back. Asked for the folder, a store that does not answer throws. */
+    async canRecover({ owner, reportId }: OpenReport, fromFolder = false): Promise<boolean> {
+      if (keyOf(ownerNow()) !== keyOf(owner)) return false;
+      const answer = store.canRecover(owner, reportId, fromFolder);
+      return fromFolder ? answer : answer.catch(() => false);
+    },
     /** On leaving and before reopening, wait for the last letters and require a current read. */
     async left(): Promise<boolean> {
       const current = session.binding();

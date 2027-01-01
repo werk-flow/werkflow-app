@@ -74,14 +74,18 @@ export async function pickForReport(
     if (!pick && pending && !('assets' in pending)) return 'failed';
     const left = pending && 'assets' in pending ? picturesOf(pending) : [];
     if (!pick) {
-      if (pending !== null || !(await prepare(true))) return left;
-      if (!current()) return null;
+      if (pending !== null) return left;
+      // A store that does not answer says nothing about the folder. The claim stays for the next opening.
+      const emptied = await prepare(true).catch(() => null);
+      if (emptied === null || !current()) return null;
+      if (!emptied) return [];
       const uri = await picker.recover();
       if (!current()) return null;
       return uri ? [{ uri, name: undefined }] : [];
     }
     // A previous picker's result must never acquire this new draft's identity.
-    for (const { uri } of left) await discard(uri);
+    // A file that stays is still in the folder below, so the picker then opens without a claim.
+    for (const { uri } of left) await discard(uri).catch(() => undefined);
     if (!current()) return null;
     const empty = await picker.empty(current).catch(() => false);
     if (!current() || !(await prepare(empty)) || !current()) return null;

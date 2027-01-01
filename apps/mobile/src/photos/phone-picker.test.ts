@@ -301,3 +301,52 @@ test('a superseded revision cannot save the recovered photo and the next start d
   await app(phone).photos.tidy();
   expect(phone.disk.cache.has(newFile)).toBe(false);
 });
+
+test('a store that fails only at the folder check keeps the claim and its photo', async () => {
+  const { phone, running, next } = await handover();
+  await pick(running, next, async () => []);
+  phone.disk.cache.set(newFile, 700);
+  phone.database.phone.meddle = (sql) => {
+    if (sql.includes('picker_emptied_at = changed_at')) throw new Error('database is locked');
+  };
+  expect(await pick(running, next, null)).toBeNull();
+  phone.database.phone.meddle = () => undefined;
+  await running.photos.tidy();
+  expect(await pick(running, next, null)).toEqual([{ uri: newFile, name: undefined }]);
+});
+
+test('an old Expo result whose file cannot be deleted opens the camera without a claim', async () => {
+  const { phone, running, next } = await handover();
+  pending = { assets: [{ uri: oldFile }] };
+  phone.files.removeSource = async () => {
+    throw new Error('busy');
+  };
+  const launch = mock(async (): Promise<[]> => []);
+  expect(await pick(running, next, launch)).toEqual([]);
+  expect(launch).toHaveBeenCalledTimes(1);
+  expect(phone.disk.cache.has(oldFile)).toBe(true);
+  expect(await running.reports.canRecover(next)).toBe(false);
+});
+
+test('a save in progress never holds the iPhone camera back', async () => {
+  pending = null;
+  const phone = newPhone('ios');
+  const running = app(phone);
+  await running.signIn('ben');
+  phone.disk.cache.set(oldFile, 500);
+  const started = Promise.withResolvers<void>();
+  const slow = Promise.withResolvers<null>();
+  phone.files.keep = () => {
+    started.resolve();
+    return slow.promise;
+  };
+  const saving = running.reports.addPhotos(freshReport(running), [{ uri: oldFile }]);
+  await started.promise;
+  // The save ends only once the camera is open.
+  const opened = await pick(running, freshReport(running), async () => {
+    slow.resolve(null);
+    return [];
+  });
+  expect(opened).toEqual([]);
+  await saving;
+});
