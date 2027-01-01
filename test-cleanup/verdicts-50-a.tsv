@@ -1,0 +1,178 @@
+tests/audit/lab/field.spec.ts#1	keep	no	Measured daily journey: opening today's job gains requests or renders	-
+tests/audit/lab/field.spec.ts#2	keep	no	Measured daily journey: ticking a checklist point gains requests or answers late	-
+tests/audit/lab/field.spec.ts#3	keep	no	Measured daily journey: saving an Arbeitsnachweis gains requests or renders	-
+tests/audit/lab/field.spec.ts#4	keep	yes	Measured daily journey: clocking in and out gains requests, or the idle clock polls	-
+tests/audit/lab/field.spec.ts#5	keep	yes	Measured daily journey: field pages start polling while the clock runs	-
+tests/audit/lab/office.spec.ts#1	keep	no	Measured daily journey: opening a job and going back rereads the list	-
+tests/audit/lab/office.spec.ts#2	keep	no	Measured daily journey: customer search sends more requests per query	-
+tests/audit/lab/office.spec.ts#3	keep	no	Measured daily journey: creating a job gains requests or a slow first answer	-
+tests/audit/lab/office.spec.ts#4	keep	no	Measured daily journey: moving a visit rereads the whole calendar	-
+tests/audit/lab/office.spec.ts#5	keep	yes	Measured daily journey: approving a time submission gains requests or renders	-
+tests/audit/lab/office.spec.ts#6	keep	no	Measured daily journey: opening the task list gains requests	-
+tests/audit/lab/office.spec.ts#7	keep	no	Measured daily journey: opening employee settings gains requests	-
+tests/audit/lab/office.spec.ts#8	keep	no	Measured daily journey: resting office pages start polling or rendering	-
+tests/audit/performance/calendar-live.spec.ts#1	keep	yes	A colleague's started clock no longer reaches open dashboards, or makes them reread unrelated lists	-
+tests/audit/performance/calendar-live.spec.ts#2	keep	yes	A created or removed closure no longer reaches an open calendar	-
+tests/audit/performance/calendar-live.spec.ts#3	keep	yes	A provisional time correction stays hidden or remains after withdrawal in an open calendar	-
+tests/audit/performance/calendar.spec.ts#1	keep	no	Seeds the typical profile every following measurement in the group needs	-
+tests/audit/performance/calendar.spec.ts#2	keep	no	Calendar entry, drops or view switches exceed their time budget on real data	-
+tests/audit/performance/calendar.spec.ts#3	keep	no	A held or failed real read leaves old calendar rows editable	-
+tests/audit/performance/field.spec.ts#1	keep	yes	The clock answers late or shows a saved state before the server confirmed it	-
+tests/audit/performance/field.spec.ts#2	keep	yes	An approval does not reach the employee's open history within the live limit	-
+tests/audit/performance/lists.spec.ts#1	keep	no	Seeds the typical profile every following measurement in the group needs	-
+tests/audit/performance/lists.spec.ts#2	keep	no	Customer, job or other office lists exceed their budget on the typical profile	-
+tests/audit/performance/lists.spec.ts#3	keep	no	A new assignment does not reach the open job list within the live limit	-
+tests/audit/performance/lists.spec.ts#4	keep	no	Records beyond the first page become unreachable by pages, search or the project's job picker	-
+tests/audit/performance/planning-benchmark.spec.ts#1	keep	no	Overlapping saves lose changes or planning openings exceed the fixed limit	-
+tests/audit/pagination/list-pagination.spec.ts#1	keep	no	Inventory filters see only the loaded page, or edit and create break beyond it	-
+tests/audit/pagination/list-pagination.spec.ts#2	keep	no	Document link targets beyond the first page stay empty, or filters miss later rows	-
+tests/audit/problem-reports/report-a-problem.spec.ts#1	keep	yes	Phone report sends an unredacted screenshot, or the reporter cannot find the report	-
+tests/audit/problem-reports/report-a-problem.spec.ts#2	keep	yes	Desktop report sends an unredacted screenshot, or the office cannot find the report	-
+tests/audit/problem-reports/screenshot-redraw.spec.ts#1	keep	yes	A real customer or job value survives in the redrawn screenshot	-
+tests/audit/problem-reports/support-queue.spec.ts#1	keep	yes	Support's answer misses the reporter, or the wrong colleague sees it	-
+tests/audit/problem-reports/support-queue.spec.ts#2	keep	yes	A report filed for a caller does not reach that caller	-
+tests/audit/wave-1/a1-auftraege.spec.ts#1	keep	yes	Removed assignee keeps access, or deleting a job fails or leaves it listed	-
+tests/audit/wave-1/a1-auftraege.spec.ts#2	keep	no	Parking a project drags finished jobs along, or unplanning wrongly counts as parking	-
+tests/audit/wave-1/a1-auftraege.spec.ts#3	keep	no	Checklist order, the person who ticked, or the completion date is lost	-
+tests/audit/wave-1/a1-auftraege.spec.ts#4	keep	no	Real list filters, undated choice, project expansion or live insert break between screen and database	-
+tests/audit/wave-1/a1-auftraege.spec.ts#5	keep	no	Chosen job columns leak to another user or disappear after reload	-
+tests/audit/wave-1/a1-auftraege.spec.ts#6	keep	no	Assigning from readiness skips the planning check; also named cover of an earlier cut	-
+tests/audit/wave-1/a1-dokumente.spec.ts#1	rows	no	The Büro run goes: same page, same bar, same rights, only the two clicks swapped; the admin run stays ~4 s	a1-dokumente.spec.ts#1 admin run; document-upload.spec.ts "a checkbox adds one row, and the head shows a part, then all, then none"
+tests/audit/wave-1/a1-dokumente.spec.ts#2	rows	no	Lines 152–226 go: throttled 6 MB upload with progress samples; batch, folder and drop uploads stay ~15 s	gg-00 "Mitarbeiter lädt ein Dokument über 4,5 MB auf den Auftrag hoch, Büro sieht es in der Bibliothek"; rising percent values: nothing, accepted
+tests/audit/wave-1/a1-dokumente.spec.ts#3	keep	no	Moving or copying loses files or folders, or a work link points to the wrong record	-
+tests/audit/wave-1/a1-dokumente.spec.ts#4	keep	yes	Trash, restore, permanent deletion, version or history of a document breaks	-
+tests/audit/wave-1/a1-dokumente.spec.ts#5	rows	no	Lines 467–488 go: Büro library upload seen by admin, with a reload fallback, proves only persistence; employee upload, view and download stay ~5 s	a1-dokumente.spec.ts#2 (library upload survives a reload); gg-00 "Mitarbeiter lädt ein Dokument über 4,5 MB auf den Auftrag hoch, Büro sieht es in der Bibliothek"
+tests/audit/wave-1/a1-inventar.spec.ts#1	keep	no	Planned and unplanned material taking no longer updates job need, stock or project totals	-
+tests/audit/wave-1/a1-inventar.spec.ts#2	keep	no	Cancelling or reopening a job leaves wrong open material need in another session	-
+tests/audit/wave-1/a1-inventar.spec.ts#3	keep	no	Automatic derivation restores the material need of a cancelled project wrongly	-
+tests/audit/wave-1/a1-inventar.spec.ts#4	rows	no	Lines 419 and 421 (create consumable and asset) and 456–459 (click every view) go; tool item and all filters stay ~5 s	Option check in lines 372–376 of the same case; audit/layout surfaces-inventory (opens every inventory tab)
+tests/audit/wave-1/a1-inventar.spec.ts#5	rows	yes	The three captureTransferState calls and helper lines 83–117 go: twelve screenshots nobody compares; booking, totals and history stay ~20 s	audit/layout surfaces-inventory (transfer dialog and every inventory tab, both themes, all widths)
+tests/audit/wave-1/a1-inventar.spec.ts#6	keep	yes	Employee gains office inventory actions, or refill and return book the wrong location	-
+tests/audit/wave-1/a1-inventar.spec.ts#7	keep	yes	Stock goes negative, or a movement loses its amount, reason or person	-
+tests/audit/wave-1/a1-inventar.spec.ts#8	keep	no	Import books before the preview or repeats silently; also named cover of an earlier cut	-
+tests/audit/wave-1/a1-kalender.spec.ts#1	keep	yes	Plan and working-time filters mix, or an employee sees planning they should not	-
+tests/audit/wave-1/a1-kalender.spec.ts#2	delete	no	Month drag with a reasoned warning is repeated more strictly in A5, with cancel and database state ~7 s	a5-aufgaben-qualifikationen.spec.ts#3 (same role and month drag, warning, revert, reason, stored date)
+tests/audit/wave-1/a1-kalender.spec.ts#3	keep	no	Calendar create, resize, change of person or parking by drag no longer saves	-
+tests/audit/wave-1/a1-kalender.spec.ts#4	keep	yes	Time entry from the calendar or block separation fails; also named cover of an earlier cut	-
+tests/audit/wave-1/a1-kunden.spec.ts#1	keep	no	Title error stays hidden behind the dialog footer, so submitting seems to do nothing	-
+tests/audit/wave-1/a1-kunden.spec.ts#2	keep	no	A job is submitted without the team members still loading	-
+tests/audit/wave-1/a1-kunden.spec.ts#3	keep	no	A retired template version silently changes or disappears from the draft	-
+tests/audit/wave-1/a1-kunden.spec.ts#4	rows	no	Lines 200–211 go: the slowly typed second search; the filled search in lines 196–199 stays ~5 s	job-list-filters.spec.ts "typing shows at once, asks once after 250 ms…"; list-navigation.spec.ts "rapid searches retain the latest request…"
+tests/audit/wave-1/a1-kunden.spec.ts#5	rows	no	Lines 450–462 go: cancel override and automatic derivation; progress from jobs to 100 % still works without them ~3 s	p1-14.spec.ts#5 (admin overrides the project, derives again, database state checked)
+tests/audit/wave-1/a1-kunden.spec.ts#6	keep	yes	A customer with work is deleted, or deleting a project deletes its jobs	-
+tests/audit/wave-1/a1-organisation.spec.ts#1	keep	yes	Sign-up, first organization, or automatic clock-out at sign-out fails	-
+tests/audit/wave-1/a1-organisation.spec.ts#2	keep	yes	Join code gives access before approval, or approval never opens the app	-
+tests/audit/wave-1/a1-organisation.spec.ts#3	keep	yes	Organization switch during a running clock books time in the wrong organization	-
+tests/audit/wave-1/a1-organisation.spec.ts#4	keep	yes	Employee reaches manager pages or settings	-
+tests/audit/wave-1/a1-zeiten.spec.ts#1	keep	yes	Overlapping or reversed manual times are stored	-
+tests/audit/wave-1/a1-zeiten.spec.ts#2	keep	yes	A manager's correction, reassignment or deletion changes the wrong recorded block	-
+tests/audit/wave-1/a1-zeiten.spec.ts#3	keep	yes	History filters hide or mix recorded time of people or periods	-
+tests/audit/wave-1/a1-zeiten.spec.ts#4	keep	yes	Büro changes the break rule, or a new rule rewrites completed history	-
+tests/audit/wave-1/a2-anfragen.spec.ts#1	keep	no	Matching an existing customer erases the original caller's facts	-
+tests/audit/wave-1/a2-anfragen.spec.ts#2	keep	no	A late number suggestion overwrites the typed number; clarify, close or reopen is not stored	-
+tests/audit/wave-1/a2-anfragen.spec.ts#3	keep	no	A request converts twice, or the project loses its link back	-
+tests/audit/wave-1/a2-anfragen.spec.ts#4	rows	no	Lines 244–276 go: a first dialog opened only to read option lists; the full capture afterwards stays ~3 s	lib/requests/types.test.ts "each selection order lists every labelled value exactly once"; the same case picks category, urgency, source and assignee afterwards
+tests/audit/wave-1/a2-anfragen.spec.ts#5	keep	yes	Request attachment cannot be opened, or removal skips the trash	-
+tests/audit/wave-1/a2-anfragen.spec.ts#6	keep	no	Closing stores the wrong reason, or a converted request stays editable	-
+tests/audit/wave-1/a2-anfragen.spec.ts#7	keep	no	Conversion loses customer, site, contact or priority, or plans and dispatches unasked	-
+tests/audit/wave-1/a2-anfragen.spec.ts#8	keep	no	Request search misses caller, customer or number, or a status shows wrong rows	-
+tests/audit/wave-1/a2-anfragen.spec.ts#9	keep	yes	Employee sees requests in the navigation	-
+tests/audit/wave-1/a2-beziehungen.spec.ts#1	keep	no	A follow-up whose owner left disappears instead of reaching both managers	-
+tests/audit/wave-1/a2-beziehungen.spec.ts#2	keep	no	Customer history loses a source, its person, or filters the wrong entries	-
+tests/audit/wave-1/a2-beziehungen.spec.ts#3	keep	yes	An e-mail goes out although the customer's preference forbids it	-
+tests/audit/wave-1/a2-stammdaten.spec.ts#1	keep	no	Two main contacts remain, restoring fails, or the customer address is not usable as site	-
+tests/audit/wave-1/a2-stammdaten.spec.ts#2	keep	no	Duplicate customer numbers are accepted, or a typed number is replaced	-
+tests/audit/wave-1/a2-stammdaten.spec.ts#3	keep	no	Changing a project's customer overwrites or loses the site and contact of its jobs	-
+tests/audit/wave-1/a3-personal.spec.ts#1	keep	yes	Planned conditions apply early, or personal file values are lost or shown wrongly	-
+tests/audit/wave-1/a3-personal.spec.ts#2	keep	yes	Employment or access state is missing, so a blocked person looks active	-
+tests/audit/wave-1/a3-personal.spec.ts#3	keep	yes	Changing closures or holidays rewrites past days	-
+tests/audit/wave-1/a3-personal.spec.ts#4	keep	yes	The working-time model gives a wrong daily target or overtime	-
+tests/audit/wave-1/a3-personal.spec.ts#5	keep	yes	Employee reads others' responsibilities, or Büro may edit what it should only read	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#1	keep	yes	Vacation balance uses an outdated employment condition	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#2	keep	yes	Vacation preview counts holidays, free days or closures as vacation days	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#3	keep	yes	Other absence reduces vacation, skips the correction reason, or asks for a diagnosis	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#4	keep	yes	Approval reveals the kind of another absence or lists jobs outside the period	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#5	keep	yes	Half vacation day gives a full target, or employees see others' absence states	-
+tests/audit/wave-1/a4-abwesenheit.spec.ts#6	keep	yes	Half sick day keeps the full target, or the person cannot cancel it	-
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#1	keep	yes	Task list shows others' requests, loses reasons, or marks unread entries wrongly; holds badge covers	-
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#2	keep	no	Team plans people outside their membership dates, or silently drops those without access	-
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#3	keep	yes	Missing or expired qualification plans without warning, or the override reason is lost	-
+tests/audit/wave-1/a6-planung.spec.ts#1	keep	no	Büro cannot plan, night work splits at midnight, or multi-day visits lose a day	-
+tests/audit/wave-1/a6-planung.spec.ts#2	keep	no	Weekly series ignores the added weekday or plans wrong dates	-
+tests/audit/wave-1/a6-planung.spec.ts#3	keep	no	Series stops short of 18 months, or extending creates duplicates	-
+tests/audit/wave-1/a6-planung.spec.ts#4	keep	no	Editing a series changes past visits, or cancelled visits disappear	-
+tests/audit/wave-1/a6-planung.spec.ts#5	keep	yes	Pending vacation is not warned, or an outdated confirmation still saves	-
+tests/audit/wave-1/a6-planung.spec.ts#6	keep	yes	Closure, holiday, vacation or sickness no longer explains a capacity conflict	-
+tests/audit/wave-1/a6-planung.spec.ts#7	keep	yes	Employees see others' visits, or people without login vanish from planning	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#1	keep	no	Readiness shows unknown tools, material or qualifications as ready	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#2	keep	no	Travel-time conflict stays silent, or the employee cannot confirm the dispatch	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#3	keep	no	Changing recipients drops confirmations, or someone without login counts as confirmed	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#4	keep	no	Question never reaches managers, or a changed place keeps old confirmations valid	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#5	keep	no	Cancelled dispatch stays on the worker's job, or resending reuses the old note	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#6	keep	no	Parking leaves an acknowledged dispatch active, or the due review never becomes a task	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#7	keep	no	Moved visit hides the broken customer promise, or withdrawal loses its reason	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#8	keep	no	Batch moves today's visit, or a refused batch moves some visits anyway	-
+tests/audit/wave-1/a7-einsaetze.spec.ts#9	keep	no	Batch saves without the conflict reason, or moved series visits lose their series	-
+tests/audit/wave-2/p1-13.spec.ts#1	keep	yes	Employee opens templates, or a colleague's change overwrites the open draft	-
+tests/audit/wave-2/p1-13.spec.ts#2	keep	no	Publishing loses tasks, evidence, material, qualifications or dependencies of the draft	-
+tests/audit/wave-2/p1-13.spec.ts#3	rows	no	Lines 361–376 go: employee completes a point and reloads; reading the snapshot and the missing apply button stay ~2 s	golden p1-13 "The field worker sees the snapshot and completes a point" step; golden p1-16 (stored person of the status change)
+tests/audit/wave-2/p1-13.spec.ts#4	keep	no	Archived template remains selectable, or archiving erases its application history	-
+tests/audit/wave-2/p1-13.spec.ts#5	keep	no	Applying a template twice adds duplicate points without warning, or misses project rows	-
+tests/audit/wave-2/p1-13.spec.ts#6	rows	no	Lines 628–672 go: four pages opened only to see the picker, which one shared job form always renders; request conversion stays ~8 s	components/auftraege/forms/create-job-form-sections.tsx, used by all four; golden p1-13 "Create an assigned job from the template"
+tests/audit/wave-2/p1-13.spec.ts#7	keep	yes	Another organization sees a template, or a retired qualification is used silently	-
+tests/audit/wave-2/p1-14.spec.ts#1	keep	yes	Employee gets manager transitions, or a stale status change wins; named cover of earlier cuts	-
+tests/audit/wave-2/p1-14.spec.ts#2	keep	no	Blocker, owner or review date diverge between page, task and parking; named cover	-
+tests/audit/wave-2/p1-14.spec.ts#3	keep	no	Work starts before its predecessor, or a dependency cycle is accepted	-
+tests/audit/wave-2/p1-14.spec.ts#4	keep	no	Job completes or hands over with open mandatory work, or readiness stays stale	-
+tests/audit/wave-2/p1-14.spec.ts#5	keep	no	Project state ignores its jobs, or parking and override lose jobs or reasons	-
+tests/audit/wave-2/p1-15.spec.ts#1	keep	yes	Wrong role records evidence, or a structured kind stores incomplete facts	-
+tests/audit/wave-2/p1-15.spec.ts#2	keep	yes	Saved evidence is changed in place, or a stale edit overwrites a newer revision	-
+tests/audit/wave-2/p1-15.spec.ts#3	keep	yes	Author approves own evidence, or a voided record leaves the history	-
+tests/audit/wave-2/p1-15.spec.ts#4	keep	yes	Customer signature, outcome or linked sources are missing from the exported evidence	-
+tests/audit/wave-2/p1-16.spec.ts#1	keep	yes	Field pack shows office data, or lacks address, contact or instructions	-
+tests/audit/wave-2/p1-16.spec.ts#2	keep	no	Confirming a dispatch changes execution state, or two next steps appear	-
+tests/audit/wave-2/p1-16.spec.ts#3	keep	no	Work completes with open mandatory steps, or interruption and reopening lose state	-
+tests/audit/wave-2/p1-16.spec.ts#4	keep	yes	Field worker sees prices or others' time; named cover of an earlier material cut	-
+tests/audit/wave-2/p1-16.spec.ts#5	keep	yes	Worker keeps the job open after losing the assignment	-
+tests/audit/wave-2/p1-17.spec.ts#1	keep	yes	Employee opens the handover, or opening it before completion creates a draft	-
+tests/audit/wave-2/p1-17.spec.ts#2	keep	yes	Ticks or Back show stale handover content; named cover of an earlier cut	-
+tests/audit/wave-2/p1-17.spec.ts#3	keep	yes	Released project package changes when a job's handover gets a successor	-
+tests/audit/wave-2/p1-18.spec.ts#1	keep	no	Component loses its parent equipment, or unknown facts look like known ones	-
+tests/audit/wave-2/p1-18.spec.ts#2	keep	no	Duplicate serial number is stored, or its refusal stays invisible	-
+tests/audit/wave-2/p1-18.spec.ts#3	keep	no	A refused replacement loses the entered choices or books twice	-
+tests/audit/wave-2/p1-18.spec.ts#4	keep	no	Equipment links to work at another customer's site	-
+tests/audit/wave-2/p1-18.spec.ts#5	keep	yes	Correcting a replacement erases one of the two equipment histories	-
+tests/audit/wave-2/p1-19.spec.ts#1	keep	no	Case search by equipment fails, or shows a link nobody made	-
+tests/audit/wave-2/p1-19.spec.ts#2	keep	no	A case links to a job at another site	-
+tests/audit/wave-2/p1-19.spec.ts#3	keep	no	A stale edit silently overwrites a colleague's newer case state	-
+tests/audit/wave-2/p1-19.spec.ts#4	keep	no	An uploaded document lands on the wrong service case or none	-
+tests/audit/wave-2/p1-20.spec.ts#1	keep	no	Second maintenance plan for the same equipment is created without a reason	-
+tests/audit/wave-2/p1-20.spec.ts#2	keep	no	Linking a case to due work creates an unwanted job or loses the link	-
+tests/audit/wave-2/p1-20.spec.ts#3	delete	no	Pure row layout at three widths; no action, permission or stored state is checked ~5 s	maintenance-lists.spec.ts "every Wartung row keeps its text and buttons inside the page"; audit/layout surfaces-service and mobile-viewport (/service/wartung)
+tests/audit/wave-2/p1-20.spec.ts#4	rows	no	Lines 454–543 go: held read and frame geometry at three widths; upload and stored link in 427–452 stay ~3 s	lib/ui/contextual-documents-layout.test.ts "coverage and both service detail loading states compose the contextual skeleton"
+tests/audit/wave-2/p1-20.spec.ts#5	keep	no	Enter submits half a reason, or a double click pauses twice	-
+tests/audit/wave-2/p1-20.spec.ts#6	keep	no	A stale pause overwrites another manager's newer plan state	-
+tests/audit/wave-2/p1-20.spec.ts#7	keep	no	Ended plan keeps producing due work, or archiving loses the reason	-
+tests/audit/wave-2/p1-20.spec.ts#8	rows	no	The admin run goes: same page, same read, same steps as Büro, no role difference; the Büro run stays ~3 s	p1-20.spec.ts#8 Büro run; maintenance-contract.spec.ts "each failed or empty part of the record says so"
+tests/audit/wave-2/p1-21.spec.ts#1	keep	yes	Travel or standby time loses its job, role or start when recorded	-
+tests/audit/wave-2/p1-22.spec.ts#1	keep	yes	Correction returned for clarification loses its question or cannot be resubmitted	-
+tests/audit/wave-2/p1-22.spec.ts#2	keep	yes	Büro approves its own time correction	-
+tests/audit/wave-2/p1-22.spec.ts#3	keep	yes	Batch review decides only one of the selected corrections	-
+tests/audit/wave-2/p1-23.spec.ts#1	keep	yes	Büro books a balance adjustment, or an employee exception is ignored	-
+tests/audit/wave-2/p1-23.spec.ts#2	keep	yes	A period closes with an incomplete clock sequence, or the finding never clears	-
+tests/audit/wave-2/p1-24.spec.ts#1	keep	yes	Büro reads protected personal data, or a future starter without login is lost	-
+tests/audit/wave-2/p1-24.spec.ts#2	keep	yes	Planned employment change applies early or is not stored	-
+tests/audit/wave-3/document-pdfs.spec.ts#1	keep	yes	Quote or invoice PDF fails to render from real data	-
+tests/audit/wave-3/document-pdfs.spec.ts#2	keep	yes	Servicebericht of a completed visit is not filed	-
+tests/audit/wave-3/e2c-invoice-cancel.spec.ts#1	keep	yes	Cancelled filter loses the search, so the original invoice cannot be found	-
+tests/audit/wave-3/e2c-invoice-cancel.spec.ts#2	keep	yes	Original invoice still looks valid after its cancellation until a reload	-
+tests/audit/wave-3/e3-accounting.spec.ts#1	keep	yes	Repeated handover drops invoices or overwrites the original ZIP	-
+tests/audit/wave-3/e3-incoming.spec.ts#1	keep	yes	Duplicate supplier invoice is accepted without a reason	-
+tests/audit/wave-3/e3-incoming.spec.ts#2	keep	yes	Higher price passes without approval, or the credit changes the wrong balance	-
+tests/audit/wave-3/invoice-payments.spec.ts#1	keep	yes	Corrected receipt disappears, or a partly paid invoice leaves the list	-
+tests/audit/wave-3/open-items.spec.ts#1	keep	yes	Reversing Skonto also reverses the payment, or a set-off leaves one document open	-
+tests/audit/wave-3/p1-24a.spec.ts#1	keep	no	Planning board loses weekends, closures or team groups at a horizon	-
+tests/audit/wave-3/p1-24a.spec.ts#2	keep	yes	Visit lands on an absence day, or a copy, note or parking drag fails to save	-
+tests/audit/wave-3/p1-24a.spec.ts#3	keep	no	Planning without a mouse, board filters or their persistence break	-
+tests/audit/wave-3/p1-24a.spec.ts#4	keep	no	Day view drag creates or resizes wrong times, or a visit crosses midnight	-
+tests/audit/wave-3/p1-24a.spec.ts#5	keep	no	Month view hides closures, absences or extra visits, or a move does not save	-
