@@ -485,49 +485,66 @@ test('only the expired or outgrown review of the carried finding can lapse', () 
   expect(check(exception, { manifest: '{}' }).passed).toBe(false);
 });
 
-test('the script blocks by default and reports a carried advisory only with an explicit readable lock', async () => {
+/** Runs the real script on a fixture whose one affected package production has, against a local registry. */
+async function auditScript(
+  check: (
+    cwd: string,
+    run: (args?: readonly string[], productionLock?: string) => Promise<{ exit: number; log: string }>,
+  ) => Promise<void>,
+): Promise<void> {
   const cwd = temporaryDirectory('release-audit-');
   mkdirSync(join(cwd, 'lib/security'), { recursive: true });
   writeFileSync(join(cwd, 'package.json'), releaseManifest);
   writeFileSync(join(cwd, 'bun.lock'), tree());
   writeFileSync(join(cwd, 'lib/security/dependency-exceptions.json'), JSON.stringify(releaseInput().policy));
-  const summary = join(cwd, 'summary');
-  const output = join(cwd, 'output');
   const registry = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
     fetch: () => Response.json({ tool: [{ ...audit.tool[0], id: 1, title: 'Fixture' }] }),
   });
-  const run = async (...args: string[]) => {
-    const child = Bun.spawn(
-      [process.execPath, resolve(repositoryRoot, 'scripts/check-dependency-security.ts'), ...args],
-      {
-        cwd,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: {
-          ...process.env,
-          HOME: cwd,
-          npm_config_registry: registry.url.href,
-          GITHUB_STEP_SUMMARY: summary,
-          GITHUB_OUTPUT: output,
-        },
-      },
-    );
-    return { exit: await child.exited, log: await new Response(child.stdout).text() };
-  };
   try {
-    const strict = await run();
-    expect(strict.exit).toBe(1);
-    expect(strict.log).toContain(`tool@1.2.3: ${advisory}`);
-    expect((await run('--release-lock', 'missing.lock')).exit).toBe(1);
-    const warning = `tool@1.2.3 ${advisory} ships because production already has it.`;
-    const release = await run('--release-lock', 'bun.lock');
-    expect(release.exit).toBe(0);
-    expect(release.log).toContain(`::warning::${warning}`);
-    expect(readFileSync(summary, 'utf8')).toContain(warning);
-    expect(readFileSync(output, 'utf8')).toBe('carried=true\n');
+    await check(cwd, async (args = [], productionLock = '') => {
+      const child = Bun.spawn(
+        [process.execPath, resolve(repositoryRoot, 'scripts/check-dependency-security.ts'), ...args],
+        {
+          cwd,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          env: {
+            ...process.env,
+            HOME: cwd,
+            npm_config_registry: registry.url.href,
+            GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
+            GITHUB_OUTPUT: join(cwd, 'output'),
+            CI_PRODUCTION_LOCK: productionLock,
+          },
+        },
+      );
+      return { exit: await child.exited, log: await new Response(child.stdout).text() };
+    });
   } finally {
     await registry.stop(true);
   }
-});
+}
+
+test('the script blocks by default and reports a carried advisory only with an explicit readable lock', () =>
+  auditScript(async (cwd, run) => {
+    const strict = await run();
+    expect(strict.exit).toBe(1);
+    expect(strict.log).toContain(`tool@1.2.3: ${advisory}`);
+    expect((await run(['--release-lock', 'missing.lock'])).exit).toBe(1);
+    const warning = `tool@1.2.3 ${advisory} passes because production already has it.`;
+    const release = await run(['--release-lock', 'bun.lock']);
+    expect(release.exit).toBe(0);
+    expect(release.log).toContain(`::warning::${warning}`);
+    expect(readFileSync(join(cwd, 'summary'), 'utf8')).toContain(warning);
+    expect(readFileSync(join(cwd, 'output'), 'utf8')).toBe('carried=true\n');
+  }));
+
+test('a full run names the lock in its environment, and a version production lacks still blocks', () =>
+  auditScript(async (cwd, run) => {
+    writeFileSync(join(cwd, 'older.lock'), tree('1.2.2'));
+    expect((await run([], 'bun.lock')).exit).toBe(0);
+    expect((await run([], 'older.lock')).exit).toBe(1);
+    expect((await run([], 'missing.lock')).exit).toBe(1);
+  }));

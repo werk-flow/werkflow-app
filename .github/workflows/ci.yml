@@ -177,7 +177,16 @@ jobs:
       # Without the token the business clone is missing: docs:check then says it cannot read it.
       - name: Mark a missing sibling clone
         run: bun scripts/ci/prepare.ts siblings
+      # An advisory production already has stops no full run of main, so the browser groups still run
+      # and the newest commit can ship. Every other run audits strictly
+      # (docs/technical/security.md, "Supply chain"). The checkout above fetched every branch.
+      - name: Read production's lockfile
+        id: production
+        if: inputs.full && github.ref == 'refs/heads/main'
+        run: git show origin/production:bun.lock > "$RUNNER_TEMP/production.lock"
       - uses: ./.github/actions/ci-job
+        env:
+          CI_PRODUCTION_LOCK: ${{ steps.production.outcome == 'success' && format('{0}/production.lock', runner.temp) || '' }}
         with:
           job: fast
 

@@ -252,3 +252,9 @@ A jump with `--reason "<why>"` now waits until no queue build runs. The one exce
 On 1 January, three jumps within 22 minutes canceled 17 running builds of other PRs, 10 machine hours, and nothing merged meanwhile (werk-flow/werkflow-planning#1274). Waiting for a young front build did not prevent it: each jump restarted builds that the jump before had just started.
 
 The script does not know why a PR jumps, so the two leads who may pass `--reason` apply this rule. Text-only PRs past a long queue keep their own rule of 2026-12-28.
+
+## Amendment 2027-01-01: A full run of main passes an advisory production already has
+
+Owner decision, 2027-01-01 (werk-flow/werkflow-planning#222). An advisory published overnight failed the release's full run in its first job. The browser groups never ran, and the release fell back to an older commit, although customers already had the affected package. A full run of `main` now applies the release audit's match from [2026-12-28](#amendment-2026-12-28-release-fixes-when-production-already-has-the-advisory) against the `production` branch. A new or changed package with an advisory still fails it.
+
+PRs and the queue stay strict. The release still audits the commit it ships and confirms the live build. The audit twice a day stays strict too: its alert opens and stays open until `main` holds the fix.
