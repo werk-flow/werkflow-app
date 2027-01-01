@@ -227,7 +227,8 @@ export function useJobInstructionItemList({
   // its update starved behind a route transition, React rebased the later
   // copy on every render into a new array, and the page committed forever.
   const [renderedInitialItems, setRenderedInitialItems] = useState(initialItems);
-  // Page refreshes run one after another, so only the first page after a live read can be older.
+  // The router never shows a page a later one has overtaken, so only the first page shown after a
+  // live read can be older.
   const [isReadSincePage, setIsReadSincePage] = useState(false);
   const [readIds, setReadIds] = useState<ReadonlySet<string>>(new Set());
   if (initialItems !== renderedInitialItems) {

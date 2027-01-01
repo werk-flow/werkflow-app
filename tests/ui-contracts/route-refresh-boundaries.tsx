@@ -102,11 +102,14 @@ export function RouteRefreshFixture(): React.JSX.Element {
 }
 
 const OFFICE_JOB = { clientId: 'client-1', siteId: 'site-1', contactId: 'contact-1' };
-function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
-  const [steps, setSteps] = useState(instructionSteps);
-  useEffect(() => {
-    window.uiContractRenderSteps = (changes) => setSteps(stepsWith(changes));
-  }, []);
+/** The office's job page with the steps its server render brought. */
+export function OfficeJobPage({
+  steps,
+  children,
+}: {
+  steps: typeof instructionSteps;
+  children?: ReactNode;
+}): React.JSX.Element {
   return (
     <BannerProvider>
       <JobDetailRefreshGate job={OFFICE_JOB} isAdminOrManager {...useJobDetailRefreshHolds()} />
@@ -116,6 +119,13 @@ function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
       <MaterialPlanHost />
     </BannerProvider>
   );
+}
+function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
+  const [steps, setSteps] = useState(instructionSteps);
+  useEffect(() => {
+    window.uiContractRenderSteps = (changes) => setSteps(stepsWith(changes));
+  }, []);
+  return <OfficeJobPage steps={steps}>{children}</OfficeJobPage>;
 }
 export function OfficeJobRefreshFixture({ children }: { children?: ReactNode }): React.JSX.Element {
   return (

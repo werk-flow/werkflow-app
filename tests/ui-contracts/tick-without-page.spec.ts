@@ -201,6 +201,52 @@ test('a page rendered before the list read takes no newer step back, and the pag
   await expect(pipe(page)).toBeVisible();
 });
 
+test.describe('behind Next’s own router queue', () => {
+  const answerPage = (page: Page, index: number, changes: StepChanges) =>
+    page.evaluate(([at, steps]) => window.uiContractPages?.answer(at, steps), [index, changes] as const);
+  const shownPages = (page: Page) => page.evaluate(() => window.uiContractPages?.shown);
+  const older = reworded('Leitung prüfen');
+  const openRouter = async (page: Page) => {
+    await pauseClock(page);
+    await page.addInitScript({ content: 'window.process = { env: {} };' }); // Next's router reads it.
+    await openContractFixture(page, 'office-job-router', { heading: 'Auftrag im Büro' });
+    await readOthersChange(page, 1);
+    expect(await pageReads(page)).toBe(1);
+  };
+
+  test('the job page’s refresh gate asks for the next page only after the last one', async ({ page }) => {
+    await openRouter(page);
+    await emitStep(page, 'item-2', OTHER_STAMP);
+    await page.clock.runFor(LIVE_TARGET_MS);
+    expect(await pageReads(page)).toBe(1);
+    await answerPage(page, 1, older);
+    await expect(step(page, 'Leitung prüfen')).toBeVisible();
+    await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+    expect(await pageReads(page)).toBe(2);
+  });
+
+  // The list holds its newer steps against one page only (`isReadSincePage`), so of several pages
+  // older than its read the router may show no more than one.
+  for (const second of ['another hook’s refresh', 'a save that renders the page'] as const) {
+    test(`a page overtaken by ${second} never shows, and the newer step stays`, async ({ page }) => {
+      await openRouter(page);
+      if (second === 'another hook’s refresh') {
+        await emitLead(page, OTHER_STAMP);
+        await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+        expect(await pageReads(page), 'both pages are open').toBe(2);
+      } else await page.evaluate(() => window.uiContractPages?.save());
+      await answerStepRead(page, reworded('Leitung spülen', '2026-10-04T08:00:02.000Z'));
+      await expect(step(page, 'Leitung spülen')).toBeVisible();
+      await answerPage(page, 1, older);
+      await page.clock.runFor(LIVE_TARGET_MS);
+      await answerPage(page, 2, { ...older, 'item-4': { content: 'Druck prüfen', sortOrder: 3 } });
+      await expect(step(page, 'Druck prüfen')).toBeVisible();
+      expect(await shownPages(page)).toEqual(['/seite-2']);
+      await expect(step(page, 'Leitung spülen')).toBeVisible();
+    });
+  }
+});
+
 test('a page rendered between two list reads brings no step back that the second one dropped', async ({
   page,
 }) => {
