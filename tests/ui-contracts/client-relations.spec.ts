@@ -431,6 +431,15 @@ test('a contact without a site can take one that is not the main site', async ({
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
     input: { siteId: 'other-site', siteRole: 'mieter' },
   });
+
+  await answerHeldWrite(page, 'site_not_found');
+  const error = dialog.getByText('Der Einsatzort wurde nicht gefunden.');
+  await expect(error).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Petra Müller');
+  await expect(error).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Einsatzort', exact: true }).click();
+  await page.getByRole('option', { name: /Heizungskeller/ }).click();
+  await expect(error).toHaveCount(0);
 });
 
 test('a contact whose site is gone can be saved without one', async ({ page }) => {
@@ -501,6 +510,8 @@ test('the role editor focuses its first field and returns to the chosen role on 
   await expect(footer.getByRole('button', { name: 'Speichern' })).toBeVisible();
   await cancel.click();
   await expect(change).toBeFocused();
+  await footer.getByRole('button', { name: 'Schließen' }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('a refused holder still gets focus when the required change date is cleared', async ({ page }) => {

@@ -94,6 +94,13 @@ describe('the tables still owed a committed read', () => {
     expect(start(causes)).toBeNull();
   });
 
+  test('a time change batched with database readiness still needs the whole view', () => {
+    const causes = createReadCauses();
+    causes.scheduled(resync('join'));
+    causes.scheduled({ ...rowChange, table: 'time_sessions' });
+    expect(start(causes)).toBeNull();
+  });
+
   test('manual reads, empty batches and a suspension all require the full answer', () => {
     const causes = createReadCauses();
     expect(start(causes)).toBeNull();
