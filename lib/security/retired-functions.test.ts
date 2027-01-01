@@ -96,6 +96,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  copy_document:
+    'the deployed production build copies a document through it, without the path of the file it copied; copy_document_file replaced it (werk-flow/werkflow-planning#1527), so move the seed in lib/testing/runs/recovery-rehearsal.ts to that function and drop it in the first migration after the next production release',
   update_work_schedule:
     'the deployed production build corrects a Wochenplan through it, without the values the form opened with; update_shown_work_schedule replaced it and still calls it (werk-flow/werkflow-planning#1539), so move its body in there and drop it in the first migration after the next production release',
   update_employment_condition:

@@ -1,6 +1,6 @@
 // The job page's saves that the server refuses with a warning, whose dialog downloads only then:
 // the contract fails or holds that download and looks for the entered data afterwards.
-import { useState, type ComponentType, type ReactElement } from 'react';
+import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
 
 import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
 import {
@@ -19,6 +19,7 @@ import type { CreateJobResult, UpdateJobAssignmentsResult, UpdateJobResult } fro
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import { job } from './example-job';
 import { unexpectedWrite } from './held-write-boundary';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {
@@ -31,6 +32,8 @@ declare global {
       release?: () => void;
       /** The reason of each save, null for one without. */
       reasons: (string | null)[];
+      /** What each job edit sent besides its reasons. */
+      edits?: unknown[];
       /** A job number that someone else took meanwhile. */
       takenNumber?: string;
       /** The numbers of the created jobs. */
@@ -60,6 +63,9 @@ export function lazyDialog<P extends { open: boolean; onOpenChange: (open: boole
 }
 
 const MEMBER = '9a000000-0000-4000-8000-000000000201';
+const COLLEAGUES_SITE = '9a000000-0000-4000-8000-000000000202';
+const COLLEAGUES_CLIENT = '9a000000-0000-4000-8000-000000000203';
+const COLLEAGUES_PROJECT = '9a000000-0000-4000-8000-000000000204';
 
 const evaluation: AssignmentEvaluation = {
   jobId: job.id,
@@ -106,6 +112,7 @@ export async function updateJob(
   _jobId: string,
   { assignmentApproval, planningApproval, ...changes }: Approvals & Partial<typeof job>,
 ): Promise<UpdateJobResult> {
+  (contract().edits ??= []).push(changes);
   return refusal({ assignmentApproval, planningApproval }) ?? { success: true, job: { ...job, ...changes } };
 }
 
@@ -145,6 +152,37 @@ const members: OrgMemberOption[] = [
 
 function JobPage(): ReactElement {
   const [liveJob, setLiveJob] = useState(job);
+  // A route refresh brings a colleague's title, customer, project, Einsatzort, duration and effort.
+  useEffect(() => {
+    const refresh = () =>
+      setLiveJob({
+        ...job,
+        title: 'Heizkörper tauschen',
+        clientId: COLLEAGUES_CLIENT,
+        client: {
+          id: COLLEAGUES_CLIENT,
+          organizationId: job.organizationId,
+          name: 'Hausverwaltung Lindenhof GmbH',
+          clientType: 'gewerblich',
+          customerNumber: null,
+          invoiceEmail: null,
+          invoiceDelivery: 'email',
+          email: null,
+          phone: null,
+          address: null,
+          notes: null,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt,
+        },
+        projectId: COLLEAGUES_PROJECT,
+        project: { id: COLLEAGUES_PROJECT, name: 'Heizungstausch', projectNumber: 'P-2026-0007' },
+        siteId: COLLEAGUES_SITE,
+        estimatedDurationMinutes: 60,
+        plannedWorkingMinutes: 150,
+      });
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
   const dialogs = useJobDetailDialogVisibility();
   const assignment = useJobDetailAssignments({
     liveJob,
@@ -163,6 +201,8 @@ function JobPage(): ReactElement {
       <h1>Komponentenverträge</h1>
       <Button onClick={assignment.openAssignDialog}>Zuweisen</Button>
       <Button onClick={() => dialogs.handleEditDialogOpenChange(true)}>Auftrag bearbeiten</Button>
+      <Button onClick={() => dialogs.setShowClientDialog(true)}>Kunde zuordnen</Button>
+      <Button onClick={() => dialogs.setShowProjectDialog(true)}>Projekt zuordnen</Button>
       <CreateJobDialog members={members} />
       <MetadataSection title="Details" fields={metadataFields} isEditable />
       <JobDetailContentDialogs

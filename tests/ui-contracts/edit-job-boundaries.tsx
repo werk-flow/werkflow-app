@@ -42,13 +42,18 @@ declare global {
       | 'project-failed';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
+    /** How often the dialog handed a saved job to the page. */
+    uiContractJobsHandedOver?: number;
     uiContractRelationsFailure?: boolean;
     uiContractHoldRelations?: boolean;
     uiContractReleaseRelations?: () => void;
   }
 }
 
-/** The office's job page, with the edit dialog its „Bearbeiten“ opens. */
+/**
+ * The office's job page, with the edit dialog its „Bearbeiten“ opens.
+ * With saved relations, a route refresh brings a colleague's title and priority.
+ */
 export function EditJobContractFixture(): React.JSX.Element {
   const view = window.uiContractJobRecord;
   return (
@@ -82,23 +87,27 @@ export function EditJobContractFixture(): React.JSX.Element {
 }
 
 function EditDialog({
+  job: savedJob,
   open,
   onOpenChange,
-}: Pick<ComponentProps<typeof EditJobDialog>, 'open' | 'onOpenChange'>) {
+}: Pick<ComponentProps<typeof EditJobDialog>, 'job' | 'open' | 'onOpenChange'>) {
   const shownJob = window.uiContractSavedRelations
     ? {
-        ...job,
+        ...savedJob,
         clientId: '94000000-0000-4000-8000-000000000001',
         siteId: '94000000-0000-4000-8000-000000000020',
         contactId: '94000000-0000-4000-8000-000000000030',
         location: 'Lindenstraße 5, 10115 Berlin',
       }
-    : job;
+    : savedJob;
   return (
     <EditJobDialog
       job={shownJob}
       open={open}
       onOpenChange={onOpenChange}
+      onSuccess={() => {
+        window.uiContractJobsHandedOver = (window.uiContractJobsHandedOver ?? 0) + 1;
+      }}
       selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
       members={[]}
       knownProject={undefined}
@@ -115,8 +124,13 @@ function OfficeRecordFixture() {
   const dialogs = useJobDetailDialogVisibility();
   // Every route refresh renders the page again, also with an unchanged answer.
   const [{ failed, materialReadiness }, setAnswer] = useState(routeAnswer);
+  const [savedJob, setSavedJob] = useState(job);
   useEffect(() => {
-    const refresh = () => setAnswer(routeAnswer());
+    const refresh = () => {
+      setAnswer(routeAnswer());
+      if (window.uiContractSavedRelations)
+        setSavedJob({ ...job, title: 'Heizkörper tauschen', priority: 'hoch' });
+    };
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
@@ -125,7 +139,7 @@ function OfficeRecordFixture() {
     : undefined;
   const client = { ...customerContractRow('Familie Beispiel'), phone: '030 000000' };
   const work: JobWithDetails = {
-    ...job,
+    ...savedJob,
     project: parent ?? null,
     projectId: parent?.id ?? null,
     ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
@@ -159,7 +173,7 @@ function OfficeRecordFixture() {
       <JobDetailRefreshGate job={work} {...refreshHolds} />
       <JobDetailOverview
         liveJob={work}
-        displayTitle={job.title}
+        displayTitle={work.title}
         parentProject={parent}
         editing={dialogs.showEditDialog}
         openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
@@ -207,7 +221,11 @@ function OfficeRecordFixture() {
           />
         )}
       />
-      <EditDialog open={dialogs.showEditDialog} onOpenChange={dialogs.handleEditDialogOpenChange} />
+      <EditDialog
+        job={savedJob}
+        open={dialogs.showEditDialog}
+        onOpenChange={dialogs.handleEditDialogOpenChange}
+      />
     </JobRouteRetry>
   );
 }
