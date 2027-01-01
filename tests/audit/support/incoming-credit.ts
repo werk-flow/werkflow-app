@@ -150,7 +150,7 @@ export async function purchasingCredit(page: Page, world: TestWorld): Promise<vo
   await page.goto(route(id));
   await expect(main).toContainText('Freigegeben');
   await expect(button(page, choose)).toHaveCount(0);
-  // The set-off goes back alone: the whole amount is open again, and the credit stays assigned.
+  // The set-off goes back alone: both documents are open again, and the credit stays assigned.
   const setOff = confirmed(
     page.getByRole('region', { name: 'Zahlungen', exact: true }).getByRole('listitem'),
   );
@@ -162,9 +162,13 @@ export async function purchasingCredit(page: Page, world: TestWorld): Promise<vo
   await reversal.getByLabel('Grund').fill('Falsche Rechnung');
   await reversal.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
   await expect(setOff).toContainText('Falsche Rechnung');
-  await expect
-    .poll(balance)
-    .toMatchObject({ total: 1, rows: [{ id, open_cents: 714, expected_credit_cents: 0 }] });
+  await expect.poll(balance).toMatchObject({
+    total: 2,
+    rows: [
+      { id, open_cents: 714, credit_cents: 0, expected_credit_cents: 0 },
+      { id: note, open_cents: 0, credit_cents: 476 },
+    ],
+  });
 }
 
 const names = { expect: review, assign: choose, giveUp, takeBack };

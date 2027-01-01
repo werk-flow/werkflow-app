@@ -108,6 +108,8 @@ type Waiting = { kind: ReversalTarget['kind'] } & (
 type Reads = { entries: SettledRead<InvoiceReversals>; payments: SettledRead<SupplierPayments> };
 
 function reversalIsShown(waiting: Waiting, { entries, payments }: Reads) {
+  // Somebody may reopen the document meanwhile. Then it has no payments to wait for.
+  if (waiting.kind === 'setOff' && !payments.source) return !!entries.answer;
   const read = waiting.kind === 'setOff' ? payments : entries;
   if (!read.answer) return false;
   if ('after' in waiting) return read.source !== waiting.after;

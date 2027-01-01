@@ -25,7 +25,9 @@ type Props = {
   menu: EntryMenu;
 };
 
-function offsetRows(entries: SupplierPayments['offsets'], documentNumber: string | null, menu: EntryMenu) {
+function offsetRows(balance: SupplierPayments | null, documentNumber: string | null, menu: EntryMenu) {
+  if (!balance) return [];
+  const entries = balance.offsets;
   const reversals = new Map(entries.map((row) => [row.reverses_id, row]));
   return entries
     .filter((row) => !row.reverses_id)
@@ -46,7 +48,7 @@ function offsetRows(entries: SupplierPayments['offsets'], documentNumber: string
           entry={row}
           reversal={reversals.get(row.id)}
           menu={menu}
-          target={() => setOffReversal(row, documentNumber)}
+          target={() => setOffReversal(row, documentNumber, balance.owedCents)}
         />
       );
     });
@@ -61,7 +63,7 @@ function SupplierEntries({ record, read, reverse, menu }: Props) {
       shown={shown}
       stale={stale}
       creditNote={record.values?.kind === 'credit_note'}
-      offsets={offsetRows(shown?.offsets ?? [], invoice.invoiceNumber, data && menu)}
+      offsets={offsetRows(shown, invoice.invoiceNumber, data && menu)}
       select={data && reverse ? (entry) => reverse({ entry, balance: data, invoice }) : null}
     />
   );

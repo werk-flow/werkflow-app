@@ -12,6 +12,8 @@ declare global {
     invoiceEntries?: {
       undone: Partial<Record<Kind, string>>;
       failed?: boolean;
+      /** Only the read of the open expectations fails. */
+      creditsFailed?: boolean;
       /** The document on screen is the credit note. */
       note?: boolean;
       /** A second expectation is open beside the one that GS-30131 settles. */
@@ -96,7 +98,7 @@ export function reversalSnapshot(
         ? null
         : ({ code: 'supplier_invoice_set_off' } as const);
   return {
-    ...(!world.note && { credits: Promise.resolve(open) }),
+    ...(!world.note && { credits: Promise.resolve(world.creditsFailed ? null : open) }),
     reversals: Promise.resolve({
       reopen_blocker: blocked,
       order_links: world.note
@@ -152,7 +154,6 @@ export async function reverseInvoiceEntry(input: { kind: Kind; reason: string })
   // Somebody else was faster where the database no longer finds the entry.
   if (world && (!error || error.endsWith('_not_found'))) {
     world.undone = { ...world.undone, [input.kind]: error ? 'Von Kim' : input.reason };
-    if (input.kind === 'order') window.comparisonMode = 'missing';
   }
   if (!world?.deferred) window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return error ? { success: false, error } : { success: true, id: undoIds[input.kind] };

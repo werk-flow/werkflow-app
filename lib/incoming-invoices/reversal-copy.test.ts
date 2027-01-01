@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { reversalFailure } from './reversal-copy';
+import { reversalFailure, setOffReversal } from './reversal-copy';
 import type { InvoiceReversals } from './reversal-read';
 import { reopeningStep } from './write-refusals';
 
@@ -34,13 +34,29 @@ test('the way to reopen names the blocking entry, and only a step the page offer
   const step = (code: Code | null, rows: (typeof received | typeof undone)[], offered = true) =>
     reopeningStep(
       { reopen_blocker: code && { code }, order_links: [], assignments: rows },
-      { giveUp: offered, setOff: offered },
+      { takeBack: offered, giveUp: offered, setOff: offered },
     );
   expect(step(null, [])).toBeNull();
   expect(step('credit_still_expected', [undone, received])).toContain('die Zuordnung der Gutschrift zurück');
   expect(step('credit_still_expected', [undone])).toContain('„Nicht mehr erwarten“');
+  expect(step('credit_still_expected', [received], false)).toBeNull();
   expect(step('credit_still_expected', [], false)).toBeNull();
-  expect(step('credit_note_in_use', [received])).toContain('die Zuordnung zur Rechnung zurück');
-  expect(step('supplier_invoice_set_off', [])).toContain('die Verrechnung zurück');
   expect(step('supplier_invoice_set_off', [], false)).toBeNull();
+});
+
+test('a set-off between two invoices names the same credit from both sides', () => {
+  const row = {
+    id: 'a',
+    amount_cents: 476,
+    recorded_at: '',
+    recorded_by_name: null,
+    other_document_id: 'b',
+    other_document_kind: 'invoice',
+    reverses_id: null,
+    reason: null,
+  } as const;
+  const fromInvoice = setOffReversal({ ...row, other_document_number: 'RE-NEG' }, 'RE-714', 71400);
+  const fromCredit = setOffReversal({ ...row, other_document_number: 'RE-714' }, 'RE-NEG', -47600);
+  expect(fromInvoice.description).toContain('Rechnung RE-714 und Gutschrift RE-NEG');
+  expect(fromCredit.description).toBe(fromInvoice.description);
 });

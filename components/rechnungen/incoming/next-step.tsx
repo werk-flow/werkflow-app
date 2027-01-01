@@ -224,6 +224,8 @@ function useReopeningStep(
   const credits = useSettledRead(source.credits).answer;
   if (!reversals) return null;
   return reopeningStep(reversals, {
+    // A failed read of the credits also shuts the assignments that stand below them.
+    takeBack: !source.credits || !!credits,
     giveUp: Array.isArray(credits) && credits.length > 0,
     setOff: !!payments.settled.answer?.setOffCents,
   });

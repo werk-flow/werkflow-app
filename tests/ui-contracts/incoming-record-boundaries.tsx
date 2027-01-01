@@ -147,7 +147,10 @@ export async function linkSupplierInvoiceOrder(input: unknown) {
 }
 
 function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceComparison | null> | undefined {
-  const mode = window.comparisonMode === 'missing' && invoice.version === 3 ? 'fits' : window.comparisonMode;
+  // The database leaves a reversed link out of the comparison.
+  const unlinked = window.comparisonMode && window.invoiceEntries?.undone.order !== undefined;
+  const linked = window.comparisonMode === 'missing' && invoice.version === 3;
+  const mode = unlinked ? 'missing' : linked ? 'fits' : window.comparisonMode;
   if (!mode || !invoice.values) return;
   if (mode === 'credit') {
     invoice.values = { ...invoice.values, kind: 'credit_note' };

@@ -154,9 +154,6 @@ for (const [index, { kind, region, row, what, effect, missing, after }] of entri
     await expect(menus(page)).toHaveCount(3);
     const dialog = await start(page, region);
     await dialog.getByLabel('Grund').fill('Falsch');
-    await page.evaluate(() => {
-      window.comparisonMode = 'fits';
-    });
     await button(page, 'Zurücknehmen').click();
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
@@ -225,6 +222,38 @@ test('a failed history read keeps the last rows without their menus and retries 
   await expect(menus(page)).toHaveCount(3);
 });
 
+test('a failed read after an empty history offers its retry on the credit note', async ({ page }) => {
+  await open(page, { note: true, unseen: true }, 'none');
+  await expect(section(page, 'Zahlungen')).toBeVisible();
+  await expect(section(page, 'Erwartete Gutschrift')).toHaveCount(0);
+  await refresh(page, { unseen: false, failed: true });
+  const credits = section(page, 'Erwartete Gutschrift');
+  await expect(credits).toContainText('Die Zuordnungen konnten nicht geladen werden');
+  await page.evaluate(() => {
+    if (window.invoiceEntries) window.invoiceEntries.failed = false;
+  });
+  await credits.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(credits.getByRole('listitem')).toContainText('Rechnung NL-204518 zugeordnet');
+});
+
+for (const answer of ['lost', null])
+  test(`a set-off taken back does not lock a document reopened meanwhile: ${answer ?? 'saved'}`, async ({
+    page,
+  }) => {
+    await open(page, { deferred: true });
+    const dialog = await start(page, 'Zahlungen');
+    await dialog.getByLabel('Grund').fill('Falsch');
+    await button(page, 'Zurücknehmen').click();
+    await answerHeldWrite(page, answer);
+    if (answer) await dialog.locator('form').getByRole('button', { name: 'Schließen' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.evaluate(() => {
+      window.invoiceState = 'to_check';
+    });
+    await refresh(page);
+    await expect(button(page, 'Freigeben')).toBeEnabled();
+  });
+
 test('a first failed history read leaves the comparison and the payments in place', async ({ page }) => {
   await open(page, { failed: true });
   for (const region of ['Erwartete Gutschrift', 'Bestellung und Lieferung'])
@@ -284,6 +313,7 @@ for (const [code, world, text] of [
     { note: true, undone: { assignment: 'Falsch' } },
     'Nimm unter „Zahlungen“ zuerst die Verrechnung zurück.',
   ],
+  ['credit_still_expected', { creditsFailed: true }, 'Zu dieser Rechnung wird noch eine Gutschrift'],
   ['credit_still_expected', { failed: true }, 'Zu dieser Rechnung wird noch eine Gutschrift erwartet'],
 ] as const)
   test(`an outdated page that tries to reopen names the step: ${text}`, async ({ page }) => {

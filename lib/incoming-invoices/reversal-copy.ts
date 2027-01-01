@@ -65,10 +65,12 @@ export function assignmentReversal(
 export function setOffReversal(
   row: SupplierPayments['offsets'][number],
   documentNumber: string | null,
+  owedCents: number,
 ): ReversalTarget {
   const own = numbered(documentNumber);
   const other = numbered(row.other_document_number);
-  const [invoice, note] = row.other_document_kind === 'credit_note' ? [own, other] : [other, own];
+  // An invoice with a negative total is the credit, so the kinds alone do not tell the two apart.
+  const [invoice, note] = owedCents < 0 ? [other, own] : [own, other];
   return {
     kind: 'setOff',
     entryId: row.id,

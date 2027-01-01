@@ -39,14 +39,16 @@ export const isReopeningRefusal = (code: string): boolean => blockers.has(code);
 /** The first step that lets a document reopen. None while the page does not offer it. */
 export function reopeningStep(
   { reopen_blocker: blocker, assignments }: InvoiceReversals,
-  offered: { giveUp: boolean; setOff: boolean },
+  offered: { takeBack: boolean; giveUp: boolean; setOff: boolean },
 ): string | null {
   switch (blocker?.code) {
     case undefined:
       return null;
     case 'credit_still_expected':
       if (assignments.some((row) => !row.reversal))
-        return 'Nimm unter „Erwartete Gutschrift“ zuerst die Zuordnung der Gutschrift zurück.';
+        return offered.takeBack
+          ? 'Nimm unter „Erwartete Gutschrift“ zuerst die Zuordnung der Gutschrift zurück.'
+          : null;
       return offered.giveUp ? 'Wähle unter „Erwartete Gutschrift“ zuerst „Nicht mehr erwarten“.' : null;
     case 'credit_note_in_use':
       return 'Nimm unter „Erwartete Gutschrift“ zuerst die Zuordnung zur Rechnung zurück.';

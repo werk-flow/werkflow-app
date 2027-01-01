@@ -125,7 +125,7 @@ function useCreditRows({ record, read, history }: Props) {
 
 function creditFailures(
   { credits, entries }: ReturnType<typeof useCreditRows>,
-  approved: boolean,
+  { approved, empty }: { approved: boolean; empty: boolean },
 ): RegionState | null {
   if (credits && !credits.shown)
     return {
@@ -133,8 +133,10 @@ function creditFailures(
       message: 'Die erwarteten Gutschriften konnten nicht geladen werden.',
       retry: credits.stale.onRetry,
     };
-  // Before the approval the order links name the same failed read.
-  return approved && !entries.shown ? reversalsFailure(entries.stale.onRetry) : null;
+  // Before the approval the order links name the same failed read. An empty last read has no row to keep.
+  return approved && (!entries.shown || (empty && entries.stale.stale))
+    ? reversalsFailure(entries.stale.onRetry)
+    : null;
 }
 
 /** The expectations of an invoice, or the one chosen for a note to approve. */
@@ -153,11 +155,12 @@ function CreditRows(props: Props) {
   const reads = useCreditRows(props);
   const { credits, receipts, entries, current } = reads;
   const { matches, selected, rows } = shownCredits(credits?.shown ?? null, control);
-  const failure = creditFailures(reads, record.state === 'approved');
+  const empty = !rows.length && !receipts.length;
+  const failure = creditFailures(reads, { approved: record.state === 'approved', empty });
   const stale = credits?.stale.stale ? credits.stale : entries.stale;
   // Hidden while empty: nothing is expected, and nothing was ever assigned.
-  if (!rows.length && !receipts.length && !failure && !credits?.stale.stale) return null;
-  if (failure && !rows.length && !receipts.length) return <Section title={title} state={failure} />;
+  if (empty && !failure && !credits?.stale.stale) return null;
+  if (empty && failure) return <Section title={title} state={failure} />;
 
   const ids = rows.flatMap((row) => ('expected_credit_id' in row ? [row.expected_credit_id] : []));
   const group = {
