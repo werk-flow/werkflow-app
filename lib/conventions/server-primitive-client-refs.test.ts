@@ -134,8 +134,8 @@ test('probe: a client module reached from a server primitive fails', () => {
 
 // Rule test: a module the server renders gets a client module's exports as references. It may render one or
 // pass it on; calling one throws while the page renders. Types, lint and the component contracts, which run
-// in the browser only, all accept the call. It reads direct calls of a named or default import. It does not
-// follow a namespace import or a re-export.
+// in the browser only, all accept the call. It reads direct calls by the name of a named or default
+// import, so a parameter that shadows one counts too. It does not follow a namespace import or a re-export.
 
 /** Calls of a client module's export in `entries` and the server modules they reach, as `file: name`. */
 function clientCallsFrom(entries: readonly string[], reader: SourceReader): string[] {
@@ -195,8 +195,10 @@ test('probe: a server module may render a client export and may not call one', (
       "import { Skonto, hasSkonto } from './skonto';\nexport const Draft = () => (hasSkonto() ? <Skonto /> : null);",
     'components/skonto.tsx':
       "'use client';\nexport const hasSkonto = () => true;\nexport function Skonto() {}",
+    'components/skonto-badge.tsx':
+      "'use client';\nimport { hasSkonto } from './skonto';\nexport const SkontoBadge = () => hasSkonto();",
   });
   expect(clientCallsFrom(['app/page.tsx'], planted)).toEqual(['components/draft.tsx: hasSkonto']);
   // The same call inside a client module runs in the browser.
-  expect(clientCallsFrom(['components/skonto.tsx'], planted)).toEqual([]);
+  expect(clientCallsFrom(['components/skonto-badge.tsx'], planted)).toEqual([]);
 });
