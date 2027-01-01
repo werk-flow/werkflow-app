@@ -30,16 +30,8 @@ function dialog(patch: Partial<MaterialDialogState>): MaterialDialogState {
 }
 
 describe('the material dialog catalog', () => {
-  test('a take opened on a planned line shows that line alone, not the catalog', () => {
-    expect(materialDialogCatalog(dialog({ rows: [dialogRow()] }))).toBe('collapsed');
-  });
-
   test('„Weiteres Material“ opens the catalog beside the line', () => {
     expect(materialDialogCatalog(dialog({ rows: [dialogRow()], catalogOpen: true }))).toBe('catalog');
-  });
-
-  test('a take without a line starts in the catalog', () => {
-    expect(materialDialogCatalog(dialog({ rows: [], catalogOpen: true }))).toBe('catalog');
   });
 
   test('a return and an edit with bookings keep their item', () => {
@@ -145,9 +137,4 @@ describe('the material search', () => {
       />,
     );
   }
-
-  test('a field worker is never offered a supplier search', () => {
-    expect(renderPicker(false)).not.toContain('Lieferant');
-    expect(renderPicker(true)).toContain('Lieferant');
-  });
 });

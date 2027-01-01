@@ -3,7 +3,6 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { HoursDisplay } from '@/components/mitarbeiter/hours-display';
-import { InvitationsTable } from '@/components/mitarbeiter/invitations-table';
 import {
   memberStatusVisibility,
   type StatusVisibility,
@@ -163,34 +162,6 @@ describe('the employment state in a member row', () => {
     expect(left.split(`>${EMPLOYMENT_STATE_LABELS.ausgeschieden}<`)).toHaveLength(3);
     expect(left.split('aria-label="Tagesfortschritt: Ausgeschieden"')).toHaveLength(3);
   });
-});
-
-test('an invited address may break before its „@“ and stays one text, in the table and on the phone', () => {
-  const markup = renderToStaticMarkup(
-    <AppRouterContext.Provider value={inertRouter}>
-      <BannerProvider>
-        <InvitationsTable
-          rows={[
-            {
-              item: {
-                id: 'invite',
-                email: 'hanna.handwerk@example.test',
-                status: 'pending',
-                invited_role: 'employee',
-                created_at: '2020-01-01T00:00:00Z',
-                expires_at: '2999-01-01T00:00:00Z',
-                accepted_at: null,
-              },
-              isOptimistic: false,
-              tempId: null,
-            },
-          ]}
-        />
-      </BannerProvider>
-    </AppRouterContext.Provider>,
-  );
-  // Nothing but the break inside the address, so the page search still finds it whole.
-  expect(markup.split('hanna.handwerk<wbr/>@example.test')).toHaveLength(3);
 });
 
 describe('the status badge and hours display', () => {

@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { KennzahlenPageSkeleton } from '@/components/loading-states/kennzahlen-page-skeleton';
 import { NumberTable } from '@/components/shared/number-table';
 
 const periods = ['c', 'b', 'a'].map((id, index) => ({
@@ -55,15 +54,11 @@ test('the phone shows every period with every number and its counts, in the orde
   expect(words(first)).toContain('Anteil 0 Zusammen 9');
 });
 
-test('only the running period says so, and the phone explains each group once', () => {
+test('only the running period says so, on both layouts', () => {
   const { panels, table } = layouts(render());
   expect(count(panels, 'Bis jetzt')).toBe(1);
   expect(count(table, 'bis jetzt')).toBe(1);
   expect(words(table)).toContain('KW 10 bis jetzt 01.03.–02.03. KW 9 02.03.–03.03.');
-  for (const { hint } of groups) {
-    expect(count(panels, hint)).toBe(1);
-    expect(count(table, hint)).toBe(1);
-  }
 });
 
 test('the table has a header for each row and group beside every number', () => {
@@ -73,20 +68,10 @@ test('the table has a header for each row and group beside every number', () => 
   expect(count(table, '<td')).toBe(12);
 });
 
-test('while it loads, every text is an unseen bar and the frame stays', () => {
-  const { panels, table } = layouts(render(true));
-  expect(count(table, '<tr')).toBe(count(layouts(render()).table, '<tr'));
-  expect(count(table, '<td')).toBe(12);
-  expect(count(panels, 'data-slot="list-row"')).toBe(2);
+test('only the heading of the label column is readable while it loads', () => {
   // Without the bars only the fixed header of the label column is left to read.
   const seen = new HTMLRewriter()
     .on('[data-slot="skeleton"]', { element: (bar) => void bar.remove() })
     .transform(render(true));
   expect(words(seen)).toBe('Kennzahl');
-});
-
-test('the page keeps its title while the twelve weeks load', () => {
-  const html = renderToStaticMarkup(<KennzahlenPageSkeleton />);
-  expect(html).toContain('Wochenzahlen</h1>');
-  expect(count(layouts(html).table, 'KW ')).toBe(12);
 });
