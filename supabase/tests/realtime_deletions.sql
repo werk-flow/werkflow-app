@@ -172,21 +172,31 @@ declare
   manager constant uuid := '57000000-0000-0000-0000-000000000001';
   member constant uuid := '57000000-0000-0000-0000-000000000002';
   change text;
+  receivers uuid[] := array[manager, member];
   previous tid;
   signal tid;
 begin
   foreach change in array array['name', 'picture', 'deleted login'] loop
+    -- Only a person whose access ended can lose their login.
+    if change = 'deleted login' then
+      perform public.set_personnel_access_transition(manager, org,
+        (select id from public.employee_records where organization_id = org and user_id = member),
+        0, 'end_access', clock_timestamp(), 'Ausgetreten', gen_random_uuid(), repeat('a', 64));
+      receivers := array[manager];
+    end if;
     select ctid into previous from public.profile_signals where id = member and organization_id = org;
     if change = 'name' then
       update public.profiles set last_name = 'Neu' where id = member;
     elsif change = 'picture' then
       update public.profiles set avatar_path = 'example.png' where id = member;
     else
-      update public.profiles set email = null, avatar_path = null, login_deleted_at = now() where id = member;
+      -- What Auth's soft deletion writes; its trigger empties the profile.
+      update auth.users set email = 'hash-of-' || member, encrypted_password = null, deleted_at = now()
+      where id = member;
     end if;
     select ctid into signal from public.profile_signals where id = member and organization_id = org;
     if signal is null or signal is not distinct from previous
-      or pg_temp.live_receivers('profile_signals', member) is distinct from array[manager, member]
+      or pg_temp.live_receivers('profile_signals', member) is distinct from receivers
     then raise exception 'profile_change_missed_a_colleague_or_reached_an_outsider: %', change; end if;
   end loop;
 end $$;
