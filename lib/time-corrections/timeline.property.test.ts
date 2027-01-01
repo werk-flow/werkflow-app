@@ -28,6 +28,7 @@ import {
   insertBreakIntoRow,
   newTimelineRow,
   resolveCorrectionTimeline,
+  timelineRowsFromKeptEvents,
   type CorrectionTimelineRow,
   type ResolvedTimelineSegment,
   type TimelineRowErrors,
@@ -315,6 +316,60 @@ const refusedTimelineArbitrary = fc
     return refusal && { localDate, ...refusal };
   })
   .filter((refused) => refused !== null);
+
+describe('A session a phone kept without signal', () => {
+  test('starts a timeline that files every activity with its details at the minute of its tap', () => {
+    fc.assert(
+      fc.property(
+        validTimelineArbitrary,
+        fc.integer({ min: 0, max: 59_999 }),
+        ({ localDate, planned }, intoMinute) => {
+          // Live capture has no gap: each activity runs until the next tap.
+          const session = planned.map((item, index) =>
+            plannedRow(item.row.key, item.row.kind, item.from, planned[index + 1]?.from ?? item.to, item.row),
+          );
+          const capturedAt = (minutes: number): string =>
+            new Date(instantOf(localDate, minutes).getTime() + intoMinute).toISOString();
+          const taps = session.map((item, index) => ({
+            operationId: item.row.key,
+            action: index === 0 ? ('start' as const) : ('switch' as const),
+            capturedAt: capturedAt(item.from),
+            selection: plannedActivity(item),
+          }));
+          const end = session.at(-1);
+          const kept = timelineRowsFromKeptEvents(
+            [
+              ...taps,
+              ...(end
+                ? [
+                    {
+                      operationId: 'end',
+                      action: 'end' as const,
+                      capturedAt: capturedAt(end.to),
+                      selection: null,
+                    },
+                  ]
+                : []),
+            ],
+            () => 'empty',
+          );
+          expect(kept.startKey).toBe(session[0]?.row.key ?? null);
+          const resolved = resolveCorrectionTimeline(localDate, kept.rows);
+          expect(resolved.valid && buildTimelineFacts(resolved.segments, 'record')).toEqual(
+            buildTimelineFacts(
+              session.map(({ row, from, to }) => ({
+                row,
+                startedAt: instantOf(localDate, from),
+                endedAt: instantOf(localDate, to),
+              })),
+              'record',
+            ),
+          );
+        },
+      ),
+    );
+  });
+});
 
 describe('A timeline of added time', () => {
   test('with activities in order, gaps and breaks between two activities resolves to exactly its times', () => {
