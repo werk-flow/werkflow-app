@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appFonts } from './app-fonts';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
 import { openContractFixture } from './open-fixture';
 
 const office = { heading: 'Inventar', stylesheet: true, extraCss: appFonts() };
@@ -161,20 +163,24 @@ test('the preview follows the selected article and gives focus back to its row',
   expect(await pane.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('article preview and row keep confirmed stock through a refusal, a booking and a later read', async ({
+test('article preview and row keep confirmed stock and send one operation id per dialog opening', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 950 });
   await openContractFixture(page, 'inventory-refresh', office);
   const pane = page.getByRole('complementary');
   const pipe = page.getByRole('row', { name: /Kupferrohr/ });
-  await pane.getByRole('button', { name: 'Bestand ändern', exact: true }).click();
+  const open = pane.getByRole('button', { name: 'Bestand ändern', exact: true });
+  await open.click();
   const dialog = page.getByRole('dialog', { name: 'Bestand ändern', exact: true });
   const quantity = dialog.locator('#inventory-stock-quantity');
   await quantity.fill('1,125');
   const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
   await submit.click();
-  await page.evaluate(() => window.uiContractWrites.answer?.('save_failed'));
+  await page.evaluate(() => window.uiContractWrites.answer?.('answer_lost'));
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Die Antwort ist ausgeblieben. Versuche es erneut. Bleib dafür in diesem Fenster.',
+  );
   await expect(quantity).toHaveValue('1,125');
   await expect(submit).toBeEnabled();
   await submit.click();
@@ -185,6 +191,37 @@ test('article preview and row keep confirmed stock through a refusal, a booking 
   for (const region of [pipe, pane]) await expect(region).toContainText('5,125 Meter');
   await page.evaluate(() => window.uiContractAnswerInventoryRead('loaded'));
   for (const region of [pipe, pane]) await expect(region).toContainText('4 Meter');
+
+  await open.click();
+  await dialog.getByRole('button', { name: 'Entnehmen', exact: true }).click();
+  await quantity.fill('6');
+  await submit.click();
+  await page.evaluate(() => window.uiContractWrites.answer?.('stock_would_go_negative'));
+  await expect(dialog.getByRole('alert')).toContainText('Der Bestand in diesem Lager reicht nicht aus.');
+  await quantity.fill('1,125');
+  await submit.click();
+  await page.evaluate(() => window.uiContractWrites.answer?.('answer_lost'));
+  await expect(dialog.getByRole('alert')).toContainText('Die Antwort ist ausgeblieben.');
+  await quantity.fill('2');
+  await submit.click();
+  await page.evaluate(() => window.uiContractWrites.answer?.('material_idempotency_conflict'));
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestände.',
+  );
+
+  const calls = await page.evaluate(() => window.uiContractWrites.calls);
+  const booking = z.object({ operationId: uuidSchema, quantity: z.number() });
+  const sent = calls.map(({ input }) => booking.parse(input));
+  const first = sent[0]?.operationId;
+  const next = sent[2]?.operationId;
+  expect(sent).toEqual([
+    { operationId: first, quantity: 1.125 },
+    { operationId: first, quantity: 1.125 },
+    { operationId: next, quantity: 6 },
+    { operationId: next, quantity: 1.125 },
+    { operationId: next, quantity: 2 },
+  ]);
+  expect(next).not.toBe(first);
 });
 
 test('the basket retry stays labelled after the last waiting basket disappears', async ({ page }) => {
