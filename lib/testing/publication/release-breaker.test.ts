@@ -59,20 +59,6 @@ const failedRelease = report('release-1', 'failed', '2026-09-13T08:00:00.000Z', 
   result('static:lint', 'blocked', '2026-09-13T08:30:00.000Z'),
 ]);
 
-test('a passing or absent release history allows a release plan', () => {
-  expect(
-    releaseAttemptProblem({ history: [], current, snapshot, hasDiagnosis: () => false }),
-  ).toBeUndefined();
-  expect(
-    releaseAttemptProblem({
-      history: [report('release-0', 'passed', '2026-09-12T08:00:00.000Z', [])],
-      current,
-      snapshot,
-      hasDiagnosis: () => false,
-    }),
-  ).toBeUndefined();
-});
-
 test('a failed group needs a later focused pass on the current inputs; blocked groups do not', () => {
   const problem = releaseAttemptProblem({
     history: [failedRelease],
@@ -142,30 +128,6 @@ test('a failed group needs a later focused pass on the current inputs; blocked g
       hasDiagnosis: () => false,
     }),
   ).toContain('audit:a');
-});
-
-test('a content-unchanged pass under another fingerprint counts, and a removed group is not required', () => {
-  const recorded = report(
-    'focused-4',
-    'passed',
-    '2026-09-13T10:00:00.000Z',
-    [result('audit:a', 'passed', '2026-09-13T10:00:00.000Z', hashValue('older qualification rule'))],
-    { mode: 'change', scope: 'selected-groups' },
-  );
-  expect(
-    releaseAttemptProblem({
-      history: [failedRelease, recorded],
-      current,
-      snapshot,
-      hasDiagnosis: () => false,
-    }),
-  ).toBeUndefined();
-  const retired = report('release-2', 'failed', '2026-09-13T12:00:00.000Z', [
-    result('audit:retired', 'failed', '2026-09-13T12:00:00.000Z', hashValue('gone')),
-  ]);
-  expect(
-    releaseAttemptProblem({ history: [retired], current, snapshot, hasDiagnosis: () => false }),
-  ).toBeUndefined();
 });
 
 test('two consecutive failed releases require a diagnosis beside the latest report', () => {

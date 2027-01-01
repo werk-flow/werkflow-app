@@ -1,12 +1,13 @@
 'use client';
 
+import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, SkeletonWords } from '@/components/ui/skeleton';
 import { MapPin } from 'lucide-react';
 import { useParams } from 'next/navigation';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import { WorkBillingPartiesSkeleton } from '@/components/auftraege/shared/work-billing-parties-skeleton';
 import {
   AssessmentFrame,
@@ -29,15 +30,6 @@ import {
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordRow } from '@/components/shared/record-rows';
 
-/** Unseen words hold the width and the lines they will take. */
-function Words({ children }: { children: ReactNode }) {
-  return (
-    <Skeleton className="w-fit">
-      <span className="invisible">{children}</span>
-    </Skeleton>
-  );
-}
-
 function Line() {
   return (
     <div className="flex h-5 items-center">
@@ -52,17 +44,19 @@ function loading(skeleton: ReactElement) {
 
 const value = <Line />;
 // Values of a usual length: on a phone and in the narrow column they wrap as the case's own do.
-const statement = <Words>Die Heizung bleibt kalt. Bitte einen Termin für die Reparatur abstimmen.</Words>;
+const statement = (
+  <SkeletonWords>Die Heizung bleibt kalt. Bitte einen Termin für die Reparatur abstimmen.</SkeletonWords>
+);
 const customer = (
   <>
     <div className="font-semibold">
-      <Words>Bäckerei & Konditorei Mustermann GmbH</Words>
+      <SkeletonWords>Bäckerei & Konditorei Mustermann GmbH</SkeletonWords>
     </div>
     <div>
-      <Words>
+      <SkeletonWords>
         <MapPin aria-hidden className="inline size-4" /> Technikraum im Verwaltungsgebäude
-      </Words>
-      <Words>Musterstraße 125, 10115 Berlin</Words>
+      </SkeletonWords>
+      <SkeletonWords>Musterstraße 125, 10115 Berlin</SkeletonWords>
     </div>
   </>
 );
@@ -74,6 +68,14 @@ const equipment = (
       <Skeleton className="h-3 w-24" />
     </div>
   </ListRow>
+);
+/** A case that has just been taken in has no files yet. */
+const noDocuments = (
+  <Skeleton>
+    <div className="invisible">
+      <ContextualDocumentsEmptyState canUpload canAttach context={{}} />
+    </div>
+  </Skeleton>
 );
 /** The sections of the work, with the fixed words of the case that has just been taken in. */
 const work = [
@@ -90,7 +92,7 @@ const work = [
     stacked: true,
     state: loading(
       <>
-        <Words>{newJobNote}</Words>
+        <SkeletonWords>{newJobNote}</SkeletonWords>
         <ButtonSkeleton variant="outline">{newJobLabel}</ButtonSkeleton>
       </>,
     ),
@@ -105,7 +107,9 @@ const work = [
     id: 'zusammenhaenge',
     ...relationsHeading,
     action: { ...linkRelation, loading: true },
-    state: loading(<Words>{`${noRelations.title} ${noRelations.reason} ${noRelations.nextStep}`}</Words>),
+    state: loading(
+      <SkeletonWords>{`${noRelations.title} ${noRelations.reason} ${noRelations.nextStep}`}</SkeletonWords>,
+    ),
   },
 ] as const;
 
@@ -153,6 +157,7 @@ export function ServiceCaseDetailSkeleton() {
                     canAttach
                     emphasizeUpload={false}
                     bare
+                    placeholder={noDocuments}
                   />,
                 ),
               },

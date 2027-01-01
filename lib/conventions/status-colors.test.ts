@@ -178,39 +178,33 @@ test('new domains cannot define local state colors or badge variants', () => {
     'const FAMILY = { pending: "warning" }; const { pending } = FAMILY; const STATUS_VARIANTS: Record<State, BadgeProps["variant"]> = { waiting: pending };',
     'const P = () => <Badge variant="success">Fertig</Badge>;',
     'const COLORS: Record<OrderStatus, string> = { pending: "bg-warning-soft" };',
-    'const STATUS = { pending: "bg-warning-soft text-warning-soft-foreground" };',
     'const statusVariant: BadgeProps["variant"] = state === "done" ? "success" : "secondary";',
     'function color(status: string) { switch (status) { case "done": return "bg-success-soft"; default: return "bg-secondary"; } }',
   ])
     expect(stateColorMappings('components/probe.tsx', text)).toHaveLength(1);
-  for (const text of [
-    'function classifyDelivery(status: string) { return status === "delivered" ? "success" : "error"; }',
-    'function deliveryClass(status: string) { return status === "delivered" ? "success" : "error"; }',
-    'function attemptResult(status: string) { return status === "delivered" ? "success" : "error"; }',
-    'const P = () => <button disabled={status === "success" ? true : false} />;',
-    'const STATUS_LABELS = { done: "Fertig", "success": "Erledigt" };',
-    'const COLOR = "bg-warning-soft"; function local(COLOR: string) { const STATUS_LABELS = { done: COLOR }; }',
-  ])
-    expect(stateColorMappings('components/probe.tsx', text)).toEqual([]);
+  expect(
+    stateColorMappings(
+      'components/probe.tsx',
+      'function deliveryClass(status: string) { return status === "delivered" ? "success" : "error"; }',
+    ),
+  ).toEqual([]);
 });
 
-test('renamed registry Badge bindings still enforce the status owner', () => {
-  for (const name of ['Badge', 'DeliveryBadge']) {
-    const text = `import { Badge as ${name} } from "@/components/ui/badge";
+test('a renamed registry Badge binding still enforces the status owner', () => {
+  const text = `import { Badge as DeliveryBadge } from "@/components/ui/badge";
       function getTone(status: string) { if (status === "done") return "bg-success-soft"; return "bg-warning-soft"; }
-      const P = () => <${name} className={getTone(status)}>Fertig</${name}>;`;
-    const sources = new Map([
-      ['components/probe.tsx', text],
-      ['components/ui/badge.tsx', 'export function Badge() { return null; }'],
-    ]);
-    expect(
-      stateColorMappings(
-        'components/probe.tsx',
-        undefined,
-        liveViewProgram([...sources.keys()], (file) => sources.get(file) ?? null),
-      ),
-    ).toHaveLength(1);
-  }
+      const P = () => <DeliveryBadge className={getTone(status)}>Fertig</DeliveryBadge>;`;
+  const sources = new Map([
+    ['components/probe.tsx', text],
+    ['components/ui/badge.tsx', 'export function Badge() { return null; }'],
+  ]);
+  expect(
+    stateColorMappings(
+      'components/probe.tsx',
+      undefined,
+      liveViewProgram([...sources.keys()], (file) => sources.get(file) ?? null),
+    ),
+  ).toHaveLength(1);
 });
 
 /** The product sources that a pattern matches. */

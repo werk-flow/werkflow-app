@@ -19,6 +19,7 @@ import type { CreateJobResult, UpdateJobAssignmentsResult, UpdateJobResult } fro
 import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import { job } from './example-job';
 import { unexpectedWrite } from './held-write-boundary';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 declare global {
   interface Window {
@@ -151,8 +152,8 @@ function JobPage(): ReactElement {
   // A route refresh brings a colleague's title and duration.
   useEffect(() => {
     const refresh = () => setLiveJob({ ...job, title: 'Heizkörper tauschen', estimatedDurationMinutes: 60 });
-    window.addEventListener('ui-contract:route-refresh', refresh);
-    return () => window.removeEventListener('ui-contract:route-refresh', refresh);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
   const dialogs = useJobDetailDialogVisibility();
   const assignment = useJobDetailAssignments({
@@ -182,6 +183,7 @@ function JobPage(): ReactElement {
         projectInfo={null}
         displayTitle={job.title}
         members={members}
+        membersFailure={null}
         assignment={assignment}
         applyLiveJobPatch={() => undefined}
         isDeletingRef={{ current: false }}

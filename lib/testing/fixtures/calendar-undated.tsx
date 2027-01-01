@@ -48,6 +48,7 @@ const section = (ids: string[], total: number) => ({
     inProgressJobCount: 0,
     parkedJobCount: 0,
     cancelledJobCount: 0,
+    interruptedByJobs: false,
     assignedUserIds: [],
   })),
   total,

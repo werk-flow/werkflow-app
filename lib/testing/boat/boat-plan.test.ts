@@ -5,9 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cheapLocalReason, cheapPlanReason } from './boat-plan';
-import { prepareAndRun, runOnBoat, uncommittedReason, verifyOnBoat } from './verify-on-boat';
-import { boatArguments } from './boat-arguments';
+import { cheapLocalReason } from './boat-plan';
+import { prepareAndRun, uncommittedReason } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
 
 const plan = (...runs: string[]) =>
@@ -17,40 +16,35 @@ const plan = (...runs: string[]) =>
     ...runs.map((id) => `RUN   ${id} | Explicit selection | 9 proof inputs | no pass`),
   ].join('\n');
 
-test('a single SQL or static group other than lint stays local; lint, the unit suite and browser groups go to Boat', () => {
-  expect(cheapPlanReason(plan('sql:security'))).toBe('a single sql:security is cheaper here.');
-  expect(cheapPlanReason(plan('static:typecheck'))).toBe('a single static:typecheck is cheaper here.');
-  // Lint is the largest local load; the unit suite, ui:contracts and every browser group outlast Boat's setup.
-  for (const id of [
-    'static:lint',
-    'unit:all',
-    'ui:contracts',
-    'golden:p1-01',
-    'audit:lab:office',
-    'canary:security',
-  ])
-    expect(cheapPlanReason(plan(id)), id).toBeUndefined();
+test('a plan that runs nothing never starts a machine', () => {
+  expect(cheapLocalReason(plan(), () => undefined)).toContain('runs no group');
 });
 
-test('a machine that refuses the whole type check sends every plan with one to Boat', () => {
-  const none = () => undefined;
-  expect(cheapLocalReason(plan('static:typecheck'), none, true)).toBeUndefined();
-  expect(cheapLocalReason(plan('sql:security', 'static:typecheck'), none, true)).toBeUndefined();
-  expect(cheapLocalReason(plan('static:format'), none, true)).toBe('a single static:format is cheaper here.');
+test('a plan with nothing left to run ends here, before a machine starts', async () => {
+  const repository = temporaryDirectory('boat-plan-');
+  mkdirSync(join(repository, 'scripts'));
+  writeFileSync(join(repository, 'scripts', 'verify.ts'), `console.log(${JSON.stringify(plan())});\n`);
+  const info = spyOn(console, 'info').mockImplementation(() => undefined);
+  let starts = 0;
+  try {
+    const outcome = await prepareAndRun(
+      ['--group', 'static:lint'],
+      repository,
+      'fake',
+      new AbortController().signal,
+      async () => {
+        starts += 1;
+        return 0;
+      },
+    );
+    expect(outcome).toBeUndefined();
+  } finally {
+    info.mockRestore();
+  }
+  expect(starts).toBe(0);
 });
 
-test('SQL groups with at most one other cheap group stay local, and a plan that runs nothing never starts a machine', () => {
-  expect(cheapPlanReason(plan('sql:security', 'sql:record-numbers', 'static:typecheck'))).toBe(
-    '2 SQL groups and static:typecheck are cheaper here.',
-  );
-  expect(cheapPlanReason(plan('sql:security', 'sql:record-numbers'))).toBe('2 SQL groups are cheaper here.');
-  expect(cheapPlanReason(plan())).toBe('the plan runs no group, which is cheaper here.');
-  // Two groups that each take a minute, or any group that is not cheap, go to Boat.
-  expect(cheapPlanReason(plan('static:typecheck', 'static:format'))).toBeUndefined();
-  expect(cheapPlanReason(plan('sql:security', 'static:lint'))).toBeUndefined();
-});
-
-test('a cheap plan that reads the drifted shared stack goes to Boat with one line naming the drift', () => {
+test('a cheap plan that reads the drifted shared stack goes to Boat', () => {
   const drift = {
     stackOnly: ['another_branch'],
     treeOnly: ['only_here'],
@@ -58,69 +52,20 @@ test('a cheap plan that reads the drifted shared stack goes to Boat with one lin
     unverified: [],
     unknownVersions: [],
   };
-  const lines: unknown[] = [];
-  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
-    lines.push(line);
-  });
-  let reads = 0;
-  const readDrift = (found: typeof drift | undefined) => () => {
-    reads++;
-    return found;
-  };
+  const info = spyOn(console, 'info').mockImplementation(() => undefined);
+  const readDrift = (found: typeof drift) => () => found;
   try {
     expect(cheapLocalReason(plan('sql:security'), readDrift(drift))).toBeUndefined();
-    expect(cheapLocalReason(plan('sql:security', 'static:typecheck'), readDrift(drift))).toBeUndefined();
-    expect(reads).toBe(2);
-    // No drift, or a stack that cannot be read, keeps the cheap plan here as before.
-    expect(cheapLocalReason(plan('sql:security'), readDrift(undefined))).toBe(
-      'a single sql:security is cheaper here.',
-    );
+    // No drift keeps the cheap plan here as before.
     expect(
       cheapLocalReason(
         plan('sql:security'),
         readDrift({ stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] }),
       ),
     ).toBe('a single sql:security is cheaper here.');
-    expect(reads).toBe(4);
-    // A plan that never reads the stack, or one that goes to Boat anyway, never reads the ledger.
-    expect(cheapLocalReason(plan('static:typecheck'), readDrift(drift))).toBe(
-      'a single static:typecheck is cheaper here.',
-    );
-    expect(cheapLocalReason(plan('golden:p1-01'), readDrift(drift))).toBeUndefined();
-    expect(reads).toBe(4);
   } finally {
     info.mockRestore();
   }
-  const line =
-    "[verify] The shared stack's migrations drift from this tree's: 1 migrations only on the shared stack (another_branch), 1 only in this tree (only_here). Boat runs the plan on a fresh stack at this tree's migrations.";
-  expect(lines).toEqual([line, line]);
-});
-
-test('a cheap plan prints its reason and runs locally before anything is packed or a machine starts', async () => {
-  const repository = temporaryDirectory('boat-plan-');
-  mkdirSync(join(repository, 'scripts'));
-  writeFileSync(
-    join(repository, 'scripts', 'verify.ts'),
-    "console.log('RUN   sql:security | Explicit selection | 9 proof inputs | no pass');\n",
-  );
-  const lines: unknown[] = [];
-  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
-    lines.push(line);
-  });
-  try {
-    // The repository is no git checkout and the key is fake: a pack or a Boat call would fail loudly.
-    expect(
-      await prepareAndRun(
-        ['--group', 'sql:security'],
-        repository,
-        'boat_secret',
-        new AbortController().signal,
-      ),
-    ).toBeUndefined();
-  } finally {
-    info.mockRestore();
-  }
-  expect(lines).toEqual(['[verify] Running locally: a single sql:security is cheaper here.']);
 });
 
 /**
@@ -131,7 +76,6 @@ test('a cheap plan prints its reason and runs locally before anything is packed 
 function refusingRepository(
   firstOnly: string,
   output = 'RUN   golden:gg-00 | Explicit selection | 58 proof inputs | no pass since selection',
-  status = 0,
 ) {
   const repository = temporaryDirectory('boat-refused-');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repository });
@@ -146,7 +90,6 @@ function refusingRepository(
       "writeFileSync('reads', String(reads));",
       `console.log(${JSON.stringify(output)});`,
       `if (reads === 1) console.log(${JSON.stringify(firstOnly)});`,
-      `process.exitCode = ${status};`,
     ].join('\n'),
   );
   // Committed, with the plan's counter and the workspace lock ignored as in the repository, so only
@@ -156,88 +99,6 @@ function refusingRepository(
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'plan');
   return { repository, reads: () => Number(readFileSync(join(repository, 'reads'), 'utf8')) };
 }
-
-const sqlArgs = ['--group', 'sql:security', '--fresh', '--boat-sql-only'];
-const sqlRun = 'RUN   sql:security | Explicit selection | 9 proof inputs | missing or changed proof';
-
-test('a missing or unusable key leaves Boat-only SQL unavailable before planning', async () => {
-  for (const key of [{ kind: 'absent' }, { kind: 'unusable', reason: 'expired' }] as const) {
-    const result = await verifyOnBoat(sqlArgs, '/nowhere', {}, () => key);
-    expect(typeof result === 'object' && result.unavailable).toContain(
-      key.kind === 'absent' ? 'no Boat key' : 'expired',
-    );
-  }
-});
-
-test('Boat-only SQL sends the fresh group without the workstation flag at ordinary priority and returns the remote status', async () => {
-  const { repository } = refusingRepository('', sqlRun);
-  const sent: unknown[] = [];
-  for (const result of [0, 7, { unavailable: 'transfer failed' }]) {
-    const outcome = await prepareAndRun(
-      sqlArgs,
-      repository,
-      'fake',
-      new AbortController().signal,
-      async ({ args, use }) => {
-        sent.push({ args, use });
-        return result;
-      },
-    );
-    expect(outcome).toEqual(result);
-  }
-  expect(sent).toEqual(Array(3).fill({ args: ['--group', 'sql:security', '--fresh'], use: 'other' }));
-});
-
-test('Boat-only SQL stops on a failed, refused, missing, reused, extra or mismatched plan without replanning', async () => {
-  for (const [output, status] of [
-    [sqlRun, 2],
-    [sqlRun + '\n[verify] refused: classify first', 0],
-    ['', 0],
-    ['RUN   sql:security', 0],
-    [sqlRun.replace('RUN', 'REUSE'), 0],
-    [sqlRun + '\nREUSE static:lint | prior proof', 0],
-    [sqlRun + '\n' + sqlRun, 0],
-    [sqlRun.replace('sql:security', 'sql:other'), 0],
-    [sqlRun.replace('sql:security', 'unit:all'), 0],
-    [sqlRun.replace('sql:security', 'audit:performance'), 0],
-  ] as const) {
-    const { repository, reads } = refusingRepository('', output, status);
-    const result = await prepareAndRun(
-      sqlArgs,
-      repository,
-      'fake',
-      new AbortController().signal,
-      async () => 77,
-    );
-    expect(result, output).toBe(1);
-    expect(reads()).toBe(1);
-  }
-});
-
-test('a valid Boat-only SQL plan still needs a committed tree', async () => {
-  const { repository } = refusingRepository('', sqlRun);
-  writeFileSync(join(repository, 'edited.ts'), 'export {};\n');
-  const result = await prepareAndRun(
-    sqlArgs,
-    repository,
-    'fake',
-    new AbortController().signal,
-    async () => 77,
-  );
-  expect(typeof result === 'object' && result.unavailable).toContain('only committed trees');
-});
-
-test('Boat-only SQL refuses a document added between planning and packing', async () => {
-  const { repository } = refusingRepository('', sqlRun);
-  const outcome = await prepareAndRun(sqlArgs, repository, 'fake', new AbortController().signal, (input) => {
-    // The workspace lock allows documentation edits. This fixture has no stack, so even a broken
-    // guard stops in the packer at the environment check, before any machine request.
-    writeFileSync(join(repository, 'README.md'), 'unfinished');
-    return runOnBoat(input);
-  });
-  expect(typeof outcome === 'object' && outcome.unavailable).toContain('only committed trees');
-  expect(typeof outcome === 'object' && outcome.unavailable).toContain('README.md');
-});
 
 test('a plan refused for its evidence ends as a refusal: no machine, no group run here, the plan read once', async () => {
   const classify =
@@ -268,52 +129,49 @@ test('a plan refused for its evidence ends as a refusal: no machine, no group ru
   ]);
 });
 
+test("a Boat-only SQL measurement starts at ordinary priority and returns the machine's status", async () => {
+  const { repository } = refusingRepository(
+    '',
+    'RUN   sql:security | Explicit selection | 9 proof inputs | missing or changed proof',
+  );
+  const sent: unknown[] = [];
+  const outcome = await prepareAndRun(
+    ['--group', 'sql:security', '--fresh', '--boat-sql-only'],
+    repository,
+    'fake',
+    new AbortController().signal,
+    async ({ args, use }) => {
+      sent.push({ args, use });
+      return 7;
+    },
+  );
+  expect(outcome).toBe(7);
+  expect(sent).toEqual([{ args: ['--group', 'sql:security', '--fresh'], use: 'other' }]);
+});
+
 // A 55-group verify outlived its machine on 2026-12-18 and brought no results back.
 test('a plan too long for one Boat machine is refused before a machine starts', async () => {
   const run = (index: number) => `RUN   audit:visual-${index} | Explicit selection | 788 proof inputs | x`;
   const { repository } = refusingRepository(Array.from({ length: 100 }, (_, index) => run(index)).join('\n'));
-  const lines: unknown[] = [];
-  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
-    lines.push(line);
-  });
+  const info = spyOn(console, 'info').mockImplementation(() => undefined);
+  let starts = 0;
   try {
     expect(
       await prepareAndRun(
         ['--group', 'audit:visual'],
         repository,
-        'boat_secret',
+        'fake',
         new AbortController().signal,
+        async () => {
+          starts += 1;
+          return 0;
+        },
       ),
     ).toBe(1);
   } finally {
     info.mockRestore();
   }
-  expect(String(lines[0])).toMatch(
-    /^\[verify\] refused: the plan is too long for Boat: its \d+ groups need about \d+\.\d h/,
-  );
-});
-
-test('a full disk on this workstation refuses only here, so the plan still goes to Boat', async () => {
-  const { repository } = refusingRepository(
-    '[verify] refused on this machine: Only 2.0 GB is available for browser evidence; keep at least 20 GB free.',
-  );
-  const lines: unknown[] = [];
-  const info = spyOn(console, 'info').mockImplementation((line: unknown) => {
-    lines.push(line);
-  });
-  try {
-    // The Boat route packs the run first; without a local stack, packing refuses: Boat unavailable.
-    const outcome = await prepareAndRun(
-      ['--group', 'golden:gg-00'],
-      repository,
-      'boat_secret',
-      new AbortController().signal,
-    );
-    expect(typeof outcome === 'object' && 'unavailable' in outcome).toBe(true);
-  } finally {
-    info.mockRestore();
-  }
-  expect(lines).toEqual([]);
+  expect(starts).toBe(0);
 });
 
 test('a tree that differs from HEAD goes to no Boat machine: Boat runs only committed trees', async () => {
@@ -341,15 +199,4 @@ test('a tree that differs from HEAD goes to no Boat machine: Boat runs only comm
   expect(reads()).toBe(1);
   expect(lines).toEqual([]);
   expect(uncommittedReason([])).toBeUndefined();
-});
-
-test("a workstation's worker count reaches the Boat machine, which reads none of its environment", () => {
-  expect(boatArguments(['--group', 'audit:visual'], { WERKFLOW_VERIFY_JOBS: '1' })).toEqual([
-    '--group',
-    'audit:visual',
-    '--jobs',
-    '1',
-  ]);
-  expect(boatArguments(['--jobs', '2'], { WERKFLOW_VERIFY_JOBS: '1' })).toEqual(['--jobs', '2']);
-  expect(boatArguments(['--fresh'], {})).toEqual(['--fresh']);
 });

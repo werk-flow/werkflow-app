@@ -22,10 +22,22 @@ async function KalenderData({
 }) {
   const businessDate = calendarDateFromQuery((await searchParams).date, getBusinessTodayIso());
   const read = await readCalendarPage({ ...scope, businessDate });
-  return read.kind === 'ready' ? (
-    <CalendarContainer {...read.props} />
-  ) : (
-    <CalendarReadError kind={read.kind} />
+  if (read.kind !== 'ready') return <CalendarReadError kind={read.kind} />;
+  const { props } = read;
+  return (
+    <CalendarContainer
+      organizationId={props.organizationId}
+      currentUserId={props.currentUserId}
+      currentUserRole={props.currentUserRole}
+      isAdminOrManager={props.isAdminOrManager}
+      members={props.members}
+      organizationSettings={props.organizationSettings}
+      holidayCalendar={props.holidayCalendar}
+      initialData={props.initialData}
+      initialDate={props.initialDate}
+      initialPreferences={props.initialPreferences}
+      initialView={props.initialView}
+    />
   );
 }
 

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 async function openContractPage(page: Page): Promise<void> {
   assertWorkspaceTestLock();
@@ -261,7 +262,7 @@ test('a field of the job page saves with the value it opened with, not with a co
   const field = page.getByRole('group', { name: 'Geschätzte Dauer' });
   await field.getByRole('button', { name: 'Geschätzte Dauer bearbeiten' }).click();
   await field.getByRole('textbox').fill('2,5');
-  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
   await expect(page.getByRole('group', { name: 'Titel' })).toContainText('Heizkörper tauschen');
   await expect(field.getByRole('textbox')).toHaveValue('2,5');
   await field.getByRole('button', { name: 'Speichern' }).click();

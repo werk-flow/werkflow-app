@@ -17,6 +17,7 @@ export const CONTEXTUAL_DOCUMENTS_FRAME_CLASS =
 
 type ContextualDocumentsFrameProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   title: string;
+  count?: number;
   description?: string | undefined;
   actions?: ReactNode;
   /** One group of a record among others: no card, and the heading of its neighbours. */
@@ -26,6 +27,7 @@ type ContextualDocumentsFrameProps = Omit<HTMLAttributes<HTMLDivElement>, 'title
 /** Shared responsive shell for resolved documents and their loading state. */
 export function ContextualDocumentsFrame({
   title,
+  count,
   description,
   actions,
   bare = false,
@@ -59,10 +61,13 @@ export function ContextualDocumentsFrame({
       >
         <div className="min-w-0 flex-1 basis-64">
           {bare ? (
-            <div>
+            <div className="flex items-center gap-2.5">
               <h2 {...focus} {...sectionTitleProps('focus-control text-foreground')}>
                 {title}
               </h2>
+              {count !== undefined && (
+                <span className="text-action tabular-nums text-muted-foreground">{count}</span>
+              )}
             </div>
           ) : (
             <h3 {...focus} {...sectionTitleProps('focus-control')}>

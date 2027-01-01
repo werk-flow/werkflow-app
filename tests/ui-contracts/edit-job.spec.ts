@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // „Bearbeiten“ in the job page's actions menu opens the edit dialog on the
 // title. The menu's focus return to its trigger pulled focus out of the
@@ -54,7 +55,7 @@ test('a title edit sends only the title with the one the dialog opened with, and
   const title = dialog.getByLabel('Titel');
   await title.fill('Heizkörper spülen');
   // A colleague's save reaches the page behind the open dialog.
-  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await page.evaluate((event) => window.dispatchEvent(new Event(event)), ROUTE_REFRESH_EVENT);
   await expect(
     page.getByRole('heading', { name: 'Heizkörper tauschen', level: 1, includeHidden: true }),
   ).toBeAttached();
