@@ -22,19 +22,19 @@ select person.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'auth
   '{"first_name":"Erika","last_name":"Beispiel"}'::jsonb, now(), now()
 from (
   select pg_temp.admin() as id union all select pg_temp.colleague()
-  union all select pg_temp.id(n, 'd') from generate_series(1, 14) n
+  union all select pg_temp.id(n, 'd') from generate_series(1, 22) n
 ) person;
 insert into public.organizations (id, name, admin_id, unique_code)
 values (pg_temp.org(), 'Beispiel Haustechnik', pg_temp.admin(), 'LATECLK1');
 insert into public.organization_members (organization_id, user_id, role)
 select pg_temp.org(), pg_temp.colleague(), 'employee'::public.org_role
-union all select pg_temp.org(), pg_temp.id(n, 'd'), 'employee'::public.org_role from generate_series(1, 14) n;
+union all select pg_temp.org(), pg_temp.id(n, 'd'), 'employee'::public.org_role from generate_series(1, 22) n;
 insert into public.jobs (id, organization_id, title, job_number, created_by)
 select pg_temp.id(n, 'e'), pg_temp.org(), 'Heizkörper tauschen', 'LATECLK-' || n, pg_temp.admin()
-from generate_series(1, 14) n;
+from generate_series(1, 22) n;
 insert into public.job_assignments (organization_id, job_id, user_id, assigned_by)
 select pg_temp.org(), pg_temp.id(n, 'e'), person, pg_temp.admin()
-from generate_series(1, 14) n, unnest(array[pg_temp.id(n, 'd'), pg_temp.colleague()]) person;
+from generate_series(1, 22) n, unnest(array[pg_temp.id(n, 'd'), pg_temp.colleague()]) person;
 
 create function pg_temp.move_job(p_case integer, p_states public.work_execution_state[]) returns void
 language plpgsql as $$
@@ -64,6 +64,19 @@ create function pg_temp.block(p_case integer) returns void language sql as $$
       where organization_id = pg_temp.org() and user_id = pg_temp.id(p_case, 'd')),
     p_next_review_date => (now() at time zone 'Europe/Berlin')::date, p_actor_id => pg_temp.admin());
 $$;
+create function pg_temp.park(p_case integer, p_ago interval) returns void language plpgsql as $$
+declare
+  v_blocker uuid;
+begin
+  v_blocker := public.park_work_target(pg_temp.org(), pg_temp.admin(), 'job', pg_temp.id(p_case, 'e'),
+    (select execution_version from public.jobs where id = pg_temp.id(p_case, 'e')), 'material', null,
+    (select id from public.employee_records where organization_id = pg_temp.org() and user_id = pg_temp.id(p_case, 'd')),
+    (now() at time zone 'Europe/Berlin')::date);
+  set local session_replication_role = replica;
+  update public.work_blockers set created_at = now() - p_ago where id = v_blocker;
+  set local session_replication_role = origin;
+end;
+$$;
 -- The answer to a clock action of the case's worker, or its refusal, then the job's state and version.
 -- Without `p_captured_ago` it is a tap with signal, else a phone captured it that long ago.
 create function pg_temp.clock(
@@ -79,10 +92,14 @@ begin
     v_answer := public.transition_time_activity(
       p_organization_id => pg_temp.org(), p_actor_id => pg_temp.id(p_case, 'd'),
       p_operation_id => gen_random_uuid(), p_request_hash => repeat('a', 64),
-      p_action => (case when v_session.id is null then 'start' else 'switch' end)::public.time_operation_kind,
+      p_action => (case when v_session.id is null then 'start'
+        when v_session.status = 'recovery_required' then 'recover_continue' else 'switch' end)::public.time_operation_kind,
+      p_acknowledge_long => v_session.status is not distinct from 'recovery_required',
       p_expected_session_id => v_session.id, p_expected_version => v_session.version, p_segment_kind => p_kind,
       p_allocation_kind => (case when p_kind = 'break' then 'none' else 'job' end)::public.time_allocation_kind,
       p_job_id => case when p_kind <> 'break' then pg_temp.id(p_case, 'e') end,
+      p_travel_route => case when p_kind = 'travel' then 'company_to_site'::public.time_travel_route end,
+      p_travel_role => case when p_kind = 'travel' then 'driver'::public.time_travel_role end,
       p_captured_at => now() - p_captured_ago,
       p_sent_at => case when p_captured_ago is not null then clock_timestamp() end
     ) ->> 'outcome';
@@ -191,6 +208,91 @@ begin
   perform pg_temp.report(14, '2 hours');
   perform pg_temp.expect('a clock-in from before the office interrupted a job with an older report',
     pg_temp.clock(14, '1 hour'), 'active, interrupted 2');
+end $$;
+
+-- A switch or recovery with the same selection can return without inserting a segment.
+do $$
+declare
+  v_session public.time_sessions%rowtype;
+begin
+  perform pg_temp.expect('start before parking', pg_temp.clock(15, '2 hours'), 'active, in_progress 1');
+  perform pg_temp.park(15, '1 hour');
+  select * into strict v_session from public.time_sessions where user_id = pg_temp.id(15, 'd');
+  perform pg_temp.expect('same selection on a parked job', pg_temp.clock(15),
+    'time_transition_job_unavailable, in_progress 1');
+  if (select s from public.time_sessions s where s.id = v_session.id) is distinct from v_session
+  then raise exception 'refused switch changed the session'; end if;
+
+  set local session_replication_role = replica;
+  update public.time_sessions set started_at = now() - interval '25 hours' where id = v_session.id;
+  set local session_replication_role = origin;
+  perform pg_temp.expect('long session needs recovery', pg_temp.clock(15), 'recovery_required, in_progress 1');
+  select * into strict v_session from public.time_sessions where user_id = pg_temp.id(15, 'd');
+  perform pg_temp.expect('recover the same selection on a parked job', pg_temp.clock(15),
+    'time_transition_job_unavailable, in_progress 1');
+  if (select s from public.time_sessions s where s.id = v_session.id) is distinct from v_session
+  then raise exception 'refused recovery changed the session'; end if;
+
+  perform pg_temp.park(16, '1 hour');
+  perform pg_temp.expect('clock-in with signal on a parked job', pg_temp.clock(16),
+    'time_transition_job_unavailable, not_started 0');
+  perform pg_temp.expect('clock-in captured after parking', pg_temp.clock(16, '30 minutes'),
+    'time_transition_job_unavailable, not_started 0');
+  perform pg_temp.expect('clock-in captured at parking', pg_temp.clock(16, '1 hour'),
+    'time_transition_job_unavailable, not_started 0');
+  -- An old parked job can lack its parking record, so nothing proves that the time came first.
+  set local session_replication_role = replica;
+  delete from public.work_blockers where job_id = pg_temp.id(16, 'e') and kind = 'parking';
+  set local session_replication_role = origin;
+  perform pg_temp.expect('captured clock-in without a parking record', pg_temp.clock(16, '2 hours'),
+    'time_transition_job_unavailable, not_started 0');
+  if exists (select 1 from public.time_sessions where user_id = pg_temp.id(16, 'd'))
+  then raise exception 'refused clock-in left a session on a parked job'; end if;
+end $$;
+
+-- Only the current parking counts (werk-flow/werkflow-planning#1630).
+do $$
+begin
+  perform pg_temp.move_job(17, '{in_progress}');
+  perform pg_temp.park(17, '1 hour');
+  perform pg_temp.expect('clock-in captured before parking running work', pg_temp.clock(17, '2 hours'),
+    'active, in_progress 1');
+  if (select count(*) from public.time_segments where job_id = pg_temp.id(17, 'e') and ended_at is null
+      and started_at = now() - interval '2 hours') is distinct from 1
+  then raise exception 'the parked job lost the captured start'; end if;
+
+  perform pg_temp.park(18, '1 hour');
+  perform pg_temp.expect('clock-in captured before parking work that never started', pg_temp.clock(18, '2 hours'),
+    'active, not_started 0');
+  perform pg_temp.park(19, '1 hour');
+  perform pg_temp.expect('travel captured before parking', pg_temp.clock(19, '2 hours', 'travel'),
+    'active, not_started 0');
+
+  perform pg_temp.move_job(20, '{in_progress}');
+  perform pg_temp.park(20, '1 hour');
+  perform pg_temp.expect('work before the break', pg_temp.clock(20, '4 hours'), 'active, in_progress 1');
+  perform pg_temp.expect('break on a parked job', pg_temp.clock(20, '3 hours', 'break'), 'active, in_progress 1');
+  perform pg_temp.expect('break end captured after parking', pg_temp.clock(20, '30 minutes'),
+    'time_transition_job_unavailable, in_progress 1');
+  perform pg_temp.expect('break end captured before parking', pg_temp.clock(20, '2 hours'), 'active, in_progress 1');
+
+  perform pg_temp.park(21, '3 hours');
+  perform public.unpark_work_target(pg_temp.org(), pg_temp.admin(), 'job', pg_temp.id(21, 'e'), 1, 'Rescheduled');
+  perform pg_temp.park(21, '1 hour');
+  perform pg_temp.expect('call-out captured between two parkings', pg_temp.clock(21, '2 hours', 'callout'),
+    'active, not_started 0');
+
+  -- The interruption keeps the job parked, and its parking still decides which time is recorded.
+  perform pg_temp.move_job(22, '{in_progress}');
+  perform pg_temp.park(22, '1 hour');
+  perform pg_temp.move_job(22, '{interrupted}');
+  perform pg_temp.expect('clock-in captured after parking interrupted work', pg_temp.clock(22, '30 minutes'),
+    'time_transition_job_unavailable, interrupted 2');
+  perform pg_temp.expect('clock-in captured before parking interrupted work', pg_temp.clock(22, '2 hours'),
+    'active, interrupted 2');
+  if (select count(*) from public.jobs where id in (select pg_temp.id(n, 'e') from generate_series(17, 22) n)
+      and status = 'geparkt') is distinct from 6
+  then raise exception 'recording time from before parking took a job out of parking'; end if;
 end $$;
 
 rollback;
