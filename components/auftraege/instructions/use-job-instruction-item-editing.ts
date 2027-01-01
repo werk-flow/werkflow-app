@@ -28,6 +28,8 @@ export function useJobInstructionItemEditing({
   const itemTextareaRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const sending = useRef(new Map<string, string>());
   const waiting = useRef(new Map<string, string>());
+  /** Steps whose last save failed or got no answer: their shown text may not be the stored one. */
+  const unconfirmed = useRef(new Set<string>());
 
   useEffect(() => {
     for (const textarea of itemTextareaRefs.current.values()) {
@@ -76,15 +78,17 @@ export function useJobInstructionItemEditing({
   async function saveText(item: JobInstructionItemWithDetails, content: string): Promise<boolean> {
     const { id } = item;
     waiting.current.delete(id);
-    if (content === item.content) {
+    if (content === item.content && !unconfirmed.current.has(id)) {
       clearEditingValue(id, content);
       return true;
     }
     sending.current.set(id, content);
+    unconfirmed.current.add(id);
     let errorMessage: string | null = null;
     try {
       const result = await runOnRow(id, () => updateJobInstructionItemContent({ itemId: id, content }));
       if (result.success) {
+        unconfirmed.current.delete(id);
         replaceItem(result.item);
         return !waiting.current.has(id) && itemTextareaRefs.current.get(id)?.value === content;
       }

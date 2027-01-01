@@ -228,6 +228,26 @@ for (const content of [secondEdit, original]) {
   });
 }
 
+test('returning to the old text during a save that loses its answer sends the old text', async ({ page }) => {
+  await holdFirstEdit(page);
+  await leaveWhileBusy(page, EDIT, original, original);
+  await answerHeldWrite(page, 'transport');
+  await expectNextEdit(page, EDIT, original);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, original)).toHaveValue(original);
+  expect(await edits(page)).toHaveLength(2);
+});
+
+test('a finished save leaves the focus in the step typed in meanwhile', async ({ page }) => {
+  await holdFirstEdit(page);
+  const other = editor(page, 'Leitung entleeren');
+  await other.fill(secondEdit);
+  await answerHeldWrite(page, null);
+  await expect(editor(page, firstEdit)).toHaveValue(firstEdit);
+  await expect(other).toBeFocused();
+  expect(await edits(page)).toHaveLength(1);
+});
+
 test('Enter and the following blur save a step only once', async ({ page }) => {
   const field = await holdFirstEdit(page);
   await field.blur();
