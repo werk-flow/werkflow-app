@@ -1,0 +1,34 @@
+tests/ui-contracts/tick-without-page.spec.ts#1	50	23	1	two ticks in a row read no page and no list, each step keeps its tick
+tests/ui-contracts/tick-without-page.spec.ts#2	102	11	1	a colleague’s change shows from the list read, before the page refresh has answered
+tests/ui-contracts/tick-without-page.spec.ts#3	114	14	1	a colleague’s change just after a saved tick shows from the list read, and the tick stays
+tests/ui-contracts/tick-without-page.spec.ts#4	129	20	1	a list read beside an own rename or move takes neither back
+tests/ui-contracts/tick-without-page.spec.ts#5	150	30	1	saved step details show once, beside a colleague’s change and after an older list and page
+tests/ui-contracts/tick-without-page.spec.ts#6	181	25	1	a step still being created shows once when a list read already has it
+tests/ui-contracts/tick-without-page.spec.ts#7	207	27	1	a page rendered before the list read takes no newer step back, and the page after it counts
+tests/ui-contracts/tick-without-page.spec.ts#8	248	10	1	the job page’s refresh gate asks for the next page only after the last one
+tests/ui-contracts/tick-without-page.spec.ts#9	262	16	1	`a page overtaken by ${second} never shows, and the newer step stays`
+tests/ui-contracts/tick-without-page.spec.ts#10	281	30	1	a page rendered between two list reads brings no step back that the second one dropped
+tests/ui-contracts/tick-without-page.spec.ts#11	312	8	1	a catch-up reads no list, because the page refresh covers it
+tests/ui-contracts/tick-without-page.spec.ts#12	321	29	1	a deleted step of another list reads nothing, one shown here or still being read does
+tests/ui-contracts/tick-without-page.spec.ts#13	351	15	1	a failed list read without a tick keeps the steps, and the page brings the change
+tests/ui-contracts/tick-without-page.spec.ts#14	367	15	1	typing holds the list read, and one read follows once it ends
+tests/ui-contracts/tick-without-page.spec.ts#15	383	18	1	a colleague’s change to another step shows while a tick is still being saved
+tests/ui-contracts/tick-without-page.spec.ts#16	402	14	1	a colleague’s change just before a tick shows while the tick is being saved
+tests/ui-contracts/tick-without-page.spec.ts#17	417	13	1	the echo of a saved tick reads no list for the next tick
+tests/ui-contracts/tick-without-page.spec.ts#18	431	20	1	a list read before the page rendered newer steps never brings the older ones back
+tests/ui-contracts/tick-without-page.spec.ts#19	452	15	1	a failed list read keeps the rows, and the page refresh of the same event is already asked for
+tests/ui-contracts/tick-without-page.spec.ts#20	468	13	1	a colleague’s change to the step being ticked refreshes the page once the tick is saved
+tests/ui-contracts/tick-without-page.spec.ts#21	482	31	1	a refused tick is taken back, and the list is read until it knows the user’s latest change
+tests/ui-contracts/tick-without-page.spec.ts#22	537	9	1	`a page ${how} refreshes nothing when no tick was saved`
+tests/ui-contracts/tick-without-page.spec.ts#23	547	19	1	`a page ${how} refreshes once after a tick made since`
+tests/ui-contracts/tick-without-page.spec.ts#24	567	27	1	`a page ${how} still owes the refresh when it was left before the refresh was done`
+tests/ui-contracts/tick-without-page.spec.ts#25	595	10	1	`the ticked page ${how} shows its tick and refreshes nothing`
+tests/ui-contracts/tick-without-page.spec.ts#26	606	18	1	`the ticked page ${how} shows a tick that only the read after a lost answer knew`
+tests/ui-contracts/tick-without-page.spec.ts#27	630	24	1	`a saved tick never shows to ${whom} on the same tab, and is gone afterwards`
+tests/ui-contracts/tick-without-page.spec.ts#28	656	13	1	a tick still being saved refreshes the page it left for once it is saved
+tests/ui-contracts/tick-without-page.spec.ts#29	670	12	1	a refused tick refreshes no page
+tests/ui-contracts/tick-without-page.spec.ts#30	683	13	1	the lead’s page skips only the touch of an own tick, never another person’s
+tests/ui-contracts/tick-without-page.spec.ts#31	710	24	1	the Arbeitsstand card counts an own tick, also on a page kept in memory
+tests/ui-contracts/tick-without-page.spec.ts#32	735	27	1	the Arbeitsstand card on a page mounted again shows its old count until it has read the tick
+tests/ui-contracts/tick-without-page.spec.ts#33	763	14	1	a page opened or loaded after a tick already has it, so its card reads nothing
+tests/ui-contracts/tick-without-page.spec.ts#34	778	16	1	a live view that follows no step reads nothing when a page is mounted again after a tick
