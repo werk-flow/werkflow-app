@@ -1,0 +1,35 @@
+{
+  "screens": ["admin-start"],
+  "files": [
+    "app/(app)/dashboard/page.tsx",
+    "app/(app)/dashboard/loading.tsx",
+    "components/dashboard/office-start.tsx",
+    "components/dashboard/office-start-layout.tsx",
+    "components/dashboard/office-start-parts.tsx",
+    "components/dashboard/office-start-tabs.tsx",
+    "components/dashboard/office-start-sections.tsx",
+    "components/loading-states/dashboard-page-skeleton.tsx",
+    "components/loading-states/office-start-page-skeleton.tsx",
+    "components/loading-states/office-start-skeleton.tsx",
+    "components/dashboard/owner-start.tsx",
+    "components/dashboard/weekly-figures.tsx",
+    "components/dashboard/weekly-figures-frame.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "tabs", "results"],
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["results", "detail"]]
+    },
+    "1920": {
+      "rows": ["header", "figures", "results"],
+      "detailBeside": ["figures", "results"]
+    }
+  },
+  "note": "At 1920 px the figures stand above the calendar in the left pane, so what is due starts at the top of its own."
+}

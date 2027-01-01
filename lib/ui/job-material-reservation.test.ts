@@ -63,6 +63,19 @@ describe('reservationPlaces', () => {
     ]);
   });
 
+  test('after a failed Lager read, a hold at an unnamed Lager is not offered as archived', () => {
+    const holds = line({
+      reservations: [
+        { locationId: 'new', quantity: 2 },
+        { locationId: 'alt', quantity: 1 },
+      ],
+    });
+    const names = (locationsUnknown: boolean) =>
+      reservationPlaces(holds, locations, { locationsUnknown }).map((place) => place.locationId);
+    expect(names(true)).toEqual(['alt']);
+    expect(names(false)).toEqual(['new', 'alt']);
+  });
+
   test('a hold at an archived Lager stays offered, to lower or release only', () => {
     const places = reservationPlaces(line({ reservations: [{ locationId: 'alt', quantity: 2 }] }), locations);
     expect(places).toEqual([{ locationId: 'alt', name: 'Archiviertes Lager', free: 0, held: 2, limit: 2 }]);

@@ -141,3 +141,7 @@ test('a rollback cannot edit frozen reports, bypass decisions or mistake a decis
     contents: '2',
   });
 });
+
+test('a rollback cannot send a time whose stop waits beside the database', async () => {
+  expect(await extraSources()).toContainEqual({ type: 'contents', id: 'timeStopStore', contents: '1' });
+});

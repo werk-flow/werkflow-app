@@ -101,5 +101,15 @@ function WorkerStartSchedule({ sources, today, currentHost, onCount }: ScheduleP
 }
 
 export const WorkerStartContent = memo(function WorkerStartContent(props: WorkerStartPart): ReactElement {
-  return props.part === 'clock' ? <ClockSummary {...props} /> : <WorkerStartSchedule {...props} />;
+  const { sources, today } = props;
+  return props.part === 'clock' ? (
+    <ClockSummary sources={sources} today={today} />
+  ) : (
+    <WorkerStartSchedule
+      sources={sources}
+      today={today}
+      currentHost={props.currentHost}
+      onCount={props.onCount}
+    />
+  );
 });

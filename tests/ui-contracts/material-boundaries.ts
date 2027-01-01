@@ -2,7 +2,7 @@
 // storage location and the job's material lines. A planned line waits in the
 // write gate; an accepted plan becomes a line of the next route read.
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
-import { holdWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { answerReads } from './background-read-boundaries';
 
@@ -39,7 +39,7 @@ declare global {
 }
 
 /** A line whose two pieces a worker took for the job; the use contract starts from it. */
-const takenContractLine: JobMaterialLine = {
+export const takenContractLine: JobMaterialLine = {
   id: 'contract-taken-line',
   jobId: 'contract-job',
   projectId: null,
@@ -62,7 +62,7 @@ const takenContractLine: JobMaterialLine = {
   availableQuantity: materialContractItem.availableQuantity,
   reservations: [],
   reservationShortened: false,
-  stockByPlace: [],
+  stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
 };
 
 window.uiContractMaterial = {
@@ -71,6 +71,34 @@ window.uiContractMaterial = {
       ? [takenContractLine]
       : [],
 };
+
+if (window.uiContractFixture === 'material-cancelled-project') {
+  window.uiContractMaterial.lines = [
+    {
+      ...takenContractLine,
+      id: 'project-line',
+      jobId: null,
+      projectId: 'contract-project',
+      status: 'planned',
+      plannedQuantity: 8,
+      takenQuantity: 0,
+      billableQuantity: 0,
+      reservations: [{ locationId: materialContractLocation.id, quantity: 5 }],
+    },
+  ];
+}
+
+export async function setJobMaterialReservation(input: { quantity: number; locationId: string }) {
+  if (window.uiContractFixture !== 'material-cancelled-project') return unexpectedWrite();
+  const error = await holdWrite('reservation', input);
+  if (error) return { success: false, error };
+  window.uiContractMaterial.lines = window.uiContractMaterial.lines.map((line) => ({
+    ...line,
+    reservations: input.quantity ? [{ locationId: input.locationId, quantity: input.quantity }] : [],
+  }));
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return { success: true, status: 'saved', quantity: input.quantity };
+}
 
 function readMaterialLinesContract(): { success: true; lines: JobMaterialLine[] } {
   return { success: true, lines: structuredClone(window.uiContractMaterial.lines) };
@@ -111,7 +139,7 @@ export async function createJobMaterialLineContract(input: {
       availableQuantity: materialContractItem.availableQuantity,
       reservations: [],
       reservationShortened: false,
-      stockByPlace: [],
+      stockByPlace: [{ locationId: materialContractLocation.id, onHand: 20, reservedByOthers: 0 }],
     },
   ];
   window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));

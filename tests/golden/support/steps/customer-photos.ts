@@ -100,11 +100,13 @@ export async function openCustomerContact(page: Page): Promise<void> {
   await expect(customerStep(page, 'Wo sind Sie zu erreichen?')).toBeVisible();
 }
 
-export async function fillCustomerContact(page: Page): Promise<void> {
-  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill('Musterweg 5');
-  await page.getByRole('textbox', { name: 'Postleitzahl' }).fill('12345');
-  await page.getByRole('textbox', { name: 'Ort', exact: true }).fill('Musterstadt');
-  await page.getByRole('textbox', { name: 'Telefon' }).fill('0170 5550109');
+const CONTACT = { street: 'Musterweg 5', postalCode: '12345', city: 'Musterstadt', phone: '0170 5550109' };
+
+export async function fillCustomerContact(page: Page, contact = CONTACT): Promise<void> {
+  await page.getByRole('textbox', { name: 'Straße und Hausnummer' }).fill(contact.street);
+  await page.getByRole('textbox', { name: 'Postleitzahl' }).fill(contact.postalCode);
+  await page.getByRole('textbox', { name: 'Ort', exact: true }).fill(contact.city);
+  await page.getByRole('textbox', { name: 'Telefon' }).fill(contact.phone);
 }
 
 /** What the customer sends for a further request, on its one page. */

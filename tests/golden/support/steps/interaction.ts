@@ -40,7 +40,8 @@ export async function settled(scope: Scope, options: { timeout?: number } = {}):
  * element it owns with its fiber key, so an element without one is server HTML
  * React has not reached. Elements that never belong to React are left out:
  * the scripts and styles Next.js streams, its route announcer, a portal host a
- * component created itself, and the hidden table around streamed rows.
+ * component created itself, the focus guards Radix puts around an open dialog,
+ * and the hidden table around streamed rows.
  * Everything inside a portal host still counts. React moves the table's part
  * with the `id` into the page and leaves its empty wrapper behind; one that
  * still holds an `id` is waited for.
@@ -54,7 +55,7 @@ export async function hydrated(page: Page): Promise<void> {
           for (const element of document.body.querySelectorAll('*')) {
             if (element.closest('script, style, link, template, noscript, next-route-announcer')) continue;
             if (element.closest('body > table[hidden]:not(:has([id]))')) continue;
-            if (element.matches('[data-portal-host]')) continue;
+            if (element.matches('[data-portal-host], [data-radix-focus-guard]')) continue;
             if (Object.keys(element).some((key) => key.startsWith('__reactFiber$'))) continue;
             unhydrated.push(
               `<${element.tagName.toLowerCase()}> ${(element.textContent ?? '').trim().slice(0, 60)}`,

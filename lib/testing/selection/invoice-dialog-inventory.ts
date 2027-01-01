@@ -41,6 +41,9 @@ export const INVOICE_DIALOG_INVENTORY = {
     {
       audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
     },
+  'components/rechnungen/incoming/order-choice.tsx#InvoiceOrderChoice|Bestellung zuordnen': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.invoice-order' }],
+  },
   'components/rechnungen/incoming/decision-dialog.tsx#InvoiceDecisionDialog|{copy.title}': {
     audits: [
       {

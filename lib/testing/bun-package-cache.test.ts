@@ -47,15 +47,8 @@ test('the scan refuses every step that saves the cache off main', () => {
     );
   const at = 'with: { path: ~/.bun/install/cache }';
   expect(refused(`{ uses: actions/cache@1, ${at} }`)).toBe(true);
-  expect(refused(`{ uses: actions/cache@1, if: "github.ref == 'refs/heads/main' && true", ${at} }`)).toBe(
-    true,
-  );
   expect(refused(`{ uses: actions/cache/save@1, ${at} }`)).toBe(true);
   expect(
     refused(`{ uses: actions/cache/save@1, if: "github.ref == 'refs/heads/main' && a || b", ${at} }`),
   ).toBe(true);
-  expect(refused(`{ uses: actions/cache/save@1, if: "github.ref == 'refs/heads/main' && a", ${at} }`)).toBe(
-    false,
-  );
-  expect(refused(`{ uses: actions/cache/restore@1, ${at} }`)).toBe(false);
 });

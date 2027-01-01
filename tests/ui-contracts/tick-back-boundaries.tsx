@@ -4,7 +4,10 @@
 // only what the tab itself knows can show a tick on it.
 import { Activity, Suspense, use, useEffect, useState } from 'react';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
-import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
+import {
+  JobDetailRefreshGate,
+  useJobDetailRefreshHolds,
+} from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
 import { OFFICE_WORK } from '@/components/auftraege/lifecycle/work-lifecycle-office';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -42,9 +45,9 @@ const visit = (id: number, page: PageName): Visit => ({
 const JOB_RELATIONS = { clientId: null, siteId: null, contactId: null };
 
 function JobPage({ snapshot }: Pick<Visit, 'snapshot'>) {
-  useJobDetailRefreshGate(JOB_RELATIONS, true);
   return (
     <>
+      <JobDetailRefreshGate job={JOB_RELATIONS} isAdminOrManager {...useJobDetailRefreshHolds()} />
       <h1>Auftrag</h1>
       <WorkLifecycleCard
         initialSnapshot={snapshot}
