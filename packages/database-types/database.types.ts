@@ -5301,6 +5301,7 @@ export type Database = {
       };
       inventory_items: {
         Row: {
+          attempt_key: string | null;
           category_id: string | null;
           created_at: string;
           created_by: string | null;
@@ -5329,6 +5330,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          attempt_key?: string | null;
           category_id?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -5356,6 +5358,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          attempt_key?: string | null;
           category_id?: string | null;
           created_at?: string;
           created_by?: string | null;
@@ -24202,6 +24205,52 @@ export type Database = {
         };
         Returns: string;
       };
+      create_inventory_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_barcode: string;
+          p_initial_location_id: string;
+          p_initial_quantity: number;
+          p_item: Json;
+          p_organization_id: string;
+          p_supplier_name: string;
+        };
+        Returns: {
+          attempt_key: string | null;
+          category_id: string | null;
+          created_at: string;
+          created_by: string | null;
+          currency_code: string;
+          description: string | null;
+          global_minimum_stock: number;
+          global_target_stock: number | null;
+          id: string;
+          internal_sku: string | null;
+          is_active: boolean;
+          is_billable: boolean;
+          item_type: string;
+          manufacturer: string | null;
+          name: string;
+          notes: string | null;
+          organization_id: string;
+          purchase_price_cents: number | null;
+          sale_price_cents: number | null;
+          supplier_article_number: string | null;
+          supplier_id: string | null;
+          tax_rate_basis_points: number;
+          track_individual_assets: boolean;
+          track_quantity: boolean;
+          unit: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "inventory_items";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_invoice:
         | {
             Args: {
@@ -29366,6 +29415,7 @@ export type Database = {
           p_supplier_name: string;
         };
         Returns: {
+          attempt_key: string | null;
           category_id: string | null;
           created_at: string;
           created_by: string | null;

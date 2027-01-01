@@ -9,6 +9,7 @@ test('lazy dialogs use the shared shell, including renamed loader imports', asyn
     "import deferred from 'next/dynamic'; const EditDialog = deferred(() => import('./edit'));",
     "import { lazy as deferred } from 'react'; const EditDialog = deferred(() => import('./edit'));",
     "import * as React from 'react'; const EditDialog = React.lazy(() => import('./edit'));",
+    "import dynamic from 'next/dynamic'; const loadEditor = () => import('./edit-dialog'); const Edit = dynamic(loadEditor, { loading: () => null });",
     "import dynamic from 'next/dynamic'; const loader = () => import('./edit-dialog'); const alias = loader; const Edit = dynamic(alias);",
     "import dynamic from 'next/dynamic'; const Overlay = dynamic(() => import('./edit-dialog'));",
     "import dynamic from 'next/dynamic'; export default dynamic(() => import('./edit-dialog'));",
@@ -24,6 +25,18 @@ test('lazy dialogs use the shared shell, including renamed loader imports', asyn
   }
   const results = await linter.lintText(
     "import { lazyDialog } from '@/components/shared/lazy-dialog'; const EditDialog = lazyDialog(() => import('./edit'));",
+    { filePath: 'components/probe.tsx' },
+  );
+  expect(
+    results
+      .flatMap((result) => result.messages)
+      .filter((message) => message.ruleId === 'interaction/lazy-dialog-shell'),
+  ).toEqual([]);
+});
+
+test('a local function shadowing a loader is not a lazy import', async () => {
+  const results = await linter.lintText(
+    "import dynamic from 'next/dynamic'; function local(dynamic) { const EditDialog = dynamic(); return EditDialog; }",
     { filePath: 'components/probe.tsx' },
   );
   expect(
