@@ -11,6 +11,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Check, ExternalLink, MessageCircleQuestion, X } from 'lucide-react';
+import { ComparisonSkeleton } from './comparison-skeleton';
 
 // The narrow facts rail gives every heading inside it the desktop label style.
 export function IncomingRecordFacts({ children }: { children: ReactNode }) {
@@ -63,7 +64,10 @@ export function IncomingRecordSkeleton() {
             { label: 'Ablehnen', icon: X },
           ],
         },
-        main: [{ id: 'pruefung', title: 'Prüfung', state: { ...state, skeleton: <>{checks}</> } }],
+        main: [
+          { id: 'pruefung', title: 'Prüfung', state: { ...state, skeleton: <>{checks}</> } },
+          { id: 'vergleich', region: <ComparisonSkeleton /> },
+        ],
         facts: [
           {
             id: 'daten',

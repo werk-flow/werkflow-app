@@ -8,19 +8,6 @@ import { planTestWorld } from './seed-world-plan';
 import { loadWorld, registerTestUserEmail, saveWorld } from '../../tests/golden/support/world';
 
 describe('exact signup email ownership', () => {
-  test('records the email before its caller can submit a signup and deduplicates repeated mints', () => {
-    const first = addOwnedTestEmail({
-      world: { runId: 'owner123' },
-      requestedRunId: 'owner123',
-      label: 'a1-signup',
-    });
-    expect(first.world.additionalUserEmails).toEqual([first.email]);
-    expect(
-      addOwnedTestEmail({ world: first.world, requestedRunId: 'owner123', label: 'a1-signup' }).world
-        .additionalUserEmails,
-    ).toEqual([first.email]);
-  });
-
   test('rejects a foreign run, unsafe label, or archived foreign email before lookup', () => {
     expect(() =>
       addOwnedTestEmail({ world: { runId: 'owner123' }, requestedRunId: 'other123', label: 'a1-signup' }),

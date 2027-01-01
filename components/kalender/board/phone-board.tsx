@@ -1,7 +1,7 @@
 'use client';
 
 import { type CSSProperties, useId } from 'react';
-import { cardProps } from '@/components/ui/card';
+import { CalendarFreeRow } from '@/components/shared/calendar-visit';
 import { InitialsStack } from '@/components/ui/avatar';
 import { getNameInitials } from '@/lib/members/profile-name';
 import {
@@ -202,17 +202,13 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
         <PhoneVisit key={job.id} {...{ props, person, column, job }} />
       ))}
       {empty && (
-        <div
-          {...cardProps(
-            'min-h-11 flex-row items-center gap-2 rounded-sm bg-transparent px-3 py-0 text-action text-muted-foreground',
-          )}
-        >
+        <CalendarFreeRow>
           {dayNotice(props, person, date) ?? (
             <>
               <span className="w-24 font-semibold">frei</span>Ganzer Tag frei
             </>
           )}
-        </div>
+        </CalendarFreeRow>
       )}
     </PhoneGroup>
   );

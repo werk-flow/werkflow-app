@@ -1,6 +1,5 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { Slot } from '@radix-ui/react-slot';
 
 import { statusPillColor, type StatusDomain, type StatusRef } from '@/components/auftraege/status-classes';
 import { cn } from '@/lib/utils';
@@ -15,8 +14,8 @@ const badgeVariants = cva(
       // A badge names what something is: a type, a role, a link, a word beside a name. No variant
       // carries a state's colour; a state renders with `StatusPill` and a number with `CountBadge`.
       variant: {
-        secondary: 'bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90',
-        outline: 'border-border text-foreground [a&]:hover:bg-hover [a&]:hover:text-hover-foreground',
+        secondary: 'bg-secondary text-secondary-foreground',
+        outline: 'border-border text-foreground',
         muted: 'bg-muted text-muted-foreground',
         /** A person's name or another word that reads as plain text. */
         plain: 'bg-muted text-foreground',
@@ -35,13 +34,10 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = 'secondary',
-  asChild = false,
   ...props
-}: React.ComponentProps<'span'> & VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot : 'span';
-
+}: React.ComponentProps<'span'> & VariantProps<typeof badgeVariants>) {
   return (
-    <Comp
+    <span
       data-slot="badge"
       data-variant={variant}
       className={cn(badgeVariants({ variant }), className)}

@@ -5,24 +5,29 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
-import { OFFICE_WORK, type JobSteps } from '../lifecycle/work-lifecycle-office';
+import { useJobGroupRead } from './job-route-retry';
+import { OFFICE_WORK, type JobSteps, type OfficeRecord } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
-import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
+import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
 import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
 type JobDetailOverviewProps = {
+  record?: JobSteps['record'];
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
   openEditDialog: () => void;
   editing: boolean;
   isAdminOrManager: boolean;
+  /** The whole page shows its last read; its own notice and retry stand above. */
+  pageStale: boolean;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   // Null: the read failed. 'not_reviewer': the user does not hold the handover review.
   handoverWorkspace: WorkHandoverWorkspace | 'not_reviewer' | null;
@@ -34,10 +39,12 @@ type JobDetailOverviewProps = {
 function useJobSteps({
   liveJob,
   parentProject,
-  handoverWorkspace,
+  handover: { shown: handoverWorkspace, stale },
   editing,
   openEditDialog,
-}: JobDetailOverviewProps): JobSteps {
+}: Pick<JobDetailOverviewProps, 'liveJob' | 'parentProject' | 'editing' | 'openEditDialog'> & {
+  handover: ReturnType<typeof useJobGroupRead<NonNullable<JobDetailOverviewProps['handoverWorkspace']>>>;
+}): JobSteps {
   const editWaiting = lazyEditJobDialog.useWaiting(editing);
   const multiple = !jobFormEditsSchedule(liveJob.scheduledVisitCount ?? 0);
   const schedule = multiple
@@ -69,6 +76,7 @@ function useJobSteps({
     href: !multiple && liveJob.plannedDate ? `/kalender?date=${liveJob.plannedDate}` : '/kalender',
   };
   return {
+    status: liveJob.status,
     details: multiple ? schedule : [schedule, people || 'Niemand zugewiesen'].join(' · '),
     plan: multiple
       ? board
@@ -84,11 +92,13 @@ function useJobSteps({
       handover: {
         ...handover,
         summary: (promoted: boolean) => (
-          <WorkHandoverSummary
-            workspace={handover.workspace}
-            href={handover.href}
-            office={promoted ? 'promoted' : 'secondary'}
-          />
+          <StaleRegion {...stale}>
+            <WorkHandoverSummary
+              workspace={handover.workspace}
+              href={handover.href}
+              office={promoted ? 'promoted' : 'secondary'}
+            />
+          </StaleRegion>
         ),
       },
     }),
@@ -96,48 +106,39 @@ function useJobSteps({
 }
 
 export function JobDetailOverview(props: JobDetailOverviewProps) {
-  const {
-    liveJob,
-    displayTitle,
-    isAdminOrManager,
-    lifecycleSnapshot,
-    handoverWorkspace,
-    originRequest,
-    requestEntries,
-  } = props;
-  const steps = useJobSteps(props);
-  const office = isAdminOrManager && lifecycleSnapshot?.targetType === 'job';
-  return (
-    <>
-      {isAdminOrManager ? <OriginRequestLine originRequest={originRequest} /> : null}
-      <div className="mb-6">
-        {lifecycleSnapshot ? (
-          <WorkLifecycleCard
-            initialSnapshot={lifecycleSnapshot}
-            office={office ? { work: OFFICE_WORK, jobSteps: steps } : undefined}
-            targetLabel={displayTitle}
-            isManager={isAdminOrManager}
-          />
-        ) : (
-          <WorkLifecycleLoadError />
+  const { liveJob, displayTitle, isAdminOrManager, pageStale, originRequest, requestEntries } = props;
+  // A stale page makes its Arbeitsstand stale too: the next step must not advise from it.
+  const lifecycle = useJobGroupRead(pageStale ? null : props.lifecycleSnapshot, liveJob.id);
+  const handover = useJobGroupRead(props.handoverWorkspace, liveJob.id);
+  const steps = useJobSteps({ ...props, handover });
+  const office = isAdminOrManager && lifecycle.shown?.targetType === 'job';
+  const layout = (work: OfficeRecord) => {
+    const overview = (
+      <>
+        {isAdminOrManager && <OriginRequestLine originRequest={originRequest} />}
+        {work.overview}
+        {handover.shown === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
+        {!office && steps.handover?.summary(false)}
+        {isAdminOrManager && (
+          <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
         )}
-        {handoverWorkspace === null && (
-          <RegionLoadError title="Die Übergabe konnte nicht geladen werden" className="mt-4" />
-        )}
-        {!office && steps.handover && handoverWorkspace && handoverWorkspace !== 'not_reviewer' && (
-          <div className="mt-4">
-            <WorkHandoverSummary workspace={handoverWorkspace} href={steps.handover.href} />
-          </div>
-        )}
-      </div>
-      {isAdminOrManager ? (
-        <WorkRequestEntriesSection
-          kind="job"
-          id={liveJob.id}
-          initialEntries={requestEntries}
-          className="mb-6"
-        />
-      ) : null}
-    </>
+      </>
+    );
+    return props.record ? (
+      props.record({ ...work, overview })
+    ) : (
+      <div className="mb-6 space-y-4">{overview}</div>
+    );
+  };
+  const jobSteps = props.record ? { ...steps, record: layout } : office ? steps : undefined;
+  const card = (
+    <WorkLifecycleCard
+      initialSnapshot={lifecycle.shown}
+      route={{ ...lifecycle.stale, noticeAbove: pageStale }}
+      office={jobSteps ? { work: OFFICE_WORK, jobSteps } : undefined}
+      targetLabel={displayTitle}
+      isManager={isAdminOrManager}
+    />
   );
+  return props.record ? card : layout({ overview: card });
 }

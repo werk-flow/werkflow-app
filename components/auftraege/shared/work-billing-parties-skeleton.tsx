@@ -3,12 +3,21 @@ import { Pencil } from 'lucide-react';
 import { SectionTitle } from '@/components/shared/section-title';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 const LOADING = {
   role: 'status',
   'aria-label': 'Auftraggeber und Rechnung werden geladen',
 } as const;
 const announcement = <span className="sr-only">Auftraggeber und Rechnung werden geladen.</span>;
+
+// The recipient's origin and the site's address stand on a second line, as high as its words.
+const FACTS = [
+  ['Auftraggeber'],
+  ['Rechnungsempfänger', 'h-4'],
+  ['Einsatzort', 'h-5'],
+  ['Zugangskontakt'],
+] as const;
 
 /** One group of a record among others: its heading, its button's place and its four facts. */
 function BareSkeleton() {
@@ -29,12 +38,17 @@ function BareSkeleton() {
         </ButtonSkeleton>
       </div>
       <div className="mt-3 grid gap-3">
-        {['Auftraggeber', 'Rechnungsempfänger', 'Einsatzort', 'Zugangskontakt'].map((label) => (
+        {FACTS.map(([label, second]) => (
           <div key={label} className="min-w-0">
             <p className="text-xs text-muted-foreground">{label}</p>
             <div className="mt-0.5 flex h-5 items-center">
               <Skeleton className="h-3.5 w-3/4" />
             </div>
+            {second && (
+              <div className={cn('flex items-center', second)}>
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            )}
           </div>
         ))}
       </div>

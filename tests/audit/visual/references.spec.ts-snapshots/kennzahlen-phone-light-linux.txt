@@ -1,5 +1,5 @@
 Wochenzahlen
-Die Zahlen der ganzen Firma aus den letzten 12 Wochen, nie für einzelne Personen.
+Die ganze Firma, KW 3 bis KW 3 · nie für einzelne Personen
 Noch keine Wochenzahlen
 Die Zahlen entstehen aus Anfragen, Aufträgen, Übergaben und Zeiten, und davon gibt es noch nichts. Sobald dein Team in WerkFlow arbeitet, erscheint hier jede Woche.
 Aufgaben
