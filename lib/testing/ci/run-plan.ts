@@ -28,8 +28,10 @@ export function plannedGroups(
       return [
         ...groupList(outputs.selected_static),
         ...groupList(outputs.selected_unit),
-        outputs.text_only === 'true' ? 'step:text-tests' : 'step:build',
+        ...(outputs.text_only === 'true' ? ['step:text-tests'] : []),
       ];
+    case 'build':
+      return ['step:build'];
     case 'sql':
       return [...groupList(outputs.selected_sql), 'step:types', 'step:advisors', 'step:seed'];
     case 'components':
@@ -174,7 +176,7 @@ function plannedShards(outputs: Readonly<Record<string, string>>): {
   const missing = missingPlannerOutputs(outputs);
   if (missing.length) throw new Error(`The planner gave no ${missing.join(', ')}, so nothing is planned.`);
   const browser = checkedShards(outputs, 'shards');
-  // A text-only Fast makes no build and runs no unit suite, so nothing beside it may be selected.
+  // A text-only run makes no build and runs no unit suite, so nothing beside it may be selected.
   const beside = [
     'selected_unit',
     'selected_sql',
@@ -193,14 +195,16 @@ function plannedShards(outputs: Readonly<Record<string, string>>): {
   };
 }
 
-/** Why Lint and the SQL, e-invoice and device jobs skip: the planner selected nothing for them, or the event runs no device. */
+/** Why Lint, Build and the SQL, e-invoice and device jobs skip: the planner selected nothing for them, or the event runs no device. */
 function selectionSkips(
   event: CiEvent,
   outputs: Readonly<Record<string, string>>,
 ): Partial<Record<CiJob, string>> {
   const skips: Partial<Record<CiJob, string>> = {};
-  if (outputs.text_only === 'true')
+  if (outputs.text_only === 'true') {
     skips.lint = 'Only text changed, and no linter reads it (lib/testing/selection/fast-tier.ts).';
+    skips.build = 'Only text changed, and no build reads it (lib/testing/selection/fast-tier.ts).';
+  }
   if (!groupList(outputs.selected_sql).length)
     skips.sql =
       "The plan selects no SQL group: no change reaches the schema, an assertion, the generated types or the SQL job's scripts (lib/testing/selection/fast-tier.ts).";
