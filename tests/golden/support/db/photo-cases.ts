@@ -126,6 +126,8 @@ export async function seedSentPhotoCase(
     customer: string;
     requestNumber: string;
     details?: string;
+    /** What the lines of `details` came from. */
+    answers?: Record<string, string>;
     photos: readonly SeededPhoto[];
     request?: Pick<Parameters<typeof seedRequest>[0], 'clientId' | 'outcome'>;
   },
@@ -155,6 +157,7 @@ export async function seedSentPhotoCase(
       received_at: now,
       request_id: requestId,
       topic: 'heizung',
+      ...(input.answers && { answers: input.answers }),
     })
     .select('id')
     .single()

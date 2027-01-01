@@ -45,7 +45,8 @@ export async function openPhotoCaseDeletion(page: Page): Promise<Locator> {
 }
 
 /** The case's PDF from the press to the finished file. */
-export const casePdfDialog = (page: Page): Locator => page.getByRole('dialog', { name: 'Als PDF', exact: true });
+export const casePdfDialog = (page: Page): Locator =>
+  page.getByRole('dialog', { name: 'Als PDF', exact: true });
 
 /** A phone holds the page's actions in the menu of its header. */
 const onPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 0) < 768;

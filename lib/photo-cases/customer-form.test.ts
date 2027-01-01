@@ -95,8 +95,8 @@ describe('the description read back for the office', () => {
         const answers = Object.fromEntries(
           PHOTO_TOPIC_QUESTIONS[topic].map(({ id, options }) => [id, options.at(pick)?.value]),
         );
-        const { details } = request({ topic, answers, text: 'Es tropft.\n\nSeit gestern stärker.' });
-        const read = readCustomerConcern(topic, details ?? '');
+        const sent = request({ topic, answers, text: 'Es tropft.\n\nSeit gestern stärker.' });
+        const read = readCustomerConcern(topic, sent.answers, sent.details ?? '');
         expect(read.words).toBe('Es tropft.\n\nSeit gestern stärker.');
         expect(read.answers.map(({ label }) => label)).toEqual(
           PHOTO_TOPIC_QUESTIONS[topic].map(({ label }) => label),
@@ -106,31 +106,36 @@ describe('the description read back for the office', () => {
   });
 
   test('answers without words, words without answers, and nothing at all', () => {
-    expect(readCustomerConcern('heizung', request(heating).details ?? '')).toEqual({
+    expect(readCustomerConcern('heizung', heating.answers, request(heating).details ?? '')).toEqual({
       words: '',
       answers: pairs,
       below: '',
     });
-    expect(readCustomerConcern('heizung', 'Es tropft.')).toEqual({
+    expect(readCustomerConcern('heizung', {}, 'Es tropft.')).toEqual({
       words: 'Es tropft.',
       answers: [],
       below: '',
     });
-    expect(readCustomerConcern('heizung', '')).toEqual({ words: '', answers: [], below: '' });
+    expect(readCustomerConcern('heizung', null, '')).toEqual({ words: '', answers: [], below: '' });
   });
 
   test('a line the office added below keeps the answers; a changed answer leaves the whole text as it is', () => {
     const details = request({ ...heating, text: 'Es tropft.' }).details ?? '';
-    expect(readCustomerConcern('heizung', `${details}\n\nRückruf ab 14 Uhr.`)).toEqual({
+    expect(readCustomerConcern('heizung', heating.answers, `${details}\n\nRückruf ab 14 Uhr.`)).toEqual({
       words: 'Es tropft.',
       answers: pairs,
       below: 'Rückruf ab 14 Uhr.',
     });
     for (const edited of [
       details.replace('Seit heute', 'Seit heute früh'),
+      details.replace('Beides', 'Die Heizung'),
       details.replace('Beides', 'Beides\nWarmwasser geht wieder'),
       details.replace('\n\n', '\n'),
     ])
-      expect(readCustomerConcern('heizung', edited)).toEqual({ words: edited, answers: [], below: '' });
+      expect(readCustomerConcern('heizung', heating.answers, edited)).toEqual({
+        words: edited,
+        answers: [],
+        below: '',
+      });
   });
 });

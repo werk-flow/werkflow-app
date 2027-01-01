@@ -119,7 +119,7 @@ for (const width of [375, 1280])
 
     await show(page, 'noted-concern');
     await expect(pairs).toHaveCount(3);
-    await expect(concern).toContainText(/Weiß ich nichtRückruf ab 14 Uhr\.$/);
+    await expect(concern).toContainText(/Weiß ich nicht\s*Rückruf ab 14 Uhr\.$/);
     await expect(concern).not.toContainText('nichts dazu geschrieben');
 
     await show(page, 'edited-concern');

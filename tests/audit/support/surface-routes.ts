@@ -97,6 +97,7 @@ async function ensureSentPhotoCase(world: TestWorld): Promise<{ id: string; cust
       customer: SENT_CUSTOMER,
       requestNumber: 'ANF-2026-0901',
       details: 'Die Heizung geht immer wieder aus.\n\nWas geht nicht? Beides',
+      answers: { betroffen: 'beides' },
       photos: [
         { slot: 'geraet', readability: 'lesbar' },
         { slot: 'typenschild', readability: 'unscharf' },

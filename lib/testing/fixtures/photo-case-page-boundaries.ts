@@ -96,6 +96,7 @@ const world = installActionWorld({
     photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
     photoCaseRow(FOREIGN_CASE, ORGANIZATION_B, { received_at: AT, request_id: id('11'), topic: 'heizung' }),
   ].map((row) => photoCaseProgressRow(row)),
+  photo_cases: [{ id: SENT_CASE, organization_id: ORGANIZATION_A, answers: { betroffen: 'beides' } }],
   photo_case_rounds: [
     {
       id: ANSWERED,
@@ -337,6 +338,7 @@ const withoutPhoto = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
 assert.equal(withoutPhoto?.sent?.photos[0]?.url, null);
 for (const table of [
   'photo_case_progress',
+  'photo_cases',
   'photo_case_rounds',
   'photo_case_files',
   'photo_case_tokens',

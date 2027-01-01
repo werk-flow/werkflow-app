@@ -39,7 +39,9 @@ export function CasePdfDialog({
   const link = useRef<HTMLAnchorElement>(null);
   const url = loading ? undefined : data?.url;
   useEffect(() => {
-    if (url) link.current?.focus({ preventScroll: true });
+    // Whoever moved on to „Schließen“ meanwhile keeps the focus there.
+    const waiting = document.activeElement?.contains(link.current);
+    if (url && waiting) link.current?.focus({ preventScroll: true });
   }, [url]);
   return (
     <DialogLayout

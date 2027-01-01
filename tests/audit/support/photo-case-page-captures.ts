@@ -94,6 +94,7 @@ const manyPhotos: SetCapture['destination'] = async (world) => ({
     withReadings: true,
     details:
       'Seit heute früh bleibt das Wasser kalt, und unter dem Gerät steht eine kleine Pfütze. Der Druck war gestern schon niedrig.\n\nWas geht nicht? Beides\nSeit wann ist das so? Seit heute',
+    answers: { betroffen: 'beides', seit: 'heute' },
     photos: [
       { slot: 'geraet', readability: 'lesbar' },
       { slot: 'typenschild', readability: 'lesbar' },

@@ -167,3 +167,20 @@ for (const width of [375, 1280])
     expect(await places(page)).toEqual(before);
     expect(calls).toBe(2);
   });
+
+test('whoever waits at „Schließen“ while the PDF is made keeps the focus there', async ({ page }) => {
+  await open(page, 1280, 'sent');
+  const answer = Promise.withResolvers<void>();
+  await page.route(PDF, async (route) => {
+    await answer.promise;
+    await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
+  });
+  await pressPdf(page);
+  await expect(visibleText(page, 'PDF wird erstellt…', true)).toBeVisible();
+  await page.keyboard.press('Tab');
+  const close = pdfDialog(page).getByRole('button', { name: 'Schließen', exact: true });
+  await expect(close).toBeFocused();
+  answer.resolve();
+  await expect(openLink(page)).toHaveAttribute('href', /^blob:/);
+  await expect(close).toBeFocused();
+});
