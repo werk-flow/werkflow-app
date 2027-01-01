@@ -52,9 +52,12 @@ insert into public.installed_equipment(id,organization_id,client_id,site_id,equi
 select md5('natural-option-equipment-'||number)::uuid,'78000000-0000-4000-8000-000000000011','78000000-0000-4000-8000-000000000022','78000000-0000-4000-8000-000000000032',
   number,'Anlage '||number,'heat_generation','active','78000000-0000-4000-8000-000000000001','78000000-0000-4000-8000-000000000001'
 from unnest(array['ANL-2026-1000','ANL-2026-101','ANL-ALT','ANL-2026-100','ANL-2025-1200','ANL-2026-099']) number;
-insert into public.jobs(id,organization_id,created_by,job_number,title)
-select md5('natural-option-job-'||coalesce(number,'none'))::uuid,'78000000-0000-4000-8000-000000000011','78000000-0000-4000-8000-000000000001',number,'Auftrag '||coalesce(number,'ohne Nummer')
-from unnest(array['AUF-2026-1000','AUF-2026-101',null,'AUF-ALT','AUF-2026-100','AUF-2025-1200','AUF-2026-099']) number;
+insert into public.jobs(id,organization_id,created_by,job_number,title,status,execution_state)
+select md5('natural-option-job-'||n)::uuid,'78000000-0000-4000-8000-000000000011','78000000-0000-4000-8000-000000000001',
+  number,'Auftrag '||n,'fertig',
+  (case n when 1 then 'cancelled' when 2 then 'handed_over' else 'execution_complete' end)::public.work_execution_state
+from unnest(array['AUF-2026-1000','AUF-2026-101',null,'AUF-ALT','AUF-2026-100','AUF-2025-1200','AUF-2026-099',
+  'AUF-2026-99','AUF-2026-1','','A-12-34','B-2020-2','AUF-2026-099']) with ordinality numbers(number,n);
 -- Organization 12: a foreign record with a colliding number.
 insert into public.installed_equipment(id,organization_id,client_id,site_id,equipment_number,name,category,state,created_by,updated_by) values
 ('78000000-0000-4000-8000-000000000040','78000000-0000-4000-8000-000000000012','78000000-0000-4000-8000-000000000023','78000000-0000-4000-8000-000000000033','ANL-2026-1','Fremdanlage','heat_generation','active','78000000-0000-4000-8000-000000000001','78000000-0000-4000-8000-000000000001');
@@ -66,7 +69,7 @@ set local role service_role;
 
 do $$ declare
   org_id uuid := '78000000-0000-4000-8000-000000000010';
-  result jsonb; signature text;
+  result jsonb; signature text; page_size integer;
 begin
   foreach signature in array array['public.search_equipment_options(uuid,text,uuid,integer)','public.search_work_predecessor_options(uuid,text,text,integer)'] loop
     if has_function_privilege('anon',signature,'execute') or has_function_privilege('authenticated',signature,'execute') or not has_function_privilege('service_role',signature,'execute') then raise exception 'option RPC grant mismatch: %',signature; end if;
@@ -109,7 +112,18 @@ begin
   if jsonb_path_query_array(public.search_equipment_options('78000000-0000-4000-8000-000000000011')->'options','$[*].equipmentNumber')
     is distinct from '["ANL-2025-1200","ANL-2026-099","ANL-2026-100","ANL-2026-101","ANL-2026-1000","ANL-ALT"]'::jsonb then raise exception 'equipment options do not sort naturally'; end if;
   if jsonb_path_query_array(public.search_work_predecessor_options('78000000-0000-4000-8000-000000000011','job'),'$[*].number')
-    is distinct from '["AUF-2025-1200","AUF-2026-099","AUF-2026-100","AUF-2026-101","AUF-2026-1000","AUF-ALT",null]'::jsonb then raise exception 'job predecessors do not sort naturally'; end if;
+    is distinct from '["AUF-2025-1200","AUF-2026-1","AUF-2026-099","AUF-2026-099","AUF-2026-99","AUF-2026-100",
+      "AUF-2026-101","AUF-2026-1000","B-2020-2","","A-12-34","AUF-ALT",null]'::jsonb then raise exception 'job predecessors do not sort naturally'; end if;
+  -- Every local title matches. The original text search therefore gives the
+  -- complete ordered objects, including ids for ties, at both caller limits.
+  foreach org_id in array array[org_id,'78000000-0000-4000-8000-000000000011'::uuid] loop
+    foreach page_size in array array[25,50] loop
+      if public.search_work_predecessor_options(org_id,'job','',page_size)
+        is distinct from public.search_work_predecessor_options(org_id,'job','Auftrag',page_size) then
+        raise exception 'first % job choices differ from the ordered matches in %',page_size,org_id;
+      end if;
+    end loop;
+  end loop;
 end $$;
 
 -- A browser session cannot execute either reader, even for its own organization.
