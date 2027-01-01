@@ -73,7 +73,7 @@ async function startServer(source: string): Promise<{ server: number; listener: 
 }
 
 /** A guard without its signal handlers, which would end this test process on a cancellation. */
-function guard(server: number, port: number): ReturnType<typeof guardTestServer> {
+function guard(server: number | undefined, port: number): ReturnType<typeof guardTestServer> {
   const signals = ['SIGTERM', 'SIGINT'] as const;
   const before = signals.map((signal) => process.listeners(signal));
   const guarded = guardTestServer(server, port);
