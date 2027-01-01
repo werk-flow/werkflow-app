@@ -26996,6 +26996,30 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      move_document_folder: {
+        Args: {
+          p_actor_id: string;
+          p_folder_id: string;
+          p_organization_id: string;
+          p_parent_folder_id: string;
+        };
+        Returns: {
+          created_at: string;
+          created_by: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          organization_id: string;
+          parent_folder_id: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "document_folders";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       name_work_lead: {
         Args: {
           p_actor_id: string;

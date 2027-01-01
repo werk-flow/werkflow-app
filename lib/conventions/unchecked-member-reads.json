@@ -43,7 +43,6 @@
   "public.decide_order_extra(uuid, uuid, uuid, integer, uuid, text, text, bigint)": 1,
   "public.ensure_inventory_defaults(uuid, uuid)": 1,
   "public.file_problem_report_for_caller(uuid, uuid, uuid, uuid, text, uuid[])": 1,
-  "public.finalize_document_upload(uuid, uuid, uuid, uuid, text, text, text, text, text, bigint, text, uuid)": 1,
   "public.get_organization_deletion_scope(uuid)": 1,
   "public.get_user_admin_or_manager_org_ids(uuid)": 1,
   "public.get_user_org_ids(uuid)": 1,
