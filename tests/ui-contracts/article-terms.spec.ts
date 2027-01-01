@@ -266,6 +266,7 @@ test('an own removal that drops the article from the page leaves no removed supp
   // A read that found no price is not a failed one.
   await article.getByRole('tab', { name: 'Preise' }).click();
   await expect(article.getByText('Noch kein Preis erfasst.')).toBeVisible();
+  await expect(article.getByText('Kein Preis für heute.')).toHaveCount(2);
   await expect(article.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
 });
 
