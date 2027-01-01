@@ -94,10 +94,8 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
-  delete_time_entries:
-    'the deployed production build deletes recorded entries through it; save_time_entry_block replaced it (werk-flow/werkflow-planning#1354), so drop it in the first migration after the next production release',
-  update_time_entry:
-    'the deployed production build edits a recorded entry through it; save_time_entry_block replaced it (werk-flow/werkflow-planning#1354), so drop it in the first migration after the next production release',
+  review_time_entries:
+    'the deployed production build decides pending entries through it, without the versions the approver saw; review_seen_time_entries replaced it and still calls it (werk-flow/werkflow-planning#1531), so move its body in there and drop it in the first migration after the next production release',
   save_inventory_supplier_connection:
     'the deployed production build saves wholesaler logins through it, always with a password; save_wholesaler_connection replaced it (werk-flow/werkflow-planning#904), so drop it in the first migration after the next production release',
   issue_final_invoice_with_allowances:
@@ -120,6 +118,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build reads open requests through it; read_manager_attention_sets replaced it, so drop it in the first migration after the next production release',
   open_supplier_catalog_import:
     'the deployed production build opens a wholesaler delivery through it; open_supplier_catalog_batch replaced it (werk-flow/werkflow-planning#770), so drop it in the first migration after the next production release',
+  save_inventory_item_supplier:
+    'the released app saves a supplier without the shown reference. Drop it after the release that ships save_shown_inventory_item_supplier and move the seed callers to that function',
   remove_inventory_item_supplier:
     'the deployed production build removes a supplier from an article through it; remove_shown_inventory_item_supplier replaced it, so drop it in the first migration after the next production release',
   renew_employee_capability:

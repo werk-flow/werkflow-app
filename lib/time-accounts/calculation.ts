@@ -1,5 +1,6 @@
 import { addLocalDays, formatBerlinLocalDate, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { standbyIsWorkingTime } from '@werkflow/domain/standby-working-time';
+import type { DailyTarget } from '@/lib/personnel/targets';
 import {
   standbyCountsOn,
   zeitkontoFollowsStandbyRule,
@@ -40,7 +41,7 @@ export function roundSecondsToMinutes(seconds: number): {
 }
 
 /**
- * Every day's Soll comes from a Wochenplan: the schedule fact behind
+ * Every required day's Soll comes from a Wochenplan: the schedule fact behind
  * `missing_schedule`. A missing policy or account never changes it.
  */
 export function hasScheduleTargets(targets: readonly Pick<DailyTargetInput, 'source'>[]): boolean {
@@ -107,6 +108,21 @@ function eachLocalDate(start: Date, end: Date): string[] {
     date = addLocalDays(date, 1);
   }
   return dates;
+}
+
+/** Outside employment the target is zero. Keep every finding on days with recorded time. */
+export function daysWithoutScheduleRequirement(
+  targets: readonly DailyTarget[],
+  intervals: readonly TimeActivityInterval[],
+): ReadonlySet<string> {
+  const days = new Set(targets.filter((target) => target.outsideEmployment).map((target) => target.date));
+  if (days.size === 0) return days;
+  for (const interval of intervals) {
+    for (const date of eachLocalDate(new Date(interval.startedAt), new Date(interval.endedAt))) {
+      days.delete(date);
+    }
+  }
+  return days;
 }
 
 function overlapSeconds(intervalStart: Date, intervalEnd: Date, rangeStart: Date, rangeEnd: Date): number {

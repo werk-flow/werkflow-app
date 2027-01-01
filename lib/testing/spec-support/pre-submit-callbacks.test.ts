@@ -1,63 +1,56 @@
 import { expect, test } from 'bun:test';
 import {
-  saveInstalledEquipmentModelDialog,
-  saveServiceCaseDialog,
+  updateInstalledEquipmentModel,
+  updateServiceCaseViaDialog,
 } from '../../../tests/golden/support/steps/service';
 
-// Only the interactions before submission are available. Later assertions
+// Only the interactions up to the save click are available. Later assertions
 // need a real browser and are intentionally outside this callback test.
-function dialogBeforeSubmission(submit: () => Promise<void>) {
-  return {
+function pageBeforeSubmission(submit: () => Promise<void>) {
+  const dialog = {
     getByLabel: () => ({ fill: async () => {} }),
     locator: () => ({ fill: async () => {} }),
     getByRole: () => ({ click: submit }),
   };
+  return { getByRole: (role: string) => (role === 'dialog' ? dialog : { click: async () => {} }) };
 }
 
-test('async setup rejection prevents equipment and service submission', async () => {
-  const failure = new Error('Observer setup failed');
-  let submissions = 0;
-  const dialog = dialogBeforeSubmission(async () => {
-    submissions += 1;
-  });
-  const beforeSubmit = async (): Promise<void> => {
-    await Promise.resolve();
-    throw failure;
-  };
-  await expect(saveInstalledEquipmentModelDialog(dialog, 'Model', 'Reason', beforeSubmit)).rejects.toBe(
-    failure,
-  );
-  await expect(saveServiceCaseDialog(dialog, { reason: 'Reason', beforeSubmit })).rejects.toBe(failure);
-  expect(submissions).toBe(0);
-});
+type BeforeSubmit = () => Promise<void>;
+type StandInPage = ReturnType<typeof pageBeforeSubmission>;
 
-test('the actual helper waits for async setup before clicking submit', async () => {
-  const submitBoundary = new Error('Submit reached');
-  const events: string[] = [];
-  let ready!: () => void;
-  let completeSetup!: () => void;
-  const started = new Promise<void>((resolveStarted) => {
-    ready = resolveStarted;
+// `Reflect.apply` hands the stand-in to a helper that is typed for a whole browser page.
+const SAVES: Record<string, (page: StandInPage, beforeSubmit: BeforeSubmit) => Promise<void>> = {
+  equipment: async (page, beforeSubmit) => {
+    await Reflect.apply(updateInstalledEquipmentModel, undefined, [page, 'Model', 'Reason', beforeSubmit]);
+  },
+  'service case': async (page, beforeSubmit) => {
+    await Reflect.apply(updateServiceCaseViaDialog, undefined, [page, { reason: 'Reason', beforeSubmit }]);
+  },
+};
+
+for (const [name, save] of Object.entries(SAVES)) {
+  test(`the actual ${name} helper waits for async setup before clicking submit`, async () => {
+    const submitBoundary = new Error('Submit reached');
+    const events: string[] = [];
+    const started = Promise.withResolvers<void>();
+    const setup = Promise.withResolvers<void>();
+    const page = pageBeforeSubmission(async () => {
+      events.push('submit');
+      throw submitBoundary;
+    });
+    const result = save(page, async () => {
+      events.push('setup-start');
+      started.resolve();
+      await setup.promise;
+      events.push('setup-complete');
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await started.promise;
+    expect(events).toEqual(['setup-start']);
+    setup.resolve();
+    expect(await result).toBe(submitBoundary);
+    expect(events).toEqual(['setup-start', 'setup-complete', 'submit']);
   });
-  const setup = new Promise<void>((resolveSetup) => {
-    completeSetup = resolveSetup;
-  });
-  const dialog = dialogBeforeSubmission(async () => {
-    events.push('submit');
-    throw submitBoundary;
-  });
-  const result = saveInstalledEquipmentModelDialog(dialog, 'Model', 'Reason', async () => {
-    events.push('setup-start');
-    ready();
-    await setup;
-    events.push('setup-complete');
-  }).then(
-    () => null,
-    (error: unknown) => error,
-  );
-  await started;
-  expect(events).toEqual(['setup-start']);
-  completeSetup();
-  expect(await result).toBe(submitBoundary);
-  expect(events).toEqual(['setup-start', 'setup-complete', 'submit']);
-});
+}

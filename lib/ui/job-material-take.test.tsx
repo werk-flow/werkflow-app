@@ -7,7 +7,7 @@ import {
   type MaterialDialogState,
 } from '@/components/inventar/job-material-dialog-model';
 import { MaterialItemPicker } from '@/components/inventar/job-material-item-picker';
-import { materialLineRow } from '@/components/inventar/job-material-line-row';
+import { fieldMaterialLine } from '@/components/inventar/job-material-line-row';
 import type { JobMaterialLine } from '@/lib/inventory/types';
 
 function dialogRow(patch: Partial<MaterialDialogRow> = {}): MaterialDialogRow {
@@ -83,9 +83,8 @@ const takenLine: JobMaterialLine = {
 function renderLine(line: JobMaterialLine): string {
   return textOf(
     renderToStaticMarkup(
-      materialLineRow({
+      fieldMaterialLine({
         line,
-        isAdminOrManager: false,
         pending: null,
         locations: [],
         onTake: () => {},
@@ -122,6 +121,10 @@ describe('a booked material line', () => {
     expect(markup).toContain('2 Stück entnommen · 1 Stück verbraucht · 1 Stück zurück');
     expect(markup).not.toContain('noch offen');
   });
+
+  test('a field worker sees no billing figure', () => {
+    expect(renderLine({ ...takenLine, billableQuantity: 2 })).not.toContain('Abrechenbar');
+  });
 });
 
 describe('the material search', () => {
@@ -134,6 +137,7 @@ describe('the material search', () => {
         onSearchChange={() => {}}
         filteredItems={[]}
         hasMoreItems={false}
+        catalogFailed={false}
         isSearching={false}
         searchFailed={false}
         onRetrySearch={() => {}}

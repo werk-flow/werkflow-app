@@ -2,6 +2,11 @@ import type { DialogInventoryEntry } from './dialog-inventory';
 const incomingReviewRoute = '/rechnungen/eingang/[supplierInvoiceId]';
 
 export const INVOICE_DIALOG_INVENTORY = {
+  'components/rechnungen/open-item-offset.tsx#OffsetDialog|Gutschrift verrechnen': {
+    audits: [
+      { route: '/rechnungen/eingang/[supplierInvoiceId]', role: 'admin', opener: 'commercial.offset' },
+    ],
+  },
   'components/rechnungen/reverse-payment-dialog.tsx#ReversePaymentDialog|{title}': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.reverse-payment' }],
   },
@@ -41,6 +46,9 @@ export const INVOICE_DIALOG_INVENTORY = {
     {
       audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
     },
+  'components/rechnungen/incoming/order-choice.tsx#InvoiceOrderChoice|Bestellung zuordnen': {
+    audits: [{ route: incomingReviewRoute, role: 'admin', opener: 'commercial.invoice-order' }],
+  },
   'components/rechnungen/incoming/decision-dialog.tsx#InvoiceDecisionDialog|{copy.title}': {
     audits: [
       {

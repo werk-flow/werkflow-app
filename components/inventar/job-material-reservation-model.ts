@@ -26,11 +26,21 @@ export function openPlannedQuantity(
   return stored(Math.max(0, line.plannedQuantity - line.takenQuantity));
 }
 
-/** The Lager a line can reserve at, or already holds stock at, by name. */
-export function reservationPlaces(line: JobMaterialLine, locations: InventoryLocation[]): ReservationPlace[] {
+/**
+ * The Lager a line can reserve at, or already holds stock at, by name. After a failed Lager read
+ * (`locationsUnknown`) a hold at a Lager the last read did not name stays out: it may be new, not archived.
+ */
+export function reservationPlaces(
+  line: JobMaterialLine,
+  locations: InventoryLocation[],
+  { workCancelled = false, locationsUnknown = false } = {},
+): ReservationPlace[] {
   const open = openPlannedQuantity(line);
   const heldTotal = line.reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
-  return locations
+  // The last job's cancellation can leave the project's own holds in place.
+  // Those holds can only go down. A cancelled job itself accepts no reservation write.
+  if (workCancelled && line.jobId) return [];
+  const places = locations
     .filter((location) => location.isActive)
     .flatMap((location): ReservationPlace[] => {
       const stock = line.stockByPlace.find((entry) => entry.locationId === location.id);
@@ -51,10 +61,10 @@ export function reservationPlaces(line: JobMaterialLine, locations: InventoryLoc
     .concat(
       // A hold at an archived Lager can still be lowered or released, never raised.
       line.reservations
-        .filter(
-          (reservation) =>
-            !locations.some((location) => location.id === reservation.locationId && location.isActive),
-        )
+        .filter(({ locationId }) => {
+          const location = locations.find((entry) => entry.id === locationId);
+          return location ? !location.isActive : !locationsUnknown;
+        })
         .map((reservation) => ({
           locationId: reservation.locationId,
           name: ARCHIVED_PLACE,
@@ -64,6 +74,9 @@ export function reservationPlaces(line: JobMaterialLine, locations: InventoryLoc
         })),
     )
     .sort((left, right) => left.name.localeCompare(right.name, 'de'));
+  return workCancelled
+    ? places.filter((place) => place.held > 0).map((place) => ({ ...place, limit: place.held }))
+    : places;
 }
 
 /**

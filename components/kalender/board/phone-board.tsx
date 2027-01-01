@@ -1,7 +1,7 @@
 'use client';
 
 import { type CSSProperties, useId } from 'react';
-import { listRowClassName } from '@/components/ui/list-row';
+import { CalendarFreeRow } from '@/components/shared/calendar-visit';
 import { InitialsStack } from '@/components/ui/avatar';
 import { getNameInitials } from '@/lib/members/profile-name';
 import {
@@ -202,18 +202,13 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
         <PhoneVisit key={job.id} {...{ props, person, column, job }} />
       ))}
       {empty && (
-        <div
-          className={listRowClassName(
-            false,
-            'min-h-11 justify-start gap-2 rounded-sm bg-transparent py-0 text-action text-muted-foreground',
-          )}
-        >
+        <CalendarFreeRow>
           {dayNotice(props, person, date) ?? (
             <>
               <span className="w-24 font-semibold">frei</span>Ganzer Tag frei
             </>
           )}
-        </div>
+        </CalendarFreeRow>
       )}
     </PhoneGroup>
   );

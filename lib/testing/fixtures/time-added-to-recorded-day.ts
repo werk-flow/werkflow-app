@@ -13,6 +13,7 @@ import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types'
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { databaseSnapshot } from './workforce-boundary-support';
 import { ORGANIZATION_A } from './action-boundary-world';
+import { seenRows } from './in-memory-admin';
 import { remove, save, work as enteredWork } from './entered-day-world';
 import {
   adminId,
@@ -58,13 +59,13 @@ let beforeReview: (() => Promise<void>) | null = null;
 const correctionFunctions = world.rpc;
 world.rpc = async (call) => {
   if (call.name === 'insert_manual_time_entries') return insertManualTimeEntries(world.tables, call.args);
-  const named = call.args.p_entry_ids;
-  if (call.name !== 'review_time_entries') return correctionFunctions(call);
+  const named = call.args.p_versions;
+  if (call.name !== 'review_seen_time_entries') return correctionFunctions(call);
   assert.ok(Array.isArray(named));
   const meanwhile = beforeReview;
   beforeReview = null;
   await meanwhile?.();
-  for (const row of rowsOf('time_entries').filter(({ id }) => named.includes(id)))
+  for (const row of rowsOf('time_entries').filter(({ id }) => named.some((version) => version.id === id)))
     row.status = call.args.p_decision;
   return { data: named.length, error: null };
 };
@@ -160,9 +161,9 @@ async function approveStored(time: string, ...entries: Entry[]): Promise<string>
   for (const row of stored) Object.assign(row, { status: 'pending', is_manual: true });
   as('admin');
   const ids = stored.map(({ id }) => text(id));
-  const approval = await reviewEntries(ids, 'approved');
+  const approval = await reviewEntries(seenRows(rowsOf('time_entries'), ids), 'approved');
   if (approval.success) return 'approved';
-  assert.ok((await reviewEntries(ids, 'rejected')).success);
+  assert.ok((await reviewEntries(seenRows(rowsOf('time_entries'), ids), 'rejected')).success);
   return approval.error;
 }
 
@@ -176,7 +177,10 @@ async function decide(filed: ByHand, decision: 'approved' | 'rejected'): Promise
   if (!filed.success) return filed.error;
   as('admin');
   const review = await reviewEntries(
-    filed.entries.map(({ id }) => id),
+    seenRows(
+      rowsOf('time_entries'),
+      filed.entries.map(({ id }) => id),
+    ),
     decision,
   );
   return review.success ? decision : review.error;
@@ -441,9 +445,9 @@ const cases: Record<string, Case> = {
     goTo('16:00');
     as('admin');
     const ids = rows.map(({ id }) => text(id));
-    const approval = await reviewEntries(ids, 'approved');
+    const approval = await reviewEntries(seenRows(rowsOf('time_entries'), ids), 'approved');
     assert.ok(!approval.success);
-    const rejection = await reviewEntries(ids, 'rejected');
+    const rejection = await reviewEntries(seenRows(rowsOf('time_entries'), ids), 'rejected');
     return [approval.error, rejection.success ? 'rejected' : rejection.error];
   },
   'by hand, over work clocked between the check and the approval': async () => {

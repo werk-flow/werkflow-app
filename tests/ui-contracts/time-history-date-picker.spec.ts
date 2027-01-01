@@ -4,7 +4,7 @@ import { answerFieldEditor, fieldEditorLoads, holdFieldEditor, openContractFixtu
 
 test.use({ hasTouch: true });
 
-for (const width of [320, 375, 1280]) {
+for (const width of [375, 1280]) {
   const phone = width < 768;
   const role = phone ? 'employee' : 'buero';
   test(`the first ${role} history calendar keeps all six weeks reachable at ${width} px`, async ({

@@ -166,11 +166,13 @@ export function lifecycleOneStepOpen(page: Page): Locator {
 
 /** The execution state as the card header names it. */
 export function lifecycleState(page: Page, state: WorkExecutionState): Locator {
-  return lifecycleHeader(page).getByText(WORK_EXECUTION_LABELS[state], { exact: true });
+  const record = confirmed(page.getByRole('main').locator('[data-job-state]'));
+  return lifecycleHeader(page).or(record).getByText(WORK_EXECUTION_LABELS[state], { exact: true });
 }
 
 export function lifecycleBadge(page: Page, badge: LifecycleBadge): Locator {
-  return lifecycleHeader(page).getByText(LIFECYCLE_BADGES[badge], { exact: true });
+  const record = confirmed(page.getByRole('main').locator('[data-job-state]'));
+  return lifecycleHeader(page).or(record).getByText(LIFECYCLE_BADGES[badge], { exact: true });
 }
 
 /**

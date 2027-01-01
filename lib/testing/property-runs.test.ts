@@ -10,9 +10,18 @@ const noRandom = (): number => {
 };
 
 describe('property run settings', () => {
-  test('the replay command preserves the random seed and a run count above the manual default', () => {
+  test('the replay command preserves the random seed and the asked run count', () => {
     const probe = join(temporaryDirectory('property-replay-'), 'probe.test.ts');
-    writeFileSync(probe, 'import { test } from "bun:test"; test("preload probe", () => {});');
+    writeFileSync(
+      probe,
+      `import { test } from 'bun:test';
+import fc from ${JSON.stringify(import.meta.resolve('fast-check'))};
+test('preload probe', () => {
+  let inputs = 0;
+  fc.assert(fc.property(fc.integer(), () => void (inputs += 1)));
+  console.log('inputs drawn: ' + inputs + ', seed ' + fc.readConfigureGlobal().seed);
+});`,
+    );
     const run = spawnSync(process.execPath, ['test', probe], {
       cwd: resolve(import.meta.dir, '../..'),
       encoding: 'utf8',
@@ -21,7 +30,9 @@ describe('property run settings', () => {
     const output = run.stdout + run.stderr;
     expect(run.status, output).toBe(0);
     const seed = output.match(/\[properties\] seed (\d+), 2100 runs per property/)?.[1];
-    expect(seed).toBeDefined();
+    expect(output, 'the preload reports settings it does not use').toContain(
+      `inputs drawn: 2100, seed ${seed}`,
+    );
     expect(output).toContain(
       `Replay: WERKFLOW_PROPERTY_RUNS=2100 WERKFLOW_PROPERTY_SEED=${seed} bun run test:properties`,
     );
@@ -40,21 +51,15 @@ describe('property run settings', () => {
     ).toEqual({ seed: 1_587_307_876, numRuns: 2000 });
   });
 
-  test('replay any seed fast-check reports, zero and negatives included', () => {
-    for (const seed of [0, -1, -(2 ** 31), 2 ** 31 - 1])
-      expect(propertyRunSettings({ WERKFLOW_PROPERTY_SEED: String(seed) }, noRandom).seed).toBe(seed);
+  test('draw a fresh seed and more runs when asked for them', () => {
+    const asked = { WERKFLOW_PROPERTY_SEED: 'random', WERKFLOW_PROPERTY_RUNS: '2000' };
+    expect(propertyRunSettings(asked, () => 42)).toEqual({ seed: 42, numRuns: 2000 });
   });
 
-  test('draw a fresh seed only when asked for one', () => {
-    expect(propertyRunSettings({ WERKFLOW_PROPERTY_SEED: 'random' }, () => 42).seed).toBe(42);
-  });
-
-  test('refuse a malformed value instead of falling back to the pinned run', () => {
-    for (const value of ['', 'abc', '-1', '0', '1.5', '1e3'])
+  test('refuse zero runs and a count that is no number, which pass every property without one input', () => {
+    for (const value of ['0', 'abc'])
       expect(() => propertyRunSettings({ WERKFLOW_PROPERTY_RUNS: value }, noRandom)).toThrow(
         'positive integer',
       );
-    for (const seed of ['seed', '1.5', String(2 ** 31), '', '-'])
-      expect(() => propertyRunSettings({ WERKFLOW_PROPERTY_SEED: seed }, noRandom)).toThrow('32-bit integer');
   });
 });

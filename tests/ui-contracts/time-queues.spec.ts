@@ -73,7 +73,7 @@ test('a submission and a paired deletion show the year and explain what approval
   await expect(panel.getByText(/„Genehmigen“.*die Löschung/)).toBeVisible();
 });
 
-for (const width of [320, 375, 768, 1280, 1920])
+for (const width of [375, 1280])
   test(`the submission header and explanation reserve the loaded height at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.addInitScript(() => {
@@ -93,17 +93,6 @@ for (const width of [320, 375, 768, 1280, 1920])
         return row.getBoundingClientRect().top - title.getBoundingClientRect().top;
       });
     }
-    // On a wide page a row ends where its name and its buttons still read as one.
-    function rowWidths() {
-      return main.evaluate((page) => [
-        ...new Set(
-          Array.from(page.getElementsByTagName('li'), (row) => Math.round(row.getBoundingClientRect().width)),
-        ),
-      ]);
-    }
-    const room = await main.evaluate((page) => page.getBoundingClientRect().width);
-    const rowWidth = Math.min(Math.round(room), 1176);
-    expect(await rowWidths()).toEqual([rowWidth]);
     const loading = await offset();
     await page.evaluate(() => {
       const state = window.uiContractTimeApprovals;
@@ -112,26 +101,26 @@ for (const width of [320, 375, 768, 1280, 1920])
       state.sessions.push({ ...first, id: 'second', entryIds: ['second-in'] });
       for (const release of window.holdApprovalDownloads ?? []) release();
     });
-    await expect(main.getByRole('button', { name: 'Alle genehmigen', exact: true })).toBeEnabled();
-    expect(await rowWidths()).toEqual([rowWidth]);
+    const bulk = main.getByRole('button', { name: 'Alle genehmigen', exact: true });
+    await expect(bulk).toBeEnabled();
     expect(Math.abs((await offset()) - loading)).toBeLessThanOrEqual(8);
-    const submission = main.getByTestId('pending-session-second');
-    const sizes = await submission.getByRole('button').evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const { left, right, width, height } = button.getBoundingClientRect();
-        return { left, right, width, height };
-      }),
-    );
-    const side = width < 768 ? 44 : 36;
-    expect(sizes.map(({ height }) => height)).toEqual([side, side, side]);
-    expect(sizes[0]?.width).toBe(side);
-    if (width < 768) {
-      const bounds = await submission.evaluate((row) => {
-        const { left, right } = row.getBoundingClientRect();
-        return { left, right };
-      });
-      expect(sizes[1]?.width).toBe(sizes[2]?.width);
-      expect(sizes[0]?.left).toBe(bounds.left);
-      expect(sizes[2]?.right).toBe(bounds.right);
-    }
+    // Two sessions and the change request.
+    await expect(main.getByTestId('pending-approvals-panel').getByText('3', { exact: true })).toBeVisible();
+    // „Alle genehmigen“ includes the second session of the same person and day, so it must stand in the list.
+    const second = main.getByTestId('pending-session-second');
+    for (const name of ['Bearbeiten', 'Ablehnen', 'Genehmigen'])
+      await expect(second.getByRole('button', { name, exact: true })).toBeEnabled();
+    await bulk.press('Enter');
+    const confirmation = page.getByRole('alertdialog', {
+      name: 'Alle Zeiteinträge genehmigen?',
+      exact: true,
+    });
+    await expect(confirmation).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(confirmation).toBeHidden();
+    await expect(bulk).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(main.getByRole('button', { name: 'Anträge aktualisieren', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(2);
   });

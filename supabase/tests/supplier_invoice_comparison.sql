@@ -125,12 +125,19 @@ create function pg_temp.decide(invoice uuid, version integer, decision text) ret
   select public.decide_supplier_invoice('10660000-0000-4000-8000-000000000001',
     '10660000-0000-4000-8000-000000000010', invoice, version, gen_random_uuid(), decision, 'Grund');
 $$;
+create function pg_temp.purchasing(org uuid) returns jsonb language sql as $$
+  select jsonb_build_array(
+    (select jsonb_agg(o order by id) from public.inventory_purchase_orders o where organization_id = org),
+    (select jsonb_agg(l order by id) from public.inventory_purchase_order_lines l where organization_id = org),
+    (select jsonb_agg(r order by id) from public.inventory_goods_receipts r where organization_id = org),
+    (select jsonb_agg(l order by id) from public.inventory_goods_receipt_lines l where organization_id = org));
+$$;
 create function pg_temp.link(invoice uuid, purchase uuid, key uuid default gen_random_uuid()) returns uuid language sql as $$
-  select app_private.link_supplier_invoice_order('10660000-0000-4000-8000-000000000002',
+  select public.link_supplier_invoice_order('10660000-0000-4000-8000-000000000002',
     '10660000-0000-4000-8000-000000000010', key, invoice, purchase);
 $$;
 create function pg_temp.charged(invoice uuid) returns jsonb language sql as $$
-  select app_private.get_supplier_invoice_comparison('10660000-0000-4000-8000-000000000002',
+  select public.get_supplier_invoice_comparison('10660000-0000-4000-8000-000000000002',
     '10660000-0000-4000-8000-000000000010', invoice, '{"MTR":{"unit":"meter","label":"Meter"},
       "H87":{"unit":"piece","label":"Stück"},"RL":{"unit":"coil","label":"Ring"}}');
 $$;
@@ -303,6 +310,7 @@ declare
   other_supplier constant uuid := pg_temp.ordered('AB 302', jsonb_build_array(pg_temp.fittings(5)
     || '{"itemId":"10660000-0000-4000-8000-000000000040"}'), '21');
   key constant uuid := gen_random_uuid();
+  purchasing jsonb;
   unlink_key constant uuid := gen_random_uuid();
   invoice uuid;
   again uuid;
@@ -333,9 +341,14 @@ begin
   -- A line without an order says so. Its own unknown number is not read as the invoice's.
   invoice := pg_temp.bill(jsonb_build_array(pg_temp.line('PF-15', 5, 'H87', 13), pg_temp.line('CU-15', 1, 'RL', 19960)));
   perform pg_temp.expect('a line without an order', invoice, '- - - - {no_order}');
+  purchasing := pg_temp.purchasing(org);
   link := pg_temp.link(invoice, second, key);
   if pg_temp.link(invoice, second, key) is distinct from link then
     raise exception 'a retried link must answer the first one';
+  end if;
+  if pg_temp.purchasing(org) is distinct from purchasing or
+    (select count(*) from public.supplier_invoice_orders where organization_id = org and attempt_key = key) <> 1 then
+    raise exception 'linking twice must write one link without changing an order or a receipt';
   end if;
   perform pg_temp.refused('a retry with another order', format('select pg_temp.link(%L, %L, %L)', invoice, first, key),
     'attempt_changed');
@@ -421,6 +434,8 @@ begin
   perform pg_temp.link(other, purchase);
   perform pg_temp.review(other, 2, '{"supplier_id":"10660000-0000-4000-8000-000000000021"}'::jsonb || jsonb_build_object(
     'lines', jsonb_build_array(pg_temp.line('PF-15', 4, 'H87', 12.34))));
+  perform pg_temp.refused('supplier changed after choosing the order',
+    format('select pg_temp.link(%L, %L)', other, purchase), 'supplier_mismatch');
   perform pg_temp.expect('another supplier''s invoice', other, '- - - - {no_order}');
   perform pg_temp.expect('without the other supplier''s lines', invoice,
     '10 10 60 base_unit {more_than_ordered,more_than_received,price_higher}');
@@ -589,11 +604,11 @@ begin
 
   foreach actor in array array['10660000-0000-4000-8000-000000000003'::uuid, other_admin] loop
     perform pg_temp.refused('comparison', format(compare, actor, org, invoice, '{}'), 'not_authorized');
-    perform pg_temp.refused('amount charged too much', format('select app_private.get_supplier_invoice_comparison(%L, %L, %L,
+    perform pg_temp.refused('amount charged too much', format('select public.get_supplier_invoice_comparison(%L, %L, %L,
       ''{}'')', actor, org, invoice), 'not_authorized');
-    perform pg_temp.refused('orders to choose from', format('select app_private.list_orders_for_supplier_invoice(%L, %L, %L)',
+    perform pg_temp.refused('orders to choose from', format('select public.list_orders_for_supplier_invoice(%L, %L, %L)',
       actor, org, invoice), 'not_authorized');
-    perform pg_temp.refused('link', format('select app_private.link_supplier_invoice_order(%L, %L, gen_random_uuid(), %L, %L)',
+    perform pg_temp.refused('link', format('select public.link_supplier_invoice_order(%L, %L, gen_random_uuid(), %L, %L)',
       actor, org, invoice, purchase), 'not_authorized');
     perform pg_temp.refused('unlink', format('select app_private.unlink_supplier_invoice_order(%L, %L, gen_random_uuid(), %L,
       ''x'')', actor, org, link), 'not_authorized');
@@ -602,11 +617,11 @@ begin
   end loop;
   perform pg_temp.refused('foreign comparison', format(compare, other_admin, other_org, invoice, '{}'),
     'supplier_invoice_not_found');
-  perform pg_temp.refused('foreign amount', format('select app_private.get_supplier_invoice_comparison(%L, %L, %L, ''{}'')',
+  perform pg_temp.refused('foreign amount', format('select public.get_supplier_invoice_comparison(%L, %L, %L, ''{}'')',
     other_admin, other_org, invoice), 'supplier_invoice_not_found');
-  perform pg_temp.refused('foreign orders', format('select app_private.list_orders_for_supplier_invoice(%L, %L, %L)',
+  perform pg_temp.refused('foreign orders', format('select public.list_orders_for_supplier_invoice(%L, %L, %L)',
     other_admin, other_org, invoice), 'supplier_invoice_not_found');
-  perform pg_temp.refused('foreign link', format('select app_private.link_supplier_invoice_order(%L, %L, gen_random_uuid(),
+  perform pg_temp.refused('foreign link', format('select public.link_supplier_invoice_order(%L, %L, gen_random_uuid(),
     %L, %L)', other_admin, other_org, invoice, purchase), 'supplier_invoice_not_found');
   perform pg_temp.refused('foreign unlink', format('select app_private.unlink_supplier_invoice_order(%L, %L, gen_random_uuid(),
     %L, ''x'')', other_admin, other_org, link), 'link_not_found');
@@ -634,7 +649,7 @@ set local role service_role;
 do $$
 declare
   invoice constant uuid := pg_temp.bill('[]', '{"supplier_id":"10660000-0000-4000-8000-000000000023"}');
-  listed constant text := 'select app_private.list_orders_for_supplier_invoice(''10660000-0000-4000-8000-000000000002'',
+  listed constant text := 'select public.list_orders_for_supplier_invoice(''10660000-0000-4000-8000-000000000002'',
     ''10660000-0000-4000-8000-000000000010'', %L, %L, %s, %s)';
   answer jsonb;
   link uuid;
@@ -674,6 +689,47 @@ begin
   perform pg_temp.refused('101 rows', format(listed, invoice, '', 1, 101), 'invalid_input');
 end $$;
 reset role;
+
+-- Flush invoice registrations before isolating link notifications. The signal coalesces at now().
+set constraints public.signal_open_item_change immediate;
+do $$
+declare
+  org constant uuid := '10660000-0000-4000-8000-000000000010';
+  other_org constant uuid := '10660000-0000-4000-8000-000000000011';
+  purchase constant uuid := pg_temp.ordered('AB 700', jsonb_build_array(pg_temp.fittings(5)));
+  invoice constant uuid := pg_temp.bill('[]');
+  key constant uuid := gen_random_uuid();
+  link uuid;
+  second_link uuid;
+  first_signal tid;
+  foreign_signal tid;
+begin
+  insert into public.open_item_signals (organization_id, updated_at) values (other_org, now() - interval '1 day')
+    on conflict (organization_id) do nothing;
+  select ctid into strict foreign_signal from public.open_item_signals where organization_id = other_org;
+  delete from public.open_item_signals where organization_id = org;
+  link := pg_temp.link(invoice, purchase, key);
+  select ctid into strict first_signal from public.open_item_signals where organization_id = org;
+  second_link := pg_temp.link(invoice, pg_temp.ordered('AB 701', jsonb_build_array(pg_temp.fittings(5))));
+  if (select ctid from public.open_item_signals where organization_id = org) is distinct from first_signal then
+    raise exception 'links in one transaction must signal only once';
+  end if;
+  delete from public.open_item_signals where organization_id = org;
+  perform pg_temp.link(invoice, purchase, key);
+  perform pg_temp.refused('duplicate link', format('select pg_temp.link(%L, %L)', invoice, purchase), 'order_already_linked');
+  if exists (select 1 from public.open_item_signals where organization_id = org) then
+    raise exception 'a replay or refusal must not signal';
+  end if;
+  perform app_private.unlink_supplier_invoice_order('10660000-0000-4000-8000-000000000002',
+    org, gen_random_uuid(), link, 'Falsche Bestellung');
+  select ctid into strict first_signal from public.open_item_signals where organization_id = org;
+  perform app_private.unlink_supplier_invoice_order('10660000-0000-4000-8000-000000000002',
+    org, gen_random_uuid(), second_link, 'Falsche Bestellung');
+  if (select ctid from public.open_item_signals where organization_id = org) is distinct from first_signal
+    or (select ctid from public.open_item_signals where organization_id = other_org) is distinct from foreign_signal then
+    raise exception 'reversals must signal once and only in their own organization';
+  end if;
+end $$;
 
 -- No client role reaches a table or a function, and the server writes only through the functions.
 do $$

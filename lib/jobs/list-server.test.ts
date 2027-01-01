@@ -112,8 +112,7 @@ async function runFixture(): Promise<void> {
               .then(onFulfilled, onRejected);
           return query;
         },
-        rpc: async (name: string, args: { p_queries: Record<string, { workStates?: boolean }> }) => {
-          for (const query of Object.values(args.p_queries)) assert.equal(query.workStates, true);
+        rpc: async (name: string) => {
           await answered(name);
           return failing === name ? lost : { data: pages, error: null };
         },

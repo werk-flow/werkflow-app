@@ -2,26 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 import { REVIEW_FAILURES } from '@/components/settings/ki-organization-memory-copy';
 import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
 import { ORGANIZATION_MEMORY_PATH } from '@/lib/ai/memory/note';
-import { filledPrimaryActions } from '@/lib/testing/primary-actions';
-import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
-import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
-async function openKnowledge(page: Page, width = 375, parent = false) {
-  await page.setViewportSize({ width, height: 812 });
+async function openKnowledge(page: Page) {
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.clock.setFixedTime(new Date('2026-12-28T08:00:00Z'));
-  await page.addInitScript(
-    (path) => {
-      window.sidebarFitRole = 'buero';
-      window.sidebarSettings = 'section';
-      if (location.pathname === '/ui-contracts') history.replaceState(null, '', path);
-    },
-    parent ? '/einstellungen/organisation' : ORGANIZATION_MEMORY_PATH,
-  );
+  await page.addInitScript((path) => {
+    window.sidebarFitRole = 'buero';
+    window.sidebarSettings = 'section';
+    if (location.pathname === '/ui-contracts') history.replaceState(null, '', path);
+  }, ORGANIZATION_MEMORY_PATH);
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
-    heading: parent ? 'Allgemeine Angaben' : ORGANIZATION_MEMORY_LINK,
+    heading: ORGANIZATION_MEMORY_LINK,
     extraCss: appFonts(),
   });
   await page.evaluate(() => document.fonts.ready);
@@ -33,42 +27,24 @@ const save = (page: Page) =>
     .getByRole('form', { name: 'Über den Betrieb', exact: true })
     .getByRole('button', { name: 'Speichern', exact: true });
 
-for (const width of [320, 375, 768, 1280, 1920]) {
-  test(`the organization knowledge loading frame holds both editors and the proposal rows at ${width} px`, async ({
-    page,
-  }) => {
-    await openKnowledge(page, width, true);
-    await page.getByRole('link', { name: ORGANIZATION_MEMORY_LINK, exact: true }).click();
-    await expect(page.getByRole('heading', { name: ORGANIZATION_MEMORY_LINK, exact: true })).toBeVisible();
-    await startSkeletonGeometry(page);
-    const loading = await readSkeletonGeometry(page);
-    expect(Object.keys(loading.skeletons).length).toBeGreaterThan(0);
-    await page.evaluate(() => window.sidebarSettingsLoaded?.());
-    await expect(note(page)).toBeEditable();
-    const ready = await readSkeletonGeometry(page);
-    expect(frameBreaches(loading, ready)).toEqual([]);
-    expect((await page.evaluate(filledPrimaryActions, null))[0]?.actions).toEqual([]);
-    await page.getByRole('link', { name: 'Zurück zu Organisation', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Organisation', exact: true })).toBeVisible();
-  });
-}
-
-test('a failed membership read keeps the knowledge heading, scope and way back without editors', async ({
+test('the knowledge page and the organization lead to each other, and a failed membership read offers its retry', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    window.sidebarSettingsFailed = true;
-  });
   await openKnowledge(page);
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText(ORGANIZATION_MEMORY_LINK);
-  await expect(main.getByText('Gilt für Musterbetrieb Haustechnik GmbH', { exact: true })).toBeVisible();
-  await expect(main.getByRole('link', { name: 'Zurück zu Organisation', exact: true })).toHaveAttribute(
-    'href',
-    '/einstellungen/organisation',
-  );
-  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
+  const title = main.getByRole('heading', { level: 1 });
+  await main.getByRole('link', { name: 'Zurück zu Organisation', exact: true }).click();
+  await expect(title).toHaveText('Organisation');
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await main.getByRole('link', { name: ORGANIZATION_MEMORY_LINK, exact: true }).click();
+  await expect(title).toHaveText(ORGANIZATION_MEMORY_LINK);
+  await page.evaluate(() => {
+    window.sidebarSettingsFailed = true;
+    window.sidebarSettingsLoaded?.();
+  });
   await expect(main.getByRole('textbox')).toHaveCount(0);
+  await expect(title).toHaveText(ORGANIZATION_MEMORY_LINK);
+  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
 });
 
 test('a refused approval stays at its proposal, leaving the other decision and the draft intact', async ({

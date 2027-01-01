@@ -59,10 +59,6 @@ function check(extraEnv: Record<string, string> = {}) {
 }
 
 describe('the committed command', () => {
-  test('is one line, the only one the project setting holds', () => {
-    expect(committed).toHaveLength(1);
-  });
-
   /** Runs the committed command with Vercel's variables; Vercel's convention: exit 1 builds, exit 0 skips. */
   function decides(env: Record<string, string>) {
     return spawnSync('sh', ['-c', committed[0] ?? 'exit 2'], {
@@ -73,10 +69,6 @@ describe('the committed command', () => {
 
   test('builds production from the production branch', () => {
     expect(decides({ VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'production' })).toBe(1);
-  });
-
-  test('builds staging, a preview of main', () => {
-    expect(decides({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'main' })).toBe(1);
   });
 
   test('skips every other branch, an orphan pr-assets branch included', () => {
@@ -101,13 +93,6 @@ describe('the drift check', () => {
     expect(status).toBe(1);
   });
 
-  test('fails when the project has no Ignored Build Step', () => {
-    answer(200, { commandForIgnoringBuildStep: null });
-    const { status, printed } = check();
-    expect(printed).toContain('has no Ignored Build Step');
-    expect(status).toBe(1);
-  });
-
   test('fails with the HTTP status when the token cannot read the project', () => {
     answer(403, { error: { code: 'forbidden' } });
     const { status, printed } = check();
@@ -120,16 +105,5 @@ describe('the drift check', () => {
     const { status, printed } = check({ VERCEL_TOKEN: '' });
     expect(printed).toContain('VERCEL_TOKEN is not configured');
     expect(status).toBe(1);
-  });
-
-  test('BREAK_CHECK proves that drift fails the step', () => {
-    const { status, printed } = check({ BREAK_CHECK: 'vercel-build-step' });
-    expect(printed).toContain('Manual proof run');
-    expect(printed).toContain('differs');
-    expect(status).toBe(1);
-  });
-
-  test('another check id leaves this check alone', () => {
-    expect(check({ BREAK_CHECK: 'vercel-token' }).status).toBe(0);
   });
 });

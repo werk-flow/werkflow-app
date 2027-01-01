@@ -424,11 +424,14 @@ assert.deepEqual(rpcCalls, [
 // A review that names an entry of another organization refuses the whole
 // selection before the database function runs, as for an unknown id.
 rpcCalls.length = 0;
-assert.deepEqual(await reviewEntries([ownPending, foreignPending], 'approved'), {
-  success: false,
-  error: 'entry_not_found',
-});
-assert.deepEqual(await reviewEntries([foreignPending], 'approved'), {
+assert.deepEqual(
+  await reviewEntries(blockOf(employeeUser, [ownPending, foreignPending]).entries, 'approved'),
+  {
+    success: false,
+    error: 'entry_not_found',
+  },
+);
+assert.deepEqual(await reviewEntries(blockOf(employeeUser, [foreignPending]).entries, 'approved'), {
   success: false,
   error: 'entry_not_found',
 });
@@ -438,7 +441,7 @@ assert.deepEqual(rpcCalls, []);
 // A refusal of the database function reaches the caller as its failure code;
 // an unknown database error stays a generic write failure.
 rpcRefusal = 'entry_not_pending';
-assert.deepEqual(await reviewEntries([ownPending], 'approved'), {
+assert.deepEqual(await reviewEntries(blockOf(employeeUser, [ownPending]).entries, 'approved'), {
   success: false,
   error: 'entry_not_pending',
 });
@@ -448,7 +451,10 @@ assert.deepEqual(await deleteBlock(colleagueUser, [colleagueIn]), {
   error: 'not_authorized',
 });
 rpcRefusal = 'deadlock_detected';
-assert.deepEqual(await reviewEntries([ownPending], 'rejected'), { success: false, error: 'update_failed' });
+assert.deepEqual(await reviewEntries(blockOf(employeeUser, [ownPending]).entries, 'rejected'), {
+  success: false,
+  error: 'update_failed',
+});
 assert.equal(statusOf(ownPending), 'pending');
 
 // A failed read of the entries or of their people is a load failure, never
@@ -459,7 +465,10 @@ for (const [table, error] of [
   ['organization_members', 'responsibility_load_failed'],
 ] as const) {
   failingReadTable = table;
-  assert.deepEqual(await reviewEntries([ownPending], 'approved'), { success: false, error });
+  assert.deepEqual(await reviewEntries(blockOf(employeeUser, [ownPending]).entries, 'approved'), {
+    success: false,
+    error,
+  });
 }
 failingReadTable = null;
 assert.deepEqual(rpcCalls, []);
@@ -469,18 +478,18 @@ assert.equal(statusOf(ownPending), 'pending');
 // entries' organization and the people the caller was authorized for.
 rpcRefusal = null;
 rpcCalls.length = 0;
-assert.deepEqual(await reviewEntries([ownPending], 'approved'), {
+assert.deepEqual(await reviewEntries(blockOf(employeeUser, [ownPending]).entries, 'approved'), {
   success: true,
   reviewed: 1,
   stamp: { entryId: ownPending, updatedAt: yesterday(6) },
 });
 assert.deepEqual(rpcCalls, [
   {
-    name: 'review_time_entries',
+    name: 'review_seen_time_entries',
     args: {
       p_actor_id: callerUser,
       p_organization_id: ownOrganization,
-      p_entry_ids: [ownPending],
+      p_versions: [{ id: ownPending, updated_at: yesterday(6) }],
       p_decision: 'approved',
       p_authorized_user_ids: [employeeUser],
     },

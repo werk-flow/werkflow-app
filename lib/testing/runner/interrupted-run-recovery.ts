@@ -3,7 +3,7 @@ import type { RunManifest } from '../../../tests/golden/support/run-state';
 import { assertWorkspaceTestLock, workspaceTestLockPath } from './workspace-test-lock';
 import { validateRetainedWorldIdentity } from '../runs/archive-state';
 
-export const INTERRUPTED_RECOVERY_OPERATION = 'Playwright run management recover-interrupted';
+const INTERRUPTED_RECOVERY_OPERATION = 'Playwright run management recover-interrupted';
 
 /** Recovery must acquire its own lock, never borrow a running runner's ownership. */
 export function assertInterruptedRecoveryOwnership(repositoryRoot?: string): void {

@@ -331,7 +331,6 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
   const [failed, setFailed] = useState(false);
   const [recordFailed, setRecordFailed] = useState(false);
   const [requestsFailed, setRequestsFailed] = useState(false);
-  const [step, setStep] = useState(true);
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -340,7 +339,6 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
           <Button onClick={() => setFailed(!failed)}>Arbeitsdaten umschalten</Button>
           <Button onClick={() => setRecordFailed(!recordFailed)}>Kundendaten umschalten</Button>
           <Button onClick={() => setRequestsFailed(!requestsFailed)}>Anfragen umschalten</Button>
-          <Button onClick={() => setStep(!step)}>Nächsten Schritt umschalten</Button>
           <div role="group" aria-label="Kunde lädt">
             <KundenDetailLoading />
           </div>
@@ -365,7 +363,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                       relationshipBundle: {
                         ...COMMUNICATION_BUNDLE,
                         communicationSettings: null,
-                        followUps: step ? [followUp] : [],
+                        followUps: [followUp],
                       },
                       offers: { entries: [], total: 0, hasAnyOffer: false },
                       conditions: { versions: [], total: 0, applyingId: null },

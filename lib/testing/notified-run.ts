@@ -124,7 +124,7 @@ function runSummary(record: RunRecord): string {
 }
 
 /** One notice for a thread's runs. It carries no log text: a log can hold personal data, and the thread reads it locally. */
-export function wakeMessage(records: readonly RunRecord[]): string {
+function wakeMessage(records: readonly RunRecord[]): string {
   if (records.length === 1)
     return `${records.map(runSummary).join('')}\nRead the log before you report this run.`;
   return `${records.length} runs ended while you were busy.\n\n${records.map(runSummary).join('\n\n')}\n\nRead each log before you report these runs.`;
@@ -317,7 +317,7 @@ export function resendUnheardRuns(
 
 const DEFER_POLL_MILLISECONDS = 5_000;
 /** A thread busy for longer still gets its wake, so a stuck turn never swallows it. */
-export const MAX_DEFER_MILLISECONDS = 3 * 60 * 60_000;
+const MAX_DEFER_MILLISECONDS = 3 * 60 * 60_000;
 
 export type WakeDependencies = {
   readonly send: WakeSender;

@@ -1,20 +1,10 @@
 import Link from 'next/link';
-import {
-  ChevronRight,
-  FileCheck2,
-  FileText,
-  Image,
-  ReceiptText,
-  Truck,
-  Warehouse,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronRight, FileCheck2, FileText, Image, ReceiptText, type LucideIcon } from 'lucide-react';
 import { Children, type ComponentProps, type ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { ListRow } from '@/components/ui/list-row';
 import { FigureMarker } from '@/components/ui/figure-marker';
-import { Marker } from '@/components/ui/marker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
@@ -32,21 +22,6 @@ export type FileKind = keyof typeof FILE_GLYPHS;
 /** The round sign of a file, one glyph for each kind. */
 export function FileIcon({ kind }: { kind: FileKind }) {
   return <KindIcon action={FILE_GLYPHS[kind]} />;
-}
-
-const MATERIAL_SIGNS = {
-  reserved: { family: null, glyph: Warehouse },
-  ordered: { family: 'waiting', glyph: Truck },
-} as const;
-export type MaterialState = keyof typeof MATERIAL_SIGNS;
-
-/** Where a material of the record is. The words are the caller's, as in `Marker`. */
-export function MaterialMarker({ name, children }: { name: MaterialState; children: ReactNode }) {
-  return (
-    <Marker {...MATERIAL_SIGNS[name]} wrap>
-      {children}
-    </Marker>
-  );
 }
 
 /** The checks below the strip carry the details. Only the supplied summary is read aloud. */
@@ -84,6 +59,8 @@ type Summary = {
 };
 type DatedRow = Summary & {
   kind: 'dated';
+  /** A job visit keeps a wider gap after its two-line date on phones. */
+  visit?: boolean;
   date: string | null;
   /** A formatted visit in place of the plain date, or false for a hidden date column. */
   dateContent?: ReactNode;
@@ -184,8 +161,10 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
     <>
       {item.dateContent !== false && (
         <div
-          className="flex-1 text-action tabular-nums wrap-anywhere sm:flex-none"
-          style={{ minWidth: 96, width: 110 }}
+          className={cn(
+            'w-27.5 flex-1 text-action tabular-nums wrap-anywhere sm:flex-none',
+            item.visit ? 'min-w-23' : 'min-w-24',
+          )}
         >
           {loading ? (
             <LoadingBar className="h-3.5 w-3/4" />
@@ -210,7 +189,7 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
         <div className={cn('w-full min-w-0 sm:flex-1', item.action && 'min-w-40')}>
           <RecordSummary item={item} loading={loading} />
         </div>
-        <RowState loading={loading}>{item.status}</RowState>
+        {item.status != null && <RowState loading={loading}>{item.status}</RowState>}
         {item.action}
       </div>
     </>
@@ -339,7 +318,7 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         className={cn(
           'flex min-h-13 min-w-0 flex-1',
           item.kind === 'dated'
-            ? cn('items-start gap-1.5 sm:gap-4', !item.below && 'sm:items-center')
+            ? cn('items-start sm:gap-4', item.visit ? 'gap-2.5' : 'gap-1.5', !item.below && 'sm:items-center')
             : 'items-center gap-3 [&>svg]:size-5 md:[&>svg]:size-4.5',
         )}
       >

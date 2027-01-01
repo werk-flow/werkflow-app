@@ -111,7 +111,7 @@ export async function checkBackendHealth(
 }
 
 /** A blip must not block a group: an unhealthy first answer gets exactly one more check. */
-export const BACKEND_RECHECK_DELAY_MS = 2_000;
+const BACKEND_RECHECK_DELAY_MS = 2_000;
 
 export async function backendHealthBeforeGroup(input: {
   check: () => Promise<BackendHealth>;

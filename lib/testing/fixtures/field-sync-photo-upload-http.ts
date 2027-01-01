@@ -439,6 +439,12 @@ assert.deepEqual(await send(resentUnderNewId), {
   code: 'replayed',
 });
 const afterLoss = await stagedPhoto();
+// A file name Postgres cannot hold is refused before the registration, never a retry.
+for (const fileName of ['Heizraum\u0000.jpg', 'Heizraum \ud83d.jpg']) {
+  const unstorable = register({ documentId: afterLoss, fileName });
+  assert.deepEqual(await send(unstorable), { operationId: unstorable.operationId, ...invalid });
+}
+assert.equal(registrations().length, 3, 'an unstorable file name reached the registration');
 const assignments = tableOf('job_assignments');
 const ownAssignment = assignments.findIndex((row) => row.user_id === CALLER_ID);
 const [removedAssignment] = assignments.splice(ownAssignment, 1);

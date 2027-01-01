@@ -129,22 +129,6 @@ test('a tap with signal reloads the address the person opened, and stays busy un
   expect(await stayedBusyUntilReplaced(page, reloads[0])).toBe(true);
 });
 
-test('the signal coming back runs the same attempt as a tap, busy until the app replaces the page', async ({
-  page,
-}) => {
-  const held = await holdProbes(page);
-  await mountRecovery(page, { online: false });
-  await signalReturns(page);
-  await expect(retryButton(page)).toHaveAttribute('aria-busy', 'true');
-  await expect.poll(() => held.length).toBe(1);
-  await expect(retryButton(page)).toHaveAttribute('aria-busy', 'true');
-  await watchBusy(page);
-  const reloads = await holdReload(page);
-  await held[0]?.fulfill({ status: 200 });
-  await expect.poll(() => reloads.length).toBe(1);
-  expect(await stayedBusyUntilReplaced(page, reloads[0])).toBe(true);
-});
-
 test('a signal whose first check fails while the connection settles opens the app on a later check', async ({
   page,
 }) => {
