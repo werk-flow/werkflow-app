@@ -204,3 +204,10 @@ for (const [call, error] of refusals) {
     `${call[0]}: not the caller's organization`,
   );
 }
+
+// Both visit actions pass a changed retry back to the shared dialog.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+for (const call of [officeCalls[6], officeCalls[9]]) {
+  await assertRefused(world, [call], { success: false, error: 'attempt_changed' }, 'one-call');
+  assert.equal(world.rpcCalls[0]?.args.p_idempotency_key, idempotencyKey);
+}

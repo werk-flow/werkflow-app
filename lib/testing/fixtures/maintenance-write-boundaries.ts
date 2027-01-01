@@ -255,7 +255,36 @@ world.tables.maintenance_due_work_events.push({
   request_operation: `due_visit_link:${dueWorkId}`,
   maintenance_due_work_id: dueWorkId,
   request_payload: { jobId },
+  reason: visitInput.reason,
 });
 await assertLoggedFailure('jobs', 'earlier job');
 assert.deepEqual(await createMaintenanceVisit(visitInput), { success: true, jobNumber: 'A-1' });
+assert.deepEqual(
+  await createMaintenanceVisit({ ...visitInput, expectedVersions: [2], reason: ' Wartung fällig ' }),
+  { success: true, jobNumber: 'A-1' },
+);
+for (const change of [{ reason: 'Neuer Grund' }, { dueWorkIds: [foreignDueWorkId] }]) {
+  assert.deepEqual(await createMaintenanceVisit({ ...visitInput, ...change }), {
+    success: false,
+    error: 'attempt_changed',
+  });
+}
+const otherDueId = '40000000-0000-4000-8000-00000000000a';
+world.tables.maintenance_due_work_events.push({
+  ...inOrganization,
+  idempotency_key: idempotencyKey,
+  request_operation: `due_visit_link:${otherDueId}`,
+  maintenance_due_work_id: otherDueId,
+  request_payload: { jobId },
+  reason: visitInput.reason,
+});
+const combined = { ...visitInput, expectedVersions: [2, 2] };
+assert.deepEqual(
+  await createMaintenanceVisit({ ...combined, dueWorkIds: [otherDueId.toUpperCase(), dueWorkId] }),
+  { success: true, jobNumber: 'A-1' },
+);
+assert.deepEqual(await createMaintenanceVisit({ ...combined, dueWorkIds: [dueWorkId, dueWorkId] }), {
+  success: false,
+  error: 'attempt_changed',
+});
 assert.equal(world.rpcCalls.length, 0, 'a failed read and a replay create no job');
