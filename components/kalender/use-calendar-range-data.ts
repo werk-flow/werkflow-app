@@ -51,7 +51,7 @@ import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
  * signals, dialog suspension and catch-up; this hook adds range coverage,
  * mutation ownership and the one authoritative read after a mutation settles.
  * Five datasets arrive from the private window GET and the sixth from the
- * board GET, both started together and committed under one generation.
+ * board GET. A time-only batch can retain a complete board unchanged.
  * Nothing else in the calendar fetches range data.
  */
 
@@ -65,14 +65,8 @@ type CalendarDatasets = {
 };
 export type CalendarDataset = keyof CalendarDatasets;
 
-const ALL_DATASETS: readonly CalendarDataset[] = [
-  'entries',
-  'jobs',
-  'vacation',
-  'sickness',
-  'holidays',
-  'board',
-];
+const WINDOW_DATASETS: readonly CalendarDataset[] = ['entries', 'jobs', 'vacation', 'sickness', 'holidays'];
+const ALL_DATASETS: readonly CalendarDataset[] = [...WINDOW_DATASETS, 'board'];
 const EMPTY: CalendarDatasets = {
   entries: [],
   jobs: [],
@@ -106,6 +100,7 @@ type InFlightRead = {
   scopeKey: string;
   controller: AbortController;
   startedAt: number;
+  windowOnly: boolean;
   generations: Generations;
   range: CalendarFetchRange;
   /** Upgraded to `freshness` when a catch-up, settlement or refresh shares the read. */
@@ -115,8 +110,13 @@ type InFlightRead = {
   promise: Promise<WindowReadOutcome>;
 };
 
-/** The window GET and the board GET for one range, started together; a transport failure is a failed read. */
-function readWindowPair(organizationId: string, range: CalendarFetchRange, signal: AbortSignal) {
+/** Start the board alongside the window unless the event leaves it unchanged. */
+function readWindowPair(
+  organizationId: string,
+  range: CalendarFetchRange,
+  signal: AbortSignal,
+  windowOnly: boolean,
+) {
   const dates = { fromDate: formatBerlinLocalDate(range.start), toDate: formatBerlinLocalDate(range.end) };
   return Promise.all([
     fetchCalendarWindow(
@@ -128,34 +128,13 @@ function readWindowPair(organizationId: string, range: CalendarFetchRange, signa
       },
       signal,
     ).catch(() => ({ success: false as const, error: 'unexpected_error' })),
-    getCalendarBoard({ organizationId, ...dates }, signal).catch(() => ({
-      success: false as const,
-      error: 'unexpected_error',
-    })),
+    windowOnly
+      ? null
+      : getCalendarBoard({ organizationId, ...dates }, signal).catch(() => ({
+          success: false as const,
+          error: 'unexpected_error',
+        })),
   ]);
-}
-
-type WindowPair = Awaited<ReturnType<typeof readWindowPair>>;
-
-/** The six datasets of one successful window pair. */
-function windowDatasets(
-  window: Extract<WindowPair[0], { success: true }>,
-  board: Extract<WindowPair[1], { success: true }>,
-): CalendarDatasets {
-  return {
-    entries: window.entries,
-    jobs: window.jobs,
-    vacation: window.vacation,
-    sickness: window.sickness,
-    holidays: window.holidays,
-    board: {
-      rows: board.rows,
-      days: board.days,
-      dispatch: board.dispatch,
-      materialDemandJobIds: board.materialDemandJobIds,
-      rowlessAssignees: board.rowlessAssignees,
-    },
-  };
 }
 
 /**
@@ -217,11 +196,12 @@ function createInitialState(input: {
   };
 }
 
+type WindowEvent = { invalidatedAt: number; onlyEvents: boolean; windowOnly: boolean };
+
 type WindowRead = (
   requestedRange: CalendarFetchRange,
   purpose: WindowReadPurpose,
-  invalidatedAt?: number,
-  onlyEvents?: boolean,
+  event?: WindowEvent,
 ) => Promise<WindowReadOutcome>;
 
 /** The scope one window read belongs to and the refs it reads and writes. */
@@ -231,6 +211,7 @@ type WindowReadScope = {
   ownership: CalendarMutationOwnership;
   stateRef: RefObject<State>;
   inFlightRef: RefObject<InFlightRead | null>;
+  boardPending: RefObject<boolean>;
   onReadFailedRef: RefObject<(() => void) | undefined>;
 };
 
@@ -244,20 +225,20 @@ type WindowReadCommit = {
 
 /** Awaits the pair of one read and commits it, unless a newer read, a mutation or a scope change took over. */
 async function settleWindowRead(
-  { organizationId, scopeKey, ownership, stateRef, inFlightRef, onReadFailedRef }: WindowReadScope,
+  scope: WindowReadScope,
   { dispatch, setChangeRequestMap, currentGeneration, allocateGeneration }: WindowReadCommit,
-  range: CalendarFetchRange,
-  generations: Generations,
-  { signal, holdable }: { signal: AbortSignal; holdable: { onlyEvents: boolean } },
+  { range, controller, holdable, windowOnly, generations }: Omit<InFlightRead, 'promise'>,
 ): Promise<WindowReadOutcome> {
-  const [window, board] = await readWindowPair(organizationId, range, signal);
+  const { organizationId, scopeKey, ownership, stateRef, inFlightRef, onReadFailedRef } = scope;
+  const [window, board] = await readWindowPair(organizationId, range, controller.signal, windowOnly);
   if (inFlightRef.current?.generations === generations) inFlightRef.current = null;
   // A superseded generation is ignored by the reducer; only the newest
   // request may report a failure or commit data.
-  const current = ALL_DATASETS.filter((dataset) => currentGeneration(dataset) === generations[dataset]);
+  const datasets = windowOnly ? WINDOW_DATASETS : ALL_DATASETS;
+  const current = datasets.filter((dataset) => currentGeneration(dataset) === generations[dataset]);
   if (!ownership.active || stateRef.current.scopeKey !== scopeKey || current.length === 0)
     return 'superseded';
-  if (!window.success || !board.success) {
+  if (!window.success || (board && !board.success)) {
     for (const dataset of current) {
       dispatch({ type: 'read-failed', scopeKey, dataset, generation: generations[dataset], range });
     }
@@ -271,7 +252,17 @@ async function settleWindowRead(
     }
     return 'held';
   }
-  const data = windowDatasets(window, board);
+  const {
+    rows,
+    days,
+    dispatch: dispatches,
+    materialDemandJobIds,
+    rowlessAssignees,
+  } = board ?? stateRef.current.datasets.board.data;
+  const data = {
+    ...window,
+    board: { rows, days, dispatch: dispatches, materialDemandJobIds, rowlessAssignees },
+  };
   for (const dataset of current) {
     dispatch(
       readCommitted<CalendarDatasets, typeof dataset>({
@@ -286,31 +277,20 @@ async function settleWindowRead(
   if (current.includes('entries')) {
     setChangeRequestMap(window.changeRequestMap);
   }
-  return current.length === ALL_DATASETS.length ? 'committed' : 'superseded';
+  if (current.length !== datasets.length) return 'superseded';
+  if (!windowOnly) scope.boardPending.current = false;
+  return 'committed';
 }
 
-/**
- * Starts one generation-guarded read of the whole window: the window GET
- * and the board GET together. A read for the same range whose generations
- * are all still current is reused instead of duplicated, so the mutation
- * catch-up, a queued Realtime catch-up and the range effect firing together
- * cost one request pair.
- */
+/** Reuse a current read only when it answers every dataset the new caller needs. */
 function startWindowRead(
   scope: WindowReadScope,
   commit: WindowReadCommit,
-  {
-    requestedRange,
-    purpose,
-    invalidatedAt,
-    onlyEvents,
-  }: {
-    requestedRange: CalendarFetchRange;
-    purpose: WindowReadPurpose;
-    invalidatedAt: number | undefined;
-    onlyEvents: boolean;
-  },
+  requestedRange: CalendarFetchRange,
+  purpose: WindowReadPurpose,
+  event?: WindowEvent,
 ): Promise<WindowReadOutcome> {
+  const { invalidatedAt, onlyEvents = false, windowOnly = false } = event ?? {};
   const { scopeKey, ownership, stateRef, inFlightRef } = scope;
   const { dispatch, currentGeneration, allocateGeneration } = commit;
   if (!ownership.active || stateRef.current.scopeKey !== scopeKey) return Promise.resolve('superseded');
@@ -326,6 +306,7 @@ function startWindowRead(
   const running = inFlightRef.current;
   if (
     running &&
+    (!running.windowOnly || windowOnly) &&
     canReuseWindowRead({
       running,
       scopeKey,
@@ -345,21 +326,26 @@ function startWindowRead(
     vacation: allocateGeneration('vacation'),
     sickness: allocateGeneration('sickness'),
     holidays: allocateGeneration('holidays'),
-    board: allocateGeneration('board'),
+    board: windowOnly ? currentGeneration('board') : allocateGeneration('board'),
   };
-  for (const dataset of ALL_DATASETS) {
+  if (!windowOnly) scope.boardPending.current = true;
+  for (const dataset of windowOnly ? WINDOW_DATASETS : ALL_DATASETS) {
     dispatch({ type: 'read-started', scopeKey, dataset, generation: generations[dataset], range });
   }
   // Only obsolete generations are cancelled; a reused current read keeps its transport.
   running?.controller.abort();
-  const controller = new AbortController();
-  const startedAt = performance.now();
-  const holdable = { onlyEvents };
-  const promise = settleWindowRead(scope, commit, range, generations, {
-    signal: controller.signal,
-    holdable,
-  });
-  inFlightRef.current = { scopeKey, controller, startedAt, generations, range, purpose, holdable, promise };
+  const read = {
+    scopeKey,
+    controller: new AbortController(),
+    startedAt: performance.now(),
+    generations,
+    range,
+    purpose,
+    holdable: { onlyEvents },
+    windowOnly,
+  };
+  const promise = settleWindowRead(scope, commit, read);
+  inFlightRef.current = { ...read, promise };
   return promise;
 }
 
@@ -518,6 +504,7 @@ function useCalendarLiveRead({
   readWindow,
   ownership,
   stateRef,
+  boardPending,
   scopeKey,
   neededRef,
   readPlanningExtrasRef,
@@ -526,6 +513,7 @@ function useCalendarLiveRead({
   readWindow: WindowRead;
   ownership: CalendarMutationOwnership;
   stateRef: RefObject<State>;
+  boardPending: RefObject<boolean>;
   scopeKey: string;
   neededRef: RefObject<CalendarFetchRange>;
   readPlanningExtrasRef: RefObject<PlanningExtrasRead | undefined>;
@@ -533,15 +521,29 @@ function useCalendarLiveRead({
 }): void {
   useLiveView<null>({
     tables: CALENDAR_TABLES,
-    read: async ({ invalidatedAt, onlyEvents }) => {
+    read: async ({ invalidatedAt, onlyEvents, eventTables }) => {
+      // A full read outside the live view (navigation, save or refresh) must also finish.
+      const windowOnly =
+        onlyEvents &&
+        !!eventTables?.length &&
+        eventTables.every((table) => table === 'time_sessions' || table === 'time_segments') &&
+        !boardPending.current &&
+        !ownership.count &&
+        !ownership.scheduled &&
+        presentDataset(stateRef.current.datasets.board, neededRef.current) === 'ready';
+      const event = { invalidatedAt, onlyEvents, windowOnly };
       const outcome = await followSupersededReads(
-        () => readWindow(neededRef.current, 'freshness', invalidatedAt, onlyEvents),
+        async () => {
+          const result = await readWindow(neededRef.current, 'freshness', event);
+          if (result === 'superseded') event.windowOnly = false;
+          return result;
+        },
         () => ownership.active && stateRef.current.scopeKey === scopeKey,
       );
       // A held result answers at once, so the live view still sees the hold and schedules its catch-up.
       if (outcome === 'held') return { ok: true, data: null };
       const extrasOk = ownership.active
-        ? await (readPlanningExtrasRef.current?.(onlyEvents) ?? Promise.resolve(true))
+        ? await (readPlanningExtrasRef.current?.(onlyEvents, event.windowOnly) ?? Promise.resolve(true))
         : false;
       return outcome === 'committed' && extrasOk ? { ok: true, data: null } : { ok: false };
     },
@@ -600,11 +602,11 @@ export type UseCalendarRangeDataOptions = {
 };
 
 /**
- * Reads the extras and answers whether they are truthful. With `onlyEvents`,
+ * A time-only event can share a complete queue read. With `onlyEvents`,
  * a result that lands while the user drags or types is not applied and
  * counts as truthful: the live view reads once after the hold.
  */
-export type PlanningExtrasRead = (onlyEvents?: boolean) => Promise<boolean>;
+export type PlanningExtrasRead = (onlyEvents?: boolean, onlyTimeRows?: boolean) => Promise<boolean>;
 
 export type CalendarRangeData = {
   entries: TimeEntry[];
@@ -714,6 +716,8 @@ export function useCalendarRangeData(options: UseCalendarRangeDataOptions): Cale
   const { stateRef, currentGeneration, allocateGeneration } = useRangeGenerations(state);
 
   const inFlightRef = useRef<InFlightRead | null>(null);
+  // Synchronous even before React publishes a started or failed board generation.
+  const boardPending = useRef(false);
   const neededRef = useRef(needed);
   const onReadFailedRef = useRef(onReadFailed);
   const readPlanningExtrasRef = useRef(readPlanningExtras);
@@ -733,11 +737,13 @@ export function useCalendarRangeData(options: UseCalendarRangeDataOptions): Cale
   }
 
   const readWindow = useCallback<WindowRead>(
-    (requestedRange, purpose, invalidatedAt, onlyEvents = false) =>
+    (requestedRange, purpose, event) =>
       startWindowRead(
-        { organizationId, scopeKey, ownership, stateRef, inFlightRef, onReadFailedRef },
+        { organizationId, scopeKey, ownership, stateRef, inFlightRef, boardPending, onReadFailedRef },
         { dispatch, setChangeRequestMap, currentGeneration, allocateGeneration },
-        { requestedRange, purpose, invalidatedAt, onlyEvents },
+        requestedRange,
+        purpose,
+        event,
       ),
     [organizationId, scopeKey, ownership, allocateGeneration, currentGeneration, stateRef],
   );
@@ -760,6 +766,7 @@ export function useCalendarRangeData(options: UseCalendarRangeDataOptions): Cale
     readWindow,
     ownership,
     stateRef,
+    boardPending,
     scopeKey,
     neededRef,
     readPlanningExtrasRef,

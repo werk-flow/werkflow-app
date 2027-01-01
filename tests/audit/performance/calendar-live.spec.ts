@@ -34,7 +34,7 @@ const closureDate = ownedBerlinDateAtOffset('performance-calendar-live', 130);
 const correctionDate = ownedBerlinDateAtOffset('performance-calendar-live', -7);
 
 test.describe('Already-open calendar updates @AUDIT-PERFORMANCE-LIVE', () => {
-  test('both office dashboards show a colleague starting work without rereading either clock or active jobs @FRESHNESS @AUDIT-PERFORMANCE-LIVE-CLOCK', async ({
+  test('both office dashboards show a colleague starting work without rereading planning lists, clock or active jobs @FRESHNESS @AUDIT-PERFORMANCE-LIVE-CLOCK', async ({
     adminPage,
     bueroPage,
     employeePage,
@@ -64,6 +64,10 @@ test.describe('Already-open calendar updates @AUDIT-PERFORMANCE-LIVE', () => {
     for (const page of offices) {
       page.on('request', (request) => {
         const url = new URL(request.url());
+        if (url.pathname === '/api/calendar-board') reads.push('board');
+        // One parked-jobs GET carries both parked and undated jobs.
+        if (url.pathname === '/api/background-read' && url.searchParams.get('kind') === 'parked-jobs')
+          reads.push('parked-jobs');
         if (url.pathname === '/api/time-tracking-state')
           reads.push(url.searchParams.get('kind') ?? 'unknown');
       });
