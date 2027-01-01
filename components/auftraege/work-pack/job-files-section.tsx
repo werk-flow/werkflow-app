@@ -7,6 +7,7 @@ import { jobSectionHeading } from '@/components/auftraege/shared/job-section-hea
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { OrganizationDocument } from '@/lib/documents/types';
+import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { cn } from '@/lib/utils';
 import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
 import {
@@ -68,15 +69,29 @@ function otherFiles({ section, documents, canUpload, isRowBusy }: FileListInput)
 type JobFilesSectionProps = {
   jobId: string;
   documents: OrganizationDocument[];
+  /** What the steps of the job ask for. Empty while they could not be read. */
+  evidenceRequirements: JobInstructionItemWithDetails['evidenceRequirements'];
   /** The work is closed: its files stay readable, and no new one is taken. */
   readOnly: boolean;
 };
+
+/** How many of the photos the office asked for are there. A job that asks for none counts its photos. */
+function photoCount(requirements: JobFilesSectionProps['evidenceRequirements'], photos: number) {
+  const asked = requirements.filter((requirement) => requirement.documentCategory === 'photo');
+  if (asked.length === 0) return photos;
+  return `${asked.filter((requirement) => requirement.fulfillment).length} von ${asked.length}`;
+}
 
 /**
  * The files of a job as the field worker needs them: the photos as tiles with the camera beside them,
  * then every other file. Both buttons lead to the same upload dialog.
  */
-export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionProps): ReactElement {
+export function JobFilesSection({
+  jobId,
+  documents,
+  evidenceRequirements,
+  readOnly,
+}: JobFilesSectionProps): ReactElement {
   const canUpload = !readOnly;
   const documentTarget = { kind: 'job', jobId } as const;
   const section = useContextualDocumentsSectionState({
@@ -109,7 +124,7 @@ export function JobFilesSection({ jobId, documents, readOnly }: JobFilesSectionP
         {jobSectionHeading({
           title: 'Fotos',
           focusKey: 'job-photos',
-          count: photos.length,
+          count: photoCount(evidenceRequirements, photos.length),
           action: canUpload ? { label: 'Foto', icon: Camera, ...camera.step } : undefined,
         })}
         {photoTiles({ section, documents: photos, canUpload, isRowBusy })}

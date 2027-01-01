@@ -131,7 +131,7 @@ function FieldWorkPackArtifactsSource({ job, currentUserId, data }: FieldWorkPac
 
 /** Documents and images of the job. */
 function FieldWorkPackDocumentsSource({ job, data }: Omit<FieldWorkPackRecordProps, 'currentUserId'>) {
-  const { documentsResult, documents, readOnly } = data;
+  const { documentsResult, documents, evidenceRequirements, readOnly } = data;
   return (
     <FieldWorkPackSource
       sourceId={`${job.id}:documents`}
@@ -140,7 +140,12 @@ function FieldWorkPackDocumentsSource({ job, data }: Omit<FieldWorkPackRecordPro
       description="Dokumente und Bilder konnten nicht geladen werden. Ein fehlgeschlagener Abruf wird nicht als leere Ablage angezeigt."
     >
       {documentsResult.success ? (
-        <JobFilesSection jobId={job.id} documents={documents} readOnly={readOnly} />
+        <JobFilesSection
+          jobId={job.id}
+          documents={documents}
+          evidenceRequirements={evidenceRequirements}
+          readOnly={readOnly}
+        />
       ) : null}
     </FieldWorkPackSource>
   );
