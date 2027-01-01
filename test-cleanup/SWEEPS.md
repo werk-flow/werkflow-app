@@ -1,0 +1,14 @@
+# Judging the rendered sweeps (batch 42)
+
+`tests/audit/layout` and `tests/audit/visual` hold 93 cases, and a full run spends about 10,900 s of machine time in them, more than half of all browser time. A case here is a loop: screens × roles × widths × themes. So the unit is not the case but **one check on one axis**: "check X of sweep A at width W, theme T, role R". The question is which of them repeat each other or cannot fail on a real fault.
+
+Measured seconds per group in a full run: `audit:visual:acceptance` company 785, pages 721, inventory 398, time 320, work 295, service 259, people 226, customers 161, calendar 151, documents 133, requests 107, settings 89, standalone 61 (the group `sets`, 930, is judged apart: leave it); `audit:layout` 3,104; `audit:layout:skeletons` 2,101; `audit:visual:drift` 670; `audit:visual` 420.
+
+1. Read the specs, then the helpers they run in `tests/audit/support` and `lib/testing`. Write down for each sweep the screens it opens, roles, widths, themes, and **every assertion** it makes there, hidden ones in helpers included (ready checks, primary actions, interaction feedback, contrast, accessibility, overflow, touch targets, geometry, drift, references).
+2. Find what two sweeps both prove on the same screen, role, width and theme; what one sweep proves twice along its own axis (a theme that changes only colour tokens cannot change a width; a role that sees the same screen); and where a sweep only takes a picture nobody compares.
+3. Propose cuts. For each: what goes (exact loop, width, theme, role, check or file), what still proves it (file and line, opened by you at the named commit), the fault you would plant and why the cover fails on it, the seconds it saves with your arithmetic, and the risk.
+4. Prefer a cut of an axis or a merge of two visits into one over the loss of a check. Where two sweeps open the same screen, say whether one visit could run both checks, and what that would cost to build.
+
+Keep without discussion: what a role is refused, money amounts, and every check that exists nowhere else. Screens are the area where the office and the field worker notice faults first: doubt keeps the check. These audits are named covers of cases already deleted, so their checks must survive somewhere, on the same role and width: `skeletons-commercial*`, `skeletons-settings*`, `skeletons-work*`, `skeletons-field*`; in `surfaces-commercial` the openers `commercial.payment` and `commercial.reverse-payment`; the contact and site dialogs of `surfaces-customers`; `mobile-viewport`; `viewport-details` (project page at 375 and 768 to 1680 px); `drift-admin` #1.
+
+A screen pull request selects these groups by what it changes. A cut that shortens a group most screen pull requests select is worth more than one in a rare group: say which groups are selected often (`lib/testing/selection`).
