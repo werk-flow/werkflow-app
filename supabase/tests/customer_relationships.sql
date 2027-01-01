@@ -330,6 +330,11 @@ grant execute on function pg_temp.owned_follow_up, pg_temp.move_follow_up, pg_te
   pg_temp.expect_no_takeover to service_role;
 
 -- One save and one history entry per change, even if the answer never arrives.
+insert into public.clients (id, organization_id, name) values
+('10100000-0000-0000-0000-000000000025', '10100000-0000-0000-0000-000000000010', 'SQL Nachbarkunde');
+insert into public.client_sites (id, organization_id, client_id, name, city) values
+('10100000-0000-0000-0000-000000000026', '10100000-0000-0000-0000-000000000010',
+ '10100000-0000-0000-0000-000000000025', 'SQL Nachbarhaus', 'Berlin');
 set local role service_role;
 do $$
 declare
@@ -344,6 +349,7 @@ declare
   free_key constant uuid := '10100000-0000-4000-8000-000000000104';
   due constant timestamptz := '2037-09-01T08:00:00Z';
   site constant uuid := '10100000-0000-0000-0000-000000000022';
+  neighbor_site constant uuid := '10100000-0000-0000-0000-000000000026';
   payload constant jsonb := jsonb_build_object('title', ' Delta ', 'owner_user_id', office, 'due_at', due,
     'source_type', 'site', 'source_id', site);
   signature constant text := 'public.create_client_follow_up_once(uuid,uuid,uuid,uuid,jsonb)';
@@ -376,7 +382,7 @@ begin
     (worker, attempt, customer, payload, 'not_authorized'),
     (outsider, free_key, customer, payload, 'not_authorized'),
     (manager, free_key, other_customer, payload, 'follow-up customer organization mismatch'),
-    (manager, free_key, customer, jsonb_set(payload, '{source_id}', to_jsonb(free_key)),
+    (manager, free_key, customer, jsonb_set(payload, '{source_id}', to_jsonb(neighbor_site)),
       'follow-up site source mismatch')
   ) as calls(actor, key, client, input, refusal) loop
     if pg_temp.exception_refusal(format('select public.create_client_follow_up_once(%L,%L,%L,%L,%L)',
