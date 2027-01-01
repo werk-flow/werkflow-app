@@ -678,6 +678,7 @@ declare
   v_customer uuid := '44000000-0000-0000-0000-000000000023';
   v_rename jsonb := '{"name":"Alpha","_expected":{"name":"Nur Nachfassen"}}';
   v_saved public.clients;
+  v_repeated public.clients;
   v_tuple tid;
   v_bad jsonb;
 begin
@@ -692,7 +693,8 @@ begin
 
   v_saved := public.update_client_master(v_office, v_org, v_customer, v_rename);
   select ctid into v_tuple from public.clients where id = v_customer;
-  if public.update_client_master(v_office, v_org, v_customer, v_rename) is distinct from v_saved
+  v_repeated := public.update_client_master(v_office, v_org, v_customer, v_rename);
+  if v_repeated is distinct from v_saved
     or (select ctid from public.clients where id = v_customer) is distinct from v_tuple
   then raise exception 'a repeated customer save rewrote the row or returned another customer'; end if;
   perform pg_temp.expect_refusal('a stale customer name',

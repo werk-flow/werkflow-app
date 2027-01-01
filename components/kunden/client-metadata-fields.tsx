@@ -1,12 +1,13 @@
 'use client';
 
 import { CheckedContact } from './fact-parts';
-import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
+import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
 import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import { Constants } from '@werkflow/database-types';
 import { formatGermanDate } from '@/lib/utils';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 
 import { ContactLink } from './contact-link';
@@ -44,7 +45,6 @@ function clientIdentityFields(
       label: 'Name',
       value: client.name,
       editableConfig: {
-        savesAsOpened: true,
         type: 'text',
         currentValue: client.name,
         onSave: (v) => saveClientField({ name: v, expected: { name: client.name } }),
@@ -54,7 +54,6 @@ function clientIdentityFields(
       label: 'Typ',
       value: CLIENT_TYPE_LABELS[client.clientType],
       editableConfig: {
-        savesAsOpened: true,
         type: 'select',
         currentValue: client.clientType,
         onSave: (v) =>
@@ -70,7 +69,6 @@ function clientIdentityFields(
       shortLabel: 'Kundennr.',
       value: client.customerNumber || '—',
       editableConfig: {
-        savesAsOpened: true,
         type: 'text',
         currentValue: client.customerNumber ?? '',
         onSave: (v) =>
@@ -83,7 +81,6 @@ function clientIdentityFields(
       shortLabel: 'Kundennr. im Altsystem',
       value: sourceNumber || '—',
       editableConfig: {
-        savesAsOpened: true,
         type: 'text',
         currentValue: sourceNumber ?? '',
         onSave: (v) => saveClientField({ sourceNumber: v, expected: { sourceNumber } }),
@@ -118,7 +115,6 @@ function clientContactFields(
       label: 'Telefon',
       value: contactLink('phone', client.phone),
       editableConfig: {
-        savesAsOpened: true,
         type: 'text',
         currentValue: client.phone ?? '',
         onSave: (v) => saveClientField({ phone: v, expected: { phone: client.phone } }),
@@ -129,7 +125,6 @@ function clientContactFields(
       label: 'E-Mail',
       value: contactLink('email', client.email),
       editableConfig: {
-        savesAsOpened: true,
         type: 'text',
         currentValue: client.email ?? '',
         onSave: (v) => saveClientField({ email: v, expected: { email: client.email } }),
@@ -140,7 +135,6 @@ function clientContactFields(
       label: 'Adresse',
       value: client.address || '—',
       editableConfig: {
-        savesAsOpened: true,
         type: 'textarea',
         currentValue: client.address ?? '',
         onSave: (v) => saveClientField({ address: v, expected: { address: client.address } }),
@@ -151,7 +145,6 @@ function clientContactFields(
       label: 'Notizen',
       value: client.notes || '—',
       editableConfig: {
-        savesAsOpened: true,
         type: 'textarea',
         currentValue: client.notes ?? '',
         onSave: (v) => saveClientField({ notes: v, expected: { notes: client.notes } }),
@@ -170,7 +163,7 @@ export function buildClientMetadataFields(
   // A rejected save must surface in the field (MetadataSection catches the
   // throw); a discarded result would close the editor over unsaved data.
   const saveClientField: SaveClientField = async (input) => {
-    const result = await updateClient(client.id, input);
+    const result = await ownWrites.track(updateClient(client.id, input));
     if (!result.success) {
       throw new MetadataSaveError(
         describeFailure(
@@ -189,5 +182,5 @@ export function buildClientMetadataFields(
       label: 'Erstellt am',
       value: formatGermanDate(client.createdAt),
     },
-  ];
+  ].map(savedAsOpened);
 }
