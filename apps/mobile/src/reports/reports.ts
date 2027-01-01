@@ -543,9 +543,10 @@ export function createReports({
       }
       return discarded;
     },
-    canRecover: ({ owner, reportId }: OpenReport) =>
+    picker: { clear: store.clearPicker, empty: photos.emptyPicker, recover: photos.recoverPicker },
+    canRecover: ({ owner, reportId }: OpenReport, fromFolder = false) =>
       keyOf(ownerNow()) === keyOf(owner)
-        ? store.canRecover(owner, reportId).catch(() => false)
+        ? store.canRecover(owner, reportId, fromFolder).catch(() => false)
         : Promise.resolve(false),
     /** On leaving and before reopening, wait for the last letters and require a current read. */
     async left(): Promise<boolean> {

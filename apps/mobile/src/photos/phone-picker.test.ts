@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'bun:test';
-
-import { anna, app, JOB, newPhone, quiet } from './fixtures';
+import { anna, app, JOB, newPhone } from './fixtures';
+import type { Picked } from './phone-picker';
 import type { OpenReport } from '../reports/reports';
 
 const folder = {
@@ -22,7 +22,7 @@ mock.module('expo-image-picker', () => ({
   requestCameraPermissionsAsync: async () => ({ granted: true }),
   UIImagePickerPreferredAssetRepresentationMode: {},
 }));
-const { pickForReport } = await import('./phone-picker');
+const { pickForReport, takePicture, choosePictures } = await import('./phone-picker');
 
 test('only the persisted picker owner reads a pending result, and a new pick cannot claim an old result', async () => {
   const discard = async (uri: string) => void events.push(uri);
@@ -107,7 +107,7 @@ const freshReport = (running: Running) => {
   if (!report) throw new Error('No report');
   return report;
 };
-function pick(running: Running, report: OpenReport, launch: (() => Promise<[]>) | null) {
+function pick(running: Running, report: OpenReport, launch: (() => Promise<Picked>) | null) {
   return pickForReport(
     launch,
     (claim = true) =>
@@ -172,14 +172,17 @@ test.each(['release', 'delete', 'claim', 'launch'])(
   async (step) => {
     const { phone, running, first, next } = await handover();
     const seen: string[] = [];
+    const claims: boolean[] = [];
     const files = phone.files;
     const list = files.pickerFiles;
     files.pickerFiles = async (...args) => {
       const entries = await list(...args);
       const stage = entries.length ? 'release' : 'delete';
       seen.push(stage);
-      expect(await running.reportStore.canRecover(anna, first.reportId)).toBe(false);
-      expect(await running.reports.canRecover(next)).toBe(false);
+      claims.push(
+        await running.reportStore.canRecover(anna, first.reportId),
+        await running.reports.canRecover(next),
+      );
       if (step === stage) running.session.signOutHere();
       return entries;
     };
@@ -201,6 +204,7 @@ test.each(['release', 'delete', 'claim', 'launch'])(
     );
     files.pickerFiles = list;
     expect(seen).toContain(step);
+    expect(claims).not.toContain(true);
     expect(launch).toHaveBeenCalledTimes(step === 'launch' ? 1 : 0);
     const back = app(phone);
     await back.signIn('ben');
@@ -213,15 +217,15 @@ test.each(['release', 'delete', 'claim', 'launch'])(
 
 test.each(['camera', 'library'])(
   'the %s opens without a claim while a different import holds a file',
-  async () => {
+  async (kind) => {
     const { phone, running, next } = await handover();
     const held = freshReport(running);
     phone.disk.meddle = (step) => {
       if (step === 'keep') throw new Error('full');
     };
     expect((await running.reports.addPhotos(held, [{ uri: oldFile }])).left).toHaveLength(1);
-    const launch = mock(async (): Promise<[]> => []);
-    await pick(running, next, launch);
+    const launch = mock(kind === 'camera' ? takePicture : () => choosePictures(1));
+    expect(await pick(running, next, launch)).toEqual([]);
     expect(launch).toHaveBeenCalledTimes(1);
     expect(phone.disk.cache.has(oldFile)).toBe(true);
     expect(await running.reports.canRecover(next)).toBe(false);
@@ -289,7 +293,7 @@ test('a superseded revision cannot save the recovered photo and the next start d
   phone.disk.cache.set(newFile, 700);
   const stale = { ...next, form: { ...next.form, revisionId: crypto.randomUUID() } };
   const recovered = await pick(running, stale, null);
-  if (!recovered || typeof recovered === 'string') throw new Error('No selection');
+  if (!recovered || typeof recovered === 'string' || !recovered.length) throw new Error('No selection');
   expect((await running.reports.addPhotos(stale, recovered, true)).problem).toBe('not_saved');
   expect((await running.reportStore.read(next.owner))[0]?.photos).toEqual([]);
   await app(phone).photos.tidy();

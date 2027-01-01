@@ -240,20 +240,12 @@ test.each([
 ])('camera recovery with no Expo result: %s', async (kind) => {
   const running = app(newPhone(kind === 'ios' ? 'ios' : 'android'));
   const uri = pickerFolder + '/camera.jpeg';
-  const progressive = Buffer.from(gpsPhoto);
-  progressive[progressive.indexOf(Buffer.from([255, 192])) + 1] = 194;
-  camera =
-    kind === 'progressive'
-      ? progressive
-      : kind === 'trailing'
-        ? Buffer.concat([gpsPhoto, Buffer.from('video')])
-        : kind === 'preview'
-          ? Buffer.concat([Buffer.from([255, 216, 255, 225, 0, 4, 255, 217]), gpsPhoto.subarray(2, -2)])
-          : kind === 'short'
-            ? gpsPhoto.subarray(0, -2)
-            : kind === 'empty'
-              ? Buffer.alloc(0)
-              : gpsPhoto;
+  if (kind === 'progressive') camera = await new Bun.Image(gpsPhoto).jpeg({ progressive: true }).buffer();
+  if (kind === 'trailing') camera = Buffer.concat([gpsPhoto, Buffer.from('video')]);
+  if (kind === 'preview')
+    camera = Buffer.concat([Buffer.from([255, 216, 255, 225, 0, 4, 255, 217]), gpsPhoto.subarray(2, -2)]);
+  if (kind === 'short') camera = gpsPhoto.subarray(0, -2);
+  if (kind === 'empty') camera = Buffer.alloc(0);
   fault = kind;
   cacheFiles.add(uri);
   if (kind === 'two') cacheFiles.add(pickerFolder + '/other.jpeg');

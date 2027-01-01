@@ -190,6 +190,8 @@ const MIGRATIONS: readonly string[] = [
   'ALTER TABLE customer_decisions ADD COLUMN resent_at TEXT',
   // When a lost membership stopped a booking. One the server refused by itself has none and stays.
   'ALTER TABLE material_bookings ADD COLUMN lost_at TEXT',
+  // A picker claim from an older app says nothing about files left by the previous person.
+  'ALTER TABLE reports ADD COLUMN picker_emptied_at TEXT',
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */

@@ -27,7 +27,9 @@ export type PhotoFiles = {
   /** Clears failed or interrupted encodes while no save can be using the files. */
   clearRenders: () => Promise<void>;
   /** What the camera and the picker left in their own cache folder; none while one of them is open. */
-  pickerFiles: () => Promise<string[]>;
+  pickerFiles: (underLock?: boolean) => Promise<string[]>;
+  /** False for an empty camera output. A damaged or unreadable image throws. */
+  pickerJpeg: (uri: string) => Promise<boolean>;
   /** Deletes a kept file. None is no failure. */
   remove: (name: string) => Promise<void>;
   /** Deletes the copy the camera or the picker left in the app's cache, and nothing outside it. */
@@ -352,6 +354,22 @@ export function createPhotos({
     send,
     tidy,
     dropSources,
+    emptyPicker: (current: () => boolean) =>
+      inTurn(async () => {
+        if (platform !== 'android') return true;
+        for (const uri of await files.pickerFiles(true)) {
+          if (!current()) return false;
+          if (!inUse?.(uri)) await files.removeSource(uri).catch(() => undefined);
+        }
+        return (await files.pickerFiles(true)).length === 0;
+      }),
+    async recoverPicker() {
+      if (platform !== 'android') return null;
+      const [uri, ...others] = await files.pickerFiles(true);
+      if (!uri) return null;
+      if (others.length || inUse?.(uri)) throw new Error('Ambiguous picker output.');
+      return (await files.pickerJpeg(uri)) ? uri : null;
+    },
     /** An interrupted upload still needs its local copy until the server confirms the bytes. */
     async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
       for (const photo of photos)
