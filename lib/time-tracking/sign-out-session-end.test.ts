@@ -1,8 +1,9 @@
 // The sign-out ends an open session the way the clock would: a session open
 // longer than UNUSUALLY_LONG_SESSION_MS, or one the database already marked
 // recovery_required, ends through recover_end so the office reviews it; a
-// shorter one ends through a plain end. The file spawns itself: module mocks
-// stay in the child.
+// shorter one ends through a plain end. A day that only an entry holds open gets
+// one end, at the revision the sign-out read, and none once somebody else ended
+// it. The file spawns itself: module mocks stay in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
@@ -53,6 +54,31 @@ async function runFixture(): Promise<void> {
   const transitions: Record<string, unknown>[] = [];
   // An empty HTTP 404 on the open sessions: neither rows nor an error.
   let sessionsMissing = false;
+  // The end of a day that an entry holds open, saved as the database does. `beforeEnd` runs after the day was read.
+  const entryOrg = '10000000-0000-4000-8000-000000000005';
+  const timeline = { organization_id: entryOrg, revision: 7 };
+  const endCalls: Record<string, unknown>[] = [];
+  let beforeEnd = (): { code: string; message: string } | void => {};
+  const saveEnd = (args: Record<string, unknown>) => {
+    endCalls.push(args);
+    const error =
+      beforeEnd() ??
+      (args.p_timeline_revision === timeline.revision
+        ? null
+        : { code: 'P0001', message: 'timeline_changed' });
+    if (!error) {
+      timeline.revision += 1;
+      // A list keeps the table's order, and the day is read newest first.
+      tables.time_entries?.unshift({
+        user_id: args.p_actor_id,
+        organization_id: args.p_organization_id,
+        entry_type: 'clock_out',
+        timestamp: args.p_timestamp,
+        status: 'approved',
+      });
+    }
+    return { data: null, error };
+  };
   const createAdmin = () => ({
     ...createInMemoryAdmin(tables),
     from: (table: string) => {
@@ -63,6 +89,7 @@ async function runFixture(): Promise<void> {
       return query;
     },
     rpc: async (name: string, args: Record<string, unknown> = {}) => {
+      if (name === 'insert_sign_out_clock_out') return { ...saveEnd(args), count: null };
       assert.equal(name, 'transition_time_activity');
       transitions.push(args);
       return { data: { outcome: 'ended', version: 4 }, error: null, count: null };
@@ -115,12 +142,70 @@ async function runFixture(): Promise<void> {
     [{ action: 'recover_end', acknowledgeLong: true }],
     'a session the database marked recovery_required ends through recover_end',
   );
+
+  tables.time_sessions = [];
+  tables.time_timeline_revisions = [timeline];
+  const entryAt = (entryType: string, timestamp: string) => ({
+    user_id: user,
+    organization_id: entryOrg,
+    entry_type: entryType,
+    timestamp,
+    status: 'approved',
+  });
+  const signOutOfOpenDay = async (meanwhile: typeof beforeEnd) => {
+    tables.time_entries = [entryAt('clock_in', '2026-03-04T06:00:00.000Z')];
+    endCalls.length = 0;
+    beforeEnd = meanwhile;
+    const answer = await clockOutBeforeSignOut();
+    const ends = (tables.time_entries ?? []).filter((row) => row.entry_type === 'clock_out');
+    return { answer, ends: ends.length, calls: endCalls.length };
+  };
+  const ended = { success: true, clockedOutOrgIds: [entryOrg] };
+  const incomplete = { success: false, error: 'clock_out_incomplete', failedOrgIds: [entryOrg] };
+
+  assert.deepEqual(await signOutOfOpenDay(() => {}), { answer: ended, ends: 1, calls: 1 });
+  assert.deepEqual(endCalls[0], {
+    p_actor_id: user,
+    p_organization_id: entryOrg,
+    p_timeline_revision: 7,
+    p_timestamp: new Date(now).toISOString(),
+  });
+
+  let colleagueSaves = 1;
+  assert.deepEqual(
+    await signOutOfOpenDay(() => {
+      if (colleagueSaves > 0) timeline.revision += 1;
+      colleagueSaves -= 1;
+    }),
+    { answer: ended, ends: 1, calls: 2 },
+    "a colleague's save in between costs a second try, not a second end",
+  );
+  assert.deepEqual(
+    await signOutOfOpenDay(() => {
+      timeline.revision += 1;
+      tables.time_entries?.unshift(entryAt('clock_out', '2026-03-04T07:59:00.000Z'));
+    }),
+    { answer: { success: true, clockedOutOrgIds: [] }, ends: 1, calls: 1 },
+    'a day somebody else ended in between gets no second end, and the sign-out goes on',
+  );
+  assert.deepEqual(
+    await signOutOfOpenDay(() => {
+      timeline.revision += 1;
+    }),
+    { answer: incomplete, ends: 0, calls: 4 },
+    'an end that no try could save is never reported as saved',
+  );
+  assert.deepEqual(
+    await signOutOfOpenDay(() => ({ code: 'WFP01', message: 'period_closed' })),
+    { answer: incomplete, ends: 0, calls: 1 },
+    'another refusal is not tried again',
+  );
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test('sign-out ignores a midnight break end and uses recovery for sessions open longer than 24 hours', async () => {
+  test('sign-out ends each session once, by recovery after 24 hours, and an entry-only day with one end', async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },

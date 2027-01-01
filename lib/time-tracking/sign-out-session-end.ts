@@ -3,12 +3,18 @@ import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { Tables } from '@werkflow/database-types';
+import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-server';
 import { sessionNeedsRecovery } from './canonical-clock-state';
+import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { hashTimeTransitionRequest } from './transition-hash';
 
-// The canonical half of clockOutBeforeSignOut (clock-state-actions.ts): ends
-// one open session of the signed-in user, recovering it first when the
-// database asks for that. The caller resolves the user and reads the sessions.
+// The writes of clockOutBeforeSignOut (clock-state-actions.ts), for the
+// signed-in user the caller resolved: the end of one open session, recovered
+// first when the database asks for that, and the end of a day that only an
+// entry holds open.
+
+// As for a manual entry, another person's write can advance the organization's revision.
+const SAVE_TRIES = 4;
 
 type OpenSession = Pick<
   Tables<'time_sessions'>,
@@ -86,4 +92,38 @@ export async function endSessionBeforeSignOut(
     return false;
   }
   return true;
+}
+
+/**
+ * Ends the person's day in one organization whose start is only an entry. The
+ * database refuses the end when any time changed since the day was read, so
+ * each try reads the day again and an end saved by somebody else stays the
+ * only one. A failure is logged and may leave the day open.
+ */
+export async function endEntryDayBeforeSignOut(
+  admin: AdminClient,
+  userId: string,
+  organizationId: string,
+): Promise<'ended' | 'already_ended' | 'failed'> {
+  for (let attempt = 1; attempt <= SAVE_TRIES; attempt += 1) {
+    // Read before the day. A competing save must invalidate the day we checked.
+    const timeline = await readCorrectionTimelineRevision(organizationId);
+    if (!timeline.success) return 'failed';
+    const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, userId, new Date(), 'entries-only');
+    if (!openOrgs) return 'failed';
+    if (!openOrgs.some((org) => org.organizationId === organizationId)) return 'already_ended';
+
+    const { error } = await admin.rpc('insert_sign_out_clock_out', {
+      p_actor_id: userId,
+      p_organization_id: organizationId,
+      p_timeline_revision: timeline.revision,
+      p_timestamp: new Date().toISOString(),
+    });
+    if (!error) return 'ended';
+    if (error.code === 'P0001' && error.message === 'timeline_changed') continue;
+    logError('Error inserting clock_out before sign-out:', error);
+    return 'failed';
+  }
+  logError('No clock_out before sign-out: the time of the organization changed during every try');
+  return 'failed';
 }
