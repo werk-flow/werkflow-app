@@ -17,7 +17,7 @@ inputs:
   point-env:
     description: >-
       Write .env.local from the stack environment. `false` leaves it to the job, which writes it
-      only for the build (scripts/ci/job.ts fast).
+      only for the build (scripts/ci/job.ts build).
     default: 'true'
 runs:
   using: composite

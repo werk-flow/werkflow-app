@@ -252,7 +252,8 @@ export function useJobMaterialDialog({
   isAdminOrManager,
   inventoryItems,
   locations,
-}: JobMaterialDialogOptions): JobMaterialDialog {
+  catalogFailed,
+}: JobMaterialDialogOptions & { catalogFailed: boolean }): JobMaterialDialog {
   const [dialog, setDialog] = useState<MaterialDialogState | null>(null);
   const [sectionError, setSectionError] = useState<string | null>(null);
   const catalog = usePickerCatalog({
@@ -283,6 +284,12 @@ export function useJobMaterialDialog({
             targetedItem,
           ]);
         }
+      }
+      if (!item && catalogFailed) {
+        // The dialog opens on the line's own article and shows the failed catalog with its retry.
+        const lineItem = itemFromLine(line);
+        item = lineItem;
+        catalog.setPickerItems((current) => mergePickerItems(current, [lineItem]));
       }
       item ??= mode === 'return' || mode === 'edit' ? itemFromLine(line) : undefined;
       if (!item) {

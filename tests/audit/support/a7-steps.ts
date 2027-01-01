@@ -9,7 +9,7 @@ import {
   openIssueDialogForPanelRow,
 } from '../../golden/support/steps/dispatch';
 import { confirmed, SHARED_COPY } from '../../golden/support/steps/shared';
-import { jobDetailMenuItem, jobEditDialog } from '../../golden/support/steps/work-detail';
+import { openJobEditDialog } from '../../golden/support/steps/work-detail';
 
 // A travel warning can appear on both affected occurrence rows. This assertion
 // needs one visible copy, not a positional business identity.
@@ -40,12 +40,10 @@ export async function openJobViaDispatchTask(page: Page, title: string): Promise
   await expect(jobDispatchSection(page)).toBeVisible();
 }
 
-/** Changes the job's location through the job page's actions menu and saves. */
+/** Changes the job's location on the job page and saves. */
 export async function editJobLocation(page: Page, jobNumber: string, location: string): Promise<void> {
   await page.goto(`/auftraege/${jobNumber}`);
-  await page.getByRole('button', { name: SHARED_COPY.action.openActions }).click();
-  await jobDetailMenuItem(page, 'edit').click();
-  const dialog = jobEditDialog(page);
+  const dialog = await openJobEditDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.locator('#edit-job-location').fill(location);
   await dialog.getByRole('button', { name: SHARED_COPY.action.save }).click();

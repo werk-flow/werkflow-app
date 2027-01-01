@@ -3,12 +3,14 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Text as NativeText,
   TextInput,
   View,
   type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
-import { useFieldFocus, type FieldHandle } from '@/components/ui/form-scroll';
+import { DictationRow } from '@/components/ui/dictation-row';
+import { useFieldFocus, useShowPart, useTyping, type FieldHandle } from '@/components/ui/form-scroll';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useRoleColor } from '@/role-color';
@@ -88,19 +90,69 @@ export function TextField({
 }) {
   const { field, control } = useFieldFocus<TextInputInstance>(ref, 'text');
   const [focused, setFocused] = useState(false);
+  const typing = useTyping();
+  const showPart = useShowPart();
   // React Native writes a changed defaultValue back to the keyboard. Freeze it for this input's
   // lifetime. Lock and unlock mount a new input, and the old one reports no blur.
   const [snapshot, setSnapshot] = useState({ editable, initial });
+  const [typed, setTyped] = useState(initial);
   if (editable !== snapshot.editable) {
     setSnapshot({ editable, initial });
     setFocused(false);
+    setTyped(initial);
   }
   const [shown, setShown] = useState(false);
   const ring = useRoleColor('ring');
   // iOS takes this colour for the cursor and pales it behind the text. Android paints it as it is.
   const selection = useRoleColor(Platform.OS === 'ios' ? 'ring' : 'selection');
   const isPassword = kind === 'password';
+  const settings: TextInputProps = KINDS[kind];
+  // A field of a few sentences also takes them spoken.
+  const lines = settings.multiline === true;
+  const limit = maxLength || settings.maxLength;
+  const isCopied = lines && Platform.OS === 'ios';
   const border = focused ? 'border-ring' : error ? 'border-destructive' : 'border-input';
+  // Remount on lock and unlock so an in-flight keyboard event cannot replace a failed save's snapshot.
+  const input = (
+    <TextInput
+      key={editable ? 'editing' : 'locked'}
+      editable={editable}
+      {...settings}
+      {...(placeholder && { placeholder })}
+      {...(limit && { maxLength: limit })}
+      {...(submit && { returnKeyType: submit, submitBehavior: 'submit' })}
+      ref={control}
+      defaultValue={snapshot.initial}
+      onChangeText={(value) => {
+        if (isCopied) setTyped(value);
+        // A refused form holds the page at the marked label. A growing text needs it at the cursor.
+        if (lines) showPart(null);
+        onChange(value);
+      }}
+      onFocus={() => {
+        setFocused(true);
+        if (lines && field.current && control.current)
+          typing({ whole: field.current, text: control.current });
+      }}
+      onBlur={() => {
+        setFocused(false);
+        typing(null);
+      }}
+      accessibilityLabel={optional ? label : `${label}, Pflichtfeld`}
+      accessibilityHint={error}
+      secureTextEntry={isPassword && !shown}
+      onSubmitEditing={onSubmit}
+      placeholderTextColor={useRoleColor('muted-foreground')}
+      cursorColor={ring}
+      selectionColor={selection}
+      className="font-sans text-foreground"
+      style={[
+        styles.input,
+        lines ? styles.lines : styles.line,
+        isCopied ? StyleSheet.absoluteFill : focused && (lines ? styles.focusedLines : styles.focusedInput),
+      ]}
+    />
+  );
   return (
     <View ref={field} collapsable={false} style={styles.field}>
       {/* A screen reader reads the label with the field, so it skips the one above it. */}
@@ -110,34 +162,27 @@ export function TextField({
           {!optional && <Text tone="quiet"> *</Text>}
         </Text>
       </View>
-      <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
-        {/* Remount on lock and unlock so an in-flight keyboard event cannot replace a failed save's snapshot. */}
-        <TextInput
-          key={editable ? 'editing' : 'locked'}
-          editable={editable}
-          {...KINDS[kind]}
-          {...(placeholder && { placeholder })}
-          {...(maxLength && { maxLength })}
-          {...(submit && { returnKeyType: submit, submitBehavior: 'submit' })}
-          ref={control}
-          defaultValue={snapshot.initial}
-          onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          accessibilityLabel={optional ? label : `${label}, Pflichtfeld`}
-          accessibilityHint={error}
-          secureTextEntry={isPassword && !shown}
-          onSubmitEditing={onSubmit}
-          placeholderTextColor={useRoleColor('muted-foreground')}
-          cursorColor={ring}
-          selectionColor={selection}
-          className="font-sans text-foreground"
-          style={[
-            styles.input,
-            (kind === 'lines' || kind === 'reason') && styles.lines,
-            focused && styles.focusedInput,
-          ]}
-        />
+      <View
+        className={`rounded-md bg-background ${border}`}
+        style={[styles.box, lines && styles.linesBox, focused && styles.focused]}
+      >
+        {isCopied ? (
+          <View style={focused && styles.focusedLines}>
+            {/* On an iPhone, React Native 0.88 never measures what is typed into a field that opened empty. This
+                unseen copy gives the field its height. The space at the end counts a new line still empty. */}
+            <NativeText aria-hidden className="font-sans" style={[styles.input, styles.lines, styles.copy]}>
+              {`${typed || placeholder || settings.placeholder || ''} `}
+            </NativeText>
+            {input}
+          </View>
+        ) : (
+          input
+        )}
+        {lines && (
+          <View style={focused && styles.focusedFoot}>
+            <DictationRow label={label} editable={editable} input={control} limit={limit} />
+          </View>
+        )}
         {isPassword && (
           <Pressable
             accessibilityRole="button"
@@ -162,8 +207,15 @@ const styles = StyleSheet.create({
   box: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderWidth: 1 },
   // The line doubles inward, so nothing moves.
   focused: { borderWidth: 2 },
-  input: { flex: 1, alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
-  lines: { minHeight: 96, textAlignVertical: 'top' },
-  focusedInput: { marginHorizontal: -1, marginVertical: -1 },
+  // The microphone's row stands under the text, which keeps the whole width.
+  linesBox: { flexDirection: 'column', alignItems: 'stretch' },
+  input: { alignSelf: 'stretch', fontSize: 16, paddingHorizontal: 12, paddingVertical: 10 },
+  line: { flex: 1 },
+  // With the microphone's row an empty field is 96 points high. The text grows line by line.
+  lines: { minHeight: 48, textAlignVertical: 'top' },
+  copy: { opacity: 0 },
+  focusedInput: { margin: -1 },
+  focusedLines: { marginHorizontal: -1, marginTop: -1 },
+  focusedFoot: { marginHorizontal: -1, marginBottom: -1 },
   eye: { width: 48, minHeight: 46, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
 });

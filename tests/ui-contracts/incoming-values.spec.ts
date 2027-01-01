@@ -1,5 +1,5 @@
 import { typeIntoDatePickerById } from '../golden/support/steps/shared';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { appFonts } from './app-fonts';
 
@@ -18,6 +18,16 @@ async function mount(page: Page, mode: 'standard' | 'pdf-scan' | 'mismatch' | 'u
 }
 const clearCheck = 'Beträge passen zusammen, keine doppelte Rechnung gefunden.';
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
+
+/**
+ * Clicks a control in the facts column beside the original. A scroll of the page resizes that column in the
+ * next frame, which moves its buttons. A click that scrolls by itself can press before that frame and release
+ * after it, beside the button. After a scroll of its own, the click waits until the button rests.
+ */
+async function clickInFacts(control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  await control.click();
+}
 
 async function refreshInvoice(page: Page, hidden?: boolean) {
   await page.evaluate((value) => {
@@ -116,9 +126,9 @@ test('an unchanged missing imported number allows an order correction, but chang
   await expect(number).toHaveAccessibleDescription('Trage die Rechnungsnummer ein.');
   await number.clear();
   await expect(number).not.toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: 'Weitere Angaben' }).click();
+  await clickInFacts(page.getByRole('button', { name: 'Weitere Angaben' }));
   await page.getByLabel('Bestellnummer').fill('B-11');
-  await page.getByRole('button', { name: 'Werte speichern' }).click();
+  await clickInFacts(page.getByRole('button', { name: 'Werte speichern' }));
   await expectHeldWrite(page, 'review');
   expect(await writes(page)).toEqual([expect.objectContaining({ edits: { orderNumber: 'B-11' } })]);
   await answerHeldWrite(page, null);
@@ -156,11 +166,11 @@ test('a changed retry keeps the draft for comparison and opens an already displa
   const number = page.getByLabel('Rechnungsnummer');
   const save = page.getByRole('button', { name: 'Werte speichern' });
   await number.fill('Neu-3');
-  await save.click();
+  await clickInFacts(save);
   await expectHeldWrite(page, 'review');
   await answerHeldWrite(page, 'save_failed');
   await number.fill('E-4');
-  await save.click();
+  await clickInFacts(save);
   await expectHeldWrite(page, 'review', 'review');
   const [original, retry] = await writes(page);
   expect(original).toMatchObject({
@@ -176,7 +186,7 @@ test('a changed retry keeps the draft for comparison and opens an already displa
   await expect(save).toBeDisabled();
   await refreshInvoice(page);
   await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
-  await page.getByRole('button', { name: 'Neue Fassung öffnen' }).click();
+  await clickInFacts(page.getByRole('button', { name: 'Neue Fassung öffnen' }));
   await page.getByRole('button', { name: 'Verwerfen und öffnen' }).click();
   await expect(number).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Freigeben' })).toBeEnabled();
@@ -195,11 +205,11 @@ test('an intermediate revision cannot end or restart the reopen wait and a misse
   const number = page.getByLabel('Rechnungsnummer');
   await number.fill('E-2');
   const save = page.getByRole('button', { name: 'Werte speichern' });
-  await save.click();
+  await clickInFacts(save);
   await expectHeldWrite(page, 'review');
   await answerHeldWrite(page, 'stale_version');
   const reopen = page.getByRole('button', { name: 'Neue Fassung öffnen' });
-  await reopen.click();
+  await clickInFacts(reopen);
   await page.getByRole('button', { name: 'Verwerfen und öffnen' }).click();
   await expect(reopen).toHaveAttribute('aria-busy', 'true');
   await page.clock.fastForward(10_000);
@@ -236,7 +246,7 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
   await expect(number).toHaveValue('E-2');
   const save = page.getByRole('button', { name: 'Werte speichern' });
-  await save.click();
+  await clickInFacts(save);
   await expectHeldWrite(page, 'review');
   await page.getByRole('link', { name: 'Eingangsrechnungen' }).click();
   await expect(page.getByRole('button', { name: 'Verwerfen', exact: true })).toBeDisabled();
@@ -249,7 +259,7 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
     await page.setViewportSize({ width, height: 812 });
     await expect(number).toHaveValue('E-2');
   }
-  await save.click();
+  await clickInFacts(save);
   await expectHeldWrite(page, 'review', 'review');
   const [original, retry] = await writes(page);
   const edits = { invoiceNumber: 'E-2' };
@@ -258,7 +268,7 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   await answerHeldWrite(page, 'stale_version');
   await expect(page.getByRole('main').getByText('Neu-3')).toBeVisible();
   await expect(number).toHaveValue('E-2');
-  await page.getByRole('button', { name: 'Neue Fassung öffnen' }).click();
+  await clickInFacts(page.getByRole('button', { name: 'Neue Fassung öffnen' }));
   await expect(page.getByRole('alertdialog').getByText('Verwerfen und öffnen')).toBeVisible();
 });
 
@@ -373,7 +383,7 @@ test('assignment names every duplicate and needs a reason before sending all ids
 test('a discarded scan can be rejected without a values write', async ({ page }) => {
   await mount(page, 'pdf-scan');
   await page.getByLabel('Rechnungsnummer').fill('E-1');
-  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await clickInFacts(page.getByRole('button', { name: 'Abbrechen' }));
   await page.getByRole('alertdialog').getByText('Verwerfen', { exact: true }).click();
   await expect(page.getByLabel('Rechnungsnummer')).toHaveValue('');
   await page.getByRole('button', { name: 'Ablehnen' }).click();

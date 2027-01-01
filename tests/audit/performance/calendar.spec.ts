@@ -149,7 +149,7 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
           // The press sits on the card's time, low on the card: from its middle, the way across the tall row does not fit the board.
           const releaseThere = await holdPointerDrag(
             page,
-            card.getByText(/^\d{2}:\d{2}–\d{2}:\d{2}$/),
+            card.getByText(/^\d{2}:\d{2}\D+\d{2}:\d{2}$/),
             boardCellOf(page, targetRow, LIVE_DATE),
           );
           await expectUsableWithin('calendar.board.reassign.visible', {

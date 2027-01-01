@@ -20,6 +20,8 @@ export const INSTRUCTION_EDITOR_COPY = {
     evidenceCategory: 'Nachweiskategorie',
   },
   evidenceFulfilled: /^Nachweis erfüllt:/,
+  ledJobSteps: /^Arbeitsschritte zu /,
+  ledJobStepMark: { done: 'Erledigt', open: 'Offen' },
 } as const;
 
 /** Evidence categories as the template editor and the item details dialog name them. */
@@ -175,6 +177,18 @@ export function instructionPrerequisiteText(predecessor: string): string {
 /** The step's box while a press marks it done or open again: an open box marks it done. */
 export function jobInstructionToggle(item: Locator, markAs: 'done' | 'open'): Locator {
   return item.getByRole('checkbox', { checked: markAs === 'open' });
+}
+
+/** A step's mark in the project page's „Deine Projektleitung“, which only shows it. */
+export function ledJobStepMark(page: Page, step: string, shownAs: 'done' | 'open'): Locator {
+  return confirmed(
+    page
+      .getByRole('main')
+      .getByTestId('led-jobs-section')
+      .getByRole('list', { name: INSTRUCTION_EDITOR_COPY.ledJobSteps })
+      .getByRole('listitem')
+      .filter({ hasText: step }),
+  ).getByLabel(INSTRUCTION_EDITOR_COPY.ledJobStepMark[shownAs], { exact: true });
 }
 
 export async function setInstructionCompletionOnJobPage(

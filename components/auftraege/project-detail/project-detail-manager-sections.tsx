@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { ApplyWorkTemplateCard } from '@/components/arbeitsvorlagen/apply-work-template-card';
-import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
+import { OfficeMaterialsSection } from '@/components/inventar/office-materials-section';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import type { InventoryLocation, InventoryPickerOption, ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { Job, JobInstructionItemWithDetails, Project } from '@/lib/jobs/types';
@@ -60,14 +60,13 @@ export function ProjectDetailManagerSections({
       )}
       <ProjectQualificationSection projectId={liveProject.id} />
       {materialSummary && inventoryItems && inventoryLocations ? (
-        <JobMaterialsSection
+        <OfficeMaterialsSection
           projectId={liveProject.id}
           initialLines={materialSummary.directLines}
           inheritedJobGroups={materialSummary.jobGroups}
           totals={materialSummary.totals}
           inventoryItems={inventoryItems}
           locations={inventoryLocations}
-          isAdminOrManager
           workCancelled={executionState === 'cancelled'}
         />
       ) : (

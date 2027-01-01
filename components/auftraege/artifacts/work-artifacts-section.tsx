@@ -14,6 +14,7 @@ import { KindIcon } from '@/components/ui/kind-icon';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useLiveView } from '@/hooks/use-live-view';
 import { isLeadSignal, withLeadSignal } from '@/lib/projects/work-lead-signal';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import { readInBackground } from '@/lib/data/background-read-client';
 import {
@@ -39,6 +40,8 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   isManager: boolean;
   currentUserId: string;
   documents: OrganizationDocument[];
+  /** The document read failed; only the document choice shows it. */
+  documentsFailure?: ReadFailure | null;
   evidenceRequirements?: WorkArtifactEvidenceRequirement[];
   timeEntryOptions?: WorkArtifactTimeSourceOption[];
   /** The viewer's recorded time of today on the job: a new work report's Beginn and Ende. */
@@ -54,6 +57,7 @@ type WorkArtifactsSectionProps = WorkArtifactTarget & {
   refreshOnLeadSignal?: boolean;
   /** The dialog's code when the page brings it along; otherwise the section downloads it. */
   ownCode?: ArtifactCode;
+  bare?: boolean;
 };
 
 export function WorkArtifactsSection({
@@ -62,15 +66,15 @@ export function WorkArtifactsSection({
   initialArtifacts,
   isManager,
   currentUserId,
-  documents,
   evidenceRequirements = [],
   timeEntryOptions = [],
   recordedVisit = NO_RECORDED_VISIT,
   instructionOptions = [],
-  defaultSiteId,
   readOnly = false,
+  bare = false,
   refreshOnLeadSignal = false,
   ownCode,
+  ...dialogOptions
 }: WorkArtifactsSectionProps): ReactElement {
   const { selectedId, editing, restoredDraft, draftDevice, ...open } = useOpenArtifact(initialArtifacts);
   // Newest version seen per artifact while the dialog is open. The dialog
@@ -85,13 +89,14 @@ export function WorkArtifactsSection({
     { targetType, targetId, initialArtifacts, editing, setRemoteVersions },
     refreshOnLeadSignal,
   );
+  useLaterRouteArtifacts(view, initialArtifacts, editing);
   const artifacts = view.data ?? initialArtifacts;
 
   return (
     <div
       id="arbeitsnachweise"
       data-testid="work-artifacts-section"
-      className="rounded-lg border bg-card p-4 sm:p-5"
+      className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
     >
       <WorkArtifactList
         artifacts={artifacts}
@@ -120,12 +125,11 @@ export function WorkArtifactsSection({
           initialSummary={artifacts.find((artifact) => artifact.id === selectedId) ?? null}
           isManager={isManager}
           currentUserId={currentUserId}
-          documents={documents}
+          {...dialogOptions}
           evidenceRequirements={evidenceRequirements}
           timeEntryOptions={timeEntryOptions}
           recordedVisit={recordedVisit}
           instructionOptions={instructionOptions}
-          defaultSiteId={defaultSiteId}
           readOnly={readOnly}
           draftDevice={targetType === 'job' ? draftDevice : null}
           restoredDraft={restoredDraft}
@@ -199,6 +203,14 @@ type WorkArtifactsLiveViewOptions = WorkArtifactTarget & {
   setRemoteVersions: Dispatch<SetStateAction<Record<string, number>>>;
 };
 
+/** The route's list, with the reports the live view already read in a newer version. */
+function withNewerReports(route: WorkArtifactSummary[], live: WorkArtifactSummary[] = []) {
+  return route.map((artifact) => {
+    const known = live.find((entry) => entry.id === artifact.id);
+    return known && known.version > artifact.version ? known : artifact;
+  });
+}
+
 /** The section's live artifact list; while the dialog is open it records the newest remote versions instead. */
 function useWorkArtifactsLiveView(
   { targetType, targetId, initialArtifacts, editing, setRemoteVersions }: WorkArtifactsLiveViewOptions,
@@ -231,6 +243,18 @@ function useWorkArtifactsLiveView(
       return true;
     },
   });
+}
+
+/** A later answer of the route, such as a retried read, replaces the list once no dialog is open. */
+function useLaterRouteArtifacts(
+  view: ReturnType<typeof useWorkArtifactsLiveView>,
+  initialArtifacts: WorkArtifactSummary[],
+  editing: boolean,
+) {
+  const [routeArtifacts, setRouteArtifacts] = useState(initialArtifacts);
+  if (initialArtifacts === routeArtifacts || editing) return;
+  setRouteArtifacts(initialArtifacts);
+  view.setData((live) => withNewerReports(initialArtifacts, live));
 }
 
 /** Loading the draft and dialog code in the background does not change the saved proofs. */

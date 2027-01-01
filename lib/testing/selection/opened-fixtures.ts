@@ -40,15 +40,16 @@ function importedWithin(directory: string, path: string, source: string): string
 }
 
 /**
- * The contract fixtures the specs can open: every name that a spec of `directory`, or a module there
- * that it runs, writes out or can put together. All of them when a spec can open one and no name can
- * be read. A name this misses is not built, so loadContractBundle (open-fixture.ts) fails the test.
+ * The contract fixtures each spec can open: every name that the spec of `directory`, or a module there
+ * that it runs, writes out or can put together. All of them when it can open one and no name can be
+ * read. loadContractBundle (open-fixture.ts) fails a test that opens any other, in every run, so a
+ * name this misses cannot leave a spec out of a run unseen.
  */
 export function openedFixtures(
   directory: string,
   fixtures: readonly string[],
   specs: readonly string[],
-): Set<string> {
+): Map<string, ReadonlySet<string>> {
   // An import resolves to its real path, and macOS keeps its temporary folder behind a symlink.
   const root = realpathSync(directory);
   const read = new Map<string, { names: string[]; imports: string[] }>();
@@ -64,14 +65,13 @@ export function openedFixtures(
     read.set(path, entry);
     return entry;
   };
-  const opened = new Set<string>();
-  for (const spec of specs) {
-    // A set's iterator also visits the files added during the walk.
-    const run = new Set([join(root, spec)]);
-    for (const path of run) for (const file of readFile(path).imports) run.add(file);
-    const names = [...run].flatMap((path) => readFile(path).names);
-    if (!names.length && run.has(join(root, 'open-fixture.ts'))) return new Set(fixtures);
-    for (const name of names) opened.add(name);
-  }
-  return opened;
+  return new Map(
+    specs.map((spec) => {
+      // A set's iterator also visits the files added during the walk.
+      const run = new Set([join(root, spec)]);
+      for (const path of run) for (const file of readFile(path).imports) run.add(file);
+      const names = new Set([...run].flatMap((path) => readFile(path).names));
+      return [spec, !names.size && run.has(join(root, 'open-fixture.ts')) ? new Set(fixtures) : names];
+    }),
+  );
 }

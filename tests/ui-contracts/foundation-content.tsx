@@ -5,7 +5,8 @@ import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
 import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
-import { Search, Wrench } from 'lucide-react';
+import { Navigation, Phone, Search, Wrench } from 'lucide-react';
+import { useRef } from 'react';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
@@ -32,9 +33,13 @@ import { DAY_NAME_COLUMN_PX } from '@/lib/calendar/day-layout';
 import { VisitLegend, loadingVisit } from '@/components/shared/calendar-visit';
 import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { CalendarPage } from '@/components/shared/calendar-page';
+import { CalendarPaneSkeleton } from '@/components/shared/calendar-page-skeleton';
+import { CalendarPane, CalendarPlanRow } from '@/components/shared/calendar-plan';
 import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
-import { ListDay, dayRowClass } from '@/components/shared/list-day';
+import { ListDay, listDayRow } from '@/components/shared/list-day';
+import { ListDayVisit } from '@/components/shared/list-day-visit';
+import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
@@ -253,40 +258,43 @@ const GRID_PEOPLE = [
 
 /** The calendar's week: a head, a team's line and two people. */
 function WeekGridExample() {
+  const scroller = useRef<HTMLDivElement>(null);
   return (
-    <ScrollRegion name="calendar" axes="both">
-      <VisitLegend />
-      <CalendarGrid role="grid" aria-label="Wochenraster" columns={GRID_DAYS}>
-        <CalendarGridHead columns={GRID_DAYS} labels={new Map([['2026-12-18', 'Betriebsruhe']])} />
-        <CalendarGridRows columns={GRID_DAYS}>
-          <CalendarTeamRow>
-            <span className="self-center">Team Nord</span>
-          </CalendarTeamRow>
-          {GRID_PEOPLE.map(({ name, initials, ...hours }, person) => (
-            <CalendarRow key={name} lanes={1} density="comfortable">
-              <CalendarNameCell
-                avatar={<InitialsStack people={[{ name, initials }]} />}
-                name={name}
-                detail="Mitarbeiter"
-                hours={<CalendarHoursBar {...hours} description={`${hours.label} geplant`} />}
-              />
-              {GRID_DAYS.map((column, index) => (
-                <CalendarDayCell
-                  key={column.date}
-                  role="gridcell"
-                  index={index}
-                  tone={column.isWeekend ? 'off' : index === 4 ? 'holiday' : 'open'}
-                  blocked={person === 1 && index === 0}
+    <CalendarPlanRow stale={false} unconfirmed={false}>
+      <CalendarPane week phoneQueue={false} busy={false} inert={false} scrollerRef={scroller}>
+        <VisitLegend />
+        <CalendarGrid role="grid" aria-label="Wochenraster" columns={GRID_DAYS}>
+          <CalendarGridHead columns={GRID_DAYS} labels={new Map([['2026-12-18', 'Betriebsruhe']])} />
+          <CalendarGridRows columns={GRID_DAYS}>
+            <CalendarTeamRow>
+              <span className="self-center">Team Nord</span>
+            </CalendarTeamRow>
+            {GRID_PEOPLE.map(({ name, initials, ...hours }, person) => (
+              <CalendarRow key={name} lanes={1} density="comfortable">
+                <CalendarNameCell
+                  avatar={<InitialsStack people={[{ name, initials }]} />}
+                  name={name}
+                  detail="Mitarbeiter"
+                  hours={<CalendarHoursBar {...hours} description={`${hours.label} geplant`} />}
                 />
-              ))}
-              <CalendarLane column={1 + person} span={2} lane={0}>
-                {loadingVisit()}
-              </CalendarLane>
-            </CalendarRow>
-          ))}
-        </CalendarGridRows>
-      </CalendarGrid>
-    </ScrollRegion>
+                {GRID_DAYS.map((column, index) => (
+                  <CalendarDayCell
+                    key={column.date}
+                    role="gridcell"
+                    index={index}
+                    tone={column.isWeekend ? 'off' : index === 4 ? 'holiday' : 'open'}
+                    blocked={person === 1 && index === 0}
+                  />
+                ))}
+                <CalendarLane column={1 + person} span={2} lane={0}>
+                  {loadingVisit()}
+                </CalendarLane>
+              </CalendarRow>
+            ))}
+          </CalendarGridRows>
+        </CalendarGrid>
+      </CalendarPane>
+    </CalendarPlanRow>
   );
 }
 
@@ -453,14 +461,38 @@ export function PageBlock() {
         <ListDay onCall={<OnCallNowSkeleton />}>
           <WorkerStartSkeleton />
         </ListDay>
-        <Button asChild size="choice" variant="ghost" className={dayRowClass(true)}>
-          <a href="#anlage">
-            Heizungsanlage
-            <StatusPill domain="work" state="in_progress" washed>
+        <ListDayVisit
+          status={
+            <StatusPill domain="work" state="in_progress">
               Läuft
             </StatusPill>
-          </a>
-        </Button>
+          }
+          time="Jetzt · 07:30–12:00"
+          title="Heizungsanlage"
+          work="Familie Berger"
+          place="Ahornweg 7, Kassel"
+          shortcuts={[
+            { icon: Navigation, label: 'Route', href: '#anlage' },
+            { icon: Phone, label: 'Anrufen', href: '#anlage' },
+          ]}
+          open={{ href: '#anlage', label: 'Einsatz öffnen', caption: 'Jetzt: Heizungsanlage' }}
+        />
+        <ul>
+          {listDayRow({
+            id: 'anlage',
+            href: '#anlage',
+            title: 'Heizungsanlage',
+            about: null,
+            next: null,
+            times: [],
+            current: true,
+            status: (
+              <StatusPill domain="work" state="in_progress" washed>
+                Läuft
+              </StatusPill>
+            ),
+          })}
+        </ul>
       </Group>
       <SelectionBlock />
       <Group
@@ -469,6 +501,9 @@ export function PageBlock() {
       >
         <CalendarPage embedded={false}>
           <CalendarHeaderSkeleton office />
+          <CalendarPaneSkeleton>
+            <KalenderContentSkeleton view="week" isAdminOrManager />
+          </CalendarPaneSkeleton>
         </CalendarPage>
       </Group>
       <DropBlock />

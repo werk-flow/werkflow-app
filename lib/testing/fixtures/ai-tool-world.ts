@@ -394,13 +394,13 @@ function jobEntriesPage(world: AiTurnWorld, args: Row) {
       inProgressJobCount: 0,
       parkedJobCount: 0,
       cancelledJobCount: 0,
+      interruptedByJobs: false,
       assignedUserIds: [],
     }));
     const total = found.length;
     return {
       entries,
       total,
-      sectionTotal: total,
       statusCounts: { alle: total, not_started: total, in_progress: 0, interrupted: 0 },
     };
   };

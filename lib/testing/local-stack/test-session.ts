@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { errorCode } from '../runner/error-code';
 import { heavySlotDirectory, heavySlotGroups } from '../runner/machine-room';
 import { HEAVY_SLOT_VARIABLE } from '../runner/unit-run-weight';
+import { programName } from '../runner/unclosed-run-report';
 
 /** Why a cancelled session stops its operation: Ctrl+C, a closed terminal or a terminating host, never a test. */
 export const SESSION_CANCELLED_MESSAGE = 'The test session was cancelled.';
@@ -103,6 +104,8 @@ export async function runSessionCommand(
     /** A launcher waits for its slot record before exec. Only bun test shares the foreground group. */
     processGroup?: 'inherit-if-contained' | 'contain-subcommands' | 'record-group' | 'record-process';
     stdio?: 'inherit' | 'ignore';
+    /** Called with the command's pid as soon as it runs. */
+    onStarted?: (pid: number) => void;
     onStdout?: (chunk: Buffer) => void;
     onStderr?: (chunk: Buffer) => void;
   },
@@ -153,6 +156,8 @@ export async function runSessionCommand(
   };
   options.signal.addEventListener('abort', onAbort, { once: true });
   if (options.signal.aborted) onAbort();
+  // After the abort listener and before the cleanup: if it throws, the signal and the slot record still stop the child.
+  if (child.pid !== undefined) options.onStarted?.(child.pid);
   try {
     const code = await new Promise<number>((resolveExit, reject) => {
       child.once('error', reject);
@@ -161,7 +166,15 @@ export async function runSessionCommand(
       child.once('exit', (_exitCode, killedBy) => {
         if (killedBy && ownsGroup) endGroup();
       });
-      child.once('close', (exitCode) => resolveExit(exitCode ?? 1));
+      child.once('close', (exitCode, killedBy) => {
+        // Without this line, a command that the kernel killed looks like one that found a problem.
+        if (killedBy && !options.signal.aborted) {
+          const line = `[werkflow-test] ${programName(command.join(' '))} was ended by ${killedBy} and reported no result.\n`;
+          if (options.onStderr) options.onStderr(Buffer.from(line));
+          else process.stderr.write(line);
+        }
+        resolveExit(exitCode ?? 1);
+      });
     });
     if (termination) await termination;
     if (options.signal.aborted) throw abortReason(options.signal);

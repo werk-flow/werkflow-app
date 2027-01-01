@@ -1,0 +1,37 @@
+{
+  "screens": ["employee-start"],
+  "files": [
+    "app/(app)/dashboard/page.tsx",
+    "app/(app)/dashboard/loading.tsx",
+    "components/loading-states/dashboard-page-skeleton.tsx",
+    "components/dashboard/worker-start.tsx",
+    "components/dashboard/worker-start-content.tsx",
+    "components/dashboard/worker-start-current.tsx",
+    "components/dashboard/worker-start-sections.tsx",
+    "components/dashboard/worker-start-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "results": ["list-row"],
+        "primary": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["results"],
+      "components": {
+        "results": ["list-row", "button"]
+      }
+    }
+  },
+  "note": "From 768 px on the greeting stands in the place of the title, which only screen readers still get. The visit that runs has its action in the dock on the phone and in its own panel elsewhere."
+}

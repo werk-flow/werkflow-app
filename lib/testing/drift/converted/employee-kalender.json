@@ -1,0 +1,53 @@
+{
+  "screens": ["employee-kalender"],
+  "files": [
+    "app/(app)/kalender/page.tsx",
+    "app/(app)/kalender/loading.tsx",
+    "components/kalender/calendar-body.tsx",
+    "components/kalender/calendar-container.tsx",
+    "components/kalender/calendar-header.tsx",
+    "components/kalender/calendar-read-error.tsx",
+    "components/kalender/calendar-view-tabs.tsx",
+    "components/loading-states/kalender-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", ["tabs", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "primary": ["button"],
+        "tools": ["button"],
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tabs", "tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "primary": ["button"],
+        "tools": ["button"],
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tabs", "tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "primary": ["button"],
+        "tools": ["button"],
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger"]
+      }
+    }
+  },
+  "note": "Only the office plans orders without a date, so the worker's calendar has no figures."
+}

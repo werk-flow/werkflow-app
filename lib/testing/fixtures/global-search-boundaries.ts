@@ -276,12 +276,12 @@ function jobEntriesPage(args: Row) {
       inProgressJobCount: 0,
       parkedJobCount: 0,
       cancelledJobCount: 0,
+      interruptedByJobs: false,
       assignedUserIds: [],
     }));
   const section = (rows: typeof entries) => ({
     entries: rows,
     total: rows.length,
-    sectionTotal: rows.length,
     statusCounts: { alle: rows.length, not_started: 0, in_progress: 0, interrupted: 0 },
   });
   return { active: section(entries), parked: section([]), archived: section([]) };

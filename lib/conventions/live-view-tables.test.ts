@@ -8,18 +8,17 @@ import { listProductSources } from './product-sources';
 import { REALTIME_TABLES } from '@/lib/realtime/tables';
 import gaps from './live-view-table-gaps.json';
 
-const findings = (() => {
+const probe = (() => {
   const files = listProductSources();
-  const probe = liveTableProbe({
+  return liveTableProbe({
     files,
     host: repositorySources,
     // Keep checking profile reads even after profiles leaves the publication.
     published: [...REALTIME_TABLES, 'profiles'],
     functions: latestDatabaseFunctions(committedMigrations()),
   });
-
-  return probe.scanAll();
 })();
+const findings = probe.scanAll();
 const recorded: Readonly<Record<string, readonly string[]>> = gaps;
 test('live views subscribe to every published table their readers use', () => {
   expect(
@@ -32,6 +31,13 @@ test('live views subscribe to every published table their readers use', () => {
         ),
     ),
     'Add each missing published table to tables. Existing exceptions only shrink; see docs/technical/realtime-and-caching.md#add-a-live-view.',
+  ).toEqual([]);
+});
+
+test('a live view of the checklist steps names its visit', () => {
+  expect(
+    probe.stepViewsWithoutVisit(),
+    'Pass `visitId: useRouter().bfcacheId`: a tick renders no page, so without it Back shows the count from before the tick.',
   ).toEqual([]);
 });
 

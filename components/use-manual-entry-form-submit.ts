@@ -54,10 +54,10 @@ const DAY_READ_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
   unexpected_error: SHARED_FAILURE_MESSAGES.load_failed,
 };
 
-/** Whose time the filed request records, and on which day (`YYYY-MM-DD`). */
-type FiledManualTime = { userId: string; day: string };
+/** What the filed request records: whose time, on which day (`YYYY-MM-DD`), and whether a start is part of it. */
+export type FiledManualTime = { userId: string; day: string; hasStart: boolean };
 
-/** What the form reports once the server confirmed the request: the entries it answered, and whose time on which day. */
+/** What the form reports once the server confirmed the request: the entries it answered, and what was filed. */
 export type ManualEntrySuccess = (entries: TimeEntry[], filed: FiledManualTime) => void | Promise<void>;
 
 type ManualEntrySubmitInput = ManualEntryFormValues & {
@@ -164,7 +164,11 @@ async function saveManualEntries({
         ? 'Antrag wurde zur Genehmigung eingereicht.'
         : 'Eintrag erfolgreich erstellt!',
     });
-    await onSuccess?.(result.entries, { userId: targetUserId, day: dateIso });
+    await onSuccess?.(result.entries, {
+      userId: targetUserId,
+      day: dateIso,
+      hasStart: entries.some(({ entryType }) => entryType === 'clock_in'),
+    });
   } else {
     setError(describeManualEntryFailure(result, targetUserId, currentUserId));
   }
@@ -208,7 +212,7 @@ async function savePastDayTime({
   }
   showBanner({ variant: 'success', message: 'Die Korrektur wurde zur Prüfung eingereicht.' });
   // The correction applies once the office approved it, so it answers no entries yet.
-  await onSuccess?.([], { userId, day: dateIso });
+  await onSuccess?.([], { userId, day: dateIso, hasStart: true });
 }
 
 /** Validates the manual entry form, saves the entries and reports the outcome. */

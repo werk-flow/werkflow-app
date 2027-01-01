@@ -9,6 +9,7 @@ import { useRef, useState } from 'react';
 import { AccessibilityInfo, Keyboard } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '@/components/ui/choice-field';
+import { DictationForm } from '@/components/ui/dictation-row';
 import { useMarkedFields } from '@/components/ui/marked-fields';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
@@ -109,7 +110,7 @@ export function CustomerAnswerForm({
   };
   const type = CUSTOMER_DECISION_TYPES.find((candidate) => candidate === values.decision);
   return (
-    <>
+    <DictationForm>
       <Text>{preview.wording}</Text>
       {field('name', NAME)}
       {field('role', ROLE)}
@@ -127,6 +128,6 @@ export function CustomerAnswerForm({
       {Object.values(errors).some(Boolean) && <Text tone="danger">{INVALID.form}</Text>}
       <Button label={SIGN} onPress={() => submit(true)} />
       <Button label={WITHOUT} variant="outline" onPress={() => submit(false)} />
-    </>
+    </DictationForm>
   );
 }

@@ -43,11 +43,20 @@ type AuftraegeCreateActionsOptions = Pick<
   insertProject: OptimisticList<ProjectWithDetails>['insert'];
   revertProject: OptimisticList<ProjectWithDetails>['revert'];
   discardProject: OptimisticList<ProjectWithDetails>['discard'];
+  /** Lets the counts include the pending row, then the confirmed one under its real id. */
+  noteCreate: (tempId: string) => void;
+  noteConfirmed: (tempId: string, id: string) => void;
 };
 
 type AuftraegeProjectCreateOptions = Pick<
   AuftraegeCreateActionsOptions,
-  'showBanner' | 'insertProject' | 'revertProject' | 'discardProject' | 'handleProjectCreated'
+  | 'showBanner'
+  | 'insertProject'
+  | 'revertProject'
+  | 'discardProject'
+  | 'handleProjectCreated'
+  | 'noteCreate'
+  | 'noteConfirmed'
 >;
 
 /** The deferred project create: pending row, server call, job links, revert. */
@@ -57,12 +66,16 @@ function useAuftraegeProjectCreate({
   revertProject,
   discardProject,
   handleProjectCreated,
+  noteCreate,
+  noteConfirmed,
 }: AuftraegeProjectCreateOptions) {
   return useCallback(
     async (submission: CreateProjectSubmission) => {
       const tempId = `pending-project-${crypto.randomUUID()}`;
       const showError = (message: string) => showBanner({ variant: 'error', message });
       insertProject(tempId, buildProjectDraft(tempId, submission.input));
+      // Linked jobs stop being entries of their own, and the page may not hold them all.
+      if (submission.linkedJobIds.length === 0) noteCreate(tempId);
       try {
         const result = await createProject(submission.input);
         if (!result.success) {
@@ -75,6 +88,7 @@ function useAuftraegeProjectCreate({
         }
         const failedLinkCount = await linkJobsToProject(result.project.id, submission.linkedJobIds);
         discardProject(tempId);
+        noteConfirmed(tempId, result.project.id);
         handleProjectCreated({
           project: result.project,
           linkedJobIds: submission.linkedJobIds,
@@ -88,7 +102,15 @@ function useAuftraegeProjectCreate({
         );
       }
     },
-    [handleProjectCreated, insertProject, revertProject, discardProject, showBanner],
+    [
+      handleProjectCreated,
+      insertProject,
+      revertProject,
+      discardProject,
+      noteCreate,
+      noteConfirmed,
+      showBanner,
+    ],
   );
 }
 
@@ -104,7 +126,11 @@ function settleJobCreate(
     discardJob,
     showBanner,
     handleJobCreated,
-  }: Pick<AuftraegeCreateActionsOptions, 'revertJob' | 'discardJob' | 'showBanner' | 'handleJobCreated'> & {
+    noteConfirmed,
+  }: Pick<
+    AuftraegeCreateActionsOptions,
+    'revertJob' | 'discardJob' | 'showBanner' | 'handleJobCreated' | 'noteConfirmed'
+  > & {
     setJobCreateAwaitingApproval: (awaiting: JobCreateAwaitingApproval | null) => void;
   },
 ): void {
@@ -120,6 +146,7 @@ function settleJobCreate(
   setJobCreateAwaitingApproval(null);
   if (outcome.success) {
     discardJob(pending.tempId);
+    noteConfirmed(pending.tempId, outcome.job.id);
     handleJobCreated({ job: outcome.job, assignedUserIds: pending.assignedUserIds });
     showBanner({ variant: 'success', message: 'Auftrag erfolgreich erstellt!' });
   } else if (isPlanningWarning(outcome)) {
@@ -146,6 +173,8 @@ export function useAuftraegeCreateActions({
   discardProject,
   handleJobCreated,
   handleProjectCreated,
+  noteCreate,
+  noteConfirmed,
 }: AuftraegeCreateActionsOptions) {
   const { run: runCreateJob, isPending: isCreatingJob } = useServerAction(createJob);
   const [jobCreateAwaitingApproval, setJobCreateAwaitingApproval] =
@@ -165,6 +194,7 @@ export function useAuftraegeCreateActions({
           discardJob,
           showBanner,
           handleJobCreated,
+          noteConfirmed,
         });
       try {
         settle(
@@ -176,16 +206,17 @@ export function useAuftraegeCreateActions({
         settle({ success: false, error: 'unexpected_error' });
       }
     },
-    [handleJobCreated, revertJob, discardJob, runCreateJob, showBanner],
+    [handleJobCreated, revertJob, discardJob, noteConfirmed, runCreateJob, showBanner],
   );
 
   const handleJobSubmit = useCallback(
     (submission: CreateJobSubmission, retryWithPlanningApproval: RetryWithPlanningApproval) => {
       const tempId = `pending-job-${crypto.randomUUID()}`;
       insertJob(tempId, buildJobDraft(tempId, submission.input));
+      noteCreate(tempId);
       void runJobCreate({ ...submission, tempId }, null, retryWithPlanningApproval);
     },
-    [insertJob, runJobCreate],
+    [insertJob, noteCreate, runJobCreate],
   );
 
   const handleJobCreateCancel = useCallback(() => {
@@ -202,6 +233,8 @@ export function useAuftraegeCreateActions({
     revertProject,
     discardProject,
     handleProjectCreated,
+    noteCreate,
+    noteConfirmed,
   });
 
   return {

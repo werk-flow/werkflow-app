@@ -69,7 +69,7 @@ async function readLateChanges(
   const { data } = await readCompleteRows(
     (from, to) =>
       admin
-        .rpc('read_changes_after_close', { p_organization_id: organizationId, ...boundsOf(months) })
+        .rpc('read_changes_after_close', { ...boundsOf(months), p_organization_id: organizationId })
         .range(from, to),
     PERIOD_SOURCE_ROW_CAP,
   ).then(requirePeriodRows);
@@ -109,9 +109,9 @@ async function readStoredDays(
     (from, to) =>
       admin
         .rpc('read_closed_month_days', {
-          p_organization_id: organizationId,
           p_employee_record_ids: employeeRecordIds,
           ...boundsOf(months),
+          p_organization_id: organizationId,
         })
         .range(from, to),
     PERIOD_SOURCE_ROW_CAP,

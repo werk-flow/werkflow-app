@@ -4,8 +4,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Check } from 'lucide-react';
 import { createElement, type ReactElement } from 'react';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 
 import { RequestedOrganizationScope } from '@/components/organization/organization-context';
 import { AttentionCountProvider } from '@/components/realtime/attention-count-provider';
@@ -14,6 +15,7 @@ import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import { casesWithoutReason } from '@/lib/conventions/register-reasons';
+import { inertRouter } from '@/lib/testing/inert-router';
 
 // Loading canon (werkflow-design skill): every route segment ships its own
 // `loading.tsx` whose skeleton mirrors that page. Without one, a page inherits
@@ -149,9 +151,20 @@ async function renderDefault(path: string): Promise<string> {
         children: createElement(AttentionCountProvider, null, createElement(component)),
       }),
     });
-  return renderToStaticMarkup(
-    createElement(SearchParamsContext.Provider, { value: new URLSearchParams() }, createElement(inProviders)),
+  // An office skeleton can be a download of its own, so the check waits for the finished markup.
+  const markup = await renderToReadableStream(
+    createElement(
+      AppRouterContext.Provider,
+      { value: inertRouter },
+      createElement(
+        SearchParamsContext.Provider,
+        { value: new URLSearchParams() },
+        createElement(inProviders),
+      ),
+    ),
   );
+  await markup.allReady;
+  return new Response(markup).text();
 }
 
 test('every loading file renders registry skeletons only, and no block in a paragraph', async () => {

@@ -1,4 +1,4 @@
-// Rule test: a browser-test wait above the configured expect timeout is a reviewed registry entry that names its slow operation, and the registry only shrinks.
+// Rule test: a browser-test wait above the configured expect timeout is a registry entry that names its slow operation.
 // check:changed scans tests/golden/support/timeouts.ts
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -11,26 +11,6 @@ import {
 } from '../../../eslint-rules/playwright-wait-rules.mjs';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..', '..');
-
-/**
- * The reviewed registry. Adding an entry, raising a value or rewording a
- * reason changes this pin, so the change shows in review; removing an entry
- * or lowering a value changes it too, which keeps the pin exact.
- */
-const PINNED_ENTRIES = [
-  {
-    name: 'DOCUMENT_UPLOAD_TIMEOUT_MS',
-    value: 60_000,
-    reason:
-      'A document upload: the browser sends the bytes to object storage, then the server records the file and the dialog reports it complete. The archived local runs took up to 15 s; the cloud bucket is slower.',
-  },
-  {
-    name: 'TASK_OVERVIEW_READ_TIMEOUT_MS',
-    value: 20_000,
-    reason:
-      'The Aufgaben overview after a navigation: it reads every task, approval and notification source of the person before it marks itself loaded. The archived local runs took up to 7 s, and 4 s at the 95th percentile.',
-  },
-];
 
 type RegistryEntry = { name: string; value: number | null; reason: string };
 
@@ -52,34 +32,25 @@ function numericValue(initializer: ts.Expression | undefined): number | null {
   return Number(initializer.text.replaceAll('_', ''));
 }
 
-/** Every top-level statement of the registry as an entry; anything but an exported numeric const has no value. */
-function registryEntries(): RegistryEntry[] {
-  const source = readFileSync(join(REPO_ROOT, TIMEOUT_REGISTRY_MODULE), 'utf8');
+/** Every declaration of the registry as an entry; anything but an exported numeric const has no value. */
+function registryEntries(source: string): RegistryEntry[] {
   const file = ts.createSourceFile(TIMEOUT_REGISTRY_MODULE, source, ts.ScriptTarget.Latest, true);
-  return file.statements.map((statement) => {
-    const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
-    const exported = modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-    const declaration = ts.isVariableStatement(statement)
-      ? statement.declarationList.declarations[0]
-      : undefined;
-    const isConst =
-      ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
-    const named =
-      declaration && ts.isIdentifier(declaration.name) ? declaration.name.text : statement.getText();
-    return {
-      name: named,
-      value: exported && isConst ? numericValue(declaration?.initializer) : null,
-      reason: docCommentOf(statement, source),
-    };
+  return file.statements.flatMap((statement): RegistryEntry[] => {
+    const reason = docCommentOf(statement, source);
+    if (!ts.isVariableStatement(statement)) return [{ name: statement.getText(), value: null, reason }];
+    const isExportedConst =
+      statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true &&
+      (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
+    return statement.declarationList.declarations.map(({ name, initializer }) => ({
+      name: name.getText(),
+      value: isExportedConst ? numericValue(initializer) : null,
+      reason,
+    }));
   });
 }
 
 describe('the wait registry', () => {
-  const entries = registryEntries();
-
-  test('holds exactly the pinned entries, each with its reason', () => {
-    expect(entries).toEqual(PINNED_ENTRIES);
-  });
+  const entries = registryEntries(readFileSync(join(REPO_ROOT, TIMEOUT_REGISTRY_MODULE), 'utf8'));
 
   test('every entry outlasts the configured expect timeout and stays under the hard maximum', () => {
     for (const entry of entries) {

@@ -6,6 +6,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFix
 import { expectRow } from './form-row';
 import { expectDockedActions } from './dialog-actions';
 import { switchScheme } from '../../lib/testing/scheme';
+import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // „Angebot anlegen“ (docs/features/commercial-and-finance.md): the submit
 // stays enabled; a press without title or customer marks the missing fields,
@@ -1745,6 +1746,45 @@ test.describe('an offer change confirms only on its page', () => {
         }).observe(document.body, { childList: true, subtree: true, characterData: true }),
       );
     });
+  });
+
+  // The first send is saved and its answer lost; another channel cannot replace the recorded one.
+  test('a send repeated through another channel keeps it, says why, and shows the sent offer once closed', async ({
+    page,
+  }) => {
+    const change = OFFER_CHANGES['„Als gesendet festhalten“'];
+    if (!change) throw new Error('Missing send step');
+    await openContractFixture(page, 'offers');
+    // The refreshed page shows the offer as the first press sent it.
+    await page.evaluate((refresh) => {
+      window.addEventListener(refresh, () => window.uiContractOfferMovedOnRender?.(2));
+    }, ROUTE_REFRESH_EVENT);
+    await change.hold(page);
+    const dialog = change.dialog(page);
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+
+    const channel = dialog.getByRole('combobox', { name: 'Gesendet per' });
+    await channel.click();
+    await page.getByRole('option', { name: 'Post', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Als gesendet festhalten', exact: true }).click();
+    await expectHeldWrite(page, 'send-offer', 'send-offer');
+    const [first, second] = await page.evaluate(() =>
+      window.uiContractWrites.calls.map((call) => call.input),
+    );
+    expect(first).toMatchObject({ channel: 'download', attemptKey: expect.any(String) });
+    expect(second).toEqual({ ...Object(first), channel: 'post' });
+    await answerHeldWrite(page, 'attempt_changed');
+    await expect(dialog.getByRole('alert')).toContainText(
+      'Ein früherer Versuch hat andere Werte gespeichert.',
+    );
+    await expect(channel).toHaveText('Post');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole('main').getByRole('button', { name: change.trigger, exact: true }),
+    ).toHaveCount(0);
   });
 
   async function open(page: Page, change: OfferChange): Promise<void> {

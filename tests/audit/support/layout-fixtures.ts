@@ -86,14 +86,14 @@ export function layoutNames(world: TestWorld): Record<LayoutRecord, string> {
 }
 
 /**
- * The layout audits, the acceptance captures and the visual references own their worlds; no other
- * group seeds these rows. The references hold converted company screens to Grundlagen, so they seed
- * the company, in the world's KI organization, apart from the organization their families show.
+ * The layout audits, the acceptance captures, the visual references and the drift checks own their
+ * worlds; no other group seeds these rows.
  */
 export function isSurfaceAuditWorld(world: TestWorld): boolean {
   return Boolean(
     world.auditGroup?.startsWith('layout/') ||
       world.auditGroup?.startsWith('visual/acceptance-') ||
+      world.auditGroup?.startsWith('visual/drift-') ||
       world.auditGroup === 'visual/references.spec.ts',
   );
 }

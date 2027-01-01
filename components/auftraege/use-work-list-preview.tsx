@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useCallback } from 'react';
 import { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -17,22 +17,33 @@ export function useWorkListPreview(
   entries: UnifiedListEntry[],
   clientMap: Record<string, string>,
   scope: string,
+  organizationId: string | undefined,
+  localPendingIds: ReadonlySet<string>,
 ) {
   // The shared preview starts open until the page hydrates; waiting for the width keeps its code off phones.
   const wide = useMediaQuery('(min-width: 96rem)');
+  // Temporary and settling rows have no confirmed version to preview.
+  const confirmed = localPendingIds.size
+    ? entries.filter((entry) => !localPendingIds.has(entryId(entry)))
+    : entries;
   const { current, opener, preview, close } = useRowPreview<UnifiedListEntry, HTMLAnchorElement>(
-    entries,
+    confirmed,
     entryId,
     scope,
   );
+  // Consume the click on a pending row so it cannot open a different preview or navigate.
+  const open = useCallback(
+    (id: string) => localPendingIds.has(id) || Boolean(preview?.(id)),
+    [localPendingIds, preview],
+  );
   const selected = wide ? current : undefined;
   return {
-    onPreview: wide && entries.length ? preview : undefined,
+    onPreview: wide && entries.length && preview ? open : undefined,
     selectedId: selected && entryId(selected),
     link: opener,
     detail: selected ? (
       <Suspense fallback={<ListPreviewSkeleton />}>
-        <Preview entry={selected} clientMap={clientMap} onClose={close} />
+        <Preview organizationId={organizationId} entry={selected} clientMap={clientMap} onClose={close} />
       </Suspense>
     ) : undefined,
   };

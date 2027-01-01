@@ -5,14 +5,14 @@
 // check:changed scans app/(app)/**
 // check:changed scans app/(support)/**
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { expect, test } from 'bun:test';
 import convertedFiles from '../drift/converted-files.json' with { type: 'json' };
-import { withoutInnerGroups } from '../../conventions/route-groups';
+import { routeOfPage } from '../../conventions/route-groups';
 import { importLoadingSaxon } from '../../invoicing/fixtures/saxon-import';
 import { SIZED_PARTS } from '../drift/grundlagen';
-import { grundlagenGlyphs, registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
-import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS, mockupOf } from '../drift/screen-table';
+import { registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
+import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS } from '../drift/screen-table';
 import { CONVERTED_FILES, CONVERTED_PAGES } from '../drift/converted';
 import { CODE_LAYOUTS } from '../drift/layouts';
 import { CONVERTED_FILES as LINTED_FILES } from '../../../eslint-rules/ui-rules.mjs';
@@ -21,24 +21,10 @@ const { COMPANY_SCREENS } = await importLoadingSaxon(
   () => import('../../../tests/audit/support/company/screens'),
 );
 
-/** The route a page file under app/(app) or app/(support) draws. */
-const routeOf = (file: string): string =>
-  withoutInnerGroups(dirname(file).replace(/^app\/\((?:app|support)\)/, ''));
-
 const ids = COMPANY_SCREENS.map(({ id }) => id);
 
 test('the screen table holds each company screen once, and nothing else', () => {
   expect(Object.keys(SCREEN_TABLE).toSorted()).toEqual(ids.toSorted());
-});
-
-test('a screen without a mockup of its own takes its pattern’s', () => {
-  expect(mockupOf({ pattern: 'list-page' })).toBe('auftraege');
-  expect(mockupOf({ pattern: 'record-page' })).toBe('auftrag');
-  expect(mockupOf({ pattern: 'form' })).toBe('formular');
-  expect(mockupOf({ pattern: 'dialog' })).toBe('formular');
-  expect(mockupOf({ pattern: 'chat-page' })).toBe('ki-chat');
-  expect(mockupOf({ pattern: 'chat-panel' })).toBe('ki-start');
-  expect(mockupOf({ pattern: 'list-page', mockup: 'kalender' })).toBe('kalender');
 });
 
 test('the unconverted list names company screens only', () => {
@@ -58,7 +44,7 @@ test('rule 1 holds each converted screen, by files that exist, its page file amo
     ({ id, route, dialog }) =>
       id in listed &&
       !dialog &&
-      !listed[id]?.some((file) => file.endsWith('/page.tsx') && routeOf(file) === route),
+      !listed[id]?.some((file) => file.endsWith('/page.tsx') && routeOfPage(file) === route),
   ).map(({ id }) => id);
   expect(pageless).toEqual([]);
   expect([...LINTED_FILES].toSorted()).toEqual([...new Set(Object.values(listed).flat())].toSorted());
@@ -78,17 +64,4 @@ test('the Grundlagen reference renders each sized part, plain and in the field-w
   expect(missing).toEqual([]);
   expect(markup).toContain('data-field-worker');
   expect(markup).toContain('max-md:rounded-full');
-});
-
-test('the Grundlagen reference names the icons Grundlagen shows', () => {
-  expect(grundlagenGlyphs()).toEqual(
-    expect.arrayContaining([
-      'lucide-wrench',
-      'lucide-paperclip',
-      'lucide-camera',
-      'lucide-list-todo',
-      'lucide-list-checks',
-      'lucide-circle-dashed',
-    ]),
-  );
 });

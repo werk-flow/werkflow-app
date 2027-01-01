@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import {
   useRealtimeSubscribe,
@@ -17,6 +18,7 @@ import { useAnyDialogOpen } from '@/components/ui/open-dialog-context';
 import { liveUpdatesHeld, useLiveUpdateHoldChanges } from '@/lib/ui/interaction-hold';
 import { countRealtimeRefresh, useHeldReadFlag, markRouteRefresh } from '@/lib/ui/route-refresh-signal';
 import { ownWrites } from '@/lib/realtime/own-writes';
+import { leaveTickPage, missedOwnTick, refreshTickPage, tickPage } from '@/lib/realtime/tick-pages';
 import { useRealtimeTables } from '@/hooks/use-realtime-tables';
 
 type UseRealtimeRouterRefreshOptions = {
@@ -28,6 +30,50 @@ type UseRealtimeRouterRefreshOptions = {
    */
   eventFilter?: (event: RealtimeChangeEvent) => boolean;
 };
+
+/** The tables a tick on a checklist writes: the step, and the open holding of its project's lead. */
+const TICK_TABLES: ReadonlySet<RealtimeTable> = new Set<RealtimeTable>([
+  'job_instruction_items',
+  'work_leads',
+]);
+
+/**
+ * A tick renders no page, so a page it was not made on learns of it when it is shown again: Back
+ * shows the page as it was left, then refreshes it once if this tab saved a tick since. The page
+ * the tick was made on already shows it. A page left before that refresh is done owes it still.
+ */
+function useTicksSinceLeft(follows: boolean, isRefreshing: boolean, refresh: () => void): void {
+  const { bfcacheId } = useRouter();
+  /** The saved ticks when the running refresh started. */
+  const ticksInRefreshRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!follows) return;
+    const page = tickPage(bfcacheId);
+    let shown = true;
+    const refreshOnce = () => {
+      page.ticksOwed = ownWrites.savedTicks();
+      refresh();
+    };
+    // The page's first hook refreshes for all of them.
+    if (page.live === 0) {
+      if (missedOwnTick(page)) refreshOnce();
+      void ownWrites.runningTicksSaved().then((saved) => {
+        if (saved && shown) refreshOnce();
+      });
+    }
+    page.live += 1;
+    return () => {
+      shown = false;
+      ticksInRefreshRef.current = null;
+      leaveTickPage(page);
+    };
+  }, [follows, bfcacheId, refresh]);
+  useEffect(() => {
+    const ticks = ticksInRefreshRef.current;
+    ticksInRefreshRef.current = isRefreshing ? ownWrites.savedTicks() : null;
+    if (follows && !isRefreshing && ticks !== null) refreshTickPage(tickPage(bfcacheId), ticks);
+  }, [follows, bfcacheId, isRefreshing]);
+}
 
 /**
  * The route-refresh member of the live-view family: server-rendered surfaces
@@ -67,7 +113,8 @@ export function useRealtimeRouterRefresh({
       if (!enabledRef.current || (event && !shouldScheduleRealtimeRefresh(event, eventFilterRef.current))) {
         return;
       }
-      // The echo of this tab's own save: the save's response already rendered the route.
+      // The echo of this tab's own save: the save's response already rendered the route, or the
+      // list that saved a tick already shows its row.
       // An echo that beats the response waits for the save and is judged again then.
       if (event && ownWrites.heldForSave(event, () => scheduleRefresh(event))) return;
       if (event && ownWrites.covers(event)) return;
@@ -128,6 +175,9 @@ export function useRealtimeRouterRefresh({
       markRouteRefresh(queuedHolder, false);
     };
   }, [queuedHolder]);
+
+  // After the effect that enables the hook again, so a shown page may schedule.
+  useTicksSinceLeft(enabled && tables.some((table) => TICK_TABLES.has(table)), isPending, scheduleRefresh);
 
   // Server-rendered surfaces always show server data.
   useRealtimeTables({ subscribe, tables, enabled, serverData: true, onEvent: scheduleRefresh });

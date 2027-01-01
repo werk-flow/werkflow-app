@@ -82,7 +82,7 @@ const config: KnipConfig = {
         // The review-finding collector, run by the mistake-mining skill.
         'scripts/review-mining/*.ts!',
         // The staging journeys and their cleanup, run by package scripts (scripts/staging/kit.ts).
-        'scripts/staging/{smoke,invoice,photo-link,cleanup}.ts!',
+        'scripts/staging/{smoke,invoice,photo-link,photo-business,cleanup}.ts!',
         // MCP servers Claude Code and Codex start by path (docs/technical/machine-setup.md, step 4).
         'scripts/mcp/*.ts!',
         // Run by .github/scripts/main-full-run.sh.
@@ -162,20 +162,8 @@ const config: KnipConfig = {
   // The Android SDK supplies apkanalyzer for the compiled APK manifest (scripts/ci/phone-apk.ts).
   // T3 Code's CLI wakes the thread of a notified run (lib/testing/notified-run.ts);
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
-  // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
-  // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: [
-    'apkanalyzer',
-    'eas',
-    'flock',
-    'java',
-    'jq',
-    'mkfifo',
-    'openssl',
-    'systemd-run',
-    't3',
-    'xattr',
-  ],
+  // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts).
+  ignoreBinaries: ['apkanalyzer', 'eas', 'flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3'],
 };
 
 export default config;

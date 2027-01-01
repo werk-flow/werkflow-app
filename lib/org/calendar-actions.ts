@@ -163,6 +163,7 @@ export async function addClosureDay(input: {
   }
 }
 
+// reviewed-set: one-row — it deletes the one shown closure day, and nothing edits a closure day after it was added.
 export async function removeClosureDay(closureDayId: string): Promise<CalendarActionResult> {
   const parsedId = uuidSchema.safeParse(closureDayId);
   try {

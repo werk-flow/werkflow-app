@@ -33,7 +33,7 @@ People set their phone's text up to 200 % and beyond, and the app follows.
 ### Edges and the keyboard
 
 - The header and the bar own the top and bottom edges, so a screen adds no inset. What covers the bar, such as a sheet, keeps its last control above Android's three buttons, Android's gesture line and the iPhone's home line.
-- Android's keyboard lifts the whole app, and the bar hides meanwhile. On iPhone the screen scrolls the field up. On both, the person must reach every field and the button that sends them while the keyboard is open.
+- Android's keyboard lifts the whole app, and the bar hides meanwhile. On iPhone the screen scrolls the field up. On both, the person must reach every field and the button that sends them while the keyboard is open. The phone itself brings only a field's text into view, so `FormScroll` also brings the microphone's row, unless the text is too long to show whole.
 
 ### Saved on the phone, or sent
 
@@ -48,6 +48,17 @@ Work without signal has two results, and a screen never mixes them up ([decision
 - Ask when the person starts the action that needs it, never at the app's start.
 - A refusal stops only that action. Say what doesn't work now, and keep the rest of the screen usable with what is already entered.
 - Once refused for good, the phone doesn't ask again. Offer the way to the app's page in the phone's settings, and check the permission again when the person comes back.
+
+### Dictation
+
+Every multi-line `TextField` has the microphone; a screen cannot leave it out. The row under the text belongs to it from the start, so nothing jumps when it speaks.
+
+- What was typed always stays. Words the field cannot take stand in its row until the person inserts or discards them, or the form closes. A look at another screen costs neither them nor what was typed.
+- A form that hides a multi-line field with one answer and shows it again with another stands in a `DictationForm` (`apps/mobile/src/components/ui/dictation-row.tsx`). Without it, words that wait in the row are gone with the field.
+- The row says what happened and offers the next step. A new state gets its sentence in `apps/mobile/src/dictation-messages.ts`, worded with the owner.
+- The person speaks German into the field they touched, on this phone alone ([decision 0013](../decisions/0013-native-mobile-app.md#amendment-2026-12-30-the-dictation-engine-is-our-own-module)). So there is no setting, no choice of language, no level meter and no sound.
+- A phone that cannot dictate says so after the touch, not before. The button stays, because the answer can change with an update or a download.
+- No CI phone recognizes German. So the `test` app alone bundles `apps/mobile/e2e/scripted-engine.ts` in place of the phone's engine, and a flow scripts what it hears through `/stand-in/dictation` (Tier 2, `apps/mobile/src/dictation/scripted-engine.test.ts`). Without a script the phone's own module answers. The permission is always the phone's own.
 
 ## Accept a screen
 

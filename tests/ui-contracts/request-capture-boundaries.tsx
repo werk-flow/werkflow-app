@@ -4,17 +4,37 @@ import { PageActionButton, PageActionProvider } from '@/components/shared/page-a
 import { BannerProvider } from '@/components/ui/banner';
 import type { CreateClientRequestInput } from '@/lib/requests/actions';
 import type { ClientRequestResult } from '@/lib/requests/types';
+import { unexpectedRead } from './background-read-boundaries';
 import { contractRequest } from './contract-request';
 import { holdWrite } from './held-write-boundary';
 
-// The capture dialog's save waits at the write gate with its summary and
-// attempt key. The answer `lost` drops the response as a broken connection
+declare global {
+  interface Window {
+    /** Answers the number suggestion the capture dialog reads when it opens. */
+    uiContractSuggestNumber?: (requestNumber: string) => void;
+  }
+}
+
+/** The dialog's only read, the number suggestion, stays open until the spec answers it. */
+export function readRequestCaptureContract(kind: string, input: unknown): Promise<unknown> {
+  if (kind !== 'next-request-number') return unexpectedRead(kind, input);
+  return new Promise((resolve) => {
+    window.uiContractSuggestNumber = (requestNumber) => resolve({ success: true, requestNumber });
+  });
+}
+
+// The capture dialog's save waits at the write gate with its summary, number
+// and attempt key. The answer `lost` drops the response as a broken connection
 // does: the save may have landed, and the dialog never hears of it.
 export async function createClientRequest(
   input: CreateClientRequestInput,
   attemptKey?: string,
 ): Promise<ClientRequestResult> {
-  const refusal = await holdWrite('createClientRequest', { summary: input.summary, attemptKey });
+  const refusal = await holdWrite('createClientRequest', {
+    summary: input.summary,
+    requestNumber: input.requestNumber,
+    attemptKey,
+  });
   if (refusal === 'lost') throw new Error('The response was lost.');
   if (refusal !== null) return { success: false, error: refusal };
   return {

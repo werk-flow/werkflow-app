@@ -1,6 +1,5 @@
 'use client';
 
-import { ErrorText } from '@/components/ui/error-text';
 import { ClockActionList } from '@/components/clock-action-list';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -29,7 +28,6 @@ export function ZeiterfassungDashboard({
   userId,
   initialOverview,
 }: ZeiterfassungDashboardProps) {
-  const { statusError } = useClockState();
   return (
     <OverviewColumns
       main={
@@ -52,7 +50,6 @@ export function ZeiterfassungDashboard({
               </SectionTitle>
               <ClockActionList organizationId={organizationId} />
             </section>
-            <ErrorText className="mt-3">{statusError}</ErrorText>
           </OverviewPart>
         </>
       }

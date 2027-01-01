@@ -1,13 +1,10 @@
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+'use client';
+
+import { CalendarNotice } from '@/components/shared/calendar-page';
+import { CalendarRetry } from '@/components/shared/calendar-plan';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import type { CalendarPageRead } from './calendar-page-read';
 
-/**
- * The calendar's place when its first render could not read the caller's view,
- * the members or the window, with a retry. `embedded`: inside a page that owns the body,
- * as the office's start page.
- */
 export function CalendarReadError({
   kind,
   embedded = false,
@@ -15,21 +12,24 @@ export function CalendarReadError({
   kind: Exclude<CalendarPageRead['kind'], 'ready'>;
   embedded?: boolean;
 }) {
-  // Every failure keeps the calendar's title, on the office start the page's level-one heading.
-  const failure =
-    kind === 'preferences_failed' ? (
-      <RegionLoadError title="Deine Kalenderansicht konnte nicht geladen werden" />
-    ) : (
-      <RegionLoadError title="Der Kalender konnte nicht geladen werden">
+  const { refresh, isPending } = useRouterRefresh();
+  return (
+    <CalendarNotice embedded={embedded}>
+      <CalendarRetry
+        title={
+          kind === 'preferences_failed'
+            ? 'Deine Kalenderansicht konnte nicht geladen werden'
+            : 'Der Kalender konnte nicht geladen werden'
+        }
+        onRetry={refresh}
+        retryPending={isPending}
+      >
         {kind === 'members_failed'
           ? 'Die Mitarbeiterliste ist gerade nicht erreichbar.'
-          : 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'}
-      </RegionLoadError>
-    );
-  return (
-    <PageShell>
-      <PageHeader title="Kalender" />
-      {embedded ? <div className="p-4 sm:p-6">{failure}</div> : <PageBody>{failure}</PageBody>}
-    </PageShell>
+          : kind === 'window_failed'
+            ? 'Die Termine und Arbeitszeiten sind gerade nicht erreichbar.'
+            : undefined}
+      </CalendarRetry>
+    </CalendarNotice>
   );
 }

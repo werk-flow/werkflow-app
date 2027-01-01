@@ -2,7 +2,7 @@
 
 import { CountBadge } from '@/components/ui/badge';
 // eslint-disable-next-line no-restricted-syntax -- A button opens the registered SearchInput, as in GlobalSearchButton.
-import { CircleHelp, Search } from 'lucide-react';
+import { CircleHelp, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SearchInput } from '@/components/ui/search-input';
@@ -16,9 +16,16 @@ import {
   type CalendarPreferences,
 } from '@/lib/calendar/preferences';
 
-import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel } from './board-parts';
+import {
+  BOARD_FILTER_LABEL,
+  BOARD_HORIZON_CLASS,
+  BoardDensityLabel,
+  BoardFilterSlot,
+  BoardSearchSkeleton,
+} from './board-parts';
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-filters';
 import type { CalendarMember } from '../members';
@@ -130,6 +137,7 @@ function BoardSearch({
   onChange,
   phone,
 }: Pick<BoardToolbarProps, 'preferences' | 'onChange' | 'phone'>) {
+  const hydrated = useHydrated();
   const wide = useMediaQuery('(min-width: 1536px)');
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -137,6 +145,7 @@ function BoardSearch({
     if (open) input.current?.focus();
   }, [open]);
   const label = 'Plantafel durchsuchen';
+  if (!hydrated && !preferences.search) return <BoardSearchSkeleton />;
   if (!phone && !wide && !open && !preferences.search)
     return (
       <Button variant="ghost" size="icon" label={label} onClick={() => setOpen(true)}>
@@ -177,6 +186,25 @@ function BoardLayoutControls({ preferences, onChange }: Pick<BoardToolbarProps, 
   );
 }
 
+function BoardFilterTrigger({ activeFilters }: { activeFilters: number }) {
+  const label = activeFilters ? `${BOARD_FILTER_LABEL}, ${activeFilters} aktiv` : BOARD_FILTER_LABEL;
+  return (
+    <BoardFilterSlot>
+      <PopoverTrigger asChild>
+        <Button variant="outline" className="w-full border-input" aria-label={label} title={label}>
+          <SlidersHorizontal aria-hidden />
+          <span className="hidden @2xl:block">{BOARD_FILTER_LABEL}</span>
+          {activeFilters > 0 && (
+            <CountBadge tone="inverted" size="xs">
+              {activeFilters}
+            </CountBadge>
+          )}
+        </Button>
+      </PopoverTrigger>
+    </BoardFilterSlot>
+  );
+}
+
 export function BoardToolbar(props: BoardToolbarProps) {
   const { preferences, onChange, teams, showActualTime, board, phone, members } = props;
   const [open, setOpen] = useState(false);
@@ -184,7 +212,7 @@ export function BoardToolbar(props: BoardToolbarProps) {
   const search = board && <BoardSearch preferences={preferences} onChange={onChange} phone={phone} />;
   return (
     <>
-      {!phone && search}
+      {!phone && search && <div className="hidden sm:block">{search}</div>}
       {members.length > 0 && (
         <CalendarMemberFilter
           members={members}
@@ -193,21 +221,12 @@ export function BoardToolbar(props: BoardToolbarProps) {
         />
       )}
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            className="min-w-11 border-input"
-            aria-label={activeFilters ? `Filter, ${activeFilters} aktiv` : 'Filter'}
-          >
-            {BOARD_FILTER_LABEL}
-            {activeFilters > 0 && (
-              <CountBadge tone="inverted" size="xs">
-                {activeFilters}
-              </CountBadge>
-            )}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 space-y-4" collisionPadding={8}>
+        <BoardFilterTrigger activeFilters={activeFilters} />
+        <PopoverContent
+          align="end"
+          className="w-[min(20rem,calc(100vw-1rem))] space-y-4"
+          collisionPadding={8}
+        >
           {phone && search}
           {board && <BoardLayoutControls preferences={preferences} onChange={onChange} />}
           <CalendarLayers

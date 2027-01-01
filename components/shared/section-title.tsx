@@ -35,7 +35,7 @@ export function SectionTitle({
   children: ReactNode;
 }) {
   return (
-    <Heading id={id} {...sectionTitleProps(fact ? 'text-action font-medium' : className)}>
+    <Heading id={id} {...sectionTitleProps(fact ? 'text-action' : className)}>
       {icon}
       {children}
     </Heading>

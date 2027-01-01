@@ -12,6 +12,7 @@ import { aiThreadPageInput, aiThreadWindowInput, aiToolDetailInput } from '@/lib
 import { getAttentionOverview } from '@/lib/attention/actions';
 import { getAbsenceAffectedVisits } from '@/lib/calendar/actions';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
+import { readCalendarQueues } from '@/lib/calendar/calendar-undated-read';
 import { getClientRelations } from '@/lib/clients/actions';
 import { getDispatchOverview, getJobDispatchCards, previewDispatchReadiness } from '@/lib/dispatch/actions';
 import { attachableDocumentsInputSchema } from '@/lib/documents/action-schemas';
@@ -46,8 +47,10 @@ import {
 } from '@/lib/installed-equipment/open-findings-reads';
 import { getEquipmentSourceOptions } from '@/lib/installed-equipment/source-options-server';
 import { getOrgMembersAction, getProfilesByIds } from '@/lib/members/actions';
-import { getJobDetails, getNextJobNumber, getParkedJobs } from '@/lib/jobs/actions';
+import { getJobDetails, getNextJobNumber } from '@/lib/jobs/actions';
 import { getJobInstructionItems, getProjectInstructionItems } from '@/lib/jobs/instruction-items-actions';
+import { workLeadTargetSchema } from '@/lib/projects/work-lead-types';
+import { readWorkListPreview } from '@/lib/jobs/work-list-read';
 import { getProjectJobPage } from '@/lib/jobs/list-actions';
 import { readEntityOptions, readSupplierOptions } from '@/lib/jobs/option-server';
 import { readInvoiceOrderOptions } from '@/lib/incoming-invoices/comparison-server';
@@ -134,6 +137,7 @@ import { getSubstituteAbsences } from '@/lib/responsibilities/substitute-absence
 import { searchAccountingCustomers } from '@/lib/settings/customer-number-read';
 import { globalSearchInputSchema } from '@/lib/search/global-search-input';
 import { searchEverywhere } from '@/lib/search/global-search-server';
+import { readWeeklyOutcomeNumbers } from '@/lib/weekly-numbers/reads';
 
 /**
  * The closed set of read-only readers a page may run in the background over
@@ -168,7 +172,8 @@ export const BACKGROUND_READS = {
   'entity-options': defineRead(jobOptionRequestSchema, (input) => readEntityOptions(input)),
   'invoice-order-options': defineRead(orderOptionSchema, (input) => readInvoiceOrderOptions(input)),
   'supplier-options': defineRead(supplierOptionSchema, (input) => readSupplierOptions(input)),
-  'parked-jobs': defineRead(noInput, () => getParkedJobs()),
+  // The Parkplatz alone for `{}`, as a tab from before a deployment asks for it.
+  'parked-jobs': defineRead(organizationInput.partial(), readCalendarQueues),
   'job-parking-contexts': defineRead(noInput, () => getJobParkingContexts()),
   'organization-member-options': defineRead(organizationInput, (input) =>
     getOrgMembersAction(input.organizationId),
@@ -217,6 +222,8 @@ export const BACKGROUND_READS = {
     getProfilesByIds(input.userIds),
   ),
   'pending-session-details': defineRead(saveEntryBlockInputSchema.shape.entries, getPendingSessionDetails),
+  // Admin's figures on the start page; the reader refuses every other role.
+  'weekly-outcome-numbers': defineRead(organizationInput, () => readWeeklyOutcomeNumbers()),
   'pending-sessions': defineRead(organizationInput, (input) => getPendingSessions(input.organizationId)),
   'pending-change-requests': defineRead(organizationInput, (input) =>
     getPendingChangeRequests(input.organizationId),
@@ -446,6 +453,9 @@ export const BACKGROUND_READS = {
   'project-job-page': defineRead(
     z.object({ projectId: uuidSchema, page: z.number().int().min(1).max(1_000_000) }),
     (input) => getProjectJobPage(input),
+  ),
+  'work-list-preview': defineRead(workLeadTargetSchema.extend({ organizationId: uuidSchema }), (input) =>
+    readWorkListPreview(input),
   ),
   'job-details': defineRead(jobInput, (input) => getJobDetails(input.jobId)),
   'project-details': defineRead(projectInput, (input) => getProjectDetails(input.projectId)),
