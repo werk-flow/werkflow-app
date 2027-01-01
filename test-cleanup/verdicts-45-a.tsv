@@ -1,0 +1,94 @@
+lib/ui/create-placement.test.tsx#1	keep	no	Two creates in a row swap their places when the first one is confirmed.	-
+lib/ui/create-placement.test.tsx#2	keep	no	A new customer jumps on save; the placement rule requires one position case for this list.	-
+lib/ui/create-placement.test.tsx#3	keep	no	A new main contact jumps, or the old one keeps its mark; required position case of this list.	-
+lib/ui/create-placement.test.tsx#4	delete	no	Fault: the former main contact takes another place among two contacts of one name. Rare, and the list is right after the read.	lib/ui/create-placement.test.tsx#3 and lib/ui/create-placement.test.tsx#8
+lib/ui/create-placement.test.tsx#5	delete	no	Two main contacts made before the first is listed: a rare race that the next read settles. Fault: both show the mark for a moment.	lib/clients/relation-echo.test.ts "a primary save takes the mark from its holder in the same list, and a plain save touches no other row"; the race itself: nothing, accepted
+lib/ui/create-placement.test.tsx#6	delete	no	The same race with the list read in between. Fault: the first contact shows its mark again until the save answers.	lib/clients/relation-echo.test.ts "a primary save takes the mark from its holder in the same list, and a plain save touches no other row"; the race itself: nothing, accepted
+lib/ui/create-placement.test.tsx#7	keep	no	A new work site jumps on save; required position case of this list.	-
+lib/ui/create-placement.test.tsx#8	keep	no	The one case where the server breaks a tie of equal names by its id and the new row would jump.	-
+lib/ui/create-placement.test.tsx#9	keep	no	A new team lands behind dissolved ones and jumps; required position case of this list.	-
+lib/ui/create-placement.test.tsx#10	keep	no	A new team member jumps among others of the same day; required position case of this list.	-
+lib/ui/create-placement.test.tsx#11	keep	no	A new qualification entry jumps on save; required position case of this list.	-
+lib/ui/create-placement.test.tsx#12	keep	no	A new invitation jumps on save; required position case, and the only server-time placement of its area.	-
+lib/ui/create-placement.test.tsx#13	keep	no	A new Textbaustein jumps on save; required position case of this list.	-
+lib/ui/create-placement.test.tsx#14	delete	no	The same tie of names in the same client-key placement as #8. Fault: the new row jumps by one.	lib/ui/create-placement.test.tsx#8; lib/ui/create-placement.test.tsx#13 for this list
+lib/ui/create-placement.test.tsx#15	delete	no	A restored row takes the same insert path as a new one. Fault: it returns at another place.	lib/ui/create-placement.test.tsx#13
+lib/ui/create-placement.test.tsx#16	keep	no	A restored Leistungspaket lands at the wrong place; the only position case of this list, and the rule requires one.	-
+lib/ui/create-placement.test.tsx#17	keep	no	A new template jumps on save; required position case of this list.	-
+lib/ui/create-placement.test.tsx#18	keep	no	A qualification made in the template editor jumps in the choice; required position case of this list.	-
+lib/ui/create-placement.test.tsx#19	keep	no	A new material line of a job jumps on save; required position case, creation order.	-
+lib/ui/custom-time-input.test.ts#1	keep	no	Rule over the real control: lint leaves components/ui out, so the registry could return to the native picker unnoticed.	-
+lib/ui/date-segments.test.ts#1	keep	no	Two typed digits become the wrong century, so wrong dates are saved in every date field.	-
+lib/ui/date-segments.test.ts#2	delete	no	The browser types 202 and reads 10.12.0202, then 2027. Fault: three digits are completed. Zeros are a trivial guard.	tests/ui-contracts/forgiving-field.spec.ts "a form refuses a year before 1900, says so and saves the corrected one"
+lib/ui/date-segments.test.ts#3	delete	no	Fault: a year typed as 202 is saved. The browser contract proves the refusal and that nothing is saved.	tests/ui-contracts/forgiving-field.spec.ts "a form refuses a year before 1900, says so and saves the corrected one"
+lib/ui/date-segments.test.ts#4	delete	no	Fault: the month is off by one. #5 then clamps to another month length and fails.	lib/ui/date-segments.test.ts#5; tests/ui-contracts/forgiving-field.spec.ts "a form refuses a year before 1900, says so and saves the corrected one"
+lib/ui/date-segments.test.ts#5	keep	no	31 typed in a shorter month rolls into the next month and saves another date.	-
+lib/ui/date-segments.test.ts#6	delete	no	Year 202 stays literal even in the naive Date constructor; the browser types exactly this year.	tests/ui-contracts/forgiving-field.spec.ts "a form refuses a year before 1900, says so and saves the corrected one"
+lib/ui/date-segments.test.ts#7	delete	no	A trivial guard for a zero day, month or year. Fault: a half-typed field shows a date for a moment.	nothing, accepted
+lib/ui/dated-record-row.test.tsx#1	delete	no	Counts placeholder bars of a loading row. Fault: one flex gap too many.	nothing, accepted
+lib/ui/decimal.test.ts#1	keep	yes	37,5 reads as nothing or as 375 in stock counts, goods receipts, reservations and orders.	-
+lib/ui/decimal.test.ts#2	keep	yes	Extra digits or 1.234,5 pass and the database stores another quantity than the person typed.	-
+lib/ui/design-tokens.test.ts#1	keep	no	Repository rule over both real stylesheets: the phone app shows another colour or corner than the web app.	-
+lib/ui/design-tokens.test.ts#2	keep	no	The caught breach and the accepted correct pair of the scanner; without it an empty comparison stays green.	-
+lib/ui/design-tokens.test.ts#3	delete	no	A third sample of a changed value, through the cascade order. Fault: a later override on :root goes unnoticed in the phone app.	nothing, accepted; the changed value itself: lib/ui/design-tokens.test.ts#2
+lib/ui/design-tokens.test.ts#4	keep	no	Another branch of the scanner: a role that is missing on one side or in one theme, which a phone class then paints as nothing.	-
+lib/ui/design-tokens.test.ts#5	delete	no	A further accepted sample. Fault: the scan reports a new web role. The next such change fails loudly with a clear message.	loud failure of lib/ui/design-tokens.test.ts#1
+lib/ui/empty-state.test.tsx#1	keep	no	The type accepts an empty state without a reason or next step again; the expect-error lines are the check of that rule.	-
+lib/ui/empty-state.test.tsx#2	delete	no	Fault: the next step is not rendered. The empty form shows it through the same component.	lib/ui/form-layout.test.tsx#4
+lib/ui/empty-state.test.tsx#3	keep	no	The action of an empty list is not rendered, so the person meets a dead end; no other test fails on it alone.	-
+lib/ui/empty-state.test.tsx#4	delete	no	Fault: no reset in a filtered list. Several browser contracts press it. The other label is wording.	tests/ui-contracts/work-templates.spec.ts "„Filter zurücksetzen“ shows every active template again, and „Öffnen“ only opens one"
+lib/ui/empty-state.test.tsx#5	delete	no	Exact markup of the small variant; its reset is found by role in the calendar.	tests/ui-contracts/calendar-day-filter.spec.ts "hiding the only phone visit offers a reset and leaves an empty colleague free"
+lib/ui/empty-state.test.tsx#6	delete	no	Fault: a full stop is missing between two sentences.	nothing, accepted
+lib/ui/empty-state.test.tsx#7	delete	no	The type allows no action in a done state, so there is nothing to render.	lib/ui/empty-state.test.tsx#1 (expect-error line for a done state with an action)
+lib/ui/entry-details-permissions.test.ts#1	keep	yes	A closed block of another job counts as running, or its working time grows without an end.	-
+lib/ui/entry-details-permissions.test.ts#2	keep	yes	The office edits time that a correction replaced, or loses the review of the pending end.	-
+lib/ui/entry-details-permissions.test.ts#3	keep	yes	The notice offers a way to people who may not edit, or hides it from the admin who may.	-
+lib/ui/entry-details-permissions.test.ts#4	keep	yes	Work beside a corrected break can be deleted and takes the end of the corrected hour with it.	-
+lib/ui/entry-details-permissions.test.ts#5	keep	yes	A correction of one day locks the next, unrelated day.	-
+lib/ui/entry-history-activities.test.tsx#1	keep	yes	The recorded end after a corrected start offers no correction of its own, also past midnight.	-
+lib/ui/entry-history-labels.test.tsx#1	keep	yes	The end of a break reads as the start of a drive, so the person corrects the wrong entry.	-
+lib/ui/entry-history-labels.test.tsx#2	delete	no	Checks one height class of a loading placeholder.	nothing, accepted
+lib/ui/entry-history-labels.test.tsx#3	keep	yes	The withdrawal names another entry or a UTC time to a person who cannot see the row.	-
+lib/ui/entry-history-labels.test.tsx#4	keep	yes	Work after a corrected break offers no correction, or two entries of one instant both do.	-
+lib/ui/equipment-empty-state.test.tsx#1	keep	no	A search hides archived equipment without a way back, or the office records a unit twice because the list reads as empty.	-
+lib/ui/equipment-record.test.ts#1	keep	no	A removed unit can be replaced again, or an active one archived away, from the record.	-
+lib/ui/equipment-record.test.ts#2	keep	no	Archived or voided equipment offers edits that the server refuses.	-
+lib/ui/equipment-record.test.ts#3	keep	no	A correction aims at an old or already corrected event of the equipment history.	-
+lib/ui/field-contracts.test.tsx#1	delete	no	Name of a read-only choice whose caller gives one. Fault: a screen reader hears the field label instead.	nothing, accepted
+lib/ui/field-contracts.test.tsx#2	keep	no	A refused save puts the focus on a disabled or missing radio, so the error cannot be reached by keyboard.	-
+lib/ui/field-contracts.test.tsx#3	delete	no	Fault: a select no longer announces that it is required; the refused save still says so at the field.	nothing, accepted; the same wiring for other controls: lib/ui/field-contracts.test.tsx#5
+lib/ui/field-contracts.test.tsx#4	delete	no	Checks the grey style of „(optional)“. The full name is used to find the field in the browser.	tests/ui-contracts/calendar-park-dialog.spec.ts (getByLabel „Notiz (optional)“); the style: nothing, accepted
+lib/ui/field-contracts.test.tsx#5	keep	no	The stepper in a form loses its id or error link, so a label press and the focus after a refusal go nowhere.	-
+lib/ui/field-contracts.test.tsx#6	delete	no	Checks the placeholder of an empty quantity. Fault: the field is blank instead of a grey 0.	nothing, accepted
+lib/ui/field-contracts.test.tsx#7	delete	no	Checks CSS class names of a locked date and time field.	nothing, accepted
+lib/ui/field-contracts.test.tsx#8	keep	no	Duration, time and date lose the name, description or error of their field; they are no plain inputs.	-
+lib/ui/field-instruction-history.test.ts#1	delete	yes	The field data carries no email at all, which its own test proves. Fault left here: another word than „Unbekannt“.	lib/jobs/field-work-pack.test.ts "removes emails and avatars from instruction provenance"
+lib/ui/forgiving-input.test.ts#1	keep	no	A customer phone number loses its plus or keeps the 0 of +49 (0), so later calls fail.	-
+lib/ui/forgiving-input.test.ts#2	keep	yes	A wrong IBAN is accepted for the letterhead, or a correct one refused.	-
+lib/ui/forgiving-input.test.ts#3	keep	no	A postal code of four digits is saved, or D-10115 refused, on customers and invoices.	-
+lib/ui/forgiving-input.test.ts#4	keep	yes	1.234,56 or 1 234,5 € becomes another amount.	-
+lib/ui/form-draft.test.ts#1	keep	no	After a save the form keeps its old draft and counts as edited for ever.	-
+lib/ui/form-draft.test.ts#2	keep	yes	An answer overwrites what the person typed after sending, in every form with the shared draft.	-
+lib/ui/form-draft.test.ts#3	delete	yes	One identity comparison. Any merge or comparison by value fails #2, whose fields all equal the sent ones.	lib/ui/form-draft.test.ts#2
+lib/ui/form-draft.test.ts#4	delete	no	The same identity comparison with a list. Fault: a comparison by value, which #2 refuses.	lib/ui/form-draft.test.ts#2
+lib/ui/form-draft.test.ts#5	keep	no	The form takes an edited draft for clean and lets the person leave without a warning.	-
+lib/ui/form-layout.test.tsx#1	delete	no	Order of regions in page and placeholder. Fault: the placeholder has other blocks than the form.	nothing, accepted; order of a real form: tests/ui-contracts/foundation.spec.ts "the sign-in form at … px keeps reveal and recovery between the password and submit"
+lib/ui/form-layout.test.tsx#2	keep	no	A refused save shows no reason in any dialog built on the shared form.	-
+lib/ui/form-layout.test.tsx#3	keep	no	Enter in a form with a choice sends the first answer, such as an acceptance.	-
+lib/ui/form-layout.test.tsx#4	keep	no	A form whose values could not be read offers a save and overwrites them with blanks.	-
+lib/ui/form-layout.test.tsx#5	keep	yes	Nested forms, or a press before the page is live writes the values, passwords included, into the address.	-
+lib/ui/form-layout.test.tsx#6	delete	no	Repeats the states of #4 for a group. Fault: a group that failed to load offers a save.	tests/ui-contracts/company-profile.spec.ts "a read that failed from the start offers neither the form nor a file, and the sample stays"
+lib/ui/form-layout.test.tsx#7	keep	no	A save that must wait for its data is not disabled, or gives no reason.	-
+lib/ui/handover-task-link.test.tsx#1	keep	no	The handover of a project job links to the address by number, which refuses it, so the office cannot open it.	-
+lib/ui/held-until-hydrated.test.tsx#1	delete	no	The browser contract renders the same component on the server and finds the field disabled. Fault: typing before the code arrives is lost.	tests/ui-contracts/hydration-settle.spec.ts "the server page stays while its code is under way and something above it changes"
+lib/ui/held-until-hydrated.test.tsx#2	keep	no	The contract fixture writes this wrapper by hand and names this case as its proof; another wrapper breaks hydration.	-
+lib/ui/hydration.test.tsx#1	delete	no	Fault: the hook answers true on the server. The held field of the office page would then not be disabled.	tests/ui-contracts/hydration-settle.spec.ts "the server page stays while its code is under way and something above it changes"
+lib/ui/interaction-lint.test.ts#1	rows	no	Keep four refused sources, one per branch, and the accepted lazyDialog one; the other six repeat them.	these sources stay: "lazy as deferred" from react; "React.lazy"; "const alias = loader" with dynamic(alias); "React.memo(lazy(…))"; and the lazyDialog source
+lib/ui/interaction-lint.test.ts#2	delete	no	A local function named like the loader. Fault: a false report, which stops its author loudly.	loud failure: bun run lint names the line
+lib/ui/interaction-lint.test.ts#3	delete	no	The sample copies real code, so a false report would fail lint on the repository itself.	bun run lint on components/zeiterfassung/zeiterfassung-lazy-sections.tsx
+lib/ui/interaction-lint.test.ts#4	keep	no	The one breach and the one correct form of the table cell rule.	-
+lib/ui/inventar-loading-screen.test.tsx#1	keep	no	Skeletons match their page per role: a field worker waits for office controls, or a tab jumps when it arrives.	-
+lib/ui/inventory-locations-view.test.tsx#1	delete	no	Fault: while the very first Lager is saved, the page shows the empty offer for a moment longer.	nothing, accepted; that it then shows: tests/audit/wave-1/a1-inventar.spec.ts "A1-40/A1-44: Artikel und Lager per UI sowie alle Inventaransichten"
+lib/ui/inventory-transfer-opener.test.tsx#1	delete	no	Fault: a business with one Lager sees „Umlagern“ and finds no destination in the dialog. Nothing wrong is booked.	nothing, accepted
+lib/ui/invoice-delivery-render.test.ts#1	keep	yes	The child run that holds all assertions; without it #2 proves nothing.	-
+lib/ui/invoice-delivery-render.test.ts#2	keep	yes	A failed read claims that an invoice was never sent, or mixes deliveries or phone numbers of another organization.	-
