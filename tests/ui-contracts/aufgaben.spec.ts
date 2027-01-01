@@ -3,6 +3,7 @@ import type {
   PersonnelLifecycleRequirement,
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
+import { visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
 import { expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -352,9 +353,11 @@ test('a notice about an expiring qualification leads to the person on a phone', 
       ];
   });
   await refreshInbox(page);
-  const notice = page.locator('[data-notification-source=expiry]');
-  await expect(notice).toContainText('Kälteschein');
-  await expect(notice.getByRole('link')).toHaveAttribute('href', '/mitarbeiter/person');
+  await expect(visibleText(page, 'Kälteschein')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Qualifikation ansehen' })).toHaveAttribute(
+    'href',
+    '/mitarbeiter/person',
+  );
 });
 
 // The button stands in the section's header, and above the notices once they have a column of their own.
