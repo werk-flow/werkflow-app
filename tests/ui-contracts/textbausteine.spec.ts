@@ -114,6 +114,7 @@ test('the preview shows every paragraph of a Textbaustein', async ({ page }) => 
   await openTextBlocks(page);
   const body = page.getByRole('complementary').getByText('Wir freuen uns');
   await expect(body).toHaveText('Wir freuen uns auf Ihren Auftrag.\n\nMit freundlichen Grüßen');
+  await expect(body).toBeInViewport({ ratio: 1 });
   // A clamped or cut off paragraph keeps its text and only hides it.
   const hidden = await body.evaluate((element) => ({
     below: element.scrollHeight - element.clientHeight,
