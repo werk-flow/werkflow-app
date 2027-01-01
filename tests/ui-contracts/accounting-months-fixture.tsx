@@ -11,15 +11,27 @@ const closed = {
   state_at: '2026-12-15T23:30:00Z',
   document_count: 18,
   sum_cents: 3986500,
+  period_from: '2026-10-01',
+  period_to: '2026-10-31',
+  replaces_export_id: null,
   replaces_number: null,
 };
 const rows: AccountingMonth[] = [
   { month: '2026-11-01', state: 'open', finding_count: 3, document_count: 21, sum_cents: 4704640 },
-  { ...closed, state: 'handed_over', export_id: 'third', number: 3, replaces_number: 2 },
+  {
+    ...closed,
+    state: 'handed_over',
+    export_id: 'third',
+    number: 3,
+    replaces_export_id: 'second',
+    replaces_number: 2,
+  },
   { ...closed, state: 'replaced', export_id: 'second', number: 2, state_at: '2026-12-15T11:00:00Z' },
   {
     ...closed,
     month: '2026-09-01',
+    period_from: '2026-09-01',
+    period_to: '2026-09-30',
     state: 'accepted',
     export_id: 'first',
     number: 1,

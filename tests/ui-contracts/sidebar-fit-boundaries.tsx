@@ -1,3 +1,4 @@
+import { AccountingHandoverFixture } from './accounting-handover-fixture';
 import { OrganizationExportSection } from '@/components/settings/organization-export/organization-export-section';
 import { OrganizationExportSkeleton } from '@/components/loading-states/organization-export-skeleton';
 import { KnowledgeFixture } from './knowledge-fixture';
@@ -422,7 +423,9 @@ export function SidebarFitContractFixture(): ReactElement {
             }}
             serverNavEntries={[aiNavEntry([ORGANIZATION]), automationsNavEntry([ORGANIZATION])]}
           >
-            {window.monthView ? (
+            {window.handoverView ? (
+              <AccountingHandoverFixture />
+            ) : window.monthView ? (
               <AccountingMonthFixture />
             ) : window.sidebarSettings ? (
               <SettingsFixture />

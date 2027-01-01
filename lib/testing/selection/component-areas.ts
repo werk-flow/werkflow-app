@@ -49,6 +49,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   [
     'inventory',
     [
+      'accounting-handover',
       'accounting-month',
       'accounting-months',
       'article-terms',
