@@ -1,8 +1,10 @@
-// check:changed scans app/globals.css packages/design-tokens/tokens.css
+// Rule test: theme tokens agree across platforms and cannot change the web app's layout.
+// check:changed scans app/**/*.css packages/design-tokens/tokens.css
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AtRule, Container, parse, Rule, type Declaration } from 'postcss';
+import Color from 'colorjs.io';
+import { AtRule, Container, list, parse, Rule, type Declaration } from 'postcss';
 
 // Tier 2: a colour role and a corner are the same in the phone app and the web app, in both themes.
 // The phone app reads packages/design-tokens/tokens.css, the web app app/globals.css. A role is
@@ -48,6 +50,55 @@ function resolved(tokens: Tokens, name: string): string {
   const next = /^var\((--[\w-]+)\)$/.exec(value ?? '')?.[1];
   return next === undefined ? (value ?? 'nothing').toLowerCase() : resolved(tokens, next);
 }
+
+function isShadow(value: string): boolean {
+  return list.comma(value).every((part) => {
+    const colour = /^(?:inset\s+)?(?:(?:0|-?[\d.]+px)\s+){2,4}(.+)$/.exec(part)?.[1];
+    return colour && Color.try(colour);
+  });
+}
+
+// The skeleton sweep measures one theme. Follow aliases across stylesheets so even a
+// colour token that invalidates a layout declaration in just one theme fails here.
+test('a colour scheme can change only colour and shadow tokens outside layout calculations', () => {
+  const css = [...new Bun.Glob('app/**/*.css').scanSync({ cwd: root })]
+    .map((file) => readFileSync(join(root, file), 'utf8'))
+    .join('\n');
+  const sheet = parse(css);
+  const tokens = tokensOf(css, 'dark');
+  const themed = new Set<string>();
+  const offenders = new Set<string>();
+  sheet.walkAtRules((rule) => {
+    if (!/prefers-color-scheme/i.test(rule.params) && !(rule.name === 'variant' && rule.params === 'dark'))
+      return;
+    rule.walkAtRules((nested) => {
+      if (!nested.nodes) offenders.add(nested.toString());
+    });
+    rule.walkDecls((decl) => {
+      const { prop, value } = decl;
+      themed.add(prop);
+      const alias = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+      const paint = alias ? resolved(tokens, alias) : value;
+      if (!prop.startsWith('--') || !(Color.try(paint) || (prop.startsWith('--shadow-') && isShadow(paint))))
+        offenders.add(decl.toString());
+    });
+  });
+  const dimensions =
+    /^--(?:spacing|size|width|height|radius|font|text|leading|tracking|breakpoint|container)(?:-|$)/;
+  const paintOnly =
+    /^(?:.*-color|color|background|background-image|outline|box-shadow|text-shadow|fill|stroke)$/;
+  let previous: number;
+  do {
+    previous = themed.size;
+    sheet.walkDecls(({ prop, value }) => {
+      if (![...value.matchAll(/var\(\s*(--[\w-]+)/g)].some(([, name]) => name && themed.has(name))) return;
+      if (prop.startsWith('--')) themed.add(prop);
+      if (/calc\(/i.test(value) || (!prop.startsWith('--') && !paintOnly.test(prop)))
+        offenders.add(`${prop}: ${value}`);
+    });
+  } while (themed.size !== previous);
+  expect([...offenders, ...[...themed].filter((name) => dimensions.test(name))]).toEqual([]);
+});
 
 /** One sentence for each role of the package that the web app does not paint the same way. */
 function differences(phone: string, web: string): string[] {

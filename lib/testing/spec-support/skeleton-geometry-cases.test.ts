@@ -26,7 +26,7 @@ test('route and tab inventory changes automatically reach geometry capture round
       ]);
       for (const capture of own) {
         expect(capture.widths).toEqual([1280, 375]);
-        expect(capture.schemes).toEqual(['light', 'dark']);
+        expect(capture.schemes).toEqual(['light']);
       }
       if (
         target.role === 'admin' &&
