@@ -1,0 +1,95 @@
+lib/ui/list-pagination-render.test.tsx#1	delete	no	Showing an extra zero count below an empty list adds clutter but no misleading result or blocked navigation.	nothing, accepted
+lib/ui/list-pagination-render.test.tsx#2	keep	no	Dropping the single-page branch could remove the only count for direct pager callers.	-
+lib/ui/list-pagination-render.test.tsx#3	keep	no	Treating a stale page like a single valid page would hide the missing-page warning and route back.	-
+lib/ui/list-pagination.test.ts#1	keep	no	Accepting fractional, negative or unbounded URL pages could produce invalid offsets and break list reads.	-
+lib/ui/list-pagination.test.ts#2	keep	no	Rounding down loses the last partial page while counting an extra page creates an empty destination at exactly fifty.	-
+lib/ui/manifest-tokens.test.ts#1	keep	no	A hardcoded manifest color could drift from the actual light background despite the token rule.	-
+lib/ui/manifest-tokens.test.ts#2	keep	no	An icon rename, incorrect PNG dimensions or removal of the maskable entry could break the installed app icon.	-
+lib/ui/manual-entry-berlin-time.test.ts#1	keep	yes	Device-local conversion could shift recorded clock times abroad or choose the wrong instant during Berlin clock changes.	-
+lib/ui/manual-entry-berlin-time.test.ts#2	keep	yes	A fixed 24-hour validation window could omit recorded work or include adjacent days around Berlin clock changes.	-
+lib/ui/manual-entry-submission.test.ts#1	keep	yes	An untouched form could omit one missing-time error or attempt to submit blank timestamps.	-
+lib/ui/manual-entry-submission.test.ts#2	keep	yes	Office staff could submit working time without choosing the employee.	-
+lib/ui/manual-entry-submission.test.ts#3	keep	yes	A partial clock value could pass validation and fail during timestamp conversion.	-
+lib/ui/manual-entry-submission.test.ts#4	keep	yes	Incomplete years or an unrepresentable next midnight could throw instead of rejecting the selected date.	-
+lib/ui/manual-entry-submission.test.ts#5	keep	yes	Reversing the comparison would permit a clock-out before the clock-in.	-
+lib/ui/manual-entry-submission.test.ts#6	keep	yes	The employee's normal submission could swap events, shift the date or check the wrong day range.	-
+lib/ui/manual-entry-submission.test.ts#7	keep	yes	A forgotten start could require or fabricate a clock-out.	-
+lib/ui/manual-entry-submission.test.ts#8	keep	yes	Whitespace alone could satisfy the required reason for correcting an earlier day.	-
+lib/ui/manual-entry-submission.test.ts#9	keep	yes	Earlier personal hours could bypass correction review or lose the submitted reason.	-
+lib/ui/manual-entry-submission.test.ts#10	keep	yes	A closed period could accept manual hours without a date error.	-
+lib/ui/manual-entry-submission.test.ts#11	keep	yes	Treating today as past or comparing against the wrong day could misroute entries into corrections.	-
+lib/ui/marker.test.tsx#1	keep	no	Widening Marker props could silently admit unlisted states or arbitrary styling. The negative type checks enforce the registry.	-
+lib/ui/marker.test.tsx#2	keep	no	Permissive KindIcon props would allow unknown kinds or caller-controlled colors without failing existing valid callers.	-
+lib/ui/member-daily-target.test.tsx#1	keep	yes	Including uncounted standby in ring totals would show overtime before any overtime was worked.	-
+lib/ui/member-daily-target.test.tsx#2	keep	yes	Defaulting a pending status to clocked out could misreport attendance and progress.	-
+lib/ui/member-daily-target.test.tsx#3	keep	yes	Using UTC for the date rollover would label overnight shifts incorrectly at Berlin midnight.	-
+lib/ui/member-daily-target.test.tsx#4	keep	yes	A hardcoded eight-hour denominator would misstate the member's scheduled daily target.	-
+lib/ui/member-daily-target.test.tsx#5	keep	yes	Loading weekly data could display invented target hours or a premature failure.	-
+lib/ui/member-daily-target.test.tsx#6	keep	yes	A missing target after loading could silently substitute eight hours or leave no retry.	-
+lib/ui/member-daily-target.test.tsx#7	keep	yes	A failed target refresh could present old progress as current and remove recovery.	-
+lib/ui/member-daily-target.test.tsx#8	keep	yes	An independent stale target notice could duplicate the week failure and misidentify which time read needs recovery.	-
+lib/ui/member-daily-target.test.tsx#9	keep	yes	Week failure could appear twice as separate week and target errors with competing retries.	-
+lib/ui/member-daily-target.test.tsx#10	keep	yes	School absence dates or their credit toward the regular work target could disappear from the member's week.	-
+lib/ui/member-daily-target.test.tsx#11	keep	yes	The list could report half a day worked using invented hours when the schedule is unavailable.	-
+lib/ui/member-daily-target.test.tsx#12	keep	yes	The list could divide worked minutes by eight hours despite a resolved longer shift.	-
+lib/ui/member-daily-target.test.tsx#13	keep	yes	A zero weekend target could suppress the missing-schedule warning and conceal reliance on default hours.	-
+lib/ui/member-daily-target.test.tsx#14	keep	yes	Former employees could appear to need a work schedule after their employment ended.	-
+lib/ui/member-status-visibility.test.tsx#1	keep	yes	Applying office restrictions to administrators could hide peer or office clock status.	-
+lib/ui/member-status-visibility.test.tsx#2	keep	yes	Office users could see restricted peer or admin attendance, or lose access to their own status.	-
+lib/ui/member-status-visibility.test.tsx#3	keep	yes	A read failure could override role restrictions or hide an authorized last-known status.	-
+lib/ui/member-status-visibility.test.tsx#4	keep	yes	Treating unread memberships as empty could misclassify linked logins or suppress unlinked personnel.	-
+lib/ui/member-status-visibility.test.tsx#5	keep	yes	Active personnel could be mislabeled with redundant employment or login state badges.	-
+lib/ui/member-status-visibility.test.tsx#6	keep	yes	One layout could hide that a member's working hours rely on the default schedule.	-
+lib/ui/member-status-visibility.test.tsx#7	keep	yes	A future or departed employee could appear active or show misleading daily progress in one layout.	-
+lib/ui/member-status-visibility.test.tsx#8	delete	no	Removing the optional break before @ changes wrapping and leaves the invited address intact.	nothing, accepted
+lib/ui/member-status-visibility.test.tsx#9	keep	yes	Hidden attendance could read as absence or reveal a working state through the badge or progress label.	-
+lib/ui/member-status-visibility.test.tsx#10	keep	yes	A read failure could be mistaken for restricted access or show a fabricated working state.	-
+lib/ui/member-status-visibility.test.tsx#11	keep	yes	Always rendering the restricted placeholder would hide authorized clocked-in status.	-
+lib/ui/memo-equality.test.ts#1	delete	no	Rejecting rebuilt equal arrays already fails the real job comparator with rebuilt assignees and columns.	lib/ui/memo-equality.test.ts#7
+lib/ui/memo-equality.test.ts#2	keep	no	Ignoring new keys or callback changes could leave a row invoking a stale handler.	-
+lib/ui/memo-equality.test.ts#3	keep	no	Treating changed list fields or nested object references as equal could suppress necessary row updates.	-
+lib/ui/memo-equality.test.ts#4	keep	no	A newly available record could compare equal to a missing one or crash comparison during loading.	-
+lib/ui/memo-equality.test.ts#5	keep	no	Comparing maps or sets by enumerable fields could silently hide changes to their contents.	-
+lib/ui/memo-equality.test.ts#6	keep	no	Ignoring order or length could leave visible columns reversed or child records missing after refresh.	-
+lib/ui/memo-equality.test.ts#7	keep	no	Identity comparison of rebuilt assignments or columns would rerender every unchanged job after each save.	-
+lib/ui/memo-equality.test.ts#8	keep	yes	Comparing only identifiers could leave changed job or parent project data stale after a refresh.	-
+lib/ui/memo-equality.test.ts#9	keep	yes	Ignoring optional keys could leave a parking reason missing or visible after removal.	-
+lib/ui/memo-equality.test.ts#10	keep	yes	A comparator could leave old assignees, pending status or the wrong parent project attached to a job.	-
+lib/ui/memo-equality.test.ts#11	keep	no	Comparing reconstructed child rows or assignment maps by reference would rerender unchanged projects on every route refresh.	-
+lib/ui/memo-equality.test.ts#12	keep	yes	Skipping changed child jobs, customer mappings or assignments could show incorrect project details and edit choices.	-
+lib/ui/memo-equality.test.ts#13	keep	yes	Applying the sparse save response verbatim could erase a still-parked job's visible reason.	-
+lib/ui/memo-equality.test.ts#14	keep	yes	Preserving a previous reason unconditionally would leave an active job labeled with obsolete parking information.	-
+lib/ui/memo-equality.test.ts#15	keep	no	Hiding title and number columns could leave indistinguishable record links for screen readers.	-
+lib/ui/memo-equality.test.ts#16	keep	no	Ignoring saved column preferences in the loading table would shift cells as the actual results arrive.	-
+lib/ui/memo-equality.test.ts#17	delete	no	Leaving a project priority cell blank instead of showing a dash changes no state, priority or action.	nothing, accepted
+lib/ui/memo-equality.test.ts#18	keep	yes	Including cancelled jobs in completion or parking counts could misstate project status on either layout.	-
+lib/ui/month-block-drag.test.ts#1	keep	yes	Moving recorded blocks by elapsed days could shift Berlin start, break and midnight timestamps across clock changes on foreign devices.	-
+lib/ui/month-block-drag.test.ts#2	keep	yes	Using device dates at month boundaries could admit closed-period moves or reject the last open Berlin day.	-
+lib/ui/month-block-drag.test.ts#3	keep	yes	Comparing device calendar days could turn an unchanged drop into a write or skip a genuine adjacent-day move.	-
+lib/ui/month-block-drag.test.ts#4	keep	yes	Device-local overlap checks could miss collisions on the target Berlin date, especially at either grid edge.	-
+lib/ui/month-block-drag.test.ts#5	keep	yes	Rebuilding wall times without the source offset could select the wrong repeated hour or mishandle the spring gap.	-
+lib/ui/month-block-drag.test.ts#6	keep	yes	Checking only overall duration could allow a skipped hour to erase or reverse work or a break.	-
+lib/ui/month-block-drag.test.ts#7	keep	yes	Moving a valid repeated-hour interval onto a normal day could produce a backwards time record.	-
+lib/ui/month-block-drag.test.ts#8	keep	yes	Rejecting every zero interval could prevent moving a valid break ending exactly at clock-out.	-
+lib/ui/month-block-drag.test.ts#9	keep	yes	Checking only the starting date misses overnight overlaps and can incorrectly reject touching endpoints.	-
+lib/ui/month-block-drag.test.ts#10	keep	yes	Validating unshifted timestamps across the spring change could accept a collision or reject adjacent work.	-
+lib/ui/month-cell-clock-change.test.tsx#1	keep	yes	Subtracting clock labels would report three hours on both transition days instead of the elapsed two or four.	-
+lib/ui/month-cell-clock-change.test.tsx#2	keep	yes	Subtracting nominal break times across the repeated hour would overstate credited work by an hour.	-
+lib/ui/nav-names.test.ts#1	keep	yes	Office labels could replace field navigation names or differ between office roles in the actual sidebar.	-
+lib/ui/nav-names.test.ts#2	keep	yes	Unresolved roles could briefly receive another role's labels or lose fixed navigation names.	-
+lib/ui/number-table.test.tsx#1	keep	yes	A shifted phone cell index could associate counts with the wrong week or confuse missing values with zero.	-
+lib/ui/number-table.test.tsx#2	keep	no	Marking completed weeks as still running could mislead comparisons with the partial current week.	-
+lib/ui/number-table.test.tsx#3	keep	no	Missing row and group header associations could make numeric columns unintelligible to screen readers.	-
+lib/ui/number-table.test.tsx#4	keep	no	Exposing sample values outside skeleton bars could make fabricated weekly results look real while loading.	-
+lib/ui/number-table.test.tsx#5	delete	no	Changing the loading heading or placeholder week count does not affect the actual report or expose sample figures.	nothing, accepted
+lib/ui/optimistic-list-revert.test.tsx#1	keep	yes	A refused rename could leave unconfirmed data visible or restore it silently without the failure message.	-
+lib/ui/optimistic-list-revert.test.tsx#2	keep	yes	A batch refusal could leave phantom drafts or report one error per draft.	-
+lib/ui/optimistic-overlay.test.ts#1	keep	yes	Expiring updates by ID alone could replace pending edits with old or partially matching server data.	-
+lib/ui/optimistic-overlay.test.ts#2	keep	yes	Waiting for an exact match after settlement could conceal server changes or resurrect a removed record.	-
+lib/ui/optimistic-overlay.test.ts#3	keep	yes	Expiring before confirmation loses drafts, while waiting for temporary IDs after settlement duplicates server-assigned rows.	-
+lib/ui/optimistic-overlay.test.ts#4	keep	yes	Clearing the whole overlay after one deletion could drop unrelated pending edits or restore a removed row too early.	-
+lib/ui/order-record.test.tsx#1	keep	yes	Orders could allow cancellation after consumption, offer invalid receipts or lose usable actions when receipt history fails.	-
+lib/ui/organization-membership-fallback.test.tsx#1	keep	yes	Revoked membership could leave the former organization's day on the device or overwrite a newer organization selection during cleanup.	-
+lib/ui/page-error-retry.test.tsx#1	keep	no	Wiring the authenticated boundary to reset would replay a failed payload without rereading the route.	-
+lib/ui/page-error-retry.test.tsx#2	keep	no	The outer boundary could lose the route retry and leave a failed layout permanently stuck.	-
+lib/ui/personnel-own-requirement-list.test.tsx#1	keep	yes	Employees could be offered confirmation for office-only requirements when new requirement types are added.	-
