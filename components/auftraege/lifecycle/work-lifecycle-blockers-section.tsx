@@ -3,7 +3,7 @@
 import { NO_BLOCKERS, pointHeader } from './work-lifecycle-empty';
 import { Plus } from 'lucide-react';
 
-import { SectionTitle } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -93,7 +93,7 @@ export function workLifecycleBlockersSection({
   return (
     <section>
       <div className={pointHeader(record)}>
-        <SectionTitle className="text-foreground">Blocker & Parkplatz</SectionTitle>
+        <h3 {...sectionTitleProps('text-foreground')}>Blocker & Parkplatz</h3>
         {!(snapshot.targetType === 'project' && snapshot.executionState === 'cancelled') &&
           !readOnly &&
           (isManager || snapshot.targetType === 'job') && (

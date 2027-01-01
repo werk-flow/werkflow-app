@@ -19,7 +19,7 @@ import {
   type ActivityInterval,
 } from '@/lib/time-tracking/activity-intervals';
 import { intervalDurationLabel, intervalSpanLabel } from '@/lib/time-tracking/activity-interval-labels';
-import { SectionTitle } from '@/components/shared/section-title';
+import { sectionTitleProps } from '@/components/shared/section-title';
 
 /** Day, activity and span of one of the worker's times on this job. */
 function sessionLabel(interval: ActivityInterval): string {
@@ -130,9 +130,10 @@ function FieldWorkPackTimeHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <SectionTitle as="h2" id="field-time-heading" icon={<Clock className="size-4" />}>
+        <h2 id="field-time-heading" {...sectionTitleProps()}>
+          <Clock className="size-4" />
           Meine Zeit
-        </SectionTitle>
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Zeiten bleiben von Planung und Material getrennt. Der erste Start kann den Arbeitsstand beginnen.
         </p>
