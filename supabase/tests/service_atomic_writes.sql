@@ -22,14 +22,18 @@ insert into auth.users (
  '{"first_name":"Atomic","last_name":"Outsider"}', now(), now()),
 ('26104000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000', 'authenticated',
  'authenticated', 'atomic-service-employee@example.test', '', now(), '{}',
- '{"first_name":"Atomic","last_name":"Employee"}', now(), now());
+ '{"first_name":"Atomic","last_name":"Employee"}', now(), now()),
+('26104000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000', 'authenticated',
+ 'authenticated', 'atomic-service-office@example.test', '', now(), '{}',
+ '{"first_name":"Atomic","last_name":"Office"}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
 ('26104000-0000-0000-0000-000000000010', 'Atomic service SQL', '26104000-0000-0000-0000-000000000001', 'ATOMSRVA'),
 ('26104000-0000-0000-0000-000000000011', 'Atomic outsider SQL', '26104000-0000-0000-0000-000000000002', 'ATOMSRVB');
 
 insert into public.organization_members (organization_id, user_id, role) values
-('26104000-0000-0000-0000-000000000010', '26104000-0000-0000-0000-000000000003', 'employee');
+('26104000-0000-0000-0000-000000000010', '26104000-0000-0000-0000-000000000003', 'employee'),
+('26104000-0000-0000-0000-000000000010', '26104000-0000-0000-0000-000000000004', 'buero');
 
 insert into public.clients (id, organization_id, name) values
 ('26104000-0000-0000-0000-000000000020', '26104000-0000-0000-0000-000000000010', 'Atomic Kunde');
@@ -343,6 +347,7 @@ $$;
 -- Compare the saved answers and their history after repeats and refusals.
 create function pg_temp.maintenance_rows(org uuid) returns jsonb language sql as $$
   select jsonb_build_array(
+    (select jsonb_agg(j order by j.id) from public.jobs j where j.organization_id = org),
     (select jsonb_agg(d order by d.id) from public.maintenance_due_work d where d.organization_id = org),
     (select jsonb_agg(e order by e.id) from public.maintenance_due_work_events e where e.organization_id = org),
     (select jsonb_agg(l order by l.id) from public.maintenance_service_case_links l where l.organization_id = org),
@@ -496,9 +501,15 @@ $$;
 
 -- An older appointment has no claim. The first repeat sets the comparison for later ones.
 reset role;
-delete from app_private.write_attempts
-where organization_id = '26104000-0000-0000-0000-000000000010'
-  and attempt_key = '26104000-0000-0000-0000-000000000071';
+create function pg_temp.forget_claim(attempt uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from app_private.write_attempts
+  where organization_id = '26104000-0000-0000-0000-000000000010' and attempt_key = attempt;
+  if not found then raise exception 'missing claim for a saved maintenance action'; end if;
+end;
+$$;
+grant execute on function pg_temp.forget_claim(uuid) to service_role;
 set local role service_role;
 do $$
 declare
@@ -510,6 +521,7 @@ declare
   saved jsonb := pg_temp.maintenance_rows(org);
 begin
   select * into strict due from public.maintenance_due_work where id = (select linked_due from pg_temp.schedule_world);
+  perform pg_temp.forget_claim(attempt);
   if public.schedule_maintenance_visit(org, actor, due.id, due.version,
        visit || jsonb_build_object('endAt', (visit->>'endAt')::timestamptz + interval '30 minutes'),
        '[]', attempt, '{}', 'capacity', '{}', 'qualification') is distinct from due.planning_occurrence_id
@@ -531,6 +543,8 @@ declare
   other_due constant uuid := (select linked_due from pg_temp.schedule_world);
   link_key constant uuid := gen_random_uuid();
   skip_key constant uuid := gen_random_uuid();
+  link_call constant text := 'select public.link_maintenance_service_case(%L, %L, %L, %L, %L, %L, %L, %L)';
+  exception_call constant text := 'select public.set_maintenance_due_exception(%L, %L, %L, %L, %L, %L, %L)';
   reason constant text := 'Ersatzteil fehlt';
   due public.maintenance_due_work;
   service_case public.service_cases;
@@ -546,12 +560,44 @@ begin
     'originalStatement', 'Die Heizung bleibt kalt.', 'summary', 'Heizung ausgefallen',
     'chargeContext', 'unknown', 'equipmentIds', '[]'::jsonb), actor, gen_random_uuid());
 
+  -- A refusal must leave the key free for a corrected request, including a different operation.
+  perform pg_temp.expect_refusal('stale first link', format(link_call,
+    org, due.maintenance_plan_id, due.id, service_case.id, due.version - 1, reason, actor, skip_key
+  ), 'maintenance_stale_version');
+  perform pg_temp.expect_refusal('invalid first exception status', format(exception_call,
+    org, due.id, due.version, 'open', reason, actor, link_key
+  ), 'maintenance_due_exception_status_invalid');
+  perform pg_temp.expect_refusal('short first exception reason', format(exception_call,
+    org, due.id, due.version, 'skipped', 'x', actor, link_key
+  ), 'maintenance_reason_required');
+
   first_link := public.link_maintenance_service_case(
     org, due.maintenance_plan_id, due.id, service_case.id, due.version, reason, actor, link_key);
   saved := pg_temp.maintenance_rows(org);
   if public.link_maintenance_service_case(org, due.maintenance_plan_id, due.id, service_case.id,
        due.version + 1, ' ' || reason || ' ', actor, link_key) is distinct from first_link
   then raise exception 'a repeated service case link lost the first answer'; end if;
+  -- A lost answer can leave either the original or the refreshed version in the dialog.
+  for version_offset in 0..1 loop
+    perform pg_temp.expect_refusal('exception after link', format(exception_call,
+      org, due.id, due.version + version_offset, 'skipped', reason, actor, link_key
+    ), 'attempt_changed');
+  end loop;
+  perform pg_temp.expect_refusal('another manager repeating a link', format(link_call,
+    org, due.maintenance_plan_id, due.id, service_case.id, due.version + 1, reason,
+    '26104000-0000-0000-0000-000000000004', link_key
+  ), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed plan on a link', format(link_call,
+    org, gen_random_uuid(), due.id, service_case.id, due.version + 1, reason, actor, link_key
+  ), 'attempt_changed');
+  -- Before claims, the event alone must reject a changed first retry.
+  perform pg_temp.forget_claim(link_key);
+  perform pg_temp.expect_refusal('changed reason on an older link', format(link_call,
+    org, due.maintenance_plan_id, due.id, service_case.id, due.version + 1, 'changed', actor, link_key
+  ), 'attempt_changed');
+  if public.link_maintenance_service_case(org, due.maintenance_plan_id, due.id, service_case.id,
+       due.version + 1, reason, actor, link_key) is distinct from first_link
+  then raise exception 'a link saved before claims lost its first answer'; end if;
   for changed in
     select * from (values
       ('reason', due.id, service_case.id, 'Lieferung verschoben'),
@@ -559,8 +605,7 @@ begin
       ('due item', other_due, service_case.id, reason)
     ) changes(field, due_id, case_id, note)
   loop
-    perform pg_temp.expect_refusal('changed service case link ' || changed.field, format(
-      'select public.link_maintenance_service_case(%L, %L, %L, %L, %L, %L, %L, %L)',
+    perform pg_temp.expect_refusal('changed service case link ' || changed.field, format(link_call,
       org, due.maintenance_plan_id, changed.due_id, changed.case_id, due.version, changed.note, actor, link_key
     ), 'attempt_changed');
   end loop;
@@ -576,6 +621,19 @@ begin
   if public.set_maintenance_due_exception(org, due.id, skipped.version, 'skipped', ' ' || reason || ' ', actor, skip_key)
      is distinct from skipped
   then raise exception 'a repeated exception lost the first answer'; end if;
+  perform pg_temp.expect_refusal('schedule after exception', format(
+    'select public.schedule_maintenance_visit(%L, %L, %L, %L, %L, %L, %L, %L, %L, %L, %L)',
+    org, actor, due.id, skipped.version, pg_temp.visit_occurrence('26104000-0000-0000-0000-000000000030'),
+    '[]', skip_key, '{}', 'capacity', '{}', 'qualification'
+  ), 'attempt_changed');
+  perform pg_temp.forget_claim(skip_key);
+  perform pg_temp.expect_refusal('changed reason on an older exception', format(exception_call,
+    org, due.id, skipped.version, 'skipped', 'changed', actor, skip_key
+  ), 'attempt_changed');
+  if public.set_maintenance_due_exception(org, due.id, skipped.version, 'skipped', reason, actor, skip_key)
+     is distinct from skipped
+  then raise exception 'an exception saved before claims lost its first answer'; end if;
+
   for changed in
     select * from (values
       ('reason', due.id, 'skipped', 'Lieferung verschoben'),
@@ -583,8 +641,7 @@ begin
       ('due item', other_due, 'skipped', reason)
     ) changes(field, due_id, status, note)
   loop
-    perform pg_temp.expect_refusal('changed exception ' || changed.field, format(
-      'select public.set_maintenance_due_exception(%L, %L, %L, %L, %L, %L, %L)',
+    perform pg_temp.expect_refusal('changed exception ' || changed.field, format(exception_call,
       org, changed.due_id, skipped.version, changed.status, changed.note, actor, skip_key
     ), 'attempt_changed');
   end loop;
@@ -592,12 +649,10 @@ begin
   foreach refused_actor in array array['26104000-0000-0000-0000-000000000002',
                                       '26104000-0000-0000-0000-000000000003']::uuid[]
   loop
-    perform pg_temp.expect_refusal('unauthorized service case link', format(
-      'select public.link_maintenance_service_case(%L, %L, %L, %L, %L, %L, %L, %L)',
+    perform pg_temp.expect_refusal('unauthorized service case link', format(link_call,
       org, due.maintenance_plan_id, due.id, service_case.id, skipped.version, reason, refused_actor, link_key
     ), 'maintenance_not_authorized');
-    perform pg_temp.expect_refusal('unauthorized exception', format(
-      'select public.set_maintenance_due_exception(%L, %L, %L, %L, %L, %L, %L)',
+    perform pg_temp.expect_refusal('unauthorized exception', format(exception_call,
       org, due.id, skipped.version, 'skipped', reason, refused_actor, skip_key
     ), 'maintenance_not_authorized');
   end loop;

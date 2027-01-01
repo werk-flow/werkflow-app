@@ -1,10 +1,13 @@
--- A changed retry keeps the original Wartung action and tells the office.
--- The version and the server's assignments and assessments may change between presses.
+-- One Wartung dialog keeps its key even when the office chooses another action.
+-- All three actions claim it for the manager, operation and input. Versions,
+-- assignments and assessments may change between presses. Older exceptions
+-- and links have no claim, so their saved events still check the first retry.
 -- CREATE OR REPLACE keeps the signatures, owners and grants.
 --
--- After the manager check, scheduling claims the key before locking the due item.
--- The planning and due occurrence locks follow as before. Exceptions and links
--- take their operation lock before reading the event or locking the due item.
+-- Each action checks the manager and claims the key before taking any other lock.
+-- Scheduling then locks the due item, the planning key and the due occurrence
+-- operation in that order. Exceptions and links take their operation lock
+-- before reading the event or locking the due item.
 create or replace function public.schedule_maintenance_visit(
   p_organization_id uuid,
   p_actor_id uuid,
@@ -74,7 +77,7 @@ begin
 end;
 $$;
 
--- retry-key: own-comparison — under the operation lock the saved event identifies the due item, status and trimmed reason
+-- retry-key: own-comparison — the claim uses the event operation due_exception. Older events compare the due item, status and trimmed reason
 create or replace function public.set_maintenance_due_exception(
   p_organization_id uuid,
   p_maintenance_due_work_id uuid,
@@ -94,6 +97,10 @@ declare
   v_payload jsonb := jsonb_build_object('toStatus', p_to_status);
 begin
   perform app_private.assert_maintenance_manager(p_organization_id, p_actor_id);
+  perform app_private.claim_write_attempt_step(
+    p_organization_id, p_actor_id, p_idempotency_key, 'due_exception',
+    jsonb_build_array(p_maintenance_due_work_id, p_to_status, nullif(btrim(p_reason), ''))
+  );
   perform app_private.lock_maintenance_operation(p_organization_id, 'due_exception', p_idempotency_key);
   if p_to_status not in ('skipped', 'cancelled', 'superseded') then raise exception 'maintenance_due_exception_status_invalid'; end if;
   if length(btrim(coalesce(p_reason, ''))) not between 3 and 1000 then raise exception 'maintenance_reason_required'; end if;
@@ -131,7 +138,7 @@ begin
 end;
 $$;
 
--- retry-key: own-comparison — under the operation lock the saved event identifies the due item, service case and trimmed reason
+-- retry-key: own-comparison — the claim uses the event operation due_service_case_link. Older events compare the due item, service case and trimmed reason
 create or replace function public.link_maintenance_service_case(
   p_organization_id uuid,
   p_maintenance_plan_id uuid,
@@ -152,6 +159,10 @@ declare
   v_payload jsonb := jsonb_build_object('serviceCaseId', p_service_case_id);
 begin
   perform app_private.assert_maintenance_manager(p_organization_id, p_actor_id);
+  perform app_private.claim_write_attempt_step(
+    p_organization_id, p_actor_id, p_idempotency_key, 'due_service_case_link',
+    jsonb_build_array(p_maintenance_due_work_id, p_maintenance_plan_id, p_service_case_id, nullif(btrim(p_reason), ''))
+  );
   perform app_private.lock_maintenance_operation(p_organization_id, 'due_service_case_link', p_idempotency_key);
   if length(btrim(coalesce(p_reason, ''))) not between 3 and 1000 then raise exception 'maintenance_reason_required'; end if;
   select * into v_existing from public.maintenance_due_work_events event
