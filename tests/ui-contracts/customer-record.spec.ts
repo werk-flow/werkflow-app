@@ -82,6 +82,11 @@ test('a new owner who lost access before the save is refused by reason and the d
   await page.getByRole('option', { name: 'Jana Weber' }).click();
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'update-follow-up');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject([
+    expect.any(String),
+    'todo',
+    { title: 'Freigabe für Haus 6 einholen', ownerUserId: 'contract-office' },
+  ]);
   await answerHeldWrite(page, 'owner_not_found');
 
   await expect(dialog.getByRole('alert')).toHaveText(
