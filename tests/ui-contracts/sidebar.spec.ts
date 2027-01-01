@@ -607,7 +607,11 @@ test('the focus never goes to a settings page that is out of view', async ({ pag
   await expect(trigger).toBeFocused();
 });
 
-for (const role of ['admin', 'employee'] as const) {
+for (const [role, links] of [
+  ['admin', 15],
+  ['buero', 13],
+  ['employee', 4],
+] as const) {
   test(`a failed membership read keeps the title and the navigation of ${role} on the phone`, async ({
     page,
   }) => {
@@ -619,10 +623,10 @@ for (const role of ['admin', 'employee'] as const) {
     await expect(main.getByText('Einstellungen konnten nicht geladen werden')).toBeVisible();
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
     const strip = main.getByRole('navigation', { name: 'Einstellungsbereiche' });
-    await expect(strip.getByRole('link')).toHaveCount(role === 'admin' ? 15 : 4);
+    await expect(strip.getByRole('link')).toHaveCount(links);
     await main.getByRole('button', { name: 'Einstellungsbereiche' }).click();
     await expect(page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link')).toHaveCount(
-      role === 'admin' ? 15 : 4,
+      links,
     );
   });
 }

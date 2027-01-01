@@ -25,6 +25,7 @@ test('a pack of 0 is refused at its field, and a valid pack saves as the sentenc
   await dialog.getByRole('tab', { name: 'Lieferanten', exact: true }).click();
   await expect(dialog.getByText('Art.-Nr. NR-1601 · 1 Bund = 25 Meter')).toBeVisible();
   await expect(dialog.getByText('Art.-Nr. SR-77-16 · 1 Rolle = 50 Meter')).toBeVisible();
+  await expect(dialog.getByText('Bevorzugt', { exact: true })).toHaveCount(1);
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'Großhandel Nordrohr' })
