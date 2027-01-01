@@ -551,6 +551,7 @@ export const contractReplacements: BunPlugin = {
       if (
         args.importer.endsWith('use-list-navigation.ts') ||
         args.importer.endsWith('maintenance-page-skeleton.tsx') ||
+        args.importer.endsWith('maintenance-switch-skeleton.tsx') ||
         args.importer.endsWith('/incoming/values-form.tsx') ||
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||

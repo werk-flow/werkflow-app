@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import {
   readSkeletonGeometry,
   startSkeletonGeometry,
@@ -57,7 +57,7 @@ async function refreshRoute(page: Page, state: Partial<Window['maintenancePageCo
   );
 }
 
-async function showLoading(page: Page, loading: 'route' | 'switch'): Promise<void> {
+async function showLoading(page: Page, loading: 'route' | 'page' | 'switch'): Promise<void> {
   await refreshRoute(page, { loading });
   await expect(
     region(page, 'results').getByRole('status').filter({ hasText: 'Wartung wird geladen.' }),
@@ -469,6 +469,57 @@ test('the figures and the list stand still when an organization switch ends', as
     expect(await places(), `at ${width} px`).toEqual(before);
   }
 });
+
+for (const width of [375, 1280, 1920])
+  test(`an organization switch draws the parts of the loading page in their places at ${width} px`, async ({
+    page,
+  }) => {
+    const parts = {
+      count: '[data-page-header] .h-5[data-slot="skeleton"]',
+      figure: '[data-pattern-region="figures"] .bg-panel',
+      // On a phone the search stands beside the filter button.
+      tool: '[data-pattern-region="tools"] [data-slot="skeleton"]',
+      ...(width >= 768 && { filter: '[data-pattern-region="filters"] [data-slot="skeleton"]' }),
+      tabs: '[data-pattern-region="tabs"]',
+      // The due list and the completed visits.
+      row: ':is(tbody tr, [data-slot="list-row"])',
+      visits: '#service-reports-heading',
+      create: '[data-pattern-region="primary"]',
+      ...(width >= 1536 && { preview: '[data-pattern-region="detail"]' }),
+    };
+    const frame = async (loading: 'page' | 'switch'): Promise<LoadingFrame> => {
+      await showLoading(page, loading);
+      const boxes = await page.evaluate(
+        (selectors) =>
+          Object.entries(selectors).flatMap(([name, selector]) => {
+            const drawn = Array.from(document.querySelectorAll(`main ${selector}`), (part) =>
+              part.getBoundingClientRect(),
+            ).filter((box) => box.width > 0);
+            if (!drawn.length) throw new Error(`The view draws no ${name}.`);
+            return drawn.map(({ x, y, width, height }, index) => ({
+              part: `${name}:${index}`,
+              box: { x, y, width, height },
+            }));
+          }),
+        parts,
+      );
+      return {
+        headerRetained: true,
+        skeletons: {},
+        parts: Object.fromEntries(boxes.map(({ part, box }) => [part, box])),
+      };
+    };
+    await openPage(page, width);
+    for (const address of ['', '?faellig=ueberfaellig']) {
+      await page.evaluate((href) => window.listNavigationContract.commit(href), address);
+      const route = await frame('page');
+      const change = await frame('switch');
+      expect(
+        frameBreaches(route, change),
+        JSON.stringify({ address, route: route.parts, change: change.parts }),
+      ).toEqual([]);
+    }
+  });
 
 test.describe('on a device ahead of Berlin', () => {
   test.use({ timezoneId: 'Pacific/Kiritimati' });

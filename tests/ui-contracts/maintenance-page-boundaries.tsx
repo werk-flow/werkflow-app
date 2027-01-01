@@ -3,8 +3,9 @@ import { useEffect, useReducer } from 'react';
 import ServiceListsLayout from '@/app/(app)/service/(lists)/layout';
 import {
   MaintenanceContentSkeleton,
-  MaintenanceSwitchSkeleton,
+  MaintenancePageSkeleton,
 } from '@/components/loading-states/maintenance-page-skeleton';
+import { MaintenanceSwitchSkeleton } from '@/components/loading-states/maintenance-switch-skeleton';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { MaintenanceContent } from '@/components/service/maintenance-content';
 import { MaintenanceVisitsSection } from '@/components/service/maintenance-page-parts';
@@ -28,7 +29,8 @@ declare global {
     maintenancePageContract: {
       /** Whether the workspace read fails, the page's own included. */
       failing: boolean;
-      loading: 'route' | 'switch' | false;
+      /** The lists alone, the whole page, or the page of an organization switch. */
+      loading: 'route' | 'page' | 'switch' | false;
       /** Whether the reads of the open page, its route's included, are refused for lack of access. */
       refused: boolean;
       /** Whether the completed visits stand below the lists, as on the page itself. */
@@ -107,7 +109,9 @@ export function MaintenancePageContractFixture() {
               <MaintenanceSwitchSkeleton />
             ) : (
               <ServiceListsLayout>
-                {loading ? (
+                {loading === 'page' ? (
+                  <MaintenancePageSkeleton />
+                ) : loading ? (
                   <MaintenanceContentSkeleton />
                 ) : (
                   <MaintenanceContent

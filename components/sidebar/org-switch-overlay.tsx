@@ -126,7 +126,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     '/service/wartung',
     ServiceListSwitchPlaceholder,
     () =>
-      import('@/components/loading-states/maintenance-page-skeleton').then((m) =>
+      import('@/components/loading-states/maintenance-switch-skeleton').then((m) =>
         page(m.MaintenanceSwitchSkeleton),
       ),
   ],

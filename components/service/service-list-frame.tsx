@@ -1,5 +1,5 @@
 import { CircleDashed, Layers, MapPin } from 'lucide-react';
-import type { ComponentType, ReactElement, ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
@@ -99,14 +99,13 @@ export function ServiceRows({
 }
 
 /** The organization switch replaces the whole page, including the list layout. */
-export function serviceSwitchSkeleton(action: string, List: ComponentType, menu?: ReactElement) {
+export function serviceSwitchSkeleton(action: string, List: ComponentType) {
   return function ServiceSwitchSkeleton() {
     return (
       <ListPageSkeleton
         title="Service"
         nav={<TabStripSkeleton count={SERVICE_NAV_ITEMS.length} />}
         summary={null}
-        {...(menu && { menu })}
         primary={{ label: action, docked: true }}
       >
         <List />
