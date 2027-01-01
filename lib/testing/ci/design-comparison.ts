@@ -4,7 +4,6 @@ import { sourceImportGraph } from '../evidence/group-evidence';
 import { closure } from '../selection/fast-tier';
 import { PAGE_FILES } from '../publication/shrink-only-lists';
 import { isTestInput } from '../selection/group-selection';
-import type { GitHubRead } from './list-growth-approval';
 
 // The comparison with the design that a pull request needs to convert a screen (docs/technical/drift-guard.md,
 // "Compared before converted"). `Check` runs it on a pull request's own run, never in the merge queue: the
@@ -42,7 +41,7 @@ type ComparisonInput = {
   git: (...args: string[]) => string;
   /** A file's text in a commit, null when the commit lacks it; a folder's as `committedFileText` reads it. */
   fileAt: (commit: string, file: string) => string | null;
-  read: GitHubRead;
+  read: (...args: string[]) => string | undefined;
 };
 
 type Screen = { id: string; record: string; files: string[] };

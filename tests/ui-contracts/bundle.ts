@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import { Glob, type BunPlugin } from 'bun';
 import { transformAsync } from '@babel/core';
 import { compile } from '@tailwindcss/node';
@@ -69,17 +69,12 @@ const appSource: BunPlugin = {
   },
 };
 
-/**
- * Builds one self-contained script per named fixture (fixtures/<name>.tsx), so a test loads, and depends on, only what its fixture
- * imports. A module's effects at load reach the fixtures that contain it and no others.
- */
-export async function buildContractBundle(outdir: string, fixtures: readonly string[]) {
-  return Bun.build({
+/** What every build of the named fixtures (fixtures/<name>.tsx) shares. */
+function bundleOptions(fixtures: readonly string[]) {
+  return {
     entrypoints: fixtures.map((name) => join(import.meta.dir, 'fixtures', `${name}.tsx`)),
-    outdir,
     naming: '[name].[ext]',
     target: 'browser',
-    format: 'iife',
     minify: CONTRACT_BUNDLE_MINIFY,
     define: {
       'process.env.NODE_ENV': JSON.stringify('production'),
@@ -88,14 +83,51 @@ export async function buildContractBundle(outdir: string, fixtures: readonly str
       'process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA': JSON.stringify('contract-build'),
     },
     plugins: [contractReplacements, appSource],
-  });
+  } satisfies Bun.BuildConfig;
 }
 
-/** The app's compiled stylesheet. */
-export async function buildContractStylesheet(): Promise<string> {
+/**
+ * Builds one self-contained script per named fixture, so a test loads, and depends on, only what its
+ * fixture imports. A module's effects at load reach the fixtures that contain it and no others.
+ */
+export async function buildContractBundle(outdir: string, fixtures: readonly string[]) {
+  return Bun.build({ ...bundleOptions(fixtures), outdir, format: 'iife' });
+}
+
+/** The app's compiled stylesheet, and the class names Tailwind found in the app's source. */
+export async function buildContractStylesheet(): Promise<{ css: string; scanned: string[] }> {
   const stylesheet = await compile(await readFile(join(repository, 'app/globals.css'), 'utf8'), {
     base: join(repository, 'app'),
     onDependency() {},
   });
-  return stylesheet.build(new Scanner({ sources: stylesheet.sources }).scan());
+  const scanned = new Scanner({ sources: stylesheet.sources }).scan();
+  return { css: stylesheet.build(scanned), scanned };
+}
+
+/**
+ * Writes what scripts/ci/component-specs.ts compares between two trees: which modules every fixture
+ * imports, and the stylesheet. Shared chunks keep the scripts small, which nothing here reads.
+ */
+async function writeComparison(directory: string): Promise<void> {
+  const files = await Array.fromAsync(new Glob('fixtures/*.tsx').scan(import.meta.dir));
+  const [{ metafile }, { css, scanned }] = await Promise.all([
+    Bun.build({
+      ...bundleOptions(files.map((file) => basename(file, '.tsx')).sort()),
+      format: 'esm',
+      splitting: true,
+      metafile: true,
+    }),
+    buildContractStylesheet(),
+  ]);
+  await Promise.all([
+    writeFile(join(directory, 'metafile.json'), JSON.stringify(metafile)),
+    writeFile(join(directory, 'app.css'), css),
+    writeFile(join(directory, 'scanned.json'), JSON.stringify(scanned)),
+  ]);
+}
+
+if (import.meta.main) {
+  const directory = process.argv[2];
+  if (!directory) throw new Error('Usage: bun tests/ui-contracts/bundle.ts <directory>');
+  await writeComparison(directory);
 }

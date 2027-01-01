@@ -8,7 +8,7 @@ import {
   type RouteRequestKind,
 } from '../../../lib/testing/route-render-count';
 import { REALTIME_REFRESH_COUNT_ATTRIBUTE } from '../../../lib/ui/route-refresh-signal';
-import { settled } from './steps/interaction';
+import { hydrated, hydratedAndSettled, settled } from './steps/interaction';
 
 // One save is one route render (realtime-and-caching.md, "Checklist"). This
 // helper counts the route renders of one save in one session and holds them
@@ -35,6 +35,23 @@ function isCandidate(request: Request): boolean {
 function describeRequest({ request, kind }: Observed): string {
   const url = new URL(request.url());
   return `${kind} ${request.method()} ${url.pathname}`;
+}
+
+async function refreshCount(page: Page): Promise<number> {
+  return Number((await page.locator('html').getAttribute(REALTIME_REFRESH_COUNT_ATTRIBUTE)) ?? '0');
+}
+
+/**
+ * The route refreshes this document ran by itself: after another session's change, or when Back
+ * missed a tick. A loaded page also refreshes once its Realtime channel has joined, and again for
+ * a section that hydrates after the join. Neither shows a busy signal before, so the count waits
+ * for both, or the step after it would seem to refresh the page.
+ */
+export async function routeRefreshes(page: Page): Promise<number> {
+  await hydratedAndSettled(page);
+  await hydrated(page);
+  await settled(page);
+  return refreshCount(page);
 }
 
 /** Starts counting the route renders of `page`; `forSave` judges one save of the journey. */
@@ -88,16 +105,12 @@ export function observeRouteRenders(
       .toBe(0);
   }
 
-  async function echoRefreshes(): Promise<number> {
-    const count = await page.locator('html').getAttribute(REALTIME_REFRESH_COUNT_ATTRIBUTE);
-    return Number(count ?? '0');
-  }
-
   return {
     forSave: async (save, act) => {
       await quiet();
       const start = observed.length;
-      const echoesBefore = await echoRefreshes();
+      // A save that opens its page itself can start on a blank tab, which joins nothing.
+      const echoesBefore = page.url() === 'about:blank' ? 0 : await routeRefreshes(page);
       newDocument = false;
       open = true;
       await act();
@@ -106,7 +119,7 @@ export function observeRouteRenders(
       const renders = observed
         .slice(start)
         .filter((entry) => entry.kind !== 'in-flight' && rendersRoute(entry.kind));
-      const echoes = (await echoRefreshes()) - (newDocument ? 0 : echoesBefore);
+      const echoes = (await refreshCount(page)) - (newDocument ? 0 : echoesBefore);
       const ownRenders = renders.length - echoes;
       test.info().annotations.push({
         type: 'route-renders',

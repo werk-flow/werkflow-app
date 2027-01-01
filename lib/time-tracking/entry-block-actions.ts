@@ -59,10 +59,10 @@ async function checkAndSaveBlock(
     if (refusal) return refusal;
     const { error } = await admin.rpc('save_time_entry_block', {
       p_actor_id: userId,
-      p_organization_id: orgId,
       p_user_id: edit.userId,
       p_timeline_revision: timeline.revision,
       ...blockWrite(edit, edit.addedBreaks),
+      p_organization_id: orgId,
     });
     if (!error) return { success: true };
     if (error.message !== 'timeline_changed')
@@ -155,10 +155,10 @@ export async function deleteEntry(
       return { success: false, error: 'period_closed' };
     const { error } = await admin.rpc('save_time_entry_block', {
       p_actor_id: userId,
-      p_organization_id: orgId,
       p_user_id: named.userId,
       p_timeline_revision: timeline.revision,
       ...blockWrite(edit),
+      p_organization_id: orgId,
     });
     if (!error) return { success: true };
     // Other time of the organization was written in between: nothing is deleted, and a new try checks it.

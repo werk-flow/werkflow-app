@@ -123,24 +123,16 @@ describe(RULE, () => {
     expect(await reported(source, 'scripts/ci/machine-runner.ts')).toEqual([3]);
   });
 
-  test('accepts failures and a handler-local reason, including a concise callback', async () => {
+  test('accepts a failure and a handler-local reason', async () => {
     for (const body of [
       'throw error;',
-      '// eslint-disable-next-line no-restricted-syntax -- The awaiting caller receives the same rejection.\nreturn undefined;',
-      'return false;',
-      "return { success: false, error: 'unavailable' };",
-      'process.exit(1);',
       '// -- A missing optional cache is rebuilt from the authoritative source.\nreturn null;',
-      '/* -- Cleanup follows the recorded outcome and cannot change it. */',
     ]) {
       expect(
         await reported(`async function check() { try { await read(); } catch (error) { ${body} } }`),
       ).toEqual([]);
       expect(await reported(`read().catch((error) => { ${body} });`)).toEqual([]);
     }
-    expect(
-      await reported('read().catch(() => /* -- Invalid JSON is refused by the next schema parse. */ null);'),
-    ).toEqual([]);
   });
 
   test('does not borrow a reason or a return from a nested callback', async () => {

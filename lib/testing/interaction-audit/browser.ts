@@ -83,8 +83,9 @@ function hasHandler(element: HTMLElement | SVGElement, name: string): boolean {
       const props: unknown = Reflect.get(element, key);
       return props !== null && typeof props === 'object' && typeof Reflect.get(props, name) === 'function';
     });
+  // React puts an empty `onclick` on the containers it renders into, roots and portals alike.
   return (
-    !keys.some((key) => key.startsWith('__reactContainer')) &&
+    !keys.some((key) => key.startsWith('_reactListening')) &&
     typeof Reflect.get(element, name.toLowerCase()) === 'function'
   );
 }

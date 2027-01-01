@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useReducer, useState } from 'react';
+import { useCallback, useMemo, useReducer, useState, type Dispatch, type SetStateAction } from 'react';
 import { mondayOf } from '@/lib/calendar/board-layout';
 import { toLocalDateString } from '@/lib/utils';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
@@ -39,6 +39,22 @@ function useCalendarAnchor(initialDate: string | undefined, todayIso: string) {
   };
 }
 
+/** The two arrows move by what the view shows. */
+function useCalendarSteps(
+  setCurrentDate: Dispatch<SetStateAction<Date>>,
+  view: CalendarView,
+  horizonWeeks: CalendarPreferences['horizonWeeks'],
+) {
+  const step = useCallback(
+    (direction: 1 | -1) =>
+      setCurrentDate((previous) => shiftCalendarDate(previous, view, direction, horizonWeeks)),
+    [setCurrentDate, view, horizonWeeks],
+  );
+  const handlePrevious = useCallback(() => step(-1), [step]);
+  const handleNext = useCallback(() => step(1), [step]);
+  return { handlePrevious, handleNext };
+}
+
 /**
  * What the calendar shows: the saved preferences, the view (itself a
  * preference), the anchor date and the read window that follows them (PF-01),
@@ -47,6 +63,7 @@ function useCalendarAnchor(initialDate: string | undefined, todayIso: string) {
  */
 export function useCalendarViewState({
   phone,
+  isAdminOrManager,
   organizationId,
   initialPreferences,
   initialView,
@@ -54,6 +71,7 @@ export function useCalendarViewState({
   todayIso,
 }: {
   phone: boolean;
+  isAdminOrManager: boolean;
   organizationId: string;
   initialPreferences: CalendarPreferences;
   initialView: CalendarView;
@@ -64,6 +82,7 @@ export function useCalendarViewState({
   const { preferences, updatePreferences: savePreferences } = useCalendarPreferences(
     organizationId,
     initialPreferences,
+    isAdminOrManager,
   );
   // A calendar left open overnight renders its container once at the date
   // change, so the container's `todayIso` read moves to the new day.
@@ -102,14 +121,7 @@ export function useCalendarViewState({
     [currentDate, view, preferences.horizonWeeks],
   );
 
-  const handlePrevious = useCallback(
-    () => setCurrentDate((previous) => shiftCalendarDate(previous, view, -1, preferences.horizonWeeks)),
-    [setCurrentDate, view, preferences.horizonWeeks],
-  );
-  const handleNext = useCallback(
-    () => setCurrentDate((previous) => shiftCalendarDate(previous, view, 1, preferences.horizonWeeks)),
-    [setCurrentDate, view, preferences.horizonWeeks],
-  );
+  const { handlePrevious, handleNext } = useCalendarSteps(setCurrentDate, view, preferences.horizonWeeks);
   const handleOpenDay = useCallback((date: Date) => setView('day', date), [setView]);
 
   return {

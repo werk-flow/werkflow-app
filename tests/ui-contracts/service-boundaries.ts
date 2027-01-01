@@ -1,5 +1,5 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
@@ -120,9 +120,10 @@ function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
-      // The auth URL contracts record every Auth request at Playwright's network boundary.
+      // The auth URL contracts record every Auth request at Playwright's network boundary,
+      // and „Eintrag Details“ reads the job it links to there.
       if (
-        window.uiContractFixture.startsWith('auth-url-') &&
+        (window.uiContractFixture.startsWith('auth-url-') || window.uiContractFixture === 'entry-details') &&
         String(input instanceof Request ? input.url : input).startsWith(CONTRACT_SUPABASE_URL)
       ) {
         return browserFetch(input, init);
@@ -279,18 +280,27 @@ export async function transferInventoryStock(input: unknown) {
   const error = await holdWrite('transfer', input);
   return error ? { success: false, error } : { success: true };
 }
-export const setJobMaterialReservation = unexpectedWrite;
+/** A fixture with a history publishes the id of each visit here, as Next's `bfcacheId`. */
+export const ContractVisit = createContext('_b_0_');
+
 export function useRouter(): {
   replace: (path: string) => void;
   refresh: () => void;
+  bfcacheId: string;
 } {
-  return {
-    replace: (path) => window.uiContractServices.navigation.push(path),
-    refresh: () => {
-      window.uiContractServices.navigation.push('refresh');
-      window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
-    },
-  };
+  const bfcacheId = useContext(ContractVisit);
+  // One object for a visit, as in Next: hooks take it as a dependency.
+  return useMemo(
+    () => ({
+      bfcacheId,
+      replace: (path: string) => window.uiContractServices.navigation.push(path),
+      refresh: () => {
+        window.uiContractServices.navigation.push('refresh');
+        window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+      },
+    }),
+    [bfcacheId],
+  );
 }
 
 /** A fixture that navigates publishes its path here, so hidden parts render with it too, as in Next. */

@@ -14,13 +14,16 @@
 /* Words and identifiers in our code that Tailwind also reads as utilities. No element uses them. */
 @source not inline('{!filter,blur,collapse,container,filter,invert,ordinal,ring,static,transform}');
 
-/* `theme(inline)` writes Tailwind's constants (container widths, transition timing) into the rules that use
-   them: as a variable each costs every rule its long name. The ones below stay variables. The Grundlagen
-   page lists the weights, and a mix of an inlined black or white rounds to another alpha. */
+/* Keep spacing adjustable. Mixing an inlined black or white rounds to another alpha. */
 @theme {
   --spacing: 0.25rem;
   --color-black: #000;
   --color-white: #fff;
+}
+
+/* Inline constants in utilities to save their names in every rule. Keep the variables on :root
+   for Grundlagen and the record headings. */
+@theme static inline {
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -78,6 +81,10 @@
 @utility tab-count {
   min-width: 18px;
   padding-inline: 5px;
+}
+
+@utility tab-underline {
+  @apply absolute inset-x-0 bottom-0 h-0.75 bg-primary-text;
 }
 
 @utility press-primary {
@@ -343,11 +350,23 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   padding: 6px 6px 6px 14px;
 }
 
-/*
- * Employee phone targets reach portals too, so the field worker's shell marks the body. One
- * media block and one body selector hold them all: each utility of its own repeated both.
- */
 @layer utilities {
+  /* Wide controls keep the taller minima of clock actions, linked rows, reports and tiles. */
+  @variant sm {
+    .btn.min-h-12 {
+      --hit: 12;
+    }
+    a.row-links.min-h-13 {
+      --hit: 13;
+    }
+    .touch-target.min-h-14 {
+      --hit: 14;
+    }
+    .btn.min-h-16 {
+      --hit: 16;
+    }
+  }
+
   @variant max-sm {
     /* Extend the tab's hit box halfway into each gap without widening its underline.
        The first tab also reaches into the page inset, so even “Tag” has a 44 px target. */
@@ -362,24 +381,36 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
         }
       }
     }
-    .list-tools .field-worker-target,
-    body:has([data-field-worker])
-      :is(.field-worker-target:not(.view-tabs > *), .field-worker-row-links a[href]) {
+    .list-tools .touch-target {
       @apply min-h-11 min-w-11;
     }
+  }
+
+  /* The employee shell marks the document so targets in portals grow too. */
+  @media (width < theme(--breakpoint-sm)), (pointer: coarse) {
     body:has([data-field-worker]) {
-      :is(.field-worker-link, .field-worker-row-links a[href]) {
+      @variant sm {
+        .touch-heading {
+          padding-right: var(--touch);
+        }
+      }
+      /* Fixed calendar tracks must grow with their controls. The phone month has no day lanes. */
+      :is(.touch-target, .view-tabs, aside.rail > :first-child, .row-links a[href], a.row-links):not(
+        [data-day-row] *,
+        [data-plantafel] *,
+        [data-month-view]:has([data-month-day]) *
+      ) {
+        min-height: max(var(--touch), var(--spacing) * var(--hit, 0));
+        min-width: var(--touch);
+      }
+      :is(.field-worker-link, .row-links a[href]) {
         @apply inline-flex items-center;
       }
-      .field-worker-auto-height {
+      .touch-frame {
         @apply h-auto;
       }
-      .field-worker-calendar {
-        --cell-size: --spacing(11);
-      }
-      .field-worker-day-heading {
-        gap: 0;
-        @apply px-0.5;
+      .touch-calendar {
+        --cell-size: var(--touch);
       }
       .field-worker-action-space {
         @apply pr-14;
@@ -573,7 +604,9 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   --font-figure: var(--font-number);
   --font-figure--font-feature-settings: 'ss20';
   --default-mono-font-family: var(--font-text);
+}
 
+@theme static inline {
   /* Corners. xs: a ticked box or a key cap; sm: a pill, a calendar entry, a menu line; md: a control;
      lg: a card, a menu, a dialog. */
   --radius-*: initial;
@@ -581,7 +614,9 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+}
 
+@theme {
   /* Only what floats over the page casts a shadow. float: a bar, a button or a message over the page;
      pop: a menu, a panel or a dialog. */
   --shadow-*: initial;
@@ -636,6 +671,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
 }
 
 :root {
+  --touch: max(44px, --spacing(11));
   --text-greeting-phone: 1.5rem;
   /* List figures keep the desktop size on the phone. */
   --text-figure-key-full: 2rem;

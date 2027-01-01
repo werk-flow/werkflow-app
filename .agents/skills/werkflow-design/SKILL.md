@@ -87,7 +87,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 ## Shape, type and focus
 
 - Corners: `rounded-xs` a ticked box or a key cap, `rounded-sm` a pill or a calendar entry, `rounded-md` a control, `rounded-lg` a card, a menu or a dialog. Only what floats casts a shadow: `shadow-float` a message or a button, `shadow-pop` a menu, a panel or a dialog.
-- Size steps carry hierarchy; the smallest size for a sentence is `text-xs`, and `text-2xs` is only for counters, initials and key caps. The tokens adapt to phones, so add no phone size variant.
+- Use at least `text-xs` for sentences. Reserve `text-2xs` for counters, initials, key caps and [week grid place labels](calendar.md). Tokens adapt to phones, so add no phone size variant.
 - A page never names a font. Text is the default, a heading element or `CardTitle` takes the heading font, and a key figure, a running time or a calendar time takes `figureClass(step)` (`components/ui/figure.ts`). Numbers in a table or a sentence stay in the text font with `tabular-nums`.
 - The fonts live in `fonts/`, built by `fonts/build.py`. Both hold every character the interface draws (`lib/conventions/font-characters.test.ts`); add a new one in the script.
 - Every font is `optional` and preloaded, so a late font never moves the page (`lib/conventions/root-font-wiring.test.ts`). A font that misses the first paint leaves its stand-in until the next load: keep it as wide and high as its font (`tests/ui-contracts/foundation.spec.ts`).
@@ -102,7 +102,7 @@ Tier 3. Diverge when one clearly does not fit, and record why.
 - No page scrolls sideways at any width; only a `ScrollRegion` does. Columns follow the content width: tracks are `minmax(0, …)`, a toolbar wraps. Full height is `h-dvh`, never `h-screen` or `vh`.
 - The sidebar shows every grouped link and the profile card at 1280 × 800 for every role (`tests/ui-contracts/sidebar.spec.ts`). Its `rail` turns the color roles navy.
 - The clock dock owns the bottom edge, on phones above the tab bar. New floating layers are registered in the fixed-position lint; the layout audit proves it free.
-- Inside `data-field-worker`, the registry grows buttons, tabs and row links to 44 × 44 px on phones.
+- `data-field-worker` buttons, tabs and row links reach 44 × 44 px below 640px or with `pointer: coarse`.
 - No box inside a box. A card frames a separate object; space, type and dividers separate sections.
 
 ## Dialogs and confirmations

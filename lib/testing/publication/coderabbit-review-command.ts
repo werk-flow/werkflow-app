@@ -12,7 +12,7 @@ function hasArgument(argumentsToCheck: readonly string[], acceptedArguments: Rea
 }
 
 /** Reads a stored review or the help text: no new review runs, so no review record follows. */
-export function isStoredReviewCommand(rawArguments: readonly string[]): boolean {
+function isStoredReviewCommand(rawArguments: readonly string[]): boolean {
   const suppliedArguments = rawArguments.filter((argument) => argument !== '--');
   return (
     suppliedArguments[0] === 'findings' ||

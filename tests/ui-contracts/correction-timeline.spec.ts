@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MAX_TIMELINE_ROWS } from '@/lib/time-corrections/timeline';
 import type { PlannedVisitsAnswer } from './correction-timeline-boundaries';
 import { openContractFixture } from './open-fixture';
 
@@ -90,6 +91,21 @@ test('the planned visit prefills the timeline, and another person never inherits
   ]);
 });
 
+test('the last possible activity takes „Tätigkeit hinzufügen“ away and keeps the focus in the timeline', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'correction-timeline');
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  await answerPlannedVisits(page, visitOfPersonA);
+  const add = timeline.getByRole('button', { name: 'Tätigkeit hinzufügen', exact: true });
+  for (let count = 2; count <= MAX_TIMELINE_ROWS; count += 1) {
+    await add.press('Enter');
+    await expect(timeline.getByRole('listitem')).toHaveCount(count);
+  }
+  await expect(add).toHaveCount(0);
+  await expect(timeline.locator(':focus')).toHaveCount(1);
+});
+
 test("an edited timeline keeps its edits for another person but drops the previous person's untouched visits", async ({
   page,
 }) => {
@@ -157,4 +173,18 @@ test('returning to a day waits for its new visits and keeps the settled time fie
   await expect(from).toHaveText('07:00');
   await expect(from).toBeFocused();
   expect(await from.evaluate((field, original) => field === original, settled)).toBe(true);
+});
+
+test('an activity that leaves hands the focus to the list instead of the page', async ({ page }) => {
+  await openContractFixture(page, 'correction-timeline', { stylesheet: true });
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  await answerPlannedVisits(page, visitOfPersonA);
+  await timeline.getByRole('button', { name: 'Pause einfügen' }).press('Enter');
+  const activity = timeline.getByRole('listitem').filter({ hasText: 'Tätigkeit 1' });
+  await expect(activity).toBeFocused();
+  await expect(activity).toHaveCSS('outline-style', 'solid');
+  await timeline.getByRole('button', { name: 'Tätigkeit 2 entfernen' }).press('Enter');
+  await expect(timeline.getByRole('list')).toBeFocused();
+  await expect(timeline.getByRole('list')).toHaveCSS('outline-style', 'solid');
+  await expect(timeline.getByText('Tätigkeit 3')).toHaveCount(0);
 });

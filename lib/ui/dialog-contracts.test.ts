@@ -119,10 +119,6 @@ const exceptions: Record<string, DialogException> = {
     reason:
       'An informational list of the calendar keyboard shortcuts; nothing is edited or submitted, Escape closes it.',
   },
-  'components/kalender/entry-details-dialog.tsx#EntryDetailsDialog|Eintrag Details': {
-    kind: 'multiple-actions',
-    reason: 'Review and delete remain explicit commands; the ordinary editing form is enforced separately.',
-  },
   'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
@@ -145,10 +141,6 @@ const exceptions: Record<string, DialogException> = {
       kind: 'destructive',
       reason: 'Cancellation confirmation has no editable data and must remain explicit.',
     },
-  'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
-    kind: 'multiple-actions',
-    reason: 'Deletion remains an explicit command; non-delete correction forms are enforced separately.',
-  },
 };
 
 // Pin long forms already repaired. Short forms without a scrollable content shell
@@ -172,14 +164,6 @@ type EditingMode = { formId: string; condition: string };
 // These dialogs have command-only modes, but their ordinary editing branches
 // still require native submission. An exception cannot erase that branch.
 const editingModes: Record<string, EditingMode> = {
-  'components/kalender/entry-details-dialog.tsx#EntryDetailsDialog': {
-    formId: 'editFormId',
-    condition: 'isEditing',
-  },
-  'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog': {
-    formId: 'correctionFormId',
-    condition: "kind !== 'delete'",
-  },
   'components/auftraege/artifacts/work-artifact-dialog.tsx#WorkArtifactDialog': {
     formId: 'artifactFormId',
     condition: '!readOnly && editing',

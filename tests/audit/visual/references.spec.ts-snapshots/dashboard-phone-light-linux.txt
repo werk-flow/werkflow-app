@@ -1,8 +1,11 @@
+Start
+Die ganze Firma · nie für einzelne Personen
+KW 3, 12.01.–18.01. bis jetzt
+Wochenzahlen
+Noch keine Wochenzahlen
+Es gibt noch keine Zahlen zu Anfragen, Aufträgen, Übergaben oder Zeiten. Sobald dein Team in WerkFlow arbeitet, erscheinen die Zahlen hier.
 Kalender
 Aufgaben
-Kalender
-Einsätze
-0 geparkt
 Tag
 Woche
 Monat
@@ -23,30 +26,17 @@ Do
 15
 Fr
 16
+Ohne Termin
+3
+Einsätze
+0 geparkt
+Waschtisch im Behandlungsraum tauschen
+Praxis Dr. Wolf
+Abluft der Backstube prüfen
+Bäckerei Sommer GmbH
+Alle 3 ansehen
 Mo
 12.1.
-JB
-Jonas Becker
-0 von 56 Std.
-frei
-Ganzer Tag frei
-KS
-Kevin Schmid
-0 von 56 Std.
-frei
-Ganzer Tag frei
-MK
-Martin Krämer
-0 von 56 Std.
-frei
-Ganzer Tag frei
-SV
-Sabine Vogel
-0 von 56 Std.
-frei
-Ganzer Tag frei
-Di
-13.1.
 JB
 Jonas Becker
 0 von 56 Std.

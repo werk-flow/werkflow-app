@@ -62,6 +62,29 @@ export const CALENDAR_FILTER_RESET = {
   search: DEFAULT_CALENDAR_PREFERENCES.search,
 } satisfies Partial<CalendarPreferences>;
 
+/**
+ * What the calendar applies. An employee's toolbar offers only the view and the jobs layer, so a filter, a horizon
+ * or hidden weekends kept from an earlier office role would hide their own visits with no way back. The stored
+ * document keeps them for a return to the office.
+ */
+export function shownCalendarPreferences(
+  stored: CalendarPreferences,
+  isAdminOrManager: boolean,
+): CalendarPreferences {
+  if (isAdminOrManager) return stored;
+  return { ...DEFAULT_CALENDAR_PREFERENCES, view: stored.view, showJobs: stored.showJobs };
+}
+
+/** The document after a change. An employee can change only what their calendar applies. */
+export function changedCalendarPreferences(
+  stored: CalendarPreferences,
+  update: Partial<CalendarPreferences>,
+  isAdminOrManager: boolean,
+): CalendarPreferences {
+  if (isAdminOrManager) return { ...stored, ...update };
+  return { ...stored, view: update.view ?? stored.view, showJobs: update.showJobs ?? stored.showJobs };
+}
+
 const CALENDAR_KEY = 'calendar';
 
 /** Field-by-field lenient read: every invalid field takes its default. */
