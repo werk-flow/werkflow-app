@@ -20,7 +20,8 @@ export async function assignedIncomingRecord(
   actorId: string,
 ): Promise<PersistedSupplierRegistration> {
   const id = await surfaceFixture(world, `incoming.assigned.${organizationId}`, async () => {
-    const body = await incomingPdf('RE-2026-0418');
+    // A supplier saved for one VAT ID is proposed to every open invoice with it, and the shared upload must stay unassigned.
+    const body = await incomingPdf('RE-2026-0418', 'DE987654321');
     const { values, ruleCheck, findings } = await readOriginal(body);
     if (!values || ruleCheck !== 'passed') throw new Error('The decision fixture needs a valid invoice.');
     const supplier = await auditSupplierId(organizationId, AUDIT_INCOMING_SUPPLIER);

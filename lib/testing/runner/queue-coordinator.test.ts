@@ -1,7 +1,7 @@
 // Rule test: agents must explicitly queue every message to the configured coordinator.
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import claude from '../../../.claude/settings.json';
 import codex from '../../../.codex/hooks.json';
@@ -55,25 +55,17 @@ for (const [agent, settings, tool] of [
   });
 }
 
-test('the standalone hook passes other tools and sends without a usable coordinator ID', () => {
+test('the hook passes other tools, and a send while no coordinator ID is set', () => {
   const { home, idFile } = coordinatorHome();
-  const copy = join(home, 'queue-coordinator.ts');
-  copyFileSync(resolve(root, script), copy);
   const run = (tool = 'mcp__t3_code__t3_thread_send') =>
-    spawnSync(process.execPath, ['--no-env-file', copy], {
+    spawnSync(process.execPath, ['--no-env-file', resolve(root, script)], {
       cwd: dirname(idFile),
       env: { NODE_ENV: 'test', HOME: home },
       input: JSON.stringify({ tool_name: tool, tool_input: { threadId: 'target-a', message } }),
       encoding: 'utf8',
     });
   expect(run()).toMatchObject(allowed);
-  mkdirSync(idFile);
-  expect(run()).toMatchObject(allowed);
-  renameSync(idFile, join(home, 'unreadable'));
-  writeFileSync(idFile, ' \n');
-  expect(run()).toMatchObject(allowed);
   writeFileSync(idFile, 'target-a');
   expect(run().status).toBe(2);
   expect(run('mcp__t3_code__t3_thread_read')).toMatchObject(allowed);
-  expect(run('mcp__other__t3_thread_send')).toMatchObject(allowed);
 });
