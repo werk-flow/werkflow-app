@@ -8,7 +8,7 @@ import {
   type RouteRequestKind,
 } from '../../../lib/testing/route-render-count';
 import { REALTIME_REFRESH_COUNT_ATTRIBUTE } from '../../../lib/ui/route-refresh-signal';
-import { hydratedAndSettled, settled } from './steps/interaction';
+import { hydrated, hydratedAndSettled, settled } from './steps/interaction';
 
 // One save is one route render (realtime-and-caching.md, "Checklist"). This
 // helper counts the route renders of one save in one session and holds them
@@ -43,11 +43,14 @@ async function refreshCount(page: Page): Promise<number> {
 
 /**
  * The route refreshes this document ran by itself: after another session's change, or when Back
- * missed a tick. A loaded page also refreshes once its Realtime channel has joined, and shows no
- * busy signal before; the count waits for that, or the step after it would seem to refresh the page.
+ * missed a tick. A loaded page also refreshes once its Realtime channel has joined, and again for
+ * a section that hydrates after the join. Neither shows a busy signal before, so the count waits
+ * for both, or the step after it would seem to refresh the page.
  */
 export async function routeRefreshes(page: Page): Promise<number> {
   await hydratedAndSettled(page);
+  await hydrated(page);
+  await settled(page);
   return refreshCount(page);
 }
 
