@@ -267,7 +267,9 @@ test('article preview and row keep confirmed stock and send one operation id per
   const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
   await submit.click();
   await page.evaluate(() => window.uiContractWrites.answer?.('answer_lost'));
-  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Die Antwort ist ausgeblieben. Versuche es erneut. Bleib dafür in diesem Fenster.',
+  );
   await expect(quantity).toHaveValue('1,125');
   await expect(submit).toBeEnabled();
   await submit.click();
@@ -288,11 +290,13 @@ test('article preview and row keep confirmed stock and send one operation id per
   await quantity.fill('1,125');
   await submit.click();
   await page.evaluate(() => window.uiContractWrites.answer?.('answer_lost'));
-  await expect(dialog.getByRole('alert')).toContainText('Der Artikel konnte nicht gespeichert werden.');
+  await expect(dialog.getByRole('alert')).toContainText('Die Antwort ist ausgeblieben.');
   await quantity.fill('2');
   await submit.click();
   await page.evaluate(() => window.uiContractWrites.answer?.('material_idempotency_conflict'));
-  await expect(dialog).toContainText('Diese Buchung wurde schon mit anderen Angaben gespeichert.');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestände.',
+  );
 
   const calls = await page.evaluate(() => window.uiContractWrites.calls);
   const booking = z.object({ operationId: uuidSchema, quantity: z.number() });

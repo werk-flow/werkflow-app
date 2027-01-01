@@ -7,6 +7,7 @@ import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import { ANSWER_LOST } from '@werkflow/copy/action-messages';
 import { adjustInventoryStock, createInventoryLocation } from '@/lib/inventory/actions';
 import { upsertInventoryItem } from '@/lib/inventory/catalog-actions';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
@@ -22,7 +23,6 @@ import {
   type StockDialogState,
 } from './inventory-form-state';
 import type { PendingLocationDraft } from './inventory-locations-view';
-import { getActionErrorMessage } from './job-material-dialog-model';
 import { parseDecimalInput } from '@/lib/ui/decimal';
 
 /** What the item and stock dialogs share: one error slot and the row indicator. */
@@ -292,11 +292,11 @@ function useInventoryStockAdjuster(
         })
         .catch(() => null);
       if (!result?.success) {
-        const error = result?.error ?? 'save_failed';
+        // The dialog keeps the operation id, so only a repeat from here cannot book twice.
         setFormError(
-          error === 'material_idempotency_conflict'
-            ? getActionErrorMessage(error, 'take')
-            : getInventoryActionErrorMessage(error),
+          result
+            ? getInventoryActionErrorMessage(result.error)
+            : ANSWER_LOST + ' Bleib dafür in diesem Fenster.',
         );
         return;
       }

@@ -29,6 +29,7 @@ import {
 } from '@/lib/inventory/types';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { STOCK_ALREADY_BOOKED_MESSAGE } from './inventory-form-state';
 import { StaleStockContext } from './inventory-read';
 
 const MESSAGES = {
@@ -39,8 +40,7 @@ const MESSAGES = {
   stock_would_go_negative: 'Im Ausgangslager ist nicht genug Bestand. Prüfe die Menge.',
   stock_reserved:
     'Im Ausgangslager ist dieser Bestand für geplante Aufträge reserviert. Gib zuerst die Reservierung im Auftrag frei oder lagere weniger um.',
-  material_idempotency_conflict:
-    'Diese Buchung wurde schon mit anderen Angaben gespeichert. Schließe das Formular und prüfe die Bestände.',
+  material_idempotency_conflict: STOCK_ALREADY_BOOKED_MESSAGE,
 };
 
 export function InventoryTransferDialog({
