@@ -9,6 +9,7 @@ import { isOrgRole, type OrgRole } from '@/lib/roles';
 import type { InteractiveCalendarSession, TimeEntry } from '@/lib/time-tracking/types';
 import { ShortcutsHelp } from './board/shortcuts-help';
 import { CalendarEntryDialog } from './calendar-entry-dialog';
+import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { lazyDispatchIssueDialog } from './dispatch-issue-dialog-lazy';
 import { JobEventPopover } from './job-event-popover';
 import type { CalendarMember } from './members';
@@ -124,7 +125,27 @@ function AddEntryOverlay({
   );
 }
 
+/** The correction a drag of recorded time asks for. */
+function TimeCorrectionOverlay({
+  organizationId,
+  data,
+  mutations,
+  boardRows,
+}: Pick<CalendarDialogsProps, 'organizationId' | 'data' | 'mutations' | 'boardRows'>) {
+  if (!mutations.timeCorrectionDraft) return null;
+  return (
+    <CalendarTimeCorrectionDialog
+      organizationId={organizationId}
+      draft={mutations.timeCorrectionDraft}
+      rows={boardRows}
+      onClose={mutations.closeTimeCorrection}
+      onSubmitted={data.handleSilentRefresh}
+    />
+  );
+}
+
 type CalendarDialogsProps = {
+  organizationId: string;
   overlays: CalendarOverlays;
   parkFlow: ParkFlowState;
   data: CalendarData;
@@ -156,6 +177,8 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
   const boardRowsForForms = isAdminOrManager ? boardRows : [];
   return (
     <>
+      <TimeCorrectionOverlay {...props} />
+
       {isAdminOrManager && parkingContextJob && (
         <ParkingContextOverlay
           job={parkingContextJob}

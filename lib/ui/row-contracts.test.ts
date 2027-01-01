@@ -135,6 +135,10 @@ const SYNCHRONOUS_TABLES = [
   // payload inside the article dialog; the page's skeleton covers the read,
   // and a failed read shows „Erneut versuchen“ in the tab.
   'components/inventar/article-prices-panel.tsx',
+  // An invoice's deviations from its order. Most invoices show one sentence and no row, so
+  // comparison-skeleton.tsx holds that sentence for the section, and a failed read retries there.
+  // A row opens nothing on click.
+  'components/rechnungen/incoming/comparison.tsx',
 ];
 
 type Opening = ts.JsxOpeningElement | ts.JsxSelfClosingElement;

@@ -6,8 +6,22 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchInput } from '@/components/ui/search-input';
-import { MemberFilterLabel, MemberSelectionActions } from './calendar-view-tabs';
+import { MemberFilterLabel } from '@/components/shared/calendar-page';
 import { memberDisplayName, type CalendarMember } from './members';
+
+/** Both ends of the team filter's selection; null means every member. */
+function MemberSelectionActions({ onChange }: { onChange: (members: string[] | null) => void }) {
+  return (
+    <div className="flex gap-2">
+      <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={() => onChange(null)}>
+        Alle auswählen
+      </Button>
+      <Button variant="outline" size="sm" className="flex-1 text-xs" onClick={() => onChange([])}>
+        Keine auswählen
+      </Button>
+    </div>
+  );
+}
 
 export const layerClass = 'flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0';
 
