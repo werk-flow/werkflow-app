@@ -7,6 +7,7 @@
 // Creating a customer lists only likely duplicates of the caller's own
 // organization and saves nothing while one matches, unless confirmed.
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import {
   CALLER_ID,
   ORGANIZATION_A,
@@ -40,6 +41,8 @@ const world = installActionWorld({
     },
   ],
 });
+const refresh = mock(() => {});
+mock.module('next/cache', () => ({ refresh }));
 const {
   archiveClient,
   createClient,
@@ -53,7 +56,10 @@ const {
 
 const managerCalls = [
   ['createClient', () => createClient({ name: 'Neukunde', clientType: 'privat' })],
-  ['updateClient', () => updateClient(foreignClientId, { name: 'Umbenannt' })],
+  [
+    'updateClient',
+    () => updateClient(foreignClientId, { name: 'Umbenannt', expected: { name: 'Fremder Kunde' } }),
+  ],
   ['deleteClient', () => deleteClient(foreignClientId)],
   ['getClientDetail', () => getClientDetail(foreignClientId)],
   ['updateClientContact', () => updateClientContact(foreignContactId, { name: 'Umbenannt' })],
@@ -236,6 +242,46 @@ world.rpc = ({ name, args }) => {
   };
 };
 assert.ok((await updateClient(ownClientId, { invoiceEmail: '', invoiceDelivery: 'email' })).success);
+
+// Only the changed fields and their opened values reach the locked comparison.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'client_changed' } });
+assert.deepEqual(
+  await updateClient(ownClientId, {
+    sourceNumber: ' X-1 ',
+    invoiceDelivery: 'post',
+    notes: '',
+    expected: { sourceNumber: null, invoiceDelivery: 'email', notes: ' Office ' },
+  }),
+  { success: false, error: 'client_changed' },
+);
+assert.deepEqual(world.rpcCalls.at(-1), {
+  name: 'update_client_master',
+  args: {
+    p_actor_id: CALLER_ID,
+    p_organization_id: ORGANIZATION_A,
+    p_client_id: ownClientId,
+    p_changes: {
+      source_number: 'X-1',
+      invoice_delivery: 'post',
+      notes: null,
+      _expected: { source_number: null, invoice_delivery: 'email', notes: ' Office ' },
+    },
+  },
+});
+assert.equal(refresh.mock.calls.length, 1);
+const unknownField = { name: 'Alpha', expected: { name: 'Beta', organizationId: ORGANIZATION_B } };
+await assertRefused(
+  world,
+  [['unknown opened field', () => updateClient(ownClientId, unknownField)]],
+  { success: false, error: 'invalid_input' },
+  'none',
+);
+await assertRefused(
+  world,
+  [['unchanged customer', () => updateClient(ownClientId, { expected: {} })]],
+  { success: false, error: 'no_changes' },
+  'reads',
+);
 
 // An emptied optional field is stored as null, never as an empty string.
 world.rpc = ({ name, args }) => {

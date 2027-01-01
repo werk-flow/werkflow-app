@@ -1,5 +1,6 @@
 'use server';
 
+import { refresh } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
@@ -12,6 +13,7 @@ import {
   createContactArgumentsSchema,
   createSiteArgumentsSchema,
   nullableClientText,
+  openedClientSchema,
   updateContactArgumentsSchema,
   updateSiteArgumentsSchema,
 } from '@/lib/clients/action-schemas';
@@ -61,7 +63,9 @@ export type CreateClientInput = {
   invoiceDelivery?: InvoiceDelivery;
 };
 
-export type UpdateClientInput = Partial<CreateClientInput>;
+export type UpdateClientInput = Partial<CreateClientInput> & {
+  expected?: z.infer<typeof openedClientSchema>;
+};
 
 // Arguments arrive from the network unchecked; these schemas bound every field
 // before use. Blank names still reach the `name_required` checks below.
@@ -83,7 +87,10 @@ const createClientArgumentsSchema = z.object({
   createDespiteMatches: z.boolean().optional(),
 });
 
-const updateClientArgumentsSchema = z.object({ clientId: uuidSchema, input: clientFieldsSchema.partial() });
+const updateClientArgumentsSchema = z.object({
+  clientId: uuidSchema,
+  input: clientFieldsSchema.partial().extend({ expected: openedClientSchema.optional() }),
+});
 
 const clientRelationsArgumentsSchema = z.object({
   clientId: uuidSchema,
@@ -127,6 +134,7 @@ const masterWriteRefusal = writeRefusalFor(
     'client_already_archived',
     'client_not_archived',
     'invalid_input',
+    'client_changed',
     'contact_changed',
     'site_changed',
   ]),
@@ -254,7 +262,7 @@ export async function updateClient(
     if (!auth.success) return auth;
     const { orgId, userId, admin } = auth.context;
 
-    const changes: Record<string, string | null> = {};
+    const changes: Record<string, Json> = {};
     if (input.name !== undefined) {
       if (!input.name.trim()) return { success: false, error: 'name_required' };
       changes.name = input.name.trim();
@@ -273,6 +281,8 @@ export async function updateClient(
       return { success: false, error: 'no_changes' };
     }
 
+    if (input.expected) changes._expected = openedColumns(input.expected);
+
     // The function writes one history entry per changed identity field.
     const { data, error } = await admin.rpc('update_client_master', {
       p_actor_id: userId,
@@ -282,7 +292,12 @@ export async function updateClient(
     });
     if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
     if (error?.code === '23505') return { success: false, error: 'customer_number_taken' };
-    if (error || !data) return masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
+    if (error || !data) {
+      const failure = masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
+      // Both editors keep their draft while the response refreshes the page behind it.
+      if (failure.error === 'client_changed') refresh();
+      return failure;
+    }
 
     return { success: true, client: toClient(data) };
   } catch (error) {

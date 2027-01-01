@@ -2,7 +2,7 @@
 
 import { CheckedContact } from './fact-parts';
 import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import { Constants } from '@werkflow/database-types';
@@ -13,6 +13,7 @@ import { ContactLink } from './contact-link';
 import type { useCommunicationContactGuard } from './use-communication-contact-guard';
 
 const CLIENT_SAVE_ERROR_MESSAGES: Record<string, string> = {
+  client_changed: CHANGED_MEANWHILE,
   not_authorized: 'Du bist nicht berechtigt, Kunden zu bearbeiten.',
   name_required: 'Bitte gib einen Namen ein.',
   client_not_found: 'Der Kunde wurde nicht gefunden.',
@@ -43,19 +44,22 @@ function clientIdentityFields(
       label: 'Name',
       value: client.name,
       editableConfig: {
+        savesAsOpened: true,
         type: 'text',
         currentValue: client.name,
-        onSave: (v) => saveClientField({ name: v }),
+        onSave: (v) => saveClientField({ name: v, expected: { name: client.name } }),
       },
     },
     {
       label: 'Typ',
       value: CLIENT_TYPE_LABELS[client.clientType],
       editableConfig: {
+        savesAsOpened: true,
         type: 'select',
         currentValue: client.clientType,
         onSave: (v) =>
           saveClientField({
+            expected: { clientType: client.clientType },
             clientType: constrainedValue(Constants.public.Enums.client_type, v, 'client type'),
           }),
         options: clientTypeOptions,
@@ -66,9 +70,11 @@ function clientIdentityFields(
       shortLabel: 'Kundennr.',
       value: client.customerNumber || '—',
       editableConfig: {
+        savesAsOpened: true,
         type: 'text',
         currentValue: client.customerNumber ?? '',
-        onSave: (v) => saveClientField({ customerNumber: v }),
+        onSave: (v) =>
+          saveClientField({ customerNumber: v, expected: { customerNumber: client.customerNumber } }),
         placeholder: 'z. B. K-1001',
       },
     },
@@ -77,9 +83,10 @@ function clientIdentityFields(
       shortLabel: 'Kundennr. im Altsystem',
       value: sourceNumber || '—',
       editableConfig: {
+        savesAsOpened: true,
         type: 'text',
         currentValue: sourceNumber ?? '',
-        onSave: (v) => saveClientField({ sourceNumber: v }),
+        onSave: (v) => saveClientField({ sourceNumber: v, expected: { sourceNumber } }),
         placeholder: 'Nummer aus dem bisherigen Programm',
       },
     },
@@ -111,9 +118,10 @@ function clientContactFields(
       label: 'Telefon',
       value: contactLink('phone', client.phone),
       editableConfig: {
+        savesAsOpened: true,
         type: 'text',
         currentValue: client.phone ?? '',
-        onSave: (v) => saveClientField({ phone: v }),
+        onSave: (v) => saveClientField({ phone: v, expected: { phone: client.phone } }),
         placeholder: 'Telefonnummer',
       },
     },
@@ -121,9 +129,10 @@ function clientContactFields(
       label: 'E-Mail',
       value: contactLink('email', client.email),
       editableConfig: {
+        savesAsOpened: true,
         type: 'text',
         currentValue: client.email ?? '',
-        onSave: (v) => saveClientField({ email: v }),
+        onSave: (v) => saveClientField({ email: v, expected: { email: client.email } }),
         placeholder: 'E-Mail-Adresse',
       },
     },
@@ -131,9 +140,10 @@ function clientContactFields(
       label: 'Adresse',
       value: client.address || '—',
       editableConfig: {
+        savesAsOpened: true,
         type: 'textarea',
         currentValue: client.address ?? '',
-        onSave: (v) => saveClientField({ address: v }),
+        onSave: (v) => saveClientField({ address: v, expected: { address: client.address } }),
         placeholder: 'Straße, PLZ, Ort',
       },
     },
@@ -141,9 +151,10 @@ function clientContactFields(
       label: 'Notizen',
       value: client.notes || '—',
       editableConfig: {
+        savesAsOpened: true,
         type: 'textarea',
         currentValue: client.notes ?? '',
-        onSave: (v) => saveClientField({ notes: v }),
+        onSave: (v) => saveClientField({ notes: v, expected: { notes: client.notes } }),
         placeholder: 'Interne Notizen',
       },
     },

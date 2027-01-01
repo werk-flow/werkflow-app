@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -16,7 +17,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_authorized: 'Du bist nicht berechtigt, Kunden zu verwalten.',
   name_required: 'Bitte gib einen Namen ein.',
   client_not_found: 'Kunde nicht gefunden.',
-  no_changes: 'Keine Änderungen vorgenommen.',
+  client_changed: CHANGED_MEANWHILE,
   update_failed: 'Fehler beim Aktualisieren des Kunden.',
 };
 
@@ -28,24 +29,27 @@ interface EditClientDialogProps {
   onSaved?: () => void;
 }
 
-const OPTIONAL_TEXT_FIELDS = [
-  'customerNumber',
-  'email',
-  'phone',
-  'address',
-  'notes',
-  'invoiceEmail',
-] as const;
+const TEXT_FIELDS = ['name', 'customerNumber', 'email', 'phone', 'address', 'notes', 'invoiceEmail'] as const;
 
 /** An emptied field is a change; an untouched one stays out, so it never overwrites another session's edit. */
 function clientEditInput(values: ClientFormValues, original: ClientFormValues): UpdateClientInput {
-  const input: UpdateClientInput = { name: values.name.trim(), clientType: values.clientType };
-  for (const field of OPTIONAL_TEXT_FIELDS) {
+  const input: UpdateClientInput = {};
+  const expected: Partial<ClientFormValues> = {};
+  for (const field of TEXT_FIELDS) {
     const value = values[field].trim();
-    if (value !== original[field].trim()) input[field] = value;
+    if (value === original[field].trim()) continue;
+    input[field] = value;
+    expected[field] = original[field];
   }
-  if (values.invoiceDelivery !== original.invoiceDelivery) input.invoiceDelivery = values.invoiceDelivery;
-  return input;
+  if (values.clientType !== original.clientType) {
+    input.clientType = values.clientType;
+    expected.clientType = original.clientType;
+  }
+  if (values.invoiceDelivery !== original.invoiceDelivery) {
+    input.invoiceDelivery = values.invoiceDelivery;
+    expected.invoiceDelivery = original.invoiceDelivery;
+  }
+  return { ...input, expected };
 }
 
 function clientEditDraft(client: Client): { values: ClientFormValues; original: ClientFormValues } {
@@ -103,14 +107,15 @@ function useEditClientForm({ client, open, onOpenChange, onSaved }: EditClientDi
 
       const result = await runUpdate(client.id, input);
 
-      if (result.success) {
-        onOpenChange(false);
-        onSaved?.();
-        showBanner({ variant: 'success', message: 'Kunde gespeichert.' });
-        router.refresh();
-      } else {
+      if (!result.success && result.error !== 'no_changes') {
         setFailure(result.error);
+        return;
       }
+      onOpenChange(false);
+      showBanner({ variant: 'success', message: 'Kunde gespeichert.' });
+      if (!result.success) return;
+      onSaved?.();
+      router.refresh();
     } catch {
       setFailure('unexpected_error');
     }
