@@ -1,9 +1,9 @@
-import { addLocalDays } from '@werkflow/domain/berlin';
-import { isJsonRecord } from '@/lib/supabase/json';
+import { isJsonRecord, jsonRecordOrEmpty } from '@/lib/supabase/json';
+import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { distributeCreditedMinutes } from './export';
 import { PAYROLL_ACCOUNT_EVENT_KINDS, type PayrollExportSources } from './payroll-export-sources';
-import { getBerlinInstant } from './period-sources';
 import { countStandbyAllowance, toStandbyAllowanceRules } from './standby-allowance';
+import type { Json } from '@werkflow/database-types';
 import type {
   PayrollExportAllowanceRow,
   PayrollExportAllocationRow,
@@ -34,10 +34,17 @@ function isPayrollAccountEventKind(kind: string): kind is (typeof PAYROLL_ACCOUN
   return PAYROLL_ACCOUNT_EVENT_KINDS.some((payrollKind) => payrollKind === kind);
 }
 
-/** Every row of the export, each list sorted by row id. */
+/** The policy versions each employee's days followed when the month was prepared, by employee and date. */
+type PreparedPolicies = ReadonlyMap<string, ReadonlyMap<string, { id: string } | null>>;
+
+/**
+ * Every row of the export, each list sorted by row id. Without `preparedPolicies`, a day without
+ * recorded time names the version of the month's last day.
+ */
 export function buildPayrollExportRows(
   sources: PayrollExportSources,
   period: { period_start_date: string; period_end_date: string },
+  preparedPolicies: PreparedPolicies = new Map(),
 ): PayrollExportRows {
   const { calculation, employeeMappings, codeMappings, employeeResults, employeeIds } = sources;
   const { dailyResults, resultSources, accountEvents, correctionRequests, correctionApplications } = sources;
@@ -72,6 +79,7 @@ export function buildPayrollExportRows(
     dailyResults,
     employeeResults,
     accountEvents,
+    policyVersionOf: dailyPolicyVersions(sources, period, preparedPolicies),
     resultById,
     resultByEmployeeRecordId,
     externalByEmployee,
@@ -148,19 +156,70 @@ type PayrollValueInput = {
 
 type AppendPayrollValue = (input: PayrollValueInput) => void;
 
+type PayrollDailyResult = PayrollExportSources['dailyResults'][number];
+
+/**
+ * The policy version that calculated a daily row. Recorded time stores it with its sources. A day
+ * without any takes it from the policies as of the preparation, as long as those agree with every
+ * version the month stored for the employee. Otherwise it is unknown, and the row keeps the
+ * version of the month's last day.
+ */
+function dailyPolicyVersions(
+  { dailyResults, employeeResults, resultSources }: PayrollExportSources,
+  period: { period_end_date: string },
+  preparedPolicies: PreparedPolicies,
+): (daily: PayrollDailyResult, result: PayrollEmployeeResult) => string {
+  const storedByDaily = new Map<string, string>();
+  for (const { daily_result_id: dailyId, source_snapshot: snapshot } of resultSources) {
+    const { policyVersionId } = requireJsonRecord(snapshot, 'period_source_snapshot_invalid');
+    if (dailyId && typeof policyVersionId === 'string') storedByDaily.set(dailyId, policyVersionId);
+  }
+  const preparedOn = (employeeId: string, date: string) => preparedPolicies.get(employeeId)?.get(date)?.id;
+  const storedVersions = [
+    ...employeeResults.map((result) => ({
+      employeeId: result.employee_record_id,
+      date: period.period_end_date,
+      version: result.policy_version_id ?? undefined,
+    })),
+    ...dailyResults
+      .filter(({ id }) => storedByDaily.has(id))
+      .map((daily) => ({
+        employeeId: daily.employee_record_id,
+        date: daily.local_date,
+        version: storedByDaily.get(daily.id),
+      })),
+  ];
+  const contradicted = new Set(
+    storedVersions
+      .filter(({ employeeId, date, version }) => preparedOn(employeeId, date) !== version)
+      .map(({ employeeId }) => employeeId),
+  );
+  return (daily, result) => {
+    const prepared = contradicted.has(daily.employee_record_id)
+      ? undefined
+      : preparedOn(daily.employee_record_id, daily.local_date);
+    return storedByDaily.get(daily.id) ?? prepared ?? result.policy_version_id ?? '';
+  };
+}
+
+/** What rounding recorded seconds to whole minutes added, to the millisecond the database stores. */
+const roundingDeltaOf = (minutes: number, seconds: number): number =>
+  (minutes * 60_000 - Math.round(seconds * 1_000)) / 1_000;
+
 function buildPayrollValueRows(input: {
   calculation: { version: number };
   period: { period_end_date: string };
   dailyResults: PayrollExportSources['dailyResults'];
   employeeResults: PayrollExportSources['employeeResults'];
   accountEvents: PayrollExportSources['accountEvents'];
+  policyVersionOf: ReturnType<typeof dailyPolicyVersions>;
   resultById: Map<string, PayrollEmployeeResult>;
   resultByEmployeeRecordId: Map<string, PayrollEmployeeResult>;
   externalByEmployee: PayrollExternalReferences;
   outputCodeFor: (valueKind: string, activityKind?: string) => string;
 }): PayrollExportValueRow[] {
   const { calculation, period, dailyResults, employeeResults, accountEvents } = input;
-  const { resultById, resultByEmployeeRecordId, externalByEmployee, outputCodeFor } = input;
+  const { policyVersionOf, resultById, resultByEmployeeRecordId, externalByEmployee, outputCodeFor } = input;
   const valueRows: PayrollExportValueRow[] = [];
   const appendValue: AppendPayrollValue = (input) => {
     if (input.minutes === 0 && (input.sourceSeconds ?? 0) === 0) return;
@@ -181,7 +240,7 @@ function buildPayrollValueRows(input: {
       calculationVersion: calculation.version,
     });
   };
-  appendDailyValues(dailyResults, resultById, appendValue);
+  appendDailyValues(dailyResults, resultById, policyVersionOf, appendValue);
   appendEmployeeResultValues(employeeResults, period, appendValue);
   appendAccountEventValues(accountEvents, resultByEmployeeRecordId, appendValue);
   return valueRows;
@@ -190,6 +249,7 @@ function buildPayrollValueRows(input: {
 function appendDailyValues(
   dailyResults: PayrollExportSources['dailyResults'],
   resultById: Map<string, PayrollEmployeeResult>,
+  policyVersionOf: ReturnType<typeof dailyPolicyVersions>,
   appendValue: AppendPayrollValue,
 ): void {
   for (const daily of dailyResults ?? []) {
@@ -198,7 +258,7 @@ function appendDailyValues(
     const common = {
       employeeRecordId: daily.employee_record_id,
       localDate: daily.local_date,
-      policyVersionId: result.policy_version_id ?? '',
+      policyVersionId: policyVersionOf(daily, result),
     };
     appendValue({
       ...common,
@@ -206,7 +266,8 @@ function appendDailyValues(
       valueKind: 'source_attendance',
       sourceSeconds: Number(daily.source_seconds),
       minutes: daily.source_minutes,
-      roundingDeltaSeconds: Number(daily.rounding_delta_seconds),
+      // The stored difference belongs to the credited time; the recorded time has its own.
+      roundingDeltaSeconds: roundingDeltaOf(daily.source_minutes, Number(daily.source_seconds)),
     });
     appendValue({
       ...common,
@@ -214,6 +275,7 @@ function appendDailyValues(
       valueKind: 'effective_attendance',
       sourceSeconds: Number(daily.credited_seconds),
       minutes: daily.credited_minutes,
+      roundingDeltaSeconds: Number(daily.rounding_delta_seconds),
     });
     appendValue({
       ...common,
@@ -365,19 +427,25 @@ function buildPayrollCorrectionRows(input: {
   period: { period_start_date: string; period_end_date: string };
 }): PayrollExportCorrectionRow[] {
   const { correctionApplications, requestEmployeeById, period } = input;
-  // Facts carry any ISO offset; compare instants, not strings. Start inclusive, end exclusive.
-  const periodStart = Date.parse(getBerlinInstant(`${period.period_start_date}T00:00`));
-  const periodEnd = Date.parse(getBerlinInstant(`${addLocalDays(period.period_end_date, 1)}T00:00`));
+  // A correction belongs to the day of each fact it replaced or set, as its closed-period guard in
+  // the database counts it. A removal sets no fact. An end at 00:00 belongs to the day it ends.
+  const changesPeriod = (snapshot: Json): boolean => {
+    const { facts } = jsonRecordOrEmpty(snapshot);
+    return (Array.isArray(facts) ? facts : []).some((fact: unknown) => {
+      if (!isJsonRecord(fact) || typeof fact.timestamp !== 'string') return false;
+      const isEnd = fact.entryType === 'clock_out' || fact.entryType === 'break_end';
+      const date = entryBusinessDate({
+        timestamp: fact.timestamp,
+        entryType: isEnd ? 'clock_out' : 'clock_in',
+      });
+      return period.period_start_date <= date && date <= period.period_end_date;
+    });
+  };
   const correctionRows: PayrollExportCorrectionRow[] = (correctionApplications ?? []).flatMap(
     (application) => {
       const employeeRecordId = requestEmployeeById.get(application.request_id);
-      const snapshot: unknown = application.applied_snapshot;
-      const facts: unknown[] = isJsonRecord(snapshot) && Array.isArray(snapshot.facts) ? snapshot.facts : [];
-      const affectsPeriod = facts.some((fact) => {
-        if (!isJsonRecord(fact) || typeof fact.timestamp !== 'string') return false;
-        const instant = Date.parse(fact.timestamp);
-        return instant >= periodStart && instant < periodEnd;
-      });
+      const affectsPeriod =
+        changesPeriod(application.before_snapshot) || changesPeriod(application.applied_snapshot);
       if (!employeeRecordId || !affectsPeriod) return [];
       return [
         {

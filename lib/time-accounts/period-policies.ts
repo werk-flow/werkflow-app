@@ -45,23 +45,23 @@ function readPolicyAssignments(
   organizationId: string,
   period: { start: string; end: string },
   employeeRecordIds: readonly string[],
+  recordedUntil: string | undefined,
 ) {
   // An employee sits in one batch, so the newest assignment still comes first.
   return readInBatches(employeeRecordIds, (batch) =>
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('time_account_policy_assignments')
-          .select('employee_record_id, policy_id, valid_from, valid_until')
-          .eq('organization_id', organizationId)
-          .in('employee_record_id', [...batch])
-          .lte('valid_from', period.end)
-          .or(`valid_until.is.null,valid_until.gte.${period.start}`)
-          .order('valid_from', { ascending: false })
-          .order('id')
-          .range(from, to),
-      PERIOD_SOURCE_ROW_CAP,
-    ),
+    readCompleteRows((from, to) => {
+      const assignments = admin
+        .from('time_account_policy_assignments')
+        .select('employee_record_id, policy_id, valid_from, valid_until')
+        .eq('organization_id', organizationId)
+        .in('employee_record_id', [...batch])
+        .lte('valid_from', period.end)
+        .or(`valid_until.is.null,valid_until.gte.${period.start}`);
+      return (recordedUntil ? assignments.lte('created_at', recordedUntil) : assignments)
+        .order('valid_from', { ascending: false })
+        .order('id')
+        .range(from, to);
+    }, PERIOD_SOURCE_ROW_CAP),
   ).then(requirePeriodRows);
 }
 
@@ -83,22 +83,22 @@ function readPolicyVersions(
   organizationId: string,
   periodEnd: string,
   policyIds: readonly string[],
+  recordedUntil: string | undefined,
 ) {
   return readInBatches(policyIds, (batch) =>
-    readCompleteRows(
-      (from, to) =>
-        admin
-          .from('time_account_policy_versions')
-          .select('*')
-          .eq('organization_id', organizationId)
-          .in('policy_id', [...batch])
-          .lte('effective_from', periodEnd)
-          .order('effective_from', { ascending: false })
-          .order('version', { ascending: false })
-          .order('id')
-          .range(from, to),
-      PERIOD_SOURCE_ROW_CAP,
-    ),
+    readCompleteRows((from, to) => {
+      const versions = admin
+        .from('time_account_policy_versions')
+        .select('*')
+        .eq('organization_id', organizationId)
+        .in('policy_id', [...batch])
+        .lte('effective_from', periodEnd);
+      return (recordedUntil ? versions.lte('created_at', recordedUntil) : versions)
+        .order('effective_from', { ascending: false })
+        .order('version', { ascending: false })
+        .order('id')
+        .range(from, to);
+    }, PERIOD_SOURCE_ROW_CAP),
   ).then(requirePeriodRows);
 }
 
@@ -243,16 +243,26 @@ function assignPoliciesByDate(input: {
   return result;
 }
 
-/** The policy in force per employee and date of the period; `null` on a day without one. */
+/**
+ * The policy in force per employee and date of the period; `null` on a day without one. Versions and
+ * assignments are only ever added, so `recordedUntil` answers as the same call did at that time.
+ */
 export async function resolvePoliciesForPeriod(
   organizationId: string,
   periodStart: string,
   periodEnd: string,
   employeeRecordIds: readonly string[],
+  recordedUntil?: string,
 ): Promise<Map<string, Map<string, TimeAccountPolicy | null>>> {
   const admin = createSupabaseAdminClient();
   const [{ data: assignments }, { data: policies }] = await Promise.all([
-    readPolicyAssignments(admin, organizationId, { start: periodStart, end: periodEnd }, employeeRecordIds),
+    readPolicyAssignments(
+      admin,
+      organizationId,
+      { start: periodStart, end: periodEnd },
+      employeeRecordIds,
+      recordedUntil,
+    ),
     readPolicies(admin, organizationId),
   ]);
   const defaultPolicyId = (policies ?? []).find((policy) => policy.is_default && !policy.retired_at)?.id;
@@ -263,7 +273,13 @@ export async function resolvePoliciesForPeriod(
     ]),
   ];
   if (policyIds.length === 0) return emptyPolicyCalendar(employeeRecordIds, periodStart, periodEnd);
-  const { data: versions } = await readPolicyVersions(admin, organizationId, periodEnd, policyIds);
+  const { data: versions } = await readPolicyVersions(
+    admin,
+    organizationId,
+    periodEnd,
+    policyIds,
+    recordedUntil,
+  );
   const versionIds = (versions ?? []).map((version) => version.id);
   if (versionIds.length === 0) return emptyPolicyCalendar(employeeRecordIds, periodStart, periodEnd);
   const rules = await readPolicyVersionRules(admin, organizationId, versionIds);
