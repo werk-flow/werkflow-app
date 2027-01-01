@@ -16,8 +16,8 @@ type Owners = MaintenanceCatalogs['followUpOwners'];
 
 const ACTOR_ID = '47400000-0000-4000-8000-000000000001';
 const OWNERS: Owners = [
-  { userId: '47400000-0000-4000-8000-000000000002', name: 'Bernd Beispiel', role: 'admin' },
-  { userId: ACTOR_ID, name: 'Erika Musterfrau', role: 'buero' },
+  { userId: '47400000-0000-4000-8000-000000000002', name: 'Bernd Beispiel' },
+  { userId: ACTOR_ID, name: 'Erika Musterfrau' },
 ];
 const EVIDENCE: MaintenanceEvidenceOption[] = [
   { revisionId: '47400000-0000-4000-8000-000000000051', title: 'Wartungsprotokoll', revisionNumber: 2 },

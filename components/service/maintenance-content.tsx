@@ -11,6 +11,7 @@ import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isMaintenanceAccessRefusal } from '@/lib/maintenance/billing-types';
 import type { MaintenanceCatalogs, MaintenanceWorkspace } from '@/lib/maintenance/types';
@@ -20,6 +21,7 @@ import {
   MAINTENANCE_PAGE_PARAMS,
   type MaintenanceWorkspaceQuery,
 } from '@/lib/maintenance/workspace-page';
+import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { MaintenanceBilling, MaintenanceOfficeBoundary } from './maintenance-billing';
 import { billingFilter, dueFilter } from './maintenance-filters';
@@ -57,6 +59,8 @@ type ContentProps = {
 };
 
 export function MaintenanceContent({ initial, catalogs, query }: ContentProps): ReactElement {
+  // The page reads who can take over a follow-up, outside the lists' live view.
+  useRealtimeRouterRefresh({ tables: MEMBER_ACCESS_TABLES });
   return (
     <MaintenanceOfficeBoundary>
       <MaintenanceOfficeContent initial={initial} catalogs={catalogs} query={query} />

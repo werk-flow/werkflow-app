@@ -126,6 +126,14 @@ export const REALTIME_TABLES = [
 
 export type RealtimeTable = (typeof REALTIME_TABLES)[number];
 
+/** What decides whether a member has access now, and so who can become responsible for a record. */
+export const MEMBER_ACCESS_TABLES = [
+  'employee_records',
+  'organization_members',
+  'personnel_access_lifecycles',
+  'personnel_onboarding_requirements',
+] as const satisfies readonly RealtimeTable[];
+
 // Transport-only INSERTs become business-table DELETE invalidations. It is not
 // a domain table and must never be exposed as a consumer subscription target.
 export const REALTIME_DELETION_TABLE = 'realtime_deletions';
