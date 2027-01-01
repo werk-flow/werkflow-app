@@ -21,11 +21,11 @@ done
 case "$*" in
   *'graphql'*)
     if [[ "$*" == *--paginate* ]]; then cat "$STUB/merges"; else head -n 1 "$STUB/merges"; fi ;;
-  *'event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
+  *'/ci.yml/runs?'*'&event=pull_request'*) jq -r "$filter" "$STUB/pull_request.json" ;;
   *'/nightly.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/nightly.json" ;;
   *'/release.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/release.json" ;;
   *'/main-full-run.yml/runs?'*'&branch=main'*) jq -r "$filter" "$STUB/full_run.json" ;;
-  *'event=push&branch=main'*) jq -r "$filter" "$STUB/push.json" ;;
+  *'/ci.yml/runs?'*'&event=push&branch=main'*) jq -r "$filter" "$STUB/push.json" ;;
   *'/jobs?'*)
     echo "$run" >> "$STUB/requests"
     if grep -qx "$run" "$STUB/broken"; then echo 'gh: Server Error (HTTP 502)' >&2; exit 1; fi

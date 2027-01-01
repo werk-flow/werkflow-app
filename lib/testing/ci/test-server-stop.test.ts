@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { getListenerGroup } from '../runner/app-listener';
 import { assertAppPortFree } from '../runner/app-port';
-import { stopTestServer } from './test-server-stop';
+import { guardTestServer, stopTestServer } from './test-server-stop';
 
 const leftovers: number[] = [];
 
@@ -88,9 +88,19 @@ test('a server that missed its own cancellation loses the listener group recorde
     require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(LISTENER)}], { stdio: ['ignore', 'inherit', 'ignore'], detached: true });
     setInterval(() => {}, 1000);
   `);
-  const listener = getListenerGroup(groups.port);
-  expect(listener?.groupId).toBe(groups.listener);
-  await stopTestServer(groups.server, groups.port, listener ?? undefined);
+  const signals = ['SIGTERM', 'SIGINT'] as const;
+  const before = signals.map((signal) => process.listeners(signal));
+  const guard = guardTestServer(groups.server, groups.port);
+  try {
+    guard.observe();
+    await guard.stop();
+  } finally {
+    // The guard's own handlers would end this test process on a cancellation.
+    signals.forEach((signal, index) => {
+      for (const handler of process.listeners(signal))
+        if (!before[index]?.includes(handler)) process.off(signal, handler);
+    });
+  }
   expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
   await expect(assertAppPortFree(groups.port)).resolves.toBeUndefined();
 });

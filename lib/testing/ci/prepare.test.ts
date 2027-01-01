@@ -100,11 +100,9 @@ test('a migration that fails ends the step at the first start, with its own erro
   const started = prepare('stack', {});
   expect(started.passed).toBe(false);
   expect(started.output).toContain('SQLSTATE 42P01');
-  // Without this message a later check of the stack would hide the migration's error.
-  expect(started.output).toContain(
-    '::error title=Prepare::supabase start --exclude studio,imgproxy ended with 1.',
-  );
   expect(read('calls').match(/^supabase start/gm)).toHaveLength(1);
+  // A later check of the stack would hide the migration's error behind its own.
+  expect(read('calls').trim().split('\n').at(-1)).toStartWith('supabase start');
   expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
