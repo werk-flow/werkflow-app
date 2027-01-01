@@ -27,7 +27,7 @@ const DEVICE_CLOCK_WRONG: Verdict = { outcome: 'conflict', code: 'device_clock_w
 const TWO_SESSIONS: Parameters<typeof keepLateChain>[2] = [
   ['start', '2026-11-09T07:00:00.000Z'],
   ['switch', '2026-11-09T08:00:00.000Z'],
-  ['start', '2026-11-09T08:30:00.000Z'],
+  ['return', '2026-11-09T08:30:00.000Z'],
   ['end', '2026-11-09T09:00:00.000Z'],
   ['start', '2026-11-09T10:00:00.000Z'],
   ['end', '2026-11-09T11:00:00.000Z'],

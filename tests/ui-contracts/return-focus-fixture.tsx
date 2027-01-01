@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { TimeBlock } from '@/components/kalender/day-view/time-block';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
-import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -50,15 +49,13 @@ const dayBlock = (id: string, hour: number) => ({
 /** Called on render only: every contract loads this module, also one whose clock stands before these entries. */
 const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
 const SUPPLIERS = ['Kupfer GmbH', 'Rohr AG'];
-const PARTS = ['Pumpe', 'Ventil'];
 
 type Change = { id: string; day: string | null };
 
 /**
  * Real time blocks on two days with a text field after them, and a row that is
  * a table's on a wide screen and a stacked one on a phone. Before the blocks,
- * entries in a tab, a picker whose popup opens a dialog, and entries in an
- * expanded section with a field that is locked while the entry's dialog is open.
+ * entries in a tab and a picker whose popup opens a dialog.
  */
 export function ReturnFocusFixture(): React.JSX.Element {
   const [blocks, setBlocks] = useState(initialBlocks);
@@ -91,8 +88,7 @@ export function ReturnFocusFixture(): React.JSX.Element {
   );
   return (
     <main className="space-y-4 p-6">
-      {/* Opens a dialog and takes no focus itself, as a drag over a calendar day does. */}
-      <h1 onDoubleClick={() => setPlainDialog('Zeile')}>Komponentenverträge</h1>
+      <h1>Komponentenverträge</h1>
       <Button variant="outline">Davor</Button>
       <section aria-label="Liste">
         <div className="hidden md:block">
@@ -122,10 +118,6 @@ export function ReturnFocusFixture(): React.JSX.Element {
         emptyMessage="Keine Person gefunden"
         action={{ label: 'Person anlegen', icon: null, onClick: () => setPlainDialog('Person anlegen') }}
       />
-      <FormDisclosure defaultOpen>
-        {entries(PARTS)}
-        <Input aria-label="Bemerkung" readOnly={open !== null} />
-      </FormDisclosure>
       {['Dienstag', 'Mittwoch'].map((day) => (
         <section key={day} aria-label={day} className="relative" style={{ height: 64, width: 900 }}>
           {blocks

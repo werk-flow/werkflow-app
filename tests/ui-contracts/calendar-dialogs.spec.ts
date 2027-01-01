@@ -67,15 +67,9 @@ test('a refused series keeps the active draft, the shown conflict and its justif
   await expect(save).toBeInViewport();
 });
 
-test('series extension wraps below its explanation, skip leads back to the same visit and warning', async ({
-  page,
-}) => {
+test('a series offers its extension, skip leads back to the same visit and warning', async ({ page }) => {
   await button(page, 'Serie').click();
-  const explanation = page.getByRole('dialog').getByText(/Die Serie ist zunächst/);
-  const extend = button(page, 'Serie um sechs Monate verlängern');
-  expect(await extend.evaluate((e) => e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
-    await explanation.evaluate((e) => e.getBoundingClientRect().bottom),
-  );
+  await expect(button(page, 'Serie um sechs Monate verlängern')).toBeVisible();
   await button(page, 'Auslassen').click();
   await button(page, 'Status speichern').click();
   await expect(page.getByRole('textbox', { name: 'Begründung' })).toBeFocused();

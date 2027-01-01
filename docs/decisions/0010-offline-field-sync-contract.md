@@ -765,3 +765,18 @@ Decided for werk-flow/werkflow-planning#1548. The text above stays as written; w
 ## Amendment 2026-12-31: a blocker and the end of a break
 
 Decided for werk-flow/werkflow-planning#1548. It limits the last sentence of the **Blocked job** point above to a job that is still in progress: there a worker can end a break despite an open blocker. When the job was interrupted during the break, a break end from after the interruption would resume it, so an open blocker or start dependency refuses it.
+
+## Amendment 2026-12-31: a booking, a correction and a photo refuse text the database cannot hold
+
+Decided for werk-flow/werkflow-planning#1551. It extends the "Text" rule of [the report draft's amendment](#amendment-2026-12-22-a-report-draft-the-server-cannot-store-as-sent-is-refused) to the note of a `material.booking`, the `reason` of a `time.correction_request` and the `fileName` of a `document.register`. Each answers `rejected` with `invalid`, and the operations behind it go on. No outcome code is new.
+
+- **Kept operations.** The phone reads a stored booking or photo by its own looser format, never by the payload's contract. One that an earlier app version kept with such a text stays readable, is sent and comes back refused. Its person books anew or takes the photo again.
+- **File names.** The person does not type a photo's name, so the phone never asks about it: a name the database cannot hold becomes the name of a photo without one.
+
+## Amendment 2027-01-01: notes beside a record the phone cannot read
+
+Decided by the E16 lead for werk-flow/werkflow-planning#1556. It applies [the rule for notes](#amendment-2026-12-24-a-time-event-of-a-device-whose-clock-is-wrong-is-not-recorded) to the phone, whose unreadable records lie in the chain itself. The web is unchanged.
+
+- **A deleted first record.** Its own verdict is unknown, because a newer version may have reinterpreted that field (invariant 8). So the first event that stays becomes a note, and nothing behind it is sent. Only a stop that waits in the secure store with another reason proves that the record was no time of a wrong clock; then the chain goes on.
+- **A record that stays.** The phone cannot mark it as a note. So a deletion that would take notes, or an unreadable first record that may be one, and leave an unreadable record fails whole. Deleting everything at once works.
+- **Why a note, not a refusal.** The clock's „Löschen“ names the whole chain, so only a tap made while its question is open stays. As a note it still shows its time, and the person files the right one and deletes it.

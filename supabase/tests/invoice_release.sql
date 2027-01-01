@@ -288,8 +288,9 @@ select pg_temp.expect_refusal('a return of a draft that waits for nothing', $sql
   select public.return_invoice('38120000-0000-4000-8000-000000000001', '38120000-0000-4000-8000-000000000010',
     pg_temp.id('blocked'), 2, gen_random_uuid(), null)
 $sql$, 'invoice_not_submitted');
+insert into ids values ('return-key', gen_random_uuid());
 select public.return_invoice('38120000-0000-4000-8000-000000000001', '38120000-0000-4000-8000-000000000010',
-  pg_temp.id('submitted'), 3, gen_random_uuid(), '  Bitte den Leistungszeitraum prüfen.  ');
+  pg_temp.id('submitted'), 3, pg_temp.id('return-key'), '  Bitte den Leistungszeitraum prüfen.  ');
 do $$
 declare
   v_release jsonb := public.get_invoice_release('38120000-0000-4000-8000-000000000010', pg_temp.id('submitted'));
@@ -308,6 +309,58 @@ begin
   end if;
 end;
 $$;
+
+-- A repeated return answers the first one only with its note, whatever spaces surround it. An empty note
+-- and none are the same. Another note is refused and writes nothing.
+insert into ids select 'unnoted', public.create_invoice('38120000-0000-4000-8000-000000000002',
+  '38120000-0000-4000-8000-000000000010', gen_random_uuid(), '38120000-0000-4000-8000-000000000020', null, null);
+select pg_temp.fill('unnoted');
+select public.submit_invoice('38120000-0000-4000-8000-000000000002', '38120000-0000-4000-8000-000000000010',
+  pg_temp.id('unnoted'), 2, gen_random_uuid());
+insert into ids values ('unnoted-key', gen_random_uuid());
+create function pg_temp.return_again(p_name text, p_key text, p_note text) returns integer language sql as $$
+  select public.return_invoice('38120000-0000-4000-8000-000000000001', '38120000-0000-4000-8000-000000000010',
+    pg_temp.id(p_name), 3, pg_temp.id(p_key), p_note)
+$$;
+select pg_temp.return_again('unnoted', 'unnoted-key', null);
+do $$
+declare
+  v_case record;
+begin
+  for v_case in select * from (values
+    ('submitted', 'return-key', 'Bitte den Leistungszeitraum prüfen.'),
+    ('unnoted', 'unnoted-key', null), ('unnoted', 'unnoted-key', ''), ('unnoted', 'unnoted-key', '  ')
+  ) as cases(name, key, note) loop
+    if pg_temp.return_again(v_case.name, v_case.key, v_case.note) is distinct from 4 then
+      raise exception 'a return of % repeated with the note "%" did not answer the first one', v_case.name, v_case.note;
+    end if;
+  end loop;
+end;
+$$;
+select pg_temp.expect_refusal(label, format('select pg_temp.return_again(%L, %L, %L)', name, key, note),
+  'attempt_changed')
+from (values
+  ('a repeated return with another note', 'submitted', 'return-key', 'Bitte die Menge prüfen.'),
+  ('a repeated return without its note', 'submitted', 'return-key', null),
+  ('a repeated return with a note the first one lacked', 'unnoted', 'unnoted-key', 'Bitte die Menge prüfen.')
+) as cases(label, name, key, note);
+do $$
+begin
+  if (select array_agg(invoice.version || ':' || coalesce(event.payload ->> 'note', 'none') order by ids.name)
+      from ids
+      join public.invoices invoice on invoice.id = ids.id
+        and invoice.organization_id = '38120000-0000-4000-8000-000000000010'
+      join public.invoice_events event on event.invoice_id = invoice.id
+        and event.organization_id = invoice.organization_id and event.event_type = 'returned'
+      where ids.name in ('submitted', 'unnoted'))
+    is distinct from array['4:Bitte den Leistungszeitraum prüfen.', '4:none']
+  then
+    raise exception 'a repeated return changed the first one';
+  end if;
+end;
+$$;
+select public.delete_invoice_draft('38120000-0000-4000-8000-000000000002', '38120000-0000-4000-8000-000000000010',
+  pg_temp.id('unnoted'), 4, gen_random_uuid());
 select pg_temp.fill('submitted', 4);
 select public.submit_invoice('38120000-0000-4000-8000-000000000002', '38120000-0000-4000-8000-000000000010',
   pg_temp.id('submitted'), 5, gen_random_uuid());

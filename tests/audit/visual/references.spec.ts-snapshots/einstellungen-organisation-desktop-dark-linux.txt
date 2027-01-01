@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Persönlich
 Profil
 Name und Profilbild
@@ -86,4 +56,3 @@ Der KI-Assistent arbeitet nur mit den Rechten der Person, die ihn nutzt. Chats s
 WerkFlow KI ist für deine Organisation noch nicht freigeschaltet.
 Gefahrenzone
 Löscht die Organisation dauerhaft inklusive Mitgliedschaften und Einladungen.
-Nicht eingestempelt

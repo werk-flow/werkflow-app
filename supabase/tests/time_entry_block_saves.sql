@@ -108,6 +108,7 @@ create temporary table refused_saves (
 ) on commit drop;
 insert into refused_saves (label, refusal, actor, person) values
 ('an employee moves the own block', 'not_authorized', 3, 3),
+('an employee moves the block of an Admin', 'not_authorized', 3, 1),
 ('Büro moves the own block', 'not_authorized', 2, 2),
 ('Büro moves the block of another Büro member', 'not_authorized', 2, 4),
 ('Büro moves the block of an Admin', 'not_authorized', 2, 1),
@@ -115,6 +116,9 @@ insert into refused_saves (label, refusal, actor, person) values
 ('Büro moves the block of a suspended Büro member', 'not_authorized', 2, 6),
 ('a stranger moves a block', 'not_a_member', 5, 3),
 ('a block of another organization', 'entry_not_found', 1, 5);
+insert into refused_saves (label, refusal, actor, person, changes, removed_ids) values
+('Büro deletes the own block', 'not_authorized', 2, 2, '[]',
+  array(select ('11470000-0000-4000-8000-00000000012' || entry)::uuid from generate_series(1, 4) entry));
 insert into refused_saves (label, refusal, versions) values
 ('no entry of the block is named', 'invalid_input', '[]'),
 ('a changed entry is missing from the block', 'invalid_input', pg_temp.versions(3) - 0),

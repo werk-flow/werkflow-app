@@ -18,6 +18,8 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SectionError } from '@/components/ui/section-error';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { setJobMaterialReservation } from '@/lib/inventory/reservation-actions';
@@ -43,7 +45,8 @@ const MESSAGES = {
   line_not_found: 'Die Materialposition gibt es nicht mehr. Schließe das Fenster und lade die Seite neu.',
   item_not_found: 'Der Artikel ist archiviert oder führt keinen Bestand.',
   location_not_found: 'Das Lager ist archiviert. Wähle ein anderes.',
-  material_line_item_changed: 'Die Materialposition wurde inzwischen geändert. Versuche es noch einmal.',
+  material_line_item_changed:
+    'Die Materialposition wurde inzwischen geändert. Schließe den Dialog, prüfe den Artikel und versuche es erneut.',
   quantity_required: 'Gib eine Menge von 0 oder mehr mit höchstens drei Nachkommastellen ein.',
 };
 const FAILED = 'Die Reservierung konnte nicht gespeichert werden. Versuche es noch einmal.';
@@ -57,16 +60,22 @@ export function JobMaterialReservationDialog({
   open,
   line,
   locations,
+  catalogFailure,
+  workCancelled,
   onOpenChange,
   reserve,
 }: {
   open: boolean;
   line: JobMaterialLine;
   locations: InventoryLocation[];
+  /** The Lager read failed; the dialog keeps the last known Lager, if any, and retries. */
+  catalogFailure: ReadFailure | null;
+  workCancelled: boolean;
   onOpenChange: (open: boolean) => void;
   reserve: Reserve;
 }) {
-  const places = reservationPlaces(line, locations);
+  const locationsUnknown = catalogFailure !== null;
+  const places = reservationPlaces(line, locations, { workCancelled, locationsUnknown });
   const form = useReservationForm({ line, places, onOpenChange, reserve });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={form.isPending}>
@@ -77,7 +86,11 @@ export function JobMaterialReservationDialog({
             <DialogDescription>{line.itemName}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <ReservationFields line={line} places={places} form={form} />
+            {catalogFailure && <SectionError failure={catalogFailure} />}
+            {/* After a failed Lager read, „Kein freier Bestand“ would be a wrong answer. */}
+            {(places.length > 0 || !locationsUnknown) && (
+              <ReservationFields line={line} places={places} form={form} workCancelled={workCancelled} />
+            )}
             <HeldPlaces line={line} places={places} form={form} />
             <ErrorText>{form.error}</ErrorText>
           </DialogBody>
@@ -92,7 +105,7 @@ export function JobMaterialReservationDialog({
             </Button>
             {places.length > 0 && (
               <Button type="submit" pending={form.isPending}>
-                Reservieren
+                {workCancelled ? 'Speichern' : 'Reservieren'}
               </Button>
             )}
           </DialogFooter>
@@ -104,14 +117,17 @@ export function JobMaterialReservationDialog({
 
 /** The Lager and the quantity, with the sentence that names the booking's effect. */
 function ReservationFields({
+  workCancelled,
   line,
   places,
   form,
 }: {
+  workCancelled: boolean;
   line: JobMaterialLine;
   places: ReservationPlace[];
   form: ReturnType<typeof useReservationForm>;
 }) {
+  if (workCancelled && places.length === 0) return <p>{MESSAGES.work_cancelled}</p>;
   return places.length === 0 ? (
     <EmptyState
       size="compact"
@@ -121,6 +137,9 @@ function ReservationFields({
     />
   ) : (
     <>
+      {workCancelled && (
+        <p>Das Projekt ist storniert. Du kannst die Reservierung verringern oder freigeben.</p>
+      )}
       <Field label="Lager" htmlFor="reservation-place" required error={form.placeError}>
         <SearchableSelect
           disabled={form.isPending}
@@ -128,7 +147,9 @@ function ReservationFields({
           onChange={form.choosePlace}
           options={places.map((place) => ({
             value: place.locationId,
-            label: `${place.name} · ${formatInventoryQuantity(place.free, line.unit, 3)} frei`,
+            label: workCancelled
+              ? `${place.name} · ${formatInventoryQuantity(place.held, line.unit, 3)} reserviert`
+              : `${place.name} · ${formatInventoryQuantity(place.free, line.unit, 3)} frei`,
           }))}
           placeholder="Lager wählen"
           searchPlaceholder="Lager suchen …"

@@ -45,12 +45,21 @@ test('preload probe', () => {
     });
   });
 
+  test('replay a reported seed and take a raised run count', () => {
+    expect(
+      propertyRunSettings({ WERKFLOW_PROPERTY_SEED: '1587307876', WERKFLOW_PROPERTY_RUNS: '2000' }, noRandom),
+    ).toEqual({ seed: 1_587_307_876, numRuns: 2000 });
+  });
+
   test('draw a fresh seed and more runs when asked for them', () => {
     const asked = { WERKFLOW_PROPERTY_SEED: 'random', WERKFLOW_PROPERTY_RUNS: '2000' };
     expect(propertyRunSettings(asked, () => 42)).toEqual({ seed: 42, numRuns: 2000 });
   });
 
-  test('refuse zero runs, which would pass every property without one input', () => {
-    expect(() => propertyRunSettings({ WERKFLOW_PROPERTY_RUNS: '0' }, noRandom)).toThrow('positive integer');
+  test('refuse zero runs and a count that is no number, which pass every property without one input', () => {
+    for (const value of ['0', 'abc'])
+      expect(() => propertyRunSettings({ WERKFLOW_PROPERTY_RUNS: value }, noRandom)).toThrow(
+        'positive integer',
+      );
   });
 });

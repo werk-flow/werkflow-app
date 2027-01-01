@@ -307,8 +307,10 @@ expect(rpcCalls).toEqual([
   } satisfies Record<string, unknown>,
 ]);
 
-// 9. A take the function refuses because the line's item changed since the
-//    server read the line reaches the caller as line_changed, unlogged.
+// 9. A take sends the article the person saw, also when the server's own read
+//    finds another on the line; the function's refusal reaches the caller as
+//    line_changed, unlogged.
+const SHOWN_ITEM = '00000000-0000-4000-8000-0000000000b9';
 reset(refusal('material_line_item_changed'));
 tables.job_material_lines = [
   { id: LINE, organization_id: ORG, job_id: JOB, item_id: ITEM, taken_quantity: 0, returned_quantity: 0 },
@@ -318,6 +320,7 @@ expect(
     operationId: OPERATION,
     jobId: JOB,
     lineId: LINE,
+    itemId: SHOWN_ITEM,
     locationId: LOCATION,
     quantity: 1,
   }),
@@ -328,7 +331,7 @@ expect(
 expect(rpcCalls).toEqual([
   {
     name: 'record_inventory_movement',
-    args: expect.objectContaining({ p_item_id: ITEM, p_job_material_line_id: LINE }),
+    args: expect.objectContaining({ p_item_id: SHOWN_ITEM, p_job_material_line_id: LINE }),
   } satisfies Record<string, unknown>,
 ]);
 expect(logged).toEqual([]);
@@ -338,7 +341,7 @@ expect(logged).toEqual([]);
 //     use and a return each name the id; an id the function refuses as booked
 //     with other content reaches the caller as material_idempotency_conflict,
 //     unlogged.
-const lineTake = { operationId: OPERATION, jobId: JOB, lineId: LINE, locationId: LOCATION, quantity: 1 };
+const lineTake = { ...takeInput, lineId: LINE, quantity: 1 };
 const useInput = { operationId: OPERATION, lineId: LINE, quantity: 1, note: null };
 reset({ data: [{ movement_id: 'movement', quantity_before: 5, quantity_after: 4 }], error: null });
 tables.job_material_lines = [

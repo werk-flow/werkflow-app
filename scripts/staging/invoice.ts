@@ -4,17 +4,21 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 
 import { readOriginal } from '../../lib/testing/staging/original';
-import { MEMBER_ROLES, StagingFailure, newRunId, type MemberRole } from '../../lib/testing/staging/runs';
-import { SEND_INVITE_MESSAGES } from '../../components/mitarbeiter/invite-messages';
-import { ROLE_LABELS } from '../../lib/roles';
+import {
+  MEMBER_ROLES,
+  StagingFailure,
+  namedStep,
+  newRunId,
+  type MemberRole,
+} from '../../lib/testing/staging/runs';
 import { DEFAULT_SETTINGS_SECTION_SLUG, getSettingsHref } from '../../lib/settings/sections';
 import { hydrated } from '../../tests/golden/support/steps/interaction';
 import {
   cleanUp,
+  cleanUpActors,
   createActor,
   failureLine,
-  loadKit,
-  pendingInviteCode,
+  startJourney,
   readDev,
   readStripe,
   signIn,
@@ -24,6 +28,7 @@ import {
   type CheckoutMethod,
   type RunOrganization,
 } from './kit';
+import { inviteMembers, joinOrganization } from './members';
 import { onboardAdmin } from './onboarding';
 
 // `bun run staging:invoice` (.claude/skills/staging-journey/SKILL.md): E13's sandbox invoice end to
@@ -34,10 +39,10 @@ import { onboardAdmin } from './onboarding';
 // SEPA organization a `buero` and an `employee` member join and are refused the billing page. Every
 // run's rows go through the app's own deletion paths at the end.
 
-const kit = loadKit();
+const kit = await startJourney('invoice');
 const started = new Date().toISOString();
-/** Every run this journey started, in cleanup order: the Admins' runs before their members'. */
-const runIds: string[] = [];
+/** Every actor this journey made, in cleanup order: the Admins before their members. */
+const actors: Actor[] = [];
 /** Every sandbox subscription a run started, which its cleanup must end. */
 const subscriptions: string[] = [];
 
@@ -54,8 +59,8 @@ const BILLING_PATH = '/einstellungen/abonnement-abrechnung';
 /** A new actor in a run of its own; a member the Admin invites as `invitedAs`. */
 async function newActor(invitedAs?: MemberRole): Promise<Actor> {
   const runId = newRunId(new Date(), randomBytes(3).toString('hex'));
-  runIds.push(runId);
   const actor = await createActor(kit, runId, invitedAs);
+  actors.push(actor);
   kit.log('actor created', { run: runId, actor: actor.id });
   return actor;
 }
@@ -226,48 +231,16 @@ async function billingPageAndOriginal(page: Page, method: CheckoutMethod, issued
   });
 }
 
-/** Invites each member role through the Admin's Mitarbeiter page, as an Admin does. */
-async function inviteMembers(page: Page, members: ReadonlyMap<MemberRole, Actor>): Promise<void> {
-  for (const [role, member] of members) {
-    await page.goto('/mitarbeiter');
-    await hydrated(page);
-    await page.getByRole('button', { name: 'Mitarbeiter einladen' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Mitarbeiter einladen' });
-    await dialog.getByRole('textbox', { name: /^E-Mail-Adresse/ }).fill(member.email);
-    await dialog.getByRole('combobox', { name: /^Rolle/ }).click();
-    await page.getByRole('option', { name: ROLE_LABELS[role], exact: true }).click();
-    await dialog.getByRole('button', { name: 'Einladung senden' }).click();
-    const banner = page.getByText(/^Einladung an .+ (?:wurde gesendet\.|konnte nicht gesendet werden: .+)$/);
-    await expect(banner).toBeVisible({ timeout: 30_000 });
-    const outcome = await banner.innerText();
-    if (!outcome.endsWith('wurde gesendet.')) {
-      // The banner names the invitee's address: only the code of its known reason is printed.
-      const reason = Object.entries(SEND_INVITE_MESSAGES).find(([, message]) => outcome.endsWith(message));
-      throw new StagingFailure(`The ${role} invite failed: ${reason?.[0] ?? 'unknown reason'}.`);
-    }
-  }
-}
-
 /** Step 7: a member joins through its invite and is refused the billing page on the server. */
 async function memberRefused(member: Actor, role: MemberRole, organization: RunOrganization): Promise<void> {
   begin(`${role}: refused`, 'readSettingsSectionMembership');
-  const code = await pendingInviteCode(kit, organization, role);
   await withStagingBrowser(kit, async (page) => {
-    await signIn(page, member);
-    await page.goto(`/login?invite_code=${code}`);
-    await hydrated(page);
-    await page.getByRole('button', { name: 'Einladung annehmen' }).click();
-    // Joined the run's organization, with the role its role-scoped invite code grants.
-    await expect(page).toHaveURL(`/dashboard?joined=${organization.id}`, { timeout: 30_000 });
-    const memberships = await readDev(kit, organization, {
-      table: 'organization_members',
-      columns: ['user_id', 'role'],
-    });
-    if (!memberships.some((row) => row.user_id === member.id && row.role === role))
-      throw new StagingFailure(`Member ${member.id} holds no ${role} membership in the run organization.`);
+    await namedStep('joins', () => joinOrganization(kit, page, member, role, organization));
     await page.goto(BILLING_PATH);
     // The server sends a role the section is closed to to its profile (lib/settings/section-access.ts).
-    await expect(page).toHaveURL(getSettingsHref(DEFAULT_SETTINGS_SECTION_SLUG));
+    await namedStep('sent to the profile', () =>
+      expect(page).toHaveURL(getSettingsHref(DEFAULT_SETTINGS_SECTION_SLUG)),
+    );
     await hydrated(page);
     await expect(page.getByRole('button', { name: /als PDF herunterladen$/ })).toHaveCount(0);
     kit.log(`${role}: refused the billing page`, {
@@ -339,10 +312,7 @@ try {
 } finally {
   passed = failures === 0;
   begin('cleanup', 'deleteAccount');
-  const failed: string[] = [];
-  for (const runId of runIds) if (!(await cleanUp(kit, runId))) failed.push(runId);
-  // A member's account goes only after its Admin's organization: one more pass, in the same order.
-  for (const runId of failed) passed = (await cleanUp(kit, runId)) && passed;
+  passed = (await cleanUpActors(kit, actors)).length === 0 && passed;
   passed = (await cleanUp(kit, null)) && passed;
 }
 for (const subscriptionId of subscriptions) {
@@ -359,5 +329,8 @@ for (const subscriptionId of subscriptions) {
     kit.log('subscription check failed', { reason: failureLine(kit, error) });
   }
 }
-kit.log('invoice journey', { runs: runIds.join(','), result: passed ? 'passed' : 'failed' });
+kit.log('invoice journey', {
+  runs: actors.map((actor) => actor.runId).join(','),
+  result: passed ? 'passed' : 'failed',
+});
 process.exitCode = passed ? 0 : 1;

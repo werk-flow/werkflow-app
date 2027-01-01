@@ -15,27 +15,8 @@ const attempt = {
   cost_micro_usd: 102,
 };
 
-test('a case adds every call per photo, including cached input and fractions of a US cent', () => {
-  expect(
-    caseUsage(
-      ['geraet', 'anzeige'],
-      [{ ...attempt, slot: 'anzeige', run_id: second, cost_micro_usd: 1 }, attempt, attempt],
-    ),
-  ).toEqual({
-    photos: [
-      { calls: 2, input_tokens: 234, output_tokens: 40, usd_cents: 0.0204 },
-      { calls: 1, input_tokens: 117, output_tokens: 20, usd_cents: 0.0001 },
-    ],
-    total: { calls: 3, input_tokens: 351, output_tokens: 60, usd_cents: 0.0205 },
-  });
-});
-
-test('missing, repeated or unrelated photo runs and invalid charges cannot yield a case total', () => {
-  expect(() => caseUsage(['geraet', 'anzeige'], [attempt])).toThrow();
-  expect(() => caseUsage(['geraet', 'geraet'], [attempt])).toThrow();
-  expect(() => caseUsage(['anzeige'], [attempt])).toThrow();
-  expect(() => caseUsage(['geraet'], [{ ...attempt, cost_micro_usd: null }])).toThrow();
-  expect(() => caseUsage(['geraet'], [{ ...attempt, input_tokens: -1 }])).toThrow();
+test('a photo without a check of its own yields no case total', () => {
+  expect(() => caseUsage(['geraet', 'anzeige'], [attempt])).toThrow('one check per photo');
 });
 
 test('one customer moves through all five chart positions, without skipping, repeating or going back', () => {

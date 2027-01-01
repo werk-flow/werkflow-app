@@ -1,14 +1,17 @@
 'use client';
 
 import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Undo2 } from 'lucide-react';
 import { CalendarDragProvider } from './drag-engine/drag-engine';
 import { CalendarLiveRegion, useCalendarAnnounce } from './surface/live-region';
 import { useCalendarMutations, type CalendarMutations } from './mutations/use-calendar-mutations';
 import { useQualificationWarningConfirmation } from '@/components/auftraege/shared/qualification-warning-dialog-lazy';
-import { CalendarTimeCorrectionDialog } from './calendar-time-correction-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { CalendarPage, CalendarQueueContext, useCalendarQueue } from '@/components/shared/calendar-page';
+import {
+  CalendarPage,
+  CalendarQueueContext,
+  CalendarUndoIcon,
+  useCalendarQueue,
+} from '@/components/shared/calendar-page';
 import { PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { usePlanningWarningConfirmation } from './use-planning-warning-dialog';
@@ -22,15 +25,12 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { toLocalDateString } from '@/lib/utils';
 import { CalendarBody } from './calendar-body';
 import { CalendarDialogs } from './calendar-dialogs';
+import { CalendarOpenDialogs, useSetDialogs } from './calendar-open-dialogs';
 import { CalendarToolbar } from './calendar-toolbar';
 import type { CalendarMember } from './members';
 import { useCalendarData } from './use-calendar-data';
 import { useCalendarStateMarker, usePhoneQuery } from './use-calendar-layout';
-import {
-  useCalendarOverlays,
-  useCalendarSurfaceActions,
-  type CalendarOverlays,
-} from './use-calendar-overlays';
+import { useCalendarPanels, useCalendarSurfaceActions } from './use-calendar-overlays';
 import { useCalendarViewScope } from './use-calendar-view-scope';
 import { useCalendarViewState, type CalendarViewState } from './use-calendar-view-state';
 import { useManualEntryBridge } from './use-manual-entry-bridge';
@@ -61,10 +61,11 @@ export function CalendarContainer(props: CalendarContainerProps): React.JSX.Elem
   return (
     <CalendarLiveRegion>
       <CalendarDragProvider>
-        <ScopedCalendarContainer
+        <CalendarOpenDialogs
           key={`${props.organizationId}:${props.currentUserId}:${props.currentUserRole}:${props.initialDate ?? ''}`}
-          {...props}
-        />
+        >
+          <ScopedCalendarContainer scope={props} />
+        </CalendarOpenDialogs>
       </CalendarDragProvider>
     </CalendarLiveRegion>
   );
@@ -72,7 +73,7 @@ export function CalendarContainer(props: CalendarContainerProps): React.JSX.Elem
 
 /**
  * The first half of the scoped calendar's hooks, up to the reads: scope, the
- * two warning confirmations, view state, overlays and the read owner.
+ * two warning confirmations, view state, panels and the read owner.
  */
 function useScopedCalendarReads({
   organizationId,
@@ -106,7 +107,7 @@ function useScopedCalendarReads({
     initialDate,
     todayIso,
   });
-  const overlays = useCalendarOverlays();
+  const panels = useCalendarPanels();
 
   const parkplatzButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -132,7 +133,7 @@ function useScopedCalendarReads({
     phone,
     todayIso,
     viewState,
-    overlays,
+    panels,
     parkplatzButtonRef,
     data,
   };
@@ -160,7 +161,7 @@ function useScopedCalendarMutations({
         if (!scopeActive.current) return () => {};
         return showBanner({
           ...banner,
-          ...(banner.actionLabel ? { actionIcon: <Undo2 className="size-3.5" /> } : {}),
+          ...(banner.actionLabel ? { actionIcon: <CalendarUndoIcon /> } : {}),
         });
       },
       [scopeActive, showBanner],
@@ -175,18 +176,17 @@ function useScopedCalendarMutations({
 /** The keyboard commands of the scoped calendar; `c` creates only for a caller who may. */
 function useCalendarCommandKeys(
   viewState: CalendarViewState,
-  overlays: CalendarOverlays,
   mutations: CalendarMutations,
   isAdminOrManager: boolean,
   scrollContainerRef: React.RefObject<HTMLDivElement | null>,
 ): void {
   const { actionDate, view, setView } = viewState;
-  const { setAddEntry, setHelpOpen } = overlays;
+  const setDialogs = useSetDialogs();
   const handleCreateShortcut = useMemo(
-    () => (isAdminOrManager ? () => setAddEntry({ date: toLocalDateString(actionDate) }) : null),
-    [isAdminOrManager, actionDate, setAddEntry],
+    () => (isAdminOrManager ? () => setDialogs({ addEntry: { date: toLocalDateString(actionDate) } }) : null),
+    [isAdminOrManager, actionDate, setDialogs],
   );
-  const handleHelpShortcut = useCallback(() => setHelpOpen(true), [setHelpOpen]);
+  const handleHelpShortcut = useCallback(() => setDialogs({ helpOpen: true }), [setDialogs]);
   useCalendarShortcuts({
     view,
     setView,
@@ -221,7 +221,7 @@ function useScopedCalendarFlows(
   { organizationId, currentUserId, isAdminOrManager, members }: CalendarContainerProps,
   reads: ScopedCalendarReads,
 ) {
-  const { showBanner, viewState, overlays, data } = reads;
+  const { showBanner, viewState, data } = reads;
   const { preferences, view, needed } = viewState;
   const { range, handleOperationStart } = data;
   const { readiness } = range;
@@ -245,7 +245,7 @@ function useScopedCalendarFlows(
   });
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager, scrollContainerRef);
+  useCalendarCommandKeys(viewState, mutations, isAdminOrManager, scrollContainerRef);
 
   const viewScope = useCalendarViewScope({
     view,
@@ -269,7 +269,6 @@ function useScopedCalendarFlows(
   });
 
   const { surfaceActions, handleSessionClick } = useCalendarSurfaceActions({
-    overlays,
     isAdminOrManager,
     onPark: parkFlow.handlePark,
     members,
@@ -307,16 +306,14 @@ function useScopedCalendarFlows(
  * Parkplatz reads, the optimistic owner, then the manual-entry bridge, the
  * shortcuts and the readiness marker.
  */
-function ScopedCalendarContainer(props: CalendarContainerProps) {
-  const { organizationId, currentUserId, currentUserRole, isAdminOrManager, members } = props;
-  const reads = useScopedCalendarReads(props);
-  const { phone, todayIso, viewState, overlays, data, showBanner, announce } = reads;
-  const flows = useScopedCalendarFlows(props, reads);
+function ScopedCalendarContainer({ scope }: { scope: CalendarContainerProps }) {
+  const { organizationId, currentUserId, currentUserRole, isAdminOrManager, members } = scope;
+  const reads = useScopedCalendarReads(scope);
+  const { phone, todayIso, viewState, panels, data, showBanner, announce } = reads;
+  const flows = useScopedCalendarFlows(scope, reads);
   const { mutations, parkFlow, viewScope, handleManualEntrySuccess } = flows;
   const { handleSilentRefresh } = data;
   const boardRows = data.range.board.rows;
-  const viewer = { currentUserId, currentUserRole, isAdminOrManager };
-  const shared = { overlays, parkFlow, data, viewScope, mutations, ...viewer };
   // The board, its card popovers, the header's create dialog and the overlay
   // dialogs all mark absent people from the days this range loaded.
   const absences = useIndexedBoardAbsences(data.range.board);
@@ -330,21 +327,12 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
       <CalendarQueueContext value={queue}>
         <CalendarPage embedded={reads.embedded}>
           <PageHeaderSlotProvider>
-            {mutations.timeCorrectionDraft && (
-              <CalendarTimeCorrectionDialog
-                organizationId={organizationId}
-                draft={mutations.timeCorrectionDraft}
-                rows={boardRows}
-                onClose={mutations.closeTimeCorrection}
-                onSubmitted={handleSilentRefresh}
-              />
-            )}
             <CalendarToolbar
               undated={data.undated}
               undatedLayout={queue.layout}
               viewState={viewState}
               viewScope={viewScope}
-              overlays={overlays}
+              panels={panels}
               members={members}
               isAdminOrManager={isAdminOrManager}
               phone={phone}
@@ -355,7 +343,14 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
               onSilentRefresh={handleSilentRefresh}
             />
             <CalendarBody
-              {...shared}
+              panels={panels}
+              parkFlow={parkFlow}
+              data={data}
+              viewScope={viewScope}
+              mutations={mutations}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              isAdminOrManager={isAdminOrManager}
               scrollContainerRef={flows.scrollContainerRef}
               isLoading={flows.isLoading}
               isReloading={flows.isReloading}
@@ -364,13 +359,21 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
               viewState={viewState}
               surfaceActions={flows.surfaceActions}
               phone={phone}
-              organizationSettings={props.organizationSettings}
+              organizationSettings={scope.organizationSettings}
               onSessionClick={flows.handleSessionClick}
               verticalScroller={flows.verticalScroller}
               todayIso={todayIso}
             />
             <CalendarDialogs
-              {...shared}
+              organizationId={organizationId}
+              panels={panels}
+              parkFlow={parkFlow}
+              data={data}
+              viewScope={viewScope}
+              mutations={mutations}
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              isAdminOrManager={isAdminOrManager}
               members={members}
               boardRows={boardRows}
               showBanner={showBanner}

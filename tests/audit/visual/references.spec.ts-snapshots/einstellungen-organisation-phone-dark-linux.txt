@@ -22,10 +22,3 @@ Organisationscode
 Pflichtfeld
 Dieser Code muss organisationsweit eindeutig sein, damit neue Nutzer gezielt beitreten können.
 Änderungen wirken sich direkt auf alle Mitglieder dieser Organisation aus.
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

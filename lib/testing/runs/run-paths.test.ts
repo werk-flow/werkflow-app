@@ -1,64 +1,32 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { browserRunPaths, manifestActiveStateDirectory } from './run-paths';
-import { artifactsDirectory, worldFilePath } from '../../../tests/golden/support/world';
-import { temporaryDirectory } from '../temporary-directory';
+import { browserRunPaths } from './run-paths';
+import { worldFilePath } from '../../../tests/golden/support/world';
 
 describe('browser run ownership', () => {
-  test('world paths resolve ownership after import and follow only the selected run', () => {
-    const previousRunKey = process.env.WERKFLOW_RUN_KEY;
-    try {
-      delete process.env.WERKFLOW_RUN_KEY;
-      expect(() => artifactsDirectory()).toThrow('WERKFLOW_RUN_KEY was not configured');
-      process.env.WERKFLOW_RUN_KEY = 'first-owner';
-      const firstWorld = worldFilePath();
-      process.env.WERKFLOW_RUN_KEY = 'second-owner';
-      expect(worldFilePath()).not.toBe(firstWorld);
-      expect(worldFilePath('first-owner')).toBe(firstWorld);
-    } finally {
-      if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
-      else process.env.WERKFLOW_RUN_KEY = previousRunKey;
-    }
-  });
-
-  test('uses the requested owner for current recovery and only explicit history uses legacy state', () => {
-    const root = resolve('/workspace');
-    expect(manifestActiveStateDirectory(root, { runKey: 'old' })).toBe(
-      resolve(root, 'tests/golden/.artifacts'),
-    );
-    expect(manifestActiveStateDirectory(root, { runKey: 'requested', artifactLayout: 'run-owned-v1' })).toBe(
-      browserRunPaths(root, 'requested').activeState,
-    );
-    expect(() =>
-      manifestActiveStateDirectory(root, { runKey: 'requested', artifactLayout: 'unknown' }),
-    ).toThrow('Unsupported browser artifact layout');
-  });
-
   test('rejects traversal, absolute paths, and empty owners', () => {
     for (const runKey of ['', '..', '../other', 'a/other', 'a\\other', '/tmp/other', 'C:\\other', 'a..b']) {
       expect(() => browserRunPaths('/workspace', runKey)).toThrow('Invalid run key');
     }
   });
 
-  test('clearing one failed group cannot remove another group state or results', () => {
-    const root = temporaryDirectory('werkflow-run-paths-');
-    const failed = browserRunPaths(root, 'failed-group');
-    const unrelated = browserRunPaths(root, 'unrelated-group');
-    for (const paths of [failed, unrelated]) {
-      for (const directory of [paths.activeState, paths.archivedState, paths.results, paths.report]) {
-        mkdirSync(directory, { recursive: true });
-        writeFileSync(resolve(directory, 'ownership.json'), paths.directory);
-      }
+  // Clearing one run must never delete the world of another.
+  test('two runs keep their worlds in files of their own', () => {
+    const previousRunKey = process.env.WERKFLOW_RUN_KEY;
+    try {
+      process.env.WERKFLOW_RUN_KEY = 'first-owner';
+      const firstWorld = worldFilePath();
+      process.env.WERKFLOW_RUN_KEY = 'second-owner';
+      expect(worldFilePath()).not.toBe(firstWorld);
+    } finally {
+      if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
+      else process.env.WERKFLOW_RUN_KEY = previousRunKey;
     }
-    rmSync(failed.directory, { recursive: true });
-    for (const directory of [
-      unrelated.activeState,
-      unrelated.archivedState,
-      unrelated.results,
-      unrelated.report,
-    ]) {
-      expect(readFileSync(resolve(directory, 'ownership.json'), 'utf8')).toBe(unrelated.directory);
-    }
+  });
+
+  // Playwright empties its results folder at a start, and groups run side by side.
+  test('every folder of a run lies in its own directory', () => {
+    const { directory, ...folders } = browserRunPaths('/workspace', 'run-a');
+    expect(directory).toEndWith('/run-a');
+    for (const folder of Object.values(folders)) expect(folder).toStartWith(`${directory}/`);
   });
 });

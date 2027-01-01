@@ -1,20 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Handwerker/in
-Suchen
-Strg
-K
-Heute
-Aufgaben
-Meine Arbeit
-Kalender
-Meine Aufträge
-Zeiterfassung
-Lager
-Qualifikationen
-KS
-Kevin Schmid
-Handwerker/in
 Heute
 Guten Tag, Kevin
 Montag, 12. Januar
@@ -32,4 +15,3 @@ Alle Aufgaben
 Bereitschaft jetzt
 Wer außerhalb der Arbeitszeit erreichbar ist.
 Gerade hat niemand Bereitschaft.
-Nicht eingestempelt

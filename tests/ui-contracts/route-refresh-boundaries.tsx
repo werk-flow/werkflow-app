@@ -2,7 +2,6 @@ import { type ReactNode, Suspense, use, useEffect, useState } from 'react';
 import { BannerProvider } from '@/components/ui/banner';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { instructionSteps } from './instruction-service-boundaries';
-import { MaterialPlanHost } from './material-plan-fixture';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +14,10 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { useJobDetailRefreshGate } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
+import {
+  JobDetailRefreshGate,
+  useJobDetailRefreshHolds,
+} from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
@@ -102,17 +104,16 @@ export function RouteRefreshFixture(): React.JSX.Element {
 const OFFICE_JOB = { clientId: 'client-1', siteId: 'site-1', contactId: 'contact-1' };
 function OfficeJob({ children }: { children?: ReactNode }): React.JSX.Element {
   const [steps, setSteps] = useState(instructionSteps);
-  useJobDetailRefreshGate(OFFICE_JOB, true);
   useEffect(() => {
     window.uiContractRenderSteps = (changes) =>
       setSteps(instructionSteps.map((step) => ({ ...step, ...changes[step.id] })));
   }, []);
   return (
     <BannerProvider>
+      <JobDetailRefreshGate job={OFFICE_JOB} isAdminOrManager {...useJobDetailRefreshHolds()} />
       <h1>Auftrag im Büro</h1>
       {children}
       <JobInstructionItemsCard jobId="job-1" initialItems={steps} isAdminOrManager currentUserActor={null} />
-      <MaterialPlanHost />
     </BannerProvider>
   );
 }

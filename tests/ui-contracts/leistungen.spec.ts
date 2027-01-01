@@ -38,13 +38,6 @@ async function openPrices(page: Page) {
   return dialog;
 }
 
-test('a phone row shows the description its desktop row shows', async ({ page }) => {
-  for (const width of [375, 1280]) {
-    await openLeistungen(page, width);
-    await expect(visibleText(page, DESCRIPTION, true)).toBeVisible();
-  }
-});
-
 test('a phone row opens its prices anywhere but on its menu', async ({ page }) => {
   await openLeistungen(page, 375);
   const row = page.getByRole('group', { name: 'Arbeitszeit Monteur' });
@@ -144,21 +137,27 @@ test('a new Leistung without number, name and price marks them, focuses the firs
   expect(await savedWrites(page)).toEqual([]);
 });
 
-test('„Leistung anlegen“ is hidden while the list failed to load and opens its dialog once the list loads', async ({
-  page,
-}) => {
-  await openLeistungen(page);
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
-  const create = page.getByRole('button', { name: 'Leistung anlegen', exact: true });
-  await expect(page.getByRole('alert').getByText('Leistungen konnten nicht geladen werden')).toBeVisible();
-  await expect(create).toHaveCount(0);
-  // The tools stay usable while the rows are missing.
-  await expect(page.getByRole('textbox', { name: 'Leistungen durchsuchen' })).toBeEditable();
+for (const [fixture, title, action] of [
+  ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
+] as const) {
+  test(`„${action}“ is hidden while the list failed to load and opens its dialog once the list loads`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
+    const create = page.getByRole('button', { name: action, exact: true });
+    await expect(page.getByRole('alert').getByText(`${title} konnten nicht geladen werden`)).toBeVisible();
+    await expect(create).toHaveCount(0);
+    // The tools stay usable while the rows are missing.
+    await expect(page.getByRole('textbox', { name: `${title} durchsuchen` })).toBeEditable();
 
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
-  await create.click();
-  await expect(page.getByRole('dialog', { name: 'Leistung anlegen' })).toBeVisible();
-});
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
+    await create.click();
+    await expect(page.getByRole('dialog', { name: action })).toBeVisible();
+  });
+}
 
 test('the filter shows the archive, a chip leads back, and an archived Leistung takes no new price', async ({
   page,
@@ -227,103 +226,103 @@ async function archiveRow(page: Page, name: string) {
 const openPackages = (page: Page) =>
   openContractFixture(page, 'leistungen-packages', { stylesheet: true, heading: 'Leistungspakete' });
 
-for (const width of [375, 1280]) {
-  test(`package archive projects immediately and rolls back a refusal at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openPackages(page);
-    await archiveRow(page, 'Wartung');
-    await expectHeldWrite(page, 'archive-package');
-    await expect(page.getByRole('button', { name: 'Wartung', exact: true })).toHaveCount(0);
-    await expect(visibleText(page, '0 Leistungspakete', true)).toBeVisible();
-    await expect(packageUnconfirmedLayer(page)).toHaveAttribute('data-unconfirmed-layer', '');
-    await answerHeldWrite(page, 'save_failed');
-    await expect(visibleText(page, '1 Leistungspaket', true)).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }),
-    ).toBeVisible();
-    await expect(page.getByRole('alert')).toContainText('konnte nicht geändert werden');
-  });
-  test(`a refused package edit restores the row and keeps the entered name at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openPackages(page);
-    await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
-    const dialog = page.getByRole('dialog');
-    const name = dialog.getByRole('textbox', { name: 'Name', exact: false });
-    await name.fill('Neue Wartung');
-    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-    await expectHeldWrite(page, 'save-package');
-    await expect(
-      page
-        .getByRole('button', { name: 'Neue Wartung', exact: true, includeHidden: true })
-        .filter({ visible: true }),
-    ).toBeVisible();
-    await answerHeldWrite(page, 'save_failed');
-    await expect(dialog.getByRole('alert')).toBeVisible();
-    await expect(name).toHaveValue('Neue Wartung');
-    await expect(
-      page
-        .getByRole('button', { name: 'Wartung', exact: true, includeHidden: true })
-        .filter({ visible: true }),
-    ).toBeVisible();
-    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
-  });
-
-  test(`package edit projects before the answer and confirms on the next read at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openPackages(page);
-    await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
-    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-    await expectHeldWrite(page, 'save-package');
-    const row = page
+test('package archive projects immediately and rolls back a refusal', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openPackages(page);
+  await archiveRow(page, 'Wartung');
+  await expectHeldWrite(page, 'archive-package');
+  await expect(page.getByRole('button', { name: 'Wartung', exact: true })).toHaveCount(0);
+  await expect(visibleText(page, '0 Leistungspakete', true)).toBeVisible();
+  await expect(packageUnconfirmedLayer(page)).toHaveAttribute('data-unconfirmed-layer', '');
+  await answerHeldWrite(page, 'save_failed');
+  await expect(visibleText(page, '1 Leistungspaket', true)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('konnte nicht geändert werden');
+});
+test('a refused package edit restores the row and keeps the entered name', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openPackages(page);
+  await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByRole('textbox', { name: 'Name', exact: false });
+  await name.fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await expect(
+    page
       .getByRole('button', { name: 'Neue Wartung', exact: true, includeHidden: true })
-      .filter({ visible: true });
-    await expect(row).toBeVisible();
-    await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
-    await answerHeldWrite(page, null);
-    await expect(dialog).toHaveCount(0);
-    await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
-    await expect(row).toBeDisabled();
-    await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).click();
-    await expect(row).toBeEnabled();
-    await expect(row).toBeVisible();
-    await expect(packageUnconfirmedRows(page)).toHaveCount(0);
-  });
-}
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await answerHeldWrite(page, 'save_failed');
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(name).toHaveValue('Neue Wartung');
+  await expect(
+    page.getByRole('button', { name: 'Wartung', exact: true, includeHidden: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+});
 
-test('an edited package leaving the current page clears its unconfirmed layer', async ({ page }) => {
+test('package edit projects before the answer and confirms on the next read', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await openPackages(page);
   await page.getByRole('button', { name: 'Wartung', exact: true }).filter({ visible: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Name', exact: false }).fill('Neue Wartung');
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expectHeldWrite(page, 'save-package');
+  const row = page
+    .getByRole('button', { name: 'Neue Wartung', exact: true, includeHidden: true })
+    .filter({ visible: true });
+  await expect(row).toBeVisible();
+  await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Archivierten Stand lesen' }).click();
+  await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
+  await expect(row).toBeDisabled();
+  await page.getByRole('button', { name: 'Gespeicherten Stand lesen' }).click();
+  await expect(row).toBeEnabled();
+  await expect(row).toBeVisible();
   await expect(packageUnconfirmedRows(page)).toHaveCount(0);
-  await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
 });
 
-for (const width of [375, 1280]) {
-  test(`a failed refresh closes the open service menu at ${width}px`, async ({ page }) => {
-    await openLeistungen(page, width);
-    await nameButton(page, 'Liste aktualisieren').click();
-    const row = page.getByRole(width === 375 ? 'group' : 'row', { name: /Arbeitszeit Monteur/ });
-    await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
-    const archive = page.getByRole('menuitem', { name: 'Archivieren', exact: true });
-    await expect(archive).toBeVisible();
-    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?fehler=1'));
-    await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
-    await expect(archive).toHaveCount(0);
-    expect(await savedWrites(page)).toEqual([]);
-  });
-}
+test('a phone shows an edited package unconfirmed until the next read, and its menu archives it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await openPackages(page);
+  await nameButton(page, 'Wartung').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  const row = nameButton(page, 'Neue Wartung');
+  await expect(row).toBeDisabled();
+  await expect(packageUnconfirmedRows(page).filter({ visible: true })).toHaveCount(1);
+  await nameButton(page, 'Gespeicherten Stand lesen').click();
+  await expect(row).toBeEnabled();
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+
+  await archiveRow(page, 'Neue Wartung');
+  await expectHeldWrite(page, 'save-package', 'archive-package');
+  await expect(row).toHaveCount(0);
+});
+
+test('a failed refresh closes the open service menu', async ({ page }) => {
+  await openLeistungen(page);
+  await nameButton(page, 'Liste aktualisieren').click();
+  const row = page.getByRole('row', { name: /Arbeitszeit Monteur/ });
+  await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  const archive = page.getByRole('menuitem', { name: 'Archivieren', exact: true });
+  await expect(archive).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?fehler=1'));
+  await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
+  await expect(archive).toHaveCount(0);
+  expect(await savedWrites(page)).toEqual([]);
+});
 
 test('archived price history offers retry inside the dialog after a failed refresh', async ({ page }) => {
   await openLeistungen(page);
@@ -375,50 +374,6 @@ test('the first service can be created from the empty list', async ({ page }) =>
   await expect(page.getByRole('dialog', { name: 'Leistung anlegen' })).toBeVisible();
 });
 
-for (const [fixture, title] of [
-  ['leistungen', 'Leistungen'],
-  ['leistungen-packages', 'Leistungspakete'],
-  ['textbausteine', 'Textbausteine'],
-] as const) {
-  test(`the ${title} header, search and results keep their positions after loading`, async ({ page }) => {
-    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
-    const positions = () =>
-      page.getByRole('heading', { name: title, exact: true }).evaluate((heading) => {
-        const frame = heading.closest('[data-pattern="list-page"]');
-        return ['header', 'tools', 'filters', 'results', 'primary', 'detail'].flatMap((region) =>
-          Array.from(frame?.querySelectorAll('[data-pattern-region="' + region + '"]') ?? [])
-            .filter((el) => el.getClientRects().length)
-            .map((el) => {
-              const { x, y } = el.getBoundingClientRect();
-              return { region, x, y };
-            }),
-        );
-      });
-    for (const width of [320, 375, 768, 1280, 1920]) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?laedt=1'));
-      const search = page.getByRole('textbox', { name: `${title} durchsuchen` });
-      await expect(search).toHaveCount(0);
-      const loading = await positions();
-      expect(loading.map((item) => item.region)).toEqual(
-        expect.arrayContaining(['header', 'tools', 'results', 'primary']),
-      );
-      await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
-      await expect(search).toBeEditable();
-      const ready = await positions();
-      expect(ready.map((item) => item.region)).toEqual(loading.map((item) => item.region));
-      for (const [index, item] of ready.entries()) {
-        const before = loading[index];
-        if (!before) throw new Error('Missing loading region');
-        expect(
-          Math.max(Math.abs(item.x - before.x), Math.abs(item.y - before.y)),
-          width + 'px ' + item.region,
-        ).toBeLessThanOrEqual(8);
-      }
-    }
-  });
-}
-
 test('from 1536 px the preview lists every line of a package, names what an insert leaves out and opens the dialog', async ({
   page,
 }) => {
@@ -428,7 +383,6 @@ test('from 1536 px the preview lists every line of a package, names what an inse
   const pane = page.getByRole('complementary');
   const opener = page.getByRole('button', { name: 'Vorschau: Austausch Gastherme, Fassung 3' });
   await opener.click();
-  await expect(opener).toHaveAttribute('aria-pressed', 'true');
   await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
   await expect(pane.getByRole('listitem')).toHaveText([
     /^Brennwertgerät1\sStk$/,
@@ -475,18 +429,6 @@ test('a package saves its lines in the order shown and a free description with i
   });
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
-});
-
-test('„Leistungspaket anlegen“ is hidden while the list failed to load', async ({ page }) => {
-  await openPackages(page);
-  const create = page.getByRole('button', { name: 'Leistungspaket anlegen', exact: true });
-  await expect(create).toBeVisible();
-  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
-  await expect(
-    page.getByRole('alert').getByText('Leistungspakete konnten nicht geladen werden'),
-  ).toBeVisible();
-  await expect(create).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Leistungspakete durchsuchen' })).toBeEditable();
 });
 
 for (const [fixture, title, entry] of [

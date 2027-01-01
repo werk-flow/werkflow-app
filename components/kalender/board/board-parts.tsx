@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Rows3 } from 'lucide-react';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { MemberFilterLabel } from '@/components/shared/calendar-page';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /** Reserve the field before hydration knows whether the toolbar has room for it. */
@@ -29,6 +30,24 @@ export function BoardFilterSlot({ children }: { children: ReactNode }) {
 }
 
 export const BOARD_FILTER_LABEL = 'Filter';
+
+export function BoardFilterSkeleton() {
+  return (
+    <BoardFilterSlot>
+      <ButtonSkeleton variant="outline" className="w-full">
+        {BOARD_FILTER_LABEL}
+      </ButtonSkeleton>
+    </BoardFilterSlot>
+  );
+}
+
+export function BoardMemberFilterSkeleton() {
+  return (
+    <ButtonSkeleton variant="outline" buttonClassName="gap-1.5">
+      <MemberFilterLabel count={null} />
+    </ButtonSkeleton>
+  );
+}
 
 export function BoardDensityLabel({ compact }: { compact: boolean }): ReactElement {
   return (

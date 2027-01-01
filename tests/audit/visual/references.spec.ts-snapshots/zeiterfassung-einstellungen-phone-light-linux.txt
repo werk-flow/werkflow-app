@@ -23,10 +23,3 @@ Neue Ausnahmeregel anlegen
 Individuelle Regeln
 Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine datumswirksame Ausnahme festgelegt werden.
 Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Aufträge
-Kalender
-Mehr
-Nicht eingestempelt

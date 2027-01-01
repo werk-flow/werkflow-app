@@ -10,6 +10,13 @@ export const PROBLEM_REPORT_STATUS_LABELS: Record<ProblemReportStatus, string> =
   abgelehnt: 'Abgelehnt',
 };
 
+/** The words of the attachments field, which its loading shape measures. */
+export const ATTACHMENTS_FIELD = {
+  label: 'Anhänge',
+  description: 'Fotos oder PDFs, höchstens fünf. Sie bleiben bei WerkFlow.',
+  button: 'Foto oder PDF anhängen',
+} as const;
+
 /** Why a file of a report was refused, for the reporter and for support alike. */
 export const PROBLEM_REPORT_FILE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   file_type_not_allowed: 'Diese Datei passt nicht. Hänge Fotos (PNG, JPEG, WebP, HEIC) oder PDFs an.',

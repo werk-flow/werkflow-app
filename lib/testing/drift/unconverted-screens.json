@@ -8,7 +8,6 @@
   "admin-einstellungen-datenexport",
   "admin-einstellungen-mitarbeiter",
   "admin-einstellungen-organisation",
-  "admin-kalender",
   "admin-kunde",
   "admin-mitarbeiterin",
   "admin-periode",
@@ -23,6 +22,5 @@
   "buero-uebergabe-auftrag",
   "buero-uebergabe-projekt",
   "employee-auftrag",
-  "employee-kalender",
   "employee-projektauftrag"
 ]

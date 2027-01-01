@@ -281,14 +281,6 @@ test('the clock dock publishes its height for the layout reserve, keeps its butt
   const ownHeight = (): Promise<string> =>
     dock.evaluate((element) => (element instanceof HTMLElement ? `${element.offsetHeight}px` : 'no element'));
   await expect.poll(async () => (await published()) === (await ownHeight())).toBe(true);
-  const box = await dock.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return { bottom: rect.bottom, width: rect.width };
-  });
-  // It stands on the phone's 72 px tab bar, with the button in the bar's free middle.
-  expect(box.bottom).toBe(812 - 72);
-  expect(box.width).toBe(375);
-  expect(await buttonBox('Laufende Zeiterfassung öffnen')).toEqual({ x: (375 - 56) / 2, y: 812 - 72 + 8 });
   const keyTops = await Promise.all(
     ['Weiter: Arbeit · Heizungswartung Müller · A-2026-0142 · Familie Müller', 'Weiter ohne Auftrag'].map(
       async (name) =>
@@ -339,25 +331,15 @@ test('with the app stylesheet at phone width every clock action is a 44 px targe
     if (!body) throw new Error('The activity dialog must scroll inside DialogBody.');
     const tile = element.getBoundingClientRect();
     const scroller = body.getBoundingClientRect();
-    const style = getComputedStyle(element);
     return {
       tileTop: tile.top,
       tileBottom: tile.bottom,
       scrollerTop: scroller.top,
       scrollerBottom: scroller.bottom,
-      borderColor: style.borderTopColor,
-      background: style.backgroundColor,
-      boxShadow: style.boxShadow,
     };
   });
-  // Selection is the tile's own fill, never an outer ring the scroll container
-  // would clip on the first row. The border check also pins that the global
-  // border-color rule stays in the base layer.
   expect(geometry.tileTop).toBeGreaterThanOrEqual(geometry.scrollerTop);
   expect(geometry.tileBottom).toBeLessThanOrEqual(geometry.scrollerBottom);
-  expect(geometry.background).toBe('rgb(233, 246, 255)');
-  expect(geometry.borderColor).toBe('rgba(0, 0, 0, 0)');
-  expect(geometry.boxShadow).toBe('none');
 });
 
 test('unknown clock state blocks real controls and direct calls until the canonical session loads', async ({

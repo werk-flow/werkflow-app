@@ -1,4 +1,4 @@
-import { CalendarPlus, Plus, Warehouse } from 'lucide-react';
+import { CalendarPlus, Plus } from 'lucide-react';
 import { Section } from '@/components/shared/section';
 import { Group, ignore } from './foundation-parts';
 
@@ -22,42 +22,5 @@ export function FoundationSections() {
       <Section {...ON_CALL} state={{ kind: 'ready', content: <p>Gerade hat niemand Bereitschaft.</p> }} />
       <Section {...ON_CALL} state={{ kind: 'loading' }} />
     </Group>
-  );
-}
-
-const LONG = {
-  title: 'Trinkwasserstränge in Haus 3 bis 7 der Wohnanlage Sonnenhang erneuern und spülen',
-  count: '2 von 4',
-  icon: Warehouse,
-} as const;
-/** Title, count and action are together wider than a phone, and so are the title's one word and the count. */
-const CROWDED = {
-  title: 'Warmwasseraufbereitungsanlagen',
-  count: '12 Arbeitsnachweise',
-  action: { label: 'Arbeitsnachweis erstellen', icon: Plus, outline: true, onClick: ignore },
-} as const;
-
-/** Each heading in each density: the loading section, then the same one ready (foundation.spec.ts). */
-export function SectionFixture() {
-  return (
-    <main style={{ padding: 16 }}>
-      <h1>Abschnitte</h1>
-      {(['regular', 'fact', 'form'] as const).flatMap((density) =>
-        [VISITS, ON_CALL, LONG, CROWDED].map((heading) => (
-          <div key={density + heading.title} data-testid={`section-${density}`}>
-            <Section
-              {...heading}
-              density={density}
-              state={{ kind: 'loading', skeleton: <p>Wartung Gastherme</p> }}
-            />
-            <Section
-              {...heading}
-              density={density}
-              state={{ kind: 'ready', content: <p>Wartung Gastherme</p> }}
-            />
-          </div>
-        )),
-      )}
-    </main>
   );
 }

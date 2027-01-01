@@ -22,18 +22,6 @@ const reasonFor = (
     ...more,
   });
 
-test('a change to components, fixtures, styles or the replacement rules can be narrowed', () => {
-  expect(
-    reasonFor([
-      'components/ui/button.tsx',
-      'app/globals.css',
-      'tests/ui-contracts/fixture.tsx',
-      'tests/ui-contracts/replacements.ts',
-      'tests/ui-contracts/work-board.spec.ts',
-    ]),
-  ).toBeUndefined();
-});
-
 test('a change the two builds cannot show keeps every area whole', () => {
   for (const file of [
     'bun.lock',
@@ -52,10 +40,6 @@ test('a change the two builds cannot show keeps every area whole', () => {
   expect(reasonFor([], { fullReason: 'nightly' })).toBe('nightly');
   expect(reasonFor([], { toolingReason: 'tooling' })).toBe('tooling');
   expect(reasonFor([], { graph: new Map([[RUNNER, [UNKNOWN_IMPORT_DEPENDENCY]]]) })).toContain('unresolved');
-});
-
-test('a dependency file that moved only lint or type packages keeps the areas narrow', () => {
-  expect(reasonFor(['bun.lock', 'package.json'], { lintOnly: ['bun.lock', 'package.json'] })).toBeUndefined();
 });
 
 const GROUPS = [

@@ -1,33 +1,3 @@
-HK
-Haustechnik Krämer GmbH
-Admin
-Suchen
-Strg
-K
-Start
-Aufgaben
-3
-3 offene Aufgaben und Benachrichtigungen
-Ausführung
-Aufträge
-Kalender
-Service
-Verkauf
-Anfragen
-Angebote
-Rechnungen
-Team
-Zeiterfassung
-Mitarbeiter
-Qualifikationen
-Betrieb
-Kunden
-Inventar
-Dokumente
-Wochenzahlen
-MK
-Martin Krämer
-Admin
 Service
 Servicefälle
 SRV-2026-001
@@ -66,7 +36,8 @@ Verknüpfen
 Duplikate und Folgefälle bleiben als eigene Vorgänge erhalten.
 Noch keine verwandten Servicefälle.
 Dieser Fall steht für sich. Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“.
-Dokumente & Bilder (0)
+Dokumente & Bilder
+0
 Dokumente werden aus der zentralen Ablage verknüpft. Es entsteht keine Dateikopie.
 Verknüpfen
 Hochladen
@@ -91,4 +62,3 @@ Einfamilienhaus
 Lindenstraße 4, 71032 Böblingen
 Zugangskontakt
 —
-Nicht eingestempelt

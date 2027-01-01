@@ -3025,11 +3025,10 @@
         {
           "file": "tests/ui-contracts/calendar-board.spec.ts",
           "kind": "browser",
-          "description": "optimistic move, refusal restores with the sentence, Undo writes the inverse, transport rejection, zero React commits per pointer move",
+          "description": "optimistic move, refusal restores with the sentence, a drop and its Undo name the version they were made against, zero React commits per pointer move",
           "titles": [
             "a reassign drop moves the card optimistically, writes the planning entry, and a refusal restores it with the sentence",
-            "a confirmed drop offers Undo, which writes the inverse and reports its own failure",
-            "a transport rejection restores the card and names the connection",
+            "a drop and its Undo name the visit they were made against",
             "pointer moves during a drag commit nothing in React and Escape cancels without a write"
           ]
         },
@@ -3150,7 +3149,7 @@
           "description": "A triage save shows its pending state in the first frame, sends only the changed field and confirms only after the server accepted it; a refusal and a failed request keep what was typed and say what happened; an unsaved answer survives the refresh that „Original öffnen“ starts; a failed opening shows nothing of the original. A field set back to its loaded value takes a colleague's later change.",
           "titles": [
             "a save shows its pending state in the first frame, sends only the changed field and confirms after the answer",
-            "a refused save keeps what was typed and names the reason",
+            "a save refused because someone else changed the answer keeps the input, shows what is saved and saves over it on the next press",
             "a save whose request fails keeps what was typed and says so",
             "an unsaved answer survives „Original öffnen“ and the refresh it starts",
             "an opening whose request fails says so and shows nothing of the original",
