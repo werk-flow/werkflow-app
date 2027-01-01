@@ -148,6 +148,7 @@ export const {
   opening: openingReport,
   write: writeReport,
   canRecover: canRecoverPictures,
+  picker: reportPicker,
   left: leftReport,
   finish: finishReport,
   open: openReport,
