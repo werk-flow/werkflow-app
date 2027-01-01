@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { REALTIME_DEBOUNCE_MS } from '@/lib/realtime/events';
 import { LIVE_TARGET_MS } from '@/lib/testing/responsiveness-tolerance';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
 import type { StepChanges } from './instruction-service-boundaries';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -166,16 +168,98 @@ test('saved step details show once, beside a colleague’s change and after an o
   await expect(step(page, 'Absperrventil prüfen')).toHaveCount(1);
 });
 
+const CREATE = 'createJobInstructionItem';
+const draftRow = (page: Page) => page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+
+async function sentKey(page: Page) {
+  const input = await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+  return z.object({ attemptKey: uuidSchema }).parse(input).attemptKey;
+}
+
+/** The step was saved but its answer was lost: the list shows it, and the draft holds its text again. */
+async function openAfterLostAnswer(page: Page, content: string) {
+  await openJob(page);
+  const draft = draftRow(page);
+  await draft.fill(content);
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect.poll(() => stepReads(page)).toBe(1);
+  await answerStepRead(page, { [key]: { content, sortOrder: 2 } });
+  await expect(step(page, content)).toBeVisible();
+  return { draft, key };
+}
+
+test('an edit of the saved step is sent while the retry of its create is pending', async ({ page }) => {
+  const { draft, key } = await openAfterLostAnswer(page, 'Check valve');
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  await editor(page, 'Check valve').fill('Check both valves');
+  await editor(page, 'Check valve').blur();
+  await expectHeldWrite(page, CREATE, CREATE, 'updateJobInstructionItemContent');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toEqual({
+    itemId: key,
+    content: 'Check both valves',
+  });
+});
+
+test('retrying a step after a lost answer keeps its key and shows the saved step once', async ({ page }) => {
+  const content = 'Check valve';
+  const { draft, key } = await openAfterLostAnswer(page, content);
+
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  expect(await sentKey(page)).toBe(key);
+  await expect(step(page, content), 'the saved step while the retry is pending').toHaveCount(1);
+  await answerHeldWrite(page, null);
+  await expect(page.getByTestId('job-instruction-item')).toHaveCount(3);
+  await expect(step(page, content)).toHaveCount(1);
+  await expect(draft).toHaveValue('');
+});
+
+test('a list read that brings the step during its retry shows it once, also when the retry fails', async ({
+  page,
+}) => {
+  await openJob(page);
+  const draft = draftRow(page);
+  const content = 'Check valve';
+  await draft.fill(content);
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect.poll(() => stepReads(page)).toBe(1);
+
+  await draft.press('Enter');
+  await expectHeldWrite(page, CREATE, CREATE);
+  await expect(step(page, content)).toHaveCount(1);
+  await answerStepRead(page);
+  await expect.poll(() => stepReads(page), 'the read from before the retry is read again').toBe(2);
+  await answerStepRead(page, {
+    [key]: { content, sortOrder: 2 },
+    'item-3': { content: 'Druck prüfen', sortOrder: 3 },
+  });
+  await expect(step(page, 'Druck prüfen')).toBeVisible();
+  await expect(step(page, content), 'the saved step while the retry is pending').toHaveCount(1);
+  await answerHeldWrite(page, 'create_failed');
+  await expect(draft).toHaveValue(content);
+  await expect(step(page, content), 'the saved step after the failed retry').toHaveCount(1);
+});
+
 test('a step still being created shows once when a list read already has it', async ({ page }) => {
   await openJob(page);
-  const draft = page.getByRole('textbox', { name: 'Neuen Schritt eingeben' });
+  const draft = draftRow(page);
   await draft.fill('Dichtung tauschen');
   await draft.press('Enter');
-  await expectHeldWrite(page, 'createJobInstructionItem');
+  await expectHeldWrite(page, CREATE);
+  const key = await sentKey(page);
   await readOthersChange(page, 1);
   await answerStepRead(page, {
     ...reworded('Leitung spülen'),
-    'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
+    [key]: { content: 'Dichtung tauschen', sortOrder: 2 },
     'item-3': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Leitung spülen')).toBeVisible();
@@ -183,7 +267,7 @@ test('a step still being created shows once when a list read already has it', as
   await expect(step(page, 'Dichtung tauschen')).toHaveCount(1);
   await readOthersChange(page, 2);
   await answerStepRead(page, {
-    'item-new': { content: 'Dichtung tauschen', sortOrder: 2 },
+    [key]: { content: 'Dichtung tauschen', sortOrder: 2 },
     'item-4': { content: 'Dichtung tauschen', sortOrder: 3, createdBy: 'user-2' },
   });
   await expect(step(page, 'Dichtung tauschen'), 'a colleague’s step of the same text').toHaveCount(2);

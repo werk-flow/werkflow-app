@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { visibleText } from '../golden/support/steps/shared';
 
-// „Automationen“ (docs/features/automations.md): a press on a stage lists its customers, dragging and the arrow keys
+// „Automationen“ (docs/features/automations.md): a press on a stage lists its customers in the same frame, dragging and the arrow keys
 // move the chart without choosing one, and a new link leaves through the office's own apps.
 
 const requests = (page: Page) => page.evaluate(() => window.listNavigationContract.requests);
@@ -19,12 +19,71 @@ async function left(page: Page, name: string): Promise<number> {
   return Math.round(box.x);
 }
 
-test('a press on a stage marks it at once and asks for its customers at 375px', async ({ page }) => {
-  await open(page, 375);
-  await expect(stage(page, 'Link gesendet 2 Kunden')).toHaveAttribute('aria-pressed', 'true');
+const answer = (page: Page, ...args: Parameters<typeof window.answerAutomationsStep>) =>
+  page.evaluate((given) => window.answerAutomationsStep(...given), args);
+/** The list under the chart: one section, which carries the step's name. */
+const list = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+const results = (page: Page) => page.getByRole('main').locator('[data-pattern-region="results"]');
+const customers = (page: Page) => results(page).getByRole('group');
+const placeholders = (page: Page) => results(page).locator('[data-slot="list-row"][data-skeleton]');
+
+for (const width of [375, 1280])
+  test(`a press on a step shows its own title, count and rows while the answer is held at ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, width);
+    await expect(customers(page)).toHaveCount(2);
+
+    // Not seen yet: its name and number, and the shape of its rows instead of another step's customers.
+    await stage(page, 'Bereit 3 Kunden').click();
+    await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
+    await expect(list(page, 'Bereit')).toContainText(/^Bereit3/);
+    await expect(list(page, 'Link gesendet')).toHaveCount(0);
+    await expect(customers(page)).toHaveCount(0);
+    await expect(placeholders(page)).toHaveCount(3);
+
+    // Nobody stands in this one, which the number says already.
+    await stage(page, 'Fotos da 0 Kunden').click();
+    await expect(list(page, 'Fotos da')).toContainText('Kein Kunde in diesem Schritt');
+    await expect(placeholders(page)).toHaveCount(0);
+    expect(await requests(page)).toEqual(['/ui-contracts?schritt=bereit', '/ui-contracts?schritt=fotos']);
+
+    await stage(page, 'Bereit 3 Kunden').click();
+    await answer(page, 'bereit');
+    await expect(customers(page)).toHaveCount(3);
+
+    // Seen before: its last rows at once, then the fresh ones.
+    await stage(page, 'Link gesendet 2 Kunden').click();
+    await expect(list(page, 'Link gesendet')).toContainText('Familie Oberländer');
+    await expect(customers(page)).toHaveCount(2);
+    await expect(placeholders(page)).toHaveCount(0);
+    await answer(page, 'gesendet', { only: 'Renate Söllner' });
+    await expect(customers(page)).toHaveCount(1);
+  });
+
+test('a step whose read fails says so, and one seen before keeps its customers; going back leaves no step behind', async ({
+  page,
+}) => {
+  await open(page, 1280);
   await stage(page, 'Bereit 3 Kunden').click();
-  await expect(stage(page, 'Bereit 3 Kunden')).toHaveAttribute('aria-pressed', 'true');
-  expect(await requests(page)).toEqual(['/ui-contracts?schritt=bereit']);
+  await expect(list(page, 'Bereit')).toBeVisible();
+  // The browser's own way back ends the held press.
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts', true));
+  await expect(list(page, 'Link gesendet')).toContainText('Renate Söllner');
+
+  await stage(page, 'Bereit 3 Kunden').click();
+  await answer(page, 'bereit');
+  await expect(customers(page)).toHaveCount(3);
+  await stage(page, 'Link gesendet 2 Kunden').click();
+  await answer(page, 'gesendet', 'fails');
+  await expect(visibleText(page, 'Die Kunden konnten nicht aktualisiert werden.')).toBeVisible();
+  await expect(list(page, 'Link gesendet')).toContainText('Renate Söllner');
+
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await stage(page, 'Geöffnet 1 Kunde').click();
+  await answer(page, 'geoeffnet', 'fails');
+  await expect(visibleText(page, 'Die Automationen konnten nicht geladen werden')).toBeVisible();
+  await expect(customers(page)).toHaveCount(0);
 });
 
 test('dragging moves the chart and chooses no stage, the arrow keys move it too', async ({ page }) => {

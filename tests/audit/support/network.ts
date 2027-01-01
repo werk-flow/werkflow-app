@@ -27,6 +27,21 @@ export async function removeRoute(
   await Promise.all([kept, page.unroute(url, handler)]);
 }
 
+/** Keep interception on after the last match and let earlier routes answer later requests. */
+export async function routeFirst(
+  page: Page,
+  count: number,
+  url: string,
+  handler: (route: Route) => void | Promise<void>,
+): Promise<void> {
+  let used = 0;
+  await page.route(url, (route) => {
+    if (used >= count) return route.fallback();
+    used += 1;
+    return handler(route);
+  });
+}
+
 /**
  * Bounds a route-interception gate without waiting on Playwright's request
  * event, which may remain pending until the intercepted route is continued.

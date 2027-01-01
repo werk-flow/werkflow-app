@@ -9,6 +9,10 @@
 #
 # It deploys the source in ./supabase/functions. A rollback or release fallback may predate a
 # named function. --present-only leaves that function untouched. All other deploys require it.
+# The CLI waits out a 429 on a function's upload itself, but gives up on the first dropped
+# connection or 5xx, which would fail staging, a release or a rollback. Deploying the same source
+# again is safe, so an output with such a failure gets three more attempts, 100 seconds of waiting
+# in all. Any other failure, such as a refusal, ends the step at once.
 # Needs SUPABASE_ACCESS_TOKEN and the Supabase CLI.
 set -euo pipefail
 
@@ -46,4 +50,16 @@ for name in "${names[@]}"; do
   fi
 done
 test "${#deploy[@]}" -gt 0 || { echo "::error::No edge function to deploy."; exit 1; }
-supabase functions deploy "${deploy[@]}" --project-ref "$ref" --use-api --no-verify-jwt
+
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+for pause in 10 30 60 none; do
+  if supabase functions deploy "${deploy[@]}" --project-ref "$ref" --use-api --no-verify-jwt 2>&1 | tee "$log"; then
+    exit 0
+  fi
+  test "$pause" != none || break
+  grep -Eq 'failed to [a-z ]+: TransportError|unexpected [a-z ]+ status 5[0-9]{2}:' "$log" || break
+  echo "::warning::Supabase's API did not take the deploy; trying again in ${pause} seconds."
+  sleep "$pause"
+done
+exit 1

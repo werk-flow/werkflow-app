@@ -50,6 +50,7 @@ function maintenanceFailureCode(error: { message?: string } | null, fallback: st
   const known = [
     'maintenance_not_authorized',
     'maintenance_idempotency_conflict',
+    'attempt_changed',
     'maintenance_stale_version',
     'maintenance_reason_required',
     'maintenance_coverage_not_found',
@@ -82,6 +83,7 @@ function maintenanceFailureCode(error: { message?: string } | null, fallback: st
     'maintenance_next_action_date_invalid',
     'maintenance_defect_required',
     'maintenance_return_date_taken',
+    'owner_not_found',
   ];
   return known.find((value) => error?.message?.includes(value)) ?? fallback;
 }

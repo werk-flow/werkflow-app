@@ -1545,13 +1545,10 @@ const eslintConfig = defineConfig([
       'playwright-spec/bounded-timeout': 'error',
     },
   },
-  // Route removal: every test that ends its own route keeps interception on
-  // through removeRoute, or Chromium can lose a code file of the page.
+  // Both explicit removal and a route's last use must keep interception on.
   {
     files: ['tests/**/*.ts'],
     ignores: [
-      // Owns the one removal that keeps interception on.
-      'tests/audit/support/network.ts',
       // A measurement-digest input: its bytes are part of every reviewed
       // performance reference, so its removal changes only with a recalibration.
       'tests/audit/support/performance-steps.ts',

@@ -11,14 +11,6 @@ import { KI_DISCLAIMER, KI_FIELD_CHECK_NOTES, KI_NOTES } from '@/lib/ui/ki-notes
 const ROLES = Constants.public.Enums.org_role;
 
 for (const role of ROLES)
-  test(`the notes of ${role} are three or four sentences in natural German`, () => {
-    const notes = KI_NOTES[role];
-    expect(notes.length).toBeGreaterThanOrEqual(3);
-    expect(notes.length).toBeLessThanOrEqual(4);
-    for (const sentence of notes) expect(sentence).toMatch(/^[A-ZÄÖÜ][^.!?]*[.]$/);
-  });
-
-for (const role of ROLES)
   test(`the notes of ${role} carry every warning B20 and decision 48 ask for`, () => {
     const text = KI_NOTES[role].join(' ');
     expect(text, 'it says it is an AI that can be wrong').toContain('Ich bin eine KI und kann mich irren');

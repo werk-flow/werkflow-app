@@ -10,7 +10,7 @@ import { listProductSources, repositoryRoot } from '../conventions/product-sourc
 //      `.rpc('name'` call, or a literal union that a dynamic `.rpc` takes), or
 //   2. SQL_CALLERS names the database function or the policies that call it,
 //      and the caller's latest committed definition contains the name, or
-//   3. KEPT_FOR_DEPLOYED_BUILD names the release that may drop it.
+//   3. KEPT_FOR_DEPLOYED_BUILD names the release that may drop it or the change that adds its caller.
 // An uncalled function is executable surface without an owner: drop it in a
 // migration with a `@destructive` marker once the deployed build no longer
 // calls it (docs/technical/environments.md#the-migration-rule, item 8).
@@ -94,6 +94,9 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   measure_work_report_share: 'read_weekly_outcome_numbers',
 };
 
+const reversalScreen =
+  'The database ships before the supplier invoice reversal screen. Remove this entry when the screen calls the function (werk-flow/werkflow-planning#1071).';
+
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
   copy_document:
@@ -116,6 +119,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build completes maintenance through it; complete_maintenance_visit replaced it, so drop it in the first migration after the next production release',
   create_organization_with_defaults:
     'the deployed production build creates organizations through it; create_organization_from_subscription replaced it (werk-flow/werkflow-planning#248), so drop it in the first migration after the next production release',
+  create_job_instruction_item:
+    'the deployed production build creates a job step through it, without a retry key. create_instruction_item_once replaced it (werk-flow/werkflow-planning#1545), so drop it in the first migration after the next production release',
   update_instruction_item_details:
     'the deployed production build saves a step’s details through it, without the values the dialog opened with; update_shown_instruction_item_details replaced it and still calls it (werk-flow/werkflow-planning#1538), so move its body in there and drop it in the first migration after the next production release',
   import_inventory_row:
@@ -138,6 +143,10 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'an app build from before set_off_shown_supplier_credit sets a credit off through it without the amounts its page showed (werk-flow/werkflow-planning#1589); drop it in the first migration after the production release that ships that function',
   renew_employee_capability:
     'the deployed production build still calls it; drop it in the first migration after the next production release',
+  get_supplier_invoice_reversals: reversalScreen,
+  reverse_expected_supplier_credit_entry: reversalScreen,
+  reverse_supplier_credit_set_off: reversalScreen,
+  unlink_supplier_invoice_order: reversalScreen,
 };
 
 const migrationsDirectory = join(repositoryRoot, 'supabase/migrations');

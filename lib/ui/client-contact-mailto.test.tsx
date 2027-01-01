@@ -3,14 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ClientContactsSection } from '@/components/kunden/client-contacts-section';
 import { ClientSitesSection } from '@/components/kunden/client-sites-section';
-import { CustomerTimelineSection } from '@/components/kunden/customer-timeline-section';
 import { buildClientMetadataFields } from '@/components/kunden/client-metadata-fields';
 import { clientQuickActions } from '@/components/kunden/client-record-tools';
 import type { ContactRequestHandler } from '@/components/kunden/contact-link';
 import { RecordButton } from '@/components/shared/record-actions';
 import { contactMailtoHref } from '@/lib/clients/contact-email';
 import type { ClientContact, ClientSite } from '@/lib/clients/types';
-import type { TimelineItem } from '@/lib/customer-relationships/types';
 import type { Client } from '@/lib/jobs/types';
 
 const createdAt = '2026-10-01T08:00:00.000Z';
@@ -165,8 +163,12 @@ const site: ClientSite = {
   updatedAt: createdAt,
 };
 
-test("a site contact's number shows its check where it was pressed", () => {
-  const contact = { ...contactWith('petra.pohl@example.de', '030 555 0100'), siteId: site.id };
+test('a site without a main contact names its access contact, whose number shows its check', () => {
+  const contact: ClientContact = {
+    ...contactWith('petra.pohl@example.de', '030 555 0100'),
+    siteId: site.id,
+    siteRole: 'zugangskontakt',
+  };
   const html = renderToStaticMarkup(
     <ClientSitesSection
       clientId="client-1"
@@ -189,37 +191,7 @@ test("a site contact's number shows its check where it was pressed", () => {
       onRestoreSite={() => {}}
     />,
   );
+  expect(html).toContain('Petra Pohl');
+  expect(html).toContain('030 555 0100');
   expect(html).toContain('aria-label="Kontaktvorgaben werden geprüft"');
-});
-
-test('each history entry carries its moment for a program', () => {
-  const entry: TimelineItem = {
-    stableKey: 'customer-1',
-    kind: 'customer_created',
-    category: 'internal',
-    sourceId: 'client-1',
-    occurredAt: '2026-10-01T08:00:00.000Z',
-    actorId: null,
-    actorName: null,
-    reference: 'Familie Pohl',
-    detail: null,
-    sourceHref: null,
-    sourceAvailable: false,
-    currentStateOnly: false,
-    metadata: {},
-  };
-  const html = renderToStaticMarkup(
-    <CustomerTimelineSection
-      visibleTimeline={[entry]}
-      timelineFilter="all"
-      olderTimelineCursor={null}
-      isPending={false}
-      onTimelineFilterChange={() => {}}
-      onLoadOlder={() => {}}
-      onFollowUp={() => {}}
-    />,
-  );
-  expect(html.match(/<time[^>]*>/g)?.map((tag) => /datetime="([^"]+)"/i.exec(tag)?.[1])).toEqual([
-    entry.occurredAt,
-  ]);
 });

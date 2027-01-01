@@ -16,6 +16,7 @@ const world = installActionWorld({
     photoCaseProgressRow(photoCaseRow(id(2), organization_id)),
     photoCaseProgressRow(photoCaseRow(id(4), ORGANIZATION_B, sent)),
   ],
+  photo_cases: [{ id: id(1), organization_id, answers: null }],
   client_requests: [
     {
       organization_id,

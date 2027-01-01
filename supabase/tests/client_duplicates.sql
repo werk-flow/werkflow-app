@@ -71,6 +71,20 @@ insert into public.client_sites (organization_id, client_id, name, street, posta
 ('43000000-0000-0000-0000-000000000011', '43000000-0000-0000-0000-000000000039',
  'Fremder Ort', 'Ahornstraße 9', '12345', 'Musterstadt', true);
 
+-- The archived customer and two contacts supply different reasons. The
+-- site shares only the street, so it cannot complete an address.
+insert into public.clients (id, organization_id, name, customer_number, address, archived_at) values
+('43000000-0000-0000-0000-000000000033', '43000000-0000-0000-0000-000000000010',
+ 'Größe & Söhne GmbH', ' K-1003 ', 'Seeweg 5, 13579 Musterstadt', now());
+insert into public.client_contacts (organization_id, client_id, name, phone, email) values
+('43000000-0000-0000-0000-000000000010', '43000000-0000-0000-0000-000000000033',
+ 'Büro', '+49 (0)30 777 1234', null),
+('43000000-0000-0000-0000-000000000010', '43000000-0000-0000-0000-000000000033',
+ 'Empfang', null, ' POST@example.test ');
+insert into public.client_sites (organization_id, client_id, name, street, postal_code) values
+('43000000-0000-0000-0000-000000000010', '43000000-0000-0000-0000-000000000033',
+ 'Lager', 'Bergstraße 4', '24680');
+
 -- Each normalization compares what a person means, not how it was typed.
 do $$
 declare
@@ -151,6 +165,15 @@ begin
       'erika.musterfrau@example.test', 'Ahornstraße 9, 12345 Musterstadt', 1) match
   ) is distinct from array['43000000-0000-0000-0000-000000000031'::uuid] then
     raise exception 'the limit did not keep the strongest match only';
+  end if;
+
+  if (
+    select array_agg(match.client_name || ':' || array_to_string(match.matched_on, ','))
+    from public.find_client_duplicates(
+      '43000000-0000-0000-0000-000000000010', 'k-1003', ' GRÖßE  & söhne GmbH ', '030/7771234',
+      'post@example.test', 'Bergstr. 4, 13579 Musterstadt', 20) match
+  ) is distinct from array['Größe & Söhne GmbH:customer_number,phone,email,name'] then
+    raise exception 'an archived customer must combine both contacts once and keep each street with its postal code';
   end if;
 
   if exists (

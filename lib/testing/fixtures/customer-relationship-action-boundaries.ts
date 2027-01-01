@@ -11,6 +11,7 @@ import {
   installActionWorld,
   signInAs,
 } from './action-boundary-world';
+import { ASSIGNABLE_MANAGERS, LEFT_ID, SUSPENDED_ID, seedManagerAssignees } from './manager-assignee-rows';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const ownClientId = '83000000-0000-4000-8000-000000000001';
@@ -116,6 +117,47 @@ assert.deepEqual(
     .sort(),
   ['request_event', 'request_received'],
 );
+
+// Only an office member with access can take over a follow-up. One who lost it keeps the name and is marked for a new
+// owner; the name of a person who has left stays hidden. Without the access the whole page fails, never a shorter list.
+seedManagerAssignees(world.tables);
+world.tables.client_follow_ups = [
+  ...ASSIGNABLE_MANAGERS.map(({ userId }) => userId),
+  SUSPENDED_ID,
+  LEFT_ID,
+].map((owner_user_id, index) => ({
+  id: `83000000-0000-4000-8000-00000000002${index}`,
+  organization_id: ORGANIZATION_A,
+  client_id: ownClientId,
+  title: followUp.title,
+  status: 'open',
+  due_at: followUp.dueAt,
+  owner_user_id,
+  source_type: null,
+  source_id: null,
+}));
+const owned = await getCustomerRelationshipBundle(ownClientId);
+assert.ok(owned.success, JSON.stringify(owned));
+assert.deepEqual(owned.data.followUpOwners, ASSIGNABLE_MANAGERS);
+assert.deepEqual(
+  owned.data.followUps.map(({ ownerName, ownerIsActiveManager }) => [ownerName, ownerIsActiveManager]),
+  [
+    ['Anna Aktiv', true],
+    ['Gesa Gesperrt', false],
+    ['Ehemalige Zuständigkeit', false],
+  ],
+);
+world.failingTables.add('employee_records');
+assert.deepEqual(await getCustomerRelationshipBundle(ownClientId), { success: false, error: 'load_failed' });
+world.failingTables.clear();
+
+// The refused owner reaches the caller of a create and of an update.
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'owner_not_found' } });
+for (const refused of [
+  await createCustomerFollowUp(ownClientId, followUp),
+  await updateCustomerFollowUp(ownClientId, foreignFollowUpId, followUp),
+])
+  assert.deepEqual(refused, { success: false, error: 'owner_not_found' });
 
 // On an own customer, a foreign follow-up is refused by the write function,
 // which receives the caller's organization; one call, nothing else written.

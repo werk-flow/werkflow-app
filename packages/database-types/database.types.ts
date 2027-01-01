@@ -24255,6 +24255,18 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_instruction_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_after_item_id: string;
+          p_attempt_key: string;
+          p_content: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: string;
+      };
       create_invoice:
         | {
             Args: {
@@ -26004,6 +26016,14 @@ export type Database = {
           p_organization_id: string;
           p_supplier_invoice_id: string;
           p_today?: string;
+        };
+        Returns: Json;
+      };
+      get_supplier_invoice_reversals: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
         };
         Returns: Json;
       };
@@ -29100,6 +29120,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reverse_expected_supplier_credit_entry: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_entry_id: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       reverse_invoice_payment: {
         Args: {
           p_actor_id: string;
@@ -29119,6 +29150,17 @@ export type Database = {
           p_job_id: string;
           p_organization_id: string;
           p_reason: string;
+        };
+        Returns: string;
+      };
+      reverse_supplier_credit_set_off: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_set_off_id: string;
+          p_supplier_invoice_id: string;
         };
         Returns: string;
       };
@@ -31100,6 +31142,17 @@ export type Database = {
           p_reason: string;
         };
         Returns: boolean;
+      };
+      unlink_supplier_invoice_order: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_link_id: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       unpark_job_into_schedule: {
         Args: {
