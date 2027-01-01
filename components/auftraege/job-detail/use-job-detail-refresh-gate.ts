@@ -25,6 +25,9 @@ const JOB_DETAIL_TABLES = [
 // organization's inventory signal. The office alone may select customers, sites and contacts.
 const OFFICE_JOB_DETAIL_TABLES = [
   ...JOB_DETAIL_TABLES,
+  // Both the job lead and the parent project's lead use profile names with a personnel fallback.
+  'profile_signals',
+  'employee_records',
   'inventory_page_signals',
   'clients',
   'client_sites',
@@ -45,19 +48,33 @@ function isShownOnJob(event: RealtimeChangeEvent, job: ShownRelations): boolean 
   return shownId === undefined || (shownId !== null && isEventForRow(event, shownId));
 }
 
-/** Realtime route refresh for the page, with the two refs that hold it back. */
-export function useJobDetailRefreshGate(job: ShownRelations, isAdminOrManager: boolean) {
+/**
+ * Realtime route refresh for the page. A component of its own: its running refresh, like every navigation,
+ * renders this and not the page.
+ */
+export function JobDetailRefreshGate({
+  job,
+  isAdminOrManager,
+  isDeletingRef,
+  suppressRefreshRef,
+}: {
+  job: ShownRelations;
+  isAdminOrManager: boolean;
+} & ReturnType<typeof useJobDetailRefreshHolds>) {
+  useRealtimeRouterRefresh({
+    tables: isAdminOrManager ? OFFICE_JOB_DETAIL_TABLES : JOB_DETAIL_TABLES,
+    eventFilter: (event) => !isDeletingRef.current && !suppressRefreshRef.current && isShownOnJob(event, job),
+  });
+  return null;
+}
+
+/** The two refs that hold the page's refresh back. */
+export function useJobDetailRefreshHolds() {
   const isDeletingRef = useRef(false);
   // Suppresses route refreshes while a delete or a URL-changing project move
   // is mid-flight — a refresh landing then would remount a page that is
   // about to navigate away. Dialog suspension itself comes from the shared
   // open-dialog context.
   const suppressRefreshRef = useRef(false);
-
-  useRealtimeRouterRefresh({
-    tables: isAdminOrManager ? OFFICE_JOB_DETAIL_TABLES : JOB_DETAIL_TABLES,
-    eventFilter: (event) => !isDeletingRef.current && !suppressRefreshRef.current && isShownOnJob(event, job),
-  });
-
   return { isDeletingRef, suppressRefreshRef };
 }

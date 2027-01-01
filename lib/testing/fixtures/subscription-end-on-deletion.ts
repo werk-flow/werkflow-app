@@ -3,10 +3,19 @@
 // Checkout expires and every running subscription of the customer is
 // cancelled at once, without a refund, through the gateway once; a rerun
 // cancels nothing twice. A Stripe failure refuses the deletion, and nothing
-// is deleted. The real actions run over the in-memory database and a fake Stripe.
+// is deleted. A deletion that fails after Stripe says that no subscription runs
+// any more (werk-flow/werkflow-planning#1515). The real actions run over the
+// in-memory database and a fake Stripe.
 import { mock } from 'bun:test';
 import assert from 'node:assert/strict';
-import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
+import {
+  CALLER_ID,
+  ORGANIZATION_A,
+  installActionWorld,
+  signInAs,
+  tableRows,
+  type RpcOutcome,
+} from './action-boundary-world';
 import type { StripeGateway } from '@/lib/werkflow-billing/stripe';
 
 console.error = () => {};
@@ -29,14 +38,23 @@ const world = installActionWorld({
   ],
 });
 
-mock.module('@/lib/storage/r2', () => ({ listStorageObjectPaths: async () => [] }));
+let filesListable = true;
+let cookiesWritable = true;
+mock.module('@/lib/storage/r2', () => ({
+  listStorageObjectPaths: async () => {
+    if (!filesListable) throw new Error('The listing failed.');
+    return [];
+  },
+}));
 mock.module('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) =>
       name === 'current_org_id' && world.activeOrganizationCookie !== null
         ? { name, value: world.activeOrganizationCookie }
         : undefined,
-    set: () => {},
+    set: () => {
+      if (!cookiesWritable) throw new Error('The cookie was refused.');
+    },
   }),
   headers: async () => ({ get: () => null }),
 }));
@@ -83,6 +101,13 @@ stripe.checkoutSessions.set('cs_test_open', null);
 
 const recorded: Record<string, unknown>[] = [];
 let deleted = false;
+const deleteRows = (): RpcOutcome => {
+  deleted = true;
+  world.tables.organizations = [];
+  return { data: null, error: null };
+};
+let deletionAnswer: () => RpcOutcome = deleteRows;
+let recordable = true;
 world.rpc = ({ name, args }) => {
   if (name === 'get_organization_deletion_scope') {
     return {
@@ -104,14 +129,11 @@ world.rpc = ({ name, args }) => {
   }
   if (name === 'read_login_deletion_rule') return { data: 'erase', error: null };
   if (name === 'record_werkflow_subscription_state') {
+    if (!recordable) return { data: null, error: { message: 'connection lost' } };
     recorded.push(args);
     return { data: 'recorded', error: null };
   }
-  if (name === 'delete_organization_with_files') {
-    deleted = true;
-    world.tables.organizations = [];
-    return { data: null, error: null };
-  }
+  if (name === 'delete_organization_with_files') return deletionAnswer();
   return { data: null, error: { code: 'P0001', message: `unexpected_function_${name}` } };
 };
 
@@ -153,12 +175,88 @@ assert.equal(recorded.at(-1)?.p_status, 'canceled', 'the cancellation was not re
 assert.equal(recorded.at(-1)?.p_stripe_subscription_id, 'sub_test_1');
 
 // A rerun, as after a refusal in the database, cancels nothing twice.
-deleted = false;
-world.tables.organizations = [
-  { id: ORGANIZATION_A, name: 'Musterbetrieb', unique_code: 'ABCDEF', admin_id: CALLER_ID },
-];
+const restoreOrganization = (): void => {
+  deleted = false;
+  world.tables.organizations = [
+    { id: ORGANIZATION_A, name: 'Musterbetrieb', unique_code: 'ABCDEF', admin_id: CALLER_ID },
+  ];
+};
+restoreOrganization();
 assert.deepEqual(await deleteOrganization('Musterbetrieb'), { success: true, nextOrgId: null });
 assert.deepEqual(stripe.endedSubscriptions, ['sub_test_1'], 'a rerun cancelled a subscription twice');
+
+// Each way the deletion can fail after Stripe keeps its reason and adds that no subscription runs any
+// more: in the attempt that ended it, and in a repeat that found it ended.
+const refuse = (message: string) => (): RpcOutcome => ({ data: null, error: { code: 'P0001', message } });
+const FAILURES_AFTER_STRIPE = [
+  [refuse('has_time_records'), 'has_time_records'],
+  [refuse('has_retained_documents'), 'has_retained_documents'],
+  [refuse('connection lost'), 'delete_org_failed'],
+  [
+    (): RpcOutcome => {
+      throw new Error('The database client broke.');
+    },
+    'unexpected_error',
+  ],
+] as const;
+restoreOrganization();
+for (const [answer, error] of FAILURES_AFTER_STRIPE) {
+  deletionAnswer = answer;
+  subscription('sub_test_1', 'cus_test_1', ORGANIZATION_A, 'active');
+  stripe.endedSubscriptions = [];
+  for (const attempt of ['the first attempt', 'a repeat']) {
+    assert.deepEqual(
+      await deleteOrganization('Musterbetrieb'),
+      { success: false, error, subscriptionEnded: true },
+      `${error}: ${attempt} hid that the subscription ended`,
+    );
+  }
+  assert.deepEqual(stripe.endedSubscriptions, ['sub_test_1'], `${error}: not cancelled exactly once`);
+}
+
+// Stripe cancelled, but the end could not be recorded: the refusal cannot confirm it, and the repeat can.
+subscription('sub_test_1', 'cus_test_1', ORGANIZATION_A, 'active');
+stripe.endedSubscriptions = [];
+deletionAnswer = refuse('connection lost');
+recordable = false;
+assert.deepEqual(await deleteOrganization('Musterbetrieb'), {
+  success: false,
+  error: 'subscription_end_failed',
+});
+assert.deepEqual(stripe.endedSubscriptions, ['sub_test_1']);
+recordable = true;
+assert.deepEqual(await deleteOrganization('Musterbetrieb'), {
+  success: false,
+  error: 'delete_org_failed',
+  subscriptionEnded: true,
+});
+
+// A failure before Stripe ends nothing, so it claims nothing.
+filesListable = false;
+assert.deepEqual(await deleteOrganization('Musterbetrieb'), { success: false, error: 'delete_org_failed' });
+filesListable = true;
+assert.deepEqual(await deleteOrganization('Falscher Name'), { success: false, error: 'name_mismatch' });
+
+// A failure after the rows went leaves no organization that could need a new subscription.
+deletionAnswer = deleteRows;
+cookiesWritable = false;
+assert.deepEqual(await deleteOrganization('Musterbetrieb'), { success: false, error: 'unexpected_error' });
+assert.ok(deleted, 'the deletion did not run');
+cookiesWritable = true;
+
+// An organization that never had a subscription lost none: a Checkout it left open, then no row at all.
+const storedSubscriptions = tableRows(world, 'werkflow_subscriptions');
+const [stored] = storedSubscriptions;
+for (const rows of [[{ ...stored, stripe_subscription_id: null }], []]) {
+  world.tables.werkflow_subscriptions = rows;
+  restoreOrganization();
+  for (const [answer, error] of FAILURES_AFTER_STRIPE) {
+    deletionAnswer = answer;
+    assert.deepEqual(await deleteOrganization('Musterbetrieb'), { success: false, error });
+  }
+}
+world.tables.werkflow_subscriptions = storedSubscriptions;
+stripe.endedSubscriptions = [];
 
 // An account whose owner paid before the organization existed: its reservation's subscription ends first.
 signInAs(world, null);
@@ -186,4 +284,4 @@ assert.equal(accountDeleted, false, 'the account went while its subscription sti
 stripe.down = false;
 assert.deepEqual(await deleteAccount(), { success: true });
 assert.ok(accountDeleted);
-assert.deepEqual(stripe.endedSubscriptions, ['sub_test_1', 'sub_test_reserved']);
+assert.deepEqual(stripe.endedSubscriptions, ['sub_test_reserved']);

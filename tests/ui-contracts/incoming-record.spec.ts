@@ -106,6 +106,10 @@ test('a first failure retries the page', async ({ page }) => {
 for (const width of [375, 1280])
   test('the incoming loading frame holds an approvable structured PDF at ' + width, async ({ page }) => {
     await mountRecord(page, width);
+    // The page of an approvable invoice always asks for its comparison.
+    await page.evaluate(() => {
+      window.comparisonMode = 'reference';
+    });
     await displayRecord(page, 'assigned');
     await expect(page.getByRole('heading', { name: /Haustechnik Sonnenberg/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();

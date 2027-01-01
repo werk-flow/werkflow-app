@@ -24,7 +24,7 @@ const READY_TIMEOUT_MS = 60_000;
 const packageSchema = z.object({ version: z.string().regex(/^\d+\.\d+\.\d+$/) });
 
 /** The image pinned to the installed Playwright, so its browser build is the one the client expects. */
-export function visualBrowserImage(repositoryRoot: string): string {
+function visualBrowserImage(repositoryRoot: string): string {
   const { version } = packageSchema.parse(
     JSON.parse(readFileSync(resolve(repositoryRoot, 'node_modules/playwright-core/package.json'), 'utf8')),
   );

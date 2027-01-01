@@ -255,9 +255,18 @@ async function checkAttention() {
 }
 
 async function checkJob() {
-  mock.module('@/components/shared/page-shell', () => ({ PageShell: () => null, PageBody: () => null }));
+  // Of the page only its recorded time.
+  mock.module('@/components/auftraege/job-detail/job-record', () => ({
+    JobRecord: ({ parts }: { parts: { time: ReactNode } }) => parts.time,
+  }));
+  mock.module('@/components/auftraege/job-detail/job-detail-time-card', () => ({
+    JobDetailTimeCard: nothing,
+  }));
+  mock.module('@/components/auftraege/job-detail/job-detail-overview', () => ({
+    JobDetailOverview: ({ record }: { record: () => ReactNode }) => record(),
+  }));
   mock.module('@/components/auftraege/job-detail/held-until-hydrated', () => ({
-    HeldUntilHydrated: () => null,
+    HeldUntilHydrated: ({ children }: { children: ReactNode }) => children,
   }));
   const { job } = await import('../../../tests/ui-contracts/example-job');
   const summary = spyOn(
@@ -272,6 +281,7 @@ async function checkJob() {
         members={[]}
         currentUserId={adminId}
         isAdminOrManager
+        pageStale={false}
         instructionItems={[]}
         initialArtifacts={[]}
         documents={[]}

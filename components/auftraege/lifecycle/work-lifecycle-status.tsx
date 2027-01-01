@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, type ReactElement } from 'react';
 
 import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
 import { Badge, StatusPill, type StatusPillProps } from '@/components/ui/badge';
@@ -78,16 +78,23 @@ export function workStatusBadges({
   canStart,
   parking,
   blockingCount,
-}: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'>) {
+  record,
+}: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'> & {
+  record?: ReactElement;
+}) {
   return (
     <div className="flex flex-wrap gap-2">
-      <StatusPill domain="work" state={snapshot.executionState}>
-        {WORK_EXECUTION_LABELS[snapshot.executionState]}
-      </StatusPill>
+      {record ?? (
+        <StatusPill domain="work" state={snapshot.executionState}>
+          {WORK_EXECUTION_LABELS[snapshot.executionState]}
+        </StatusPill>
+      )}
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>
-      <StatusPill {...startReadinessPill(snapshot, canStart)} />
+      {(!record || snapshot.readinessLoadFailed) && (
+        <StatusPill {...startReadinessPill(snapshot, canStart)} />
+      )}
       {parking && (
         <StatusPill domain="blocker" state="parking">
           Geparkt
@@ -98,7 +105,7 @@ export function workStatusBadges({
           {blockingCount} Blocker
         </StatusPill>
       )}
-      {snapshot.isLegacy && snapshot.targetType === 'job' && (
+      {!record && snapshot.isLegacy && snapshot.targetType === 'job' && (
         <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
       )}
       {snapshot.isLegacy && snapshot.targetType === 'project' && (
