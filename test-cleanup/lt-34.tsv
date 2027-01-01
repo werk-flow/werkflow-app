@@ -1,0 +1,92 @@
+tests/ui-contracts/article-terms.spec.ts#1	25	7	1	the suppliers tab marks the preferred supplier and reads each pack as a sentence
+tests/ui-contracts/article-terms.spec.ts#2	33	51	1	a pack of 0 is refused at its field, and a valid pack saves as the sentence said
+tests/ui-contracts/article-terms.spec.ts#3	86	30	1	`the editor keeps both drafts and pairs fields only on desktop at ${width} px`
+tests/ui-contracts/article-terms.spec.ts#4	118	33	1	the prices tab shows today’s prices with day and source, and a new price keeps its price quantity
+tests/ui-contracts/article-terms.spec.ts#5	155	21	1	an edit made while a price saves keeps the form as the user sees it
+tests/ui-contracts/article-terms.spec.ts#6	177	8	1	an article without suppliers or prices says so in each tab
+tests/ui-contracts/article-terms.spec.ts#7	186	14	1	a failed read of the terms offers „Erneut versuchen“ in each tab, and the master data stay usable
+tests/ui-contracts/article-terms.spec.ts#8	224	11	1	`captures of the tabs of „${label}“ at ${width} px, ${colorScheme}`
+tests/ui-contracts/article-terms.spec.ts#9	257	26	1	a refused supplier save keeps the draft and the opening number while the list refreshes
+tests/ui-contracts/article-terms.spec.ts#10	293	17	1	a refused removal keeps its message and shows the current number after the article left the page
+tests/ui-contracts/article-terms.spec.ts#11	311	11	1	an own removal that drops the article from the page leaves no removed supplier behind
+tests/ui-contracts/article-terms.spec.ts#12	323	19	1	a failed read of an article that left the page keeps the refusal, offers a retry and keeps the other tabs usable
+tests/ui-contracts/article-terms.spec.ts#13	343	14	1	the supplier from before a failed read stays hidden while the next read runs
+tests/ui-contracts/article-terms.spec.ts#14	358	17	1	an open form for the first supplier keeps it preferred while the list refreshes
+tests/ui-contracts/calendar-filter.spec.ts#1	32	60	1	`${role} ${view === 'calendar' ? 'Start' : view} at ${width} keeps the filter and tabs in place with and without a saved filter`
+tests/ui-contracts/calendar-layout.spec.ts#1	15	66	1	`the ${width} px week keeps its dates above the failed plan and retries in place`
+tests/ui-contracts/calendar-layout.spec.ts#2	84	19	1	`the worker's ${width} px week keeps its registered layout`
+tests/ui-contracts/calendar-layout.spec.ts#3	105	27	1	the Start retry stays reachable beside a current queue on a short phone
+tests/ui-contracts/incoming-invoices.spec.ts#1	13	24	1	'deadlines include today and overdue wins over missing Skonto at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#2	37	15	1	'deadline warnings only appear on unchecked and disputed invoices at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#3	52	28	1	'a failed refresh keeps only the same query until retry at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#4	80	23	1	'no invoices, all checked, disputed, failed and no match at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#5	103	73	1	'two unfinished duplicates stay first, retry skips both and the reason reuses the PUT at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#6	176	13	1	'a change of organization between files refuses the next upload at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#7	189	22	1	'closing asks before losing an open decision at ' + width
+tests/ui-contracts/incoming-invoices.spec.ts#8	211	23	1	'a new decision invalidates a running cancellation at ' + width
+tests/ui-contracts/incoming-record.spec.ts#1	32	36	1	'an invoice keeps the facts through a failed refresh at ' + width
+tests/ui-contracts/incoming-record.spec.ts#2	69	25	1	a failed preview gets a new signature without losing the checks
+tests/ui-contracts/incoming-record.spec.ts#3	94	11	1	a first failure retries the page
+tests/ui-contracts/incoming-record.spec.ts#4	107	33	1	'the incoming loading frame holds an approvable structured PDF at ' + width
+tests/ui-contracts/incoming-record.spec.ts#5	142	18	1	'a supplier proposal and distinct tax categories at the same rate at ' + width
+tests/ui-contracts/incoming-record.spec.ts#6	161	9	1	a failed image transfer after signing can be retried
+tests/ui-contracts/incoming-values.spec.ts#1	43	69	1	'a scan waits for refreshed values after ' + scenario
+tests/ui-contracts/incoming-values.spec.ts#2	113	24	1	an unchanged missing imported number allows an order correction, but changed whitespace is invalid
+tests/ui-contracts/incoming-values.spec.ts#3	138	6	1	a new scan requires a number on blur
+tests/ui-contracts/incoming-values.spec.ts#4	145	15	1	leaving a cleared invoice number reports the problem before submit and correcting it clears it
+tests/ui-contracts/incoming-values.spec.ts#5	161	34	1	a changed retry keeps the draft for comparison and opens an already displayed revision without another write
+tests/ui-contracts/incoming-values.spec.ts#6	196	42	1	an intermediate revision cannot end or restart the reopen wait and a missed refresh can be retried
+tests/ui-contracts/incoming-values.spec.ts#7	239	35	1	a retry keeps edits, version and key across resizes and shows the new version
+tests/ui-contracts/incoming-values.spec.ts#8	281	54	1	'supplier refresh after ' + result + ' stays read-only after ' + exit
+tests/ui-contracts/incoming-values.spec.ts#9	336	24	1	assignment names every duplicate and needs a reason before sending all ids
+tests/ui-contracts/incoming-values.spec.ts#10	361	14	1	a discarded scan can be rejected without a values write
+tests/ui-contracts/invoice-editor.spec.ts#1	25	27	1	a catalog line that answers after the invoice was issued adds no line to the issued invoice
+tests/ui-contracts/invoice-editor.spec.ts#2	55	18	1	a draft takes no text before its script has loaded, and saves what is typed after
+tests/ui-contracts/invoice-editor.spec.ts#3	75	52	1	`at ${width} px the invoice starts with the preset customer and keeps the job when the kind changes`
+tests/ui-contracts/invoice-editor.spec.ts#4	132	15	1	a settings read in a new Berlin year replaces the text read in the old one
+tests/ui-contracts/invoice-editor.spec.ts#5	150	13	1	a kind series chosen but not saved stays when another series is added
+tests/ui-contracts/invoice-editor.spec.ts#6	343	31	1	`an issued invoice keeps every figure and sentence, and has no field: ${example}`
+tests/ui-contracts/invoice-editor.spec.ts#7	377	18	1	an issued invoice offers only the steps its caller may take
+tests/ui-contracts/invoice-editor.spec.ts#8	396	30	1	another cancel after a lost answer leads to the first Stornorechnung
+tests/ui-contracts/invoice-editor.spec.ts#9	428	12	1	an invoice asks for its first send before payment
+tests/ui-contracts/invoice-editor.spec.ts#10	443	7	1	`the first send of ${name} claims no e-mail`
+tests/ui-contracts/invoice-editor.spec.ts#11	452	8	1	`the send history of ${name} leaves the first send behind`
+tests/ui-contracts/invoice-editor.spec.ts#12	462	20	1	after the first send the keyboard stands on the button that sends again
+tests/ui-contracts/invoice-editor.spec.ts#13	489	33	1	`an email pressed again is the same send, with „Versand“ unread ${refresh} the unclear answer`
+tests/ui-contracts/invoice-editor.spec.ts#14	524	20	1	a manual record keeps its note and its key while „Versand“ cannot be read
+tests/ui-contracts/invoice-editor.spec.ts#15	545	16	1	the open correction closes as soon as its mode disappears and stays closed
+tests/ui-contracts/invoice-editor.spec.ts#16	562	14	1	the customer and work links show the registry outline on keyboard focus
+tests/ui-contracts/invoice-editor.spec.ts#17	577	7	1	an invoice another session cancelled closes the open send dialog
+tests/ui-contracts/invoice-editor.spec.ts#18	585	9	1	an invoice without its original asks for it, and a refusal stays beside the button
+tests/ui-contracts/invoice-editor.spec.ts#19	596	14	1	`at ${width} px the number series take the same room while they load`
+tests/ui-contracts/invoice-editor.spec.ts#20	614	14	1	a cancelled invoice lists its earlier sends and offers no send, retry or manual record
+tests/ui-contracts/invoice-editor.spec.ts#21	629	7	1	an issued invoice offers sending, a manual record and the retry of a failed send
+tests/ui-contracts/invoice-editor.spec.ts#22	639	11	1	an issued invoice keeps a send unclear when an unanswered attempt was followed by a failed retry
+tests/ui-contracts/invoice-editor.spec.ts#23	653	18	1	a failed retry of a send that may have gone out stays unclear and gives way to the refreshed row
+tests/ui-contracts/invoice-editor.spec.ts#24	674	11	1	a retry refused past its window asks about an unclear send before a new email
+tests/ui-contracts/invoice-editor.spec.ts#25	688	9	1	a retry from a page older than an unanswered attempt keeps the send unclear
+tests/ui-contracts/invoice-editor.spec.ts#26	700	8	1	an issued invoice's send row renders without a clock on the server and turns unanswered after hydration
+tests/ui-contracts/invoice-editor.spec.ts#27	711	21	1	a post preference opens the manual record and still allows email
+tests/ui-contracts/invoice-editor.spec.ts#28	733	11	1	a failed delivery proposal can be retried from its region
+tests/ui-contracts/invoice-editor.spec.ts#29	745	9	1	the explicit manual record opens without reading mail defaults
+tests/ui-contracts/invoice-editor.spec.ts#30	760	15	1	on a phone the amount keeps the ordinary release rows at their loading height
+tests/ui-contracts/invoice-editor.spec.ts#31	777	70	1	`at ${width} px one press keeps the batch it showed and names the invoice it could not release`
+tests/ui-contracts/invoice-editor.spec.ts#32	848	32	1	`at ${width} px the release list offers its button only for ordinary invoices and names the oldest 20`
+tests/ui-contracts/invoice-editor.spec.ts#33	883	24	1	at 375 px a long invoice number wraps before the amount and ordinary details stay whole
+tests/ui-contracts/invoice-editor.spec.ts#34	909	15	1	`at ${width} px long invoice numbers wrap in their column and move no other column`
+tests/ui-contracts/invoice-editor.spec.ts#35	927	39	1	`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`
+tests/ui-contracts/invoice-editor.spec.ts#36	968	12	1	opening a filtered invoice list by keyboard starts the arrow keys at the linked status
+tests/ui-contracts/invoice-editor.spec.ts#37	981	23	1	invoice links and history restore the status and search, and an empty result resets both
+tests/ui-contracts/invoice-editor.spec.ts#38	1017	13	1	`only a successful delivery promotes payment: ${example}`
+tests/ui-contracts/invoice-editor.spec.ts#39	1031	5	1	a paid invoice that was never sent asks for its send, not for a payment
+tests/ui-contracts/invoice-editor.spec.ts#40	1037	29	1	a failed refresh keeps payment history and balance stale with one retry and no payment action
+tests/ui-contracts/invoice-editor.spec.ts#41	1068	31	1	'issued payment keeps its opening balance across another session’s receipt at ' + width
+tests/ui-contracts/invoice-editor.spec.ts#42	1100	9	1	a credit on a negative invoice offers a refund without claiming overpayment
+tests/ui-contracts/invoice-editor.spec.ts#43	1110	18	1	'a payment row and the balance hold their loading height at ' + width
+tests/ui-contracts/invoice-editor.spec.ts#44	1131	50	1	'reversal needs a reason and retries only its own entry at ' + width
+tests/ui-contracts/invoice-editor.spec.ts#45	1182	24	1	`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`
+tests/ui-contracts/invoice-editor.spec.ts#46	1208	16	1	after reversal only unused Skonto is proposed, and a larger deduction stays explicit
+tests/ui-contracts/invoice-editor.spec.ts#47	1225	16	1	after provider rejection the office can correct the first send or mark it manually
+tests/ui-contracts/invoice-editor.spec.ts#48	1242	9	1	after an unanswered send expires the office can send anew with a warning
+tests/ui-contracts/invoice-editor.spec.ts#49	1252	6	1	a failed phone read offers retry without blocking the invoice
+tests/ui-contracts/invoice-editor.spec.ts#50	1259	12	1	an unanswered email beyond the newest fifty warns before a new send and in the dialog
