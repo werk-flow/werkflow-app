@@ -193,6 +193,55 @@ reset({ data: savedRow, error: null }, { isManager: false });
 expect(await upsertInventoryItem(createInput)).toEqual({ success: false, error: 'not_authorized' });
 expect(rpcCalls).toEqual([]);
 
+// 4b. A create that carries its dialog's key is one create_inventory_item_once
+//     call with the same values. An edit ignores the key, a malformed one never
+//     reaches the database, and a changed repeat is refused by its code.
+reset({ data: savedRow, error: null });
+await upsertInventoryItem(createInput);
+const keyless = rpcCalls[0]?.args;
+reset({ data: savedRow, error: null });
+expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toMatchObject({
+  success: true,
+  item: { id: ITEM, name: 'Kupferrohr' },
+});
+const { p_item_id: _noItem, ...createdValues } = keyless ?? {};
+expect(rpcCalls).toEqual([
+  { name: 'create_inventory_item_once', args: { ...createdValues, p_attempt_key: OPERATION } },
+]);
+expect(tableWrites).toBe(0);
+
+reset({ data: savedRow, error: null });
+await upsertInventoryItem({
+  ...createInput,
+  id: ITEM,
+  initialLocationId: null,
+  initialQuantity: 0,
+  attemptKey: OPERATION,
+});
+expect(rpcCalls.map(({ name }) => name)).toEqual(['save_inventory_item']);
+expect(rpcCalls[0]?.args).not.toHaveProperty('p_attempt_key');
+
+reset({ data: savedRow, error: null });
+expect(await upsertInventoryItem({ ...createInput, attemptKey: 'no-uuid' })).toEqual({
+  success: false,
+  error: 'invalid_input',
+});
+expect(rpcCalls).toEqual([]);
+
+reset(refusal('attempt_changed'));
+expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
+  success: false,
+  error: 'attempt_changed',
+});
+expect(logged).toEqual([]);
+
+reset({ data: savedRow, error: null }, { isManager: false });
+expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toEqual({
+  success: false,
+  error: 'not_authorized',
+});
+expect(rpcCalls).toEqual([]);
+
 // 5. An unplanned job take is one take_unplanned_inventory_material call; the
 //    function reads the job's project itself. A refused take writes no line
 //    and deletes nothing.
