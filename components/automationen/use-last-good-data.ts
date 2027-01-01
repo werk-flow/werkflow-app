@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 
-/** Keeps the last good read and an open dialog on a failed refresh (null), never across two keys. */
-export function useLastGoodData<Data>(key: string, data: Data | null): Data | null {
-  const [last, setLast] = useState({ key, data });
-  if (last.key !== key || (data && last.data !== data)) setLast({ key, data });
-  return data ?? (last.key === key ? last.data : null);
+/** The last good read of each key while the page stays open. A failed refresh (null) and a return show it again. */
+export function useLastGoodData<Data>(key: string, data: Data | null): (key: string) => Data | null {
+  const [reads, setReads] = useState<ReadonlyMap<string, Data>>(new Map());
+  if (data && reads.get(key) !== data) setReads(new Map(reads).set(key, data));
+  return (asked) => reads.get(asked) ?? null;
 }

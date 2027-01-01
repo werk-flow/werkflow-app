@@ -81,7 +81,7 @@ const shownSchedule = {
 };
 const calls = (recordId: string, conditionId: string, scheduleId: string) =>
   [
-    () => updatePersonnelMasterData(recordId, { phone: '0711 123456' }),
+    () => updatePersonnelMasterData(recordId, { exitDate: '2027-01-31' }, { exitDate: null }),
     () => addEmploymentCondition(recordId, condition),
     () => updateEmploymentCondition(conditionId, shownCondition, condition),
     () => deleteEmploymentCondition(conditionId),
@@ -134,6 +134,13 @@ for (const call of calls(ownRecordId, ownConditionId, ownScheduleId)) {
 assert.equal(world.rpcCalls.length, 7);
 assertCallerScopedCalls(world);
 
+assert.deepEqual(world.rpcCalls[0]?.args.p_patch, {
+  exit_date: '2027-01-31',
+  _expected: { exit_date: null },
+});
+assert.deepEqual(await updatePersonnelMasterData(ownRecordId, { phone: '123' }), { success: true });
+assert.deepEqual(world.rpcCalls.at(-1)?.args.p_patch, { phone: '123' });
+
 // A correction names the values its form opened with, and the refusal over other values reaches the caller.
 assert.deepEqual(
   world.rpcCalls.flatMap(({ args }) => ('p_shown' in args ? [args.p_shown] : [])),
@@ -150,6 +157,16 @@ assert.deepEqual(
 );
 world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'stale_version' } });
 const staleVersion = { success: false, error: 'stale_version' };
+world.rpcCalls.length = 0;
+const opened = { notes: '  original  ', phone: '123' };
+assert.deepEqual(await updatePersonnelMasterData(ownRecordId, { notes: ' draft ' }, opened), staleVersion);
+assert.equal(world.rpcCalls.length, 1);
+assert.deepEqual(world.rpcCalls[0]?.args.p_patch, { notes: 'draft', _expected: { notes: opened.notes } });
+assert.deepEqual(await updatePersonnelMasterData(ownRecordId, { notes: 'draft' }, {}), {
+  success: false,
+  error: 'invalid_input',
+});
+assert.equal(world.rpcCalls.length, 1);
 assert.deepEqual(await updateEmploymentCondition(ownConditionId, shownCondition, condition), staleVersion);
 assert.deepEqual(await updateWorkSchedule(ownScheduleId, shownSchedule, schedule), staleVersion);
 
