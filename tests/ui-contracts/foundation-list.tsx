@@ -208,7 +208,7 @@ function figures(total: number, count: number, onOpen: () => void) {
       label: 'heute',
       value: total,
       family: 'running',
-      action: { label: 'Im Kalender', href: '/kalender' },
+      action: { label: 'Im Kalender', href: '/kalender', onIntent: true },
     },
     { label: 'erledigt', value: count, family: 'done', detail: `von ${total}` },
   ] as const;
