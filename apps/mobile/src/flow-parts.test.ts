@@ -29,9 +29,20 @@ test('each file runs in exactly one part, regardless of directory order, with on
   }
 });
 
-test('the two longest flows run in different parts', () => {
-  for (const { flows } of FLOW_PARTS.map((part) => flowPlan(actual, part, false)))
-    expect(flows.filter((name) => ['dictation.yaml', 'work-report.yaml'].includes(name))).toHaveLength(1);
+// Minutes on Android with gestures, run 52945497018. Three buttons take as long again, beside about 14
+// minutes for the build, and the job ends at 45 (.github/workflows/mobile.yml).
+const MINUTES: Readonly<Record<string, number>> = {
+  'work-report.yaml': 7,
+  'dictation.yaml': 3.2,
+  'visit-outcome.yaml': 2.2,
+  'material.yaml': 1.9,
+};
+
+test('no part holds so much that Android reaches its time limit with both button bars', () => {
+  for (const { flows } of FLOW_PARTS.map((part) => flowPlan(actual, part, false))) {
+    const minutes = flows.reduce((sum, name) => sum + (MINUTES[name] ?? 1.3), 0);
+    expect(minutes, flows.join(', ')).toBeLessThan(12);
+  }
 });
 
 test('a full run keeps both bars and checks the store after the last flow', () => {
