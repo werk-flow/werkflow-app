@@ -159,6 +159,8 @@ export type PendingCorrectionRequest = {
   subjectEmployeeRecordId: string;
   subjectUserId: string;
   proposedSnapshot: TimeCorrectionSnapshot;
+  /** The office sent it back with a question, and the caller filed it: only the requester answers. */
+  awaitsCaller: boolean;
 };
 
 export type PendingCorrectionProjectionInput = {
@@ -247,6 +249,7 @@ export async function loadPendingCorrectionProjection(
       subjectEmployeeRecordId: row.subject_employee_record_id,
       subjectUserId: row.subject_user_id,
       proposedSnapshot: revision.proposed_snapshot,
+      awaitsCaller: row.status === 'clarification_required' && row.requested_by === caller.userId,
     });
   }
   return { requests, sources };

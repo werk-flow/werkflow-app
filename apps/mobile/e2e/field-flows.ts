@@ -61,7 +61,7 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     flows: ['heute.yaml', 'today-offline.yaml'],
   },
   'E16-F05': {
-    does: 'Sees their own recorded time and their Zeitkonto, and is told when there is no signal',
+    does: 'Sees their own recorded time with what the office asks about it and their Zeitkonto, and is told when there is no signal',
     platforms: BOTH,
     screens: {
       '(app)/mehr/zeiteintraege.tsx': 'screen-zeiteintraege',

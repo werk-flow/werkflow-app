@@ -17,6 +17,7 @@ import type { Binding } from '@/session/session';
 
 const { shape } = ownTimeSchema;
 const entry = shape.entries.element.shape;
+const pendingCorrection = entry.pendingCorrection.unwrap().shape;
 const account = shape.timeAccount.shape;
 const period = account.periods.element.shape;
 const [computed, uncomputed] = period.outcome.options;
@@ -32,7 +33,10 @@ const answerSchema = z.object({
         .nullable()
         .transform((kind) => kind ?? undefined),
       status: z.enum(['approved', 'pending', 'rejected', 'pending_delete']),
-      pendingCorrection: z.object(entry.pendingCorrection.unwrap().shape).nullable(),
+      // A server from before the field does not say it. The person then reads that the office checks it.
+      pendingCorrection: z
+        .object({ ...pendingCorrection, awaitsAnswer: pendingCorrection.awaitsAnswer.default(false) })
+        .nullable(),
       correctionSource: z.object(entry.correctionSource.unwrap().shape).nullable(),
     }),
   ),
@@ -153,13 +157,14 @@ const stateEntry = (activity: OwnActivity): OwnEntry =>
   intervalActionEntry(activity, (edge) => Boolean(edge.pendingCorrection));
 
 /**
- * Whether the office checks a correction of the activity, or its closed month allows none; null when neither
- * holds. `filed` holds corrections the server took after its last read.
+ * Whether the office asks the person about a correction of the activity, checks one, or its closed month
+ * allows none; null when none of these holds. `filed` holds corrections the server took after its last read.
  */
 export function reviewOf(
   activity: OwnActivity,
   filed: readonly CorrectionSource[] = [],
-): 'in_review' | 'month_closed' | null {
+): 'question' | 'in_review' | 'month_closed' | null {
+  if (edgesOf(activity).some((edge) => edge.pendingCorrection?.awaitsAnswer)) return 'question';
   const { pendingCorrection, inClosedPeriod, status, isManual } = stateEntry(activity);
   if (
     pendingCorrection ||

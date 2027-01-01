@@ -125,6 +125,8 @@ export type TimeEntry = {
   correctionSourceFingerprint?: string | undefined;
   pendingCorrectionRequestId?: string | undefined;
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
+  /** On an entry that a pending correction would change: whether that request waits for the caller's answer. */
+  pendingCorrectionAwaitsCaller?: boolean | undefined;
   isProvisionalCorrection?: boolean | undefined;
   /**
    * Beside a corrected break (`withCorrectedBreaks`), and for an end that the phone captured earlier

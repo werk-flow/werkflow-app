@@ -3,6 +3,7 @@
 // pages read them, through the same readers, for every role; a range over its
 // bound is invalid, a closed period's day reads as closed, a pending
 // Zeitkorrektur keeps its marker on a bearer request, which carries no cookie,
+// and says whether the office's question about it waits for the caller,
 // and each entry's correction source keeps its version until the office edits it.
 // The answer names the caller's employee record and the jobs of its entries, each
 // job only where the employee's Verlauf names it, so the phone can file a Zeitkorrektur.
@@ -317,11 +318,60 @@ assert.equal(time.timeAccount.periods[0]?.state, 'closed');
 // Approval and correction states as the employee sees them, on a bearer request without a cookie.
 assert.deepEqual(
   byId.get(correctedEntry)?.pendingCorrection,
-  { requestId: correctionRequest, kind: 'edit' },
+  { requestId: correctionRequest, kind: 'edit', awaitsAnswer: false },
   'a pending Zeitkorrektur keeps its marker on a bearer request',
 );
 assert.equal(byId.get(pendingEntry)?.status, 'pending');
 assert.equal(byId.get(pendingEntry)?.pendingCorrection, null);
+
+// The office sends a request back with a question. It waits only for the person who filed it: the office
+// answers about one it filed for the caller. The answer names no requester and no status.
+const [ownRequest] = tableRows(world, 'time_correction_requests');
+assert.ok(ownRequest);
+const pendingOf = async (entryId: string) =>
+  (await readOwnTime()).entries.find((item) => item.id === entryId)?.pendingCorrection;
+for (const [status, requestedBy, awaitsAnswer] of [
+  ['clarification_required', CALLER_ID, true],
+  ['clarification_required', OTHER_ID, false],
+  ['submitted', OTHER_ID, false],
+] as const) {
+  Object.assign(ownRequest, { status, requested_by: requestedBy });
+  assert.deepEqual(
+    await pendingOf(correctedEntry),
+    { requestId: correctionRequest, kind: 'edit', awaitsAnswer },
+    `a request ${status}, filed by ${requestedBy === CALLER_ID ? 'the caller' : 'the office'}`,
+  );
+}
+Object.assign(ownRequest, { status: 'submitted', requested_by: CALLER_ID });
+// A question about another person's time never shows, not even where it names an entry of the caller.
+const otherRequest = '83000000-0000-4000-8000-000000000032';
+const addedRows = (
+  [
+    'time_correction_requests',
+    'time_correction_request_revisions',
+    'time_correction_request_sources',
+  ] as const
+).map((table) => {
+  const rows = tableRows(world, table);
+  const [row] = rows;
+  assert.ok(row);
+  rows.push({
+    ...row,
+    ...(table === 'time_correction_requests'
+      ? {
+          id: otherRequest,
+          subject_employee_record_id: otherRecord,
+          subject_user_id: OTHER_ID,
+          requested_by: OTHER_ID,
+          status: 'clarification_required',
+        }
+      : { request_id: otherRequest }),
+    ...(table === 'time_correction_request_sources' && { time_entry_id: pendingEntry }),
+  });
+  return rows;
+});
+assert.equal(await pendingOf(pendingEntry), null, 'a request about another person never shows');
+for (const rows of addedRows) rows.pop();
 
 // The Zeitkonto as its page reads it.
 assert.deepEqual(time.timeAccount.account, { currentBalanceMinutes: 240, openedOn: '2026-01-01' });

@@ -145,7 +145,12 @@ test('the closed month never overlaps the last three shifts at the turn of a mon
       expect(
         days.map(({ intervals }) => intervals.map(({ state }) => state)),
         date,
-      ).toEqual([['closed', 'closed', 'closed', 'closed'], ['closed', 'closed'], ['unclosed'], ['closed']]);
+      ).toEqual([
+        ['closed', 'closed', 'closed', 'closed'],
+        ['closed', 'closed', 'closed'],
+        ['unclosed'],
+        ['closed'],
+      ]);
     }
   } finally {
     setSystemTime();
@@ -168,7 +173,7 @@ test('own time has each state a screen tells apart, and is empty for everybody e
     new Set(['approved', 'pending', 'rejected']),
   );
   expect(new Set(activities.map((activity) => reviewOf(activity)))).toEqual(
-    new Set([null, 'in_review', 'month_closed']),
+    new Set([null, 'question', 'in_review', 'month_closed']),
   );
   expect(new Set(activities.map(({ state }) => state))).toEqual(new Set(['closed', 'unclosed']));
   expect(account.periods.map(({ state }) => state)).toEqual(['closed', 'reopened', 'prepared']);

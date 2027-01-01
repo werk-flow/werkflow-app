@@ -55,6 +55,7 @@ function markPendingCorrections(
           ...entry,
           pendingCorrectionRequestId: pending.requestId,
           pendingCorrectionKind: pending.kind,
+          pendingCorrectionAwaitsCaller: pending.awaitsCaller,
         }
       : entry;
   });

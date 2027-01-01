@@ -36,7 +36,14 @@ const ownTimeEntrySchema = z.strictObject({
   jobId: nullableText,
   status: z.string(),
   isManual: z.boolean(),
-  pendingCorrection: z.strictObject({ requestId: z.string(), kind: z.string() }).nullable(),
+  pendingCorrection: z
+    .strictObject({
+      requestId: z.string(),
+      kind: z.string(),
+      /** The office asked a question about the request, and the caller is the one who answers it. */
+      awaitsAnswer: z.boolean(),
+    })
+    .nullable(),
   inClosedPeriod: z.boolean(),
   /**
    * The source a `time.correction_request` of this entry names, as its
