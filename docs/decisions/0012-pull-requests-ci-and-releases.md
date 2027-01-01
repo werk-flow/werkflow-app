@@ -252,3 +252,11 @@ A jump with `--reason "<why>"` now waits until no queue build runs. The one exce
 On 1 January, three jumps within 22 minutes canceled 17 running builds of other PRs, 10 machine hours, and nothing merged meanwhile (werk-flow/werkflow-planning#1274). Waiting for a young front build did not prevent it: each jump restarted builds that the jump before had just started.
 
 The script does not know why a PR jumps, so the two leads who may pass `--reason` apply this rule. Text-only PRs past a long queue keep their own rule of 2026-12-28.
+
+## Amendment 2027-01-01: Browser tests start once the build is ready
+
+The owner made the trial of 31 December (werk-flow/werkflow-planning#1564) the standard. The production build is its own job, and a browser shard waits only for the plan and that build. A failed `Lint`, `Fast` or `Build` cancels the queue run, and `Check` needs all three.
+
+Across 20 green queue runs, each compared with its own calculated old schedule, the median run fell from 26.0 to 18.5 minutes and the slowest from 49.7 to 44.1. Each run saved 6.1 minutes at the median and cost half a job minute more. No run with a failed `Lint` or `Fast` merged.
+
+With six entries building, the queue fills all 60 machines and a job waited at most 6.4 minutes for one. Look at this again when a job waits more than 10 minutes, and do not build more than six entries on the same number of machines.
