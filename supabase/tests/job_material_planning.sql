@@ -162,6 +162,15 @@ begin
     end;
   end loop;
 
+  v_first := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, 'material_dialog_row', v_source);
+  v_repeat := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, 'material_dialog_row', v_source);
+  select count(*) into v_count from public.job_material_lines
+  where organization_id = v_org and project_id = v_project and job_id is null
+    and source_kind = 'material_dialog_row' and source_id = v_source;
+  if v_repeat is distinct from v_first or v_count is distinct from 1 then
+    raise exception 'repeating a project plan must return the original line and leave one line';
+  end if;
+
   -- Without a source, every call plans its own line; a project line carries no job.
   v_first := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, null, null);
   v_repeat := public.plan_job_material(v_org, v_admin, null, v_project, v_fitting, 3, null, null, null, null);
@@ -343,6 +352,132 @@ begin
     where line.organization_id = v_org and line.job_id = v_job and line.project_id is not null
   ) then
     raise exception 'the material lines of a job without a project must carry no project';
+  end if;
+end $$;
+
+-- A save checks just the fields the office changed, against the values at opening.
+do $$
+declare
+  org constant uuid := '39000000-0000-4000-8000-000000000010';
+  other_org constant uuid := '39000000-0000-4000-8000-000000000011';
+  admin constant uuid := '39000000-0000-4000-8000-000000000001';
+  employee constant uuid := '39000000-0000-4000-8000-000000000002';
+  office constant uuid := '39000000-0000-4000-8000-000000000004';
+  pipe constant uuid := '39000000-0000-4000-8000-000000000020';
+  fitting constant uuid := '39000000-0000-4000-8000-000000000021';
+  lager constant uuid := '39000000-0000-4000-8000-000000000030';
+  job constant uuid := '39000000-0000-4000-8000-000000000050';
+  quantity constant jsonb := '{"planned_quantity":12,"_expected":{"planned_quantity":5}}';
+  note constant jsonb := '{"notes":"Keller","_expected":{"notes":""}}';
+  swap constant jsonb := jsonb_build_object('item_id', fitting, '_expected', jsonb_build_object('item_id', pipe));
+  edited uuid;
+  taken uuid;
+  ordered uuid;
+  reserved uuid;
+  removed uuid;
+  cancelled uuid;
+  foreign_line uuid;
+  supplier uuid;
+  saved tid;
+  refusal text;
+  example record;
+begin
+  edited := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
+  if public.update_job_material_line(org, office, edited, quantity) is distinct from edited then
+    raise exception 'an opened 5 must match the stored 5.000 and return the edited line';
+  end if;
+  if public.update_job_material_line(org, admin, edited, note) is distinct from edited then
+    raise exception 'an empty opened note must match a null note';
+  end if;
+  select ctid into saved from public.job_material_lines
+    where id = edited and planned_quantity = 12 and notes = 'Keller';
+  if not found then raise exception 'a note edit must keep the quantity a colleague changed'; end if;
+  if public.update_job_material_line(org, admin, edited, note) is distinct from edited then
+    raise exception 'a repeated note save must return the same line';
+  end if;
+  if (select ctid from public.job_material_lines where id = edited) is distinct from saved then
+    raise exception 'a repeated save must leave the row untouched';
+  end if;
+
+  select id into strict foreign_line from public.job_material_lines where organization_id = other_org;
+  select id into strict taken from public.job_material_lines
+    where organization_id = org and job_id = job and taken_quantity > 0;
+  removed := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
+  perform public.remove_job_material_line(org, admin, removed);
+  cancelled := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
+  perform public.record_inventory_movement(org, admin, pipe, lager, 'job_take', -1, job, null, cancelled);
+  perform public.record_inventory_movement(org, admin, pipe, lager, 'job_return', 1, job, null, cancelled);
+  perform public.remove_job_material_line(org, admin, cancelled);
+  if not exists (select 1 from public.job_material_lines where id = cancelled and status = 'cancelled') then
+    raise exception 'a line with returned material must stay as cancelled';
+  end if;
+  reserved := public.plan_job_material(org, admin, job, null, pipe, 5, null, null, null, null);
+  perform public.set_job_material_reservation(org, admin, reserved, pipe, lager, 3);
+  insert into public.inventory_suppliers (organization_id, name) values (org, 'Testlieferant') returning id into supplier;
+  perform public.create_purchase_order(org, admin, gen_random_uuid(), supplier, job, null, null, 'bestellt',
+    null, null, jsonb_build_array(jsonb_build_object('itemId', pipe, 'quantity', 2, 'unitText', 'm', 'unit', 'meter')));
+  select id into strict ordered from public.job_material_lines
+    where organization_id = org and job_id = job and source_kind = 'purchase_order_line';
+
+  for example in
+    select * from (values
+      (org, admin, edited, '{"planned_quantity":7,"notes":"Bad","_expected":{"planned_quantity":5,"notes":"Keller"}}'::jsonb, 'line_changed'),
+      (org, admin, edited, null, 'invalid_input'),
+      (org, admin, edited, '[]', 'invalid_input'),
+      (org, admin, edited, '{"_expected":{}}', 'invalid_input'),
+      (org, admin, edited, '{"is_billable":false,"_expected":{"is_billable":true}}', 'invalid_input'),
+      (org, admin, edited, '{"notes":"Keller"}', 'invalid_input'),
+      (org, admin, edited, '{"notes":"Keller","_expected":null}', 'invalid_input'),
+      (org, admin, edited, '{"notes":"Keller","_expected":[]}', 'invalid_input'),
+      (org, admin, edited, '{"notes":"Keller","_expected":{}}', 'invalid_input'),
+      (org, admin, edited, '{"notes":"Keller","_expected":{"notes":null,"item_id":null}}', 'invalid_input'),
+      (org, admin, edited, '{"notes":"Keller","_expected":{"planned_quantity":12}}', 'invalid_input'),
+      (org, employee, edited, note, 'not_authorized'),
+      (other_org, admin, foreign_line, note, 'not_authorized'),
+      (org, admin, foreign_line, note, 'line_not_found'),
+      (org, admin, removed, note, 'line_not_found'),
+      (org, admin, cancelled, note, 'line_not_found'),
+      (org, admin, taken, swap, 'line_has_movements'),
+      (org, admin, edited, swap || '{"item_id":"39000000-0000-4000-8000-000000000022"}', 'item_not_found'),
+      (org, admin, edited, '{"preferred_location_id":"39000000-0000-4000-8000-000000000031","_expected":{"preferred_location_id":null}}', 'location_not_found'),
+      (org, admin, reserved, '{"planned_quantity":2,"_expected":{"planned_quantity":5}}', 'material_line_reserved'),
+      (org, admin, ordered, swap, 'material_line_ordered')
+    ) as cases(organization, actor, line_id, changes, expected)
+  loop
+    refusal := null;
+    begin
+      perform public.update_job_material_line(example.organization, example.actor, example.line_id, example.changes);
+    exception when raise_exception then
+      refusal := sqlerrm;
+    end;
+    if refusal is distinct from example.expected then
+      raise exception 'material edit expected % for %, got %', example.expected, example.changes, refusal;
+    end if;
+  end loop;
+  if not exists (select 1 from public.job_material_lines
+    where id = edited and ctid = saved and planned_quantity = 12 and notes = 'Keller') then
+    raise exception 'a refused quantity change must preserve the newer quantity and the entire row';
+  end if;
+
+  update public.job_material_lines set notes = ' Keller ' where id = edited;
+  perform public.update_job_material_line(org, admin, edited, '{"notes":"Keller","_expected":{"notes":" Keller "}}');
+  if (select notes from public.job_material_lines where id = edited) is distinct from 'Keller' then
+    raise exception 'removing outer blanks must write the trimmed note';
+  end if;
+  perform public.update_job_material_line(org, office, edited, swap);
+  if not exists (select 1 from public.job_material_lines where id = edited and item_id = fitting and is_billable) then
+    raise exception 'changing the article must keep the billing decision';
+  end if;
+end $$;
+
+do $$
+declare
+  signature constant text := 'public.update_job_material_line(uuid,uuid,uuid,jsonb)';
+begin
+  if has_function_privilege('anon', signature, 'EXECUTE')
+    or has_function_privilege('authenticated', signature, 'EXECUTE')
+    or not has_function_privilege('service_role', signature, 'EXECUTE') then
+    raise exception 'only service_role may execute update_job_material_line';
   end if;
 end $$;
 

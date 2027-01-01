@@ -48,6 +48,24 @@ test('a catalog line that answers after the invoice was issued adds no line to t
   await expect(textInDom(page, 'Monteurstunde')).toHaveCount(0);
 });
 
+for (const deposit of ['empty', 'prefilled'] as const) {
+  test(`the ${deposit} job deposit opens its positions`, async ({ page }) => {
+    await page.addInitScript((value) => {
+      window.uiContractDeposit = value;
+    }, deposit);
+    await openContractFixture(page, 'invoice-editor');
+    await expect(page.getByRole('heading', { name: 'Positionen', exact: true })).toBeVisible();
+    if (deposit === 'empty') {
+      await expect(page.getByRole('main').getByText(/^Noch keine Positionen\./)).toBeVisible();
+    } else {
+      await expect(page.getByRole('textbox', { name: 'Bezeichnung' })).toHaveValue(
+        'Anzahlung 30 % gemäß Angebot ANG-2037-001',
+      );
+      await expect(page.getByRole('textbox', { name: 'Einzelpreis netto' })).toHaveValue('30,01');
+    }
+  });
+}
+
 // The server sends the draft's fields before their script has loaded. Once it takes over, React puts the
 // stored values back and drops what was typed until then.
 test('a draft takes no text before its script has loaded, and saves what is typed after', async ({
@@ -380,6 +398,12 @@ for (const { example, says, positions, without = [] } of ISSUED) {
 test('an issued invoice offers only the steps its caller may take', async ({ page }) => {
   const button = (name: string) => page.getByRole('main').getByRole('button', { name, exact: true });
   await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+  const work = page.getByRole('link', { name: /Heizkörper tauschen/ });
+  await work.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('link', { name: 'Familie Sommer' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(work).toBeFocused();
   await expect(button('Korrigieren')).toBeVisible();
   await button('Weitere Aktionen').click();
   await page.getByRole('menuitem', { name: 'Stornieren', exact: true }).click();
@@ -809,6 +833,8 @@ for (const width of [375, 1280]) {
       extraCss: appFonts(),
       heading: 'Freigabe',
     });
+    for (const customer of ['Familie Sommer 1', 'Familie Sommer 2'])
+      await expect(page.getByRole('link', { name: 'Rechnung öffnen: ' + customer + ',' })).toBeVisible();
     const show = (view: string) => showQueue(page, view);
     const release = page.getByRole('main').getByRole('button', { name: /freigeben/ });
     const unusual = page.getByRole('region', { name: 'Auffällig', exact: true });
@@ -991,6 +1017,7 @@ test('a failed refresh keeps payment history and balance stale with one retry an
   await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
   await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
   await expect(balance).toContainText('Bezahlt100,00 €Offen293,72 €');
+  await expect(balance).toContainText('Fällig am04.12.2037');
   await expect(balance).toContainText('Skonto2 % bis 27.11.2037');
   const lastBalance = await balance.innerText();
   await page.evaluate(() => window.uiContractPaymentRefresh('payment-error'));
@@ -1050,6 +1077,38 @@ for (const width of [375, 768, 1280]) {
     },
   );
 }
+
+test('the keyboard can record a second payment for the remaining balance', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037', stylesheet: true });
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+  await paymentButton(page).press('Enter');
+  await dialog.getByLabel('Betrag').fill('100');
+  await save.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
+  await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
+  await paymentButton(page).press('Enter');
+  await expect(dialog.getByLabel('Betrag')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await save.press('Enter');
+  await expectHeldWrite(page, 'payment', 'payment');
+  const sent = await heldInputs(page, 'payment');
+  expect(sent).toMatchObject([
+    { kind: 'payment', amountCents: 10000, expectedBalanceCents: 39372 },
+    { kind: 'payment', amountCents: 29372, expectedBalanceCents: 29372 },
+  ]);
+  // The server refuses a second payment that reuses the first one's attempt key.
+  const keys = new Set(sent.map((input) => Object(input).attemptKey));
+  expect(keys.size).toBe(2);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(paymentButton(page)).toBeFocused();
+});
+
 test('a credit on a negative invoice offers a refund without claiming overpayment', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-credit', { heading: 'RE-2037' });
   await expect(nextStepPanel(page)).toContainText('32,01 € Guthaben');
@@ -1082,6 +1141,9 @@ for (const width of [375, 768, 1280]) {
     await expect(dialog).toContainText('Das Skonto über 7,00 € vom 25.11.2037 bleibt bestehen.');
     await expect(dialog).toContainText('Der Nachlass über 1,72 € vom 25.11.2037 bleibt bestehen.');
     const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    await expect(reason).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
     const save = dialog.getByRole('button', { name: 'Zurücknehmen', exact: true });
     await save.click();
     await expect(reason).toBeFocused();

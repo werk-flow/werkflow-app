@@ -155,6 +155,17 @@ describe('coverage evidence names its proving tests', () => {
     ]);
     expect(validate(withTitles(['C-03: the history keeps both revisions']))).toEqual([]);
   });
+  test('a tag only matches as a whole tag, not as a prefix', () => {
+    expect(validate(withTitles(['C-0']))).toEqual([
+      'Unknown test title in correction-review: "C-0" is not declared in tests/corrections.spec.ts',
+    ]);
+    // This file declares one title that starts with it.
+    const single = withTitles(['C-0']);
+    firstReference(single).file = 'tests/other.spec.ts';
+    expect(validate(single)).toEqual([
+      'Unknown test title in correction-review: "C-0" is not declared in tests/other.spec.ts',
+    ]);
+  });
   test('an executable reference names titles or a reason, never neither or both', () => {
     const neither = mapping();
     delete firstReference(neither).titles;
@@ -180,5 +191,17 @@ describe('coverage evidence names its proving tests', () => {
       titles: ['C-09'],
     });
     expect(validate(reasoned)).toEqual([]);
+  });
+  test('an inspection names no test', () => {
+    const inspected = mapping();
+    expectDefined(inspected.mappings[0]).evidence.push({
+      kind: 'inspection',
+      file: 'docs/review.md',
+      description: 'A reviewer looked at it.',
+      titles: ['C-01'],
+    });
+    expect(validate(inspected)).toEqual([
+      'Inspection evidence in correction-review names no test: docs/review.md',
+    ]);
   });
 });

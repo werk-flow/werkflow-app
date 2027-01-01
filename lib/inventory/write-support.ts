@@ -37,14 +37,16 @@ export function invalidateInventory(): void {
   revalidatePath('/inventar');
 }
 
-// The refusals of save_inventory_item, import_inventory_row (migration
-// 20261004151000) and the unit guard (20261204100000) that the action passes
-// on as its failure code. An unplanned take maps its own in ./job-material-booking.
+// The refusals of save_inventory_item, create_inventory_item_once,
+// import_inventory_row (migration 20261004151000) and the unit guard
+// (20261204100000) that the action passes on as its failure code. An unplanned take maps its own in ./job-material-booking.
 const INVENTORY_WRITE_REFUSALS = new Set([
+  'attempt_changed',
   'not_authorized',
   'invalid_input',
   'location_required_for_initial_stock',
   'item_not_found',
+  'item_changed',
   'category_not_found',
   'supplier_not_found',
   'location_not_found',

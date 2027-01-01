@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
+import { KI_REPLAY } from '../golden/support/steps/ki';
+import { textBlockPicker } from '../golden/support/steps/angebote';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFixture } from './open-fixture';
 import { expectRow } from './form-row';
@@ -260,6 +262,12 @@ test('„Angebot anlegen“ is busy while the offers load and opens nothing over
   await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
   await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(create).toHaveCount(0);
+  // The search still asks the server while the list is missing.
+  await page.getByRole('textbox', { name: 'Angebote durchsuchen' }).fill('Gastherme');
+  await expect
+    .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))
+    .toContain('q=Gastherme');
   await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
   await expect(create).not.toHaveAttribute('aria-busy');
   await create.click();
@@ -347,6 +355,80 @@ test('a header save without title sends nothing, and a refused save keeps the in
   await expect(dialog.getByText(/Jemand hat das Angebot gerade geändert/)).toBeVisible();
   await expect(title).toHaveValue('Austausch Gas-Brennwerttherme');
   await expect(save).toBeEnabled();
+});
+
+async function openPricedDraft(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await openContractFixture(page, 'offers', { stylesheet: true });
+  await page.evaluate(() =>
+    window.uiContractOfferContentRender?.(2, [
+      {
+        title: 'Montage',
+        positions: [
+          {
+            kind: 'free',
+            name: 'Heizkörper tauschen',
+            description: '',
+            positionType: { kind: 'normal' },
+            quantity: '1',
+            unit: 'piece',
+            unitPriceCents: 45000,
+            priceQuantity: 1,
+            taxRateBasisPoints: 1900,
+            cost: null,
+            source: null,
+            priceSource: { kind: 'manuell' },
+            packageSource: null,
+          },
+        ],
+      },
+    ]),
+  );
+  await expect(page.getByRole('listitem', { name: 'Position 1.1', exact: true })).toBeVisible();
+}
+
+test('text blocks fill the introduction and the saved position keeps its description on the phone', async ({
+  page,
+}) => {
+  await openPricedDraft(page);
+  async function insert(
+    field: 'Einleitung' | 'Beschreibung von Position 1.1',
+    purpose: string,
+    description: string,
+  ) {
+    await textBlockPicker(page, field).click();
+    const list = page.getByRole('listbox');
+    await list.locator('..').getByRole('textbox').fill('Wartung');
+    await expect
+      .poll(() => page.evaluate(() => window.optionContract.requests.at(-1)))
+      .toMatchObject({ kind: 'offer-text-blocks', purpose, query: 'Wartung' });
+    await page.evaluate((body) => {
+      const { requests, resolve } = window.optionContract;
+      resolve(requests.length - 1, [{ value: 'block', label: 'Wartung', description: body }]);
+    }, description);
+    await list.getByRole('option', { name: /Wartung/ }).click();
+  }
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Angebotskopf bearbeiten' });
+  await insert('Einleitung', 'text-einleitung', 'Danke für Ihre Anfrage.');
+  await expect(dialog.getByRole('textbox', { name: 'Einleitung', exact: true })).toHaveValue(
+    'Danke für Ihre Anfrage.',
+  );
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await insert('Beschreibung von Position 1.1', 'text-position', 'Brenner reinigen.');
+  const description = page
+    .getByRole('listitem', { name: 'Position 1.1', exact: true })
+    .getByRole('textbox', { name: 'Beschreibung', exact: true });
+  await expect(description).toHaveValue('Brenner reinigen.');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(description).toHaveValue('Brenner reinigen.');
+  const editor = page.getByRole('form', { name: 'Titel und Positionen' });
+  await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-offer-content');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    expectedContentVersion: 2,
+    sections: [{ positions: [{ description: 'Brenner reinigen.', unitPriceCents: 45000 }] }],
+  });
 });
 
 for (const width of [375, 1280]) {
@@ -564,6 +646,35 @@ test('„Mit KI erstellen“ on an empty draft opens the panel and saves nothing
     .click();
   await expect(page.getByRole('dialog', { name: 'WerkFlow KI', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+test('a failed first KI answer on a priced Büro draft keeps one explanation on the phone', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfferKi = true;
+  });
+  await openPricedDraft(page);
+  await page.getByRole('button', { name: KI_REPLAY.offerButton, exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'WerkFlow KI', exact: true });
+  await panel.getByRole('textbox', { name: 'Nachricht an WerkFlow KI' }).fill(KI_REPLAY.offerFailing);
+  await panel.getByRole('button', { name: 'Senden', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractKiTurn.emit !== null)).toBe(true);
+  await page.evaluate((message) => {
+    const { emit, resolve } = window.uiContractKiTurn;
+    // A failed end triggers a reread. Keep it pending so the stream supplies the explanation.
+    window.uiContractKiHeldReads = [];
+    emit?.({ type: 'started', userItem: { id: 'u', sequence: 1 }, assistantItem: { id: 'a', sequence: 2 } });
+    emit?.({ type: 'text', delta: 'Ich ergänze' });
+    emit?.({ type: 'end', status: 'failed', message });
+    resolve?.({ kind: 'answered' });
+  }, KI_REPLAY.offerFailure);
+  const failure = panel.getByText(KI_REPLAY.offerFailure);
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toBeVisible();
 });
 
 /** The inert region around a control. A role query still finds a control that nobody can reach in one. */
@@ -1662,6 +1773,9 @@ test('an Annahme of a revision with Skonto tiers can record that no tier was tic
   await page.getByRole('option', { name: 'Unterschriebenes Angebot', exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Skonto für Anzahlung' }).click();
   await page.getByRole('option', { name: 'Keine Stufe angekreuzt', exact: true }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Skonto für Anzahlung' })).toHaveText(
+    'Keine Stufe angekreuzt',
+  );
   await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
   await expectHeldWrite(page, 'accept-offer');
   await expect(dialog.getByText('Wähle die Stufe, die der Kunde angekreuzt hat.')).toHaveCount(0);

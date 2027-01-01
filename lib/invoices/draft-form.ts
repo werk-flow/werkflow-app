@@ -228,8 +228,9 @@ export function parseDraftLines(lines: readonly DraftLineForm[]): InvoiceDraftLi
 /** The terms and lines of the editor's text, or a sentence per field at fault. */
 export function parseDraftForm(form: DraftForm): ParsedDraft {
   const errors: Record<string, string> = {};
-  const terms = parseTerms(form, errors);
+  // In the page's order, lines before terms: a refused save focuses the first error.
   const lines = form.lines.map((line, index) => parseLine(line, index, errors));
+  const terms = parseTerms(form, errors);
   const parsed = lines.filter((line): line is InvoiceDraftLine => line !== null);
   if (!terms || parsed.length !== lines.length || Object.keys(errors).length > 0)
     return { ok: false, errors };

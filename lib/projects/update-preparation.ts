@@ -3,6 +3,7 @@ import 'server-only';
 import type { ActionFailure } from '@/lib/action-result';
 import { validateSiteAndContactForClient } from '@/lib/clients/site-contact-validation';
 import { loggedRead } from '@/lib/data/read-request-cache';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { z } from '@/lib/zod';
 import type { updateProjectArgumentsSchema } from './action-schemas';
@@ -10,11 +11,12 @@ import type { updateProjectArgumentsSchema } from './action-schemas';
 /** A project edit after the boundary parse. */
 type ProjectUpdateChanges = z.output<typeof updateProjectArgumentsSchema>['input'];
 
-/** The project columns the edit changes, as `update_project_with_jobs` takes them. */
+/** The project columns the edit changes, as `update_shown_project` takes them. */
 function projectChangeColumns(
   input: ProjectUpdateChanges,
+  stored: Readonly<Record<string, unknown>>,
   customer: { clientChanged: boolean; resultingSiteId: string | null; resultingContactId: string | null },
-): Record<string, unknown> {
+): Record<string, unknown> | null {
   const updateData: Record<string, unknown> = {};
   if (input.name !== undefined) updateData.name = input.name.trim();
   if (input.description !== undefined) updateData.description = input.description?.trim() || null;
@@ -25,12 +27,20 @@ function projectChangeColumns(
   if (input.projectNumber !== undefined) updateData.project_number = input.projectNumber?.trim() || null;
   if (input.plannedStartDate !== undefined) updateData.planned_start_date = input.plannedStartDate || null;
   if (input.plannedEndDate !== undefined) updateData.planned_end_date = input.plannedEndDate || null;
+  if (Object.keys(updateData).length === 0) return null;
+  if (input.expected) updateData._expected = openedColumns(input.expected);
+  else if (customer.clientChanged) {
+    // An edit without opened values still must not clear a site or contact saved after this read.
+    updateData._expected = Object.fromEntries(
+      Object.entries(stored).filter(([column]) => column in updateData),
+    );
+  }
   return updateData;
 }
 
 /**
  * Checks a project edit against the stored project and returns the changed
- * columns for `update_project_with_jobs`. It writes nothing. The caller has
+ * columns for `update_shown_project`. It writes nothing. The caller has
  * established the actor's right to edit projects of the organization.
  */
 export async function prepareProjectUpdate(
@@ -43,7 +53,9 @@ export async function prepareProjectUpdate(
     'updateProject: stored project read failed',
     admin
       .from('projects')
-      .select('id, client_id, site_id, contact_id, name, description')
+      .select(
+        'client_id, site_id, contact_id, name, description, project_number, planned_start_date, planned_end_date',
+      )
       .eq('id', projectId)
       .eq('organization_id', orgId)
       .maybeSingle(),
@@ -51,14 +63,15 @@ export async function prepareProjectUpdate(
   if (fetchError) return { success: false, error: 'load_failed' };
   if (!existing) return { success: false, error: 'project_not_found' };
 
-  const resultingName = input.name !== undefined ? input.name.trim() : existing.name.trim();
-  const resultingDescription =
-    input.description !== undefined
-      ? (input.description?.trim() ?? '')
-      : (existing.description?.trim() ?? '');
-
-  if (!resultingName && !resultingDescription) {
-    return { success: false, error: 'name_or_description_required' };
+  const resultingClientId = input.clientId !== undefined ? input.clientId || null : existing.client_id;
+  const openedClientId =
+    input.expected?.clientId === undefined ? existing.client_id : input.expected.clientId;
+  // Check before validating the site and contact against a different customer.
+  if (
+    existing.client_id !== openedClientId &&
+    (input.clientId === undefined || resultingClientId !== existing.client_id)
+  ) {
+    return { success: false, error: 'project_changed' };
   }
 
   if (input.clientId !== undefined && input.clientId) {
@@ -70,28 +83,8 @@ export async function prepareProjectUpdate(
     if (!client) return { success: false, error: 'client_not_found' };
   }
 
-  if (input.projectNumber !== undefined && input.projectNumber?.trim()) {
-    const { data: numberConflict, error: numberConflictError } = await loggedRead(
-      'updateProject: projects read failed',
-      admin
-        .from('projects')
-        .select('id')
-        .eq('organization_id', orgId)
-        .eq('project_number', input.projectNumber.trim())
-        .neq('id', projectId)
-        .maybeSingle(),
-    );
-    if (numberConflictError) return { success: false, error: 'load_failed' };
-
-    if (numberConflict) {
-      return { success: false, error: 'project_number_taken' };
-    }
-  }
-
-  const resultingClientId = input.clientId !== undefined ? input.clientId || null : existing.client_id;
-  const clientChanged = resultingClientId !== existing.client_id;
-
-  // A customer change invalidates the previous customer's site/contact.
+  // Another customer than the form opened with takes that customer's site and contact away. A repeat sends the same.
+  const clientChanged = resultingClientId !== openedClientId;
   const resultingSiteId =
     input.siteId !== undefined ? input.siteId || null : clientChanged ? null : existing.site_id;
   const resultingContactId =
@@ -110,10 +103,11 @@ export async function prepareProjectUpdate(
     }
   }
 
-  const updateData = projectChangeColumns(input, { clientChanged, resultingSiteId, resultingContactId });
+  const updateData = projectChangeColumns(input, existing, {
+    clientChanged,
+    resultingSiteId,
+    resultingContactId,
+  });
 
-  if (Object.keys(updateData).length === 0) {
-    return { success: false, error: 'no_changes' };
-  }
-  return { success: true, changes: updateData };
+  return updateData ? { success: true, changes: updateData } : { success: false, error: 'no_changes' };
 }

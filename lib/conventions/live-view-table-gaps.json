@@ -286,12 +286,8 @@
     "clients",
     "document_links",
     "documents",
-    "employee_records",
     "installed_equipment",
     "jobs",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
     "profiles",
     "work_artifacts"
   ],
@@ -458,9 +454,6 @@
     "work_template_versions"
   ],
   "app/(app)/auftraege/[jobNumber]/uebergabe/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -535,9 +528,6 @@
     "work_template_versions"
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -591,9 +581,6 @@
     "work_schedules"
   ],
   "app/(app)/auftraege/projekt/[projectNumber]/uebergabe/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -611,9 +598,6 @@
     "time_sessions"
   ],
   "app/(app)/auftraege/uebergaben/[targetType]/[targetId]/page.tsx": [
-    "client_contacts",
-    "client_sites",
-    "clients",
     "document_links",
     "documents",
     "employee_records",
@@ -770,11 +754,7 @@
     "work_schedules"
   ],
   "app/(app)/kunden/[clientId]/page.tsx": [
-    "employee_records",
     "maintenance_coverages",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
     "profiles",
     "service_cases",
     "site_access_proposals"
@@ -875,15 +855,11 @@
   "app/(app)/service/wartung/page.tsx": [
     "client_sites",
     "clients",
-    "employee_records",
     "installed_equipment",
     "jobs",
     "maintenance_coverages",
     "maintenance_due_work",
     "maintenance_plans",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
     "profiles",
     "work_template_versions",
     "work_templates"

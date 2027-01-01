@@ -10,6 +10,7 @@ import {
   dumpDigest,
   objectIdentity,
   parseAccessSnapshot,
+  parseDocumentPaths,
   planRepresentativeOrganization,
   reconcileDocumentPaths,
   restoreObjects,
@@ -312,6 +313,11 @@ test('the representative organization holds every kind of file link the restore 
     organization.seedSql.split('insert into public.job_assignments')[1]?.split(';')[0] ?? '';
   expect(assignments).toContain(organization.readers.assignedEmployee);
   expect(assignments).not.toContain(organization.readers.unassignedEmployee);
+});
+
+test('a restored document must declare its size even when it is unknown', () => {
+  expect(parseDocumentPaths('[{"documentId":"a","path":"o/a/f.pdf","sizeBytes":null}]')).toHaveLength(1);
+  expect(() => parseDocumentPaths('[{"documentId":"a","path":"o/a/f.pdf"}]')).toThrow('sizeBytes');
 });
 
 test('a reader whose visible rows change, appear or vanish fails the access comparison', () => {

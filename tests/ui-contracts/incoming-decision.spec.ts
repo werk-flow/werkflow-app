@@ -135,20 +135,30 @@ test('a disputed revisit offers approval, rejection and reopening without a seco
   await expectHeldWrite(page, 'reject');
   await answerHeldWrite(page, null);
   await expect(nextStepPanel(page)).toContainText('Noch 1 Rechnung zu prüfen');
-  await button(page, 'Weitere Aktionen').click();
-  await page.getByRole('menuitem', { name: 'Wieder öffnen' }).click();
+  const startReopening = async () => {
+    await button(page, 'Weitere Aktionen').click();
+    await page.getByRole('menuitem', { name: 'Wieder öffnen' }).click();
+  };
+  await startReopening();
   await dialog.getByRole('textbox').fill('Irrtum');
   const reopen = dialog.getByRole('button', { name: 'Wieder öffnen' });
   await reopen.click();
-  await expectHeldWrite(page, 'reject', 'reopen');
-  await answerHeldWrite(page, 'credit_note_in_use');
-  await expect(dialog).toContainText('Diese Gutschrift ist einer Rechnung zugeordnet.');
-  await reopen.click();
-  await expectHeldWrite(page, 'reject', 'reopen', 'reopen');
-  await answerHeldWrite(page, 'credit_still_expected');
-  await expect(dialog).toContainText('oder es wurde bereits eine zugeordnet.');
-  await reopen.click();
-  await expectHeldWrite(page, 'reject', 'reopen', 'reopen', 'reopen');
+  const writes: [string, ...string[]] = ['reject', 'reopen'];
+  for (const [code, text] of [
+    ['credit_note_in_use', 'Diese Gutschrift ist einer Rechnung zugeordnet.'],
+    ['credit_still_expected', 'oder es wurde bereits eine zugeordnet.'],
+  ] as const) {
+    await expectHeldWrite(page, ...writes);
+    await answerHeldWrite(page, code);
+    await expect(dialog).toContainText(text);
+    // The page comes first: the same attempt would fail again. The reason stays.
+    await dialog.getByRole('button', { name: 'Rechnung prüfen' }).click();
+    await startReopening();
+    await expect(dialog.getByRole('textbox')).toHaveValue('Irrtum');
+    await reopen.click();
+    writes.push('reopen');
+  }
+  await expectHeldWrite(page, ...writes);
   await answerHeldWrite(page, null);
   await expect(button(page, 'Freigeben')).toBeVisible();
 });

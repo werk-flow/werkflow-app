@@ -21,7 +21,7 @@ import { useHydrated } from '@/hooks/use-hydrated';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import { updateOffer } from '@/lib/offers/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';
@@ -40,7 +40,7 @@ import {
   OfferTitleField,
   offerTitleError,
 } from './offer-customer-fields';
-import { useKeptOfferGuard } from './kept-offer';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
 import { TextBlockPicker } from './textbausteine/text-block-picker';
 
@@ -56,7 +56,7 @@ const HEADER_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   offer_not_found: 'Das Angebot gibt es nicht mehr.',
   recipient_not_found: 'Den Rechnungsempfänger gibt es nicht mehr. Wähle einen anderen.',
   recipient_archived: 'Der Rechnungsempfänger ist archiviert. Wähle einen anderen.',
-  owner_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
+  owner_not_found: ASSIGNEE_UNAVAILABLE,
 };
 const SAVE_FAILED = OFFER_FAILURE_MESSAGES.save_failed ?? '';
 const OWNERS_FAILED = 'Die Personen des Büros konnten nicht geladen werden.';
@@ -245,7 +245,7 @@ function OfferHeaderDialog({
   onClose: () => void;
 }) {
   const { form, setForm, shown, pending, submit, error } = useOfferHeader(offer, onClose);
-  const guard = useKeptOfferGuard(submit, retryOwners);
+  const guard = useKeptRecordGuard(submit, retryOwners);
   return (
     <DialogLayout
       open

@@ -1,6 +1,6 @@
 import type { InvoiceAllowance } from '@/lib/invoicing/model';
 import type { SkontoTier } from '@/lib/offers/skonto-tiers';
-import type { InvoiceAllowanceEntry, InvoiceDeductionEntry } from './types';
+import type { InvoiceAllowanceEntry, InvoiceDeductionEntry, InvoiceDetail } from './types';
 
 // „Skonto für Anzahlung“ on a Schlussrechnung (werk-flow/werkflow-planning#650).
 // The work's order agreed tiers of a prepayment share and a Skonto (E2a,
@@ -98,4 +98,19 @@ export function storedAllowances(
     const taxCategory: 'S' | 'Z' = entry.taxRateBasisPoints === 0 ? 'Z' : 'S';
     return { ...entry, taxCategory, ...PREPAYMENT_SKONTO_REASON };
   });
+}
+
+/**
+ * Whether the Schlussrechnung's work agreed Skonto tiers, so its draft has something to say about them. The
+ * draft's page asks on the server, so this stays out of the client modules.
+ */
+export function hasPrepaymentSkonto({
+  kind,
+  prepaymentSkonto,
+}: Pick<InvoiceDetail, 'kind' | 'prepaymentSkonto'>): boolean {
+  return (
+    kind === 'schlussrechnung' &&
+    prepaymentSkonto !== null &&
+    (prepaymentSkonto.tiers.length > 0 || prepaymentSkonto.conflict)
+  );
 }

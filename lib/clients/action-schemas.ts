@@ -1,9 +1,11 @@
+import { Constants } from '@werkflow/database-types';
+import { INVOICE_DELIVERY_OPTIONS } from '@/lib/clients/types';
 import { contactEmailSchema } from '@/lib/clients/contact-email';
 import { siteContactRoleSchema } from '@/lib/clients/site-roles';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
-// What the contact and work-site actions (actions.ts) accept from the network.
+// What the customer, contact and work-site actions (actions.ts) accept from the network.
 
 export const nullableClientText = (maximum: number): z.ZodOptional<z.ZodNullable<z.ZodString>> =>
   z.string().max(maximum).nullish();
@@ -48,11 +50,26 @@ const hasWholeEditedAddress = (input: {
   ((input.street === undefined) === (input.postalCode === undefined) &&
     (input.street === undefined) === (input.city === undefined));
 export const createContactArgumentsSchema = z.object({
+  attemptKey: uuidSchema,
   clientId: uuidSchema,
   input: contactFieldsSchema.refine(hasWholeSiteLink),
 });
 // What an edit opened with, as the reader returned it: a stored value may be older than today's rules.
 const openedText = z.string().nullable();
+export const openedClientSchema = z
+  .strictObject({
+    name: z.string(),
+    clientType: z.enum(Constants.public.Enums.client_type),
+    customerNumber: openedText,
+    sourceNumber: openedText,
+    email: openedText,
+    invoiceEmail: openedText,
+    invoiceDelivery: z.enum(INVOICE_DELIVERY_OPTIONS),
+    phone: openedText,
+    address: openedText,
+    notes: openedText,
+  })
+  .partial();
 const openedContactSchema = z
   .strictObject({
     name: z.string(),
@@ -85,7 +102,11 @@ export const updateContactArgumentsSchema = z.object({
     .extend({ isActive: z.boolean().optional(), expected: openedContactSchema.optional() })
     .refine(hasWholeSiteLink),
 });
-export const createSiteArgumentsSchema = z.object({ clientId: uuidSchema, input: siteFieldsSchema });
+export const createSiteArgumentsSchema = z.object({
+  attemptKey: uuidSchema,
+  clientId: uuidSchema,
+  input: siteFieldsSchema,
+});
 export const updateSiteArgumentsSchema = z.object({
   siteId: uuidSchema,
   input: siteFieldsSchema

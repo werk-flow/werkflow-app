@@ -77,7 +77,15 @@ const sent: SentPhotoCase = {
     createdAt: '2026-12-24T08:00:00.000Z',
     updatedAt: '2026-12-24T08:00:00.000Z',
   },
-  concern: 'Bitte <b>schnell</b>: https://boese.example.test/klick',
+  concern: {
+    words: 'Bitte <b>schnell</b>: https://boese.example.test/klick',
+    answers: [
+      { label: 'Was geht nicht?', value: 'Die Heizung' },
+      { label: 'Seit wann ist das so?', value: 'Seit heute' },
+      { label: 'Zeigt das Gerät eine Meldung an?', value: 'Weiß ich nicht' },
+    ],
+    below: '',
+  },
   answers: [],
   missing: null,
   client: null,
@@ -151,6 +159,15 @@ function plateCase(url: string, year: string | null): PhotoCaseDetail {
 }
 
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
+  'edited-concern': {
+    ...sentCase,
+    sent: { ...sent, concern: { words: 'Was geht nicht? Alles\nSeit heute', answers: [], below: '' } },
+  },
+  'noted-concern': {
+    ...sentCase,
+    sent: { ...sent, concern: { ...sent.concern, words: '', below: 'Rückruf ab 14 Uhr.' } },
+  },
+  'no-concern': { ...sentCase, sent: { ...sent, concern: { words: '', answers: [], below: '' } } },
   // The sent case before the check of its last photo; the other photo was checked already.
   'plate-unchecked': {
     ...sentCase,

@@ -58,7 +58,7 @@ import {
   REQUEST_URGENCY_LABELS,
 } from '../../../lib/requests/types';
 import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
-import { waitForRouteIntercept } from '../support/network';
+import { removeRoute, waitForRouteIntercept } from '../support/network';
 
 // A2 requests: optional facts, number override, lifecycle edges, attachments,
 // conversion into a project, the prefilled job conversion, list filters and the
@@ -166,7 +166,7 @@ test.describe('A2 Anfragen @AUDIT-W1-A2', () => {
       await bueroPage.waitForURL(/\/anfragen\/[0-9a-f-]{36}/);
     } finally {
       releaseSuggestion();
-      await bueroPage.unroute('**/api/background-read?*');
+      await removeRoute(bueroPage, '**/api/background-read?*');
     }
     expect((await getRequestAuditState(world.orgId, requestNumber)).status).toBe('offen');
 

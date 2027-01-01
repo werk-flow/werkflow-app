@@ -1,5 +1,7 @@
 // The table primitive's number columns and sort heads (components/ui/table.tsx,
 // components/ui/sortable-table-head.tsx).
+import { useState } from 'react';
+
 import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
 
@@ -9,6 +11,7 @@ const ROWS = [
 ];
 
 export function TableColumnsContractFixture() {
+  const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   return (
     <main>
       <h1>Komponentenverträge</h1>
@@ -19,14 +22,14 @@ export function TableColumnsContractFixture() {
               label="Name"
               column="name"
               currentColumn="name"
-              currentDirection="asc"
-              onSort={() => undefined}
+              currentDirection={direction}
+              onSort={() => setDirection(direction === 'asc' ? 'desc' : 'asc')}
             />
             <SortableTableHead
               label="Stunden"
               column="hours"
               currentColumn="name"
-              currentDirection="asc"
+              currentDirection={direction}
               onSort={() => undefined}
             />
           </TableRow>

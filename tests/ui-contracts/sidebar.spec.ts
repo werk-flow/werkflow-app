@@ -6,6 +6,8 @@ import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { getSettingsNavigation } from '@/lib/settings/sections';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { switchScheme } from '@/lib/testing/scheme';
+import { measureInteractions } from '@/lib/testing/interaction-audit/measure';
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
@@ -136,6 +138,29 @@ for (const [role, action, dialog] of [
   });
 }
 
+test('an employee takes a join request back inside the switcher’s dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    window.sidebarFitRole = 'employee';
+  });
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+  await page.getByRole('combobox', { name: 'Organisation wählen' }).click();
+  await page.getByRole('button', { name: 'Organisation beitreten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Organisation beitreten' });
+  const code = dialog.getByRole('textbox', { name: 'Organisationscode' });
+  await code.fill('abc123');
+  await dialog.getByRole('button', { name: 'Beitritt anfragen' }).click();
+  await expectHeldWrite(page, 'request');
+  await answerHeldWrite(page, null);
+  await expect(code).toHaveCount(0);
+  const withdraw = dialog.getByRole('button', { name: 'Anfrage zurückziehen' });
+  await expect(withdraw).toBeEnabled();
+  await withdraw.click();
+  await expectHeldWrite(page, 'request', 'withdraw');
+  await answerHeldWrite(page, null);
+  await expect(code).toHaveValue('');
+});
+
 // The phone keeps every link two taps away: three beside the clock and all of them in „Mehr“.
 const PHONE_TABS = {
   admin: ['Aufgaben', 'Aufträge', 'Kalender'],
@@ -152,6 +177,7 @@ for (const role of Constants.public.Enums.org_role) {
       window.sidebarFitRole = member;
     }, role);
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    if (role !== 'buero') await switchScheme(page, 'dark');
     const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
     expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
     if (role === 'employee') {
@@ -165,6 +191,16 @@ for (const role of Constants.public.Enums.org_role) {
     const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
     await expect(menu.getByRole('link')).toHaveCount(linkCount(role));
     await expect(page.getByRole('button', { name: 'Menü schließen' })).toBeFocused();
+    if (role !== 'buero') {
+      const drawer = page.getByRole('complementary').filter({ has: menu });
+      await expect(drawer).toBeInViewport({ ratio: 1 });
+      const breaches = await measureInteractions(
+        page,
+        { role, id: 'menu', width: 375, scheme: 'dark' },
+        drawer,
+      );
+      expect(breaches.filter((key) => /^(press|target44)\|/.test(key))).toEqual([]);
+    }
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(more).toBeFocused();

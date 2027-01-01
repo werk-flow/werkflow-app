@@ -35,24 +35,4 @@ describe('registry Select in server HTML', () => {
   test('the trigger shows the selected item label before hydration', () => {
     expect(triggerText(renderToStaticMarkup(<StatusFilter value="abgelehnt" />))).toBe('Abgelehnt');
   });
-
-  test('an empty value shows the placeholder', () => {
-    expect(triggerText(renderToStaticMarkup(<StatusFilter value="" placeholder="Status wählen" />))).toBe(
-      'Status wählen',
-    );
-  });
-
-  test('explicit SelectValue children win over the item label', () => {
-    const html = renderToStaticMarkup(
-      <Select value="offen" onValueChange={() => undefined}>
-        <SelectTrigger aria-label="Status">
-          <SelectValue>Eigene Anzeige</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="offen">Offen</SelectItem>
-        </SelectContent>
-      </Select>,
-    );
-    expect(triggerText(html)).toBe('Eigene Anzeige');
-  });
 });

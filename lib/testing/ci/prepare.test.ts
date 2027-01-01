@@ -19,7 +19,10 @@ import { join, resolve } from 'node:path';
 const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
-// writes $STUB/started-containers there, as the CLI's containers would appear.
+// writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
+// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a closed connection that holds the
+// database's port. As the real `ss`, it names one only when asked for TCP in every state (`-ta` without
+// `-l`) and for a range of own ports around it, never for the other side's.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -34,13 +37,27 @@ echo "supabase $*" >> "$STUB/calls"
 case "$1" in
   --version) echo 2.122.1 ;;
   start)
+    if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;
 esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
+range='sport >= :([0-9]+) and sport <= :([0-9]+)'
+if test "$4" = ss && test -s "$STUB/held" && [[ $5 == -*a* && $5 == *t* && $5 != *[lu]* ]] &&
+  [[ $6 =~ $range ]] &&
+  ((BASH_REMATCH[1] <= 54322 && BASH_REMATCH[2] >= 54322)); then
+  head -n 1 "$STUB/held"
+  sed -i.done 1d "$STUB/held"
+fi
 `,
 };
+
+// Each pause of a Bash step takes no time and moves the step's clock, which stands still otherwise.
+const CLOCK = `unset SECONDS
+SECONDS=0
+sleep() { echo "sleep $*" >> "$STUB/calls"; SECONDS=$((SECONDS + $1)); }
+`;
 
 let stub = '';
 let repository = '';
@@ -52,6 +69,7 @@ beforeEach(() => {
     writeFileSync(join(stub, name), script);
     chmodSync(join(stub, name), 0o755);
   }
+  writeFileSync(join(stub, 'clock.sh'), CLOCK);
   writeFileSync(join(stub, 'env'), '');
   repository = join(stub, 'repository');
   mkdirSync(join(repository, 'supabase'), { recursive: true });
@@ -73,6 +91,7 @@ function prepare(step: string, env: Record<string, string>): { passed: boolean; 
       PATH: `${stub}:${process.env.PATH}`,
       HOME: stub,
       STUB: stub,
+      BASH_ENV: join(stub, 'clock.sh'),
       GITHUB_ENV: join(stub, 'env'),
       ...env,
     },
@@ -90,6 +109,27 @@ test("a stack that already runs fails the step, so no job tests another's schema
   expect(refused.output).toContain('A stack of the project runs already');
   expect(read('calls')).not.toContain('supabase stop');
   expect(read('calls')).not.toContain('supabase start');
+});
+
+test('the stack waits the 60 s for which a closed connection can hold a port before it starts', () => {
+  writeFileSync(join(stub, 'held'), 'TIME-WAIT 0 0 127.0.0.1:54322 127.0.0.1:40000\n'.repeat(60));
+  // The wait is over once the start is called, so the start may fail.
+  writeFileSync(join(stub, 'start.fail'), 'The test ends here.\n');
+  prepare('stack', {});
+  const waited = [...read('calls').matchAll(/^(?:sleep 1|supabase start)/gm)].map(([call]) => call);
+  expect(waited).toEqual([...Array.from({ length: 60 }, () => 'sleep 1'), 'supabase start']);
+});
+
+test('a migration that fails ends the step at the first start, with its own error', () => {
+  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
+  writeFileSync(join(stub, 'start.fail'), 'ERROR: relation "missing" does not exist (SQLSTATE 42P01)\n');
+  const started = prepare('stack', {});
+  expect(started.passed).toBe(false);
+  expect(started.output).toContain('SQLSTATE 42P01');
+  expect(read('calls').match(/^supabase start/gm)).toHaveLength(1);
+  // A later check of the stack would hide the migration's error behind its own.
+  expect(read('calls').trim().split('\n').at(-1)).toStartWith('supabase start');
+  expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
 test('a stack port published beyond loopback fails the start', () => {

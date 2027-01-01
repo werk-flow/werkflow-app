@@ -111,7 +111,12 @@ function createHandoverPreview(context: WorkHandoverWriteContext): void {
       failWithCode('preview', result.error);
       return;
     }
-    setPreview({ ...identity, contentHash: result.contentHash, packageVersion: savedVersion });
+    setPreview({
+      ...identity,
+      contentHash: result.contentHash,
+      packageVersion: savedVersion,
+      target: initialWorkspace.targetSnapshot,
+    });
     renderHtmlPreview(previewWindow, result.html);
     succeed('preview', 'Vorschau erstellt. Prüfe das geöffnete Dokument vor der Freigabe.');
   });
@@ -135,7 +140,7 @@ function releaseHandover(
     succeed,
     failWithCode,
   } = review;
-  if (!preview || preview.packageVersion !== packageVersion) return;
+  if (!preview) return;
   setAttempted('release');
   if (focusFirstInvalidField(releaseErrors)) return;
   setFeedback(null);

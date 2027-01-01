@@ -97,6 +97,15 @@ export const DIALOG_INVENTORY = {
       },
     ],
   },
+  'components/rechnungen/incoming/reversal-dialog.tsx#ReversalDialog|{reversalTitle(kind)}': {
+    audits: [
+      {
+        route: '/rechnungen/eingang/[supplierInvoiceId]',
+        role: 'admin',
+        opener: 'commercial.credit-take-back',
+      },
+    ],
+  },
   ...INVOICE_DIALOG_INVENTORY,
   'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {
     audits: [{ route: '/rechnungen/eingang', role: 'admin', opener: 'commercial.incoming-duplicate' }],
@@ -137,6 +146,9 @@ export const DIALOG_INVENTORY = {
   },
   'components/automationen/case-request-dialogs.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
+  },
+  'components/automationen/case-pdf-dialog.tsx#CasePdfDialog|{CASE_PDF.label}': {
+    audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-pdf' }],
   },
   'components/automationen/case-request-dialogs.tsx#AskCustomerDialog|Noch etwas anfordern': {
     audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-ask' }],

@@ -14,13 +14,13 @@ import { answeredRead, DELIVERIES } from './invoice-editor-boundaries';
 // of that one, a credit, a correction, an instalment among others, and one whose work was deleted.
 
 const CUSTOMER = { id: '94000000-0000-4000-8000-000000000001', name: 'Familie Sommer' };
-const JOB = {
+export const JOB = {
   kind: 'job',
   label: 'Auftrag AUF-2037-001 · Heizkörper tauschen',
   href: '/auftraege/AUF-2037-001',
 } as const;
 
-const PLAIN: InvoiceDetail = {
+export const PLAIN: InvoiceDetail = {
   id: '96000000-0000-4000-8000-000000000101',
   invoiceNumber: 'RE-2037-101',
   status: 'ausgestellt',
@@ -125,7 +125,7 @@ const CHAIN: InvoiceDetail['chain'] = [
 ];
 
 /** Cancelled: a Schlussrechnung with 2 % Skonto für Anzahlung that deducted an Anzahlung and an Abschlag. */
-const FINAL = {
+export const FINAL = {
   ...PLAIN,
   id: FINAL_ID,
   invoiceNumber: 'RE-2037-201',
@@ -214,7 +214,7 @@ const CORRECTION: InvoiceDetail = {
   original: null,
 };
 
-const INSTALMENT: InvoiceDetail = {
+export const INSTALMENT: InvoiceDetail = {
   ...PLAIN,
   id: '96000000-0000-4000-8000-000000000302',
   invoiceNumber: 'RE-2037-032',
@@ -374,7 +374,10 @@ function isExample(name: string): name is keyof typeof EXAMPLES {
   return name in EXAMPLES;
 }
 
-function balance(invoice: InvoiceDetail, example: RecordExample | 'partial' | null): InvoicePayments | null {
+export function balance(
+  invoice: InvoiceDetail,
+  example: RecordExample | 'partial' | null,
+): InvoicePayments | null {
   if (example === 'payment-error') return null;
   const owed = invoice.cancels || invoice.status === 'storniert' ? 0 : invoice.grossCents;
   const paid = example === 'paid' || example === 'paid-unsent' ? owed : example === 'partial' ? 10000 : 0;

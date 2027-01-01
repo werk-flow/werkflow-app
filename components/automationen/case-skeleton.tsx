@@ -8,21 +8,28 @@ import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry'
 import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
 import { ASK_CUSTOMER, caseBack, CASE_PDF, CASE_PHOTOS_GRID, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 
-/** The topic, the customer's own words and, after an empty line, an answer: how most cases are sent. */
+/** The topic, the customer's own words and the answers under their questions, as most cases are sent. */
 function ConcernSkeleton() {
   return (
-    <div className="grid gap-1">
-      <div className="flex h-5 items-center">
-        <Skeleton className="h-3.5 w-24" />
-      </div>
-      <div className="grid gap-5">
+    <div className="grid gap-3">
+      <div className="grid gap-1">
+        <div className="flex h-5 items-center">
+          <Skeleton className="h-3.5 w-24" />
+        </div>
         <div className="flex h-5 items-center">
           <Skeleton className="h-3.5 w-3/4" />
         </div>
-        <div className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-1/2" />
-        </div>
       </div>
+      {[1, 2, 3].map((answer) => (
+        <div key={answer} className="grid gap-0.5">
+          <div className="flex h-4 items-center">
+            <Skeleton className="h-3 w-40" />
+          </div>
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3.5 w-24" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

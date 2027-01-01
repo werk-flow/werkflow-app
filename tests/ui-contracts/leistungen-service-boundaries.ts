@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import { holdWrite } from './held-write-boundary';
 
 // The Leistungen list's writes: each records its input and answers what the spec set.
 declare global {
@@ -15,6 +16,9 @@ async function answer(action: string, input: unknown): Promise<ActionResult> {
   return { success: true };
 }
 export const createLeistung = (input: unknown) => answer('create', input);
-export const updateLeistung = (input: unknown) => answer('update', input);
+export async function updateLeistung(input: unknown): Promise<ActionResult> {
+  const refusal = await holdWrite('update', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
 export const addLeistungPrice = (input: unknown) => answer('price', input);
 export const setLeistungArchived = (input: unknown) => answer('archive', input);

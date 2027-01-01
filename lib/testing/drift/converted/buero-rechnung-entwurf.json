@@ -1,0 +1,39 @@
+{
+  "screens": ["buero-rechnung-entwurf"],
+  "files": [
+    "app/(app)/rechnungen/[invoiceId]/page.tsx",
+    "app/(app)/rechnungen/[invoiceId]/loading.tsx",
+    "components/rechnungen/invoice-draft.tsx",
+    "components/rechnungen/invoice-editor.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "nested": {
+        "fields": {
+          "pattern": "form",
+          "rows": ["fields", "actions"],
+          "components": {
+            "fields": ["input", "textarea"],
+            "actions": ["button"]
+          }
+        }
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "nested": {
+        "fields": {
+          "pattern": "form",
+          "rows": ["fields", "actions"],
+          "components": {
+            "fields": ["input", "textarea"],
+            "actions": ["button"]
+          }
+        }
+      }
+    }
+  },
+  "note": "The draft keeps the path and the title of its record above one form. An invoice that waits for its release shows the same form without a way to change it."
+}

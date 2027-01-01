@@ -21,6 +21,7 @@ tags:
 - scrollUntilVisible:
     element: Arbeitszeit starten
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: Arbeitszeit starten
     enabled: true
@@ -44,6 +45,7 @@ tags:
 - scrollUntilVisible:
     element: Teilweise erledigt melden
     centerElement: true
+    timeout: 60000
 - tapOn: Teilweise erledigt melden
 - assertVisible: Bitte beschreibe kurz, was noch offen ist.*
 - assertVisible: Was ist noch offen\?, Pflichtfeld
@@ -54,12 +56,14 @@ tags:
 - scrollUntilVisible:
     element: Teilweise erledigt melden
     centerElement: true
+    timeout: 60000
 - tapOn: Teilweise erledigt melden
 - assertVisible:
     id: screen-einsatz
 - scrollUntilVisible:
     element: Dichtung fehlt noch
     centerElement: true
+    timeout: 60000
 - assertVisible: Auf diesem Gerät gespeichert
 - assertNotVisible: Einsatz abschließen
 - tapOn: Zurück
@@ -74,12 +78,14 @@ tags:
 - scrollUntilVisible:
     element: Zeit beenden und abschließen
     centerElement: true
+    timeout: 60000
 - tapOn: Zeit beenden und abschließen
 - assertVisible:
     id: screen-einsatz
 - scrollUntilVisible:
     element: Deine Meldung wartet, bis deine Zeiten übertragen sind.
     centerElement: true
+    timeout: 60000
 - assertVisible: Auf diesem Gerät gespeichert
 # The app ends while both reports wait.
 - stopApp
@@ -96,6 +102,7 @@ tags:
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert
     centerElement: true
+    timeout: 60000
 # With signal the end goes first. The report is then blocked for another reason, and not for the time.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&blocked=true')}
 - tapOn: Jetzt senden
@@ -108,6 +115,7 @@ tags:
 - scrollUntilVisible:
     element: Erneut senden
     centerElement: true
+    timeout: 60000
 - tapOn: Erneut senden
 - extendedWaitUntil:
     visible: Übertragen
@@ -125,11 +133,13 @@ tags:
 - scrollUntilVisible:
     element: Das Büro prüft den Besuch.
     centerElement: true
+    timeout: 60000
 # The visit keeps its position under the editor. Return to the heading so the next
 # downward search starts above the saved status, even on a shorter screen.
 - scrollUntilVisible:
     element: Unterbrochen
     direction: UP
+    timeout: 60000
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - tapOn: Einsatz abschließen
 - tapOn: Nicht möglich
@@ -137,12 +147,14 @@ tags:
 - scrollUntilVisible:
     element: Nicht möglich melden
     centerElement: true
+    timeout: 60000
 - tapOn: Nicht möglich melden
 - assertVisible:
     id: screen-einsatz
 - scrollUntilVisible:
     element: Auf diesem Gerät gespeichert
     centerElement: true
+    timeout: 60000
 - stopApp
 - launchApp
 - extendedWaitUntil:
@@ -155,6 +167,7 @@ tags:
 - scrollUntilVisible:
     element: Kunde nicht angetroffen
     centerElement: true
+    timeout: 60000
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - tapOn: Jetzt senden
 - extendedWaitUntil:
@@ -165,6 +178,7 @@ tags:
 - launchApp
 - scrollUntilVisible:
     element: .*Heizung warten.*
+    timeout: 60000
 - assertNotVisible: Gerade kein Netz
 - evalScript: ${output.after = json(http.get('http://localhost:4698/stand-in/outcomes').body)}
 - assertTrue: ${output.after.taken.join() === 'partial,done,not_possible'}

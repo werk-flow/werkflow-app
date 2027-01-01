@@ -16,7 +16,7 @@ import { AttentionCountProvider } from '@/components/realtime/attention-count-pr
 import { Button } from '@/components/ui/button';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { casesWithoutReason } from '@/lib/conventions/register-reasons';
 import { inertRouter } from '@/lib/testing/inert-router';
 

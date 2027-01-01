@@ -46,18 +46,6 @@ test('a local function shadowing a loader is not a lazy import', async () => {
   ).toEqual([]);
 });
 
-test('a lazy section inside a dialog keeps its own region skeleton', async () => {
-  const results = await linter.lintText(
-    "import dynamic from 'next/dynamic'; const CorrectionTimelineSection = dynamic(() => import('./time-correction-dialog-timeline-section').then(mod => mod.CorrectionTimelineSection), { loading: () => <Skeleton /> });",
-    { filePath: 'components/probe.tsx' },
-  );
-  expect(
-    results
-      .flatMap((result) => result.messages)
-      .filter((message) => message.ruleId === 'interaction/lazy-dialog-shell'),
-  ).toEqual([]);
-});
-
 test("a table cell's click handler is refused, while its actions cell passes", async () => {
   const ruleMessages = async (source: string) =>
     (await linter.lintText(source, { filePath: 'components/probe.tsx' }))

@@ -149,7 +149,7 @@ describe('the editor parses what the office types', () => {
     });
   });
 
-  test('each field at fault gets its sentence', () => {
+  test('each field at fault gets its sentence, in the order of the page', () => {
     const parsed = parseDraftForm(
       form({
         serviceStart: '2026-11-06',
@@ -161,15 +161,48 @@ describe('the editor parses what the office types', () => {
       }),
     );
     expect(parsed.ok).toBe(false);
-    expect(Object.keys(parsed.ok ? {} : parsed.errors).sort()).toEqual(
-      [
-        TERM_FIELD_IDS.serviceEnd,
-        TERM_FIELD_IDS.discountDays,
-        lineFieldId(0, 'name'),
-        lineFieldId(0, 'quantity'),
-        lineFieldId(0, 'price'),
-      ].sort(),
-    );
+    // In the page's order: a refused save focuses the first.
+    expect(Object.keys(parsed.ok ? {} : parsed.errors)).toEqual([
+      lineFieldId(0, 'name'),
+      lineFieldId(0, 'quantity'),
+      lineFieldId(0, 'price'),
+      TERM_FIELD_IDS.serviceEnd,
+      TERM_FIELD_IDS.discountDays,
+    ]);
+  });
+
+  test('lines and terms are each accepted or refused on their own, whatever the other half says', () => {
+    const line = { ...emptyLine('a'), name: 'Rohr', quantity: '1', price: '2' };
+    const halves = {
+      terms: [
+        {},
+        { paymentDueDays: '' },
+        { serviceEnd: '2026-11-02' },
+        { serviceStart: '2026-11-06', serviceEnd: '2026-11-02' },
+        { discountPercent: '2' },
+        { discountPercent: '200', discountDays: '7' },
+        { discountPercent: '2', discountDays: '15' },
+      ],
+      lines: [
+        [],
+        [line],
+        [{ ...line, name: '' }],
+        [line, { ...line, quantity: 'x' }],
+        [{ ...line, price: '' }],
+      ],
+    };
+    const errorsOf = (overrides: Partial<DraftForm>) => {
+      const parsed = parseDraftForm(form(overrides));
+      return parsed.ok ? {} : parsed.errors;
+    };
+    for (const terms of halves.terms) {
+      for (const lines of halves.lines) {
+        const errors = { ...errorsOf({ lines }), ...errorsOf(terms) };
+        const parsed = parseDraftForm(form({ ...terms, lines }));
+        expect(parsed.ok).toBe(Object.keys(errors).length === 0);
+        expect(parsed.ok ? {} : parsed.errors).toEqual(errors);
+      }
+    }
   });
 
   test('a stored draft reads back into the same values, each line with its catalog source', () => {

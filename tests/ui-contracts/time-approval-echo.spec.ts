@@ -47,6 +47,14 @@ test('the own review’s echo after its answer starts no second read', async ({ 
   await sessionReads(page, 2);
 });
 
+test('the queue reads a review echo while the answer is still pending', async ({ page }) => {
+  await approve(page);
+  await emitOwnEcho(page);
+  await page.clock.runFor(400);
+  await sessionReads(page, 2);
+  await answerHeldWrite(page, null);
+});
+
 test('a colleague’s approval of another entry in the same millisecond is still read', async ({ page }) => {
   await approve(page);
   await answerHeldWrite(page, null);

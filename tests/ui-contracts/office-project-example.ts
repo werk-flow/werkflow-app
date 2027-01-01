@@ -30,11 +30,11 @@ export function projectMaterial(itemName: string): ProjectMaterialSummary {
   };
 }
 
-export function projectLead(name: string): WorkLeadPanel {
+export function projectLead(): WorkLeadPanel {
   const current = {
     id: 'lead',
     userId: job.createdBy,
-    name,
+    name: 'Alex Muster',
     startedAt: '2026-12-01T08:00:00.000Z',
     startedByName: 'Kim Beispiel',
     endedAt: null,

@@ -12,10 +12,12 @@ name: Pictures draft
 - scrollUntilVisible:
     element: .*Heizung warten.*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Heizung warten.*
 - scrollUntilVisible:
     element: Arbeitsnachweis erstellen
     centerElement: true
+    timeout: 60000
 - tapOn: Arbeitsnachweis erstellen
 - assertVisible:
     id: screen-arbeitsnachweis

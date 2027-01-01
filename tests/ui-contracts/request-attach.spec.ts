@@ -151,6 +151,25 @@ test('a conversion retried after a lost answer and two refreshes sends the same 
   ).toBeVisible();
 });
 
+test('another target after a failed conversion keeps the edited title and drops the message', async ({
+  page,
+}) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await dialog.getByLabel('Titel').fill('Brenner tauschen');
+  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
+  await expectHeldWrite(page, 'convertRequestToJob');
+  await answerHeldWrite(page, 'lost');
+  await expect(dialog.getByText(ANSWER_LOST)).toBeVisible();
+
+  await dialog.getByRole('tab', { name: 'Angebot' }).click();
+  await expect(dialog.getByRole('button', { name: 'In Angebot umwandeln' })).toBeVisible();
+  await expect(dialog.getByText(ANSWER_LOST)).toHaveCount(0);
+  await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
+});
+
 // The first press landed, its answer was lost, and the person changed the form (werk-flow/werkflow-planning#1520).
 test('a changed conversion is refused with its input kept, and the unchanged one still answers', async ({
   page,

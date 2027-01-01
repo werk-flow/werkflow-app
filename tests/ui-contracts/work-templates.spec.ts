@@ -38,7 +38,9 @@ test('„Filter zurücksetzen“ shows every active template again, and „Öffn
   await page.getByRole('tab', { name: 'Veröffentlicht 1', exact: true }).click();
   await search.fill('  RÄUME  ');
   await expect(row('Ausbau')).toBeVisible();
+  await expect(page.getByRole('main').getByText('1 Arbeitsvorlage', { exact: true })).toBeVisible();
   await search.fill('fehlt');
+  await expect(page.getByRole('main').getByText('0 Arbeitsvorlagen', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await expect(search).toHaveValue('');
   await expect(page.getByRole('tab', { name: 'Aktive Vorlagen 2', exact: true })).toHaveAttribute(
@@ -46,7 +48,10 @@ test('„Filter zurücksetzen“ shows every active template again, and „Öffn
     'true',
   );
   await expect(row('Ausbau')).toBeVisible();
-  await row('Wartung').getByRole('button', { name: 'Öffnen', exact: true }).click();
+  const open = row('Wartung').getByRole('button', { name: 'Öffnen', exact: true });
+  await row('Wartung').getByRole('button', { name: 'Wartung', exact: true }).press('Tab');
+  await expect(open).toBeFocused();
+  await open.click();
   await expect.poll(() => page.evaluate(() => window.templateOpens)).toEqual(['job']);
   expect(await page.evaluate(() => window.templateArchives)).toEqual([]);
 });
@@ -162,4 +167,15 @@ test('route recovery keeps outdated rows inert until the live reader confirms th
   await expect(job).toHaveCount(0);
   await page.getByRole('tab', { name: 'Archiv 2', exact: true }).click();
   await expect(job).toBeEnabled();
+  const archived = page.getByRole('row').filter({ has: job });
+  await expect(archived.getByText('Archiviert', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.templateDetailAnswers = true;
+  });
+  await archived.getByRole('button', { name: 'Öffnen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.templateOpens)).toEqual(['job']);
+  const editor = page.getByRole('dialog', { name: 'Wartung · Version 2', exact: true });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue('Wartung');
+  expect(await page.evaluate(() => window.templateArchives)).toEqual([]);
 });

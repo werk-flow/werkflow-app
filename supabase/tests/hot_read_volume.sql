@@ -25,10 +25,12 @@ begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
 -- inventory_pagination.sql writes items before projects and jobs, so items come first here too: no deadlock.
-lock table public.inventory_items, public.job_material_lines, public.inventory_reservations,
-  public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
+lock table public.inventory_items, public.inventory_movements, public.job_material_use_events, public.job_material_lines, public.inventory_reservations,
+  public.clients, public.client_contacts, public.client_sites, public.client_requests,
+  public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
-  public.planning_occurrence_assignments, public.maintenance_due_work,
+  public.planning_occurrence_assignments, public.client_sites, public.installed_equipment,
+  public.maintenance_plans, public.maintenance_plan_revision_equipment, public.maintenance_due_work,
   public.time_correction_request_sources, public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
@@ -59,8 +61,9 @@ reset role;
 
 -- The current work exists in both organizations; the closed history (o=1 only) in the large one.
 create function pg_temp.seed() returns void language sql as $$
-  insert into public.clients(id,organization_id,name)
-  select pg_temp.id('client',o,c),pg_temp.org(o),'Kunde '||c
+  insert into public.clients(id,organization_id,name,customer_number,phone,email,address)
+  select pg_temp.id('client',o,c),pg_temp.org(o),'Kunde '||c,'HK'||c,'030 '||(100000+c),
+    'kunde'||c||'@example.test','Weg '||c||', 12345 Musterstadt'
   from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c<=100);
   -- Projects 1 and 2 are open; the history's projects were handed over.
   insert into public.projects(id,organization_id,name,project_number,created_by,execution_state_override)
@@ -343,6 +346,16 @@ insert into public.ai_approvals(organization_id,thread_id,user_id,item_key,tool_
   status,created_at,expires_at,decided_at)
 select company,thread,person,'hot:tool:'||n,'call-'||n,'anfrage_anlegen','{}',md5(n::text)||md5(n::text),
   case when waits then 'pending' else 'executed' end::public.ai_approval_status,at,at+interval '1 day',case when not waits then at end from young;
+-- Each young company has one plan. With statistics for an empty table the office read can
+-- walk both measured plans for every due visit, stopping at whichever id comes first.
+insert into public.client_sites(id,organization_id,client_id,name,is_primary,created_by)
+select id,company,company,'Heizzentrale',true,person from young where waits;
+insert into public.installed_equipment(id,organization_id,client_id,site_id,equipment_number,name,category,state,created_by,updated_by)
+select id,company,company,id,'HE1','Gasbrennwertkessel','heat_generation','active',person,person from young where waits;
+insert into public.maintenance_plans(id,organization_id,plan_number,client_id,site_id,status,current_revision_id,created_by,updated_by)
+select plan,company,'HW1',company,id,'active',plan,person,person from young where waits;
+insert into public.maintenance_plan_revision_equipment(organization_id,maintenance_plan_revision_id,equipment_id,created_by)
+select company,plan,id,person from young where waits;
 insert into public.maintenance_due_work(id,organization_id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
   due_date,window_start_date,window_end_date,status,scope_outcome,completed_on,created_by,updated_by)
 select id,company,plan,plan,day,day,day-7,day+7,case when waits then 'open' else 'completed' end::public.maintenance_due_status,
@@ -391,6 +404,23 @@ create function pg_temp.seed_young_visits(p_from integer, p_to integer, p_start 
   select run,pg_temp.id('young-visit',3,v),pg_temp.id('young-worker',1,1) from hot_ids, generate_series(p_from,p_to) v;
 $$;
 select pg_temp.seed_young_visits(1,1,'2020-01-01T06:00:00Z');
+-- Both ledgers have a batch at the same instant, so even the tie-break has to stop at the page.
+insert into public.inventory_items(id,organization_id,name,item_type,unit)
+select pg_temp.id('item',o,i),pg_temp.org(o),'Artikel '||i,'material','piece' from generate_series(1,2) o, generate_series(1,200) i;
+-- Give each run its own key range, with fixed even stock ids and odd use ids inside it.
+-- One owner books for both companies. In descending company order the heap follows the actor
+-- index more closely than the company indexes, tempting a scan across both companies.
+insert into public.inventory_movements(id,organization_id,item_id,location_id,movement_type,quantity_delta,quantity_before,quantity_after,actor_id)
+select overlay(pg_temp.org(o)::text placing lpad((2*n)::text,4,'0') from 33)::uuid,
+  pg_temp.org(o),pg_temp.id('item',o,1+n%200),pg_temp.id('location',o,1),'stock_in',1,n-1,n,owner
+from hot_ids, generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60 order by pg_temp.org(o) desc;
+insert into public.job_material_use_events(id,organization_id,job_id,job_material_line_id,item_id,unit,quantity,actor_id)
+select overlay(pg_temp.org(o)::text placing lpad((2*n+1)::text,4,'0') from 33)::uuid,
+  pg_temp.org(o),pg_temp.id('job',o,1),pg_temp.id('line',o,n),pg_temp.id('item',o,1+n%200),'piece',1,owner
+from hot_ids, generate_series(1,2) o, generate_series(1,600) n where o=1 or n<=60 order by pg_temp.org(o) desc;
+analyze public.inventory_items;
+analyze public.inventory_movements;
+analyze public.job_material_use_events;
 set constraints public.refresh_visit_reviews immediate;
 analyze public.time_entries;
 analyze public.planning_occurrences;
@@ -403,6 +433,10 @@ analyze public.documents;
 analyze public.document_links;
 analyze public.ai_thread_items;
 analyze public.ai_approvals;
+analyze public.client_sites;
+analyze public.installed_equipment;
+analyze public.maintenance_plans;
+analyze public.maintenance_plan_revision_equipment;
 analyze public.maintenance_due_work;
 analyze public.vacation_requests;
 analyze public.sickness_reports;
@@ -481,6 +515,7 @@ do $$ declare
   -- Reads whose touched rows grow with the closed history, and why (werk-flow/werkflow-planning#340).
   -- A read that stops growing fails until its entry goes; pg_temp.history_read_problems judges each entry.
   history_reads constant jsonb not null := jsonb_build_object(
+    'movements', 'The exact total and the people list share one pass over stock movements and material use events.',
     'dokumente', 'The exact total: one index entry per document of the library, and its protected documents. The page itself reads what it shows.');
   -- The planner's index-end probes (get_actual_variable_range) read a few entries that change with
   -- the statistics; every history in the seed is at least ten times larger.
@@ -492,6 +527,8 @@ do $$ declare
   -- Each read: the tables it bounds by organization, and its statement, where %1$L is the
   -- organization, %2$L its owner and %3$L its worker.
   reads constant jsonb := jsonb_build_object(
+    'movements', jsonb_build_array('{inventory_movements,job_material_use_events,inventory_items}',
+      $q$select public.list_inventory_movement_page(%1$L,'{"tab":"movements","page":1,"kind":"all","location":"all","person":"all","search":"","from":"","to":""}')$q$),
     -- Plantafel: the manager's week (lib/planning/calendar-entries.ts, loadPlanningCalendarEntries).
     'plantafel-week', jsonb_build_array('{planning_occurrences}', $q$select id from public.list_planning_occurrences_in_period(
       %1$L,'{[2026-10-05,2026-10-11]}',null) where status in ('scheduled','skipped','cancelled') order by start_at, id limit 1000$q$),
@@ -558,6 +595,7 @@ do $$ declare
       %1$L,%3$L,true,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','Kunde 7',50,null)$q$),
     'clock-jobs-employee', jsonb_build_array('{jobs,planning_occurrences,job_assignments}', $q$select public.search_clock_job_options(
       %1$L,%3$L,false,'2037-12-01','2037-11-30T23:00:00Z','2037-12-01T23:00:00Z','',50,null)$q$));
+  bitmapscan constant text := current_setting('enable_bitmapscan');
   ids hot_ids;
   label text;
   read jsonb;
@@ -589,8 +627,11 @@ begin
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
     perform set_config('enable_seqscan', case when label ~ '^auftraege|^dokumente|^clock-jobs|handover-candidates$' then 'on' else 'off' end, true);
+    -- Exercise the choice between ordered index scans even on a fresh heap where a bitmap wins.
+    if label = 'movements' then perform set_config('enable_bitmapscan', 'off', true); end if;
     small := pg_temp.measure(format(template, ids.small_org, ids.owner, ids.small_worker));
     large := pg_temp.measure(format(template, ids.large_org, ids.owner, ids.large_worker));
+    if label = 'movements' then perform set_config('enable_bitmapscan', bitmapscan, true); end if;
     costs := costs || jsonb_build_object(label, jsonb_build_object('large', large->'touched', 'small', small->'touched'));
     if large->'seqScans' is distinct from '{}' or small->'seqScans' is distinct from '{}' then
       raise exception 'hot read % scans a table sequentially: no index serves its predicate (%)', label, large->'seqScans';
@@ -607,6 +648,19 @@ begin
     end loop;
     if history_reads ? label and grown = 0 then
       raise exception 'hot read % no longer reads the closed history: remove its HISTORY_READS entry', label;
+    end if;
+  end loop;
+  -- Count each ledger once. The page starts with a use event and ends with stock after 25 pairs.
+  -- The merge reads one more use event. Only the 25 stock ids hit the transfer lookup.
+  for label, grown in values ('large',600), ('small',60) loop
+    read := costs->'movements'->label;
+    if abs(coalesce((read->>'inventory_movements')::bigint, 0) - (grown + 50)) > probe_noise
+      or abs(coalesce((read->>'job_material_use_events')::bigint, 0) - (grown + 26)) > probe_noise
+      or not (read ? 'inventory_items')
+      or (read->>'inventory_items')::bigint > 450 + probe_noise
+      or coalesce((read->>'jobs')::bigint,0) > 50 + probe_noise
+      or coalesce((read->>'projects')::bigint,0) > probe_noise then
+      raise exception 'unexpected movement page reads in the % company (expected % stock, % use): %', label, grown + 50, grown + 26, read;
     end if;
   end loop;
   -- What the comparison cannot see. The library: its total counts the 1,020 documents once and the page
@@ -667,8 +721,15 @@ end $$;
 -- A customer search judges every customer and contact, so its rows grow with them by design. Its function
 -- calls must not: the digits rule costs a call per phone number, and a name search has no number to compare.
 set local session_replication_role = replica;
-insert into public.client_contacts(organization_id,client_id,name,phone)
-select pg_temp.org(o),pg_temp.id('client',o,c),'Kontakt '||c,'0711 '||(100000+c) from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c<=100);
+insert into public.client_contacts(organization_id,client_id,name,phone,email)
+select pg_temp.org(o),pg_temp.id('client',o,c),'Kontakt '||c,'0711 '||(100000+c),'kontakt'||c||'@example.test'
+from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c<=100);
+insert into public.client_sites(organization_id,client_id,name,street,postal_code)
+select pg_temp.org(o),pg_temp.id('client',o,c),'Haus '||c,'Ring '||c,'12345'
+from generate_series(1,2) o, generate_series(1,1000) c where (o=1 or c<=100);
+insert into public.client_requests(id,organization_id,summary,caller_name,caller_phone,caller_email,caller_address)
+select pg_temp.id('request',o,1),pg_temp.org(o),'Anruf','Niemand','030 999999','neu@example.test','Markt 1, 12345 Musterstadt'
+from generate_series(1,2) o;
 set local session_replication_role = origin;
 set local track_functions = 'all';
 create function pg_temp.function_calls(p_read text) returns bigint language plpgsql as $$
@@ -698,6 +759,66 @@ begin
     if large < 1000 then raise exception 'the function counter missed the calls of a search by number: %', large; end if;
   end loop;
 end $$;
+-- The town shares a postal code. Check a miss and a single customer found through all three tables.
+-- A miss alone can hide a join that walks the whole company once a candidate exists.
+analyze public.clients;
+analyze public.client_contacts;
+analyze public.client_sites;
+analyze public.client_requests;
+set local role service_role;
+do $$ declare
+  template text;
+  plan_mode text;
+  company integer;
+  cost jsonb;
+begin
+  foreach template in array array[
+    $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK0','Niemand','030 999999',
+      'neu@example.test','Markt 1, 12345 Musterstadt',6)$q$,
+    $q$select * from public.find_client_duplicates(pg_temp.org(%1$s),'HK1','Kontakt 1','030 100001',
+      'kontakt1@example.test','Ring 1, 12345 Musterstadt',6)$q$,
+    $q$select * from public.find_client_request_caller_matches(pg_temp.org(%1$s),pg_temp.id('request',%1$s,1),11)$q$
+  ] loop
+    foreach plan_mode in array array['force_custom_plan','force_generic_plan'] loop
+      perform set_config('plan_cache_mode', plan_mode, true);
+      foreach company in array array[1,2] loop
+        cost := pg_temp.measure(format(template, company));
+        if exists (select 1 from jsonb_each_text(cost->'touched') where value::bigint > 10) then
+          raise exception 'a duplicate lookup walks stored rows with % in company %: % (%)', plan_mode, company, cost, template;
+        end if;
+      end loop;
+    end loop;
+  end loop;
+end $$;
+reset role;
+set local plan_cache_mode = auto;
+-- The worker's year of corrections has one record and login. Counting all
+-- 260 requests must check that pair once, even when the plan is reused.
+set local role service_role;
+do $$ declare
+  actor constant regprocedure := 'app_private.is_p1_23_employee_record_actor(uuid,uuid,uuid)'::regprocedure;
+  plan_mode text;
+  visibility text;
+  result jsonb;
+  calls bigint;
+begin
+  foreach plan_mode in array array['force_custom_plan','force_generic_plan'] loop
+    perform set_config('plan_cache_mode',plan_mode,true);
+    foreach visibility in array array['own','own_and_employee_subjects','own_and_member_subjects'] loop
+      calls := coalesce(pg_stat_get_xact_function_calls(actor),0);
+      result := public.list_time_correction_history_page(pg_temp.org(1),pg_temp.worker(1),visibility,1,50);
+      calls := pg_stat_get_xact_function_calls(actor) - calls;
+      if (result->>'total')::int is distinct from 260 or jsonb_array_length(result->'ids') is distinct from 50 then
+        raise exception 'correction history % with % did not return a full page of the year', visibility, plan_mode;
+      end if;
+      if calls is distinct from 1 then
+        raise exception 'correction history % with % checked one record and login % times', visibility, plan_mode, calls;
+      end if;
+    end loop;
+  end loop;
+end $$;
+reset role;
+set local plan_cache_mode = auto;
 -- The clock's day, a week of recorded time and a job by its number (werk-flow/werkflow-planning#1300). Their
 -- statistics know both companies, unlike those of the reads above: the planner multiplies the share of a company
 -- by the share of a person, so among 500 young companies it expects no row and any index looks as good. The
@@ -718,6 +839,16 @@ select organization_id,id,employee_record_id,'work','unallocated',started_at,end
 set local session_replication_role = origin;
 analyze public.time_sessions;
 analyze public.time_segments;
+-- Dependency choices (lib/work-lifecycle/options.ts): five checklist items per job,
+-- including the finished jobs. Let the planner see both companies before it chooses a window.
+lock table public.job_instruction_items in share row exclusive mode;
+set local session_replication_role = replica;
+insert into public.job_instruction_items(organization_id,job_id,created_by,content,created_at)
+select job.organization_id,job.id,job.created_by,'Prüfen '||n,job.created_at+n*interval '1 minute'
+from public.jobs job cross join generate_series(1,5) n
+where job.organization_id in (pg_temp.org(1),pg_temp.org(2));
+set local session_replication_role = origin;
+analyze public.job_instruction_items;
 analyze public.jobs;
 create function pg_temp.people(p_organization integer) returns uuid[] language sql stable as $$
   select array_agg(pg_temp.id('person',p_organization,k)) from generate_series(1,40) k $$;
@@ -739,12 +870,19 @@ prepare hot_time_week(uuid,uuid[],timestamptz,timestamptz,integer) as
     and started_at<=$4 and (ended_at is null or ended_at>=$3) order by started_at, id limit $5;
 -- The job page: one job by the number in its address (lib/jobs/job-detail-reads.ts, readJob).
 prepare hot_job_by_number(uuid,text) as select * from public.jobs where organization_id=$1 and job_number=$2;
+prepare hot_predecessor_items(uuid,text,integer) as
+  select id,content,job_id from public.job_instruction_items
+  where organization_id=$1 and content ilike $2 order by created_at limit $3;
 do $$ declare
   -- Each read: its statement, where %1$s is the company's number, and the plans it runs with. The week runs with
   -- its dates only: without them the planner expects a third of all rows before the week's end and a third after
   -- its start, so two indexes cost about the same. After five years of history a connection still plans it with
   -- the dates, which is cheaper.
   reads constant jsonb := jsonb_build_object(
+    'predecessor-jobs', jsonb_build_array('{force_custom_plan,force_generic_plan}',
+      $q$select public.search_work_predecessor_options(pg_temp.org(%1$s),'job','',25)$q$),
+    'predecessor-items', jsonb_build_array('{force_custom_plan,force_generic_plan}',
+      $q$execute hot_predecessor_items(pg_temp.org(%1$s),'%%%%',25)$q$),
     'clock-day', jsonb_build_array('{force_custom_plan,force_generic_plan}', $q$execute hot_clock_day(pg_temp.org(%1$s),
       pg_temp.id('person',%1$s,1),'2026-10-07T22:00:00Z','2026-10-09T21:59:59.999Z',1000)$q$),
     'time-week', jsonb_build_array('{force_custom_plan}', $q$execute hot_time_week(pg_temp.org(%1$s),
@@ -780,8 +918,6 @@ set local plan_cache_mode = auto;
 -- lines 2 in 100 keep a rest that nobody took. The past costs exactly those lines and the cancelled jobs.
 set local session_replication_role = replica;
 update public.jobs set execution_state = 'cancelled' where id in (select pg_temp.id('job',1,j) from generate_series(33,1900,33) j);
-insert into public.inventory_items(id,organization_id,name,item_type,unit)
-select pg_temp.id('item',o,i),pg_temp.org(o),'Artikel '||i,'material','piece' from generate_series(1,2) o, generate_series(1,200) i;
 insert into public.job_material_lines(id,organization_id,job_id,item_id,planned_quantity,taken_quantity,status)
 select pg_temp.id('line',o,n),pg_temp.org(o),pg_temp.id('job',o,j),pg_temp.id('item',o,1+n%200),4,taken,
   case taken when 0 then 'planned' when 4 then 'taken' else 'partially_taken' end
@@ -859,6 +995,9 @@ select pg_temp.id('decision-'||step,1,j),pg_temp.org(1),pg_temp.id('job',1,j),ca
   'Im Vertrag enthalten',case when step=2 then pg_temp.id('decision-1',1,j) end,gen_random_uuid()
 from generate_series(801,1200) j, generate_series(1,3) step where step=1 or j<=900;
 set local session_replication_role = origin;
+-- Rolled-back batches can leave the partial settling index larger than an index on all
+-- invoices. Rebuild them together so the badge sees the sizes of this fixture.
+reindex table public.invoices;
 analyze public.maintenance_due_work;
 analyze public.invoices;
 analyze public.maintenance_billing_decisions;

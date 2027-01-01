@@ -15,7 +15,7 @@ for (const [modulePath, exportName] of [
   ['@/components/organization/organization-context', 'OrganizationProvider'],
   ['@/components/organization/organization-realtime-bridge', 'OrganizationRealtimeBridge'],
   ['@/components/organization/organization-client-scope', 'OrganizationClientScope'],
-  ['@/components/user/user-profile-context', 'UserProfileProvider'],
+  ['@/components/user/user-profile-provider', 'UserProfileProvider'],
   ['@/components/realtime/realtime-provider', 'RealtimeProvider'],
   ['@/components/ui/banner', 'BannerProvider'],
   ['@/components/ui/open-dialog-context', 'OpenDialogProvider'],

@@ -8,6 +8,7 @@ import type { InvoicePhone } from '@/lib/invoices/invoice-payment-read';
 import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
 import type { CustomerOpenItem } from '@/lib/invoices/open-items';
 import { section } from '@/components/shared/record-groups';
+import { KeptRecordRegion } from '@/components/shared/kept-record';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
@@ -216,6 +217,7 @@ export function InvoiceRecord({ invoice, title, cancelModes, payments, phone, de
         variant="standard"
         back={INVOICES_CRUMB}
         number={invoice.invoiceNumber ?? title}
+        region={KeptRecordRegion}
         state={{
           kind: 'ready',
           title,

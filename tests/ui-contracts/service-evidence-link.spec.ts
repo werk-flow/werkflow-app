@@ -405,7 +405,7 @@ async function openWeek(page: Page, width = 1280) {
 /** Changes what the week's read answers, then reads the route again. */
 async function refreshWeek(
   page: Page,
-  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday'>,
+  change: Pick<Window, 'onCallWeekFails' | 'onCallWeekLoads' | 'onCallWeekMonday' | 'onCallWeekQuiet'>,
 ) {
   await page.evaluate(
     ({ event, change }) => {
@@ -629,6 +629,15 @@ test('a failed on-call week keeps its links and search beside the retry and offe
   await expect(search).toHaveValue('Klima');
   await expect(page.getByRole('main').getByText('Mehmet Kaya')).toHaveCount(0);
   await expect(page.getByRole('main').getByText('Jonas Weber')).toBeVisible();
+});
+
+test('a week whose only shift was cancelled offers no handover', async ({ page }) => {
+  await openWeek(page);
+  const handOver = page.getByRole('button', { name: 'Übergeben', exact: true });
+  await expect(handOver).toHaveCount(1);
+  await refreshWeek(page, { onCallWeekQuiet: true });
+  await expect(visibleText(page, '1 Schicht')).toBeVisible();
+  await expect(handOver).toHaveCount(0);
 });
 
 test('after a failed refresh the rows are inert and a new plan saves only once the retry succeeds', async ({

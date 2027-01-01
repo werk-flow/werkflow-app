@@ -6,6 +6,7 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from '../audit/support/layout-measure';
+import { removeRoute, routeFirst } from '../audit/support/network';
 
 // Planted-defect proof. Plain markup isolates the measurement from product data and rendering.
 test('loading geometry catches moved columns and a replaced tab header', async ({ page }) => {
@@ -106,14 +107,14 @@ function liveReads(page: Page): Promise<{ sent: number; answered: number }> {
   });
 }
 
-// Reads start at any moment, as a live view's do: each release of a capture
-// lands among them, so a read that starts while its route goes is covered.
-test('every read that starts while a capture installs or releases its interception reaches the server', async ({
-  page,
-}) => {
+// Reads start at any moment, as a live view's do: each removed route lands
+// among them, so a read that starts while its route goes is covered. Twelve
+// rounds of `install`, each ended by the removal it returns.
+async function expectEveryReadAnswered(
+  page: Page,
+  install: () => Promise<() => Promise<void>>,
+): Promise<void> {
   const { createServer } = await import('node:http');
-  const { Interception } = await import('../audit/support/acceptance-interception');
-  const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
   let received = 0;
   const server = createServer((request, response) => {
     if (request.url?.startsWith('/api/live')) {
@@ -132,14 +133,13 @@ test('every read that starts while a capture installs or releases its intercepti
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('The controlled HTTP fixture has no port.');
     await page.goto(`http://127.0.0.1:${address.port}`);
-    for (let capture = 0; capture < 12; capture += 1) {
-      const interception = new Interception(page, stateCapturePlan('loading', 'page'), '/api/held');
-      await interception.install();
+    for (let round = 0; round < 12; round += 1) {
+      const remove = await install();
       const before = received;
       await expect
-        .poll(() => received, { message: 'reads pass while the capture is installed' })
+        .poll(() => received, { message: 'reads pass while the route is installed' })
         .toBeGreaterThan(before);
-      await interception.release();
+      await remove();
     }
     await page.evaluate(() => Reflect.set(Reflect.get(window, 'reads'), 'stopped', true));
     await expect
@@ -148,7 +148,7 @@ test('every read that starts while a capture installs or releases its intercepti
           const { sent, answered } = await liveReads(page);
           return sent - answered;
         },
-        { message: 'every read sent across the installs and releases is answered' },
+        { message: 'every read sent across the installs and removals is answered' },
       )
       .toBe(0);
     expect((await liveReads(page)).sent, 'every answered read reached the server').toBe(received);
@@ -158,6 +158,37 @@ test('every read that starts while a capture installs or releases its intercepti
       server.close((error) => (error ? reject(error) : resolve())),
     );
   }
+}
+
+test('every read that starts while a capture installs or releases its interception reaches the server', async ({
+  page,
+}) => {
+  const { Interception } = await import('../audit/support/acceptance-interception');
+  const { stateCapturePlan } = await import('../audit/support/acceptance-state-plan');
+  await expectEveryReadAnswered(page, async () => {
+    const interception = new Interception(page, stateCapturePlan('loading', 'page'), '/api/held');
+    await interception.install();
+    return () => interception.release();
+  });
+});
+
+// A page whose code file is lost this way stays on its skeleton until a reload.
+test('every read that starts while a test removes its own route reaches the server', async ({ page }) => {
+  await expectEveryReadAnswered(page, async () => {
+    await page.route('**/api/held', (route) => route.continue());
+    return () => removeRoute(page, '**/api/held');
+  });
+});
+
+test('every read that starts while a route handles its last match reaches the server', async ({ page }) => {
+  await expectEveryReadAnswered(page, async () => {
+    await routeFirst(page, 1, '**/api/held', (route) => route.fulfill({ status: 204 }));
+    return async () => {
+      const request = () => page.evaluate(async () => (await fetch('/api/held')).status);
+      expect(await request()).toBe(204);
+      expect(await request()).toBe(200);
+    };
+  });
 });
 
 test('a lone leaf region measures width and height', async ({ page }) => {
@@ -202,6 +233,41 @@ test('detail columns key their skeletons by column, so one finishes while the ot
   await nextFrames(page);
   const ready = await readSkeletonGeometry(page);
   expect(ready.skeletons['detail:0:1']).toEqual(before.skeletons['detail:0:1']);
+  await stopSkeletonGeometry(page);
+});
+
+test('a kept record is compared part by part with a loading page that has no block around them', async ({
+  page,
+}) => {
+  const header = '<header data-page-header style="height:48px">RE-1</header>';
+  const parts = (
+    summary: string,
+    columns: string,
+  ) => `<section style="width:500px;height:60px">${summary}</section>
+    <article style="height:300px">${columns}</article>`;
+  const open = (content: string) =>
+    page.setContent(`<main><div data-page-body style="width:800px">${header}${content}</div></main>`);
+  const block = '<div data-slot="skeleton" style="width:100px;height:20px"></div>';
+  await open(parts(block, block));
+  await startSkeletonGeometry(page);
+  const loading = await readSkeletonGeometry(page);
+  await stopSkeletonGeometry(page);
+  await open(`<div data-slot="kept-record"><div><div>${parts('Offen', block)}</div></div></div>`);
+  await startSkeletonGeometry(page);
+  const ready = await readSkeletonGeometry(page);
+  expect(frameBreaches(loading, ready)).toEqual([]);
+  expect(Object.keys(ready.skeletons)).toEqual(['content:2']);
+  await page
+    .getByRole('main')
+    .locator('section')
+    .evaluate((element) => {
+      element.style.height = '90px';
+    });
+  expect(frameBreaches(loading, await readSkeletonGeometry(page))).toEqual([
+    '[data-page-body]:0',
+    'content:1',
+    'content:2',
+  ]);
   await stopSkeletonGeometry(page);
 });
 

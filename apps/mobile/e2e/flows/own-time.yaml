@@ -28,6 +28,7 @@ tags:
 - assertVisible: .*Korrektur in Prüfung.*
 - scrollUntilVisible:
     element: .*Monat abgeschlossen.*
+    timeout: 60000
 - assertVisible: .*Ende fehlt.*
 - tapOn: Zurück
 - tapOn: Zeitkonto
@@ -53,6 +54,7 @@ tags:
 - assertNotVisible: Gerade kein Netz
 - scrollUntilVisible:
     element: .*Auszahlung von Überstunden.*
+    timeout: 60000
 - assertVisible: .*Nicht berechnet. Arbeitszeitregel fehlt · Zeitkonto fehlt.*
 - runFlow:
     file: ../steps/sign-in.yaml

@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { switchScheme } from '@/lib/testing/scheme';
+import { appFonts } from './app-fonts';
 import { CONDITION_ERROR_MESSAGES } from '@/components/mitarbeiter/employment-condition-format';
 import { SCHEDULE_ERROR_MESSAGES } from '@/components/mitarbeiter/work-schedule-format';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -46,6 +49,40 @@ const land = (page: Page, change: Change) =>
 const lastWrite = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
 const refreshes = (page: Page) =>
   page.evaluate(() => window.uiContractServices.navigation.filter((entry) => entry === 'refresh').length);
+
+test('@ACCEPT a note keeps its opened value through a refresh and its draft through a refusal', async ({
+  page,
+}, info) => {
+  await openContractFixture(page, 'personnel-terms', { stylesheet: true, extraCss: appFonts() });
+  const section = page.getByRole('region', { name: 'Personalien' });
+  await section.getByRole('button', { name: 'Notizen bearbeiten' }).click();
+  const editor = section.getByRole('group', { name: 'Notizen' });
+  const draft = editor.getByRole('textbox');
+  await draft.fill('Service 14:30');
+  await land(page, { record: { notes: 'Service 09:00', employeeNumber: 'MA-002' } });
+  await expect(section.getByText('MA-002')).toBeVisible();
+  await editor.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'updatePersonnelMasterData');
+  expect(await lastWrite(page)).toEqual(['contract-record', { notes: 'Service 14:30' }, { notes: null }]);
+  await answerHeldWrite(page, 'stale_version');
+  await expect(page.getByRole('alert')).toHaveText([CHANGED_MEANWHILE]);
+  await expect(draft).toHaveValue('Service 14:30');
+  expect(await refreshes(page)).toBe(1);
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const scheme of ['light', 'dark'] as const) {
+      await switchScheme(page, scheme);
+      await page.screenshot({
+        path: info.outputPath(`notes-${width}-${scheme}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+  await editor.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(section.getByText('Service 09:00')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
 
 for (const { form, kind, edit, dialog: title, field, outdated, opened, own, other, read } of FORMS) {
   const open = async (page: Page) => {
@@ -117,3 +154,12 @@ for (const { form, kind, edit, dialog: title, field, outdated, opened, own, othe
     await expect(third.note).toHaveValue('');
   });
 }
+
+test('the record invitation names the employee in full', async ({ page }) => {
+  await openContractFixture(page, 'personnel-terms', { stylesheet: true });
+  await land(page, { record: { userId: null, firstName: 'Rainer', lastName: 'Großmann' } });
+  await page.getByRole('button', { name: 'Zugang einladen', exact: true }).click();
+  const title = 'Zugang für Rainer Großmann einladen';
+  const dialog = page.getByRole('dialog', { name: title, exact: true });
+  await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
+});

@@ -71,6 +71,7 @@ test('a submission and a paired deletion show the year and explain what approval
   const panel = main.getByTestId('pending-approvals-panel');
   await expect(panel.getByText(/^Do\., 01\.10\.2026 ·/)).toHaveCount(2);
   await expect(panel.getByText(/„Genehmigen“.*die Löschung/)).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Alle genehmigen' })).toHaveCount(0);
 });
 
 for (const width of [375, 1280])

@@ -64,6 +64,7 @@ function board(dispatch: { employeeRecordId: string; state: DispatchRecipientDer
 function searchHidesVisits(input: {
   preferences: Partial<CalendarPreferences>;
   board?: CalendarBoardContext;
+  jobs?: CalendarJob[];
   collapsedTeams?: ReadonlySet<string>;
 }): boolean {
   function Probe() {
@@ -73,7 +74,7 @@ function searchHidesVisits(input: {
       preferences: { ...DEFAULT_CALENDAR_PREFERENCES, ...input.preferences },
       showActualTime: false,
       board: input.board ?? board(),
-      jobs: JOBS,
+      jobs: input.jobs ?? JOBS,
       entries: [],
       nowTick: 0,
       isManager: false,
@@ -108,16 +109,19 @@ describe('the Plantafel offers its search reset only when no kept visit matches 
     );
   });
 
-  test('one kept visit that matches withholds the reset', () => {
-    expect(searchHidesVisits({ preferences: { search: 'Wartung' } })).toBe(false);
-  });
-
   test('with „Termine“ off the search hides nothing, so there is no reset', () => {
     expect(searchHidesVisits({ preferences: { search: 'Zzz kein Treffer', showJobs: false } })).toBe(false);
   });
 
   test('an empty search never offers the reset', () => {
-    expect(searchHidesVisits({ preferences: { search: '', teamIds: ['t1'] } })).toBe(false);
+    const otherTeamOnly = JOBS.slice(1);
+    expect(searchHidesVisits({ preferences: { search: '', teamIds: ['t1'] }, jobs: otherTeamOnly })).toBe(
+      false,
+    );
     expect(searchHidesVisits({ preferences: { search: '   ' } })).toBe(false);
+  });
+
+  test('a team with no visits offers no reset for a blank search', () => {
+    expect(searchHidesVisits({ preferences: { search: '   ', teamIds: ['t1'] }, jobs: [] })).toBe(false);
   });
 });

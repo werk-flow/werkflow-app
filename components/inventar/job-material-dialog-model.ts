@@ -1,5 +1,8 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { openMaterialQuantity, proposedMaterialQuantity } from '@werkflow/domain/material-line';
+import type { updateJobMaterialLine } from '@/lib/inventory/actions';
+import { applyMaterialLinePlan } from '@/lib/inventory/material-line-echo';
+import { toStoredQuantity } from '@/lib/inventory/stock-facts';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import { formatInventoryQuantity, INVENTORY_ITEM_TYPE_LABELS } from '@/lib/inventory/types';
 import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
@@ -9,11 +12,18 @@ export { openMaterialQuantity };
 
 export type MaterialDialogMode = 'plan' | 'take' | 'use' | 'return' | 'edit';
 
+type MaterialLineValues = Pick<
+  JobMaterialLine,
+  'itemId' | 'preferredLocationId' | 'plannedQuantity' | 'notes'
+>;
+
 export type MaterialDialogRow = {
   key: string;
-  /** Names this position's take, use or return; every press of one dialog opening sends it, so a retry books once. */
+  /** A retry keeps this id unless the office changed the plan. */
   operationId: string;
   lineId: string | null;
+  opened?: MaterialLineValues;
+  lastPlan?: MaterialLineValues;
   itemId: string;
   locationId: string;
   quantity: string;
@@ -51,9 +61,10 @@ export function materialDialogCatalog({
   return 'catalog';
 }
 
-type ValidatedMaterialRow = { row: MaterialDialogRow; quantity: number };
+type MaterialEdit = Parameters<typeof updateJobMaterialLine>[0];
+export type ValidatedMaterialRow = { row: MaterialDialogRow; quantity: number; edit?: MaterialEdit };
 
-export const NO_LOCATION_VALUE = '__no_location__';
+const NO_LOCATION_VALUE = '__no_location__';
 
 const MODE_FAILURE_MESSAGES: Record<MaterialDialogMode, string> = {
   plan: 'Das Material konnte nicht geplant werden.',
@@ -171,6 +182,16 @@ export function buildDialogRow(
     key: line?.id ?? `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     operationId: crypto.randomUUID(),
     lineId: line?.id ?? null,
+    ...(mode === 'edit' && line
+      ? {
+          opened: {
+            itemId: line.itemId,
+            preferredLocationId: line.preferredLocationId,
+            plannedQuantity: line.plannedQuantity,
+            notes: line.notes,
+          },
+        }
+      : {}),
     itemId: item.id,
     locationId: getDefaultLocationId(item, locations, mode, line?.preferredLocationId),
     quantity: formatDecimalDe(defaultQuantity, 3),
@@ -262,6 +283,87 @@ export function addItemToDialogRows(
   return [...rows, buildDialogRow(item, locations, mode)];
 }
 
+export function preferredMaterialLocation(row: MaterialDialogRow): string | null {
+  return row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
+}
+
+// A repeated source returns the original line even if its values differ.
+function prepareMaterialPlan(
+  row: MaterialDialogRow,
+  entered: number,
+  replacementId: string,
+): ValidatedMaterialRow {
+  const previous = row.lastPlan;
+  const quantity = toStoredQuantity(entered);
+  const lastPlan = {
+    itemId: row.itemId,
+    preferredLocationId: preferredMaterialLocation(row),
+    plannedQuantity: quantity,
+    notes: row.notes.trim() || null,
+  };
+  const changed =
+    previous &&
+    (previous.itemId !== lastPlan.itemId ||
+      previous.preferredLocationId !== lastPlan.preferredLocationId ||
+      previous.plannedQuantity !== lastPlan.plannedQuantity ||
+      previous.notes !== lastPlan.notes);
+  return { row: { ...row, lastPlan, operationId: changed ? replacementId : row.operationId }, quantity };
+}
+
+function materialLineEdit(row: MaterialDialogRow, entered: number): MaterialEdit | null {
+  const { opened, lineId } = row;
+  if (!opened || !lineId) return null;
+  // The save keeps three decimals and trims the note, so neither difference is a change.
+  const quantity = Math.round(entered * 1000) / 1000;
+  const edit: MaterialEdit = { lineId, expected: {} };
+  const location = preferredMaterialLocation(row);
+  if (row.itemId !== opened.itemId) {
+    edit.itemId = row.itemId;
+    edit.expected.itemId = opened.itemId;
+  }
+  if (location !== opened.preferredLocationId) {
+    edit.preferredLocationId = location;
+    edit.expected.preferredLocationId = opened.preferredLocationId;
+  }
+  if (quantity !== opened.plannedQuantity) {
+    edit.plannedQuantity = quantity;
+    edit.expected.plannedQuantity = opened.plannedQuantity;
+  }
+  const openedNotes = opened.notes ?? '';
+  if (row.notes !== openedNotes && row.notes.trim() !== openedNotes) {
+    edit.notes = row.notes;
+    edit.expected.notes = opened.notes;
+  }
+  return edit;
+}
+
+/** A refresh may have changed any field the edit leaves alone. */
+export function materialEditEcho(
+  line: JobMaterialLine,
+  edit: MaterialEdit,
+  items: InventoryPickerOption[],
+  locations: InventoryLocation[],
+): JobMaterialLine | null {
+  const item =
+    edit.itemId === undefined ? itemFromLine(line) : items.find((entry) => entry.id === edit.itemId);
+  if (!item) return null;
+  const edited = applyMaterialLinePlan(line, {
+    item,
+    preferredLocationId:
+      edit.preferredLocationId === undefined ? line.preferredLocationId : edit.preferredLocationId,
+    preferredLocationName:
+      edit.preferredLocationId === undefined
+        ? line.preferredLocationName
+        : (locations.find((entry) => entry.id === edit.preferredLocationId)?.name ?? null),
+    plannedQuantity: edit.plannedQuantity ?? line.plannedQuantity,
+    notes: edit.notes ?? '',
+  });
+  // The billing decision belongs to the line even when the new article has a different default.
+  edited.isBillable = line.isBillable;
+  if (edit.notes === undefined) edited.notes = line.notes;
+  return edited;
+}
+
 /** Checks the dialog rows before booking; the first failing rule names the error code. */
 export function validateDialogRows(
   dialog: MaterialDialogState,
@@ -277,7 +379,17 @@ export function validateDialogRows(
       return { ok: false, error: 'location_required' };
     }
 
-    validatedRows.push({ row, quantity });
+    if (dialog.mode === 'edit') {
+      const edit = materialLineEdit(row, quantity);
+      if (!edit) return { ok: false, error: 'line_not_found' };
+      if (Object.keys(edit.expected).length) validatedRows.push({ row, quantity, edit });
+    } else if (dialog.mode === 'plan') {
+      validatedRows.push(
+        prepareMaterialPlan(row, quantity, row.lastPlan ? crypto.randomUUID() : row.operationId),
+      );
+    } else {
+      validatedRows.push({ row, quantity });
+    }
   }
   return { ok: true, rows: validatedRows };
 }

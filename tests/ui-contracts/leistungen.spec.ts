@@ -1,3 +1,4 @@
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { LEISTUNG_FAILURE_MESSAGES } from '@/components/angebote/leistungen/leistung-form-state';
 import { catalogRow, packageUnconfirmedLayer, packageUnconfirmedRows } from './leistungspakete-markers';
 import { expect, test, type Page } from '@playwright/test';
@@ -82,21 +83,42 @@ test('a refused price keeps the dialog with the typed price and the reason; a sa
   ]);
 });
 
+async function edit(page: Page, name: string) {
+  await page
+    .getByRole('row', { name: new RegExp(name) })
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Leistung bearbeiten' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test('a refresh keeps the opened values and a conflicting edit keeps the draft', async ({ page }) => {
+  await openLeistungen(page);
+  const dialog = await edit(page, 'Arbeitszeit Monteur');
+  const description = dialog.locator('#leistung-description');
+  const draft = DESCRIPTION + ' (A)';
+  await description.fill(draft);
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?revised=1'));
+  await expect(page.getByRole('main', { includeHidden: true })).toContainText('7 %');
+  const save = dialog.locator('button[type="submit"]');
+  await save.click();
+  await expectHeldWrite(page, 'update');
+  await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    leistungId: 'monteur',
+    description: { _expected: DESCRIPTION, value: draft },
+  });
+  await answerHeldWrite(page, 'leistung_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(description).toHaveValue(draft);
+});
+
 test('an existing Leistung shows its unit without a choice and saves without one, a unit outside the list too', async ({
   page,
 }) => {
   await openLeistungen(page);
-  const edit = async (name: string) => {
-    await page
-      .getByRole('row', { name: new RegExp(name) })
-      .getByRole('button', { name: 'Bearbeiten', exact: true })
-      .click();
-    const dialog = page.getByRole('dialog', { name: 'Leistung bearbeiten' });
-    await expect(dialog).toBeVisible();
-    return dialog;
-  };
-
-  const monteur = await edit('Arbeitszeit Monteur');
+  const monteur = await edit(page, 'Arbeitszeit Monteur');
   const unit = monteur.getByRole('textbox', { name: 'Einheit' });
   await expect(unit).toHaveValue('Stunde');
   await expect(unit).not.toBeEditable();
@@ -110,14 +132,17 @@ test('an existing Leistung shows its unit without a choice and saves without one
   await monteur.getByRole('button', { name: 'Abbrechen', exact: true }).click();
 
   // A unit outside the list asks for no choice either: the rename saves.
-  const anfahrt = await edit('Anfahrt Zone 1');
+  const anfahrt = await edit(page, 'Anfahrt Zone 1');
   await expect(anfahrt.getByRole('textbox', { name: 'Einheit' })).toHaveValue('Unbekannte Einheit');
   await anfahrt.getByRole('textbox', { name: 'Name' }).fill('Anfahrt Stadtgebiet');
   await anfahrt.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+    leistungId: 'anfahrt',
+    name: { _expected: 'Anfahrt Zone 1', value: 'Anfahrt Stadtgebiet' },
+  });
+  await answerHeldWrite(page, null);
   await expect(anfahrt).toHaveCount(0);
-  expect(await savedWrites(page)).toEqual([
-    { action: 'update', input: expect.objectContaining({ name: 'Anfahrt Stadtgebiet' }) },
-  ]);
 });
 
 test('a new Leistung without number, name and price marks them, focuses the first and saves nothing', async ({
@@ -139,6 +164,7 @@ test('a new Leistung without number, name and price marks them, focuses the firs
 
 for (const [fixture, title, action] of [
   ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['leistungen-packages', 'Leistungspakete', 'Leistungspaket anlegen'],
   ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
 ] as const) {
   test(`„${action}“ is hidden while the list failed to load and opens its dialog once the list loads`, async ({
@@ -158,6 +184,21 @@ for (const [fixture, title, action] of [
     await expect(page.getByRole('dialog', { name: action })).toBeVisible();
   });
 }
+
+test('catalog search takes input only once the list loads', async ({ page }) => {
+  await openLeistungen(page);
+  const tools = page.getByRole('main').locator('[data-pattern-region="tools"]');
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?laedt=1'));
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(tools).toBeVisible();
+    await expect(tools.locator(':read-write:visible')).toHaveCount(0);
+  }
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
+  const search = tools.getByRole('textbox', { name: 'Leistungen durchsuchen' });
+  await search.fill('Monteur');
+  await expect(search).toHaveValue('Monteur');
+});
 
 test('the filter shows the archive, a chip leads back, and an archived Leistung takes no new price', async ({
   page,

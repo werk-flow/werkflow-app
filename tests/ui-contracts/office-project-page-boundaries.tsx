@@ -50,23 +50,20 @@ declare global {
       )[];
       /** The address names the second of two projects. */
       other?: boolean;
+      /** Someone else has renamed the first project. */
+      renamed?: boolean;
       employee?: boolean;
       cancelled?: boolean;
       /** The work is done: the office person reviews its Übergabe, or has released it. */
       handover?: 'draft' | 'released';
       /** The customer has this number and the contact none, so „Anrufen“ dials the customer. */
       customerPhone?: string;
-      /** Names as long as customers and offices write them. */
-      long?: boolean;
       /** A new project: no job, file, report, step or material yet. */
       empty?: boolean;
       loading?: boolean;
     };
   }
 }
-
-const LONG =
-  'Erneuerung der Heizzentrale mit Warmwasserbereitung und Donaudampfschifffahrtsverwaltungsgebäude';
 
 /** The frame the office's route shows when the project's own read failed. */
 const projectFailure = (
@@ -79,8 +76,8 @@ const projectFailure = (
   />
 );
 
-function projectJobs(project: Project, long: boolean, done: boolean): Job[] {
-  const job = { ...exampleJob, projectId: project.id, title: long ? LONG : exampleJob.title };
+function projectJobs(project: Project, done: boolean): Job[] {
+  const job = { ...exampleJob, projectId: project.id };
   const jobs: Job[] = [
     {
       ...job,
@@ -132,15 +129,15 @@ function serverAnswer() {
   const {
     failed = [],
     other = false,
+    renamed = false,
     cancelled = false,
     handover,
     customerPhone,
-    long = false,
     empty = false,
   } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
   const client = {
-    ...customerContractRow(long ? LONG : 'Familie Beispiel'),
+    ...customerContractRow('Familie Beispiel'),
     phone: customerPhone ?? '030 000000',
   };
   const doneState = handover === 'released' ? 'handed_over' : handover && 'execution_complete';
@@ -149,7 +146,7 @@ function serverAnswer() {
     organizationId: exampleJob.organizationId,
     clientId: client.id,
     projectNumber: other ? 'PRO-2026-008' : 'PRO-2026-007',
-    name: long ? LONG : other ? 'Lüftung Süd' : 'Heizzentrale Nord',
+    name: other ? 'Lüftung Süd' : renamed ? 'Heizzentrale West' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
     executionStateOverride: cancelled ? 'cancelled' : (doneState ?? null),
@@ -219,7 +216,7 @@ function serverAnswer() {
   };
   const contact = {
     id: 'contact',
-    name: long ? LONG : 'Robin Beispiel',
+    name: 'Robin Beispiel',
     role: 'Hausverwaltung',
     phone: customerPhone ? null : '030 000001',
   };
@@ -233,13 +230,12 @@ function serverAnswer() {
       isLegacy: !cancelled && !handover,
       executionState: cancelled ? 'cancelled' : (doneState ?? (empty ? 'not_started' : 'in_progress')),
       history: empty ? [] : projectHistory(project.id, cancelled),
-      // Two jobs are still open, which the busiest example names before it may be completed.
-      gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: long ? 2 : 0 },
+      gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: 0 },
     };
   const page = {
     project,
     client,
-    jobs: empty ? [] : projectJobs(project, long, !!handover),
+    jobs: empty ? [] : projectJobs(project, !!handover),
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,
@@ -265,7 +261,7 @@ function serverAnswer() {
       ? ('failed' as const)
       : empty
         ? { current: null, history: [] }
-        : projectLead(long ? LONG : 'Alex Muster'),
+        : projectLead(),
   };
   return { readKey, page, office };
 }

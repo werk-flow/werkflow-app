@@ -4,6 +4,7 @@
 // request or job of another organization is unreachable.
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
+import { ASSIGNABLE_MANAGERS, seedManagerAssignees } from './manager-assignee-rows';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 
 const foreignClientId = '85000000-0000-4000-8000-000000000001';
@@ -185,6 +186,18 @@ for (const role of ['admin', 'buero'] as const) {
   ])
     assert.equal((await readCaseContact(mismatch)).contactPhone, null, JSON.stringify(mismatch));
 }
+// Only an office member with access can take over a follow-up of the case. Without the access the case fails to load.
+seedManagerAssignees(world.tables);
+const withOwners = await getServiceCaseDetailByNumber(caseRow.case_number);
+assert.ok(withOwners.success, JSON.stringify(withOwners));
+assert.deepEqual(withOwners.workspace.followUpOwners, ASSIGNABLE_MANAGERS);
+world.failingTables.add('employee_records');
+assert.deepEqual(await getServiceCaseDetailByNumber(caseRow.case_number), {
+  success: false,
+  error: 'service_case_load_failed',
+});
+world.failingTables.clear();
+
 // A site can change between list hydration and the customer-scoped detail read.
 let siteRead = 0;
 world.readAnswers.set('client_sites', () => {

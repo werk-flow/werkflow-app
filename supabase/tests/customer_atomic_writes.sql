@@ -313,20 +313,128 @@ begin
 end;
 $$;
 
+-- A lost answer never moves the primary mark back or undoes a later edit.
+do $$
+declare
+  org uuid := '41530000-0000-0000-0000-000000000010';
+  office uuid := '41530000-0000-0000-0000-000000000002';
+  customer uuid := '41530000-0000-0000-0000-000000000020';
+  other_customer uuid := '41530000-0000-0000-0000-000000000021';
+  contact_key uuid := gen_random_uuid();
+  site_key uuid := gen_random_uuid();
+  contact_values jsonb := '{"name":"Delta","is_primary":true}';
+  site_values jsonb := '{"name":"Echo","is_primary":true,"source_number":"X2"}';
+  saved_contact public.client_contacts;
+  saved_site public.client_sites;
+  kind text;
+  attempt_key uuid;
+  payload jsonb;
+  call_sql text;
+begin
+  -- A failed insert must release its claim so the same key accepts corrected values.
+  begin
+    perform public.create_client_contact_once(org, office, contact_key, customer,
+      contact_values || jsonb_build_object('site_id', gen_random_uuid(), 'site_role', 'mieter'));
+    raise exception 'a missing site was accepted for a contact';
+  exception when foreign_key_violation then null;
+  end;
+  update public.client_sites set source_number = 'X1' where id = '41530000-0000-0000-0000-000000000034';
+  perform pg_temp.expect_refusal('taken site number',
+    format('select public.create_client_site_once(%L,%L,%L,%L,%L)', org, office, site_key, customer,
+      site_values || '{"source_number":"X1"}'::jsonb),
+    'duplicate key value violates unique constraint "client_sites_source_number_per_org"');
+  perform pg_temp.expect_refusal('another customer''s primary contact',
+    format('select public.create_client_site_once(%L,%L,%L,%L,%L)', org, office, site_key, customer,
+      site_values || '{"primary_contact_id":"41530000-0000-0000-0000-000000000033"}'::jsonb),
+    'client_site primary contact belongs to another client');
+
+  for attempt in 1..2 loop
+    saved_contact := public.create_client_contact_once(org, office, contact_key, customer, contact_values);
+    saved_site := public.create_client_site_once(org, office, site_key, customer, site_values);
+    if saved_contact.id is distinct from contact_key or saved_contact.created_by is distinct from office
+      or (select array_agg(id) from public.client_contacts where client_id = customer and is_primary)
+        is distinct from array[contact_key]
+      or (select count(*) from public.client_contacts where client_id = customer and name = 'Delta') <> 1
+    then raise exception 'save % did not keep one new primary contact under its key', attempt; end if;
+    if saved_site.id is distinct from site_key or saved_site.created_by is distinct from office
+      or (select array_agg(id) from public.client_sites where client_id = customer and is_primary)
+        is distinct from array[site_key]
+      or (select count(*) from public.client_sites where client_id = customer and name = 'Echo') <> 1
+    then raise exception 'save % did not keep one new primary site under its key', attempt; end if;
+  end loop;
+
+  update public.client_contacts set name = 'Edited' where id = contact_key;
+  update public.client_sites set name = 'Edited' where id = site_key;
+  update public.client_contacts set is_primary = true where id = '41530000-0000-0000-0000-000000000031';
+  update public.client_sites set is_primary = true where id = '41530000-0000-0000-0000-000000000034';
+  saved_contact := public.create_client_contact_once(org, office, contact_key, customer, contact_values);
+  saved_site := public.create_client_site_once(org, office, site_key, customer, site_values);
+  if saved_contact.name is distinct from 'Edited' or saved_contact.is_primary is distinct from false
+    or saved_contact is distinct from (select c from public.client_contacts c where id = contact_key)
+    or (select id from public.client_contacts where client_id = customer and is_primary)
+      is distinct from '41530000-0000-0000-0000-000000000031'::uuid
+  then raise exception 'contact retry lost the edit or changed the new primary'; end if;
+  if saved_site.name is distinct from 'Edited' or saved_site.is_primary is distinct from false
+    or saved_site is distinct from (select s from public.client_sites s where id = site_key)
+    or (select id from public.client_sites where client_id = customer and is_primary)
+      is distinct from '41530000-0000-0000-0000-000000000034'::uuid
+  then raise exception 'site retry lost the edit or changed the new primary'; end if;
+
+  for kind, attempt_key, payload in values ('contact', contact_key, contact_values), ('site', site_key, site_values) loop
+    call_sql := 'select public.create_client_' || kind || '_once(%L,%L,%L,%L,%L)';
+    perform pg_temp.expect_refusal(kind || ' missing key',
+      format(call_sql, org, office, null, customer, payload), 'invalid_input');
+    perform pg_temp.expect_refusal(kind || ' invalid values',
+      format(call_sql, org, office, gen_random_uuid(), customer, '[]'), 'invalid_input');
+    perform pg_temp.expect_refusal(kind || ' changed values',
+      format(call_sql, org, office, attempt_key, customer, payload || '{"name":"Changed"}'::jsonb), 'attempt_changed');
+    perform pg_temp.expect_refusal(kind || ' changed customer',
+      format(call_sql, org, office, attempt_key, other_customer, payload), 'attempt_changed');
+    perform pg_temp.expect_refusal(kind || ' changed actor',
+      format(call_sql, org, '41530000-0000-0000-0000-000000000001', attempt_key, customer, payload), 'attempt_changed');
+    perform pg_temp.expect_refusal(kind || ' employee',
+      format(call_sql, org, '41530000-0000-0000-0000-000000000003', gen_random_uuid(), customer, payload), 'not_authorized');
+    perform pg_temp.expect_refusal(kind || ' other organization',
+      format(call_sql, org, '41530000-0000-0000-0000-000000000004', gen_random_uuid(), customer, payload), 'not_authorized');
+    perform pg_temp.expect_refusal(kind || ' foreign customer',
+      format(call_sql, org, office, gen_random_uuid(), '41530000-0000-0000-0000-000000000029', payload), 'client_not_found');
+
+    -- A separate row without edit history can be deleted.
+    attempt_key := gen_random_uuid();
+    call_sql := format(call_sql, org, office, attempt_key, customer, '{"name":"Disposable"}');
+    execute call_sql;
+    if kind = 'site' then
+      delete from public.client_sites where client_id = customer and id = attempt_key;
+    else
+      delete from public.client_contacts where client_id = customer and id = attempt_key;
+    end if;
+    perform pg_temp.expect_refusal(kind || ' deleted', call_sql, kind || '_not_found');
+  end loop;
+end;
+$$;
+
 reset role;
 
 do $$
 declare
-  v_function constant text := 'public.promote_client_request_caller(uuid, uuid, uuid, text, public.client_type, uuid)';
+  v_function text;
   v_role text;
 begin
-  if not has_function_privilege('service_role', v_function, 'execute') then
-    raise exception '% lost its service_role grant', v_function;
-  end if;
-  foreach v_role in array array['anon', 'authenticated'] loop
-    if has_function_privilege(v_role, v_function, 'execute') then
-      raise exception '% is executable by %', v_function, v_role;
+  foreach v_function in array array[
+    'public.promote_client_request_caller(uuid, uuid, uuid, text, public.client_type, uuid)',
+    'public.create_client_contact_once(uuid, uuid, uuid, uuid, jsonb)',
+    'public.create_client_site_once(uuid, uuid, uuid, uuid, jsonb)'
+  ] loop
+    if not has_function_privilege('service_role', v_function, 'execute') then
+      raise exception '% lost its service_role grant', v_function;
     end if;
+    foreach v_role in array array['anon', 'authenticated'] loop
+      if has_function_privilege(v_role, v_function, 'execute') then
+        raise exception '% is executable by %', v_function, v_role;
+      end if;
+    end loop;
+  end loop;
+  foreach v_role in array array['anon', 'authenticated'] loop
     if has_function_privilege(v_role, 'app_private.keep_one_primary_client_contact()', 'execute')
       or has_function_privilege(v_role, 'app_private.keep_one_primary_client_site()', 'execute')
     then raise exception 'a primary trigger function is executable by %', v_role; end if;

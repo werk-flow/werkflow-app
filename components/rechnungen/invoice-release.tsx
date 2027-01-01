@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { useKeptRecord, useKeptRecordGuard } from '@/components/shared/kept-record';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
@@ -32,11 +33,14 @@ export function SubmitInvoiceButton({
   invoice,
   unsaved,
   onFindings,
+  onError,
 }: {
   invoice: { id: string; version: number };
   /** The editor holds changes the draft does not have yet. */
   unsaved: boolean;
   onFindings: (findings: IssueFinding[]) => void;
+  /** Why the last submit was refused, for the form's answer above its buttons. Null when a new one starts. */
+  onError: (message: string | null) => void;
 }) {
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -44,13 +48,12 @@ export function SubmitInvoiceButton({
   // return takes a new one.
   const [attempt, setAttempt] = useState(() => ({ key: crypto.randomUUID(), version: invoice.version }));
   const attemptKey = attempt.version === invoice.version ? attempt.key : null;
-  const [error, setError] = useState<string | null>(null);
   const { run, isPending } = useServerAction(submitInvoiceForRelease);
   const submit = async () => {
-    setError(null);
+    onError(null);
     onFindings([]);
     if (unsaved) {
-      setError('Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.');
+      onError('Speichere zuerst deine Änderungen, damit die Rechnung sie enthält.');
       return;
     }
     const key = attemptKey ?? crypto.randomUUID();
@@ -61,12 +64,12 @@ export function SubmitInvoiceButton({
       attemptKey: key,
     }).catch(() => null);
     if (!result) {
-      setError(SUBMIT_FAILED);
+      onError(SUBMIT_FAILED);
       return;
     }
     if (!result.success) {
       if ('findings' in result) onFindings(result.findings);
-      else setError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SUBMIT_FAILED));
+      else onError(describeFailure(result.error, INVOICE_FAILURE_MESSAGES, SUBMIT_FAILED));
       return;
     }
     setAttempt({ key: crypto.randomUUID(), version: invoice.version });
@@ -74,22 +77,23 @@ export function SubmitInvoiceButton({
     router.refresh();
   };
   return (
-    <>
-      <ErrorText>{error}</ErrorText>
-      <Button type="button" variant="outline" pending={isPending} onClick={() => void submit()}>
-        <Send className="size-4" />
-        Zur Freigabe vorlegen
-      </Button>
-    </>
+    <Button type="button" variant="outline" pending={isPending} onClick={() => void submit()}>
+      <Send className="size-4" />
+      Zur Freigabe vorlegen
+    </Button>
   );
 }
 
 /** „Zurückgeben“: the Admin turns a waiting invoice back into a draft, with an optional note for Büro. */
 export function ReturnInvoiceButton({ invoice }: { invoice: { id: string; version: number } }) {
   const [open, setOpen] = useState(false);
+  // The server's HTML shows the button before its handler is there. On old data it waits for the retry.
+  const hydrated = useHydrated();
+  const kept = useKeptRecord();
+  const disabled = !hydrated || kept?.stale;
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
         <Undo2 className="size-4" />
         Zurückgeben
       </Button>
@@ -109,6 +113,8 @@ function ReturnInvoiceDialog({
   const { showBanner } = useBanner();
   // The dialog mounts per opening: a retried press answers with the first return.
   const [attemptKey] = useState(() => crypto.randomUUID());
+  // The version the Admin opened the dialog on: the note never goes to an invoice changed since, which refuses it.
+  const [expectedVersion] = useState(invoice.version);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   // An earlier press returned the invoice with another note. The refresh waits for the dialog to close:
@@ -120,7 +126,7 @@ function ReturnInvoiceDialog({
     void run(async () => {
       const result = await returnInvoiceToDraft({
         invoiceId: invoice.id,
-        expectedVersion: invoice.version,
+        expectedVersion,
         attemptKey,
         note: note.trim(),
       }).catch(() => null);
@@ -136,6 +142,7 @@ function ReturnInvoiceDialog({
       router.refresh();
     });
   };
+  const guard = useKeptRecordGuard(submit);
   const dismiss = () => {
     onClose();
     if (returnedOtherwise) router.refresh();
@@ -151,7 +158,8 @@ function ReturnInvoiceDialog({
         kind: 'form',
         form: {
           kind: 'ready',
-          onSubmit: submit,
+          onSubmit: guard.onWrite,
+          feedback: guard.feedback,
           submit: { label: 'Zurückgeben', pending: isPending },
           error,
           sections: [
@@ -196,7 +204,7 @@ export function InvoiceReleaseNotice({ release, isAdmin }: { release: InvoiceRel
   if (!release.returned) return null;
   const by = release.returned.byName ? ` von ${release.returned.byName}` : '';
   return (
-    <div className="rounded-lg border border-warning-line bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
+    <div className="rounded-lg bg-warning-soft p-4 text-sm break-words text-warning-soft-foreground">
       {release.returned.releaseOff ? (
         <>
           <span className="font-medium">Wieder ein Entwurf:</span> Ein Admin hat die Freigabe ausgeschaltet,

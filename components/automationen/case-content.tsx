@@ -7,6 +7,7 @@ import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { requestOutcome } from '@/components/anfragen/request-outcome-notices';
 import { contactActions } from '@/components/shared/contact-actions';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { MetadataValueRow } from '@/components/shared/metadata-value-row';
 import { section, type RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -115,6 +116,33 @@ function answerSection(
   );
 }
 
+const WRITTEN = 'whitespace-pre-wrap wrap-anywhere';
+
+/** The customer's own words, then each question with its answer, then what the office added below them. */
+function Concern({ topic, words, answers, below }: { topic: string } & SentPhotoCase['concern']) {
+  return (
+    <div className="grid gap-3 text-sm" data-focus-key={OPEN_REQUEST_FOCUS} tabIndex={-1}>
+      <div className="grid gap-1">
+        <p className="font-semibold">{topic}</p>
+        {words && <p className={WRITTEN}>{words}</p>}
+        {!words && answers.length === 0 && (
+          <p className="text-muted-foreground">Der Kunde hat nichts dazu geschrieben.</p>
+        )}
+      </div>
+      {answers.map((answer) => (
+        <MetadataValueRow
+          key={answer.label}
+          field={answer}
+          compact={false}
+          loading={false}
+          isEditable={false}
+        />
+      ))}
+      {below && <p className={WRITTEN}>{below}</p>}
+    </div>
+  );
+}
+
 /** Everything a customer or the office wrote stands here as plain text. `open` is the section of an open request. */
 function sentSections(
   { request, deletionBlocker, ...sent }: SentPhotoCase,
@@ -143,18 +171,7 @@ function sentSections(
     main: [
       ...(open ? [open] : []),
       ...sent.answers.map((answer) => answerSection(request.organizationId, answer)),
-      section(
-        'anliegen',
-        'Anliegen',
-        <div className="grid gap-1 text-sm" data-focus-key={OPEN_REQUEST_FOCUS} tabIndex={-1}>
-          <p className="font-semibold">{sent.topic}</p>
-          {sent.concern ? (
-            <p className="whitespace-pre-wrap wrap-anywhere">{sent.concern}</p>
-          ) : (
-            <p className="text-muted-foreground">Der Kunde hat nichts dazu geschrieben.</p>
-          )}
-        </div>,
-      ),
+      section('anliegen', 'Anliegen', <Concern topic={sent.topic} {...sent.concern} />),
       section(
         'fotos',
         'Fotos',
@@ -350,7 +367,8 @@ type CasePageProps = { organizationId: string; caseId: string };
 
 /** One customer's case. `data` is null when the read failed; a failed refresh keeps the last one on screen. */
 export function CaseContent({ data, ...props }: CasePageProps & { data: PhotoCaseDetail | null }) {
-  const shown = useLastGoodData(`${props.organizationId}:${props.caseId}`, data);
+  const key = `${props.organizationId}:${props.caseId}`;
+  const shown = useLastGoodData(key, data)(key);
   return shown ? (
     <LoadedCase organizationId={props.organizationId} data={shown} refreshFailed={!data} />
   ) : (
@@ -423,7 +441,7 @@ function LoadedCase({
         state={{
           kind: 'ready',
           title: data.customerName,
-          ...pdf,
+          ...(pdf && { action: pdf.action }),
           ...(sent && { badges: <RequestStatusBadge status={sent.request.status} /> }),
           customer: sent
             ? `Abgeschickt am ${formatGermanDate(sent.sentAt)}`
@@ -458,6 +476,7 @@ function LoadedCase({
           ...photoCaseSections(data, request, disabled, () => void link.issueFurther(data)),
         }}
       />
+      {pdf?.dialog}
       <CaseDialogs
         organizationId={organizationId}
         data={data}

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react';
 
 import { OpenItemsContent } from '@/components/rechnungen/open-items-content';
+import { OpenItemsPageSkeleton } from '@/components/rechnungen/open-items-page-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import {
   parseOpenItemListQuery,
@@ -16,11 +17,12 @@ import { useSearchParams } from './list-navigation-service-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
 // „Offene Posten“ for its contract: the real page parts with the address as the route's state. The spec commits
-// each address, plays another session's write, and says whether a read answers or failed. Every name, number
-// and amount is made up.
+// each address, plays another session's write, and says whether a read answers, still runs or failed. Every name,
+// number and amount is made up.
 
 type World = {
   organization: string;
+  loading: boolean;
   failed: ReadonlyArray<'list' | 'figures'>;
   customers: CustomerOpenItem[];
   suppliers: SupplierOpenItem[];
@@ -114,6 +116,7 @@ const credit = { deadline: null, openCents: 0 } as const;
 
 window.uiContractOpenItems = {
   organization: 'first',
+  loading: false,
   failed: [],
   hasAny: true,
   total: null,
@@ -202,7 +205,8 @@ function OpenItemsRoute(): ReactElement {
     window.addEventListener(ROUTE_REFRESH_EVENT, read);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, read);
   }, []);
-  const { failed, figures } = window.uiContractOpenItems;
+  const { loading, failed, figures } = window.uiContractOpenItems;
+  if (loading) return <OpenItemsPageSkeleton />;
   const query = parseOpenItemListQuery(Object.fromEntries(searchParams));
   return (
     <OpenItemsContent

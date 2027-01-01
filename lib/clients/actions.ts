@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
@@ -12,6 +13,7 @@ import {
   createContactArgumentsSchema,
   createSiteArgumentsSchema,
   nullableClientText,
+  openedClientSchema,
   updateContactArgumentsSchema,
   updateSiteArgumentsSchema,
 } from '@/lib/clients/action-schemas';
@@ -61,7 +63,9 @@ export type CreateClientInput = {
   invoiceDelivery?: InvoiceDelivery;
 };
 
-export type UpdateClientInput = Partial<CreateClientInput>;
+export type UpdateClientInput = Partial<CreateClientInput> & {
+  expected?: z.infer<typeof openedClientSchema>;
+};
 
 // Arguments arrive from the network unchecked; these schemas bound every field
 // before use. Blank names still reach the `name_required` checks below.
@@ -83,7 +87,10 @@ const createClientArgumentsSchema = z.object({
   createDespiteMatches: z.boolean().optional(),
 });
 
-const updateClientArgumentsSchema = z.object({ clientId: uuidSchema, input: clientFieldsSchema.partial() });
+const updateClientArgumentsSchema = z.object({
+  clientId: uuidSchema,
+  input: clientFieldsSchema.partial().extend({ expected: openedClientSchema.optional() }),
+});
 
 const clientRelationsArgumentsSchema = z.object({
   clientId: uuidSchema,
@@ -127,6 +134,7 @@ const masterWriteRefusal = writeRefusalFor(
     'client_already_archived',
     'client_not_archived',
     'invalid_input',
+    'client_changed',
     'contact_changed',
     'site_changed',
   ]),
@@ -254,7 +262,7 @@ export async function updateClient(
     if (!auth.success) return auth;
     const { orgId, userId, admin } = auth.context;
 
-    const changes: Record<string, string | null> = {};
+    const changes: Record<string, Json> = {};
     if (input.name !== undefined) {
       if (!input.name.trim()) return { success: false, error: 'name_required' };
       changes.name = input.name.trim();
@@ -273,6 +281,8 @@ export async function updateClient(
       return { success: false, error: 'no_changes' };
     }
 
+    if (input.expected) changes._expected = openedColumns(input.expected);
+
     // The function writes one history entry per changed identity field.
     const { data, error } = await admin.rpc('update_client_master', {
       p_actor_id: userId,
@@ -282,8 +292,11 @@ export async function updateClient(
     });
     if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
     if (error?.code === '23505') return { success: false, error: 'customer_number_taken' };
+    // A refusal refreshes nothing: the colleague's own change brings the new values, and it
+    // waits for an open dialog, whose list row and draft a refresh could take away.
     if (error || !data) return masterWriteRefusal(error, 'update_failed', 'updateClient: save failed');
 
+    revalidatePath('/kunden', 'layout');
     return { success: true, client: toClient(data) };
   } catch (error) {
     logError('Unexpected error in updateClient:', error);
@@ -478,29 +491,34 @@ type SiteFields = Pick<
 export async function createClientContact(
   rawClientId: string,
   rawInput: SaveClientContactInput,
+  rawAttemptKey: string,
 ): Promise<ClientContactResult> {
-  const parsed = createContactArgumentsSchema.safeParse({ clientId: rawClientId, input: rawInput });
+  const parsed = createContactArgumentsSchema.safeParse({
+    clientId: rawClientId,
+    input: rawInput,
+    attemptKey: rawAttemptKey,
+  });
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { clientId, input } = parsed.data;
+  const { clientId, input, attemptKey } = parsed.data;
   try {
     const auth = await requireManagerAndClient(clientId);
     if (!auth.success) return auth;
-    const { orgId, userId } = auth.context;
+    const { orgId, userId, admin } = auth.context;
 
     if (!input.name.trim()) {
       return { success: false, error: 'name_required' };
     }
 
-    const admin = createSupabaseAdminClient();
     if (input.siteId) {
       const site = await findOwnSite(admin, orgId, input.siteId, clientId);
       if (!site.success) return site;
     }
-    const { data, error } = await admin
-      .from('client_contacts')
-      .insert({
-        organization_id: orgId,
-        client_id: clientId,
+    const { data, error } = await admin.rpc('create_client_contact_once', {
+      p_organization_id: orgId,
+      p_actor_id: userId,
+      p_attempt_key: attemptKey,
+      p_client_id: clientId,
+      p_values: {
         name: input.name.trim(),
         role: input.role?.trim() || null,
         email: input.email ?? null,
@@ -509,15 +527,9 @@ export async function createClientContact(
         site_id: input.siteId ?? null,
         site_role: input.siteRole ?? null,
         is_primary: input.isPrimary ?? false,
-        created_by: userId,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      logError('Error creating client contact:', error);
-      return { success: false, error: 'create_failed' };
-    }
+      },
+    });
+    if (error || !data) return masterWriteRefusal(error, 'create_failed', 'Error creating client contact:');
 
     return { success: true, contact: toClientContact(data) };
   } catch (error) {
@@ -589,25 +601,30 @@ export async function updateClientContact(
 export async function createClientSite(
   rawClientId: string,
   rawInput: SaveClientSiteInput,
+  rawAttemptKey: string,
 ): Promise<ClientSiteResult> {
-  const parsed = createSiteArgumentsSchema.safeParse({ clientId: rawClientId, input: rawInput });
+  const parsed = createSiteArgumentsSchema.safeParse({
+    clientId: rawClientId,
+    input: rawInput,
+    attemptKey: rawAttemptKey,
+  });
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { clientId, input } = parsed.data;
+  const { clientId, input, attemptKey } = parsed.data;
   try {
     const auth = await requireManagerAndClient(clientId);
     if (!auth.success) return auth;
-    const { orgId, userId } = auth.context;
+    const { orgId, userId, admin } = auth.context;
 
     if (!input.name.trim()) {
       return { success: false, error: 'name_required' };
     }
 
-    const admin = createSupabaseAdminClient();
-    const { data, error } = await admin
-      .from('client_sites')
-      .insert({
-        organization_id: orgId,
-        client_id: clientId,
+    const { data, error } = await admin.rpc('create_client_site_once', {
+      p_organization_id: orgId,
+      p_actor_id: userId,
+      p_attempt_key: attemptKey,
+      p_client_id: clientId,
+      p_values: {
         name: input.name.trim(),
         street: input.street?.trim() || null,
         postal_code: input.postalCode?.trim() || null,
@@ -617,16 +634,10 @@ export async function createClientSite(
         notes: input.notes?.trim() || null,
         primary_contact_id: input.primaryContactId || null,
         is_primary: input.isPrimary ?? false,
-        created_by: userId,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
-      logError('Error creating client site:', error);
-      return { success: false, error: 'create_failed' };
-    }
+      },
+    });
+    if (isSourceNumberTaken(error)) return { success: false, error: 'source_number_taken' };
+    if (error || !data) return masterWriteRefusal(error, 'create_failed', 'Error creating client site:');
 
     return { success: true, site: toClientSite(data) };
   } catch (error) {

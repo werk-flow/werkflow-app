@@ -230,6 +230,8 @@ for (const [state, title] of [
     const answer = await holdBusiness(page);
     await openLink(page, state);
     await expect(heading(page, title)).toBeVisible();
+    if (state === 'withdrawn')
+      await expect(page.getByRole('main')).not.toContainText('Es wurde nicht gesendet');
     await openPrivacy(page);
     await answer(opened(state === 'sent' ? 'received' : 'withdrawn'));
     await expect(visibleText(page, BUSINESS.name)).toBeVisible();

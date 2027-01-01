@@ -16,6 +16,8 @@ for (const width of [375, 1280]) {
       extraCss: 'main{height:700px}',
     });
     const before = await action.boundingBox();
+    if (width < 768)
+      await expect(page.getByRole('main').locator('a[data-slot="list-row"]:visible')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     const target = periodPreparationButton(page);
     await expect(target).toBeEnabled();

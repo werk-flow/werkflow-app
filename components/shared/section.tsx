@@ -177,11 +177,12 @@ export function Section({
           className={cn(!form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
           {/* Where the action does not fit beside the title and the count, it takes a row of its own. An outline
-              shows its edge, so it keeps a distance there. */}
+              shows its edge, so it keeps a distance there, on the phone to the note below it too. */}
           <div
             className={cn(
               'flex flex-wrap items-center gap-x-2.5',
               (action?.outline || actions) && 'gap-y-2',
+              !form && note && (action?.outline || actions) && 'mb-2 md:mb-0',
               form && 'mb-3.5',
             )}
           >

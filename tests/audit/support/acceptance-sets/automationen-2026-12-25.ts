@@ -24,6 +24,7 @@ import { stateCaptureId } from '../acceptance-state-plan';
 import type { StandaloneCapture } from '../acceptance-standalone';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
+import { routeFirst } from '../network';
 import { CASE_PAGE_CAPTURES } from '../photo-case-page-captures';
 
 const screen = {
@@ -226,7 +227,7 @@ const customerSteps: readonly StandaloneCapture[] = [
       await takeCustomerPhoto(page);
       await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
       // Only this photo fails: the next width visits the same page again, and its first photo must arrive.
-      await page.route('**/api/fotos/foto-ticket', (route) => route.abort(), { times: 1 });
+      await routeFirst(page, 1, '**/api/fotos/foto-ticket', (route) => route.abort());
       await takeCustomerPhoto(page);
       await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toBeVisible();
     },

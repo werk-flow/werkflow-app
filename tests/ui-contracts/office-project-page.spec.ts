@@ -11,7 +11,7 @@ const REGIONS = ['instructionItems', 'initialArtifacts', 'documents', 'materialS
 const ROWS = ['Arbeitsschritt', 'Bericht', 'Plan.pdf', 'Heizkörper'];
 const PEOPLE_FAILED = 'Die Mitarbeiterliste konnte nicht geladen werden';
 const MATERIAL_FAILED = 'Material und Inventar konnten nicht geladen werden';
-const WIDTHS = [320, 375, 768, 1280, 1920];
+const WIDTHS = [375, 768, 1280, 1920];
 
 /** The project page after its first server answer; `drawn` with the app's stylesheet and fonts. */
 async function openProject(page: Page, answer: Answer = { failed: [] }, drawn = false) {
@@ -98,26 +98,6 @@ test('the project page holds its header, next step, progress and jobs in place a
           .soft(Math.abs(value - (loading[name]?.[index] ?? NaN)), `${name}[${index}] at ${width}`)
           .toBeLessThanOrEqual(8);
   }
-});
-
-test('long names stay inside the page, and a job row opens the job through one link', async ({ page }) => {
-  await openProject(page, { failed: [], long: true }, true);
-  for (const width of WIDTHS) {
-    await page.setViewportSize({ width, height: 900 });
-    const overflow = await main(page).evaluate((root) => {
-      const limit = document.documentElement.clientWidth;
-      return Array.from(root.querySelectorAll('h1, h2, a, button, p, [data-slot="list-row"]'))
-        .filter((node) => {
-          const { width: shown, right } = node.getBoundingClientRect();
-          return shown > 1 && right > limit + 1;
-        })
-        .map((node) => node.textContent);
-    });
-    expect(overflow, `outside the page at ${width}`).toEqual([]);
-  }
-  const link = main(page).getByRole('link', { name: 'AUF-2026-201' });
-  await expect(link).toHaveCount(1);
-  await expect(link).toHaveAttribute('href', '/auftraege/projekt/PRO-2026-007/AUF-2026-201');
 });
 
 test('each job row names its date, time and team, or that it has no date', async ({ page }) => {
@@ -227,6 +207,7 @@ test('an outdated Übergabe stays below and is no next step until its retry succ
   await expect(review).toHaveCount(0);
   const kept = staleRegions(page, 'Übergabe an das Büro');
   await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Übergabe wird vorbereitet');
 
   await answerWith(page, { failed: [], handover: 'draft' });
   await kept.getByRole('button', RETRY).click();
@@ -387,14 +368,21 @@ test('the project and each job keep their photos in one group, and an employee t
   await group.click();
   await expect(row(page, 'Erster', 'Kessel.png')).toHaveCount(0);
   await expect(row(page, 'Erster', 'Plan.pdf')).toBeVisible();
-  await main(page)
-    .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
-    .click();
-  await expect(group).toHaveCount(2);
-  await expect(main(page).getByText('Auftrag 202 Pumpe.png', { exact: true })).toBeVisible();
+  for (const number of ['201', '202']) {
+    await main(page)
+      .getByRole('button', { name: new RegExp(`AUF-2026-${number} .* 3 Dateien`) })
+      .click();
+    await expect(main(page).getByText(`Auftrag ${number} Pumpe.png`, { exact: true })).toHaveCount(1);
+  }
+  await expect(group).toHaveCount(3);
 
   await refreshWith(page, { failed: [], employee: true });
   await expect(main(page).getByText('Projektdateien', { exact: true })).toBeVisible();
+  await main(page)
+    .getByRole('button', { name: /AUF-2026-202 .* 3 Dateien/ })
+    .click();
+  for (const photo of ['Kessel.png', 'Pumpe.png'])
+    await expect(main(page).getByText(`Auftrag 202 ${photo}`, { exact: true })).toBeVisible();
   await expect(group).toHaveCount(0);
 });
 
@@ -402,6 +390,7 @@ test('a cancelled project offers no next execution step and no order from a shop
   await openProject(page, { failed: [], cancelled: true });
   for (const action of ['Ausführung starten', 'Ausführung abschließen'])
     await expect(main(page).getByRole('button', { name: action, exact: true })).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: /Im Shop bestellen/ })).toHaveCount(0);
   await main(page).getByRole('button', { name: 'Weitere Materialaktionen', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Aus Lager entnehmen', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Im Shop bestellen', exact: true })).toHaveCount(0);

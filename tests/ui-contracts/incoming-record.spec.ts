@@ -2,6 +2,7 @@ import { layoutFindings } from '@/lib/testing/drift/layout-measure';
 import { arrangementAt, LAYOUTS, readLayout } from '@/lib/testing/drift/layouts';
 import { inScope } from '@/lib/testing/drift/patterns';
 import { expect, test, type Page } from '@playwright/test';
+import { routeFirst } from '../audit/support/network';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
@@ -29,7 +30,9 @@ for (const width of [375, 1280, 1920] as const) {
     await expect(page.getByRole('button', { name: /Zahlung erfassen|Werte/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
-    await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
+    const history = page.getByRole('main').locator('[data-pattern-region="history"]');
+    await expect(history.getByText(/Skonto bis .* eingetragen/)).toBeVisible();
+    await expect(history.getByText(/Hochgeladen/)).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
     const layout = readLayout(LAYOUTS['admin-eingangsrechnung']);
     expect(
@@ -54,6 +57,7 @@ for (const width of [375, 1280, 1920] as const) {
     await displayRecord(page, 'scan');
     await expect(page.getByRole('main').getByRole('button', { name: 'Werte speichern' })).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toHaveCount(0);
+    await expect(history.getByText(/Hochgeladen/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await displayRecord(page, 'missing');
     await expect(page.getByRole('main').getByText('Keine Rechnung gefunden')).toBeVisible();
@@ -120,7 +124,7 @@ for (const width of [375, 1280])
 test('a failed image transfer after signing can be retried', async ({ page }) => {
   const url = 'http://localhost/contract.pdf';
   await page.route(url, (route) => route.fulfill({ path: 'public/icons/icon-192.png' }));
-  await page.route(url, (route) => route.abort(), { times: 1 });
+  await routeFirst(page, 1, url, (route) => route.abort());
   await mountRecord(page, 1280, 'photo');
   const main = page.getByRole('main');
   await main.getByRole('button', { name: 'Erneut versuchen' }).click();

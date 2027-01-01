@@ -12,14 +12,20 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
-import { CreditStep, useInvoiceCredits, useReopening, creditSection, type CreditSource } from './credit-step';
+import { CreditStep, useInvoiceCredits, type CreditSource } from './credit-step';
 import type { useSupplierPayments } from './payments';
 import { useInvoiceReview } from './review-step';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
-import { invoiceRefusalText } from '@/lib/incoming-invoices/write-refusals';
+import type { InvoiceReversals } from '@/lib/incoming-invoices/reversal-read';
+import {
+  invoiceRefusalText,
+  isReopeningRefusal,
+  reopeningStep,
+} from '@/lib/incoming-invoices/write-refusals';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { InvoiceDecisionDialog, invoiceReasons, type InvoiceReason } from './decision-dialog';
+import { useSettledRead } from './use-settled-read';
 
 const outcomes = {
   approve: 'freigegeben',
@@ -108,6 +114,7 @@ function useInvoiceWrite(
   { record, credits }: IncomingSnapshot & CreditSource,
   organizationId: string,
   savingDay: boolean,
+  reopening: string | null,
 ) {
   const { showBanner } = useBanner();
   const task = usePendingTask();
@@ -118,6 +125,8 @@ function useInvoiceWrite(
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<Attempt[]>([]);
+  // Until a newer version arrives, the page offers no other change beside a lost answer.
+  const waiting = unconfirmed.some((item) => item.version === record.version);
   const { saved, begin } = useDecisionVisit();
   const locked = isPending || savingDay;
   const credit = useInvoiceCredits(record, organizationId, task, locked, credits, begin);
@@ -162,7 +171,7 @@ function useInvoiceWrite(
     saved,
     locked,
     approve: () => decide('approve', record),
-    unconfirmed: unconfirmed.some((item) => item.version === record.version),
+    unconfirmed: waiting,
     credit,
     approving: isPending && !opened && !credit.dialog && !credit.assigning,
     dialog: opened && (
@@ -171,6 +180,7 @@ function useInvoiceWrite(
         initialReason={opened.reason}
         pending={isPending}
         error={error}
+        step={error && isReopeningRefusal(error) && !waiting ? reopening : null}
         close={() => setOpened(null)}
         review={(reason) => {
           setDraft({ ...opened, reason });
@@ -208,6 +218,24 @@ function secondaryDecisions(state: IncomingSnapshot['record']['state']): Invoice
   if (state === 'to_check') return ['dispute', 'reject'];
   return state === 'disputed' ? ['reject'] : [];
 }
+function useReopeningStep(
+  source: CreditSource,
+  payments: ReturnType<typeof useSupplierPayments>,
+  reversals: InvoiceReversals | null,
+) {
+  const credits = useSettledRead(source.credits).answer;
+  if (!reversals) return null;
+  return reopeningStep(reversals, {
+    // A failed read of the credits also shuts the assignments that stand below them.
+    takeBack: !source.credits || !!credits,
+    giveUp: Array.isArray(credits) && credits.length > 0,
+    setOff: !!payments.settled.answer?.setOffCents,
+  });
+}
+/** The database refuses to reopen a document with a credit or a set-off, so only its own answer allows it. */
+function reopenable(state: IncomingSnapshot['record']['state'], reversals: InvoiceReversals | null) {
+  return state === 'approved' ? !!reversals && !reversals.reopen_blocker : state !== 'to_check';
+}
 export function useInvoiceDecision(
   shown: IncomingSnapshot & CreditSource,
   organizationId: string,
@@ -215,8 +243,10 @@ export function useInvoiceDecision(
   savingDay: boolean,
   linking: boolean,
   payments: ReturnType<typeof useSupplierPayments>,
+  reversals: InvoiceReversals | null,
 ) {
   const { record } = shown;
+  const reopening = useReopeningStep(shown, payments, reversals);
   const {
     open,
     saved,
@@ -226,10 +256,9 @@ export function useInvoiceDecision(
     unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(shown, organizationId, savingDay || linking || payments.locked);
+  } = useInvoiceWrite(shown, organizationId, savingDay || linking || payments.locked, reopening);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
-  const canReopen = useReopening(record, shown.canReopen);
   function command(decision: InvoiceReason): RecordAction {
     return {
       id: decision,
@@ -256,8 +285,7 @@ export function useInvoiceDecision(
     !review.assignment &&
     !(saved?.decision === 'approve' && saved.version === record.version);
   const step = pay ? null : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
-  // The database refuses reopening for a credit and for a standing set-off, so both reads must allow it.
-  const menu = canReopen && payments.canReopen ? [command('reopen')] : [];
+  const menu = reopenable(record.state, reversals) ? [command('reopen')] : [];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {
@@ -278,14 +306,11 @@ export function useInvoiceDecision(
         },
       }),
     },
-    section: creditSection(
-      shown,
-      credit,
-      locked || review.busy || !!review.form || !!review.assignment || stale.stale,
-    ),
+    credit,
+    creditLocked: locked || review.busy || !!review.form || !!review.assignment || stale.stale,
     dialog: dialog || credit.dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
-    canLinkOrder: available,
+    available,
     canEditDay: !review.form && !review.assignment && (!locked || savingDay),
   };
 }

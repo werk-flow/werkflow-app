@@ -10,6 +10,10 @@ const correct = async (kind: string, input: unknown): Promise<UpdatePersonnelRes
   return refusal === null ? { success: true } : { success: false, error: refusal };
 };
 
+export const updatePersonnelMasterData = (
+  ...args: Parameters<PersonnelActions['updatePersonnelMasterData']>
+): Promise<UpdatePersonnelResult> => correct('updatePersonnelMasterData', args);
+
 export const updateWorkSchedule = (
   id: string,
   { validFrom, dayMinutes, note }: Parameters<PersonnelActions['updateWorkSchedule']>[1],

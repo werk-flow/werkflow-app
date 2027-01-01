@@ -5,7 +5,8 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { upsertInventoryItem } from '@/lib/inventory/catalog-actions';
+import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
+import { createInventoryItem as createArticle } from '@/lib/inventory/catalog-actions';
 import { CAPABILITY_OPTION_PLACEMENT } from './list-placements';
 import { createCapability } from '@/lib/qualifications/actions';
 import type { CapabilityDefinition } from '@/lib/qualifications/types';
@@ -67,6 +68,7 @@ type OptionQuickCreate = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
 };
 type InventoryItemQuickCreate = OptionQuickCreate & {
+  attempt: PayloadAttemptKey;
   setCreatedInventoryItems: Dispatch<SetStateAction<CreatedInventoryItem[]>>;
 };
 type CapabilityQuickCreate = OptionQuickCreate & {
@@ -74,7 +76,14 @@ type CapabilityQuickCreate = OptionQuickCreate & {
 };
 
 function createInventoryItemOption(
-  { optionBusy, patchDraft, resolveOptionId, showBanner, setCreatedInventoryItems }: InventoryItemQuickCreate,
+  {
+    optionBusy,
+    patchDraft,
+    resolveOptionId,
+    showBanner,
+    attempt,
+    setCreatedInventoryItems,
+  }: InventoryItemQuickCreate,
   lineId: string,
   input: CreateInventoryItemInput,
 ): void {
@@ -86,6 +95,7 @@ function createInventoryItemOption(
     internalSku: null,
     isBillable: true,
   };
+  const attemptKey = attempt.keyFor(JSON.stringify([pendingItem.name, pendingItem.unit]));
   setCreatedInventoryItems((current) => [...current, pendingItem]);
   patchDraft((current) => ({
     ...current,
@@ -94,7 +104,8 @@ function createInventoryItemOption(
     ),
   }));
   void optionBusy.run(tempId, async () => {
-    const result = await upsertInventoryItem({
+    const result = await createArticle({
+      attemptKey,
       name: pendingItem.name,
       unit: pendingItem.unit,
       itemType: 'material',
@@ -102,6 +113,8 @@ function createInventoryItemOption(
       trackQuantity: true,
       initialQuantity: 0,
     }).catch(() => null);
+    // A lost database answer also arrives as a failure, and a refused create keeps no claim, so only success ends the attempt.
+    if (result?.success) attempt.settle(attemptKey);
     if (!result?.success) {
       setCreatedInventoryItems((current) => current.filter((created) => created.id !== tempId));
       resolveOptionId(tempId, '');
@@ -188,6 +201,7 @@ export function useWorkTemplateEditorOptions({
     placement: CAPABILITY_OPTION_PLACEMENT,
   });
   const optionBusy = useBusyIds();
+  const articleAttempt = usePayloadAttemptKey();
   const capabilityItemOptions = useMemo(
     () => capabilityOptions.items.map((entry) => entry.item),
     [capabilityOptions.items],
@@ -217,7 +231,8 @@ export function useWorkTemplateEditorOptions({
   }
   const quickCreate: OptionQuickCreate = { optionBusy, patchDraft, resolveOptionId, showBanner };
   function createInventoryItem(lineId: string, input: CreateInventoryItemInput) {
-    createInventoryItemOption({ ...quickCreate, setCreatedInventoryItems }, lineId, input);
+    const create = { ...quickCreate, attempt: articleAttempt, setCreatedInventoryItems };
+    createInventoryItemOption(create, lineId, input);
   }
   function createCapabilityOption(lineId: string, input: CreateCapabilityInput) {
     createCapabilityDefinitionOption({ ...quickCreate, capabilityOptions }, lineId, input);

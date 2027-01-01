@@ -4,7 +4,6 @@ import { Undo2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -21,31 +20,21 @@ const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 type SkontoInvoice = Pick<InvoiceDetail, 'id' | 'kind' | 'cancels' | 'prepaymentSkonto' | 'allowances'>;
 
 /**
- * A Schlussrechnung draft's „Skonto für Anzahlung“: the work's tiers, the
- * share its Anzahlungsrechnungen prepaid, the tier reached and what comes off
- * per VAT rate, with the office's choice to remove it. Nothing when the work
- * agreed no tiers.
+ * Before the issue the work's tiers, the share its Anzahlungsrechnungen prepaid, the tier reached and what
+ * comes off per VAT rate, on an editable draft with the office's choice to remove it.
  */
-export function InvoicePrepaymentSkonto({
+export function PrepaymentSkontoContent({
   invoice,
-  editable,
+  editable = false,
 }: {
   invoice: SkontoInvoice;
   /** The draft takes changes: not waiting for release. */
-  editable: boolean;
+  editable?: boolean;
 }) {
-  const skonto = invoice.prepaymentSkonto;
-  if (invoice.kind !== 'schlussrechnung' || !skonto) return null;
-  // Hidden while empty: the work agreed no Skonto tiers.
-  if (skonto.tiers.length === 0 && !skonto.conflict) return null;
   return (
-    <section
-      aria-labelledby="invoice-skonto-title"
-      className="space-y-3 rounded-lg border bg-card p-4 sm:p-5"
-    >
-      <SectionTitle id="invoice-skonto-title">Skonto für Anzahlung</SectionTitle>
-      <DraftSkonto invoice={invoice} skonto={skonto} editable={editable} />
-    </section>
+    invoice.prepaymentSkonto && (
+      <DraftSkonto invoice={invoice} skonto={invoice.prepaymentSkonto} editable={editable} />
+    )
   );
 }
 
