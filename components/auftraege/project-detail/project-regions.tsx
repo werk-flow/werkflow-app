@@ -3,6 +3,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { ContextualDocumentsSection } from '@/components/dokumente/contextual-documents-section';
 import type { OrganizationDocument, ProjectJobDocumentGroup } from '@/lib/documents/types';
 import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
+import { PROJECT_DOCUMENTS } from '../job-detail/job-record-labels';
 import { ProjectDetailTimeSummaryCard } from './project-detail-time-summary-card';
 import { EMPLOYEE_FILES_NOTE } from './project-detail-status';
 import type { ProjectDetailState } from './use-project-detail-state';
@@ -47,13 +48,12 @@ export function ProjectFiles({ state, office }: ProjectRegionProps) {
         showCount
         groupPhotos={office}
         bare
-        title="Dokumente"
+        {...PROJECT_DOCUMENTS}
         {...(!office && { description: EMPLOYEE_FILES_NOTE })}
         documents={documents.shown}
         jobDocumentGroups={documentGroups.shown ?? NO_DOCUMENT_GROUPS}
         documentTarget={{ kind: 'project', projectId: liveProject.id }}
         contextLabel={liveProject.name}
-        emphasizeUpload={false}
         canUpload={office}
         canManage={office}
         retryStale={retryStaleFiles}
