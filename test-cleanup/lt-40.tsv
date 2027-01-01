@@ -1,0 +1,69 @@
+tests/ui-contracts/request-attach.spec.ts#1	11	50	1	a selection the search hides stays visible and is the work that is attached
+tests/ui-contracts/request-attach.spec.ts#2	68	24	1	attaching after a lost answer sends the same key; the next opening a new one
+tests/ui-contracts/request-attach.spec.ts#3	95	23	1	the chosen work is locked while the save runs and free again after a lost answer
+tests/ui-contracts/request-attach.spec.ts#4	127	26	1	a conversion retried after a lost answer and two refreshes sends the same input
+tests/ui-contracts/request-attach.spec.ts#5	155	34	1	a changed conversion is refused with its input kept, and the unchanged one still answers
+tests/ui-contracts/request-attach.spec.ts#6	190	27	1	a project sent before its number is suggested asks for one, and the suggestion completes the form
+tests/ui-contracts/request-attach.spec.ts#7	219	48	1	the conversion names its customer on every target, while the list loads and after it failed
+tests/ui-contracts/request-attach.spec.ts#8	268	14	1	a Servicefall retried after a lost answer and a refresh is the same case
+tests/ui-contracts/request-attach.spec.ts#9	283	15	1	closing a request keeps reason and note after a lost answer
+tests/ui-contracts/work-step-details.spec.ts#1	4	32	1	a refused save of a step names the values the dialog opened with and keeps the typed ones
+tests/ui-contracts/work-step-details.spec.ts#2	37	21	1	a piece of evidence replaced in one save shares no place with another, and a lost access is named
+tests/ui-contracts/document-office-job-files.spec.ts#1	4	22	1	office photo groups count only images, keep each file action and leave the plan in view
+tests/ui-contracts/document-office-job-files.spec.ts#2	27	14	1	a project keeps its job files in order without a second disclosure
+tests/ui-contracts/lifecycle-office-step.spec.ts#1	30	16	1	an unstaffed all-day visit today opens planning because a team edit leaves it untouched
+tests/ui-contracts/lifecycle-office-step.spec.ts#2	47	12	1	office start opens the existing transition exactly once and leaves the other steps available
+tests/ui-contracts/lifecycle-office-step.spec.ts#3	60	37	1	office readiness counts only assessed successes, keeps distinct warnings and leaves history visible
+tests/ui-contracts/lifecycle-office-step.spec.ts#4	98	17	1	an assessment failure offers recovery before recommending a start
+tests/ui-contracts/lifecycle-office-step.spec.ts#5	116	19	1	a failed site read offers retry while the permitted start remains available
+tests/ui-contracts/lifecycle-office-step.spec.ts#6	136	23	1	a live completion gate sends the office to the failing check and keeps its exception dialog
+tests/ui-contracts/lifecycle-office-step.spec.ts#7	160	7	1	the cancellation step opens history and never reopens the job
+tests/ui-contracts/lifecycle-job-record.spec.ts#1	43	22	1	the first visit opens its date without sending the staffing action to a past visit
+tests/ui-contracts/lifecycle-job-record.spec.ts#2	67	48	1	`the ${project ? 'project' : 'standalone'} office record holds its header, next action, readiness and visit in place as it loads`
+tests/ui-contracts/lifecycle-job-record.spec.ts#3	142	15	1	`the project job with ${visits} planned visits keeps the next step below the full title beside the tablet sidebar`
+tests/ui-contracts/lifecycle-job-record.spec.ts#4	163	38	1	`the frame shown before the office code arrives holds the place of the full ${view} loading view`
+tests/ui-contracts/lifecycle-job-record.spec.ts#5	202	12	1	the tablet scrollbar leaves the next action and visit in place
+tests/ui-contracts/lifecycle-job-record.spec.ts#6	216	17	1	`office job identity and actions fit beside the sidebar in ${theme}`
+tests/ui-contracts/lifecycle-job-record.spec.ts#7	234	32	1	`office job actions keep keyboard order and return focus in ${theme}`
+tests/ui-contracts/lifecycle-job-record.spec.ts#8	267	30	1	`long office job details expand without moving the next step on arrival in ${theme}`
+tests/ui-contracts/lifecycle-job-record.spec.ts#9	299	37	1	one live state heads the office record and the visit keeps the dated board link
+tests/ui-contracts/lifecycle-job-record.spec.ts#10	347	16	1	recovery seeds the first live read, including stale controls on failure
+tests/ui-contracts/lifecycle-job-record.spec.ts#11	364	18	1	a failed route read keeps the record and cancellation draft mounted
+tests/ui-contracts/lifecycle-job-record.spec.ts#12	383	8	1	legacy completion stays distinct from a recorded handover state
+tests/ui-contracts/lifecycle-job-record.spec.ts#13	393	17	1	`${state} reserves the usual wrapped job fields above the lead`
+tests/ui-contracts/lifecycle-job-record.spec.ts#14	412	20	1	the project job links to its parent, names its lead read-only and sends multiple visits to the board
+tests/ui-contracts/lifecycle-job-record.spec.ts#15	433	6	1	a project lead failure offers a retry beside the working parent link
+tests/ui-contracts/lifecycle-job-record.spec.ts#16	440	17	1	a project job refreshes when the lead changes or either source of the name changes
+tests/ui-contracts/lifecycle-job-record.spec.ts#17	460	9	1	`the prerequisite hint names its visible button “${label}”`
+tests/ui-contracts/lifecycle-job-record.spec.ts#18	471	13	1	a failed refresh retains the last project lead until a new read succeeds
+tests/ui-contracts/material-plan.spec.ts#1	7	27	1	a refused material plan removes its line and reopens the dialog with the reason
+tests/ui-contracts/material-plan.spec.ts#2	35	24	1	a planned line offers a take, keeps reservation in its menu and has no booked actions yet
+tests/ui-contracts/material-plan.spec.ts#3	60	37	1	a cancelled project lets the office reduce and release its own hold but never raise it
+tests/ui-contracts/material-use.spec.ts#1	35	15	1	a refused use restores the line and reopens the dialog with the reason
+tests/ui-contracts/material-use.spec.ts#2	65	25	1	a retried use sends the operation id of its dialog opening, a new opening a new one
+tests/ui-contracts/material-use.spec.ts#3	91	7	1	an accepted use keeps the new facts once the line is read again
+tests/ui-contracts/material-use.spec.ts#4	102	18	1	a take after a use on an article off the loaded page still offers its Lager
+tests/ui-contracts/material-use.spec.ts#5	121	31	1	the office can put back an open take and edit its plan from the row menu
+tests/ui-contracts/material-use.spec.ts#6	153	34	1	only stock on hand allows a take, while reserving needs free stock
+tests/ui-contracts/office-project-page.spec.ts#1	83	19	1	the project page holds its header, next step, progress and jobs in place as it loads
+tests/ui-contracts/office-project-page.spec.ts#2	103	19	1	long names stay inside the page, and a job row opens the job through one link
+tests/ui-contracts/office-project-page.spec.ts#3	123	8	1	each job row names its date, time and team, or that it has no date
+tests/ui-contracts/office-project-page.spec.ts#4	132	13	1	the next step updates when another session completes the last job
+tests/ui-contracts/office-project-page.spec.ts#5	146	19	1	a failed refresh keeps the same project’s rows as outdated, and one retry clears every region
+tests/ui-contracts/office-project-page.spec.ts#6	166	15	1	a failed read of another project shows failures instead of the last project’s rows
+tests/ui-contracts/office-project-page.spec.ts#7	182	23	1	a failed project read keeps the last page of this project below one notice
+tests/ui-contracts/office-project-page.spec.ts#8	206	15	1	an outdated Arbeitsstand recommends no completion until its retry succeeds
+tests/ui-contracts/office-project-page.spec.ts#9	222	13	1	an outdated Übergabe stays below and is no next step until its retry succeeds
+tests/ui-contracts/office-project-page.spec.ts#10	236	13	1	an outdated Arbeitsstand recommends no Übergabe until its retry succeeds
+tests/ui-contracts/office-project-page.spec.ts#11	250	6	1	a released Übergabe leaves no next step and stays open to look at
+tests/ui-contracts/office-project-page.spec.ts#12	257	13	1	a failed Übergabe shows its failure and retry where the last read had none to show
+tests/ui-contracts/office-project-page.spec.ts#13	271	16	1	the request a project came from stays as outdated after a failed refresh
+tests/ui-contracts/office-project-page.spec.ts#14	288	11	1	„Anrufen“ dials the customer’s new number after another session corrected it
+tests/ui-contracts/office-project-page.spec.ts#15	301	16	1	`an open delete question waits while a failed ${failed} read leaves the files outdated`
+tests/ui-contracts/office-project-page.spec.ts#16	319	13	1	a project without jobs recommends its first job, and only assigning one while the team is unread
+tests/ui-contracts/office-project-page.spec.ts#17	333	18	1	without the team’s names the jobs stay, and creating a job waits for the retry
+tests/ui-contracts/office-project-page.spec.ts#18	352	12	1	failed picker reads stay inside their pickers and recover there
+tests/ui-contracts/office-project-page.spec.ts#19	365	14	1	a failed document read keeps the link action of a report and its retry inside the picker
+tests/ui-contracts/office-project-page.spec.ts#20	380	20	1	the project and each job keep their photos in one group, and an employee their plain list
+tests/ui-contracts/office-project-page.spec.ts#21	401	8	1	a cancelled project offers no next execution step and no order from a shop
+tests/ui-contracts/office-project-page.spec.ts#22	410	10	1	an assigned employee sees their own job and none of the office’s facts or actions
