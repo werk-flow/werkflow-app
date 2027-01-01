@@ -727,3 +727,25 @@ assert.deepEqual(
   'a pair needs one start and one end',
 );
 assert.deepEqual(tables.time_entries, beforeStarts);
+
+// Both callers read the empty day before either saves. The loser must see
+// exactly the refusal it would have seen had it opened the day after the save.
+tables.time_entries = [];
+const manualPair = (targetUserId: string) =>
+  addManualEntry({
+    organizationId: ownOrganization,
+    targetUserId,
+    entries: [
+      { entryType: 'clock_in', timestamp: '2026-11-04T07:00:00.000Z' },
+      { entryType: 'clock_out', timestamp: '2026-11-04T09:00:00.000Z' },
+    ],
+  });
+assert.deepEqual(await manualPair(strangerUser), { success: false, error: 'target_not_a_member' });
+const simultaneous = await Promise.all([manualPair(employeeUser), manualPair(employeeUser)]);
+assert.equal(simultaneous.filter((answer) => answer.success).length, 1, 'only one overlapping save may succeed');
+assert.deepEqual(simultaneous.find((answer) => !answer.success), {
+  success: false,
+  error: 'entry_minute_taken',
+  at: '2026-11-04T07:00:00.000Z',
+});
+assert.equal(entryIds().length, 2, 'only one pair was written');
