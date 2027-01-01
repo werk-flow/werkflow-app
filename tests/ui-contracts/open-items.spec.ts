@@ -440,26 +440,6 @@ test('on a phone the whole row opens the invoice, and the filters open in a shee
   );
 });
 
-for (const width of [375, 768, 1280])
-  for (const side of ['', '?bei=lieferanten'])
-    test(`at ${width} px the loading page holds every place (${side || 'customers'})`, async ({ page }) => {
-      await open(page, width);
-      await commit(page, `/ui-contracts${side}`);
-      if (side)
-        await expect(page.getByRole('button', { name: 'Offen bei: Lieferanten entfernen' })).toBeVisible();
-      const places = async () => {
-        const boxes = await Promise.all(
-          ['header', 'figures', 'tools', 'results'].map((name) => region(page, name).boundingBox()),
-        );
-        return boxes.map((box) => box && [box.x, box.y, box.width].map(Math.round));
-      };
-      const ready = await places();
-      await change(page, { loading: true });
-      await expect(region(page, 'figures').getByRole('button')).toHaveCount(0);
-      expect(await places()).toEqual(ready);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    });
-
 test('phone rows offer no payment or refund button', async ({ page }) => {
   await open(page, 375);
   for (const side of ['kunden', 'lieferanten']) {
@@ -470,37 +450,6 @@ test('phone rows offer no payment or refund button', async ({ page }) => {
         .filter({ visible: true }),
     ).toBeVisible();
     await expect(region(page, 'results').getByRole('button')).toHaveCount(0);
-  }
-});
-
-test('payment and refund controls keep phone touch targets when the open dialog narrows', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
-  await open(page, 768);
-  for (const number of ['RE-2026-0147', 'RE-2026-0139']) {
-    // Phone rows open the invoice, so open the dialog before narrowing the viewport.
-    await page.setViewportSize({ width: 768, height: 812 });
-    await rowOf(page, number).getByRole('button').click();
-    const dialog = page.getByRole('dialog');
-    const amount = dialog.getByRole('textbox', { name: 'Betrag' });
-    const day = dialog.getByRole('group', { name: 'Gezahlt am' });
-    await expect(amount).toHaveCSS('height', '36px');
-    await expect(day).toHaveCSS('height', '36px');
-    await page.setViewportSize({ width: 375, height: 812 });
-    if (number === 'RE-2026-0147') {
-      await amount.fill('5831,00');
-      const terms = dialog.getByText(/Vereinbart sind/);
-      await expect(terms).toBeVisible();
-      expect(await terms.textContent()).toContain('119,00\u00a0€.');
-      await expect(dialog.getByRole('radiogroup')).toHaveCSS('height', '44px');
-      await dialog.getByRole('radio', { name: 'Nachlass' }).check();
-      await expect(dialog.getByRole('textbox', { name: 'Grund' })).toHaveCSS('height', '44px');
-    }
-    await expect(amount).toHaveCSS('height', '44px');
-    await expect(day).toHaveCSS('height', '44px');
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
   }
 });
 

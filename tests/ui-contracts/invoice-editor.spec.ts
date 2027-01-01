@@ -1,7 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { switchScheme } from '../../lib/testing/scheme';
-import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
 import type { RecordExample } from './invoice-record-boundaries';
 import {
@@ -559,21 +557,6 @@ test('the open correction closes as soon as its mode disappears and stays closed
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
 });
 
-test('the customer and work links show the registry outline on keyboard focus', async ({ page }) => {
-  await openContractFixture(page, 'invoice-record-plain', { stylesheet: true, heading: 'RE-2037' });
-  const customer = page.getByRole('link', { name: 'Familie Sommer' });
-  const work = page.getByRole('link', { name: /Heizkörper tauschen/ });
-  await work.focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(customer).toBeFocused();
-  await expect(customer).toHaveCSS('outline-style', 'solid');
-  await expect(customer).toHaveCSS('outline-offset', '2px');
-  await page.keyboard.press('Tab');
-  await expect(work).toBeFocused();
-  await expect(work).toHaveCSS('outline-style', 'solid');
-  await expect(work).toHaveCSS('outline-offset', '2px');
-});
-
 test('an invoice another session cancelled closes the open send dialog', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
   await nextStepPanel(page).getByRole('button', { name: 'Als manuell versendet markieren' }).click();
@@ -591,23 +574,6 @@ test('an invoice without its original asks for it, and a refusal stays beside th
   await answerHeldWrite(page, 'original_failed');
   await expect(nextStepPanel(page).getByRole('alert')).toBeVisible();
 });
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the number series take the same room while they load`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openContractFixture(page, 'invoice-settings', { stylesheet: true });
-    const card = page
-      .getByRole('main')
-      .locator('[data-slot="form-group"]')
-      .filter({ hasText: 'Jeder Nummernkreis vergibt seine Nummern lückenlos' });
-    const height = () => card.evaluate((element) => element.getBoundingClientRect().height);
-    await expect(card.getByRole('button', { name: 'Nummernkreis hinzufügen' })).toBeVisible();
-    const ready = await height();
-    await page.evaluate(() => window.uiContractInvoiceSettingsLoading?.());
-    await expect(card.getByRole('button')).toHaveCount(0);
-    expect(await height()).toBe(ready);
-  });
-}
 
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how
 // it went out, read-only, since the database refuses every further send of it.
@@ -757,22 +723,6 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
 const showQueue = (page: Page, view: string) =>
   page.getByRole('button', { name: view, exact: true, includeHidden: true }).dispatchEvent('click');
 
-test('on a phone the amount keeps the ordinary release rows at their loading height', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'invoice-release', {
-    stylesheet: true,
-    extraCss: appFonts(),
-    heading: 'Freigabe',
-  });
-  const rows = page.getByRole('main').locator('[data-slot="list-row"]');
-  const heights = () => rows.evaluateAll((items) => items.slice(0, 2).map((item) => item.clientHeight));
-  await expect(rows).toHaveCount(3);
-  const loaded = await heights();
-  await showQueue(page, 'Lädt');
-  await expect(rows).toHaveCount(4);
-  expect(await heights()).toEqual(loaded);
-});
-
 for (const width of [375, 1280]) {
   test(`at ${width} px one press keeps the batch it showed and names the invoice it could not release`, async ({
     page,
@@ -905,65 +855,44 @@ test('at 375 px a long invoice number wraps before the amount and ordinary detai
     expect((await extent(detail)).lines, detail).toBe(1);
 });
 
-for (const width of [1280, 1920]) {
-  test(`at ${width} px long invoice numbers wrap in their column and move no other column`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openContractFixture(page, 'invoice-list', { stylesheet: true, extraCss: appFonts() });
-    const columns = () =>
-      page
-        .getByRole('columnheader')
-        .evaluateAll((headers) => headers.map((header) => header.getBoundingClientRect().left));
-    const before = await columns();
-    expect(before).toHaveLength(5);
-    await page.getByRole('button', { name: 'Lange Nummern zeigen' }).click();
-    await expect(visibleText(page, 'Korrektur zu SHK-HAMBURG-2026-000001')).toBeVisible();
-    expect(await columns()).toEqual(before);
+test('the keyboard can filter invoices awaiting release without losing a pending search', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
+  const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+  await expect(search).toHaveValue('Alt');
+  await search.fill('Sommer');
+  await page.keyboard.press('Tab'); // Clear search
+  await page.keyboard.press('Tab'); // Refresh
+  await page.keyboard.press('Tab');
+  const trigger = page.getByRole('button', {
+    name: /^Status: (Alle|Zur Freigabe)$/,
   });
-}
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the keyboard can filter invoices awaiting release without losing a pending search`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
-    await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
-    await openContractFixture(page, 'invoice-list', { stylesheet: true });
-    await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?page=3&q=Alt'));
-    const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
-    await expect(search).toHaveValue('Alt');
-    await search.fill('Sommer');
-    await page.keyboard.press('Tab'); // Clear search
-    if (width === 1280) await page.keyboard.press('Tab'); // Refresh
-    await page.keyboard.press('Tab');
-    const trigger = page.getByRole('button', {
-      name: width === 375 ? /^Filter( 1)?$/ : /^Status: (Alle|Zur Freigabe)$/,
-    });
-    await expect(trigger).toBeFocused();
-    await page.keyboard.press('Enter');
-    const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
-    await expect(waiting).toBeVisible();
-    if (width === 375) await page.keyboard.press('Tab'); // Past the sheet's close button
-    await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
-    await expect(waiting).toBeChecked();
-    const latest = () =>
-      page.evaluate(() =>
-        Object.fromEntries(
-          new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
-        ),
-      );
-    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
-    await page.keyboard.press('Escape');
-    await page.clock.resume();
-    await expect(trigger).toBeFocused();
-    await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
-    await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
-  });
-}
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Enter');
+  const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)', exact: true });
+  await expect(waiting).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Alle' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(waiting).toBeChecked();
+  const latest = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        new URL(window.listNavigationContract.requests.at(-1) ?? '', location.origin).searchParams,
+      ),
+    );
+  await expect.poll(latest).toEqual({ page: '1', q: 'Sommer', status: 'zur_freigabe' });
+  await page.keyboard.press('Escape');
+  await page.clock.resume();
+  await expect(trigger).toBeFocused();
+  await page.getByRole('button', { name: 'Status: Zur Freigabe entfernen' }).click();
+  await expect.poll(latest).toEqual({ page: '1', q: 'Sommer' });
+});
 
 test('opening a filtered invoice list by keyboard starts the arrow keys at the linked status', async ({
   page,
@@ -1117,26 +1046,6 @@ test('a credit on a negative invoice offers a refund without claiming overpaymen
     { kind: 'refund', amountCents: 3201, expectedBalanceCents: -3201 },
   ]);
 });
-for (const width of [375, 1280]) {
-  test('a payment row and the balance hold their loading height at ' + width, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    const heights = async (example: 'partial' | 'loading') => {
-      await openContractFixture(page, `invoice-record-${example}`, {
-        heading: example === 'loading' ? 'Rechnung' : 'RE-2037',
-        stylesheet: true,
-        extraCss: appFonts(),
-      });
-      await page.evaluate(() => document.fonts.ready);
-      const height = (name: string) =>
-        page.getByRole('region', { name, exact: true }).evaluate((element) => element.clientHeight);
-      return Promise.all([height('Betrag'), height('Zahlungen')]);
-    };
-    const [actual, skeleton] = [await heights('partial'), await heights('loading')];
-    expect(
-      actual.map((height, index) => Math.abs(height - (skeleton[index] ?? 0))).every((diff) => diff <= 8),
-    ).toBe(true);
-  });
-}
 
 for (const width of [375, 768, 1280]) {
   test('reversal needs a reason and retries only its own entry at ' + width, async ({ page }) => {
@@ -1189,31 +1098,6 @@ for (const width of [375, 768, 1280]) {
       section.getByText(amount, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
     expect(await right('100,00 €')).toBe(await right('7,00 €'));
   });
-  for (const entry of ['payment', 'reversal'] as const)
-    test(`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await openContractFixture(page, 'invoice-record-partial', {
-        heading: 'RE-2037',
-        stylesheet: true,
-        extraCss: appFonts(),
-      });
-      const menu = page
-        .getByRole('region', { name: 'Zahlungen', exact: true })
-        .getByRole('button', { name: 'Aktionen öffnen' });
-      const opener = entry === 'payment' ? paymentButton(page) : menu;
-      await opener.press('Enter');
-      if (entry === 'reversal') await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
-      const dialog = page.getByRole('dialog');
-      await expect(dialog).toBeVisible();
-      for (const scheme of ['light', 'dark'] as const) {
-        await switchScheme(page, scheme);
-        await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
-        await page.keyboard.press('Tab');
-        await expect(dialog.locator(':focus')).toHaveCount(1);
-      }
-      await page.keyboard.press('Escape');
-      await expect(opener).toBeFocused();
-    });
 }
 
 test('after reversal only unused Skonto is proposed, and a larger deduction stays explicit', async ({

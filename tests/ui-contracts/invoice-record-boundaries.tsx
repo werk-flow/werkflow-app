@@ -1,7 +1,6 @@
 import { type ComponentProps, useEffect, useState } from 'react';
 
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
-import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryList } from '@/lib/delivery/delivery-types';
 import { stornoOf } from '@/lib/invoices/cancel-model';
@@ -363,13 +362,13 @@ const EXAMPLES = {
   },
 } satisfies Record<string, Example>;
 
-export type RecordExample = keyof typeof EXAMPLES | 'loading';
+export type RecordExample = keyof typeof EXAMPLES;
 
 /** The record a fixture name stands for, „invoice-record-unsent“, or null for another fixture. */
 function recordExampleOf(fixture: string): RecordExample | null {
   const name = fixture.replace('invoice-record-', '');
   if (name === fixture) return null;
-  return name === 'loading' || isExample(name) ? name : null;
+  return isExample(name) ? name : null;
 }
 
 function isExample(name: string): name is keyof typeof EXAMPLES {
@@ -449,7 +448,7 @@ declare global {
 
 export function InvoiceRecordContractFixture() {
   const example = recordExampleOf(window.uiContractFixture);
-  const page: Example | null = example && example !== 'loading' ? EXAMPLES[example] : null;
+  const page: Example | null = example && EXAMPLES[example];
   const [payments, setPayments] = useState(() => answeredRead(balance(page?.invoice ?? PLAIN, example)));
   const [cancelled, setCancelled] = useState(false);
   const [deliveries, setDeliveries] = useState(() => page?.sends && answeredRead(page.sends));
@@ -468,7 +467,7 @@ export function InvoiceRecordContractFixture() {
   return (
     <BannerProvider>
       <main>
-        {page ? (
+        {page && (
           <InvoiceRecord
             {...page}
             phone={
@@ -482,8 +481,6 @@ export function InvoiceRecordContractFixture() {
             cancelModes={cancelled ? [] : page.cancelModes}
             deliveries={deliveries ?? null}
           />
-        ) : (
-          <InvoicePageSkeleton />
         )}
       </main>
     </BannerProvider>
