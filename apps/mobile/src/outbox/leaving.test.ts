@@ -1775,7 +1775,7 @@ describe('a damaged store, in which unsent time may lie', () => {
     server.me = () => Response.json(FORBIDDEN, { status: 403 });
     await client.checkAccess();
     await quiet();
-    expect(session.state()).toMatchObject({ ...signedOut, reason: 'forbidden' });
+    expect(session.state()).toMatchObject({ ...signedOut, reason: 'no_membership' });
     await expectKept();
   });
 

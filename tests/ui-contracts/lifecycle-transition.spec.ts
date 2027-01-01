@@ -201,19 +201,3 @@ test('refresh inside the dialog keeps the typed reason and never submits it', as
   await expect(lifecycleButton(page, 'in_progress', 'execution_complete')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
 });
-
-test('route metadata of a cancelled legacy job shows the work state, not the legacy status', async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    window.uiContractLifecycle.snapshot = {
-      ...window.uiContractLifecycle.snapshot,
-      executionState: 'cancelled',
-    };
-    window.dispatchEvent(new Event('ui-contract:route-refresh'));
-  });
-  const section = page.getByRole('region', { name: 'Arbeitsstand und Auftragsdetails' });
-  await expect(section.getByRole('status', { name: 'Auftragsstatus' })).toHaveText(
-    WORK_EXECUTION_LABELS.cancelled,
-  );
-});

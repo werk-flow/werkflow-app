@@ -16,7 +16,8 @@ const field = 'incoming-order';
 
 export function InvoiceOrderChoice({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
   const { showBanner } = useBanner();
-  const [attemptKey] = useState(() => crypto.randomUUID());
+  // A key belongs to its order: an unanswered link may already stand, and another order must not repeat it.
+  const [keys] = useState(() => new Map<string, string>());
   const [orderId, select] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +32,8 @@ export function InvoiceOrderChoice({ invoiceId, onClose }: { invoiceId: string; 
     if (focusFirstInvalidField({ [field]: missing })) return;
     void run(async () => {
       setError(null);
+      const attemptKey = keys.get(orderId) ?? crypto.randomUUID();
+      keys.set(orderId, attemptKey);
       const result = await ownWrites
         .track(linkSupplierInvoiceOrder({ invoiceId, orderId, attemptKey }))
         .catch(() => null);

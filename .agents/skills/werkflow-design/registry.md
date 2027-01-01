@@ -75,7 +75,7 @@ Building blocks, not for direct use: `Label`, `Calendar`, `RegisterOpenDialog`, 
 
 ## What the components already do
 
-Use them instead of re-implementing: focus return to opener or neighbour (re-rendered, moved or duplicated controls carry `data-focus-key`), search with a clear button, de-DE filtering (`filterByQuery` in `lib/ui/search`), empty states, a retry for a failed option read, `allowNone`, an `action` slot for inline create, `readOnly`, dialog-aware portals, listbox keyboard semantics.
+Use them instead of re-implementing: focus return to opener or neighbour (re-rendered, moved or duplicated controls carry `data-focus-key`), or to the retry while a `StaleRegion` holds the opener, search with a clear button, de-DE filtering (`filterByQuery` in `lib/ui/search`), empty states, a retry for a failed option read, `allowNone`, an `action` slot for inline create, `readOnly`, dialog-aware portals, listbox keyboard semantics.
 
 ## Extend the registry
 
@@ -97,6 +97,7 @@ Use the pattern for the page and its loading view. Pass the same labels, columns
   - Standard records and skeletons with `compareFacts: { mode, original, pane: ComparisonFacts }` keep `facts` beside the document. On phones, `main` checks precede facts, original, side and history. Mode `form` puts the original before facts. Import `ComparisonFacts` only on the page doing the comparison. The embedded `FormLayout` owns the filled action. Pass `cancel` to discard edits and return to existing values. Omit it on first entry. Otherwise use `next.action` with outlined alternatives.
   - Wrap the list and record in `RecordNavigation`. Pass destination and title through `useRecordNavigation` for a same-company loading hint. The record supplies the final title.
 - `FormLayout` in `components/shared/form-layout` draws one `form` root. A page passes `header` with its title, optional desktop `description` and either its `back` link or the area's `nav`. An embedded form omits it. Inside a dialog pass `dialog={{ onCancel }}` to scroll the fields between its header and buttons.
+  - `RecordFormFrame` holds a draft: path, title, state, outlined `tools`, one `FormLayout`; takes `stale`.
   - The regions are optional `header`, `fields`, optional `feedback`, then `actions` for editable forms and their placeholders. Give each entry in `sections` a title and its fields. `Field` holds each control, `FormPair` two fields that share a desktop row.
   - Pass `onSubmit` and `submit` with the label and pending flag, or two to three outlined `choices`, which Enter never sends. The only filled action is submit. `cancel={false}` omits a desktop page's ghost cancel. A failed save keeps the ready form and its draft. `error` shows a failure, `feedback` a notice. A loading read takes the same sections with placeholders and the same submit label. An empty or failed read keeps the way back and offers the next step or retry.
   - A page that keeps the last read passes `stale: { stale, onRetry }`. On refresh failure the mounted form becomes inert; back stays usable. For one line without controls, pass `{ kind: 'notice', message }`, and `loading: true` while it loads.

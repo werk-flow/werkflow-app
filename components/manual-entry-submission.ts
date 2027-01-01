@@ -43,7 +43,10 @@ export type ManualEntryFormValues = {
   /** `HH:MM`, or '' while the person has not entered the time. */
   clockInTime: string;
   clockOutTime: string;
-  /** Own time of an earlier day that waits for an approver: it needs the reason. */
+  /**
+   * Own time that goes in as a timeline and waits for an approver, who reads the reason: an employee's
+   * earlier day, or a session the phone kept with a break or another change of activity.
+   */
   needsReason: boolean;
   reason: string;
   closedPeriods: readonly ClosedTimePeriod[];

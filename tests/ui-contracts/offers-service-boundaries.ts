@@ -287,6 +287,8 @@ export async function readOfferLeistungLine(): Promise<
   };
 }
 
+export const useRealtimeRouterRefresh = (): void => undefined;
+
 export function useRouter(): { push: () => void; refresh: () => void } {
   return {
     push: () => undefined,

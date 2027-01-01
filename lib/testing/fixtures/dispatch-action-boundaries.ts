@@ -104,7 +104,9 @@ await assertRefused(
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 
 // Another organization's active dispatch of that job never reaches the card list.
+world.rowsRead = 0;
 assert.deepEqual(await getJobDispatchCards(foreignJobId), { success: true, cards: [] });
+assert.equal(world.rowsRead, 1, 'the card list read more than the caller’s own employee record');
 
 // Büro reaches only the own organization's visits, jobs, dispatches and challenges.
 signInAs(world, 'buero');

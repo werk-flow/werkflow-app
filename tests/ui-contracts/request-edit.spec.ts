@@ -56,6 +56,19 @@ test('reverting an edit closes without a write or success, removing the callback
   await answerHeldWrite(page, null);
 });
 
+test('a responsible person who lost access meanwhile is named as the reason', async ({ page }) => {
+  await openRequest(page, { stylesheet: true });
+  const dialog = await edit(page);
+  await dialog.getByLabel('Anliegen').fill('Kessel bleibt kalt');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'updateClientRequest');
+  await answerHeldWrite(page, 'assignee_not_found');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
+  );
+  await expect(dialog.getByLabel('Anliegen')).toHaveValue('Kessel bleibt kalt');
+});
+
 for (const width of [375, 1280]) {
   test(`at ${width} px a conflict keeps the draft until reopening with the latest caller`, async ({
     page,

@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
 
-import { SupportReportPageSkeleton } from '@/components/loading-states/support-report-skeleton';
 import { SupportReportDetail } from '@/components/support/support-report-detail';
 import { TriageDraftProvider } from '@/components/support/support-triage-form';
 import { BannerProvider } from '@/components/ui/banner';
@@ -33,8 +32,6 @@ type SupportContractState = {
   report: SupportReport;
   /** What „Original öffnen“ answers. */
   original: ProblemReportOriginal;
-  /** The next route refresh shows the page as it loads. */
-  loading: boolean;
   /** The next action call fails as a lost connection does, before any answer. */
   failNextRequest: boolean;
   /** The next route refresh fails its read, and the page shows the retry in place of the report. */
@@ -57,7 +54,6 @@ window.uiContractSupport = {
   failNextRequest: false,
   failNextRead: false,
   holdRefresh: false,
-  loading: false,
   original: {
     description: SUPPORT_CONTRACT_ORIGINAL,
     reporterName: 'Rita Melder',
@@ -162,11 +158,9 @@ export async function openProblemReportAttachment(): Promise<ActionResult<{ url:
 export function SupportTriageContractFixture(): ReactElement {
   const [report, setReport] = useState(() => window.uiContractSupport.report);
   const [readFailed, setReadFailed] = useState(false);
-  const [loading, setLoading] = useState(false);
   useEffect(() => {
     const adopt = (): void => {
       if (window.uiContractSupport.holdRefresh) return;
-      setLoading(window.uiContractSupport.loading);
       setReadFailed(window.uiContractSupport.failNextRead);
       window.uiContractSupport.failNextRead = false;
       setReport(window.uiContractSupport.report);
@@ -180,9 +174,7 @@ export function SupportTriageContractFixture(): ReactElement {
       <main>
         <h1>Komponentenverträge</h1>
         <TriageDraftProvider>
-          {loading ? (
-            <SupportReportPageSkeleton />
-          ) : readFailed ? (
+          {readFailed ? (
             <p>Die Meldung konnte nicht geladen werden.</p>
           ) : (
             <SupportReportDetail report={report} />

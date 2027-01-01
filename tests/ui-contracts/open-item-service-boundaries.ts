@@ -4,6 +4,8 @@ declare global {
   interface Window {
     offsetCount?: number;
     holdChoices?: boolean;
+    /** The amounts the database has by the time it refuses a payment as outdated. */
+    changedBalance?: Record<'openCents' | 'creditCents' | 'reducibleCents' | 'skontoCents', number>;
     /** What a balance read holds instead of the entry each write returns, untouched. */
     entryRead?: 'unrelated' | 'reversed' | undefined;
     paymentMode?:
@@ -23,6 +25,8 @@ declare global {
 export async function recordOpenItemPayment(input: unknown) {
   const error = await holdWrite('payment', input);
   if (error === 'answer_lost') throw new Error('Response lost');
+  if (error === 'open_amount_changed' && window.changedBalance)
+    return { success: false, error, balance: window.changedBalance };
   return error
     ? { success: false, error }
     : { success: true, entryId: '40000000-0000-4000-8000-000000000002' };

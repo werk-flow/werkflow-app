@@ -38,6 +38,8 @@ export type UpsertInventoryItemInput = {
 };
 
 export type AdjustInventoryStockInput = {
+  /** Tabs opened before stock adjustments had an operation id omit it. */
+  operationId?: string;
   itemId: string;
   locationId: string;
   direction?: 'add' | 'remove';

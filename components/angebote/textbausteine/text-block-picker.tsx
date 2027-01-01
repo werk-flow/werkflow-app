@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
+import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import {
@@ -53,21 +54,23 @@ export function TextBlockPicker({
 
   return (
     <div className="min-w-0 max-w-full space-y-1 sm:w-80">
-      <SearchableSelect
-        id={id}
-        ariaLabel={label}
-        value=""
-        onChange={insert}
-        options={search.options}
-        onSearchChange={search.onSearchChange}
-        loading={search.loading}
-        loadFailure={search.loadFailure}
-        onLoadMore={search.onLoadMore}
-        disabled={disabled}
-        placeholder="Textbaustein einfügen…"
-        searchPlaceholder="Name oder Text…"
-        emptyMessage="Kein Textbaustein gefunden"
-      />
+      <Field density="form" label={label} htmlFor={id} hideLabel className="grid-cols-1">
+        <SearchableSelect
+          id={id}
+          ariaLabel={label}
+          value=""
+          onChange={insert}
+          options={search.options}
+          onSearchChange={search.onSearchChange}
+          loading={search.loading}
+          loadFailure={search.loadFailure}
+          onLoadMore={search.onLoadMore}
+          disabled={disabled}
+          placeholder="Textbaustein einfügen…"
+          searchPlaceholder="Name oder Text…"
+          emptyMessage="Kein Textbaustein gefunden"
+        />
+      </Field>
       <ErrorText>{error}</ErrorText>
     </div>
   );

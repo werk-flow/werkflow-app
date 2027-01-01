@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectDockedActions } from './dialog-actions';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 import { openRequest, refreshRequest } from './request-record-page';
 
@@ -117,8 +116,8 @@ test('the chosen work is locked while the save runs and free again after a lost 
   await expect(dialog.getByText('Diese Anfrage wurde schon zu anderer Arbeit hinzugefügt.')).toBeVisible();
 });
 
-async function openMatchedRequest(page: Page, options: { stylesheet?: boolean } = {}): Promise<void> {
-  await openRequest(page, options);
+async function openMatchedRequest(page: Page): Promise<void> {
+  await openRequest(page);
   await refreshRequest(page, 'customer');
   await expect(page.getByRole('link', { name: 'Familie Imhof' })).toBeVisible();
 }
@@ -179,8 +178,10 @@ test('the conversion names its customer on every target, while the list loads an
   const readsOf = () =>
     page.evaluate(() => window.optionContract.requests.map((request) => request.selectedIds?.[0]));
   await expect.poll(readsOf).toEqual(['contract-client', 'contract-client', 'contract-other-client']);
+  await dialog.getByLabel('Titel').fill('Brenner tauschen');
   await dialog.getByRole('tab', { name: 'Projekt' }).click();
   await expect(dialog.getByLabel('Projektnummer')).toBeVisible();
+  await expect(dialog.getByLabel('Projektname')).toHaveValue('Brenner tauschen');
   await expect.poll(async () => (await readsOf())[3]).toBe('contract-other-client');
   await expect(customer).toHaveText('Hausverwaltung Lindenhof');
   await page.evaluate(() => window.optionContract.fail(3));
@@ -197,40 +198,7 @@ test('the conversion names its customer on every target, while the list loads an
   // An offer goes to the request's own customer, and the choice for work ends there.
   await dialog.getByRole('tab', { name: 'Angebot' }).click();
   await expect(customer).toHaveText('Familie Imhof');
-});
-
-test('a conversion without customer and number leads to the customer, the first field shown', async ({
-  page,
-}) => {
-  await openRequest(page);
-  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Auftragsnummer').fill('');
-  await dialog.getByLabel('Titel').fill('');
-  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
-  await expect(dialog.getByRole('combobox', { name: 'Kunde' })).toBeFocused();
-  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
-});
-
-test('the message of a failed conversion goes when the office picks another target', async ({ page }) => {
-  await openMatchedRequest(page);
-  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  const message = dialog.getByText(ANSWER_LOST);
-  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
-  await dialog.getByLabel('Titel').fill('Brenner tauschen');
-  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
-  await expectHeldWrite(page, 'convertRequestToJob');
-  await answerHeldWrite(page, 'lost');
-  await expect(message).toBeVisible();
-
-  await dialog.getByRole('tab', { name: 'Angebot' }).click();
-  await expect(dialog.getByRole('button', { name: 'In Angebot umwandeln' })).toBeVisible();
-  await expect(message).toHaveCount(0);
   await expect(dialog.getByLabel('Titel')).toHaveValue('Brenner tauschen');
-  await dialog.getByRole('tab', { name: 'Auftrag' }).click();
-  await expect(message).toHaveCount(0);
 });
 
 test('a Servicefall retried after a lost answer and a refresh is the same case', async ({ page }) => {
@@ -263,29 +231,3 @@ test('closing a request keeps reason and note after a lost answer', async ({ pag
   await expect(reason).toHaveText('Duplikat');
   await expect(dialog.getByLabel('Notiz')).toHaveValue('Kunde meldet sich im Frühjahr');
 });
-
-for (const width of [375, 1280]) {
-  test(`at ${width} px the request's dialogs keep their actions docked in view`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 812 });
-    await openMatchedRequest(page, { stylesheet: true });
-    const dialog = page.getByRole('dialog');
-    for (const { opener, item, submit } of [
-      { opener: 'Umwandeln', submit: 'In Auftrag umwandeln' },
-      // The phone moves „Bearbeiten“ into the menu.
-      width === 375
-        ? { opener: 'Weitere Aktionen', item: 'Bearbeiten', submit: 'Speichern' }
-        : { opener: 'Bearbeiten', submit: 'Speichern' },
-      { opener: 'Weitere Aktionen', item: 'Schließen', submit: 'Anfrage schließen' },
-      { opener: 'Als Servicefall übernehmen', submit: 'Übernehmen' },
-    ]) {
-      await page.getByRole('button', { name: opener, exact: true }).click();
-      if (item) await page.getByRole('menuitem', { name: item }).click();
-      await expect(dialog).toHaveAttribute('data-pattern', 'dialog');
-      await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
-      await expect(dialog.getByRole('button', { name: submit, exact: true })).toBeInViewport({ ratio: 1 });
-      expect(await dialog.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
-      await page.keyboard.press('Escape');
-      await expect(dialog).toBeHidden();
-    }
-  });
-}

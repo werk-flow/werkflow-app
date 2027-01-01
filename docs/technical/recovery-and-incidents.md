@@ -27,11 +27,11 @@ The Vercel Pro checklist is werk-flow/werkflow-planning#216. Point-in-time recov
 
 `bun scripts/rehearse-recovery.ts` restores a representative organization with every file link in disposable local databases and buckets. It needs healthy local containers, Docker on the machine's own socket (Linux, or Colima's default profile on a Mac) and `.env.local-stack-backup`. It takes the workspace test lock and journals each operation and stage duration, the `restore` stage's being the restore time, to `.agent-logs/recovery/<run-id>/journal.json`. Its stages:
 
-1. `seed` copies the stack's migrated schema, never a row, into a new database. It fails when the stack lacks a migration of the revision. It writes a made-up SHK company through the app's database functions: every role, assigned jobs, document versions, filed, trashed and personnel documents, and a second organization.
+1. `seed` copies the stack's migrated schema, never a row, into a new database. It fails when the stack lacks a revision's migration. It writes a made-up SHK company through the app's database functions: every role, assigned jobs, document versions, filed, trashed and personnel documents, an issued invoice, and a second organization.
 2. `backup` takes a full `pg_dump` as the superuser, as the provider's daily backup does, and copies the bytes to a backup bucket, with one upload made after the dump.
 3. `remove-source` drops the source database and deletes its objects key by key.
 4. `restore` loads the dump in one transaction and copies the bytes to a new bucket.
-5. `verify` compares migration history, schema and row counts. Every current and historical document path must have its object, size and bytes, and the late upload must be the only orphan. A deliberately removed object must fail and name its document. A member of another organization and an employee without assignment must read exactly what they read before. Signed access must work, unsigned and tampered access fail.
+5. `verify` compares migration history, schema and row counts. Every current and historical document path must have its object, size and bytes, and the late upload must be the only orphan. A removed object must fail and name its document. A foreign member and an unassigned employee must read exactly as before. Signed access must work, unsigned and tampered access fail. Last, deleting the organization must succeed.
 
 The journal names missing documents and orphan objects by id, never a path, file name or content.
 

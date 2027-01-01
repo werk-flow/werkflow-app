@@ -1,16 +1,18 @@
 'use client';
 
-import { Plus, Save } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, type SetStateAction } from 'react';
 
 import { move } from '@/components/arbeitsvorlagen/work-template-editor-shared';
 import { InvoiceTotals } from '@/components/rechnungen/invoice-totals';
+import { FormBody } from '@/components/shared/form-body';
 import { SectionTitle } from '@/components/shared/section-title';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { useUserProfile } from '@/components/user/user-profile-context';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -26,8 +28,10 @@ import {
 import type { OfferCalculation } from '@/lib/offers/calculation';
 import type { OfferWithCosts } from '@/lib/offers/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { useOfferKiStart } from '../offer-ki';
 import { useReportOfferUnsaved } from '../offer-unsaved';
 import { readContentSaveAttempt, saveTrackedContent } from './content-save-attempt';
+import { ReloadNotice } from './reload-notice';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 
@@ -300,8 +304,7 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   const figures = liveContentFigures(draft.sections);
   const newKey = useNewKey();
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (!parsed.ok) {
       focusFirstInvalidField(parsed.errors);
@@ -335,10 +338,13 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6" aria-labelledby="offer-content-title">
-      <SectionTitle as="h3" id="offer-content-title">
-        Titel und Positionen
-      </SectionTitle>
+    <OfferContentForm
+      sections={draft.sections}
+      figures={figures}
+      error={error}
+      pending={pending}
+      onSubmit={submit}
+    >
       {newerElsewhere && (
         <ReloadNotice
           onReload={() => {
@@ -365,34 +371,45 @@ export function OfferContentEditor({ offer }: { offer: OfferWithCosts }) {
         disabled={pending}
       />
       <ErrorText className="break-words">{notice}</ErrorText>
-      <InvoiceTotals amounts={figures?.amounts ?? null} />
-      <OfferCalculationPanel sections={draft.sections} calculation={figures?.calculation ?? null} />
-      <SaveRow error={error} pending={pending} />
-    </form>
+    </OfferContentForm>
   );
 }
 
-/** The save's failure sentence beside „Speichern“. */
-function SaveRow({ error, pending }: { error: string | null; pending: boolean }) {
-  return (
-    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
-      <ErrorText>{error}</ErrorText>
-      <Button type="submit" pending={pending}>
-        <Save className="size-4" />
-        Speichern
-      </Button>
+function OfferContentForm(props: {
+  sections: SectionForm[];
+  figures: ReturnType<typeof liveContentFigures>;
+  error: string | null;
+  pending: boolean;
+  onSubmit: () => void;
+  children: React.ReactNode;
+}) {
+  const { sections, figures, error, pending, onSubmit, children } = props;
+  // The server shows the fields before React can include their edits in the save.
+  const hydrated = useHydrated();
+  const positions = (
+    <div>
+      <SectionTitle as="h3" id="offer-content-title" className="mb-3.5 text-foreground">
+        Titel und Positionen
+      </SectionTitle>
+      <div className="space-y-4">{children}</div>
     </div>
   );
-}
-
-/** A newer version is on the page while own input waits: the sentence names what changed. */
-function ReloadNotice({ children, onReload }: { children: React.ReactNode; onReload: () => void }) {
+  const calculation = figures?.calculation ?? null;
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground">
-      <p className="min-w-0 flex-1">{children}</p>
-      <Button type="button" variant="outline" size="sm" onClick={onReload}>
-        Neu laden
-      </Button>
+    <div role="form" aria-labelledby="offer-content-title" inert={!hydrated}>
+      <FormBody
+        state={{
+          kind: 'ready',
+          sections: [
+            { fields: positions },
+            { fields: <InvoiceTotals amounts={figures?.amounts ?? null} /> },
+            { fields: <OfferCalculationPanel sections={sections} calculation={calculation} /> },
+          ],
+          error,
+          onSubmit,
+          submit: { label: 'Speichern', pending },
+        }}
+      />
     </div>
   );
 }
@@ -420,9 +437,23 @@ function OfferSectionList({
   errors: Record<string, string | undefined>;
   disabled: boolean;
 }) {
+  const kiStart = useOfferKiStart();
+  const empty = sections.length === 0;
+  const addSection = (
+    <Button
+      type="button"
+      variant="outline"
+      {...(empty && { size: 'form-submit' })}
+      onClick={() => onChange([...sections, { key: newKey(), title: '', positions: [] }])}
+      disabled={disabled}
+    >
+      <Plus className="size-4" />
+      Titel hinzufügen
+    </Button>
+  );
   return (
     <>
-      {sections.length === 0 ? (
+      {empty ? (
         <EmptyState
           size="compact"
           title="Noch keine Positionen."
@@ -451,15 +482,14 @@ function OfferSectionList({
           ))}
         </ol>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => onChange([...sections, { key: newKey(), title: '', positions: [] }])}
-        disabled={disabled}
-      >
-        <Plus className="size-4" />
-        Titel hinzufügen
-      </Button>
+      {empty ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {addSection}
+          {kiStart}
+        </div>
+      ) : (
+        addSection
+      )}
     </>
   );
 }

@@ -14,7 +14,7 @@ import { StatusPill, type PillState } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
 import { ListCut, VisitSection } from '@/components/visit-section';
 import type { StoredBooking } from '@/material/booking-store';
-import { canBookAnew, materialLines, type Action, type MaterialLine } from '@/material/lines';
+import { canBookAnew, deletedWith, materialLines, type Action, type MaterialLine } from '@/material/lines';
 import {
   BOOK_ANEW,
   bookingLine,
@@ -41,7 +41,10 @@ function standing(
 ): { state: PillState; label: string } {
   if (state === 'refused') return { state: 'problem', label: NOT_ARRIVED };
   if (state === 'recorded') return { state: 'done', label: ARRIVED };
-  if (state === 'held' && line.some((other) => other.action === 'take' && other.state === 'refused'))
+  if (
+    state === 'held' &&
+    line.some((other) => other.action === 'take' && other.state === 'refused' && !other.lost)
+  )
     return { state: 'waiting', label: WAITS_FOR_TAKE };
   return offline
     ? { state: 'waiting', label: MARKER_LABELS.waiting }
@@ -68,8 +71,11 @@ function BookingRow({
   const { operationId, action, lineId, state } = booking;
   const remove = async (): Promise<void> => {
     const current = bindQuestion();
-    const standingOnIt = booking.newLine ? line.bookings.filter((other) => other.state === 'held').length : 0;
-    if (!(await confirmDeletion(deletionQuestion(booking, standingOnIt))) || !current()) return;
+    if (
+      !(await confirmDeletion(deletionQuestion(booking, deletedWith(booking, line.bookings)))) ||
+      !current()
+    )
+      return;
     setDeleting(true);
     setFailed(!(await deleteBooking(operationId)));
     setDeleting(false);

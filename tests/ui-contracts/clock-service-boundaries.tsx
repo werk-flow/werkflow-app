@@ -1,11 +1,14 @@
 import type { ComponentProps } from 'react';
 import type { OrgContextValue } from '@/components/organization/organization-context';
+import type { OrgRole } from '@/lib/roles';
 import type { TimeTransitionInput } from '@/lib/time-tracking/segment-actions';
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID, RUNNING_CLOCK_STATE } from './clock-state-fixture';
 
 declare global {
   interface Window {
+    /** The signed-in person's role; an employee unless the spec names another. */
+    contractRole?: OrgRole;
     clockContract: {
       transitions: TimeTransitionInput[];
       directResult: TimeTransitionResult | null;
@@ -27,7 +30,7 @@ export function useOrganization(): Pick<OrgContextValue, 'activeOrgId' | 'active
       orgId: CLOCK_ORGANIZATION_ID,
       name: 'Zeitvertrag',
       uniqueCode: 'CLOCK',
-      role: 'employee',
+      role: window.contractRole ?? 'employee',
       joinedAt: '2026-01-01T00:00:00.000Z',
     },
   };

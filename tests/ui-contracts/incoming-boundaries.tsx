@@ -76,6 +76,7 @@ export function IncomingFixture() {
     page: 1,
     has_any: mode !== 'empty',
     to_check_count: mode === 'filled' ? rows.length : 0,
+    credit_expected_count: 2,
     disputed_count: mode === 'done' || mode === 'empty' ? 0 : 1,
     rows: shown,
   };
