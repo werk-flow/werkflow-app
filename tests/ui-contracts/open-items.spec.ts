@@ -515,6 +515,10 @@ for (const width of [768, 1280]) {
     await amount.fill('5831,00');
     await expect(reduction).toBeChecked();
     await expect(reason).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Skonto' }).check();
+    await expect(reason).toHaveCount(0);
+    await reduction.check();
+    await expect(reason).toBeVisible();
     await amount.fill('5800,00');
     const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
     await save.click();

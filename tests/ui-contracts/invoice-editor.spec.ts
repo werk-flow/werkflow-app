@@ -1078,10 +1078,14 @@ test('the keyboard can record a second payment for the remaining balance', async
   await expect(dialog.locator(':focus')).toHaveCount(1);
   await save.press('Enter');
   await expectHeldWrite(page, 'payment', 'payment');
-  expect(await heldInputs(page, 'payment')).toMatchObject([
+  const sent = await heldInputs(page, 'payment');
+  expect(sent).toMatchObject([
     { kind: 'payment', amountCents: 10000, expectedBalanceCents: 39372 },
     { kind: 'payment', amountCents: 29372, expectedBalanceCents: 29372 },
   ]);
+  // The server refuses a second payment that reuses the first one's attempt key.
+  const keys = new Set(sent.map((input) => Object(input).attemptKey));
+  expect(keys.size).toBe(2);
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
   await expect(paymentButton(page)).toBeFocused();
