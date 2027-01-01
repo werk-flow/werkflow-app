@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { createJobInstructionItem, createProjectInstructionItem } from '@/lib/jobs/instruction-items-actions';
 import type { InstructionListOwner, JobInstructionActor } from '@/lib/jobs/types';
-import { retryKeyForDraft, type DraftInstructionItem } from './instruction-draft-attempt';
+import { retryKeyForDraft, type DraftInstructionItem } from '@/lib/jobs/instruction-draft-attempt';
 import { generateDraftId } from './job-instruction-draft-id';
 import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
 import { resizeTextareaElement } from './job-instruction-textarea';
