@@ -351,8 +351,9 @@ jobs:
     needs: [plan, build]
     if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser')
     runs-on: ubuntu-24.04
-    # Room for a slow runner: at 45 minutes one lost a green shard in its last group, and its PR left
-    # the queue (werk-flow/werkflow-planning#1274). Health's CI queue check reports a shard that grew.
+    # Room for a slow runner: at 45 minutes one lost a shard in its last group after every other group
+    # had passed, and its PR left the queue (werk-flow/werkflow-planning#1274). The planned time of a
+    # shard stays below 45 minutes (lib/testing/selection/ci-plan.test.ts).
     timeout-minutes: 60
     strategy:
       # A failed shard already takes its PR out of the merge queue, and the entries behind it wait

@@ -148,11 +148,11 @@ test.each([
   (_season, midnightUtc, midday) => {
     const berlin = (minutes: number, seconds = 0): Date =>
       new Date(Date.parse(midnightUtc) + minutes * MINUTE_MS + seconds * 1_000);
-    // 22:54:49 Berlin is the last start whose timeout and stop grace end before 23:40.
-    for (const outside of [berlin(-12 * 60), berlin(-66, 49), berlin(10), berlin(12 * 60)])
+    // 22:39:49 Berlin is the last start whose timeout and stop grace end before 23:40.
+    for (const outside of [berlin(-12 * 60), berlin(-81, 49), berlin(10), berlin(12 * 60)])
       expect(clockPastMidnight(outside)).toBeUndefined();
-    // 22:54:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
-    for (const inside of [berlin(-66, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
+    // 22:39:50, a late start at 23:39, the window's opening, both sides of midnight, its last second.
+    for (const inside of [berlin(-81, 50), berlin(-21), berlin(-20), berlin(0, -1), berlin(0), berlin(9, 59)])
       expect(clockPastMidnight(inside)?.toISOString()).toBe(midday);
   },
 );

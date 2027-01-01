@@ -587,8 +587,10 @@ test('a full run of the registered groups fills the job budget by their recorded
  */
 const SLOW_RUNNER_FACTOR = 1.4;
 const BROWSER_JOB_SETUP_SECONDS = 6 * 60;
+/** Below the job's timeout in `CI_DAG`, which also leaves room for a runner slower than the factor. */
+const PLANNED_SHARD_SECONDS = 45 * 60;
 
-test('every shard of a full run ends inside the Browser timeout on a slow runner', () => {
+test('every shard of a full run ends inside its planned time on a slow runner', () => {
   const { shards, recorded } = registeredFullRun();
   const seconds = groupSecondsOf(recorded);
   for (const { groups: ids } of shards)
@@ -596,7 +598,7 @@ test('every shard of a full run ends inside the Browser timeout on a slow runner
       ids.split(',').reduce((sum, id) => sum + seconds(id), 0) * SLOW_RUNNER_FACTOR +
         BROWSER_JOB_SETUP_SECONDS,
       `Raise MAX_SHARDS or split the longest group of this shard: ${ids}`,
-    ).toBeLessThan(CI_DAG.browser.timeoutMinutes * 60);
+    ).toBeLessThan(PLANNED_SHARD_SECONDS);
 });
 
 test('a capped plan takes the split of the shards whose longest shard is shortest, among every feasible split', () => {
