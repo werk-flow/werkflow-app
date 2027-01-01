@@ -239,6 +239,15 @@ assert.deepEqual(await updateLeistung(descriptionEdit), { success: false, error:
 assert.equal(current.tax_rate_basis_points, 0);
 assert.equal(current.description, '');
 
+// A competing write changes the same field after the first comparison. The second one refuses.
+world.beforeNextWrite = () => {
+  current.description = 'Text eines Kollegen';
+  current.updated_at = '2026-11-01T08:00:00.000003+00:00';
+};
+assert.deepEqual(await updateLeistung(descriptionEdit), { success: false, error: 'leistung_changed' });
+assert.equal(current.description, 'Text eines Kollegen');
+current.description = '';
+
 // One competing write changes the rate. The second attempt still saves the description.
 world.beforeNextWrite = () => {
   current.tax_rate_basis_points = 700;
