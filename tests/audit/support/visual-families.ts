@@ -81,8 +81,8 @@ export type AppFamily = {
   covers: readonly InventoriedRoute[];
   /** The address, or a preparation that returns it. */
   route: (details: VisualDetails, page: Page, world: TestWorld) => string | Promise<string>;
-  /** The page's level-one heading, so an error page never becomes a reference. */
-  heading: string;
+  /** The page's level-one heading, so an error page never becomes a reference. A pattern where it names a year. */
+  heading: string | RegExp;
   /** The record's own heading below an area heading. */
   title?: string;
   /** Visible body text that proves the region loaded successfully. */
@@ -151,7 +151,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/dashboard'],
     route: fixed('/dashboard'),
-    heading: 'Kalender',
+    heading: 'Start',
     embeddedCalendar: true,
   },
   { id: 'aufgaben', role: 'admin', covers: ['/aufgaben'], route: fixed('/aufgaben'), heading: 'Aufgaben' },
@@ -428,7 +428,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/service/wartung/vertraege/[coverageNumber]'],
     route: async (_details, _page, world) =>
       `/service/wartung/vertraege/${(await prepareMaintenanceContract(world)).coverageNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
+    heading: /^Wartungsvertrag WDV-/,
   },
   {
     id: 'service-bereitschaft',
@@ -437,7 +437,6 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     // A fixed Monday, so the week's range in the reference never moves with the clock.
     route: fixed('/service/bereitschaft?woche=2026-03-02'),
     heading: SERVICE_AREA_HEADER.title,
-    title: 'Bereitschaft',
   },
   {
     id: 'zeiterfassung',

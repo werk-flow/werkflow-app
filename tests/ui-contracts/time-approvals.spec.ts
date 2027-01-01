@@ -30,6 +30,7 @@ test('the details opened from a time-entry card name one working time, also with
   const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 8 Std.');
   await expect(dialog.getByText('8 Std.', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Datum des Arbeitsblocks' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Pause hinzufügen', exact: true }).click();
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
   await expect(dialog.getByText('7 Std. 30 Min.', { exact: true })).toBeVisible();

@@ -1,6 +1,7 @@
 'use client';
 
-import { MaterialMarker, RecordRow } from '@/components/shared/record-rows';
+import { MaterialMarker } from '@/components/shared/material-marker';
+import { RecordRow } from '@/components/shared/record-rows';
 import { unitShortLabelOrStored } from '@/lib/inventory/article-terms-format';
 import { canReceivePurchaseOrder, PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import type { JobMaterialLine } from '@/lib/inventory/types';

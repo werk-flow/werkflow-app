@@ -20,6 +20,7 @@ import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ChoiceField } from '@/components/ui/choice-field';
+import { DictationForm } from '@/components/ui/dictation-row';
 import { useMarkedFields } from '@/components/ui/marked-fields';
 import { Icon } from '@/components/ui/icon';
 import { Heading, Text } from '@/components/ui/text';
@@ -368,20 +369,22 @@ export function ReportEditor({
           onChange={(value) => changeText('instructionItemId', value)}
         />
       )}
-      {fields(shown.kind)}
-      {form.kind === 'measurement' && (
-        <ReportLines
-          editable={!busy}
-          marked={marked}
-          lines={form.lines}
-          problems={problems}
-          change={(update) => {
-            setProblems({});
-            change({ lines: update(latest.current.lines) });
-          }}
-        />
-      )}
-      {fields(shown.customer)}
+      <DictationForm>
+        {fields(shown.kind)}
+        {form.kind === 'measurement' && (
+          <ReportLines
+            editable={!busy}
+            marked={marked}
+            lines={form.lines}
+            problems={problems}
+            change={(update) => {
+              setProblems({});
+              change({ lines: update(latest.current.lines) });
+            }}
+          />
+        )}
+        {fields(shown.customer)}
+      </DictationForm>
       <Photos form={() => latest.current} report={report} stored={stored} busy={adding} setBusy={setAdding} />
       <View style={styles.end}>
         {storage === 'failed' ? (

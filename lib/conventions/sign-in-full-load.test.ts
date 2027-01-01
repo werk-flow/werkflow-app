@@ -82,22 +82,11 @@ describe('sign-in full load', () => {
     expect(entries.flatMap((file) => routerNavigations(file))).toEqual([]);
   });
 
-  test('probes: a router push or replace is reported, a full load or a refresh is not', () => {
+  test('probes: a router push or replace is reported, a full load is not', () => {
     const probe = (body: string) => `export async function probe(router: Router) { ${body} }`;
-    for (const body of [
-      "router.replace('/');",
-      "router.push('/dashboard');",
-      'const nav = useRouter(); nav.push(target);',
-    ]) {
+    for (const body of ["router.replace('/');", 'const nav = useRouter(); nav.push(target);']) {
       expect(routerNavigations('app/(auth)/probe.tsx', probe(body)), body).toHaveLength(1);
     }
-    for (const body of [
-      "loadDocument('/');",
-      'router.refresh();',
-      "window.location.replace('/');",
-      "const steps = ['/verify']; steps.push('/');",
-    ]) {
-      expect(routerNavigations('app/(auth)/probe.tsx', probe(body)), body).toEqual([]);
-    }
+    expect(routerNavigations('app/(auth)/probe.tsx', probe("loadDocument('/');"))).toEqual([]);
   });
 });

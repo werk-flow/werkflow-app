@@ -1,18 +1,12 @@
 import type { ReactElement } from 'react';
 
-import { MaintenanceRows, type MaintenanceColumn } from '@/components/service/maintenance-rows';
+import {
+  MaintenanceRowsSkeleton,
+  TWO_LINES,
+  type MaintenanceColumn,
+} from '@/components/service/maintenance-rows';
 import { ListPaginationSkeleton } from '@/components/shared/list-pagination';
-import { ListResultRow } from '@/components/shared/list-rows';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonRows } from '@/components/ui/skeleton-table';
-
-const TWO_LINES = (
-  <>
-    <Skeleton className="h-4 w-40 max-w-full" />
-    <Skeleton className="mt-1 h-3 w-24 max-w-full" />
-  </>
-);
 
 const CREATE_REPORT = (
   <ButtonSkeleton size="sm" variant="outline">
@@ -32,23 +26,7 @@ export const VISIT_COLUMNS: readonly MaintenanceColumn[] = [
 export function ServiceReportListSkeleton(): ReactElement {
   return (
     <>
-      <MaintenanceRows
-        columns={VISIT_COLUMNS}
-        stacked={[0, 1, 2].map((row) => (
-          <div key={row}>
-            <ListResultRow
-              loading
-              title=""
-              status={<Skeleton className="h-5 w-16" />}
-              subtitle=" "
-              meta={<span>&nbsp;</span>}
-            />
-            <div className="py-3.5 pt-0">{CREATE_REPORT}</div>
-          </div>
-        ))}
-      >
-        <SkeletonRows columns={VISIT_COLUMNS} rows={3} />
-      </MaintenanceRows>
+      <MaintenanceRowsSkeleton columns={VISIT_COLUMNS} rows={3} action={CREATE_REPORT} />
       <ListPaginationSkeleton />
     </>
   );

@@ -53,7 +53,9 @@ export const contractReplacements: BunPlugin = {
       if (
         args.importer.endsWith('auth-url-boundaries.tsx') ||
         args.importer.endsWith('reset-password-form.tsx') ||
-        args.importer.endsWith('otp-form.tsx')
+        args.importer.endsWith('otp-form.tsx') ||
+        // „Eintrag Details“ reads the job it links to.
+        args.importer.endsWith('use-entry-details-resolved-job.ts')
       )
         return { path: join(repository, 'lib/supabase/client.ts') };
     });
@@ -445,6 +447,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
         args.importer.endsWith('billing-row.tsx') ||
         args.importer.endsWith('service-list-rows.tsx') ||
+        args.importer.endsWith('/service/maintenance-lists.tsx') ||
         /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
         args.importer.endsWith('work-handover-next-step.tsx') ||
         args.importer.endsWith('work-handover-section.tsx') ||
@@ -460,6 +463,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('time-account-overview-lists.tsx') ||
         args.importer.endsWith('time-list-frame.tsx') ||
         args.importer.endsWith('time-period-findings.tsx') ||
+        args.importer.endsWith('/shared/intent-link.tsx') ||
         args.importer.endsWith('list-figures.tsx') ||
         args.importer.endsWith('list-rows.tsx') ||
         args.importer.endsWith('list-page-frame.tsx') ||
@@ -484,10 +488,10 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
         args.importer.endsWith('office-start-sections.tsx') ||
         args.importer.endsWith('owner-start.tsx') ||
-        args.importer.endsWith('job-record-facts.tsx') ||
+        args.importer.endsWith('weekly-figures-frame.tsx') ||
         args.importer.endsWith('text-link.tsx') ||
+        args.importer.endsWith('entry-details-summary.tsx') ||
         args.importer.endsWith('delete-org-dialog.tsx') ||
-        args.importer.endsWith('shared/section.tsx') ||
         args.importer.endsWith('client-duplicate-matches.tsx') ||
         args.importer.endsWith('standalone-screen.tsx') ||
         args.importer.endsWith('cancelled-checkout.tsx') ||
@@ -496,7 +500,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('ki-panel.tsx') ||
         args.importer.endsWith('ki-rows.tsx') ||
         args.importer.endsWith('ki-record-list.tsx') ||
-        /\/components\/service\/equipment-[^/]+\.tsx$/.test(args.importer)
+        /\/components\/service\/(?:equipment|maintenance-contract)-[^/]+\.tsx$/.test(args.importer)
       )
         return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
     });
@@ -536,6 +540,7 @@ export const contractReplacements: BunPlugin = {
         args.importer.endsWith('/incoming/values-form.tsx') ||
         args.importer.endsWith('use-document-library-navigation.ts') ||
         args.importer.endsWith('job-event-popover.tsx') ||
+        args.importer.endsWith('/shared/intent-link.tsx') ||
         args.importer.endsWith('support-filing-form.tsx') ||
         args.importer.endsWith('support-queue.tsx')
       )
@@ -592,6 +597,14 @@ export const contractReplacements: BunPlugin = {
           return { path: join(import.meta.dir, 'equipment-actions-boundaries.tsx') };
       },
     );
+    // The Wartungsvertrag's loading view reads its number from the address.
+    builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
+      if (args.importer.endsWith('maintenance-contract-skeleton.tsx'))
+        return { path: join(import.meta.dir, 'maintenance-contract-boundaries.tsx') };
+    });
+    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
+      path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
+    }));
     // The office job and project pages' own downloads, loaded in the browser.
     builder.onResolve({ filter: /^next\/dynamic$/ }, (args) => {
       if (
@@ -631,9 +644,16 @@ export const contractReplacements: BunPlugin = {
     builder.onResolve({ filter: /^@\/lib\/inventory\/reservation-actions$/ }, () => ({
       path: join(import.meta.dir, 'material-boundaries.ts'),
     }));
-    builder.onResolve({ filter: /^@\/lib\/jobs\/instruction-items-actions$/ }, () => ({
-      path: join(import.meta.dir, 'instruction-service-boundaries.ts'),
-    }));
+    // The steps' list reads whose saved ticks it may show.
+    builder.onResolve(
+      {
+        filter: /^@\/components\/(?:organization\/organization-context|user\/user-profile-context)$/,
+      },
+      (args) => {
+        if (args.importer.endsWith('use-job-instruction-item-list.ts'))
+          return { path: join(import.meta.dir, 'instruction-service-boundaries.ts') };
+      },
+    );
     builder.onResolve({ filter: /^@\/lib\/work-artifacts\/(?:customer-decision-)?actions$/ }, () => ({
       path: join(import.meta.dir, 'work-artifact-boundaries.ts'),
     }));
@@ -907,10 +927,11 @@ export const contractReplacements: BunPlugin = {
     });
     builder.onResolve({ filter: /^next\/link$/ }, (args) => {
       if (
-        args.importer.endsWith('worker-start-sections.tsx') ||
-        args.importer.endsWith('worker-start-current.tsx')
+        args.importer.endsWith('shared/section.tsx') ||
+        args.importer.endsWith('shared/list-day.tsx') ||
+        args.importer.endsWith('shared/list-day-visit.tsx')
       )
-        return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
+        return { path: join(import.meta.dir, 'prefetch-link-boundary.tsx') };
     });
     // The pathname of the `(auth)` layout's landing wipe, moved by the spec.
     builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
@@ -1033,7 +1054,9 @@ export const contractReplacements: BunPlugin = {
         ? join(repository, 'lib/data/background-read-client.ts')
         : join(
             import.meta.dir,
-            args.importer.endsWith('use-edit-project-form.ts') ||
+            args.importer.endsWith('work-list-preview.tsx') ||
+              args.importer.endsWith('use-edit-project-form.ts') ||
+              args.importer.endsWith('use-create-job-project-link.ts') ||
               args.importer.endsWith('use-suggested-record-number.ts')
               ? 'worker-job-list-boundaries.ts'
               : 'background-read-boundaries.ts',

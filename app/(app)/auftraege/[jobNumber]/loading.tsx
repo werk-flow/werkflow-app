@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { OfficeJobLoading } from '@/components/auftraege/job-detail/job-detail-content-loader';
+import { OfficeJobLoading } from '@/components/auftraege/job-detail/job-detail-content-intent';
 import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';

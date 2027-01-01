@@ -1,6 +1,6 @@
 'use client';
 
-import { useGroupRead } from '@/hooks/use-group-read';
+import { useGroupReadWith, useRouteRetry } from '@/hooks/use-group-read';
 import type { ProjectJobDocumentGroup } from '@/lib/documents/types';
 import type { ProjectMaterialSummary } from '@/lib/inventory/types';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
@@ -22,12 +22,13 @@ export type ProjectServerReads = PickerServerReads & {
 /** The project's regions keep their last read like the job's (`useJobReads`). */
 export function useProjectReads(reads: ProjectServerReads, projectId: string) {
   const { workLeadPanel } = reads;
+  const route = useRouteRetry();
   return {
-    ...usePickerReads(reads, projectId),
-    instructions: useGroupRead(reads.instructionItems, projectId),
-    artifacts: useGroupRead(reads.initialArtifacts, projectId),
-    documentGroups: useGroupRead(reads.jobDocumentGroups, projectId),
-    material: useGroupRead(reads.materialSummary, projectId),
-    lead: useGroupRead(workLeadPanel === 'failed' ? null : (workLeadPanel ?? null), projectId),
+    ...usePickerReads(reads, projectId, route),
+    instructions: useGroupReadWith(route, reads.instructionItems, projectId),
+    artifacts: useGroupReadWith(route, reads.initialArtifacts, projectId),
+    documentGroups: useGroupReadWith(route, reads.jobDocumentGroups, projectId),
+    material: useGroupReadWith(route, reads.materialSummary, projectId),
+    lead: useGroupReadWith(route, workLeadPanel === 'failed' ? null : (workLeadPanel ?? null), projectId),
   };
 }

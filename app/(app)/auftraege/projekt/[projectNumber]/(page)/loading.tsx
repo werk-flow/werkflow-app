@@ -1,4 +1,4 @@
-import { OfficeProjectLoading } from '@/components/auftraege/project-detail/office-project-loader';
+import { OfficeProjectLoading } from '@/components/auftraege/job-detail/job-detail-content-intent';
 import FieldJobLoading from '@/components/auftraege/work-pack/field-job-loading';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
@@ -11,7 +11,7 @@ export default function ProjectDetailLoading() {
   return <FieldJobLoading office={<OfficeProjectLoading />} field={<EmployeeProjectLoading />} />;
 }
 
-/** The page of an assigned employee, and the office's first frame while its own view is a download. */
+/** The page of an assigned employee. */
 function EmployeeProjectLoading() {
   return (
     <PageShell>

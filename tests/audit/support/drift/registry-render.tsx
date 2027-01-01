@@ -4,7 +4,8 @@ import * as lucide from 'lucide-react';
 import { parse as parseCss } from 'postcss';
 import { createElement, type ComponentProps, type ComponentType, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FileIcon, MaterialMarker } from '../../../../components/shared/record-rows';
+import { MaterialMarker } from '../../../../components/shared/material-marker';
+import { FileIcon } from '../../../../components/shared/record-rows';
 import { StatusPill, Badge } from '../../../../components/ui/badge';
 import { BUTTON_VARIANTS, Button } from '../../../../components/ui/button';
 import { Checkbox, ChecklistCheckbox } from '../../../../components/ui/checkbox';
@@ -123,16 +124,36 @@ export function registryProbeMarkup(): string {
 
 const ROOT = resolve(import.meta.dir, '../../../..');
 
-/** The files whose icons Grundlagen shows: its page and the registry parts it renders (lib/ui/foundation-page.test.ts). */
+/**
+ * The code whose icons Grundlagen shows: its page and the registry parts it renders. Each path stands at
+ * its read, so the plan can tell which changes reach the contracts (lib/testing/selection/read-paths.ts).
+ */
 function grundlagenSources(): string[] {
-  const inFolder = (folder: string, keep: RegExp): string[] =>
-    readdirSync(join(ROOT, folder))
-      .filter((name) => keep.test(name))
-      .map((name) => join(ROOT, folder, name));
+  const parts = (names: string[]): string[] => names.filter((name) => name.endsWith('.tsx'));
   return [
-    ...inFolder('tests/ui-contracts', /^foundation.*\.tsx$/),
-    ...inFolder('components/ui', /\.tsx$/),
-    ...inFolder('components/shared', /\.tsx$/),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-chat.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-comparison.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-content.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-controls.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-field-record.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-field-table.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-form.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-layers.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-lines.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-list.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-markers.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-page.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-parts.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-record.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-selection.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-status.tsx'), 'utf8'),
+    readFileSync(join(ROOT, 'tests/ui-contracts/foundation-tokens.tsx'), 'utf8'),
+    ...parts(readdirSync(join(ROOT, 'components/ui'))).map((name) =>
+      readFileSync(join(ROOT, 'components/ui', name), 'utf8'),
+    ),
+    ...parts(readdirSync(join(ROOT, 'components/shared'))).map((name) =>
+      readFileSync(join(ROOT, 'components/shared', name), 'utf8'),
+    ),
   ];
 }
 
@@ -155,8 +176,8 @@ export function glyphOf(icon: ComponentType): string {
 /** The Lucide icons that Grundlagen shows. */
 export function grundlagenGlyphs(): string[] {
   const names = new Set<string>();
-  for (const file of grundlagenSources())
-    for (const [, list = ''] of readFileSync(file, 'utf8').matchAll(LUCIDE_IMPORT))
+  for (const source of grundlagenSources())
+    for (const [, list = ''] of source.matchAll(LUCIDE_IMPORT))
       for (const entry of list.split(',')) {
         const name = entry
           .trim()

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
+import { clockDock, clockStatus, runningClockLauncher } from '../golden/support/steps/time-clock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {
@@ -370,6 +370,14 @@ test('a clock read that fails after the send keeps the clock-in apart from the s
   // Without network the held clock stays usable: a tap goes into the outbox behind the sent start.
   await setConnection(page, server, false);
   await expect(page.getByLabel('Zeitstatus')).toHaveText(/^Bereit/);
+  // Its actions work, and the sheet still says why it offers a retry.
+  await runningClockLauncher(page).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled();
+  await expect(sheet.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  await expect(sheet.getByRole('status')).toHaveText('Der Zeitstatus konnte nicht sicher geladen werden.');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
 
   server.stateFails = false;
   await setConnection(page, server, true);

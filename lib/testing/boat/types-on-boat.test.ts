@@ -1,32 +1,14 @@
-// Rule test: `types:generate -- --local` reads the stack on this machine only when that stack has
-// this tree's schema (CI, a Boat machine, or a shared stack whose ledger matches the tree), and
-// never falls back to the shared stack when Boat is unavailable.
-// check:changed scans .github/workflows/ci.yml
+// Rule test: `types:generate -- --local` reads the shared stack only while its ledger matches this
+// tree, takes CI's file only for the tree it was generated from, and staging's generated types match
+// the tree's only where its generator writes them differently.
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import {
-  acceptedCiTypes,
-  comparableWithStaging,
-  typesHereReason,
-  typesInputDigest,
-  typesOnBoat,
-  typesUnavailableNotice,
-} from './types-on-boat';
+import { acceptedCiTypes, comparableWithStaging, typesHereReason, typesInputDigest } from './types-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
-import { WORKFLOWS_FOLDER } from '../ci-workflow';
 
-const repositoryRoot = resolve(import.meta.dir, '../../..');
 const noDrift = { stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] };
-
-test("CI and a Boat machine read their own stack without asking the shared stack's ledger", () => {
-  const readDrift = () => {
-    throw new Error('read');
-  };
-  expect(typesHereReason({ CI: 'true' }, readDrift)).toBe('');
-  expect(typesHereReason({ WERKFLOW_BOAT_MACHINE: '1' }, readDrift)).toBe('');
-});
 
 test("a workstation reads the shared stack only while its ledger matches the tree's migrations", () => {
   expect(typesHereReason({}, () => noDrift)).toContain("exactly this tree's migrations");
@@ -37,14 +19,6 @@ test("a workstation reads the shared stack only while its ledger matches the tre
   expect(typesHereReason({}, () => undefined)).toBeUndefined();
   // A row `supabase migration repair` wrote matches by name and proves nothing about the SQL.
   expect(typesHereReason({}, () => ({ ...noDrift, unverified: ['repaired'] }))).toBeUndefined();
-});
-
-test('without a usable key the types come back as Boat unavailable, never from the shared stack', async () => {
-  const absent = await typesOnBoat('/nowhere', () => ({ kind: 'absent' }));
-  expect('unavailable' in absent && absent.unavailable).toContain('no Boat key');
-  expect(await typesOnBoat('/nowhere', () => ({ kind: 'unusable', reason: 'it expired.' }))).toEqual({
-    unavailable: 'it expired.',
-  });
 });
 
 // CI's SQL job checks out the pull request merged with main, so its file may be another tree's.
@@ -106,22 +80,4 @@ test("Staging types match when only a view column's nullability or a blank line 
   differs(types('string | null', 'id: string | null; metadata: Json | null; class: "a" | null;'));
   differs(types('string', 'id: number | null; metadata: Json | null; class: "a" | null;'));
   differs(types('string', 'id: string | null; metadata: Json | null;'));
-});
-
-test('the notice says nothing was written and names the way through CI', () => {
-  const notice = typesUnavailableNotice('this workstation has no Boat key.', 'CI has no run for abc.');
-  expect(notice).toContain('BOAT IS UNAVAILABLE: this workstation has no Boat key.');
-  expect(notice.join('\n')).toContain("holds main's migrations, never a\nbranch's");
-  expect(notice).toContain('CI: CI has no run for abc.');
-});
-
-// The three places that name the file's way home agree: the machine's script, the module and CI.
-test('the machine and CI leave the generated file where the workstation reads it', () => {
-  const read = (path: string) => readFileSync(resolve(repositoryRoot, path), 'utf8');
-  const remote = readFileSync(resolve(repositoryRoot, 'scripts/boat/remote-verify.sh'), 'utf8');
-  expect(remote).toContain('bun run types:generate -- --local && mkdir -p .agent-logs/types/generated');
-  expect(remote).toContain('cp packages/database-types/database.types.ts .agent-logs/types/generated/');
-  const ci = read(`${WORKFLOWS_FOLDER}/ci.yml`);
-  expect(ci).toContain('WERKFLOW_TYPES_ARTIFACT: ${{ runner.temp }}/database-types/database.types.ts');
-  expect(ci).toContain('name: database-types');
 });

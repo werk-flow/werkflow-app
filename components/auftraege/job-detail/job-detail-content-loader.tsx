@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import dynamic from 'next/dynamic';
 
 import { downloadJobDetailContent, loadJobDetailContent } from './job-detail-content-download';
@@ -31,12 +31,12 @@ export const WorkChargingBasisSection = dynamic(() =>
   import('./job-detail-content').then((mod) => mod.WorkChargingBasisSection),
 );
 
-// The office's loading view waits for the same download, so no field worker carries it either.
-// `RoleLoading` shows the light frame until it is there.
-export const OfficeJobLoading = lazy(() =>
-  loadJobDetailContent().then((mod) => ({ default: mod.JobRecordLoading })),
-);
-
+/**
+ * Beside the job page's data: starts the office page's download from wherever the office opens a
+ * job. It starts while rendering, because the page's reads hold back every effect. The route's
+ * `loading.tsx` must not import this file: the loading view would then download it after the click
+ * (`OfficeJobLoading` in `job-detail-content-intent.tsx`).
+ */
 export function JobDetailContentDownload() {
   useOfficeDownload(downloadJobDetailContent);
   return null;

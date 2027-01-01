@@ -5,7 +5,7 @@ import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
 import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
-import { Search, Wrench } from 'lucide-react';
+import { Navigation, Phone, Search, Wrench } from 'lucide-react';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
@@ -34,7 +34,8 @@ import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/s
 import { CalendarPage } from '@/components/shared/calendar-page';
 import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
-import { ListDay, dayRowClass } from '@/components/shared/list-day';
+import { ListDay, listDayRow } from '@/components/shared/list-day';
+import { ListDayVisit } from '@/components/shared/list-day-visit';
 import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
@@ -453,14 +454,38 @@ export function PageBlock() {
         <ListDay onCall={<OnCallNowSkeleton />}>
           <WorkerStartSkeleton />
         </ListDay>
-        <Button asChild size="choice" variant="ghost" className={dayRowClass(true)}>
-          <a href="#anlage">
-            Heizungsanlage
-            <StatusPill domain="work" state="in_progress" washed>
+        <ListDayVisit
+          status={
+            <StatusPill domain="work" state="in_progress">
               Läuft
             </StatusPill>
-          </a>
-        </Button>
+          }
+          time="Jetzt · 07:30–12:00"
+          title="Heizungsanlage"
+          work="Familie Berger"
+          place="Ahornweg 7, Kassel"
+          shortcuts={[
+            { icon: Navigation, label: 'Route', href: '#anlage' },
+            { icon: Phone, label: 'Anrufen', href: '#anlage' },
+          ]}
+          open={{ href: '#anlage', label: 'Einsatz öffnen', caption: 'Jetzt: Heizungsanlage' }}
+        />
+        <ul>
+          {listDayRow({
+            id: 'anlage',
+            href: '#anlage',
+            title: 'Heizungsanlage',
+            about: null,
+            next: null,
+            times: [],
+            current: true,
+            status: (
+              <StatusPill domain="work" state="in_progress" washed>
+                Läuft
+              </StatusPill>
+            ),
+          })}
+        </ul>
       </Group>
       <SelectionBlock />
       <Group

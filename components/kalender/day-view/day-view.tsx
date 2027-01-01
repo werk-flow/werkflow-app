@@ -8,7 +8,8 @@ import { DAY_NAME_COLUMN_PX, minutesIntoDay } from '@/lib/calendar/day-layout';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { OrgRole } from '@/lib/roles';
 import type { JobParkingContext } from '@/lib/parking/types';
-import { getHolidayContextDays, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
+import { dayHeaderLabel } from '@/lib/calendar/header-labels';
+import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { EntryChangeRequestMap, InteractiveCalendarSession, TimeEntry } from '@/lib/time-tracking/types';
 import type { CalendarMember } from '../members';
@@ -19,7 +20,7 @@ import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { NowIndicator, TimelineHeader, DAY_ROWS_CLASS } from '@/components/shared/calendar-timeline';
 import { useClock, useNowTick } from '../surface/use-now-tick';
 import { DayTimelineRow, type DayTimelineProps } from './day-timeline-row';
-import { DayViewList } from './day-view-list';
+import { DayViewList, type HiddenDayLayers } from './day-view-list';
 import { useDayCreateDrag } from './use-day-create-drag';
 import { useDayRows } from './use-day-rows';
 import { useDaySurface } from './use-day-surface';
@@ -47,16 +48,9 @@ export type DayViewProps = {
   verticalScroller: () => HTMLElement | null;
   /** Clears the member, team, dispatch, conflict and search filters. */
   onResetFilters: () => void;
+  hiddenLayers?: HiddenDayLayers;
   phone?: boolean;
 };
-
-/** The holiday or closure the day's header names. */
-function dayHeaderLabel(holidays: OrganizationHolidayCalendar, dateIso: string): string | null {
-  const year = Number(dateIso.slice(0, 4));
-  const holiday = getHolidayContextDays(holidays, year, year).find((day) => day.date === dateIso);
-  const closure = holidays.closureDays.find((day) => day.closureDate === dateIso);
-  return holiday?.name ?? (closure ? (closure.label ?? 'Betriebsruhe') : null);
-}
 
 /** The day view's clock, axis, rows and drag surface, in the order the view renders them. */
 function useDayViewState(props: DayViewProps) {
@@ -160,6 +154,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
         changeRequestMap={changeRequestMap}
         onSessionClick={onSessionClick}
         onResetFilters={props.onResetFilters}
+        hiddenLayers={props.hiddenLayers}
       />
     );
   }

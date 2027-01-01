@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, type ComponentProps } from 'react';
+import type { ComponentProps } from 'react';
 import dynamic from 'next/dynamic';
 
 import { useOfficeDownload, useOfficeRecord, type OfficeRecordProps } from '../job-detail/office-record-page';
@@ -27,10 +27,6 @@ export const ProjectOrdersSection = dynamic(() =>
 );
 export const ProjectChargingBasisSection = dynamic(() =>
   import('./office-project-content').then((mod) => mod.JobChargingBasisSection),
-);
-
-export const OfficeProjectLoading = lazy(() =>
-  loadOfficeProject().then((mod) => ({ default: mod.ProjectRecordLoading })),
 );
 
 export function OfficeProjectDownload() {

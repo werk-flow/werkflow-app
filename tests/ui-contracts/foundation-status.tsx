@@ -5,6 +5,7 @@ import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
 import { JOB_PRIORITY_LABELS, JOB_STATUS_LABELS, PROJECT_STATUS_LABELS } from '@/lib/jobs/types';
 import {
   MAINTENANCE_COVERAGE_STATUS_LABELS,
+  MAINTENANCE_DUE_STATUS_LABELS,
   MAINTENANCE_PLAN_STATUS_LABELS,
   MAINTENANCE_SCOPE_OUTCOME_LABELS,
 } from '@/lib/maintenance/types';
@@ -253,6 +254,7 @@ const DOMAINS: { readonly [D in StatusDomain]: Words<D> } = {
     words: { ...MAINTENANCE_PLAN_STATUS_LABELS, archived: 'Archiviert' },
   },
   maintenanceCoverage: { title: 'Anlage im Wartungsvertrag', words: MAINTENANCE_COVERAGE_STATUS_LABELS },
+  maintenanceDue: { title: 'Fällige Wartung', words: MAINTENANCE_DUE_STATUS_LABELS },
   serviceCase: { title: 'Servicefall', words: SERVICE_CASE_STATUS_LABELS },
   contractRenewal: {
     title: 'Vertrag nach einem Gerätetausch',

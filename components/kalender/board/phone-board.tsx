@@ -1,7 +1,7 @@
 'use client';
 
 import { type CSSProperties, useId } from 'react';
-import { cardProps } from '@/components/ui/card';
+import { listRowClassName } from '@/components/ui/list-row';
 import { InitialsStack } from '@/components/ui/avatar';
 import { getNameInitials } from '@/lib/members/profile-name';
 import {
@@ -203,8 +203,9 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
       ))}
       {empty && (
         <div
-          {...cardProps(
-            'min-h-11 flex-row items-center gap-2 rounded-sm bg-transparent px-3 py-0 text-action text-muted-foreground',
+          className={listRowClassName(
+            false,
+            'min-h-11 justify-start gap-2 rounded-sm bg-transparent py-0 text-action text-muted-foreground',
           )}
         >
           {dayNotice(props, person, date) ?? (
@@ -221,9 +222,9 @@ function phonePersonDay(props: PhoneProps, group: PhoneRow, column: BoardColumn)
 function phoneDayTitle(column: BoardColumn, label: string | undefined) {
   return (
     <div data-week-part="" className="flex flex-wrap items-baseline gap-2">
-      <span data-week-date="" className={cn('font-semibold', column.isToday && 'text-primary-text')}>
+      <b data-week-date="" className={cn('text-sm leading-normal', column.isToday && 'text-primary-text')}>
         {WEEKDAY_SHORT[column.weekday]} {formatRefusalDate(column.date)}
-      </span>
+      </b>
       {label && <span className="text-xs text-muted-foreground">{label}</span>}
     </div>
   );
@@ -270,10 +271,11 @@ function remainingPeople(props: PhoneProps, start: number, date: string) {
 const PREVIEW_BLOCKS = 10;
 export function phoneWeekPreview(props: PhoneProps) {
   const { model, phoneSelection, headerLabels } = props;
+  const { isManager } = props.actions;
   const rows: PhoneRow[] = [];
   const days = [];
   let remaining = PREVIEW_BLOCKS;
-  // Count both headings and cards. A search reset takes the space of three parts.
+  // In the office, count both headings and cards. A search reset takes the space of three parts.
   let partsLeft = model.searchHidesVisits ? 4 : 7;
   for (const column of model.columns) {
     const groups = [];
@@ -286,10 +288,10 @@ export function phoneWeekPreview(props: PhoneProps) {
         .slice(0, remaining - away)
         .map(({ job }) => previewVisit(props, person.key, job, column.date));
       const blocks = Math.max(1, away + visits.length);
-      partsLeft -= 1 + blocks;
+      partsLeft -= isManager ? blocks + 1 : 0;
       remaining -= blocks;
       let style: CSSProperties | undefined;
-      if (!remaining && props.actions.isManager) {
+      if (!remaining) {
         const space = phonePreviewSpace(items.away.length - away);
         for (let i = visits.length; i < items.jobs.length; i++) {
           const item = items.jobs[i];
@@ -301,7 +303,7 @@ export function phoneWeekPreview(props: PhoneProps) {
           marginBottom: remainingPeople(props, index + 1, column.date),
         };
       }
-      groups.push(loadingPhoneGroup(person, away, visits, style));
+      groups.push(loadingPhoneGroup(person, isManager, away, visits, style));
       if (!remaining) break;
     }
     days.push(

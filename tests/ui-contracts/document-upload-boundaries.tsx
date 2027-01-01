@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   DocumentBatchUploadDialog,
@@ -65,6 +66,8 @@ declare global {
     uiContractDeleted: string[];
     /** Another person deletes a file, and the page's next read arrives without it. */
     uiContractLoseFile: (name: string) => void;
+    /** The page's next read lists the file with this name and id. */
+    uiContractDeliverFile: (name: string, documentId: string) => void;
     /** The library saves a file in another folder, and the page's next read arrives without it. */
     uiContractMoveFile: (documentId: string, folderId: string | null) => void;
     /** The real version upload of the upload client, for the version retry contracts. */
@@ -312,7 +315,7 @@ export function DocumentVersionUploadContractFixture(): React.JSX.Element {
 
 /** The files of one record as the server hands them over; every name but a PDF's is a photo from a phone. */
 function useContractFiles(): OrganizationDocument[] {
-  const [files, setFiles] = useState(() =>
+  const [files, setFiles] = useState<OrganizationDocument[]>(() =>
     (window.uiContractFiles ?? []).map((name) => ({
       ...contractDocument(name, name),
       originalFileName: name.endsWith('.pdf') ? name : 'IMG_4711.jpg',
@@ -321,6 +324,9 @@ function useContractFiles(): OrganizationDocument[] {
   );
   useEffect(() => {
     window.uiContractLoseFile = (name) => setFiles((current) => current.filter((file) => file.id !== name));
+    // Drawn before it returns, so a spec can take the file away again right after.
+    window.uiContractDeliverFile = (name, documentId) =>
+      flushSync(() => setFiles((current) => [contractDocument(documentId, name), ...current]));
   }, []);
   return files;
 }

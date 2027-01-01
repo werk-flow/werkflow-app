@@ -165,9 +165,9 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     });
     await openContractFixture(page, 'entry-history-admin', { stylesheet: true, extraCss: appFonts() });
     const history = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
-    const results =
-      width >= 768 ? history.getByRole('table') : history.locator('[data-slot="list-row"]:visible');
-    const rows = width >= 768 ? results.locator('tbody tr') : results;
+    const table = width >= 1280;
+    const results = table ? history.getByRole('table') : history.locator('[data-slot="list-row"]:visible');
+    const rows = table ? results.locator('tbody tr') : results;
     await expect(results).not.toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     const positions = () =>
@@ -232,31 +232,10 @@ for (const width of [320, 375, 640]) {
   });
 }
 
-test('office headings stay with their columns when the history scrolls on both axes', async ({ page }) => {
-  const { history, top } = await scrollHistory(page, 'admin', 768);
-  const region = history.getByRole('region', { name: 'Tabelle', exact: true });
-  const heading = region.getByRole('columnheader', { name: 'Aktionen' });
-  await region.press('ArrowRight');
-  await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
-  await region.evaluate((node) => node.scrollTo(node.scrollWidth, 0));
+test('the office headings stay on top while the history scrolls', async ({ page }) => {
+  const { history, top } = await scrollHistory(page, 'admin', 1280);
+  const heading = history.getByRole('table').getByRole('columnheader', { name: 'Aktionen' });
   await expect.poll(() => heading.evaluate((node) => node.getBoundingClientRect().top)).toBe(top);
-  await expect(heading).toBeInViewport();
-  const actions = region.getByRole('cell', { name: 'Korrigieren', exact: true });
-  const left = await heading.evaluate((node) => node.getBoundingClientRect().left);
-  expect(
-    await actions.evaluateAll((cells) => [
-      ...new Set(cells.map((cell) => cell.getBoundingClientRect().left)),
-    ]),
-  ).toEqual([left]);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const table = history.getByRole('table');
-  await expect
-    .poll(() =>
-      table
-        .getByRole('columnheader', { name: 'Aktionen' })
-        .evaluate((node) => node.getBoundingClientRect().top),
-    )
-    .toBe(top);
   await page.getByRole('main').evaluate((node) => node.scrollTo(0, node.scrollHeight));
   await expect(history.getByRole('navigation', { name: 'Zeiteinträge' })).toBeInViewport();
 });

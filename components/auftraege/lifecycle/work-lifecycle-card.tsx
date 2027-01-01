@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  memo,
   useCallback,
   useLayoutEffect,
   useMemo,
@@ -9,6 +10,7 @@ import {
   type ComponentProps,
   type ReactElement,
 } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { useFieldTab } from '@/components/shared/field-record-slots';
 import { useLiveView } from '@/hooks/use-live-view';
@@ -110,11 +112,13 @@ export function WorkLifecycleLoadError(): ReactElement {
  */
 function useWorkLifecycleLiveView({
   initialSnapshot,
+  visitId,
   shownDialog,
   setRemoteUpdateDialog,
   onAnswer,
 }: {
   initialSnapshot: WorkLifecycleSnapshot | null;
+  visitId: string;
   shownDialog: WorkLifecycleDialogState | null;
   setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
   /** Runs as a read's answer commits, with its snapshot unless it failed. */
@@ -162,6 +166,7 @@ function useWorkLifecycleLiveView({
     },
     enabled: !!initialSnapshot,
     initialData: initialSnapshot ?? undefined,
+    visitId,
     resetKey: initialSnapshot && `${initialSnapshot.targetType}:${initialSnapshot.targetId}`,
     // The card's ReasonDialog flows suspend reads; the in-dialog hint offers
     // an immediate refresh while typing continues.
@@ -181,10 +186,12 @@ function useWorkLifecycleLiveView({
  */
 function useShownWorkLifecycle({
   initialSnapshot,
+  visitId,
   dialog,
   setRemoteUpdateDialog,
 }: {
   initialSnapshot: WorkLifecycleSnapshot | null;
+  visitId: string;
   dialog: WorkLifecycleDialogState | null;
   setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
 }) {
@@ -199,6 +206,7 @@ function useShownWorkLifecycle({
   const shownRef = useRef<typeof held>(null);
   const view = useWorkLifecycleLiveView({
     initialSnapshot,
+    visitId,
     shownDialog,
     setRemoteUpdateDialog,
     onAnswer: (answer, onlyEvents) => {
@@ -246,8 +254,9 @@ function useShownWorkLifecycle({
 /** The live snapshot, the open dialog, the optimistic execution state and the writes that follow them. */
 function useWorkLifecycleCardState({
   initialSnapshot,
+  visitId,
   fieldMode,
-}: Pick<WorkLifecycleCardProps, 'initialSnapshot'> & { fieldMode: boolean }) {
+}: Pick<WorkLifecycleCardProps, 'initialSnapshot'> & { visitId: string; fieldMode: boolean }) {
   const [dialog, setDialog] = useState<WorkLifecycleDialogState | null>(null);
   // Holds the dialog the remote change arrived under: identity comparison
   // hides the hint automatically once that dialog closes (the queued
@@ -257,6 +266,7 @@ function useWorkLifecycleCardState({
   const rowBusy = useBusyIds();
   const { view, confirmedSnapshot, setSnapshot, refreshDialog } = useShownWorkLifecycle({
     initialSnapshot,
+    visitId,
     dialog,
     setRemoteUpdateDialog,
   });
@@ -369,8 +379,15 @@ function viewOnRoute<View extends { isStale: boolean; replace: () => Promise<voi
   };
 }
 
-export function WorkLifecycleCard({
+/** The router renders its readers on every navigation, so only this part reads it, never the whole card. */
+export function WorkLifecycleCard(props: WorkLifecycleCardProps): ReactElement {
+  const { bfcacheId } = useRouter();
+  return <VisitedWorkLifecycleCard {...props} visitId={bfcacheId} />;
+}
+
+const VisitedWorkLifecycleCard = memo(function VisitedWorkLifecycleCard({
   initialSnapshot,
+  visitId,
   targetLabel,
   isManager,
   fieldMode = false,
@@ -378,8 +395,8 @@ export function WorkLifecycleCard({
   readOnly = false,
   office,
   route,
-}: WorkLifecycleCardProps): ReactElement {
-  const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
+}: WorkLifecycleCardProps & { visitId: string }): ReactElement {
+  const state = useWorkLifecycleCardState({ initialSnapshot, visitId, fieldMode });
   const tab = useFieldTab();
   const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
   if (!state) {
@@ -446,4 +463,4 @@ export function WorkLifecycleCard({
   if (!officeWork || !jobSteps?.record) return overview;
   if (failure) return jobSteps.record({ overview });
   return jobSteps.record(officeWork.work.recordParts(overview, header, view, jobSteps.status));
-}
+});

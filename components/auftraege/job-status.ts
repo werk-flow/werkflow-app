@@ -8,7 +8,7 @@ import {
   type ProjectStatusByJobs,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
-import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
+import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/status-labels';
 import type { StatusPillProps } from '@/components/ui/badge';
 
 /** What `StatusPill` shows for a job: its work state, or the legacy status without one. */

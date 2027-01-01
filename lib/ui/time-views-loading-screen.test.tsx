@@ -159,6 +159,8 @@ async function runFixture(): Promise<void> {
       assert.equal(screen.split('Ablehnen').length, 10, words);
       assert.equal(screen.split('Genehmigen').length, 8, words);
       assert.equal(screen.split('Stornieren').length, 4, words);
+      // time-queues.spec.ts measures the rows after the page's own code arrived. Here they end at the same width.
+      assert.ok(screen.includes('max-width:calc(var(--spacing) * 294)'), `the rows' width: ${words}`);
     }
     const history = entry.view === 'history';
     assert.equal(screen.includes(table), history && entry.role !== 'employee', `the table: ${words}`);

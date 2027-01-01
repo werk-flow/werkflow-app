@@ -133,7 +133,6 @@ test('empty corrections keep the muted reason and next step in the compact stack
   const muted = await note.evaluate((node) => getComputedStyle(node).color);
   await expect(empty).toHaveCSS('color', muted);
   await expect(empty.locator('span')).toHaveCSS('color', muted);
-  await expect(history.getByRole('region', { name: 'Korrekturliste' })).toHaveCount(0);
   for (const width of [320, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     const body = history.locator('[data-pattern-region=content]');

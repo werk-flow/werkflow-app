@@ -113,6 +113,9 @@ mock.module('@/lib/time-tracking/review-actions', () => ({
   getPendingSessions: seam('pending-sessions'),
   getPendingChangeRequests: seam('pending-change-requests'),
 }));
+mock.module('@/lib/weekly-numbers/reads', () => ({
+  readWeeklyOutcomeNumbers: seam('weekly-outcome-numbers'),
+}));
 mock.module('@/lib/personnel/target-actions', () => ({ getWeeklyTargets: seam('weekly-targets') }));
 mock.module('@/lib/vacation/actions', () => ({
   getOwnVacationOverview: seam('own-vacation-overview'),
@@ -126,6 +129,9 @@ mock.module('@/lib/jobs/instruction-items-actions', () => ({
   getProjectInstructionItems: seam('instruction-items'),
 }));
 mock.module('@/lib/jobs/list-actions', () => ({ getProjectJobPage: seam('project-job-page') }));
+mock.module('@/lib/jobs/work-list-read', () => ({
+  readWorkListPreview: seam('work-list-preview'),
+}));
 mock.module('@/lib/projects/actions', () => ({
   getNextProjectNumber: seam('next-project-number'),
   getProjectDetails: seam('project-details'),
@@ -490,6 +496,7 @@ const inputs: Record<string, unknown> = {
   'provisional-time-summary': { organizationId, userId: jobId },
   'profiles-by-ids': { userIds: [jobId] },
   'pending-session-details': [{ id: jobId, version: '2026-07-14T06:00:00.000Z' }],
+  'weekly-outcome-numbers': { organizationId },
   'pending-sessions': { organizationId },
   'pending-change-requests': { organizationId },
   'time-correction-requests': { organizationId, scope: 'approvals' },
@@ -570,6 +577,7 @@ const inputs: Record<string, unknown> = {
     dayPortion: 'full',
   },
   'project-job-page': { projectId: jobId, page: 2 },
+  'work-list-preview': { organizationId, targetType: 'job', targetId: jobId },
   'job-details': { jobId },
   'project-details': { projectId: jobId },
   'project-capability-requirements': { projectId: jobId },
@@ -590,6 +598,8 @@ const readerArguments: Record<string, unknown> = {
   'completed-maintenance-visits': { page: 2 },
   'organization-member-options': organizationId,
   'profiles-by-ids': [jobId],
+  // The reader takes the organization from the session.
+  'weekly-outcome-numbers': undefined,
   'pending-sessions': organizationId,
   'pending-change-requests': organizationId,
   'on-call-overview': organizationId,
@@ -709,6 +719,7 @@ for (const kind of [
   'responsibility-substitute-absences',
   'vacation-days-preview',
   'work-predecessor-search',
+  'work-list-preview',
   'time-correction-planned-visits',
   'global-search',
 ]) {

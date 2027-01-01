@@ -18,6 +18,7 @@ export const CI_JOBS = [
   'plan',
   'lint',
   'fast',
+  'build',
   'sql',
   'components',
   'invoices',
@@ -35,7 +36,6 @@ export const ANDROID_SHARDS = FLOW_PARTS.map((shard) => ({ shard, groups: ANDROI
  * composites of .github/actions call them.
  * - `install`: the pinned Bun and Node, and the locked dependencies.
  * - `siblings`: the sibling clones beside the checkout that docs:check reads.
- * - `approval`: the owner's `approved: list growth` label of the pull requests whose growth the run tests.
  * - `stack-ports`: no new connection takes a port of the stack, a minute before it starts.
  * - `stack-environment`: the stack's environment file, starting the stack only when it is missing.
  * - `stack`: a fresh stack with every committed migration, published on loopback only.
@@ -45,7 +45,6 @@ export const ANDROID_SHARDS = FLOW_PARTS.map((shard) => ({ shard, groups: ANDROI
 export const PREPARE_STEPS = [
   'install',
   'siblings',
-  'approval',
   'stack-ports',
   'stack-environment',
   'stack',
@@ -67,7 +66,7 @@ type CiJobSpec = {
   prepare: readonly PrepareStep[];
   /** Its whole time, setup included, as ci.yml's `timeout-minutes`. */
   timeoutMinutes: number;
-  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, labels, a PR's body. */
+  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, a PR's body. */
   githubToken: boolean;
 };
 
@@ -85,7 +84,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     timeoutMinutes: 10,
     githubToken: true,
   },
-  // Alone on its runner: beside the unit suite it held the build back until Fast took 14 minutes
+  // Alone on its runner: beside the unit suite it stretched Fast to 14 minutes
   // (werk-flow/werkflow-planning#1228).
   lint: {
     name: 'Lint',
@@ -99,9 +98,19 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     name: 'Fast',
     needs: ['plan'],
     events: CI_EVENTS,
-    prepare: ['install', 'siblings', 'approval', 'stack-ports', 'stack-environment'],
+    prepare: ['install', 'siblings'],
     timeoutMinutes: 30,
     githubToken: true,
+  },
+  // The run's one production build. It waits for no gate, so the browser shards start minutes sooner
+  // (werk-flow/werkflow-planning#1564, a trial).
+  build: {
+    name: 'Build',
+    needs: ['plan'],
+    events: CI_EVENTS,
+    prepare: ['install', 'stack-ports', 'stack-environment'],
+    timeoutMinutes: 20,
+    githubToken: false,
   },
   sql: {
     name: 'SQL',
@@ -137,11 +146,11 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     timeoutMinutes: 45,
     githubToken: false,
   },
-  // A shard serves the fast job's build, so it needs that job instead of polling for it. A run whose
-  // lint failed cannot land, so it starts no shard either.
+  // A shard serves the build job's build, so it needs that job instead of polling for it. It doesn't
+  // wait for Lint or Fast: a failure there cancels the queue's run (ci.yml's stop jobs).
   browser: {
     name: 'Browser',
-    needs: ['plan', 'lint', 'fast'],
+    needs: ['plan', 'build'],
     events: AFTER_REVIEW,
     prepare: ['install', 'stack-ports', 'stack', 'env', 'playwright', 'playwright-packages'],
     timeoutMinutes: 45,
@@ -149,7 +158,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
   },
   check: {
     name: 'Check',
-    needs: ['plan', 'lint', 'fast', 'sql', 'components', 'invoices', 'android', 'browser'],
+    needs: ['plan', 'lint', 'fast', 'build', 'sql', 'components', 'invoices', 'android', 'browser'],
     events: CI_EVENTS,
     prepare: ['install'],
     timeoutMinutes: 10,

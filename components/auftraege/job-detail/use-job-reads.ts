@@ -2,15 +2,15 @@
 
 import { useMemo } from 'react';
 
-import { useRouterRefresh } from '@/components/ui/refresh-button';
 import type { ReadFailure } from '@/hooks/use-client-read';
-import { useGroupRead } from '@/hooks/use-group-read';
+import { useGroupReadWith, type useRouteRetry } from '@/hooks/use-group-read';
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { useJobGroupRead, useJobRouteRetry } from './job-route-retry';
 
 /** The reads that only fill a picker. Null: the read failed. */
 export type PickerServerReads = {
@@ -29,19 +29,21 @@ export type JobServerReads = PickerServerReads & {
   workLeadPanel?: WorkLeadPanel | 'failed' | undefined;
 };
 
+type RouteRetry = ReturnType<typeof useRouteRetry>;
+
 // Stable, so a picker without a first read keeps one identity across renders.
 const NO_MEMBERS: OrgMemberOption[] = [];
 const NO_ITEMS: InventoryPickerOption[] = [];
 const NO_LOCATIONS: InventoryLocation[] = [];
 
 /** What the pickers of a job or a project offer: the last read of the same record, with its failure inside. */
-export function usePickerReads(reads: PickerServerReads, recordId: string) {
-  const documents = useGroupRead(reads.documents, recordId);
-  const items = useGroupRead(reads.inventoryItems, recordId);
-  const locations = useGroupRead(reads.inventoryLocations, recordId);
-  const members = useGroupRead(reads.members, recordId);
+export function usePickerReads(reads: PickerServerReads, recordId: string, route: RouteRetry) {
+  const documents = useGroupReadWith(route, reads.documents, recordId);
+  const items = useGroupReadWith(route, reads.inventoryItems, recordId);
+  const locations = useGroupReadWith(route, reads.inventoryLocations, recordId);
+  const members = useGroupReadWith(route, reads.members, recordId);
   // Every failure retries through the one route refresh that reads them all again.
-  const { refresh: retry, isPending: retrying } = useRouterRefresh();
+  const { refresh: retry, isPending: retrying } = route;
   const failures = useMemo(() => {
     const failure = (message: string): ReadFailure => ({ message, retry, retrying });
     return {
@@ -69,12 +71,12 @@ export function usePickerReads(reads: PickerServerReads, recordId: string) {
  */
 export function useJobReads(reads: JobServerReads, jobId: string) {
   const { workLeadPanel } = reads;
-  const instructions = useGroupRead(reads.instructionItems, jobId);
-  const artifacts = useGroupRead(reads.initialArtifacts, jobId);
-  const lines = useGroupRead(reads.materialLines, jobId);
-  const lead = useGroupRead(workLeadPanel === 'failed' ? null : (workLeadPanel ?? null), jobId);
+  const instructions = useJobGroupRead(reads.instructionItems, jobId);
+  const artifacts = useJobGroupRead(reads.initialArtifacts, jobId);
+  const lines = useJobGroupRead(reads.materialLines, jobId);
+  const lead = useJobGroupRead(workLeadPanel === 'failed' ? null : (workLeadPanel ?? null), jobId);
   return {
-    ...usePickerReads(reads, jobId),
+    ...usePickerReads(reads, jobId, useJobRouteRetry()),
     instructions,
     artifacts,
     lines,

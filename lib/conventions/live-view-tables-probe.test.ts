@@ -103,6 +103,18 @@ test('renamed imports, re-exports, shorthand reads and the background registry r
   ).toEqual([]);
 });
 
+test('a live view of the checklist steps without its visit is found, also through a shared table list', () => {
+  const view = (tables: string, visit = '') =>
+    plantedProbe({
+      'components/view.tsx': `import { TABLES } from '@/lib/tables';
+        export function View() { return useLiveView({ tables: ${tables}, read${visit} }); }`,
+      'lib/tables.ts': `export const TABLES = ['jobs', 'job_instruction_items'] as const;`,
+    }).stepViewsWithoutVisit();
+  expect(view('TABLES')).toEqual(['components/view.tsx::View::read']);
+  expect(view('TABLES', ', visitId: useRouter().bfcacheId')).toEqual([]);
+  expect(view("['jobs']")).toEqual([]);
+});
+
 test('SQL RPC helpers and cycles resolve to their published sources', () => {
   const sources = {
     'components/view.tsx': `export function View() { return useLiveView({ tables: [], read: () => admin.rpc('list_jobs') }); }`,
