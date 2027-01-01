@@ -123,6 +123,7 @@ test('a phone number the tool marked shows its warning on the card', async ({ pa
 test('„Ändern“ hands back to the composer with its draft', async ({ page }) => {
   await openWaitingCard(page);
   await composer(page).fill('Bitte erst morgen');
+  await expect(confirm(page)).toBeEnabled();
   await edit(page).click();
   await expect(composer(page)).toBeFocused();
   await expect(composer(page)).toHaveValue('Bitte erst morgen');

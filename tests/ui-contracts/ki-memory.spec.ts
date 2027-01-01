@@ -41,6 +41,19 @@ test('a save shows at once, and text typed while it is held stays after the save
   await expect(note(page)).toHaveValue('Kurze Antworten, bitte.\nAngebote mit Skonto.\nIch bin Monteur.');
   await expect(changedNotice(page)).toHaveCount(0);
   await expect(save).toBeEnabled();
+
+  // Typed back to the text the save replaces: still the person's newer draft, not an untouched one.
+  await save.click();
+  await expectHeldWrite(page, 'save-person-memory', 'save-person-memory');
+  await note(page).fill('Kurze Antworten, bitte.\nAngebote mit Skonto.');
+  await answerHeldWrite(page, null);
+  await expect(save).toBeEnabled();
+  expect(await storedNote(page)).toEqual([
+    'Kurze Antworten, bitte.\nAngebote mit Skonto.\nIch bin Monteur.',
+    3,
+  ]);
+  await expect(note(page)).toHaveValue('Kurze Antworten, bitte.\nAngebote mit Skonto.');
+  await expect(changedNotice(page)).toHaveCount(0);
 });
 
 test('a note saved elsewhere replaces an untouched draft and keeps an edited one with its notice', async ({
@@ -150,6 +163,14 @@ test('restoring a version never submits or discards a draft', async ({ page }) =
   ]);
   expect(await storedNote(page)).toEqual(['Kurze Antworten, bitte.', 3]);
   await expect(page.getByRole('button', { name: 'Speichern' })).toBeEnabled();
+});
+
+test('an empty memory leaves the note editable', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractMemory = { content: '', version: 0, versions: [] };
+  });
+  await openContractFixture(page, 'ki-memory');
+  await expect(note(page)).toBeEditable();
 });
 
 test('a failed first read keeps Back and Retry without presenting a blank editable note', async ({
