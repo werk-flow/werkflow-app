@@ -228,3 +228,13 @@ export function waitForIos(id: string): void {
   const tip = ['com.apple.keyboard.preferences', 'DidShowContinuousPathIntroduction', '-bool', 'true'];
   output('xcrun', ['simctl', 'spawn', id, 'defaults', 'write', ...tip]);
 }
+
+/**
+ * Starts the simulator again, which keeps the installed app. A flow that broke off can leave a question of
+ * iOS on the screen, such as whether to open a link. It covers the app in every later flow.
+ */
+export function restartIos(id: string): void {
+  output('xcrun', ['simctl', 'shutdown', id]);
+  output('xcrun', ['simctl', 'boot', id]);
+  waitForIos(id);
+}

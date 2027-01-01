@@ -343,7 +343,7 @@ const RUNS_EVERY_FLOW = [
   "appCrashed: readdirSync(results, { encoding: 'utf8', recursive: true }).some( (file) => basename(file) === 'crash-report.txt', ), xctest, flows: files.map(",
   'if (next) { if (next.earlierFailure) process.exitCode = 1;',
   'console.warn(`::warning title=Maestro second start::${message}`);',
-  "appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\\n`); return maestro('flows-second-start', next.files, 2);",
+  "appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\\n`); restartIos(id); return maestro('flows-second-start', next.files, 2);",
   'if (!checks || !KEYBOARD_FAILED.test(says())) throw error;',
   "const folder = join(import.meta.dir, 'flows');",
   "const [choice, ...extra] = rest.filter((argument) => argument !== '--no-build' && argument !== '--queue');",
@@ -377,6 +377,7 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   ).toHaveLength(1);
   expect(lostLines(run.replace('if (next.earlierFailure) process.exitCode = 1;', ''))).toHaveLength(1);
   expect(lostLines(run.replace('next.files, 2', 'next.files, 1'))).toHaveLength(1);
+  expect(lostLines(run.replace('restartIos(id);', ''))).toHaveLength(1);
   // The proof that the stored day is encrypted runs behind the flows and fails the job too.
   expect(
     lostLines(run.replace('if (plain.length) throw new Error(', 'if (plain.length) console.warn(')),

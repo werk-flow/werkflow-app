@@ -25,6 +25,7 @@ import {
   iosSimulator,
   lostTaps,
   output,
+  restartIos,
   setButtonBar,
   waitForIos,
 } from './devices.ts';
@@ -361,6 +362,7 @@ try {
           console.warn(`::warning title=Maestro second start::${message}`);
           if (process.env.GITHUB_STEP_SUMMARY)
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\n`);
+          restartIos(id);
           return maestro('flows-second-start', next.files, 2);
         }
       }
