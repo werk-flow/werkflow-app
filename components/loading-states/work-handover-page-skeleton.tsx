@@ -7,9 +7,9 @@ import {
   HANDOVER_WORK_LABELS,
   RELEASE_STEP,
 } from '@/components/auftraege/handover/work-handover-frame';
+import { LoadingField } from '@/components/loading-states/loading-field';
 import { CALL_CUSTOMER, ROUTE_TO_CUSTOMER } from '@/components/shared/contact-actions';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
-import { Field } from '@/components/ui/field';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
@@ -86,9 +86,9 @@ export function WorkHandoverPageSkeleton({
               state: {
                 kind: 'loading',
                 skeleton: (
-                  <Field label="Übergabevermerk" required>
-                    <Skeleton className="h-16 w-full" />
-                  </Field>
+                  <LoadingField label="Übergabevermerk" required>
+                    <Skeleton className="h-15 w-full" />
+                  </LoadingField>
                 ),
               },
             },
