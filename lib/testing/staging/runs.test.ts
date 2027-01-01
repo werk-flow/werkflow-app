@@ -11,6 +11,8 @@ import {
   failureText,
   namedStep,
   redact,
+  retentionRefusals,
+  retireReason,
   runActorEmail,
   runActorsQuery,
   runMemberEmail,
@@ -164,9 +166,24 @@ describe('cleanup selection', () => {
     const selected = selectRuns([kept, own], [], RUN, NOW, 'own-member');
     expect(selected.map((run) => run.actorId)).toEqual(['own-member']);
   });
+
+  test('an actor with an unreadable creation time stays', () => {
+    expect(selectRuns([actor('actor-odd', RUN, 'yesterday')], organizations, null, NOW)).toEqual([]);
+  });
 });
 
 describe('retirement', () => {
+  test('any other refusal, alone or beside it, fails the cleanup instead', () => {
+    for (const attribute of [
+      'has_retained_documents',
+      'has_time_records has_retained_documents',
+      'has_retained_documents has_time_records',
+      'has_time_records_soon',
+      'HAS_TIME_RECORDS',
+    ])
+      expect(retireReason(retentionRefusals(attribute)), attribute).toBeNull();
+  });
+
   const retired = { ...actor('actor-retired', RUN, OLD), retiredMarker: 'has_time_records' };
   const stale = actor('actor-stale', '20261125-1400-0a0b0c', OLD);
   const member = {
