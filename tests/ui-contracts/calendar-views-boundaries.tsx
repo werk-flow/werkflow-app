@@ -855,7 +855,10 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
               cardsOpen={phone}
               jobs={[
                 ...monthJobs,
-                visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
+                {
+                  ...visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
+                  jobNumber: 'A-126',
+                },
                 {
                   ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),
                   endDateExclusive: '2026-06-13',

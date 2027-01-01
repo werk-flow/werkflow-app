@@ -96,6 +96,8 @@ test('a confirmed resize offers Undo whose returned failure is visible and relea
 
 test('resizing an expanded short visit follows its actual endpoint', async ({ page }) => {
   await expect(card(page, 'Kurzer Termin')).toHaveAccessibleName(/Kurzer Termin, 12:00–12:02/);
+  await card(page, 'Kurzer Termin').press('Enter');
+  expect(await page.evaluate(() => window.calendarViewContract.opened)).toContain('Kurzer Termin');
   const timeline = await dayTimeline(page, 'worker-2').boundingBox();
   if (!timeline) throw new Error('Missing timeline');
   await dragHandleBy(page, trailingResizeHandle(card(page, 'Kurzer Termin')), timeline.width / 24 / 2);

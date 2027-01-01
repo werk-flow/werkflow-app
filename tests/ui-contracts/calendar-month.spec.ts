@@ -92,7 +92,10 @@ test('a started span takes the first free lane after a crowded day and stays loc
   page,
 }) => {
   await expect(card(page, 'Solarthermie')).toHaveAttribute('data-locked', '');
-  await expect(card(page, 'Solarthermie')).toHaveAccessibleName(/begonnen oder vergangen/);
+  // Two appointments with the same title and time differ only by their job number.
+  await expect(card(page, 'Solarthermie')).toHaveAccessibleName(
+    /Solarthermie, A-126.*begonnen oder vergangen/,
+  );
   await page.getByRole('button', { name: 'Überschneidung' }).click();
   await expect(monthDay(page, '2026-06-10').getByRole('button', { name: /mehr/ })).toHaveCount(0);
   const span = card(page, 'Badsanierung');
