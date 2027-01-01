@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import type { Database } from '@werkflow/database-types';
 
 export const MAINTENANCE_COVERAGE_STATUSES = [
@@ -221,11 +222,7 @@ export type MaintenanceWorkspace = {
  */
 export type MaintenanceCatalogs = {
   templates: MaintenanceTemplateOption[];
-  followUpOwners: Array<{
-    userId: string;
-    name: string;
-    role: 'admin' | 'buero';
-  }>;
+  followUpOwners: ManagerAssigneeOption[];
 };
 
 export type MaintenancePlanInput = {

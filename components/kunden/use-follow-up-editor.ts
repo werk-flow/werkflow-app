@@ -8,6 +8,7 @@ import {
   transitionCustomerFollowUp,
   updateCustomerFollowUp,
 } from '@/lib/customer-relationships/actions';
+import { ASSIGNEE_UNAVAILABLE, describeFailure } from '@werkflow/copy/action-messages';
 import {
   formatBerlinDateTimeInput,
   parseBerlinDateTimeInput,
@@ -30,6 +31,8 @@ export type FollowUpDraft = {
   title: string;
   note: string;
   ownerUserId: string;
+  /** The owner the saved follow-up names, who may no longer be offered. */
+  savedOwner: { userId: string; name: string } | null;
   dueAt: string;
   sourceType: FollowUpSourceType | null;
   sourceId: string | null;
@@ -76,6 +79,7 @@ function newFollowUpDraft(
     title: '',
     note: '',
     ownerUserId: defaultOwner?.userId ?? '',
+    savedOwner: null,
     dueAt: initialDueAt(),
     sourceType: source?.type ?? null,
     sourceId: source?.id ?? null,
@@ -89,6 +93,7 @@ function existingFollowUpDraft(followUp: ClientFollowUp): FollowUpDraft {
     title: followUp.title,
     note: followUp.note ?? '',
     ownerUserId: followUp.ownerUserId,
+    savedOwner: { userId: followUp.ownerUserId, name: followUp.ownerName },
     dueAt: toDateTimeInput(followUp.dueAt),
     sourceType: followUp.sourceType,
     sourceId: followUp.sourceId,
@@ -173,6 +178,13 @@ interface FollowUpEditorState {
 }
 
 /** The follow-up dialog draft with its validation, save and row transitions. */
+const followUpSaveFailure = (code: string): string =>
+  describeFailure(
+    code,
+    { owner_not_found: ASSIGNEE_UNAVAILABLE },
+    'Die Nachfassaktion konnte nicht gespeichert werden.',
+  );
+
 export function useFollowUpEditor({
   clientId,
   currentUserId,
@@ -226,7 +238,7 @@ export function useFollowUpEditor({
         ? await updateCustomerFollowUp(clientId, followUpDraft.id, input)
         : await createCustomerFollowUp(clientId, input);
       if (!result.success) {
-        setFollowUpError('Die Nachfassaktion konnte nicht gespeichert werden.');
+        setFollowUpError(followUpSaveFailure(result.error));
         return;
       }
       setFollowUpDraft(null);
