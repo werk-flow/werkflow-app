@@ -255,13 +255,15 @@ describe('a short rest', () => {
       setup: { hasCompletePolicy: true, hasAccount: true },
       targetsByDate: targets('schedule'),
       policy,
-      intervals: work.map(([from, to, kind = 'work']) => ({
-        sourceId: from,
-        startedAt: new Date(`${from}:00+02:00`).toISOString(),
-        endedAt: new Date(`${to}:00+02:00`).toISOString(),
-        activityKind: kind,
-        allocationKind: 'internal',
-      })),
+      intervals: work.map(
+        ([from, to, kind]): TimeActivityInterval => ({
+          sourceId: from,
+          startedAt: new Date(`${from}:00+02:00`).toISOString(),
+          endedAt: new Date(`${to}:00+02:00`).toISOString(),
+          activityKind: kind ?? 'work',
+          allocationKind: 'internal',
+        }),
+      ),
       calculation: {
         ...UNCALCULATED,
         activityBuckets: bucketDates.map((localDate) => ({
