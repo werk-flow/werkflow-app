@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { appFonts } from './app-fonts';
-import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { confirmed, textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Archiving a contact or a work site from its dialog moves the row in the
@@ -701,7 +701,7 @@ for (const [entity, field, write] of [
     await save.click();
     await expectHeldWrite(page, write, write);
     await answerHeldWrite(page, null);
-    await expect(row).toHaveCount(1);
+    await expect(confirmed(row)).toHaveCount(1);
     await expect(edit).toBeEnabled();
     const key = await lastAttempt(page);
     expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
@@ -801,7 +801,7 @@ for (const [entity, field, write] of [
     await save.click();
     await expectHeldWrite(page, write, write, write.replace('create', 'update'));
     await answerHeldWrite(page, null);
-    await expect(page.getByRole('main').getByText('Echo', { exact: true })).toBeVisible();
+    await expect(confirmed(page.getByRole('main').getByText('Echo', { exact: true }))).toBeVisible();
     await expect(row).toHaveCount(0);
   });
 
@@ -823,6 +823,7 @@ for (const [entity, field, write] of [
     await expect(edited).toHaveCount(1);
     await expect(edited.getByRole('button', { name: `${entity} bearbeiten` })).toBeDisabled();
     await answerHeldWrite(page, null);
+    await expect(confirmed(edited)).toHaveCount(1);
     await expect(edited.getByRole('button', { name: `${entity} bearbeiten` })).toBeEnabled();
   });
 }
