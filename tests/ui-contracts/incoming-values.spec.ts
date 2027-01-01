@@ -21,11 +21,22 @@ const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls
 
 /**
  * Clicks a control in the facts column beside the original. A scroll of the page resizes that column in the
- * next frame, which moves its buttons. A click that scrolls by itself can press before that frame and release
- * after it, beside the button. After a scroll of its own, the click waits until the button rests.
+ * next frame, which moves its buttons. A click that scrolls the page by itself can press before that frame and
+ * release after it, beside the button. So the page goes to its end first, and the column gets its full height.
+ * The click may still scroll inside the column, which resizes nothing.
  */
 async function clickInFacts(control: Locator) {
-  await control.scrollIntoViewIfNeeded();
+  await control.evaluate(async (button) => {
+    const body = button.closest('[data-page-body]');
+    if (!body) throw new Error('The control is not in a page body.');
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    while (body.scrollTop + body.clientHeight < body.scrollHeight - 1) {
+      body.scrollTop = body.scrollHeight;
+      await nextFrame();
+      await nextFrame();
+    }
+    button.scrollIntoView({ block: 'nearest' });
+  });
   await control.click();
 }
 
