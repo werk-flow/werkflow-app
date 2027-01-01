@@ -151,7 +151,8 @@ const upsert = [
 ] as const;
 const adjust = [
   'adjustInventoryStock',
-  () => adjustInventoryStock({ itemId: foreignItemId, locationId: foreignLocationId, quantityDelta: 5 }),
+  () =>
+    adjustInventoryStock({ operationId, itemId: foreignItemId, locationId: ownLocationId, quantityDelta: 5 }),
 ] as const;
 const officeOnly = [
   ['getInventoryOverview', () => getInventoryOverview()],
@@ -384,3 +385,24 @@ await assertRefused(
   'one-call',
 );
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+
+// The dialog's id reaches the ledger. An older tab can still omit it.
+const adjustment = { itemId: ownItemId, locationId: ownLocationId, quantityDelta: 5 };
+world.rpcCalls.length = 0;
+refuseForeignIds(world, new Map(), [{ quantity_after: 7 }]);
+for (const input of [{ ...adjustment, operationId }, adjustment]) {
+  assert.deepEqual(await adjustInventoryStock(input), { success: true, quantityAfter: 7 });
+}
+assert.deepEqual(
+  world.rpcCalls.map(({ name, args }) => [name, args.p_operation_id]),
+  [
+    ['record_inventory_movement', operationId],
+    ['record_inventory_movement', null],
+  ],
+);
+await assertRefused(
+  world,
+  [['adjustInventoryStock', () => adjustInventoryStock({ ...adjustment, operationId: 'invalid' })]],
+  { success: false, error: 'invalid_input' },
+  'none',
+);

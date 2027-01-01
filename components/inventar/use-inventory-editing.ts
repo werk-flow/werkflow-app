@@ -22,6 +22,7 @@ import {
   type StockDialogState,
 } from './inventory-form-state';
 import type { PendingLocationDraft } from './inventory-locations-view';
+import { getActionErrorMessage } from './job-material-dialog-model';
 import { parseDecimalInput } from '@/lib/ui/decimal';
 
 /** What the item and stock dialogs share: one error slot and the row indicator. */
@@ -271,6 +272,7 @@ function useInventoryStockAdjuster(
 ): StockAdjuster {
   const { showBanner } = useBanner();
   const [stockDialog, setStockDialog] = useState<StockDialogState>(null);
+  const [operationId, setOperationId] = useState('');
   const stockSave = useServerAction(adjustInventoryStock);
 
   function handleStockSave() {
@@ -281,6 +283,7 @@ function useInventoryStockAdjuster(
     void (async () => {
       const result = await stockSave
         .run({
+          operationId,
           itemId,
           locationId: stockDialog.locationId,
           direction: stockDialog.direction,
@@ -289,7 +292,12 @@ function useInventoryStockAdjuster(
         })
         .catch(() => null);
       if (!result?.success) {
-        setFormError(getInventoryActionErrorMessage(result?.error ?? 'save_failed'));
+        const error = result?.error ?? 'save_failed';
+        setFormError(
+          error === 'material_idempotency_conflict'
+            ? getActionErrorMessage(error, 'take')
+            : getInventoryActionErrorMessage(error),
+        );
         return;
       }
       setStockDialog(null);
@@ -300,6 +308,7 @@ function useInventoryStockAdjuster(
 
   function openStockDialog(item: InventoryOverviewItem) {
     setFormError(null);
+    setOperationId(crypto.randomUUID());
     setStockDialog({
       item,
       locationId: item.stockByLocation[0]?.locationId ?? locations[0]?.id ?? '',
