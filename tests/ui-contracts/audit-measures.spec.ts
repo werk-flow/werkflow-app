@@ -407,7 +407,10 @@ test('the lab network read keeps the rows of a read that replaced an aborted one
   await expect.poll(() => network.inFlight()).toEqual([]);
   await expect.poll(() => network.quietForMs()).toBeGreaterThan(100);
 
-  const payload = network.read().payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
+  const { payloads, requests } = network.read();
+  // The step's total is the gated count, so it has to hold the aborted read too.
+  expect(requests).toBe(2);
+  const payload = payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
   expect(payload).toMatchObject({ requests: 2, rows: 90 });
 });
 

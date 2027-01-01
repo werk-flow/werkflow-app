@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { TaskFacts, taskFacts, taskHeading, taskLine } from '@/components/aufgaben/aufgaben-facts';
+import { ClipboardCheck } from 'lucide-react';
+import { taskHeading, taskLine } from '@/components/aufgaben/aufgaben-facts';
+import { TaskPreview } from '@/components/aufgaben/aufgaben-preview';
 import type { AttentionTask } from '@/lib/attention/types';
 
 test('a visit heading separates a job number containing a slash', () => {
@@ -34,8 +36,9 @@ test('equally named reports identify their work in the row and preview', () => {
       stateVersion: '1',
     };
     expect(taskLine(task, null)).toContain(targetLabel);
-    expect(renderToStaticMarkup(<TaskFacts facts={taskFacts(task, null)} />)).toContain(
-      `>${targetLabel}</dd>`,
-    );
+    const section = { key: 'artifact', title: 'Arbeitsnachweise', icon: ClipboardCheck } as const;
+    expect(
+      renderToStaticMarkup(<TaskPreview task={task} section={section} businessDate={undefined} />),
+    ).toContain(`>${targetLabel}</dd>`);
   }
 });
