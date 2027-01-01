@@ -38,7 +38,12 @@ test('changing a customer number checks for duplicates again and a refused numbe
   const first = { name: draft.name, clientType: 'gewerblich', customerNumber: '001-A' };
   await expectSaves(page, [['createClient', first]]);
   await expect(number).toBeDisabled();
-  await expect(dialog.getByRole('radio', { name: 'Privat', exact: true })).toBeDisabled();
+  // A press on the other type while the customer saves changes nothing.
+  const other = dialog.getByRole('radio', { name: 'Privat', exact: true });
+  await expect(other).toBeDisabled();
+  await other.click({ force: true });
+  await expect(other).not.toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Gewerblich' })).toBeChecked();
   await answerHeldWrite(page, 'possible_duplicates');
   await expect(dialog.getByText('Vielleicht schon Kunde')).toBeVisible();
   await number.fill('002-B');

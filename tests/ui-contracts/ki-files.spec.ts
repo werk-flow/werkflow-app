@@ -367,6 +367,10 @@ test('a changed resend after a refusal carries the file it still shows, and each
   await expect(timeline(page).getByText('Gelesen.')).toBeVisible();
   await expect(cards('Aufmaß.pdf')).toHaveCount(1);
   await expect(cards('Skizze.pdf')).toHaveCount(1);
+  // The kept file stands with the question that took it along, the removed one with the refused question.
+  await expect(timeline(page)).toContainText(
+    /Skizze\.pdf[^]*Lies bitte das Aufmaß\.[^]*Aufmaß\.pdf[^]*Lies bitte das Aufmaß\.[^]*Gelesen\./,
+  );
 });
 
 test('a changed resend from a new chat goes to the thread its refused message was saved in', async ({
@@ -434,6 +438,10 @@ test('after a reload, a changed resend from the new chat shows the refused messa
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
   await expect(timeline(page).getByText(text, { exact: true })).toBeVisible();
+  // The kept file stands with the changed question, the removed one with the refused question.
+  await expect(timeline(page)).toContainText(
+    /Skizze\.pdf[^]*Welche Teile fehlen\?[^]*Aufmaß\.pdf[^]*Welche Teile fehlen fürs Aufmaß\?/,
+  );
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
     for (const name of ['Skizze.pdf', 'Aufmaß.pdf']) {
