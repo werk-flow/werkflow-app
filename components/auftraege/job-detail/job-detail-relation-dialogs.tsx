@@ -7,7 +7,7 @@ import { updateJob } from '@/lib/jobs/actions';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { updateProject } from '@/lib/projects/actions';
-import type { JobWithDetails, Project } from '@/lib/jobs/types';
+import { openedRelations, type JobWithDetails, type Project } from '@/lib/jobs/types';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { projectNameOfOption } from '../forms/job-form-options';
 
@@ -57,7 +57,7 @@ async function saveJobDetailClient({
         return;
       }
     } else {
-      const result = await updateJob(liveJob.id, { clientId, expected: { clientId: liveJob.clientId } });
+      const result = await updateJob(liveJob.id, { clientId, expected: openedRelations(liveJob) });
       if (!result.success && result.error !== 'no_changes') {
         setClientSaveError(
           result.error === 'job_changed' ? CHANGED_MEANWHILE : 'Der Kunde konnte nicht gespeichert werden.',
@@ -100,7 +100,7 @@ async function saveJobDetailProject({
   try {
     result = await updateJob(liveJob.id, {
       projectId: chosenProject.value,
-      expected: { projectId: liveJob.projectId },
+      expected: { projectId: liveJob.projectId, ...openedRelations(liveJob) },
     });
   } catch {
     suppressRefreshRef.current = false;

@@ -149,9 +149,15 @@ const members: OrgMemberOption[] = [
 
 function JobPage(): ReactElement {
   const [liveJob, setLiveJob] = useState(job);
-  // A route refresh brings a colleague's title and duration.
+  // A route refresh brings a colleague's title, duration and effort.
   useEffect(() => {
-    const refresh = () => setLiveJob({ ...job, title: 'Heizkörper tauschen', estimatedDurationMinutes: 60 });
+    const refresh = () =>
+      setLiveJob({
+        ...job,
+        title: 'Heizkörper tauschen',
+        estimatedDurationMinutes: 60,
+        plannedWorkingMinutes: 150,
+      });
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);

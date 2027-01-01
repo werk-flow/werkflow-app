@@ -149,11 +149,22 @@ async function resolveJobCustomer(
     }
   | ActionFailure
 > {
-  const resultingClientId = resultingProjectId
-    ? (inheritedProjectClientId ?? null)
-    : input.clientId !== undefined
-      ? input.clientId || null
-      : existing.client_id;
+  // Another field's edit leaves the job's customer alone, also one the project does not have.
+  const keepsCustomer = input.expected && input.projectId === undefined && input.clientId === undefined;
+  const resultingClientId =
+    resultingProjectId && !keepsCustomer
+      ? (inheritedProjectClientId ?? null)
+      : input.clientId !== undefined
+        ? input.clientId || null
+        : existing.client_id;
+  // The form offers a customer only without a project: somebody linked the job to one meanwhile.
+  if (
+    input.expected &&
+    input.clientId !== undefined &&
+    input.projectId === undefined &&
+    resultingClientId !== (input.clientId || null)
+  )
+    return { success: false, error: 'job_changed' };
   const clientChanged = resultingClientId !== existing.client_id;
 
   // A customer change invalidates the previous customer's site/contact;
@@ -264,6 +275,10 @@ function jobUpdateArguments({
       : null;
   const opened = input.expected && {
     ...input.expected,
+    // A new project or customer opened with these three; one the edit leaves alone is not compared.
+    clientId: 'client_id' in updateData ? input.expected.clientId : undefined,
+    siteId: 'site_id' in updateData ? input.expected.siteId : undefined,
+    contactId: 'contact_id' in updateData ? input.expected.contactId : undefined,
     // A new date assesses the team again: the people the server read must still be the team.
     ...(assignmentArguments && finalSelectedUserIds
       ? { selectedUserIds: input.expected.selectedUserIds ?? finalSelectedUserIds }

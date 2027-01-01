@@ -1,7 +1,7 @@
 import type { UpdateJobInput } from '@/lib/jobs/actions';
 import type { AssignmentApproval } from '@/lib/qualifications/types';
 import type { OpenedJobValues } from '@/lib/jobs/action-schemas';
-import { type Job, type JobPriority, normalizeJobPlannedTime } from '@/lib/jobs/types';
+import { type Job, type JobPriority, normalizeJobPlannedTime, openedRelations } from '@/lib/jobs/types';
 import { editedMinutes } from '@/lib/jobs/planned-working';
 import { jobFormEditsSchedule, type JobVisitPlan } from '@/lib/jobs/visit-schedule';
 import { toLocalDateString } from '@/lib/utils';
@@ -107,9 +107,10 @@ export function buildEditJobInput(
   };
 
   const { changes, expected } = changedFields(opened, edited);
+  const relinks = changes.projectId !== undefined || changes.clientId !== undefined;
   return {
     ...changes,
-    expected,
+    expected: { ...expected, ...(relinks ? openedRelations(job) : {}) },
     assignmentApproval: approval ?? null,
     ...(changes.selectedUserIds ? { assignmentTeamSourceId: draft.assignmentTeamSourceId } : {}),
   };

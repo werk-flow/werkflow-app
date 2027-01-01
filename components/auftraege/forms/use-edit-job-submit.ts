@@ -117,9 +117,10 @@ export function useEditJobSubmit({ job, form, onOpenChange, onSuccess }: EditJob
         setConfirmedDateRemovalForWarning(false);
         onOpenChange(false);
         showBanner({ variant: 'success', message: 'Auftrag gespeichert.' });
-        // updateJob's response renders the route; 'no_changes' changed nothing.
+        // updateJob's response renders the route. 'no_changes' brings none, and the list would wait for it.
+        if (!result.success) return;
         await onSuccess?.({
-          job: result.success ? result.job : job,
+          job: result.job,
           ...(input.selectedUserIds ? { selectedEmployeeIds: input.selectedUserIds } : {}),
         });
       } catch {

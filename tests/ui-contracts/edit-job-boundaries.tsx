@@ -40,6 +40,8 @@ declare global {
       | 'project-failed';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
+    /** How often the dialog handed a saved job to the page. */
+    uiContractJobsHandedOver?: number;
     uiContractRelationsFailure?: boolean;
     uiContractHoldRelations?: boolean;
     uiContractReleaseRelations?: () => void;
@@ -133,6 +135,9 @@ export function EditJobContractFixture(): React.JSX.Element {
           job={shownJob}
           open={editOpen}
           onOpenChange={setEditOpen}
+          onSuccess={() => {
+            window.uiContractJobsHandedOver = (window.uiContractJobsHandedOver ?? 0) + 1;
+          }}
           selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
           members={[]}
           knownProject={undefined}

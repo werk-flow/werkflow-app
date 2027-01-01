@@ -358,6 +358,9 @@ export function toProject(row: ProjectRow): Project {
   };
 }
 
+/** The values a new project or customer can replace, as the job opened with them. */
+export const openedRelations = ({ clientId, siteId, contactId }: Job) => ({ clientId, siteId, contactId });
+
 export function normalizeJobPlannedTime(plannedTime: string | null | undefined): string | null {
   if (!plannedTime) return null;
 

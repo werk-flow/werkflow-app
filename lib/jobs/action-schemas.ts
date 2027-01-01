@@ -99,12 +99,23 @@ const jobEditSchema = z.object({
   expected: openedJobSchema.optional(),
 });
 
-/** An edit with opened values names one for each field it changes, and no other. */
+const RELATION_FIELDS: readonly string[] = [
+  'clientId',
+  'siteId',
+  'contactId',
+] satisfies (keyof OpenedJobValues)[];
+
+/**
+ * An edit with opened values names one for each field it changes, and no other. A new project or customer can
+ * replace the customer, the Einsatzort and the Ansprechpartner, so that edit names all three.
+ */
 function hasOpenedValues({ expected, ...edit }: z.output<typeof jobEditSchema>): boolean {
   if (!expected) return true;
-  return openedJobSchema
-    .keyof()
-    .options.every((field) => (edit[field] === undefined) === (expected[field] === undefined));
+  const relinks = edit.projectId !== undefined || edit.clientId !== undefined;
+  return openedJobSchema.keyof().options.every((field) => {
+    const changes = edit[field] !== undefined || (relinks && RELATION_FIELDS.includes(field));
+    return changes === (expected[field] !== undefined);
+  });
 }
 
 export const updateJobArgumentsSchema = z.object({

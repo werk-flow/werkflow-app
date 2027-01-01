@@ -15,7 +15,7 @@ type PendingSaveConfirmation = {
 export function useMetadataSectionState(fields: MetadataField[]) {
   const [editingFieldLabel, setEditingFieldLabel] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
-  const [openedValue, setOpenedValue] = useState('');
+  const [openedConfig, setOpenedConfig] = useState<MetadataFieldConfig | null>(null);
   const [pendingFieldLabel, setPendingFieldLabel] = useState<string | null>(null);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [pendingSaveConfirmation, setPendingSaveConfirmation] = useState<PendingSaveConfirmation | null>(
@@ -39,8 +39,8 @@ export function useMetadataSectionState(fields: MetadataField[]) {
     setEditingFieldLabel,
     editValue,
     setEditValue,
-    openedValue,
-    setOpenedValue,
+    openedConfig,
+    setOpenedConfig,
     pendingFieldLabel,
     setPendingFieldLabel,
     showDiscardDialog,
@@ -62,7 +62,7 @@ export type MetadataSectionState = ReturnType<typeof useMetadataSectionState>;
 /** Opening, switching, typing in and leaving a field's editor, with the discard question for unsaved changes. */
 export function createFieldNavigationHandlers(fields: MetadataField[], state: MetadataSectionState) {
   const { editingFieldLabel, pendingFieldLabel, isPending, hasUnsavedChanges } = state;
-  const { setEditingFieldLabel, setEditValue, setOpenedValue } = state;
+  const { setEditingFieldLabel, setEditValue, setOpenedConfig } = state;
   const { setPendingFieldLabel, setShowDiscardDialog, setSaveError } = state;
 
   const openFieldEditor = (fieldLabel: string) => {
@@ -71,7 +71,7 @@ export function createFieldNavigationHandlers(fields: MetadataField[], state: Me
 
     setEditingFieldLabel(fieldLabel);
     setEditValue(nextField.editableConfig.currentValue);
-    setOpenedValue(nextField.editableConfig.currentValue);
+    setOpenedConfig(nextField.editableConfig);
     setSaveError(null);
   };
 

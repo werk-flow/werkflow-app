@@ -372,6 +372,7 @@ assert.deepEqual(world.rpcCalls, []);
 
 // An edit sends its changed columns and beside them what the form opened with; the write refuses a stale one
 // (supabase/tests/work_atomic_writes.sql). In a project, a title edit leaves the customer it already has alone.
+const noRelations = { clientId: null, siteId: null, contactId: null };
 const sentChanges: unknown[] = [];
 world.rpc = ({ args }) => {
   sentChanges.push(args.p_changes);
@@ -391,19 +392,53 @@ world.tables.jobs?.push({
 });
 for (const edit of [
   { title: ' Bad ', expected: { title: 'Heizungswartung' } },
-  { clientId, location: '', expected: { clientId: null, location: ' Hof ' } },
+  { clientId, location: '', expected: { ...noRelations, location: ' Hof ' } },
 ])
   assert.deepEqual(await actions.updateJob(projectId, edit), { success: false, error: 'job_changed' });
-// A customer change clears the Einsatzort and the Ansprechpartner without an opened value for them.
-await actions.updateJob(assignedJobId, { clientId: '', expected: { clientId } });
-// An older tab and a link to a project send no opened values.
+// A customer change clears the Einsatzort and the Ansprechpartner, so it compares them too.
+await actions.updateJob(assignedJobId, { clientId: '', expected: { ...noRelations, clientId } });
+// So does a project with another customer; one with the job's own customer leaves all three alone.
+for (const linkedProjectId of [projectWithoutClientId, projectId])
+  await actions.updateJob(assignedJobId, {
+    projectId: linkedProjectId,
+    expected: { ...noRelations, projectId: null, clientId },
+  });
+// A job keeps its own customer in a project that has none.
+await actions.updateJob(ownClientJobId, { title: 'Bad', expected: { title: 'Heizungswartung' } });
+// An older tab sends no opened values.
 await actions.updateJob(projectId, { title: 'Bad' });
 assert.deepEqual(sentChanges, [
   { title: 'Bad', _expected: { title: 'Heizungswartung' } },
   { client_id: clientId, location: null, _expected: { client_id: null, location: ' Hof ' } },
-  { client_id: null, site_id: null, contact_id: null, _expected: { client_id: clientId } },
+  {
+    client_id: null,
+    site_id: null,
+    contact_id: null,
+    _expected: { client_id: clientId, site_id: null, contact_id: null },
+  },
+  {
+    project_id: projectWithoutClientId,
+    client_id: null,
+    site_id: null,
+    contact_id: null,
+    _expected: { project_id: null, client_id: clientId, site_id: null, contact_id: null },
+  },
+  { project_id: projectId, _expected: { project_id: null } },
+  { title: 'Bad', _expected: { title: 'Heizungswartung' } },
   { title: 'Bad', client_id: clientId },
 ]);
+// A colleague linked the job to a project meanwhile: its customer never replaces the chosen one unseen.
+assert.deepEqual(
+  await actions.updateJob(projectId, { clientId: '', expected: { ...noRelations, clientId } }),
+  { success: false, error: 'job_changed' },
+);
+// A new customer or project names the relations it opened with.
+for (const edit of [
+  { clientId: '', expected: { clientId } },
+  { projectId, expected: { projectId: null } },
+])
+  assert.deepEqual(await actions.updateJob(assignedJobId, edit), { success: false, error: 'invalid_input' });
+assert.equal(sentChanges.length, 7);
 world.tables.projects?.pop();
 world.tables.jobs?.pop();
 world.rpcCalls.length = 0;

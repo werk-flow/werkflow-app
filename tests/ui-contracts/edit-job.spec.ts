@@ -80,3 +80,20 @@ test('a title edit sends only the title with the one the dialog opened with, and
   ).toBeVisible();
   await expect(title).toHaveValue('Heizkörper spülen');
 });
+
+test('a save without changes closes the dialog and hands the page no job to wait for', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractSavedRelations = true;
+  });
+  await openContractFixture(page, 'edit-job');
+  await page.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  await expect(dialog.getByText('Wird geladen…', { exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-job');
+  await answerHeldWrite(page, 'no_changes');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Auftrag gespeichert.')).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractJobsHandedOver)).toBeUndefined();
+});

@@ -11,7 +11,6 @@ import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { formatSiteAddress } from '@/lib/clients/types';
 import {
   calculatePlannedWorkingMinutes,
-  editedMinutes,
   formatMinutesAsHoursInput,
   parseHoursInputToMinutes,
 } from '@/lib/jobs/planned-working';
@@ -76,8 +75,8 @@ function buildJobDetailIdentityFields({
         ? {
             type: 'text',
             currentValue: liveJob.title,
-            onSave: async (v, opened) => {
-              const result = await updateJob(liveJob.id, { title: v, expected: { title: opened } });
+            onSave: async (v) => {
+              const result = await updateJob(liveJob.id, { title: v, expected: { title: liveJob.title } });
               if (!result.success) {
                 throw jobSaveError(result.error, 'Failed to update title');
               }
@@ -93,10 +92,10 @@ function buildJobDetailIdentityFields({
         ? {
             type: 'textarea',
             currentValue: liveJob.description ?? '',
-            onSave: async (v, opened) => {
+            onSave: async (v) => {
               const result = await updateJob(liveJob.id, {
                 description: v,
-                expected: { description: opened },
+                expected: { description: liveJob.description },
               });
               if (!result.success) {
                 throw jobSaveError(result.error, 'Failed to update description');
@@ -116,12 +115,10 @@ function buildJobDetailIdentityFields({
         ? {
             type: 'select',
             currentValue: liveJob.priority,
-            onSave: async (v, opened) => {
+            onSave: async (v) => {
               const result = await updateJob(liveJob.id, {
                 priority: constrainedValue(Constants.public.Enums.job_priority, v, 'job priority'),
-                expected: {
-                  priority: constrainedValue(Constants.public.Enums.job_priority, opened, 'job priority'),
-                },
+                expected: { priority: liveJob.priority },
               });
               if (!result.success) {
                 throw jobSaveError(result.error, 'Failed to update priority');
@@ -205,10 +202,10 @@ function buildJobDetailScheduleFields({
               confirmLabel: 'Datum entfernen',
               loadingLabel: 'Wird gespeichert…',
             },
-            onSave: async (v, opened) => {
+            onSave: async (v) => {
               const result = await updateJobWithApprovals({
                 plannedDate: v || null,
-                expected: { plannedDate: opened || null },
+                expected: { plannedDate: liveJob.plannedDate },
               });
               // Taken back in the planning dialog: the job keeps its date.
               if (isPlanningWarning(result)) return;
@@ -229,10 +226,10 @@ function buildJobDetailScheduleFields({
         ? {
             type: 'time',
             currentValue: normalizeJobPlannedTime(liveJob.plannedTime) ?? '',
-            onSave: async (v, opened) => {
+            onSave: async (v) => {
               const result = await updateJobWithApprovals({
                 plannedTime: v || null,
-                expected: { plannedTime: opened || null },
+                expected: { plannedTime: normalizeJobPlannedTime(liveJob.plannedTime) },
               });
               // Taken back in the planning dialog: the job keeps its time.
               if (isPlanningWarning(result)) return;
@@ -250,13 +247,13 @@ function buildJobDetailScheduleFields({
 }
 
 /** A new duration fills the planned effort for the team; an effort that stays the same is not part of the edit. */
-function durationEdit(job: JobWithDetails, value: string, opened: string): Parameters<typeof updateJob>[1] {
+function durationEdit(job: JobWithDetails, value: string): Parameters<typeof updateJob>[1] {
   const estimatedDurationMinutes = parseHoursInputToMinutes(value);
   const plannedWorkingMinutes = calculatePlannedWorkingMinutes(
     estimatedDurationMinutes,
     job.assignments.length,
   );
-  const expected = { estimatedDurationMinutes: editedMinutes(opened, job.estimatedDurationMinutes) };
+  const expected = { estimatedDurationMinutes: job.estimatedDurationMinutes };
   if (plannedWorkingMinutes === job.plannedWorkingMinutes) return { estimatedDurationMinutes, expected };
   return {
     estimatedDurationMinutes,
@@ -283,8 +280,8 @@ function buildJobDetailEffortFields({
         ? {
             type: 'duration',
             currentValue: formatMinutesAsHoursInput(liveJob.estimatedDurationMinutes),
-            onSave: async (v, opened) => {
-              const result = await updateJobWithApprovals(durationEdit(liveJob, v, opened));
+            onSave: async (v) => {
+              const result = await updateJobWithApprovals(durationEdit(liveJob, v));
               // Taken back in the planning dialog: the job keeps its duration.
               if (isPlanningWarning(result)) return;
               if (!result.success) throw jobSaveError(result.error, 'Failed to update estimated duration');
@@ -303,10 +300,10 @@ function buildJobDetailEffortFields({
         ? {
             type: 'duration',
             currentValue: formatMinutesAsHoursInput(liveJob.plannedWorkingMinutes),
-            onSave: async (v, opened) => {
+            onSave: async (v) => {
               const result = await updateJob(liveJob.id, {
                 plannedWorkingMinutes: parseHoursInputToMinutes(v),
-                expected: { plannedWorkingMinutes: editedMinutes(opened, liveJob.plannedWorkingMinutes) },
+                expected: { plannedWorkingMinutes: liveJob.plannedWorkingMinutes },
               });
               if (!result.success) {
                 throw jobSaveError(result.error, 'Failed to update planned effort');
@@ -325,8 +322,11 @@ function buildJobDetailEffortFields({
         ? {
             type: 'text',
             currentValue: liveJob.location ?? '',
-            onSave: async (v, opened) => {
-              const result = await updateJob(liveJob.id, { location: v, expected: { location: opened } });
+            onSave: async (v) => {
+              const result = await updateJob(liveJob.id, {
+                location: v,
+                expected: { location: liveJob.location },
+              });
               if (!result.success) {
                 throw jobSaveError(result.error, 'Failed to update location');
               }
