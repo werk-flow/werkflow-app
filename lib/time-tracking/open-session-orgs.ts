@@ -99,10 +99,7 @@ export async function getOpenSessionOrgsForUserOnDay(
     logError('Error fetching org names for open-session check:', orgErr);
   }
 
-  const nameById = new Map<string, string>();
-  for (const o of orgs || []) {
-    nameById.set(o.id, o.name);
-  }
+  const nameById = new Map((orgs ?? []).map((org) => [org.id, org.name]));
 
   return [...openOrgIds].map((id) => ({
     organizationId: id,
