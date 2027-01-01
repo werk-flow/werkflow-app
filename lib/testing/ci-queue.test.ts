@@ -139,13 +139,20 @@ test('a failed jobs request fails the check instead of measuring fewer jobs', ()
 
 test('a week over the runner, Fast and browser ceilings names each of them', () => {
   writeRuns('pull_request', [11]);
-  writeJobs(11, [660, 660, 660], [ranJob(660)]);
+  // Two of the waits are long, so only a p90 sees them; the failed Fast runs end early and count for nothing.
+  writeJobs(
+    11,
+    [60, 60, 60, 60, 60, 60, 60, 660, 660],
+    [ranJob(660), ranJob(20, 'failure'), ranJob(20, 'failure')],
+  );
   writeRuns('full_run', [31]);
   writeJobs(
     31,
     [],
     [
+      ranJob(540, 'success', 'Full run / Browser 9'),
       ranJob(2700, 'cancelled', 'Full run / Browser 10'),
+      ranJob(540, 'success', 'Full run / Browser 11'),
       ranJob(1020, 'success', 'Full run / Component contracts 2'),
     ],
   );

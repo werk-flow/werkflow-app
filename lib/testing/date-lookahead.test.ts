@@ -31,7 +31,7 @@ test('a run day checks only offsets 1, 2, 3, 7 and 14, then the next month end a
     '2026-12-31 year turn',
   ]);
   // The new year in Berlin, while UTC still shows the old year.
-  expect(days.at(-1)?.instant).toBe('2026-12-31T23:30:00Z');
+  expect(days.at(-1)).toMatchObject({ instant: '2026-12-31T23:30:00Z', browser: false });
 });
 
 test('a failed suite date stays between checkpoints without adding browser work until it passes or arrives', () => {
