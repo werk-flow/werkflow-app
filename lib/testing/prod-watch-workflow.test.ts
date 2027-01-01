@@ -108,3 +108,26 @@ test('without its token a pass from the sparse checkout fails with a fixed verdi
     'gh api --paginate repos/owner/repo/issues?state=open&labels=ci-alert&per_page=100 --jq .[].title\n',
   );
 });
+
+test('a failed pass without a saved state opens the watcher alert at once', () => {
+  const { folder, calls, pass } = sparseCheckout();
+  const state = join(folder, 'state', 'state.json');
+  const run = pass(state);
+  expect(run.status).toBe(1);
+  expect(readFileSync(calls, 'utf8')).toContain('gh issue create --title Production alert: watcher');
+  expect(JSON.parse(readFileSync(state, 'utf8'))).toMatchObject({
+    failures: 1,
+    watcherReported: true,
+    lost: true,
+  });
+});
+
+test('a state the pass cannot save fails the run with a fixed verdict, never a path or a stack', () => {
+  const { folder, pass } = sparseCheckout();
+  writeFileSync(join(folder, 'blocked'), '');
+  const run = pass(join(folder, 'blocked', 'state.json'));
+  expect(run.status).toBe(1);
+  expect(run.stderr).toBe('');
+  expect(run.stdout).toMatch(/\nproduction: the state was not saved: \w+\n$/);
+  expect(run.stdout).not.toContain(folder);
+});

@@ -4,7 +4,9 @@
 // check:changed scans **/*.{[pP][nN][gG],[jJ][pP][gG],[jJ][pP][eE][gG],[gG][iI][fF],[wW][eE][bB][pP],[aA][vV][iI][fF]}
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { chmodSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { temporaryDirectory } from './temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 
@@ -25,4 +27,44 @@ test('a committed raster image lives only under a root that uses it, never as a 
     .filter((path) => /\.(png|jpe?g|gif|webp|avif)$/i.test(path))
     .filter((path) => !IMAGE_ROOTS.some((root) => path.startsWith(root)));
   expect(stray).toEqual([]);
+});
+
+// Answers like gh: `--jq` runs through real jq over the refs in $STUB/refs.json, which a failed listing lacks.
+const GH_STUB = `#!/usr/bin/env bash
+test -f "$STUB/refs.json" || { echo 'HTTP 502' >&2; exit 1; }
+jq -r "\${!#}" "$STUB/refs.json"
+`;
+
+/** Runs the weekly branch check against a `gh` that lists `branches`, or that fails without them. */
+function checkBranches(branches?: string[]) {
+  const stub = temporaryDirectory('pr-asset-branches-');
+  writeFileSync(join(stub, 'gh'), GH_STUB);
+  chmodSync(join(stub, 'gh'), 0o755);
+  if (branches)
+    writeFileSync(
+      join(stub, 'refs.json'),
+      JSON.stringify(branches.map((branch) => ({ ref: `refs/heads/${branch}` }))),
+    );
+  const result = spawnSync('bash', [join(repositoryRoot, '.github/scripts/pr-asset-branches.sh')], {
+    encoding: 'utf8',
+    env: {
+      NODE_ENV: 'test',
+      PATH: `${stub}:${process.env.PATH}`,
+      STUB: stub,
+      GITHUB_REPOSITORY: 'owner/repo',
+      GITHUB_OUTPUT: join(stub, 'output'),
+    },
+  });
+  return { status: result.status, printed: `${result.stdout}${result.stderr}` };
+}
+
+test('the weekly check fails and names every pr-assets branch', () => {
+  expect(checkBranches([])).toMatchObject({ status: 0 });
+  const found = checkBranches(['pr-assets/e7-c2-app-shell', 'pr-assets/e6-c3-screenshot-redraw']);
+  expect(found.printed).toContain('Delete: pr-assets/e7-c2-app-shell pr-assets/e6-c3-screenshot-redraw');
+  expect(found.status).toBe(1);
+});
+
+test('the weekly check fails when GitHub cannot list the branches', () => {
+  expect(checkBranches()).toMatchObject({ status: 1 });
 });
