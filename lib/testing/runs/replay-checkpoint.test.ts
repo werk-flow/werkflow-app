@@ -144,6 +144,7 @@ test('a second replay of the same test on the same world is refused with the exa
       replay('first-replay', 'failed', { diagnosticWorld: 'retained' }),
       replay('cleaned-replay', 'passed', { cleanedAt: '2026-10-05T02:00:00.000Z' }),
       replay('other-world', 'failed', { sourceRunKey: 'elsewhere', diagnosticWorld: 'retained' }),
+      replay('fresh-world', 'failed', { diagnosticWorld: 'fresh' }),
     ],
   });
   expect(problem).toContain('Diagnostic replay refused: first-replay (failed_retained), cleaned-replay');
