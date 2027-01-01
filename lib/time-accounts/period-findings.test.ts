@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { type PeriodDailyTarget, resolveEmployeeDailyTargets } from './period-daily-targets';
 import { employeeSetupGaps } from './period-results';
-import type { EmployeePeriodCalculation, TimeActivityInterval } from './types';
+import type { EmployeePeriodCalculation, TimeAccountPolicy, TimeActivityInterval } from './types';
 
 const { pushEmployeeFindings } = await import('./period-findings');
 const { getDateRange, hashPayload } = await import('./period-sources');
@@ -62,12 +62,13 @@ function findingsFor(input: {
   targetsByDate: Map<string, PeriodDailyTarget>;
   intervals?: TimeActivityInterval[];
   calculation?: EmployeePeriodCalculation;
+  policy?: TimeAccountPolicy;
 }): Array<Record<string, unknown>> {
   const findingPayload: Array<Record<string, unknown>> = [];
   pushEmployeeFindings({
     employee: EMPLOYEE,
     setupGaps: employeeSetupGaps(input.setup),
-    policiesByDate: new Map(DATES.map((date) => [date, null])),
+    policiesByDate: new Map(DATES.map((date) => [date, input.policy ?? null])),
     calculation: input.calculation ?? UNCALCULATED,
     intervals: input.intervals ?? [],
     targetsByDate: input.targetsByDate,
@@ -230,5 +231,94 @@ describe('recorded work on a day of absence', () => {
   test('is no conflict without an absence or without credited time', () => {
     expect(conflictIn(null)).toEqual([]);
     expect(conflictIn('vacation', 0)).toEqual([]);
+  });
+});
+
+describe('a short rest', () => {
+  const policy: TimeAccountPolicy = {
+    id: 'policy',
+    version: 1,
+    effectiveFrom: '2026-01-01',
+    creditRules: [],
+    supplementRules: [],
+    nightWindow: null,
+    vacationTreatment: 'paid',
+    sicknessTreatment: 'paid',
+    warningRules: [
+      { warningKind: 'rest_duration', enabled: true, severity: 'informational', thresholdMinutes: 660 },
+    ],
+  };
+  /** The days the warning names for work at these Berlin times (UTC+2 in September). */
+  const shortRestDays = (...work: Array<[from: string, to: string, kind?: 'break']>): unknown => {
+    const bucketDates = ['2026-09-07', '2026-09-08'];
+    const findings = findingsFor({
+      setup: { hasCompletePolicy: true, hasAccount: true },
+      targetsByDate: targets('schedule'),
+      policy,
+      intervals: work.map(
+        ([from, to, kind]): TimeActivityInterval => ({
+          sourceId: from,
+          startedAt: new Date(`${from}:00+02:00`).toISOString(),
+          endedAt: new Date(`${to}:00+02:00`).toISOString(),
+          activityKind: kind ?? 'work',
+          allocationKind: 'internal',
+        }),
+      ),
+      calculation: {
+        ...UNCALCULATED,
+        activityBuckets: bucketDates.map((localDate) => ({
+          localDate,
+          activityKind: 'work',
+          sourceSeconds: 3_600,
+          sourceMinutes: 60,
+          creditedSeconds: 3_600,
+          creditedMinutes: 60,
+          roundingDeltaSeconds: 0,
+          percentage: 100,
+          sourceIds: [],
+        })),
+      },
+    });
+    return findings.find((finding) => finding.finding_kind === 'rest_duration')?.explanation;
+  };
+
+  test.each(['2026-09-07T23:59', '2026-09-08T00:00'])(
+    'is named on the next morning after a shift that ends at %s',
+    (end) => {
+      expect(shortRestDays(['2026-09-07T16:00', end], ['2026-09-08T06:00', '2026-09-08T12:00'])).toEqual({
+        dates: ['2026-09-08'],
+      });
+    },
+  );
+
+  test('is not found inside a night shift, which the clock splits at 00:00', () => {
+    expect(
+      shortRestDays(['2026-09-07T20:00', '2026-09-08T00:00'], ['2026-09-08T00:00', '2026-09-08T04:00']),
+    ).toBeUndefined();
+  });
+
+  test.each([
+    ['2026-09-08T00:00', '2026-09-08T00:30'],
+    ['2026-09-07T23:45', '2026-09-08T00:15'],
+  ])('is not found in a night shift with a break from %s to %s', (from, to) => {
+    expect(
+      shortRestDays(['2026-09-07T20:00', from], [from, to, 'break'], [to, '2026-09-08T04:00']),
+    ).toBeUndefined();
+  });
+
+  test('starts with the end of work, not with the end of a break after it', () => {
+    expect(
+      shortRestDays(
+        ['2026-09-07T12:00', '2026-09-07T20:00'],
+        ['2026-09-07T20:00', '2026-09-07T20:30', 'break'],
+        ['2026-09-08T07:00', '2026-09-08T12:00'],
+      ),
+    ).toBeUndefined();
+  });
+
+  test('is not found after a shift to 00:00 with 11 hours of rest', () => {
+    expect(
+      shortRestDays(['2026-09-07T16:00', '2026-09-08T00:00'], ['2026-09-08T11:00', '2026-09-08T15:00']),
+    ).toBeUndefined();
   });
 });
