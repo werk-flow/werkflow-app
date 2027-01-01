@@ -72,6 +72,9 @@ test('only used or mapped cases stand open and short fields share a 44 px line o
   await folded.click();
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(last).toBeFocused();
+  await last.fill('4321');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'mapping');
 });
 test('a first save offers no examples or selected values and validates right beside each field', async ({
   page,
@@ -92,6 +95,7 @@ test('the business year can begin in December', async ({ page }) => {
   const month = page.getByRole('combobox', { name: 'Wirtschaftsjahr beginnt im' });
   await expect(month).toHaveText('Monat wählen');
   await month.click();
+  await expect(page.getByRole('option')).toHaveCount(12);
   await page.getByRole('option', { name: 'Dezember' }).click();
   await expect(month).toHaveText('Dezember');
 });
@@ -582,7 +586,10 @@ test('DATEV rejects full inputs instead of saving a valid prefix', async ({ page
   await street.fill(address);
   await postal.fill('12345678901');
   await country.pressSequentially('Schweiz');
+  await dialog.getByRole('button', { name: /Anderer Name/ }).click();
+  await expect(street).toBeHidden();
   await save.click();
+  await expect(street).toBeFocused();
   await expect(street).toHaveValue(address);
   await expect(street).toHaveAccessibleDescription(/höchstens 36 Zeichen/);
   await expect(postal).toHaveValue('12345678901');
