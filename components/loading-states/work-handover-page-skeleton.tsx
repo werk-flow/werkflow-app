@@ -9,6 +9,7 @@ import {
 } from '@/components/auftraege/handover/work-handover-frame';
 import { CALL_CUSTOMER, ROUTE_TO_CUSTOMER } from '@/components/shared/contact-actions';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
+import { Field } from '@/components/ui/field';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
@@ -78,6 +79,18 @@ export function WorkHandoverPageSkeleton({
               actions: [{ label: 'Entwurf speichern', icon: FilePenLine, outline: true, loading: true }],
               note: 'Arbeitsnachweise sind intern freigegeben. Dokumente müssen für das Kundenpaket bewusst ausgewählt werden.',
               state: { kind: 'loading', skeleton: sources },
+            },
+            {
+              id: 'freigabe',
+              title: 'Freigabe',
+              state: {
+                kind: 'loading',
+                skeleton: (
+                  <Field label="Übergabevermerk" required>
+                    <Skeleton className="h-16 w-full" />
+                  </Field>
+                ),
+              },
             },
           ],
           facts: [

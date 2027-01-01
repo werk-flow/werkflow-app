@@ -72,25 +72,35 @@ function WorkHandoverReopen({
   );
 }
 
+/** The way back the package offers now: a release can be withdrawn, a withdrawn one returned to the site. */
+export function offeredReopen({
+  packageState,
+  executionState,
+}: WorkHandoverWorkspace): keyof typeof REOPEN | null {
+  if (packageState === 'released') return 'withdraw';
+  return packageState === 'reopened' && executionState === 'execution_complete' ? 'correction' : null;
+}
+
 /** The withdrawal of a release, or the way back to the site once it was withdrawn. */
 export function reopenSections(
-  { packageState, executionState }: WorkHandoverWorkspace,
+  workspace: WorkHandoverWorkspace,
   review: WorkHandoverReview,
   actions: WorkHandoverActions,
 ): NonNullable<RecordGroups['main']> {
-  if (packageState === 'released')
+  const operation = offeredReopen(workspace);
+  if (operation === 'withdraw')
     return [
       {
         id: 'ruecknahme',
-        region: <WorkHandoverReopen operation="withdraw" review={review} actions={actions} />,
+        region: <WorkHandoverReopen operation={operation} review={review} actions={actions} />,
       },
     ];
-  if (packageState === 'reopened' && executionState === 'execution_complete')
+  if (operation === 'correction')
     return [
       section(
         'korrektur',
         'Korrektur',
-        <WorkHandoverReopen operation="correction" review={review} actions={actions} />,
+        <WorkHandoverReopen operation={operation} review={review} actions={actions} />,
       ),
     ];
   return [];

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { WorkHandoverGates } from '@/components/auftraege/handover/work-handover-gates';
-import type { WorkHandoverPackageState } from '@/lib/work-handover/types';
+import type { WorkHandoverPackageState, WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The office opens the handover of an execution-complete job for the first
@@ -124,6 +124,7 @@ const RELEASES = [NEWEST, releaseNumber(1)];
 type HandoverPatch = {
   packageVersion: number;
   packageState: WorkHandoverPackageState;
+  executionState?: WorkHandoverWorkspace['executionState'];
   selectedSourceKeys?: string[];
   releases?: typeof RELEASES;
   currentReleaseId?: string;
@@ -226,6 +227,47 @@ for (const [state, field, action, kind, newest] of [
       'a release that was taken back says so',
     ).toHaveText([newest, 'Freigabe 1 · Zurückgenommen']);
     await expect(main.getByRole('region', { name: 'Übergabe', exact: true })).toContainText(newest);
+  });
+}
+
+const IN_REVIEW: HandoverPatch = { packageVersion: 4, packageState: 'draft', selectedSourceKeys: [SOURCE] };
+const RELEASED: HandoverPatch = { packageVersion: 4, packageState: 'released' };
+const WITHDRAWN: HandoverPatch = { packageVersion: 4, packageState: 'reopened' };
+for (const { action, field, kind, before, after } of [
+  { action: 'Entwurf speichern', field: null, kind: 'save-draft', before: IN_REVIEW, after: RELEASED },
+  {
+    action: 'Übergabe zurücknehmen',
+    field: 'Grund für die Rücknahme',
+    kind: 'withdraw',
+    before: RELEASED,
+    after: WITHDRAWN,
+  },
+  {
+    action: 'Zur Korrektur in Ausführung geben',
+    field: 'Ausführung erneut öffnen',
+    kind: 'correction',
+    before: WITHDRAWN,
+    after: { ...WITHDRAWN, executionState: 'in_progress' },
+  },
+] as const) {
+  test(`a ${kind} refused because someone else was faster stays explained after its button is gone`, async ({
+    page,
+  }) => {
+    await openHandover(page, false);
+    await serverRender(page, before);
+    const main = page.getByRole('main');
+    const button = main.getByRole('button', { name: action });
+    if (field) await main.getByLabel(field).fill('Seriennummer fehlt im Bericht.');
+    await button.click();
+    await expectHeldWrite(page, kind);
+    await answerHeldWrite(page, 'work_handover_stale_version');
+    const refusal = main.getByRole('alert');
+    await expect(refusal).toHaveText('Die Übergabe wurde inzwischen geändert. Die Seite wird aktualisiert.');
+    await serverRender(page, { ...after, packageVersion: 5 });
+    await expect(button).toHaveCount(0);
+    await expect(refusal, 'the step takes the refusal over').toHaveText(
+      'Die Übergabe wurde inzwischen geändert. Die Seite wird aktualisiert.',
+    );
   });
 }
 

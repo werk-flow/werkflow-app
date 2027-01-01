@@ -6,8 +6,26 @@ import type { RecordStep } from '@/components/shared/record-groups';
 import { WORK_HANDOVER_READINESS_LABELS, type WorkHandoverWorkspace } from '@/lib/work-handover/types';
 import type { WorkHandoverReview } from './use-work-handover-review';
 import type { WorkHandoverActions } from './work-handover-actions';
-import { FeedbackText } from './work-handover-feedback';
+import { FeedbackText, type HandoverFeedback } from './work-handover-feedback';
 import { RELEASE_STEP } from './work-handover-frame';
+import { offeredReopen } from './work-handover-released';
+
+/**
+ * The answer the step gives. Release, withdrawal and correction change the package state, and the route
+ * refresh that follows unmounts the block they were started from, so the step confirms them. A refused
+ * draft, withdrawal or correction answers at its own button, until someone else's change removes that
+ * button: then the step says why nothing happened.
+ */
+function stepFeedback(
+  workspace: WorkHandoverWorkspace,
+  { canEdit, feedbackFor }: WorkHandoverReview,
+): HandoverFeedback | null {
+  const draft = feedbackFor('draft');
+  if (draft) return draft.tone === 'error' && !canEdit ? draft : null;
+  const reopened = feedbackFor('withdraw', 'correction');
+  if (reopened?.tone === 'error' && reopened.operation === offeredReopen(workspace)) return null;
+  return reopened ?? feedbackFor('preview', 'release', 'document');
+}
 
 /** What the page is for in the package's present state: release it, open its document, or wait for the site. */
 export function workHandoverStep(
@@ -15,18 +33,8 @@ export function workHandoverStep(
   review: WorkHandoverReview,
   actions: WorkHandoverActions,
 ): RecordStep {
-  const { activeClocks, preview, packageVersion, canEdit, canPreview, isBusy, anyBusy, feedbackFor } = review;
-  const reopened = feedbackFor('withdraw', 'correction');
-  // Release, withdrawal and correction change the package state, and the route refresh that follows
-  // unmounts the block they were started from. The step stays, so it confirms them. A refused
-  // withdrawal or correction answers at its own button, far below.
-  const feedback = (
-    <FeedbackText
-      feedback={
-        feedbackFor('preview', 'release', 'document') ?? (reopened?.tone === 'success' ? reopened : null)
-      }
-    />
-  );
+  const { activeClocks, preview, packageVersion, canEdit, canPreview, isBusy, anyBusy } = review;
+  const feedback = <FeedbackText feedback={stepFeedback(workspace, review)} />;
   if (canEdit)
     return {
       title: RELEASE_STEP.title,
