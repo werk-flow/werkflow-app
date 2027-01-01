@@ -1,5 +1,7 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { openMaterialQuantity, proposedMaterialQuantity } from '@werkflow/domain/material-line';
+import type { updateJobMaterialLine } from '@/lib/inventory/actions';
+import { applyMaterialLinePlan } from '@/lib/inventory/material-line-echo';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import { formatInventoryQuantity, INVENTORY_ITEM_TYPE_LABELS } from '@/lib/inventory/types';
 import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
@@ -14,6 +16,7 @@ export type MaterialDialogRow = {
   /** Names this position's take, use or return; every press of one dialog opening sends it, so a retry books once. */
   operationId: string;
   lineId: string | null;
+  opened?: Pick<JobMaterialLine, 'itemId' | 'preferredLocationId' | 'plannedQuantity' | 'notes'>;
   itemId: string;
   locationId: string;
   quantity: string;
@@ -51,7 +54,8 @@ export function materialDialogCatalog({
   return 'catalog';
 }
 
-type ValidatedMaterialRow = { row: MaterialDialogRow; quantity: number };
+type MaterialEdit = Parameters<typeof updateJobMaterialLine>[0];
+export type ValidatedMaterialRow = { row: MaterialDialogRow; quantity: number; edit?: MaterialEdit };
 
 export const NO_LOCATION_VALUE = '__no_location__';
 
@@ -171,6 +175,16 @@ export function buildDialogRow(
     key: line?.id ?? `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     operationId: crypto.randomUUID(),
     lineId: line?.id ?? null,
+    ...(mode === 'edit' && line
+      ? {
+          opened: {
+            itemId: line.itemId,
+            preferredLocationId: line.preferredLocationId,
+            plannedQuantity: line.plannedQuantity,
+            notes: line.notes,
+          },
+        }
+      : {}),
     itemId: item.id,
     locationId: getDefaultLocationId(item, locations, mode, line?.preferredLocationId),
     quantity: formatDecimalDe(defaultQuantity, 3),
@@ -262,6 +276,61 @@ export function addItemToDialogRows(
   return [...rows, buildDialogRow(item, locations, mode)];
 }
 
+export function preferredMaterialLocation(row: MaterialDialogRow): string | null {
+  return row.locationId && row.locationId !== NO_LOCATION_VALUE ? row.locationId : null;
+}
+
+function materialLineEdit(row: MaterialDialogRow, quantity: number): MaterialEdit | null {
+  const { opened, lineId } = row;
+  if (!opened || !lineId) return null;
+  const edit: MaterialEdit = { lineId, expected: {} };
+  const location = preferredMaterialLocation(row);
+  if (row.itemId !== opened.itemId) {
+    edit.itemId = row.itemId;
+    edit.expected.itemId = opened.itemId;
+  }
+  if (location !== opened.preferredLocationId) {
+    edit.preferredLocationId = location;
+    edit.expected.preferredLocationId = opened.preferredLocationId;
+  }
+  if (quantity !== opened.plannedQuantity) {
+    edit.plannedQuantity = quantity;
+    edit.expected.plannedQuantity = opened.plannedQuantity;
+  }
+  if (row.notes !== (opened.notes ?? '')) {
+    edit.notes = row.notes;
+    edit.expected.notes = opened.notes;
+  }
+  return edit;
+}
+
+/** A refresh may have changed any field the edit leaves alone. */
+export function materialEditEcho(
+  line: JobMaterialLine,
+  edit: MaterialEdit,
+  items: InventoryPickerOption[],
+  locations: InventoryLocation[],
+): JobMaterialLine | null {
+  const item =
+    edit.itemId === undefined ? itemFromLine(line) : items.find((entry) => entry.id === edit.itemId);
+  if (!item) return null;
+  const edited = applyMaterialLinePlan(line, {
+    item,
+    preferredLocationId:
+      edit.preferredLocationId === undefined ? line.preferredLocationId : edit.preferredLocationId,
+    preferredLocationName:
+      edit.preferredLocationId === undefined
+        ? line.preferredLocationName
+        : (locations.find((entry) => entry.id === edit.preferredLocationId)?.name ?? null),
+    plannedQuantity: edit.plannedQuantity ?? line.plannedQuantity,
+    notes: edit.notes ?? '',
+  });
+  // The billing decision belongs to the line even when the new article has a different default.
+  edited.isBillable = line.isBillable;
+  if (edit.notes === undefined) edited.notes = line.notes;
+  return edited;
+}
+
 /** Checks the dialog rows before booking; the first failing rule names the error code. */
 export function validateDialogRows(
   dialog: MaterialDialogState,
@@ -277,7 +346,13 @@ export function validateDialogRows(
       return { ok: false, error: 'location_required' };
     }
 
-    validatedRows.push({ row, quantity });
+    if (dialog.mode === 'edit') {
+      const edit = materialLineEdit(row, quantity);
+      if (!edit) return { ok: false, error: 'line_not_found' };
+      if (Object.keys(edit.expected).length) validatedRows.push({ row, quantity, edit });
+    } else {
+      validatedRows.push({ row, quantity });
+    }
   }
   return { ok: true, rows: validatedRows };
 }

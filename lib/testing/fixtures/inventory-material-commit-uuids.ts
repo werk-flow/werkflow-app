@@ -9,9 +9,10 @@ let readsAfterCommit = 0;
 let manager = true;
 let writeFailure = false;
 class Query {
-  private write = false;
   private organization: string | undefined;
-  constructor(private table: string) {}
+  constructor(private table: string) {
+    expect(table).not.toBe('job_material_lines');
+  }
   select(): this {
     return this;
   }
@@ -20,15 +21,6 @@ class Query {
     return this;
   }
   in(): this {
-    return this;
-  }
-  insert(row: { organization_id: string }): this {
-    this.write = true;
-    this.organization = row.organization_id;
-    return this;
-  }
-  update(): this {
-    this.write = true;
     return this;
   }
   async maybeSingle() {
@@ -42,14 +34,9 @@ class Query {
   }
   execute(): { data: Record<string, unknown> | null; error: { message: string } | null } {
     expect(this.organization).toBe('owned-org');
-    if (committed && !this.write) {
+    if (committed) {
       readsAfterCommit += 1;
       return { data: null, error: { message: 'Hydration offline' } };
-    }
-    if (this.write) {
-      if (writeFailure) return { data: null, error: { message: 'Write rejected' } };
-      committed = true;
-      writes += 1;
     }
     return {
       data: {
@@ -78,9 +65,9 @@ mock.module(resolve(root, 'lib/jobs/auth.ts'), () => ({
     context: { orgId: 'owned-org', userId: 'actor', isManagerOrAbove: manager },
   }),
 }));
-// plan_job_material: one write in the caller's organization that returns the line id.
+// Planning or editing makes one write in the caller's organization that returns the line id.
 async function rpc(name: string, args: { p_organization_id: string }) {
-  expect(name).toBe('plan_job_material');
+  expect(['plan_job_material', 'update_job_material_line']).toContain(name);
   expect(args.p_organization_id).toBe('owned-org');
   if (writeFailure) return { data: null, error: { message: 'Write rejected' } };
   committed = true;
@@ -106,7 +93,12 @@ const actions = [
       itemId: '00000000-0000-4000-8000-0000000000a2',
       plannedQuantity: 2,
     }),
-  () => updateJobMaterialLine({ lineId: '00000000-0000-4000-8000-0000000000a1', plannedQuantity: 2 }),
+  () =>
+    updateJobMaterialLine({
+      lineId: '00000000-0000-4000-8000-0000000000a1',
+      plannedQuantity: 2,
+      expected: { plannedQuantity: 1 },
+    }),
 ];
 for (const action of actions) {
   committed = false;
