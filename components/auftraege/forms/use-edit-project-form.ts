@@ -4,13 +4,18 @@ import { useClientRead } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { useState, useEffect, useRef, type RefObject } from 'react';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 
 export const ERROR_MESSAGES = {
   not_authorized: 'Du bist nicht berechtigt, Projekte zu verwalten.',
   name_or_description_required: 'Bitte gib mindestens einen Titel oder eine Beschreibung ein.',
+  project_changed: CHANGED_MEANWHILE,
+  site_client_mismatch: CHANGED_MEANWHILE,
+  site_requires_client: CHANGED_MEANWHILE,
+  contact_client_mismatch: CHANGED_MEANWHILE,
+  contact_requires_client: CHANGED_MEANWHILE,
   project_not_found: 'Projekt nicht gefunden.',
   client_not_found: 'Kunde nicht gefunden.',
   no_changes: 'Keine Änderungen vorgenommen.',
@@ -57,7 +62,7 @@ export function useEditProjectForm({ project, open, jobs }: EditProjectFormInput
     }
   };
 
-  useRefillEditProjectDraftOnOpen({
+  const opened = useRefillEditProjectDraftOnOpen({
     project,
     open,
     fields,
@@ -70,6 +75,7 @@ export function useEditProjectForm({ project, open, jobs }: EditProjectFormInput
   const formDisabled = isLoading;
 
   return {
+    opened,
     name: fields.name,
     setName: fields.setName,
     description: fields.description,
@@ -230,6 +236,7 @@ function useRefillEditProjectDraftOnOpen({
   resetFeedback,
   initializedProjectIdRef,
 }: EditProjectDraftRefillInput) {
+  const [opened, setOpened] = useState(project);
   useEffect(() => {
     if (!open) {
       initializedProjectIdRef.current = null;
@@ -238,6 +245,7 @@ function useRefillEditProjectDraftOnOpen({
     if (initializedProjectIdRef.current === project.id) return;
     initializedProjectIdRef.current = project.id;
 
+    setOpened(project);
     fields.setName(project.name);
     fields.setDescription(project.description ?? '');
     fields.setClientId(project.clientId ?? '');
@@ -255,6 +263,7 @@ function useRefillEditProjectDraftOnOpen({
     resetFeedback.setHasAttemptedSubmit(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fields and resetFeedback hold useState setters and the ref is stable; the draft refills only when the dialog opens or the project changes
   }, [open, project]);
+  return opened;
 }
 
 export type EditProjectForm = ReturnType<typeof useEditProjectForm>;

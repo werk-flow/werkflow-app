@@ -28,7 +28,11 @@ import {
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { createProjectInputSchema, updateProjectArgumentsSchema } from './action-schemas';
+import {
+  createProjectInputSchema,
+  type OpenedProjectValues,
+  updateProjectArgumentsSchema,
+} from './action-schemas';
 import { projectFieldClient } from '@/lib/jobs/field-work-pack';
 import { PROJECT_CREATION_REFUSALS, projectCreationColumns } from './creation';
 import { prepareProjectUpdate } from './update-preparation';
@@ -38,6 +42,7 @@ import { CUSTOMER_REFERENCE_REFUSALS, workWriteFailure } from '@/lib/jobs/write-
 
 const PROJECT_UPDATE_REFUSALS = [
   'project_not_found',
+  'project_changed',
   'name_or_description_required',
   'project_number_taken',
   ...CUSTOMER_REFERENCE_REFUSALS,
@@ -60,7 +65,9 @@ export type CreateProjectInput = {
   templateVersionId?: string;
 };
 
-export type UpdateProjectInput = Partial<Omit<CreateProjectInput, 'templateVersionId'>>;
+export type UpdateProjectInput = Partial<Omit<CreateProjectInput, 'templateVersionId'>> & {
+  expected?: OpenedProjectValues;
+};
 
 // ============================================
 // Result Types

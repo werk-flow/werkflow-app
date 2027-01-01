@@ -3,6 +3,7 @@ import 'server-only';
 import type { ActionFailure } from '@/lib/action-result';
 import { validateSiteAndContactForClient } from '@/lib/clients/site-contact-validation';
 import { loggedRead } from '@/lib/data/read-request-cache';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { z } from '@/lib/zod';
 import type { updateProjectArgumentsSchema } from './action-schemas';
@@ -14,7 +15,7 @@ type ProjectUpdateChanges = z.output<typeof updateProjectArgumentsSchema>['input
 function projectChangeColumns(
   input: ProjectUpdateChanges,
   customer: { clientChanged: boolean; resultingSiteId: string | null; resultingContactId: string | null },
-): Record<string, unknown> {
+): Record<string, unknown> | null {
   const updateData: Record<string, unknown> = {};
   if (input.name !== undefined) updateData.name = input.name.trim();
   if (input.description !== undefined) updateData.description = input.description?.trim() || null;
@@ -25,6 +26,15 @@ function projectChangeColumns(
   if (input.projectNumber !== undefined) updateData.project_number = input.projectNumber?.trim() || null;
   if (input.plannedStartDate !== undefined) updateData.planned_start_date = input.plannedStartDate || null;
   if (input.plannedEndDate !== undefined) updateData.planned_end_date = input.plannedEndDate || null;
+  if (Object.keys(updateData).length === 0) return null;
+  if (input.expected) {
+    // A repeat may find the new customer already stored. Its own site and contact then stay.
+    updateData._expected = openedColumns({
+      ...input.expected,
+      siteId: 'site_id' in updateData ? input.expected.siteId : undefined,
+      contactId: 'contact_id' in updateData ? input.expected.contactId : undefined,
+    });
+  }
   return updateData;
 }
 
@@ -50,6 +60,17 @@ export async function prepareProjectUpdate(
   );
   if (fetchError) return { success: false, error: 'load_failed' };
   if (!existing) return { success: false, error: 'project_not_found' };
+
+  const resultingClientId = input.clientId !== undefined ? input.clientId || null : existing.client_id;
+  const clientChanged = resultingClientId !== existing.client_id;
+  // Check before validating the site and contact against a different customer.
+  if (
+    input.expected?.clientId !== undefined &&
+    existing.client_id !== input.expected.clientId &&
+    (input.clientId === undefined || clientChanged)
+  ) {
+    return { success: false, error: 'project_changed' };
+  }
 
   const resultingName = input.name !== undefined ? input.name.trim() : existing.name.trim();
   const resultingDescription =
@@ -88,9 +109,6 @@ export async function prepareProjectUpdate(
     }
   }
 
-  const resultingClientId = input.clientId !== undefined ? input.clientId || null : existing.client_id;
-  const clientChanged = resultingClientId !== existing.client_id;
-
   // A customer change invalidates the previous customer's site/contact.
   const resultingSiteId =
     input.siteId !== undefined ? input.siteId || null : clientChanged ? null : existing.site_id;
@@ -112,8 +130,5 @@ export async function prepareProjectUpdate(
 
   const updateData = projectChangeColumns(input, { clientChanged, resultingSiteId, resultingContactId });
 
-  if (Object.keys(updateData).length === 0) {
-    return { success: false, error: 'no_changes' };
-  }
-  return { success: true, changes: updateData };
+  return updateData ? { success: true, changes: updateData } : { success: false, error: 'no_changes' };
 }

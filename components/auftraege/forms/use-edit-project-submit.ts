@@ -48,9 +48,10 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
 
     await runSubmit(async () => {
       try {
-        const result = await updateProject(project.id, editProjectUpdateInput(project, form));
+        const input = editProjectUpdateInput(form.opened, form);
+        const result = input ? await updateProject(project.id, input) : null;
 
-        if (!result.success && result.error !== 'no_changes') {
+        if (result && !result.success && result.error !== 'no_changes') {
           const message = describeFailure(result.error, ERROR_MESSAGES, 'Unbekannter Fehler');
           if (result.error === 'name_or_description_required') {
             setContentError(message);
@@ -70,8 +71,9 @@ export function useEditProjectSubmit({ project, form, onOpenChange, onSuccess }:
         // A partially failed assignment sync must stay visible (no-silent-failure
         // rule); the project itself is already saved at this point.
         showBanner(projectSavedBanner(failedAssignmentCount));
-        // updateProject's and updateJob's responses render the route; 'no_changes' changed nothing.
-        const savedProject = result.success ? result.project : project;
+        // The list waits for a new render after a write. No change means no response to wait for.
+        if (!result?.success && failedAssignmentCount === toLink.length + toUnlink.length) return;
+        const savedProject = result?.success ? result.project : project;
         await onSuccess?.(jobsKnown ? { project: savedProject, selectedJobIds } : { project: savedProject });
       } catch {
         setError('Ein unerwarteter Fehler ist aufgetreten.');

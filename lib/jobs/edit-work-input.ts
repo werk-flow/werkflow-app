@@ -1,4 +1,4 @@
-import type { UpdateProjectInput } from '@/lib/projects/actions';
+import type { CreateProjectInput, UpdateProjectInput } from '@/lib/projects/actions';
 import { toLocalDateString } from '@/lib/utils';
 import type { Project } from './types';
 
@@ -25,38 +25,49 @@ export function changedFields<
   return { changes, expected };
 }
 
-type ProjectDraft = Required<Omit<UpdateProjectInput, 'plannedStartDate' | 'plannedEndDate'>> & {
+type ProjectDraft = Required<
+  Omit<CreateProjectInput, 'plannedStartDate' | 'plannedEndDate' | 'templateVersionId'>
+> & {
   plannedStartDate: Date | undefined;
   plannedEndDate: Date | undefined;
 };
 
-/**
- * The update of the draft against the project. A field is sent when it
- * differs from the project, an empty string included: the action stores ''
- * as null, so clearing a description, customer, number or date is an update,
- * not an omission.
- */
+type OpenedProject = Pick<Project, keyof ProjectDraft>;
+
+export function openedProjectCustomer({
+  clientId,
+  siteId,
+  contactId,
+}: OpenedProject): Pick<Project, 'clientId' | 'siteId' | 'contactId'> {
+  return { clientId, siteId, contactId };
+}
+
+/** An empty string clears a value. A draft with no field changes can still change job links. */
 export function editProjectUpdateInput(
-  project: Pick<Project, keyof ProjectDraft>,
+  project: OpenedProject,
   form: ProjectDraft,
-): UpdateProjectInput {
-  const { name, description, clientId, siteId, contactId, projectNumber, plannedStartDate, plannedEndDate } =
-    form;
-  const nextDescription = description.trim();
-  const nextClientId = clientId && clientId !== 'none' ? clientId : '';
-  const nextProjectNumber = projectNumber.trim();
-  const nextPlannedStartDate = plannedStartDate ? toLocalDateString(plannedStartDate) : '';
-  const nextPlannedEndDate = plannedEndDate ? toLocalDateString(plannedEndDate) : '';
-  return {
-    name: name.trim(),
-    siteId,
-    contactId,
-    ...(nextDescription !== (project.description ?? '') ? { description: nextDescription } : {}),
-    ...(nextClientId !== (project.clientId ?? '') ? { clientId: nextClientId } : {}),
-    ...(nextProjectNumber !== (project.projectNumber ?? '') ? { projectNumber: nextProjectNumber } : {}),
-    ...(nextPlannedStartDate !== (project.plannedStartDate ?? '')
-      ? { plannedStartDate: nextPlannedStartDate }
-      : {}),
-    ...(nextPlannedEndDate !== (project.plannedEndDate ?? '') ? { plannedEndDate: nextPlannedEndDate } : {}),
+): UpdateProjectInput | null {
+  const opened = {
+    name: project.name,
+    description: project.description,
+    projectNumber: project.projectNumber,
+    plannedStartDate: project.plannedStartDate,
+    plannedEndDate: project.plannedEndDate,
+    ...openedProjectCustomer(project),
   };
+  const { changes, expected } = changedFields(opened, {
+    name: form.name.trim(),
+    description: form.description.trim(),
+    projectNumber: form.projectNumber.trim(),
+    plannedStartDate: form.plannedStartDate ? toLocalDateString(form.plannedStartDate) : '',
+    plannedEndDate: form.plannedEndDate ? toLocalDateString(form.plannedEndDate) : '',
+    clientId: form.clientId === 'none' ? '' : form.clientId,
+    siteId: form.siteId,
+    contactId: form.contactId,
+  });
+  if (Object.keys(changes).length === 0) return null;
+  if (changes.clientId !== undefined) Object.assign(expected, openedProjectCustomer(project));
+  else if (changes.siteId !== undefined || changes.contactId !== undefined)
+    expected.clientId = project.clientId;
+  return { ...changes, expected };
 }

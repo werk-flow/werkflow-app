@@ -370,6 +370,62 @@ assert.deepEqual(await actions.updateProject(projectId, { clientId: secondClient
 });
 world.rpcCalls.length = 0;
 
+// The action translates the opening values into exactly the columns the function compares.
+const rename = { name: 'North', expected: { name: 'Badsanierung' } };
+const changeClient = { clientId: secondClientId, expected: { clientId, siteId, contactId: null } };
+world.rpc = () => ({ data: savedProject, error: null });
+assert.ok((await actions.updateProject(projectId, rename)).success);
+assert.ok((await actions.updateProject(projectId, changeClient)).success);
+assert.ok((await actions.updateProject(projectId, { siteId: '', expected: { clientId, siteId } })).success);
+// After a lost answer the requested customer is already stored. Its own site and contact stay.
+const repeat = { clientId, expected: { clientId: secondClientId, siteId: null, contactId: null } };
+assert.ok((await actions.updateProject(projectId, repeat)).success);
+assert.deepEqual(
+  world.rpcCalls.map(({ args }) => args.p_changes),
+  [
+    { name: 'North', _expected: rename.expected },
+    {
+      client_id: secondClientId,
+      site_id: null,
+      contact_id: null,
+      _expected: { client_id: clientId, site_id: siteId, contact_id: null },
+    },
+    { site_id: null, _expected: { client_id: clientId, site_id: siteId } },
+    { client_id: clientId, _expected: { client_id: secondClientId } },
+  ],
+);
+world.rpcCalls.length = 0;
+world.revalidations.length = 0;
+for (const input of [
+  { name: 'North', expected: {} },
+  { ...rename, expected: { ...rename.expected, description: null } },
+  { ...rename, expected: { ...rename.expected, unknown: null } },
+  { siteId: '', expected: { siteId } },
+  { clientId: secondClientId, expected: { clientId, siteId } },
+]) {
+  assert.deepEqual(await actions.updateProject(projectId, input), { success: false, error: 'invalid_input' });
+}
+assert.deepEqual(await actions.updateProject(foreignProjectId, rename), {
+  success: false,
+  error: 'project_not_found',
+});
+assert.deepEqual(
+  await actions.updateProject(unassignedProjectId, {
+    siteId,
+    expected: { clientId, siteId: null },
+  }),
+  { success: false, error: 'project_changed' },
+);
+assert.equal(world.rpcCalls.length, 0);
+world.rpc = () => ({ data: null, error: { message: 'project_changed' } });
+assert.deepEqual(await actions.updateProject(projectId, rename), {
+  success: false,
+  error: 'project_changed',
+});
+assert.equal(world.rpcCalls.length, 1);
+assert.deepEqual(world.revalidations, []);
+world.rpcCalls.length = 0;
+
 // A project whose own or job material was taken or used keeps its material
 // history: the delete is refused with its reason before anything is deleted.
 world.tables.job_material_lines = [

@@ -281,6 +281,95 @@ select pg_temp.expect_refusal('delete of a foreign item', $sql$
 $sql$, 'item_not_found');
 select pg_temp.assert_work_unchanged('the refused calls');
 
+-- Project edits compare the fields the dialog opened with (20271222120228).
+create function pg_temp.edit_project(p_changes jsonb) returns public.projects
+language sql as $$
+  select public.update_project_with_jobs('26104150-0000-0000-0000-000000000010',
+    '26104150-0000-0000-0000-000000000040', p_changes)
+$$;
+grant execute on function pg_temp.edit_project(jsonb) to service_role;
+
+-- Even a write of the same values creates a new row version.
+create function pg_temp.project_versions() returns tid[]
+language sql as $$
+  select array[project.ctid, job.ctid] from public.projects project
+  join public.jobs job on job.project_id = project.id
+  where project.id = '26104150-0000-0000-0000-000000000040'
+    and job.id = '26104150-0000-0000-0000-000000000050'
+$$;
+grant execute on function pg_temp.project_versions() to service_role;
+
+savepoint project_edit;
+select pg_temp.expect_refusal('a customer change after a colleague chose a site', $sql$
+  select pg_temp.edit_project('{"client_id":"26104150-0000-0000-0000-000000000021",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020",
+    "site_id":null,"contact_id":"26104150-0000-0000-0000-000000000031"}}')
+$sql$, 'project_changed');
+select pg_temp.expect_refusal('a project edit with a list of opened values', $sql$
+  select pg_temp.edit_project('{"name":"North","_expected":[]}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a site edit without its opened site', $sql$
+  select pg_temp.edit_project('{"site_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a project edit with an unrelated opened value', $sql$
+  select pg_temp.edit_project('{"name":"North","_expected":{"name":"Badsanierung","description":null}}')
+$sql$, 'invalid_input');
+select pg_temp.assert_work_unchanged('a refused project edit with opened values');
+
+do $$
+declare
+  v_project public.projects;
+  v_versions tid[];
+  v_name constant jsonb := '{"name":"North","_expected":{"name":"Badsanierung"}}';
+  v_customer constant jsonb := '{"client_id":"26104150-0000-0000-0000-000000000021",
+    "site_id":null,"contact_id":null,"_expected":{"client_id":"26104150-0000-0000-0000-000000000020"}}';
+begin
+  -- A colleague clears the site through the previous build.
+  perform pg_temp.edit_project('{"site_id":null}');
+  v_project := pg_temp.edit_project(v_name);
+  if v_project.name is distinct from 'North' or v_project.site_id is not null then
+    raise exception 'the project name did not save or restored the cleared site';
+  end if;
+  v_versions := pg_temp.project_versions();
+  if pg_temp.edit_project(v_name) is distinct from v_project then
+    raise exception 'a repeated name edit did not return the saved project';
+  end if;
+  if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a repeated name edit wrote the project or its job';
+  end if;
+
+  perform pg_temp.expect_refusal('a stale name together with a customer change', $sql$
+    select pg_temp.edit_project('{"name":"South","client_id":"26104150-0000-0000-0000-000000000021",
+      "site_id":null,"contact_id":null,"_expected":{"name":"Badsanierung",
+      "client_id":"26104150-0000-0000-0000-000000000020"}}')
+  $sql$, 'project_changed');
+  if pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a stale name changed the project or its job';
+  end if;
+
+  v_project := pg_temp.edit_project('{"name":" North ","_expected":{"name":"North"}}');
+  if v_project.name is distinct from ' North ' then
+    raise exception 'a name edit of only outer blanks was mistaken for a repeated save';
+  end if;
+  v_project := pg_temp.edit_project(v_customer);
+  if v_project.client_id is distinct from '26104150-0000-0000-0000-000000000021' then
+    raise exception 'the project customer edit with opened values did not save';
+  end if;
+  v_versions := pg_temp.project_versions();
+  if pg_temp.edit_project(v_customer) is distinct from v_project then
+    raise exception 'a repeated customer edit did not return the saved project';
+  end if;
+  if v_versions is null or pg_temp.project_versions() is distinct from v_versions then
+    raise exception 'a repeated customer edit wrote the project or its job';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a site edit after the project customer changed', $sql$
+  select pg_temp.edit_project('{"site_id":"26104150-0000-0000-0000-000000000030",
+    "_expected":{"site_id":null,"client_id":"26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'project_changed');
+rollback to savepoint project_edit;
+
 -- The success paths.
 do $$
 declare

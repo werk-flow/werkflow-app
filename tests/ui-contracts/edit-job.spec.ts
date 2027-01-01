@@ -1,3 +1,4 @@
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { expect, test } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
@@ -87,4 +88,39 @@ test('a save without changes closes the dialog and hands the page no job to wait
   await expect(dialog).toHaveCount(0);
   await expect(visibleText(page, 'Auftrag gespeichert.')).toBeVisible();
   expect(await page.evaluate(() => window.uiContractJobsHandedOver)).toBeUndefined();
+});
+
+test('a project name edit keeps its opening value and the entered name after a conflict', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractOfficeProject = { failed: [] };
+  });
+  await openContractFixture(page, 'office-project-page');
+  await page.getByRole('main').getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Projekt bearbeiten' });
+  const name = dialog.getByLabel('Titel');
+  await expect(name).toHaveValue('Heizzentrale Nord');
+  await name.fill('North');
+  await page.evaluate((event) => {
+    window.uiContractOfficeProject = { failed: [], long: true };
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(
+    page.getByRole('heading', { name: /^Erneuerung/, level: 1, includeHidden: true }),
+  ).toBeAttached();
+
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const edit = { projectId: 'project', input: { name: 'North', expected: { name: 'Heizzentrale Nord' } } };
+  await save.click();
+  await expectHeldWrite(page, 'update-project');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual(edit);
+  await answerHeldWrite(page, 'project_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
+  await expect(name).toHaveValue('North');
+  await save.click();
+  await expectHeldWrite(page, 'update-project', 'update-project');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[1]?.input)).toEqual(edit);
+  await answerHeldWrite(page, 'project_changed');
+  await expect(dialog.getByText(CHANGED_MEANWHILE)).toBeVisible();
 });

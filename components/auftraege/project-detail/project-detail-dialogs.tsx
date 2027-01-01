@@ -13,6 +13,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { usePendingTask } from '@/hooks/use-server-action';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { openedProjectCustomer } from '@/lib/jobs/edit-work-input';
 import { updateJob } from '@/lib/jobs/actions';
 import type { Client, Job, Project } from '@/lib/jobs/types';
 import { updateProject, deleteProject } from '@/lib/projects/actions';
@@ -105,12 +107,14 @@ export function ProjectDetailDialogs({
         }}
       />
 
-      <ProjectDetailClientDialog
-        project={project}
-        liveClient={liveClient}
-        setLiveProject={setLiveProject}
-        dialogState={dialogState}
-      />
+      {dialogState.showClientDialog && (
+        <ProjectDetailClientDialog
+          project={liveProject}
+          liveClient={liveClient}
+          setLiveProject={setLiveProject}
+          dialogState={dialogState}
+        />
+      )}
 
       <ProjectDetailAssignJobsDialog project={project} setLiveJobs={setLiveJobs} dialogState={dialogState} />
 
@@ -130,18 +134,24 @@ function ProjectDetailClientDialog({
   dialogState,
 }: Pick<ProjectDetailDialogsProps, 'project' | 'liveClient' | 'setLiveProject' | 'dialogState'>) {
   const { showClientDialog, setShowClientDialog } = dialogState;
+  const [opened] = useState({ project, liveClient });
   const [clientSaveError, setClientSaveError] = useState<string | null>(null);
   const { run: runClientUpdateTask, isPending: isUpdatingClient } = usePendingTask();
 
   const handleClientSave = async (clientId: string) => {
     setClientSaveError(null);
     void runClientUpdateTask(async () => {
-      const result = await updateProject(project.id, {
+      const result = await updateProject(opened.project.id, {
         clientId,
+        expected: openedProjectCustomer(opened.project),
       }).catch(() => null);
       if (!result?.success) {
         // The dialog stays open on failure (no silent close-and-drop).
-        setClientSaveError('Der Kunde konnte nicht gespeichert werden.');
+        setClientSaveError(
+          result?.error === 'project_changed'
+            ? CHANGED_MEANWHILE
+            : 'Der Kunde konnte nicht gespeichert werden.',
+        );
         return;
       }
       setShowClientDialog(false);
@@ -152,11 +162,8 @@ function ProjectDetailClientDialog({
   return (
     <ClientAssignmentDialog
       open={showClientDialog}
-      onOpenChange={(open) => {
-        setShowClientDialog(open);
-        if (!open) setClientSaveError(null);
-      }}
-      currentClient={liveClient}
+      onOpenChange={setShowClientDialog}
+      currentClient={opened.liveClient}
       title="Kunde zum Projekt hinzufügen"
       isSaving={isUpdatingClient}
       saveError={clientSaveError}
