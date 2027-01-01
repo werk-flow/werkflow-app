@@ -199,7 +199,8 @@ test('a page rendered before the list read takes no newer step back, and the pag
   await readOthersChange(page, 1);
   await answerStepRead(page, {
     'item-1': null,
-    ...reworded('Leitung spülen', '2026-10-04T08:00:02.000Z'),
+    // One microsecond newer than the page, as the database writes it.
+    ...reworded('Leitung spülen', '2026-10-04T08:00:01.123124+00:00'),
     'item-3': { content: 'Dichtung tauschen', sortOrder: 2 },
   });
   await expect(step(page, 'Dichtung tauschen')).toBeVisible();
@@ -207,7 +208,7 @@ test('a page rendered before the list read takes no newer step back, and the pag
   // Rendered between the two changes: the older wording, the deleted step, not the new one. The
   // last step is the page's own news, so the test sees that this page has arrived.
   await renderPage(page, {
-    ...reworded('Leitung prüfen'),
+    ...reworded('Leitung prüfen', '2026-10-04T08:00:01.123123+00:00'),
     'item-4': { content: 'Druck prüfen', sortOrder: 3 },
   });
   await expect(step(page, 'Druck prüfen')).toBeVisible();
@@ -232,6 +233,17 @@ test.describe('behind Next’s own router queue', () => {
     await readOthersChange(page, 1);
     expect(await pageReads(page)).toBe(1);
   };
+
+  test('the job page’s refresh gate asks for the next page only after the last one', async ({ page }) => {
+    await openRouter(page);
+    await emitStep(page, 'item-2', OTHER_STAMP);
+    await page.clock.runFor(LIVE_TARGET_MS);
+    expect(await pageReads(page)).toBe(1);
+    await answerPage(page, 1, older);
+    await expect(step(page, 'Leitung prüfen')).toBeVisible();
+    await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+    expect(await pageReads(page)).toBe(2);
+  });
 
   // The list holds its newer steps against one page only (`isReadSincePage`), so of several pages
   // older than its read the router may show no more than one.
@@ -396,6 +408,7 @@ test('a refused tick is taken back, and the list is read until it knows the user
   await answerHeldWrite(page, 'toggle_failed');
   await expect(valve(page)).not.toBeChecked();
   expect(await stepReads(page)).toBe(1);
+  await expect(page.getByRole('alert')).toContainText('Der Status konnte nicht geändert werden.');
   // The user renames the other step while that read is open, so its list is older than the rows.
   const name = page
     .getByTestId('job-instruction-item')
