@@ -1,0 +1,101 @@
+lib/ui/ai-markdown.test.tsx#1	keep	yes	Model text from a poisoned document loads an image or links out and carries customer data away.	-
+lib/ui/ai-markdown.test.tsx#2	delete	no	The same link branch is proven on a saved answer; only a query and hash are extra. Fault: every link becomes text.	lib/ui/ai-thread-reads.test.ts#1 (href must equal /aufgaben)
+lib/ui/ai-markdown.test.tsx#3	delete	no	Outside address shown as text runs the same inline() branch. Fault: the address is dropped. That it is no link is #1.	lib/ui/ki-tool-rows.test.tsx "an injected question links nowhere" case (outside address stays visible as text); lib/ui/ai-markdown.test.tsx#1
+lib/ui/ai-markdown.test.tsx#4	keep	no	A changed inline or list pattern shows every AI answer with raw marks; no other test reads headings, lists and quotes.	-
+lib/ui/ai-markdown.test.tsx#5	delete	no	Fault: a finished block changes while streaming and renders again. Only render cost, and a browser contract counts the renders.	tests/ui-contracts/ki-chat.spec.ts "the message shows at once, unconfirmed until saved, and only the block being written renders"; lib/ui/ai-markdown.test.tsx#6
+lib/ui/ai-markdown.test.tsx#6	keep	no	A code block with an empty line falls apart into paragraphs in the answer.	-
+lib/ui/ai-markdown.test.tsx#7	keep	no	An unclosed opener that runs across later ones makes the pattern quadratic and freezes the page for seconds.	-
+lib/ui/ai-thread-reads.test.ts#1	keep	yes	Another person, organization or former member reads a chat; a poisoned saved answer loads something.	-
+lib/ui/app-layout-runtime.test.ts#1	keep	yes	The layout waits for optional clock reads on every page, seeds a false empty clock, or offers an unreleased area.	-
+lib/ui/board-search-hides-visits.test.ts#1	keep	no	A search whose match sits in a filtered-out team reads as a free week without a way back.	-
+lib/ui/board-search-hides-visits.test.ts#2	delete	no	Same expression over the same filtered rows as #1, only another filter feeds it.	lib/ui/board-search-hides-visits.test.ts#1
+lib/ui/board-search-hides-visits.test.ts#3	keep	no	A found visit on a collapsed team counts as not found, so the board claims an empty search.	-
+lib/ui/board-search-hides-visits.test.ts#4	delete	no	Fault: the reset always shows. #3 expects false for the same search.	lib/ui/board-search-hides-visits.test.ts#3
+lib/ui/board-search-hides-visits.test.ts#5	delete	no	Fault: the showJobs guard goes. A harmless extra line while the person has switched visits off.	nothing, accepted
+lib/ui/board-search-hides-visits.test.ts#6	delete	no	Both inputs keep a visit, so the case passes even without the trim guard; it proves nothing of its own.	lib/ui/board-search-hides-visits.test.ts#3 for the false answer; the guard itself: nothing, accepted
+lib/ui/bulk-bar.test.tsx#1	delete	no	Count, action and clear are driven in a browser; the placeholder order is decoration.	tests/ui-contracts/foundation.spec.ts "at 375/1280 px the selection stays in results and its dialog keeps one action row"
+lib/ui/bulk-bar.test.tsx#2	keep	no	A selection whose read failed offers no retry or no way to clear it; no browser contract renders this state.	-
+lib/ui/calendar-block-save.test.ts#1	keep	yes	The child run that executes the named case of #2; without it #2 proves nothing.	-
+lib/ui/calendar-block-save.test.ts#2	rows	yes	Only "a block with a break moves one day later" goes: same move as its one-day-earlier twin. All other 24 cases stay.	lib/ui/calendar-block-save.test.ts#2 "a block with a break moves one day earlier" and "a recorded break moves with its block while the dialog shows automatic breaks"
+lib/ui/calendar-entry-berlin-time.test.ts#1	delete	yes	Both answers of this comparison are proven through the real save. Fault: a break may pass the clock-out, or may not reach it.	lib/ui/calendar-block-save.test.ts#2 "a recorded and a new break may be drawn out to the clock-out" and "an overlap, a wrong order and a closed period still refuse both blocks"
+lib/ui/calendar-entry-berlin-time.test.ts#2	keep	yes	A break without an end skips the order or overlap rule, or no longer ends at the edited clock-out.	-
+lib/ui/calendar-entry-berlin-time.test.ts#3	delete	yes	The save runs the same validation with a midnight end, explicit and missing. Fault: midnight counts as the next day.	lib/ui/calendar-block-save.test.ts#2 "a move keeps the closing midnight with no break, an explicit or implicit end, and hidden breaks"
+lib/ui/calendar-entry-berlin-time.test.ts#4	keep	yes	A proposal blocks a break end, or a pending entry no longer does.	-
+lib/ui/calendar-entry-berlin-time.test.ts#5	keep	yes	A break without an end is accepted while nobody clocked out, so its length is invented.	-
+lib/ui/calendar-entry-berlin-time.test.ts#6	keep	yes	A device outside Berlin, a clock change or a closing midnight moves recorded time to another instant.	-
+lib/ui/calendar-entry-berlin-time.test.ts#7	keep	yes	The Verlauf drops or adds entries at a day edge on a device abroad or at a clock change.	-
+lib/ui/calendar-entry-berlin-time.test.ts#8	keep	yes	A half-typed year throws and takes the Verlauf down while the person types.	-
+lib/ui/calendar-entry-berlin-time.test.ts#9	keep	yes	31.12.9999, the usual "no end", throws instead of listing the recorded time.	-
+lib/ui/calendar-personal.test.tsx#1	delete	no	Compares two constant help texts. Fault: a planning key in the employee list; the key itself stays refused.	nothing, accepted
+lib/ui/calendar-personal.test.tsx#2	delete	no	Repeats four rows of a constant help text. Fault: one line of the overlay goes missing.	nothing, accepted
+lib/ui/calendar-read-error.test.tsx#1	delete	no	Counts attributes of one component in six combinations; the three kinds differ only in a sentence. Fault: the retry disappears.	tests/ui-contracts/calendar-undated.spec.ts "calendar/start returns settings retry focus to the week unless the user moved on" (both bodies, exactly one retry)
+lib/ui/calendar-time-correction-send.test.ts#1	delete	yes	#3 ends with the same edited replay and expects the same answer. Fault: the edited reason is reported as saved.	lib/ui/calendar-time-correction-send.test.ts#3; lib/ui/correction-operation.test.ts#4
+lib/ui/calendar-time-correction-send.test.ts#2	keep	yes	The calendar hands over content that differs on a plain retry, so a saved correction is reported as not saved.	-
+lib/ui/calendar-time-correction-send.test.ts#3	keep	yes	A refusal after a lost answer forgets the reason that may be stored, so the person is told the wrong one.	-
+lib/ui/calendar-time-correction-send.test.ts#4	delete	no	Fault: the calendar override is lost and the shared sentence for the same refusal shows. Only the wording differs.	nothing, accepted; that a refusal shows its sentence: lib/ui/calendar-time-correction-send.test.ts#3
+lib/ui/card-padding.test.ts#1	keep	no	Repository rule over every screen: a card that pads itself twice.	-
+lib/ui/change-settlement.test.ts#1	delete	yes	Fault: a missing refresh counts as settled. The only caller is driven past its 15 seconds in a browser.	tests/ui-contracts/incoming-values.spec.ts "a scan waits for refreshed values after unchanged replay" and "an intermediate revision cannot end or restart the reopen wait and a missed refresh can be retried"
+lib/ui/change-settlement.test.ts#2	delete	no	No product code calls changed(); the only caller uses wait and cancel. The function can go with the test.	nothing, accepted (unused code)
+lib/ui/change-settlement.test.ts#3	delete	no	Fault: cancel answers timed-out. The one caller cancels when the wait is over or the form is gone, where that answer changes nothing.	nothing, accepted; the live wait: tests/ui-contracts/incoming-values.spec.ts "supplier refresh after … stays read-only after …"
+lib/ui/change-settlement.test.ts#4	delete	no	No product code calls mark() or passes a mark. The function can go with the test.	nothing, accepted (unused code)
+lib/ui/chat-history.test.ts#1	delete	no	Same branch as #2, which also fails on a UTC time. Fault: the label is no Berlin time.	lib/ui/chat-history.test.ts#2
+lib/ui/chat-history.test.ts#2	keep	no	A chat after Berlin midnight lands under yesterday with a UTC time.	-
+lib/ui/chat-history.test.ts#3	keep	no	Yesterday and the weekdays of this week get the wrong name.	-
+lib/ui/chat-history.test.ts#4	keep	no	The week no longer starts on Monday, so older chats stand under "Diese Woche".	-
+lib/ui/chat-history.test.ts#5	delete	no	Fault: an old chat shows 27.11. without its year. Nobody stops work for it.	nothing, accepted
+lib/ui/chat-history.test.ts#6	delete	no	Fault: on Mondays yesterday shows its date instead of "Gestern".	nothing, accepted
+lib/ui/chat-history.test.ts#7	delete	no	A trivial comparison. Fault: a chat two minutes ahead of the clock stands under this week until the clock catches up.	nothing, accepted
+lib/ui/chat-history.test.ts#8	delete	no	The module only calls the shared Berlin functions, which carry their own clock-change tests.	lib/utils.test.ts (formatBerlin per style and instant); packages/domain/src/berlin.test.ts "an instant belongs to its Berlin date, not its UTC date" and "adds days across month, year and DST boundaries"
+lib/ui/chat-history.test.ts#9	delete	no	As #8 for autumn: the shared Berlin functions own the clock change.	lib/utils.test.ts (formatBerlin per style and instant); packages/domain/src/berlin.test.ts "an instant belongs to its Berlin date, not its UTC date" and "adds days across month, year and DST boundaries"
+lib/ui/chat-history.test.ts#10	keep	no	A grouping that keeps one chat per group hides the others from the list.	-
+lib/ui/chat-history.test.ts#11	delete	no	Joins two values that #2 and #3 prove. Fault: "Heute" or the comma is missing beside the title.	lib/ui/chat-history.test.ts#2 and #3 for the parts; the joined text: nothing, accepted
+lib/ui/chat-history.test.ts#12	delete	no	Joins the label of #3 and #4 with a time. Fault: a wrong text beside a chat title.	lib/ui/chat-history.test.ts#3 and #4 for the parts; the joined text: nothing, accepted
+lib/ui/chat-page.test.tsx#1	delete	no	Order of regions in a loading screen. The way to a new chat is checked there too; the composer is driven in a browser.	lib/ui/ki-loading-screens.test.tsx#1; tests/ui-contracts/ki-start.spec.ts "while the page loads, the composer takes no text"
+lib/ui/chat-page.test.tsx#2	delete	no	Fault: a failed chat offers no retry. The browser contract presses it. The empty history text is only copy.	tests/ui-contracts/ki-chat.spec.ts "a thread that cannot load shows its retry, and the retry opens it"
+lib/ui/chat-page.test.tsx#3	delete	no	Both halves are proven on the product component that renders ChatPrompt.	lib/ui/ki-tool-rows.test.tsx "a question answered in the person's own words shows that answer" and "an answer to tap keeps its one action…"
+lib/ui/chat-page.test.tsx#4	delete	no	Current chat and description are read by role in a browser; the title attribute and the waiting word are decoration.	tests/ui-contracts/ki-chat.spec.ts "the message shows at once, unconfirmed until saved, and only the block being written renders"
+lib/ui/chat-page.test.tsx#5	delete	no	Counts placeholders of a greeting before the hour is known. Fault: one grey bar more or less.	nothing, accepted
+lib/ui/chat-page.test.tsx#6	delete	no	Checks CSS class names of a row and of a placeholder button.	nothing, accepted
+lib/ui/client-contact-mailto.test.tsx#1	rows	yes	Keep max+service@example.de: a lost encoding mails another address. petra.pohl@example.de has no character to encode and repeats it.	lib/ui/client-contact-mailto.test.tsx#1 row max+service@example.de
+lib/ui/client-contact-mailto.test.tsx#2	delete	no	Fault: the @ shows as %40 in the link. Mail programs decode it, and #1 proves the recipient.	lib/ui/client-contact-mailto.test.tsx#1 for the recipient; the look: nothing, accepted
+lib/ui/client-contact-mailto.test.tsx#3	rows	yes	Keep the two addresses, name@example.de?x and name@example.de%0A. The rows &x, #x and "kein Postfach" fail the same schema check.	lib/ui/client-contact-mailto.test.tsx#3 rows name@example.de?x and name@example.de%0A
+lib/ui/client-contact-mailto.test.tsx#4	keep	yes	A tel: or mailto: link in the server HTML opens a contact past the Kontaktvorgaben check.	-
+lib/ui/client-contact-mailto.test.tsx#5	keep	yes	"Anrufen" checks the Vorgaben of one person and dials another, or dials no number.	-
+lib/ui/client-contact-mailto.test.tsx#6	delete	no	Fault: the button is live for the second in which a new contact is saved; the check then cannot find the contact and nothing opens.	tests/ui-contracts/customer-site-contact.spec.ts "a contact whose Vorgaben could not be checked is not opened"
+lib/ui/client-contact-mailto.test.tsx#7	delete	no	Fault: the small spinner label beside the number is missing while the check runs.	nothing, accepted
+lib/ui/client-contact-mailto.test.tsx#8	delete	no	Fault: the time element loses its machine-readable attribute; the shown date stays.	nothing, accepted
+lib/ui/client-next-steps.test.tsx#1	keep	no	The table or the phone list shows the old planned date instead of the next visit.	-
+lib/ui/client-next-steps.test.tsx#2	delete	no	Order and separator of a parked reason in a list cell, next to exact row text. Fault: the reason stands behind the date.	nothing, accepted
+lib/ui/client-next-steps.test.tsx#3	keep	no	The next visit shows a wrong day or a UTC time, or a span loses its end.	-
+lib/ui/client-next-steps.test.tsx#4	delete	no	Reads the default of a createContext call. Fault: someone gives it an empty set and a date filter on one page matches too much.	nothing, accepted
+lib/ui/client-next-steps.test.tsx#5	keep	no	An overdue callback or its time disappears from the customer page, whose section no other test renders.	-
+lib/ui/confirmation-click.test.tsx#1	keep	no	A press begun on the old preview books a refreshed stock count, or the keyboard can no longer confirm.	-
+lib/ui/contact-links.test.ts#1	rows	no	The phone dials a wrong number. Ten rows stay, one per branch, listed in the last column; the other 28 repeat a branch and go.	these rows stay: "0171/0345678"; "02331 1234-0"; "02331 1234 / 56"; "Mobil: +49 (0) 171 2345678"; "0049 171/0345678"; "02331 12345 / (0171) 2345678"; "02331 12345 oder +49 171 2345678"; "02331 12345 - 0171 2345678"; "02331 12345 (17 bis 19 Uhr)"; "0221 4710100 (2. OG)"
+lib/ui/contextual-documents-layout.test.ts#1	delete	no	Compares CSS classes of placeholder and list. Fault: the frame jumps on load, which the audit measures in pixels.	tests/audit/wave-2/p1-20.spec.ts "attaches a coverage document and keeps its frame stable while loading"
+lib/ui/contextual-documents-layout.test.ts#2	delete	no	CSS classes and the heading level of one placeholder variant.	nothing, accepted
+lib/ui/contextual-documents-layout.test.ts#3	delete	no	Compares registry classes of placeholder buttons. Fault: the toolbar changes its height on load; the audit measures it.	tests/audit/wave-2/p1-20.spec.ts "attaches a coverage document and keeps its frame stable while loading"
+lib/ui/contextual-documents-layout.test.ts#4	delete	no	Looks up a component name in source. Fault: the list stops using the shared frame and jumps on load.	tests/audit/wave-2/p1-20.spec.ts "attaches a coverage document and keeps its frame stable while loading"
+lib/ui/contextual-documents-layout.test.ts#5	delete	no	Looks up the name of a default constant in source. Fault: the placeholder button has another colour for a moment.	nothing, accepted
+lib/ui/contextual-documents-layout.test.ts#6	delete	no	Looks up a component name in three loading files. The dialog is measured; the other two are grey bars.	tests/audit/wave-2/p1-20.spec.ts "attaches a coverage document and keeps its frame stable while loading"; the two detail pages: nothing, accepted
+lib/ui/contextual-documents-layout.test.ts#7	delete	no	Counts uses of two class constants in one file.	nothing, accepted
+lib/ui/contrast-contracts.test.ts#1	keep	no	Repository rule over the real tokens: a colour change makes text unreadable in one theme.	-
+lib/ui/contrast-contracts.test.ts#2	keep	no	Rule over the real tokens: two state colours, such as running and done, read as one.	-
+lib/ui/contrast-contracts.test.ts#3	keep	no	Rule over the real tokens: two chart series read as one.	-
+lib/ui/contrast-contracts.test.ts#4	keep	no	Rule over the real tokens: a second orange competes with the main action.	-
+lib/ui/contrast-contracts.test.ts#5	keep	no	Rule over every screen: a mark, placeholder or hover fill on a ground where it cannot be seen. Its sample is in the same case.	-
+lib/ui/contrast-contracts.test.ts#6	keep	no	Rule over the registry: a field frame without its own ground, whose measured contrast then does not hold.	-
+lib/ui/contrast-contracts.test.ts#7	keep	no	Work, break and overtime have no measured contrast to each other; only the gap this case holds parts them.	-
+lib/ui/contrast-contracts.test.ts#8	keep	no	Repository rule over the source: orange outside the main button.	-
+lib/ui/contrast-contracts.test.ts#9	keep	no	A button state takes a colour that the pair list never measures, so #1 stays green on unreadable text.	-
+lib/ui/contrast-contracts.test.ts#10	delete	no	Compares CSS text of the focus utilities. The browser reads the painted ring, field frame and refused field. Fault: a faded or missing ring.	tests/ui-contracts/focus.spec.ts "@ACCEPT e17-focus pointer surfaces and fields", "@ACCEPT e17-focus menu keyboard indicator" and "every refused field stays red at its edge and shows the focus inside it"
+lib/ui/contrast-contracts.test.ts#11	delete	no	Tests the guard for a stylesheet it cannot read. On the real file the guard throws at import and every case here fails.	loud failure: readThemes and parseTheme throw while this file loads
+lib/ui/contrast-contracts.test.ts#12	keep	no	The one sample for the APCA floor: a pair that only WCAG passes would go through unnoticed.	-
+lib/ui/contrast-contracts.test.ts#13	keep	no	The one planted breach through the whole list of pairs; an empty list would leave #1 green.	-
+lib/ui/corrected-break-history.property.test.ts#1	keep	yes	The Verlauf moves another start or end than the one shown, or refuses a valid correction.	-
+lib/ui/corrected-break-history.property.test.ts#2	keep	yes	The start of a shift that began with a corrected break moves wrongly, also at midnight and while it runs.	-
+lib/ui/correction-operation.test.ts#1	delete	yes	#2 ends with the same answered send and the same cleared operation; its replay branch is the harder one. Fault: the id is reused.	lib/ui/correction-operation.test.ts#2
+lib/ui/correction-operation.test.ts#2	keep	yes	A retry after a lost answer creates a second correction or reports the saved one as not saved.	-
+lib/ui/correction-operation.test.ts#3	delete	yes	The last step of #4 is the same edited replay after a lost answer. Fault: the edit is reported as saved.	lib/ui/correction-operation.test.ts#4 (and #2 for the cleared operation)
+lib/ui/correction-operation.test.ts#4	keep	yes	After a refusal the form believes the refused content is stored and reports the edit wrongly.	-
+lib/ui/correction-operation.test.ts#5	keep	yes	A refusal after a lost answer forgets what may be stored, so unsaved edits are reported as saved.	-
+lib/ui/correction-operation.test.ts#6	keep	yes	An old answer overwrites the operation of a newly opened dialog, so the next correction reuses a used id.	-
