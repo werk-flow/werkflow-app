@@ -615,7 +615,9 @@ test('a contract follow-up names a failed owner read once, takes its retry and s
   const [first, retryInput] = await page.evaluate(() =>
     window.uiContractWrites.calls.map(({ input }) => input),
   );
-  expect(first).toMatchObject({ attemptKey: expect.any(String) });
+  if (!first || typeof first !== 'object' || !('attemptKey' in first)) throw new Error('Missing attempt key');
+  const lostKey = first.attemptKey;
+  expect(lostKey).toEqual(expect.any(String));
   expect(retryInput).toEqual(first);
   await expect(owner).toBeFocused();
 
@@ -626,21 +628,24 @@ test('a contract follow-up names a failed owner read once, takes its retry and s
   await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const reopen = page.getByRole('button', { name: 'Dialog öffnen', exact: true });
-  const sent = ['create-follow-up', 'create-follow-up', 'create-follow-up'];
+  const sent: [string, ...string[]] = ['create-follow-up', 'create-follow-up', 'create-follow-up'];
   await reopen.click();
   await dialog.getByLabel('Titel').fill('Anlage vor Ort ansehen');
   await save.click();
   await expectHeldWrite(page, ...sent);
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
-  for (const expected of ['the lost attempt', 'a new attempt']) {
+  for (const keepsKey of [true, false]) {
     await reopen.click();
     await save.click();
     sent.push('create-follow-up');
     await expectHeldWrite(page, ...sent);
     const repeated = (await sentWrites(page)).at(-1)?.input;
-    if (expected === 'the lost attempt') expect(repeated).toEqual(first);
-    else expect(repeated, 'an answered attempt was sent again').not.toEqual(first);
+    if (!repeated || typeof repeated !== 'object' || !('attemptKey' in repeated))
+      throw new Error('Missing attempt key');
+    expect({ ...repeated, attemptKey: lostKey }, 'the repeat changed its values').toEqual(first);
+    if (keepsKey) expect(repeated.attemptKey).toBe(lostKey);
+    else expect(repeated.attemptKey, 'an answered attempt was sent again').not.toBe(lostKey);
     await answerHeldWrite(page, null);
     await expect(dialog).toHaveCount(0);
   }
