@@ -6,7 +6,7 @@ import { SectionTitle } from '@/components/shared/section-title';
 export function MaintenanceVisitsSection({ children }: { children: ReactNode }) {
   return (
     <section aria-labelledby="service-reports-heading" className="mt-6 space-y-3">
-      <SectionTitle id="service-reports-heading" className="leading-6 text-foreground">
+      <SectionTitle as="h2" id="service-reports-heading" className="leading-6 text-foreground">
         Abgeschlossene Wartungsbesuche
       </SectionTitle>
       {children}
