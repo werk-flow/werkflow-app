@@ -416,7 +416,7 @@ test('„Zurückgeben“ never returns a version saved after its dialog opened, 
   const note = dialog.getByRole('textbox', { name: 'Hinweis fürs Büro' });
   await note.fill('Leistungszeitraum prüfen');
   await readAgain(page, 'newer');
-  await expect(lineBehindDialog(page)).toHaveValue('Meisterstunde');
+  await expect(textInDom(page, 'Meisterstunde')).not.toHaveCount(0);
   await dialog.getByRole('button', { name: 'Zurückgeben' }).click();
   await expectHeldWrite(page, 'returnInvoiceToDraft');
   expect((await writes(page))[0]?.input).toMatchObject({ expectedVersion: 3 });

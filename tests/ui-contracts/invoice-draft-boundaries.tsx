@@ -188,19 +188,32 @@ function IssuedInvoice() {
   );
 }
 
+/** The invoice as another session saved it meanwhile. */
+function savedElsewhere(invoice: InvoiceDetail): InvoiceDetail {
+  const [line, ...lines] = invoice.lines;
+  return {
+    ...invoice,
+    version: invoice.version + 1,
+    lines: line ? [{ ...line, name: 'Meisterstunde' }, ...lines] : [],
+  };
+}
+
 function WaitingRecord({ page }: { page: WaitingPage }) {
   const [isAdmin, setIsAdmin] = useState(page.isAdmin);
-  const [failed, setFailed] = useState(false);
+  const [invoice, setInvoice] = useState<InvoiceDetail | null>(page.invoice);
   useEffect(() => {
     window.uiContractLoseAdmin = () => setIsAdmin(false);
-    window.uiContractDraftRead = (next) => setFailed(next === 'failed');
-    const refresh = () => setFailed(false);
+    window.uiContractDraftRead = (next) =>
+      setInvoice(
+        next === 'failed' ? null : next === 'newer' ? savedElsewhere(page.invoice) : { ...page.invoice },
+      );
+    const refresh = () => setInvoice({ ...page.invoice });
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
-  }, []);
+  }, [page]);
   return (
-    <KeptRecord recordId={page.invoice.id} failed={failed}>
-      {failed ? <p>Keine Rechnung</p> : <InvoiceWaiting {...page} isAdmin={isAdmin} />}
+    <KeptRecord recordId={page.invoice.id} failed={invoice === null}>
+      {!invoice ? <p>Keine Rechnung</p> : <InvoiceWaiting {...page} invoice={invoice} isAdmin={isAdmin} />}
     </KeptRecord>
   );
 }
@@ -208,15 +221,7 @@ function WaitingRecord({ page }: { page: WaitingPage }) {
 function DraftPage({ page, issued }: { page: Page; issued: boolean }) {
   const [read, setRead] = useState<Page | null>(page);
   useEffect(() => {
-    const [line, ...lines] = page.invoice.lines;
-    const newer: Page = {
-      ...page,
-      invoice: {
-        ...page.invoice,
-        version: page.invoice.version + 1,
-        lines: line ? [{ ...line, name: 'Meisterstunde' }, ...lines] : [],
-      },
-    };
+    const newer: Page = { ...page, invoice: savedElsewhere(page.invoice) };
     window.uiContractDraftRead = (next) =>
       setRead(next === 'failed' ? null : next === 'newer' ? newer : { ...page });
     const refresh = () => setRead({ ...page });
