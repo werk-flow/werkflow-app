@@ -435,10 +435,11 @@ function buildPayrollCorrectionRows(input: {
   const { correctionApplications, resultSources, requestEmployeeById, period } = input;
   // The month's time can come from a correction without a fact in it: a shift that still ran when it
   // was corrected has no end there. Such a source's key is the application's id, a colon and the fact's id.
+  // Months prepared before sources had a key hold the application's id itself.
   const countedApplicationIds = new Set(
     resultSources
       .filter(({ source_kind: kind }) => kind === 'correction_application')
-      .map(({ source_key: key }) => key?.split(':', 1)[0]),
+      .map(({ source_id: id, source_key: key }) => id ?? key?.split(':', 1)[0]),
   );
   // A correction belongs to the day of each fact it replaced or set, as its closed-period guard in
   // the database counts it. A removal sets no fact. An end at 00:00 belongs to the day it ends.

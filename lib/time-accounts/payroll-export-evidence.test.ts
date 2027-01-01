@@ -362,14 +362,22 @@ if (ownProcess) {
       for (const month of [OCTOBER, NOVEMBER]) {
         const { result, rest } = await prepareLiveTime(time, month);
         expect(rest).toBe(2 * 3_600);
-        const { correctionRows } = await exportMonth(month, {
-          ...storedResults(result),
-          time_correction_requests: [
-            { id: 'request0', organization_id, subject_employee_record_id: LIVE_RECORD },
-          ],
-          time_correction_applications: liveTimeRows(time).time_correction_applications ?? [],
-        });
-        expect(correctionRows.map(({ applicationId }) => applicationId)).toEqual(['application0']);
+        // A month prepared before sources had a key holds the application's id instead.
+        const keyless = result.sourcePayload.map((source) =>
+          source.source_kind === 'correction_application'
+            ? { ...source, source_id: 'application0', source_key: null }
+            : source,
+        );
+        for (const sourcePayload of [result.sourcePayload, keyless]) {
+          const { correctionRows } = await exportMonth(month, {
+            ...storedResults({ ...result, sourcePayload }),
+            time_correction_requests: [
+              { id: 'request0', organization_id, subject_employee_record_id: LIVE_RECORD },
+            ],
+            time_correction_applications: liveTimeRows(time).time_correction_applications ?? [],
+          });
+          expect(correctionRows.map(({ applicationId }) => applicationId)).toEqual(['application0']);
+        }
       }
     });
   });
