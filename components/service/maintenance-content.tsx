@@ -11,7 +11,9 @@ import { TabsContent } from '@/components/ui/tabs';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useLiveView } from '@/hooks/use-live-view';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { readInBackground } from '@/lib/data/background-read-client';
+import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
 import type { MaintenanceCatalogs, MaintenancePlanItem, MaintenanceWorkspace } from '@/lib/maintenance/types';
 import {
   MAINTENANCE_DUE_FILTER_PARAM,
@@ -40,6 +42,8 @@ type MaintenanceList = keyof typeof MAINTENANCE_PAGE_PARAMS;
 
 /** URL state owns server paging; the typed search and chosen tab survive pending navigation. */
 export function MaintenanceContent(props: Parameters<typeof MaintenanceOfficeContent>[0]): ReactElement {
+  // The page reads who can take over a follow-up, outside the lists' live view.
+  useRealtimeRouterRefresh({ tables: MEMBER_ACCESS_TABLES });
   return (
     <MaintenanceOfficeBoundary>
       <MaintenanceOfficeContent {...props} />

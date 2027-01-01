@@ -5,8 +5,9 @@ import { jobStatusPill } from '@/components/auftraege/job-status';
 import { StatusPill } from '@/components/ui/badge';
 import { useCallback, type ReactNode } from 'react';
 import { TextLink } from '@/components/ui/text-link';
-import type { MetadataField } from '@/components/shared/metadata-section';
+import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
 import { updateJob } from '@/lib/jobs/actions';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { formatSiteAddress } from '@/lib/clients/types';
 import {
   calculatePlannedWorkingMinutes,
@@ -34,6 +35,11 @@ type JobDetailFieldContext = {
   applyLiveJobPatch: (updatedJob: Partial<JobWithDetails>) => void;
   updateJobWithApprovals: (input: Parameters<typeof updateJob>[1]) => ReturnType<typeof updateJob>;
 };
+
+/** A refused inline save: the section names a colleague's change, any other failure gets its general sentence. */
+function jobSaveError(error: string, message: string): Error {
+  return error === 'job_changed' ? new MetadataSaveError(CHANGED_MEANWHILE) : new Error(message);
+}
 
 /** The job number and, when set, the number in the previous system; both change in the edit dialog. */
 function buildJobDetailNumberFields(liveJob: JobWithDetails): MetadataField[] {
@@ -70,9 +76,9 @@ function buildJobDetailIdentityFields({
             type: 'text',
             currentValue: liveJob.title,
             onSave: async (v) => {
-              const result = await updateJob(liveJob.id, { title: v });
+              const result = await updateJob(liveJob.id, { title: v, expected: { title: liveJob.title } });
               if (!result.success) {
-                throw new Error('Failed to update title');
+                throw jobSaveError(result.error, 'Failed to update title');
               }
               applyLiveJobPatch(result.job);
             },
@@ -87,9 +93,12 @@ function buildJobDetailIdentityFields({
             type: 'textarea',
             currentValue: liveJob.description ?? '',
             onSave: async (v) => {
-              const result = await updateJob(liveJob.id, { description: v });
+              const result = await updateJob(liveJob.id, {
+                description: v,
+                expected: { description: liveJob.description },
+              });
               if (!result.success) {
-                throw new Error('Failed to update description');
+                throw jobSaveError(result.error, 'Failed to update description');
               }
               applyLiveJobPatch(result.job);
             },
@@ -109,9 +118,10 @@ function buildJobDetailIdentityFields({
             onSave: async (v) => {
               const result = await updateJob(liveJob.id, {
                 priority: constrainedValue(Constants.public.Enums.job_priority, v, 'job priority'),
+                expected: { priority: liveJob.priority },
               });
               if (!result.success) {
-                throw new Error('Failed to update priority');
+                throw jobSaveError(result.error, 'Failed to update priority');
               }
               applyLiveJobPatch(result.job);
             },
@@ -195,11 +205,12 @@ function buildJobDetailScheduleFields({
             onSave: async (v) => {
               const result = await updateJobWithApprovals({
                 plannedDate: v || null,
+                expected: { plannedDate: liveJob.plannedDate },
               });
               // Taken back in the planning dialog: the job keeps its date.
               if (isPlanningWarning(result)) return;
               if (!result.success) {
-                throw new Error('Failed to update planned date');
+                throw jobSaveError(result.error, 'Failed to update planned date');
               }
               applyLiveJobPatch(result.job);
             },
@@ -218,11 +229,12 @@ function buildJobDetailScheduleFields({
             onSave: async (v) => {
               const result = await updateJobWithApprovals({
                 plannedTime: v || null,
+                expected: { plannedTime: normalizeJobPlannedTime(liveJob.plannedTime) },
               });
               // Taken back in the planning dialog: the job keeps its time.
               if (isPlanningWarning(result)) return;
               if (!result.success) {
-                throw new Error('Failed to update planned time');
+                throw jobSaveError(result.error, 'Failed to update planned time');
               }
               applyLiveJobPatch(result.job);
             },
@@ -232,6 +244,22 @@ function buildJobDetailScheduleFields({
         : undefined,
     },
   ];
+}
+
+/** A new duration fills the planned effort for the team; an effort that stays the same is not part of the edit. */
+function durationEdit(job: JobWithDetails, value: string): Parameters<typeof updateJob>[1] {
+  const estimatedDurationMinutes = parseHoursInputToMinutes(value);
+  const plannedWorkingMinutes = calculatePlannedWorkingMinutes(
+    estimatedDurationMinutes,
+    job.assignments.length,
+  );
+  const expected = { estimatedDurationMinutes: job.estimatedDurationMinutes };
+  if (plannedWorkingMinutes === job.plannedWorkingMinutes) return { estimatedDurationMinutes, expected };
+  return {
+    estimatedDurationMinutes,
+    plannedWorkingMinutes,
+    expected: { ...expected, plannedWorkingMinutes: job.plannedWorkingMinutes },
+  };
 }
 
 /** Estimated duration, planned effort and location. */
@@ -253,18 +281,10 @@ function buildJobDetailEffortFields({
             type: 'duration',
             currentValue: formatMinutesAsHoursInput(liveJob.estimatedDurationMinutes),
             onSave: async (v) => {
-              const estimatedDurationMinutes = v.trim() ? parseHoursInputToMinutes(v) : null;
-              const plannedWorkingMinutes = calculatePlannedWorkingMinutes(
-                estimatedDurationMinutes,
-                liveJob.assignments.length,
-              );
-              const result = await updateJobWithApprovals({
-                estimatedDurationMinutes,
-                plannedWorkingMinutes,
-              });
+              const result = await updateJobWithApprovals(durationEdit(liveJob, v));
               // Taken back in the planning dialog: the job keeps its duration.
               if (isPlanningWarning(result)) return;
-              if (!result.success) throw new Error('Failed to update estimated duration');
+              if (!result.success) throw jobSaveError(result.error, 'Failed to update estimated duration');
               applyLiveJobPatch(result.job);
             },
             placeholder: 'z.B. 2.5',
@@ -282,10 +302,11 @@ function buildJobDetailEffortFields({
             currentValue: formatMinutesAsHoursInput(liveJob.plannedWorkingMinutes),
             onSave: async (v) => {
               const result = await updateJob(liveJob.id, {
-                plannedWorkingMinutes: v.trim() ? parseHoursInputToMinutes(v) : null,
+                plannedWorkingMinutes: parseHoursInputToMinutes(v),
+                expected: { plannedWorkingMinutes: liveJob.plannedWorkingMinutes },
               });
               if (!result.success) {
-                throw new Error('Failed to update planned effort');
+                throw jobSaveError(result.error, 'Failed to update planned effort');
               }
               applyLiveJobPatch(result.job);
             },
@@ -302,9 +323,12 @@ function buildJobDetailEffortFields({
             type: 'text',
             currentValue: liveJob.location ?? '',
             onSave: async (v) => {
-              const result = await updateJob(liveJob.id, { location: v });
+              const result = await updateJob(liveJob.id, {
+                location: v,
+                expected: { location: liveJob.location },
+              });
               if (!result.success) {
-                throw new Error('Failed to update location');
+                throw jobSaveError(result.error, 'Failed to update location');
               }
               applyLiveJobPatch(result.job);
             },
@@ -449,7 +473,7 @@ export function useJobDetailMetadataFields({
     ...buildJobDetailIdentityFields(fieldContext),
     ...buildJobDetailPlanningFields(fieldContext),
     ...buildJobDetailSiteFields(job, liveJob, record),
-  ];
+  ].map(savedAsOpened);
 
   return { metadataFields, inlineEditWarningDialog };
 }

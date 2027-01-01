@@ -268,7 +268,5 @@ export function organizationTables(): Set<string> {
     }
     ts.forEachChild(node, visit);
   });
-  // The Realtime filter column on global profiles is constrained to NULL.
-  tables.delete('profiles');
   return tables;
 }

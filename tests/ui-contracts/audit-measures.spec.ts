@@ -645,6 +645,15 @@ test('a step that saves ends only after the reads of its own live change, howeve
   expect(diagnosis).not.toMatch(/geheim|4711/);
 });
 
+test('a step whose own live change never arrives fails', async ({ page }) => {
+  await expect(
+    recordSavingStep(page, await openContractLab(page), (channel) => {
+      channel.change('INSERT', 'jobs', 0);
+      channel.confirm();
+    }),
+  ).rejects.toThrow(/the live change of its own save in planning_occurrences arrives/);
+});
+
 for (const refreshAt of ['start mark', 'slow start mark'] as const) {
   test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
     expect(await recordIdleStep(page, refreshAt)).toEqual({

@@ -28,10 +28,12 @@ export function WorkRequestEntriesView({
   view,
   id,
   className = '',
+  bare = false,
 }: {
   view: EntriesView;
   id: string;
   className?: string;
+  bare?: boolean;
 }) {
   if (view.data === undefined) {
     return view.isLoading ? null : (
@@ -52,10 +54,15 @@ export function WorkRequestEntriesView({
     <StaleRegion stale={view.isStale} onRetry={view.replace} className={className}>
       <section
         aria-labelledby={`work-request-entries-${id}`}
-        className="rounded-lg border bg-card p-4 sm:p-5"
+        className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
         data-testid="work-request-entries"
       >
-        <SectionTitle as="h2" id={`work-request-entries-${id}`} icon={<Inbox className="size-4" />}>
+        <SectionTitle
+          as="h2"
+          id={`work-request-entries-${id}`}
+          icon={<Inbox className="size-4" />}
+          className={bare ? 'text-foreground' : ''}
+        >
           Hinzugefügte Anfragen
         </SectionTitle>
         <ul className="mt-3 divide-y">

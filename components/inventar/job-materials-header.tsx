@@ -29,7 +29,7 @@ export function jobMaterialsHeader({
   waitingIdsBaskets?: readonly IdsWaitingBasketLink[] | undefined;
   /** A saved change is still settling and no single line carries the indicator. */
   isUpdating: boolean;
-  /** A job's lines; zero on a project, whose note counts the articles of its jobs too. */
+  /** Direct and inherited material lines, distinct from the article count. */
   lineCount: number;
   /** The articles over a project and its jobs; a job has none. */
   totalCount: number;

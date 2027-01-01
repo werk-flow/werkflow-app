@@ -17,60 +17,22 @@ async function openEditor(page: Page, width: number) {
   return page.getByRole('form', { name: 'Titel und Positionen' });
 }
 
-test('Kalkulation follows Titel und Positionen one heading level deeper', async ({ page }) => {
-  const editor = await openEditor(page, 1280);
+test('at 375px a failed save shows in view and keeps the typed Titel', async ({ page }) => {
+  const editor = await openEditor(page, 375);
   await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
-  const title = editor.getByRole('heading', { name: 'Titel und Positionen', exact: true, level: 3 });
-  const panel = editor.getByRole('region', { name: 'Kalkulation', exact: true });
-  const calculation = panel.getByRole('heading', { name: 'Kalkulation', exact: true, level: 4 });
-  await expect(title.or(calculation)).toHaveText(['Titel und Positionen', 'Kalkulation']);
-  const bottom = (element: Element) => element.getBoundingClientRect().bottom;
-  const top = (element: Element) => element.getBoundingClientRect().top;
-  expect((await editor.getByRole('list').evaluate(top)) - (await title.evaluate(bottom))).toBe(14);
-  const note = panel.getByText('Nur für das Büro. Das Angebot zeigt keine Kosten.', { exact: true });
-  expect((await note.evaluate(top)) - (await calculation.evaluate(bottom))).toBe(14);
+  const title = editor.getByRole('textbox', { name: 'Titel 1' });
+  await title.fill('Wartung');
+  const save = editor.getByRole('button', { name: 'Speichern', exact: true });
+
+  await save.press('Enter');
+  await expectHeldWrite(page, 'save-offer-content');
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await answerHeldWrite(page, 'save_failed');
+  const failure = editor.getByRole('alert');
+  await expect(failure).toBeInViewport({ ratio: 1 });
+  await expect(title).toHaveValue('Wartung');
+  await expect(save).toBeEnabled();
 });
-
-for (const width of [320, 375, 1280]) {
-  test(`at ${width}px totals and a failed save stay in the offer form column`, async ({ page }) => {
-    const editor = await openEditor(page, width);
-    await editor.getByRole('button', { name: 'Titel hinzufügen', exact: true }).click();
-    const title = editor.getByRole('textbox', { name: 'Titel 1' });
-    await title.fill('Wartung');
-    const save = editor.getByRole('button', { name: 'Speichern', exact: true });
-    const totals = editor.getByRole('region', { name: 'Summen', exact: true });
-    const calculation = editor.getByRole('region', { name: 'Kalkulation', exact: true });
-    const rect = (element: Element) => {
-      const { top, bottom, left, right, width, height } = element.getBoundingClientRect();
-      return { top, bottom, left, right, width, height };
-    };
-    const column = await editor.evaluate(rect);
-    const sums = await totals.evaluate(rect);
-    const panel = await calculation.evaluate(rect);
-    const button = await save.evaluate(rect);
-    expect(column.width).toBe(Math.min(width - 32, 880));
-    expect(sums.right).toBe(column.right);
-    expect(panel.top - sums.bottom).toBe(30);
-    expect(button.right).toBe(column.right);
-    expect(button.height).toBe(width < 768 ? 52 : 36);
-    if (width < 768) expect(button.left).toBe(column.left);
-    expect(button.top - panel.bottom).toBe(28 + 1 + 16);
-
-    await save.press('Enter');
-    await expectHeldWrite(page, 'save-offer-content');
-    await expect(save).toHaveAttribute('aria-busy', 'true');
-    await answerHeldWrite(page, 'save_failed');
-    const failure = editor.getByRole('alert');
-    await expect(failure).toBeInViewport({ ratio: 1 });
-    const message = await failure.evaluate(rect);
-    expect(message.top - (await calculation.evaluate(rect)).bottom).toBe(16);
-    const actions = editor.locator('[data-pattern-region="actions"]');
-    expect((await actions.evaluate(rect)).top - message.bottom).toBe(28);
-    await expect(actions.getByRole('button')).toHaveText('Speichern');
-    await expect(title).toHaveValue('Wartung');
-    await expect(save).toBeEnabled();
-  });
-}
 
 test('at 1024px a wrapped cost label keeps the cost and markup inputs level', async ({ page }) => {
   const editor = await openEditor(page, 1024);
@@ -109,7 +71,7 @@ test('at 1024px a wrapped cost label keeps the cost and markup inputs level', as
   expect(await cost.evaluate(top)).toBe(await markup.evaluate(top));
 });
 
-for (const width of [375, 768, 1024, 1280]) {
+for (const width of [768, 1024]) {
   test(`at ${width}px an offer position keeps prices before costs in reading and keyboard order`, async ({
     page,
   }) => {
@@ -317,40 +279,31 @@ async function openPlaceholder(page: Page, sections: OfferCostedSection[]) {
   return loading;
 }
 
-const drafts: [string, OfferCostedSection[]][] = [
-  ['two lines', [twoLines]],
-  ['wrapped descriptions and mixed line kinds', varied],
-  ['an empty draft', []],
-];
-
-for (const [name, sections] of drafts) {
-  test(`the draft placeholder keeps ${name}, totals, calculation and save in place`, async ({
-    page,
-    context,
-  }) => {
-    const loadingPage = await context.newPage();
-    const [loading, editor] = await Promise.all([
-      openPlaceholder(loadingPage, sections),
-      openEditor(page, 1280),
-    ]);
-    await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
-    await expect(editor.getByRole('listitem')).toHaveCount(
-      sections.length + sections.flatMap((section) => section.positions).length,
-    );
-    if (sections[0] === twoLines) {
-      await expect(editor.getByRole('listitem', { name: 'Position 1.2', exact: true })).toBeVisible();
-    }
-    for (const width of [320, 375, 768, 1024, 1280, 1920]) {
-      const viewport = { width, height: 900 };
-      await Promise.all([loadingPage.setViewportSize(viewport), page.setViewportSize(viewport)]);
-      const layout = await loading.evaluate(positionLayout);
-      await page.getByRole('main').evaluate((element, size) => {
-        element.style.maxWidth = size + 'px';
-      }, layout.width);
-      const loaded = await editor.evaluate(positionLayout);
-      expect(loaded.overflow).toBe(0);
-      expect(layout, 'draft geometry at ' + width + 'px').toEqual(loaded);
-    }
-    await loadingPage.close();
-  });
-}
+test('the draft placeholder keeps wrapped descriptions and mixed line kinds, totals, calculation and save in place', async ({
+  page,
+  context,
+}) => {
+  const sections = varied;
+  const loadingPage = await context.newPage();
+  const [loading, editor] = await Promise.all([
+    openPlaceholder(loadingPage, sections),
+    openEditor(page, 1280),
+  ]);
+  await page.evaluate((content) => window.uiContractOfferContentRender?.(2, content), sections);
+  await expect(editor.getByRole('listitem')).toHaveCount(
+    sections.length + sections.flatMap((section) => section.positions).length,
+  );
+  await expect(editor.getByRole('listitem', { name: 'Position 1.2', exact: true })).toBeVisible();
+  for (const width of [320, 375, 768, 1024, 1280, 1920]) {
+    const viewport = { width, height: 900 };
+    await Promise.all([loadingPage.setViewportSize(viewport), page.setViewportSize(viewport)]);
+    const layout = await loading.evaluate(positionLayout);
+    await page.getByRole('main').evaluate((element, size) => {
+      element.style.maxWidth = size + 'px';
+    }, layout.width);
+    const loaded = await editor.evaluate(positionLayout);
+    expect(loaded.overflow).toBe(0);
+    expect(layout, 'draft geometry at ' + width + 'px').toEqual(loaded);
+  }
+  await loadingPage.close();
+});

@@ -25,6 +25,10 @@ export const masterDataPatchSchema = z.strictObject({
   exitDate: nullableBoundedText(10),
   notes: nullableBoundedText(5000),
 });
+// A stored value can predate today's length limits. Only the field names and types must match.
+export const openedMasterDataSchema = z
+  .partialRecord(masterDataPatchSchema.keyof(), z.string().nullable())
+  .optional();
 export const employmentConditionSchema = z.object({
   validFrom: boundedText(10),
   employmentType: z.enum(['vollzeit', 'teilzeit', 'ausbildung', 'minijob', 'sonstiges']),

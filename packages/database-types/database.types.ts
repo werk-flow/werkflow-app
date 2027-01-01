@@ -15060,7 +15060,6 @@ export type Database = {
           id: string;
           last_name: string | null;
           login_deleted_at: string | null;
-          organization_id: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -15072,7 +15071,6 @@ export type Database = {
           id: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
-          organization_id?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -15083,7 +15081,6 @@ export type Database = {
           id?: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
-          organization_id?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -23493,6 +23490,61 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      convert_client_request_to_job_once: {
+        Args: {
+          p_actor_id: string;
+          p_assessed_for_date?: string;
+          p_attempt_key: string;
+          p_coverage_fingerprint?: string;
+          p_coverage_snapshot?: Json;
+          p_job?: Json;
+          p_organization_id: string;
+          p_override_reason?: string;
+          p_record_assessment?: boolean;
+          p_request_id: string;
+          p_requirements_snapshot?: Json;
+          p_selected_employee_record_ids?: string[];
+          p_selected_user_ids?: string[];
+          p_sent: Json;
+          p_team_source_id?: string;
+          p_template_assessment?: boolean;
+          p_template_version_id?: string;
+          p_visit_assessment?: Json;
+        };
+        Returns: {
+          actual_completion_date: string | null;
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          estimated_duration_minutes: number | null;
+          execution_state:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          job_number: string | null;
+          location: string | null;
+          organization_id: string;
+          planned_date: string | null;
+          planned_time: string | null;
+          planned_working_minutes: number | null;
+          priority: Database["public"]["Enums"]["job_priority"];
+          project_id: string | null;
+          site_id: string | null;
+          source_number: string | null;
+          status: Database["public"]["Enums"]["job_status"];
+          title: string;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "jobs";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       convert_client_request_to_job_with_visit_assessment: {
         Args: {
           p_actor_id: string;
@@ -23631,6 +23683,44 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      convert_client_request_to_project_once: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_project?: Json;
+          p_request_id: string;
+          p_sent: Json;
+          p_template_version_id?: string;
+        };
+        Returns: {
+          client_id: string | null;
+          contact_id: string | null;
+          created_at: string;
+          created_by: string;
+          description: string | null;
+          execution_override_reason: string | null;
+          execution_state_override:
+            | Database["public"]["Enums"]["work_execution_state"]
+            | null;
+          execution_version: number;
+          id: string;
+          name: string;
+          organization_id: string;
+          planned_end_date: string | null;
+          planned_start_date: string | null;
+          project_number: string | null;
+          site_id: string | null;
+          status_override: Database["public"]["Enums"]["project_status"] | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "projects";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       convert_offer_to_work: {
         Args: {
           p_actor_id: string;
@@ -23651,6 +23741,54 @@ export type Database = {
           p_folder_id: string;
           p_organization_id: string;
           p_source_document_id: string;
+          p_storage_path: string;
+        };
+        Returns: {
+          category: string;
+          copied_from_document_id: string | null;
+          created_at: string;
+          current_version_number: number;
+          delete_reason: string | null;
+          deleted_at: string | null;
+          deleted_by: string | null;
+          display_name: string;
+          document_date: string;
+          filed_at: string | null;
+          filed_by: string | null;
+          folder_id: string | null;
+          id: string;
+          metadata: NonNullable<Json>;
+          mime_type: string | null;
+          organization_id: string;
+          original_file_name: string;
+          retention_class:
+            | Database["public"]["Enums"]["document_retention_class"]
+            | null;
+          retention_ends_on: string | null;
+          size_bytes: number;
+          source_reference: string | null;
+          source_system: string | null;
+          storage_bucket: string;
+          storage_path: string;
+          updated_at: string;
+          uploaded_by: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "documents";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      copy_document_file: {
+        Args: {
+          p_actor_id: string;
+          p_display_name: string;
+          p_document_id: string;
+          p_folder_id: string;
+          p_organization_id: string;
+          p_source_document_id: string;
+          p_source_storage_path: string;
           p_storage_path: string;
         };
         Returns: {
@@ -23954,6 +24092,30 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_document_folder: {
+        Args: {
+          p_actor_id: string;
+          p_name: string;
+          p_organization_id: string;
+          p_parent_folder_id: string;
+        };
+        Returns: {
+          created_at: string;
+          created_by: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          organization_id: string;
+          parent_folder_id: string | null;
+          updated_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "document_folders";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       create_employee_record: {
         Args: {
           p_actor_id: string;
@@ -24027,6 +24189,18 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      create_instruction_item_once: {
+        Args: {
+          p_actor_id: string;
+          p_after_item_id: string;
+          p_attempt_key: string;
+          p_content: string;
+          p_job_id: string;
+          p_organization_id: string;
+          p_project_id: string;
+        };
+        Returns: string;
       };
       create_invoice:
         | {
@@ -25777,6 +25951,14 @@ export type Database = {
           p_organization_id: string;
           p_supplier_invoice_id: string;
           p_today?: string;
+        };
+        Returns: Json;
+      };
+      get_supplier_invoice_reversals: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
         };
         Returns: Json;
       };
@@ -28873,6 +29055,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reverse_expected_supplier_credit_entry: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_entry_id: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       reverse_invoice_payment: {
         Args: {
           p_actor_id: string;
@@ -28892,6 +29085,17 @@ export type Database = {
           p_job_id: string;
           p_organization_id: string;
           p_reason: string;
+        };
+        Returns: string;
+      };
+      reverse_supplier_credit_set_off: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_set_off_id: string;
+          p_supplier_invoice_id: string;
         };
         Returns: string;
       };
@@ -30105,6 +30309,19 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      set_off_shown_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_expected_credit_cents: number;
+          p_expected_open_cents: number;
+          p_organization_id: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       set_off_supplier_credit: {
         Args: {
           p_actor_id: string;
@@ -30861,6 +31078,17 @@ export type Database = {
         };
         Returns: boolean;
       };
+      unlink_supplier_invoice_order: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_link_id: string;
+          p_organization_id: string;
+          p_reason: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       unpark_job_into_schedule: {
         Args: {
           p_actor_id: string;
@@ -31431,6 +31659,15 @@ export type Database = {
           p_requirement_state: string;
         };
         Returns: undefined;
+      };
+      update_job_material_line: {
+        Args: {
+          p_actor_id: string;
+          p_changes: Json;
+          p_line_id: string;
+          p_organization_id: string;
+        };
+        Returns: string;
       };
       update_job_with_assignments: {
         Args: {

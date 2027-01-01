@@ -23,6 +23,12 @@ const openedStep: JobInstructionItemWithDetails = {
       documentCategory: 'photo',
       fulfillment: null,
     },
+    {
+      id: 'evidence-2',
+      description: 'Druckprotokoll',
+      documentCategory: 'report',
+      fulfillment: null,
+    },
   ],
   predecessors: [{ id: secondStep.id, content: secondStep.content }],
 };

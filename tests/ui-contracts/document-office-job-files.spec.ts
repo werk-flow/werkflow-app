@@ -23,18 +23,3 @@ test('office photo groups count only images, keep each file action and leave the
   await expect(files.getByText('2', { exact: true })).toBeVisible();
   await expect(files.getByRole('button', { name: /^Anschluss\.jpg/ })).toBeVisible();
 });
-
-test('a project keeps its job files in order without a second disclosure', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.uiContractFiles = ['Einbau.jpg', 'Plan.pdf', 'Anschluss.jpg'];
-  });
-  await openContractFixture(page, 'project-files', { heading: 'Dokumente & Bilder' });
-  const files = page.getByRole('region', { name: 'Dokumente & Bilder', exact: true });
-  await files.getByRole('button', { name: /^Bad erneuern/ }).click();
-  await expect(files.locator('[data-slot="list-row"]')).toContainText([
-    'Einbau.jpg',
-    'Plan.pdf',
-    'Anschluss.jpg',
-  ]);
-  await expect(files.getByRole('button', { name: /^2 Fotos/ })).toHaveCount(0);
-});

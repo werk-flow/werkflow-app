@@ -100,7 +100,7 @@ const facts = [
   { label: 'Erstellt am', value: '' },
 ];
 
-function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
+export function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
 }
 
@@ -125,28 +125,51 @@ function JobKiPlaceholder() {
   );
 }
 
-function jobLoadingFacts(nested: boolean) {
+const projectFacts = [
+  { label: 'Projektnummer', shortLabel: 'Projektnr.', value: '' },
+  editableFact('Titel', wrappedValue('Heizzentrale Nord')),
+  editableFact('Beschreibung', wrappedValue('Die Heizzentrale mit ihrer Regelung erneuern.')),
+  { label: 'Status', value: '', skeleton: <Skeleton className="h-5.5 w-16" /> },
+  editableFact('Geplanter Beginn'),
+  editableFact('Geplantes Ende'),
+  { label: 'Erstellt am', value: '' },
+];
+
+function relationPlaceholders(project: boolean) {
+  const client = jobFactPlaceholder(
+    'client',
+    'Kunde',
+    <>
+      {workPlaceholder('Familie Beispiel', 'h-5 w-fit text-base font-semibold')}
+      {workPlaceholder('Privat', 'w-fit text-action')}
+      {workPlaceholder('0000 123456', 'w-fit text-action')}
+      {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
+      {workPlaceholder('0000 234567', 'w-fit text-action')}
+    </>,
+  );
+  const site = jobFactPlaceholder(
+    'site',
+    'Einsatzort',
+    <>
+      {workPlaceholder('Werkhalle Nord', 'w-fit text-action')}
+      {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
+      {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
+    </>,
+  );
+  if (!project) return [client, site];
+  // The project reads its site and contact together, so one stale region holds both facts.
+  const region = (
+    <div className="space-y-6">
+      {client.region}
+      {site.region}
+    </div>
+  );
+  return [{ id: 'client', region }];
+}
+
+export function jobLoadingFacts(nested: boolean, project = false) {
   return [
-    jobFactPlaceholder(
-      'client',
-      'Kunde',
-      <>
-        {workPlaceholder('Familie Beispiel', 'h-5 w-fit text-base font-semibold')}
-        {workPlaceholder('Privat', 'w-fit text-action')}
-        {workPlaceholder('0000 123456', 'w-fit text-action')}
-        {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
-        {workPlaceholder('0000 234567', 'w-fit text-action')}
-      </>,
-    ),
-    jobFactPlaceholder(
-      'site',
-      'Einsatzort',
-      <>
-        {workPlaceholder('Werkhalle Nord', 'w-fit text-action')}
-        {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
-        {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
-      </>,
-    ),
+    ...relationPlaceholders(project),
     jobFactPlaceholder(
       'project',
       'Projekt',
@@ -159,11 +182,15 @@ function jobLoadingFacts(nested: boolean) {
         <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
       ),
     ),
-    jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
+    jobPlaceholder(
+      'details',
+      project ? 'Projekt' : 'Details',
+      <MetadataFacts fields={project ? projectFacts : facts} loading />,
+    ),
     jobPlaceholder(
       'lead',
       'Projektleitung',
-      nested ? (
+      nested && !project ? (
         workPlaceholder('Alex Beispiel', 'w-fit text-action')
       ) : (
         <div className="space-y-3">
@@ -178,7 +205,73 @@ function jobLoadingFacts(nested: boolean) {
   ];
 }
 
-const loading = {
+const qualification = (
+  <div className="space-y-4">
+    <Skeleton className="h-5 w-3/4" />
+    <div className="flex flex-wrap items-end gap-2">
+      <Skeleton className="h-11 min-w-56 flex-1 md:h-9" />
+      <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
+    </div>
+    <Skeleton className="h-16" />
+  </div>
+);
+const steps = <Skeleton className="h-24" />;
+const time = (
+  <div className="space-y-2">
+    <Skeleton className="h-12 w-full" />
+    <Skeleton className="h-8 w-3/4" />
+    <Skeleton className="h-8 w-1/2" />
+  </div>
+);
+const evidence = {
+  ...jobPlaceholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
+  action: { label: 'Neu', icon: Plus, loading: true as const },
+};
+const template = jobPlaceholder(
+  'template',
+  'Arbeitsvorlage',
+  <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
+);
+
+/** The material of the job or the project, whose heading has the note of the summed articles below it. */
+export function materialPlaceholder(note?: string) {
+  const region = (
+    <div>
+      <div className="mb-2.5">
+        <div className="flex items-center gap-2">
+          {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
+          <ButtonSkeleton variant="ghost" size="sm">
+            <span className="size-4" />
+            Material planen
+          </ButtonSkeleton>
+          <IconButtonSkeleton />
+        </div>
+        {note && workPlaceholder(note, 'w-fit text-action')}
+      </div>
+      {stock}
+    </div>
+  );
+  return { id: 'material', region };
+}
+
+/** The files of the job or the project, with the heading its finished page shows. */
+export function filesPlaceholder(documents: typeof labels.JOB_DOCUMENTS | typeof labels.PROJECT_DOCUMENTS) {
+  const region = (
+    <ContextualDocumentsSkeleton
+      {...documents}
+      bare
+      canUpload
+      canAttach
+      placeholder={<div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>{files}</div>}
+    />
+  );
+  return { id: 'files', region };
+}
+
+/** Sections that the project's page places in its own order. */
+export const workSectionsLoading = { steps, template, qualification, evidence, time };
+
+export const workRecordLoading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
   menu: true,
@@ -202,38 +295,8 @@ const loading = {
     },
   ],
   side: {
-    afterMain: [
-      {
-        id: 'material',
-        region: (
-          <div>
-            <div className="mb-2.5 flex items-center gap-2">
-              {workPlaceholder('Material 4', 'mr-auto text-base font-semibold')}
-              <ButtonSkeleton variant="ghost" size="sm">
-                <span className="size-4" />
-                Material planen
-              </ButtonSkeleton>
-              <IconButtonSkeleton />
-            </div>
-            {stock}
-          </div>
-        ),
-      },
-    ],
-    afterFacts: [
-      {
-        id: 'files',
-        region: (
-          <ContextualDocumentsSkeleton
-            {...labels.JOB_DOCUMENTS}
-            bare
-            canUpload
-            canAttach
-            placeholder={<div className={CONTEXTUAL_DOCUMENT_LIST_CLASS}>{files}</div>}
-          />
-        ),
-      },
-    ],
+    afterMain: [materialPlaceholder()],
+    afterFacts: [filesPlaceholder(labels.JOB_DOCUMENTS)],
   },
   continuation: [
     jobPlaceholder('dispatch', 'Mein Einsatz', JOB_DISPATCH_CARD_SKELETON),
@@ -242,41 +305,15 @@ const loading = {
       count: null,
       action: { label: 'Zuweisen', icon: UserPlus, loading: true },
     },
-    jobPlaceholder(
-      'qualification',
-      'Qualifikationsabdeckung',
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-3/4" />
-        <div className="flex flex-wrap items-end gap-2">
-          <Skeleton className="h-11 min-w-56 flex-1 md:h-9" />
-          <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
-        </div>
-        <Skeleton className="h-16" />
-      </div>,
-    ),
+    jobPlaceholder('qualification', 'Qualifikationsabdeckung', qualification),
     {
-      ...jobPlaceholder('steps', 'Arbeitsschritte', <Skeleton className="h-24" />),
+      ...jobPlaceholder('steps', 'Arbeitsschritte', steps),
       count: null,
       action: { label: 'Hinzufügen', icon: Plus, loading: true },
     },
-    {
-      ...jobPlaceholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
-      action: { label: 'Neu', icon: Plus, loading: true },
-    },
-    jobPlaceholder(
-      'time',
-      'Zeiterfassung & Aktivität',
-      <div className="space-y-2">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-8 w-3/4" />
-        <Skeleton className="h-8 w-1/2" />
-      </div>,
-    ),
-    jobPlaceholder(
-      'template',
-      'Arbeitsvorlage',
-      <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
-    ),
+    evidence,
+    jobPlaceholder('time', 'Zeiterfassung & Aktivität', time),
+    template,
   ],
   history: [jobPlaceholder('history', 'Verlauf', history)],
 } satisfies StandardRecord['state'];
@@ -287,7 +324,7 @@ export function JobRecordLoading({ nested = false }: { nested?: boolean }) {
       variant="standard"
       back={labels.JOB_BACK}
       number="Auftrag"
-      state={{ ...loading, facts: jobLoadingFacts(nested) }}
+      state={{ ...workRecordLoading, facts: jobLoadingFacts(nested) }}
     />
   );
 }

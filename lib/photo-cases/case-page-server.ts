@@ -23,7 +23,7 @@ import {
   type PhotoCaseDetail,
   type SentPhotoCase,
 } from './case-page';
-import { PHOTO_TOPIC_LABELS, PHOTO_TOPICS } from './customer-form';
+import { PHOTO_TOPIC_LABELS, PHOTO_TOPICS, readCustomerConcern } from './customer-form';
 import { PHOTO_MOTIFS } from './customer-motifs';
 import {
   countUnsentPhotos,
@@ -160,14 +160,20 @@ async function readSent(
   { requestId, sentAt }: { requestId: string; sentAt: string },
 ): Promise<SentPhotoCase> {
   const organizationId = row.organization_id;
-  const [files, rounds, stored, furtherWork, blocker] = await Promise.all([
+  const [files, rounds, given, stored, furtherWork, blocker] = await Promise.all([
     readFiles(admin, row),
     readRounds(admin, row),
+    admin
+      .from('photo_cases')
+      .select('answers')
+      .eq('organization_id', organizationId)
+      .eq('id', row.id)
+      .single(),
     readRequestRow(admin, organizationId, requestId),
     readFurtherWork(admin, organizationId, requestId),
     admin.rpc('photo_case_deletion_blocker', { p_organization_id: organizationId, p_case_id: row.id }),
   ]);
-  if (files.error || rounds.error || !stored.data || furtherWork[1].error || blocker.error)
+  if (files.error || rounds.error || given.error || !stored.data || furtherWork[1].error || blocker.error)
     throw new Error('sent_photo_case_read_failed');
   const request = toClientRequest(stored.data);
   const [photos, answers, labels] = await Promise.all([
@@ -192,7 +198,7 @@ async function readSent(
       files.data.map(({ slot }) => slot),
     ),
     request,
-    concern: concernOf(request.details, answers),
+    concern: readCustomerConcern(topic, given.data.answers, concernOf(request.details, answers)),
     answers,
     missing: open ? { id: open.id, wanted: open.wanted, askedAt: open.asked_at } : null,
     client: client.data,

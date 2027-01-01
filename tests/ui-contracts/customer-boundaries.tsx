@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import KundenDetailLoading from '@/app/(app)/kunden/[clientId]/loading';
-import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
@@ -13,15 +12,12 @@ import { CommunicationPreferencesSection } from '@/components/kunden/communicati
 import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
 import { ContactLink } from '@/components/kunden/contact-link';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
-import { MitarbeiterDetailAssignedJobs } from '@/components/mitarbeiter/mitarbeiter-detail-assigned-jobs';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { customerListViewSchema } from '@/lib/clients/list-page';
 import type { ClientContact } from '@/lib/clients/types';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
-import type { MemberDetail } from '@/lib/members/actions';
 import { parseListPage } from '@/lib/ui/list-pagination';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
@@ -164,6 +160,7 @@ export function CreateClientContractFixture(): React.JSX.Element {
 
 declare global {
   interface Window {
+    uiContractClientNoteChangedElsewhere?: () => void;
     uiContractClientDeliveryChangedElsewhere?: () => void;
     /** Each move of focus out of a dialog, named by the control it went to. */
     uiContractDialogFocusLeaks: string[] | undefined;
@@ -329,8 +326,17 @@ const followUp: CustomerRelationshipBundle['followUps'][number] = {
 /** The same customer while loading and after all of its reads settle. */
 export function CustomerWorkContractFixture(): React.JSX.Element {
   const [failed, setFailed] = useState(false);
+  const [client, setClient] = useState<Client>(workClient);
+  useEffect(() => {
+    window.uiContractClientNoteChangedElsewhere = () =>
+      setClient({ ...workClient, notes: 'Office', customerNumber: 'KD-10013' });
+    return () => {
+      delete window.uiContractClientNoteChangedElsewhere;
+    };
+  }, []);
   const [recordFailed, setRecordFailed] = useState(false);
   const [requestsFailed, setRequestsFailed] = useState(false);
+  const [ownerHasAccess, setOwnerHasAccess] = useState(true);
   return (
     <BannerProvider>
       <RealtimeProvider>
@@ -339,6 +345,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
           <Button onClick={() => setFailed(!failed)}>Arbeitsdaten umschalten</Button>
           <Button onClick={() => setRecordFailed(!recordFailed)}>Kundendaten umschalten</Button>
           <Button onClick={() => setRequestsFailed(!requestsFailed)}>Anfragen umschalten</Button>
+          <Button onClick={() => setOwnerHasAccess(!ownerHasAccess)}>Zugang umschalten</Button>
           <div role="group" aria-label="Kunde lädt">
             <KundenDetailLoading />
           </div>
@@ -348,7 +355,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                 recordFailed
                   ? null
                   : {
-                      client: workClient,
+                      client,
                       archivedAt: null,
                       sourceNumber: null,
                       relations: { contacts: [], sites: [] },
@@ -363,7 +370,11 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                       relationshipBundle: {
                         ...COMMUNICATION_BUNDLE,
                         communicationSettings: null,
-                        followUps: [followUp],
+                        followUps: [{ ...followUp, ownerIsActiveManager: ownerHasAccess }],
+                        followUpOwners: [
+                          ...(ownerHasAccess ? [{ userId: 'contract-admin', name: 'Sabine Kirsch' }] : []),
+                          { userId: 'contract-office', name: 'Jana Weber' },
+                        ],
                       },
                       offers: { entries: [], total: 0, hasAnyOffer: false },
                       conditions: { versions: [], total: 0, applyingId: null },
@@ -373,43 +384,6 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
               }
             />
           </div>
-        </main>
-      </RealtimeProvider>
-    </BannerProvider>
-  );
-}
-
-const WORK_MEMBER: MemberDetail = {
-  userId: 'contract-member',
-  firstName: 'Jana',
-  lastName: 'Weber',
-  email: 'jana.weber@example.com',
-  role: 'employee',
-  joinedAt: '',
-};
-
-/** A person's work on its page, under the page's own loading view. */
-export function EmployeeWorkContractFixture(): React.JSX.Element {
-  return (
-    <BannerProvider>
-      <RealtimeProvider>
-        <main>
-          <h1>Komponentenverträge</h1>
-          <MitarbeiterDetailLoading />
-          <PageShell>
-            <PageBody>
-              <MitarbeiterDetailAssignedJobs
-                member={WORK_MEMBER}
-                jobs={LINKED_WORK.jobs.slice(0, 1)}
-                projects={[]}
-                clientMap={LINKED_WORK.clientMap}
-                jobAssignmentMap={{}}
-                members={[]}
-                isAdminOrManager
-                visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
-              />
-            </PageBody>
-          </PageShell>
         </main>
       </RealtimeProvider>
     </BannerProvider>

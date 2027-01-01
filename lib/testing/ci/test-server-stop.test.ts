@@ -3,12 +3,10 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
 import { getListenerGroup } from '../runner/app-listener';
-import { assertAppPortFree } from '../runner/app-port';
-import { stopTestServer } from './test-server-stop';
+import { assertAppPortFree, awaitAppPortFree } from '../runner/app-port';
+import { guardTestServer, stopTestServer } from './test-server-stop';
 
-const SESSION = join(import.meta.dir, '../local-stack/test-session.ts');
 const leftovers: number[] = [];
 
 afterEach(() => {
@@ -30,8 +28,15 @@ function groupListed(groupId: number): boolean {
   }
 }
 
-/** Prints its pid, which leads its own group, and the port the system assigned it, once it holds it. */
-const LISTENER = `const server = require('node:net').createServer().listen(0, () => console.log(process.pid + ' ' + server.address().port));`;
+/**
+ * Prints its pid, which leads its own group, and its port, once it holds it. Port 0 lets the system assign one.
+ * Its child shares the group, so a stop that signals only the leader leaves the group listed.
+ */
+const listenerOn = (
+  port: number,
+) => `require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const server = require('node:net').createServer().listen(${port}, () => console.log(process.pid + ' ' + server.address().port));`;
+const LISTENER = listenerOn(0);
 
 /** A port the system assigned and released again. */
 async function unusedPort(): Promise<number> {
@@ -67,30 +72,17 @@ async function startServer(source: string): Promise<{ server: number; listener: 
   return { server, listener: listening, port };
 }
 
-test('a stopped test server takes the commands it started in their own groups with it, and frees its port', async () => {
-  // The real test session (scripts/test-server.ts): its command leads its own group, which the
-  // server's SIGTERM never reaches directly.
-  const groups = await startServer(`
-    const { runSessionCommand, withTestSession } = require(${JSON.stringify(SESSION)});
-    await withTestSession((signal) => runSessionCommand([process.execPath, '-e', ${JSON.stringify(LISTENER)}], { signal }));
-  `);
-  const { port } = groups;
-  await stopTestServer(groups.server, port, undefined);
-  expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
-  await expect(assertAppPortFree(port)).resolves.toBeUndefined();
-});
-
-test('a stop waits for a descendant that releases the port shortly after the server group ended', async () => {
-  // A listener in a group of its own that closes its port half a second after the server died, as
-  // a descendant the test session stops can still be closing its socket.
-  const releasing = `const parent = process.ppid; const watch = setInterval(() => { if (process.ppid !== parent) { clearInterval(watch); setTimeout(() => process.exit(0), 500); } }, 20); ${LISTENER}`;
-  const groups = await startServer(`
-    require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(releasing)}], { stdio: ['ignore', 'inherit', 'ignore'], detached: true });
-    setInterval(() => {}, 1000);
-  `);
-  await stopTestServer(groups.server, groups.port, undefined);
-  await expect(assertAppPortFree(groups.port)).resolves.toBeUndefined();
-});
+/** A guard without its signal handlers, which would end this test process on a cancellation. */
+function guard(server: number | undefined, port: number): ReturnType<typeof guardTestServer> {
+  const signals = ['SIGTERM', 'SIGINT'] as const;
+  const before = signals.map((signal) => process.listeners(signal));
+  const guarded = guardTestServer(server, port);
+  signals.forEach((signal, index) => {
+    for (const handler of process.listeners(signal))
+      if (!before[index]?.includes(handler)) process.off(signal, handler);
+  });
+  return guarded;
+}
 
 test('a stop that leaves the port held fails and names the port', async () => {
   // A server that forgets its child: the listener's group outlives the server's.
@@ -99,12 +91,13 @@ test('a stop that leaves the port held fails and names the port', async () => {
     setInterval(() => {}, 1000);
   `);
   const { port } = groups;
-  const stopped = stopTestServer(groups.server, port, undefined);
+  const stopped = guard(groups.server, port).stop();
   await expect(stopped).rejects.toThrow(`Port ${port} is still held`);
   // The message names the process still holding the port, so the next reader finds it.
   await expect(stopped).rejects.toThrow(`pid ${groups.listener}, pgid ${groups.listener}, command `);
   await expect(stopped).rejects.toThrow('createServer');
-  expect(groupListed(groups.server)).toBe(false);
+  // Nobody recorded that group at readiness, so the stop may not look it up now and signal it.
+  expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, true]);
 });
 
 test('a server that missed its own cancellation loses the listener group recorded at readiness', async () => {
@@ -114,11 +107,23 @@ test('a server that missed its own cancellation loses the listener group recorde
     require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(LISTENER)}], { stdio: ['ignore', 'inherit', 'ignore'], detached: true });
     setInterval(() => {}, 1000);
   `);
-  const listener = getListenerGroup(groups.port);
-  expect(listener?.groupId).toBe(groups.listener);
-  await stopTestServer(groups.server, groups.port, listener ?? undefined);
+  const server = guard(groups.server, groups.port);
+  server.observe();
+  await server.stop();
   expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
   await expect(assertAppPortFree(groups.port)).resolves.toBeUndefined();
+});
+
+test('a stop leaves alone a group that took the port after the listener was recorded', async () => {
+  const recorded = await startServer(LISTENER);
+  const server = guard(undefined, recorded.port);
+  server.observe();
+  process.kill(-recorded.server, 'SIGKILL');
+  await awaitAppPortFree(recorded.port);
+  const newcomer = await startServer(listenerOn(recorded.port));
+  // Looked up again at the stop, the port would name this group, which the test server never started.
+  await expect(server.stop()).rejects.toThrow(`pid ${newcomer.server}, pgid ${newcomer.server}, command `);
+  expect(groupListed(newcomer.server)).toBe(true);
 });
 
 test('a recorded listener group whose leader started at another time is never signalled', async () => {
@@ -143,24 +148,4 @@ test('a recorded listener group whose leader started at another time is never si
   }
   expect(signals.filter((signal) => signal !== 0)).toEqual([]);
   expect(groupListed(sentinel.server)).toBe(true);
-});
-
-test('a server whose group already ended is never signalled', async () => {
-  const exited = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', detached: true });
-  const groupId = exited.pid;
-  if (groupId === undefined) throw new Error('The fake test server did not start.');
-  await new Promise((resolveExit) => exited.once('exit', resolveExit));
-  const port = await unusedPort();
-  const signals: (string | number | undefined)[] = [];
-  const kill = process.kill.bind(process);
-  const watched = spyOn(process, 'kill').mockImplementation((pid: number, signal?: string | number) => {
-    if (pid === -groupId) signals.push(signal);
-    return kill(pid, signal);
-  });
-  try {
-    await stopTestServer(groupId, port, undefined);
-  } finally {
-    watched.mockRestore();
-  }
-  expect(signals.filter((signal) => signal !== 0)).toEqual([]);
 });

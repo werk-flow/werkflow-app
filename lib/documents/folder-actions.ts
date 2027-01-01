@@ -83,20 +83,22 @@ export async function createDocumentFolder(rawInput: CreateFolderInput): Promise
   const folderCheck = await ensureFolder(auth.context.admin, auth.context.orgId, input.parentFolderId);
   if (!folderCheck.success) return folderCheck;
 
-  const { data, error } = await auth.context.admin
-    .from('document_folders')
-    .insert({
-      organization_id: auth.context.orgId,
-      parent_folder_id: input.parentFolderId || null,
-      name,
-      created_by: auth.context.userId,
-    })
-    .select('*')
-    .single();
-
+  const { data, error } = await auth.context.admin.rpc(
+    'create_document_folder',
+    rpcArgs('create_document_folder', {
+      p_actor_id: auth.context.userId,
+      p_organization_id: auth.context.orgId,
+      p_parent_folder_id: input.parentFolderId || null,
+      p_name: name,
+    }),
+  );
   if (error || !data) {
-    logError('Failed to create document folder', error);
-    return { success: false, error: 'create_failed' };
+    return documentWriteFailure(
+      'Failed to create document folder',
+      error,
+      ['folder_not_found', 'not_authorized'],
+      'create_failed',
+    );
   }
 
   revalidateDocuments();

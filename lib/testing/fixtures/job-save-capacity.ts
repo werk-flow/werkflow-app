@@ -334,6 +334,29 @@ assert.deepEqual(
 );
 assert.equal(world.rpcCalls[0]?.args.p_job_id, jobId);
 
+// The edit names no team, so the write gets the one the server assessed: a person assigned since refuses it.
+world.rpcCalls = [];
+await updateJob(jobId, {
+  plannedDate: vacationDate,
+  expected: { plannedDate: freeDate },
+  planningApproval: { fingerprint: moveRefused.fingerprint, reason },
+});
+// A changed team comes with the one the form opened with, not with the stored one.
+await updateJob(jobId, { selectedUserIds: [CALLER_ID], expected: { selectedUserIds: [mehmetUserId] } });
+assert.deepEqual(
+  world.rpcCalls.map((call) => [call.args.p_changes, call.args.p_selected_user_ids]),
+  [
+    [
+      {
+        planned_date: vacationDate,
+        _expected: { planned_date: freeDate, selected_user_ids: [CALLER_ID, mehmetUserId] },
+      },
+      [CALLER_ID, mehmetUserId],
+    ],
+    [{ _expected: { selected_user_ids: [mehmetUserId] } }, [CALLER_ID]],
+  ],
+);
+
 // Adding Erik, who left before the visit, needs the reason even without a move.
 world.rpcCalls = [];
 const additionRefused = await updateJob(jobId, { selectedUserIds: [CALLER_ID, mehmetUserId, erikUserId] });
@@ -386,7 +409,7 @@ const converted = await convertRequestToJob(requestId, {
   planningApproval: { fingerprint: conversionRefused.fingerprint, reason },
 });
 assert.equal(converted.success, true);
-const convertedAssessment = sentVisitAssessment('convert_client_request_to_job_with_visit_assessment');
+const convertedAssessment = sentVisitAssessment('convert_client_request_to_job_once');
 assert.ok(isJsonRecord(convertedAssessment));
 assert.deepEqual(
   [
@@ -398,6 +421,11 @@ assert.deepEqual(
   ],
   [requestId, [mehmetRecordId], `${vacationDate}T07:00:00.000Z`, conversionRefused.fingerprint, reason],
   'the confirmed conversion sends the assessed visit with the reason',
+);
+assert.deepEqual(
+  world.rpcCalls[0]?.args.p_sent,
+  conversion,
+  'the content a retry is compared by holds the form alone, not the approval of this assessment',
 );
 
 // A request of another organization is not found, and nothing is assessed or written.

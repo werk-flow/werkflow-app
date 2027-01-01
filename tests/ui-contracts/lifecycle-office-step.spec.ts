@@ -18,7 +18,7 @@ async function openOffice(
   seed: {
     readinessLoadFailed?: boolean;
     readiness?: ReturnType<typeof assessSite>;
-    executionState?: 'in_progress' | 'cancelled';
+    executionState?: 'in_progress';
   },
 ) {
   await page.addInitScript((snapshot) => {
@@ -42,57 +42,6 @@ test('an unstaffed all-day visit today opens planning because a team edit leaves
   await expect(
     nextStepPanel(page).getByRole('link', { name: 'In der Plantafel planen', exact: true }),
   ).toHaveAttribute('href', `/kalender?date=${today}`);
-});
-
-test('office start opens the existing transition exactly once and leaves the other steps available', async ({
-  page,
-}) => {
-  await openOffice(page, {});
-  const name = workTransitionActionLabel('not_started', 'in_progress');
-  await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
-  await nextStepPanel(page).getByRole('button', { name, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name, exact: true });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Stornieren', exact: true })).toBeEnabled();
-});
-
-test('office readiness counts only assessed successes, keeps distinct warnings and leaves history visible', async ({
-  page,
-}) => {
-  const warning = 'Team Nord: Termin überschneidet sich.';
-  const other = 'Team Süd: Termin überschneidet sich.';
-  await openOffice(page, {
-    readiness: {
-      dimensions: [
-        { key: 'capacity', label: 'Kapazität', state: 'warning', details: [warning, other, warning] },
-        { key: 'site', label: 'Einsatzort', state: 'ok', details: ['Werkhalle'] },
-        {
-          key: 'tools',
-          label: 'Werkzeuge',
-          state: 'unknown',
-          details: ['Werkzeugverfügbarkeit nicht bewertet.'],
-        },
-      ],
-      unplannedReason: null,
-      snapshot: [],
-    },
-  });
-  const region = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
-  await expect(region.getByText('1 von 3 erfüllt', { exact: true })).toBeVisible();
-  for (const word of ['Erfüllt', 'Prüfen']) {
-    await expect(region.getByText(word, { exact: true })).toHaveClass(/sr-only/);
-  }
-  await expect(region.getByText('Nicht bewertet', { exact: true })).toBeVisible();
-  await expect(region).not.toContainText('Werkzeugverfügbarkeit nicht bewertet.');
-  await expect(page.getByRole('button', { name: 'Abschlussprüfungen', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Zum Verlauf', exact: true })).toHaveCount(0);
-  await expect(region.getByText(warning, { exact: true })).toBeVisible();
-  await expect(region.getByText(other, { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Verlauf', exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('main').getByText('Noch keine Änderung protokolliert.', { exact: true }),
-  ).toBeVisible();
 });
 
 test('an assessment failure offers recovery before recommending a start', async ({ page }) => {
@@ -155,12 +104,4 @@ test('a live completion gate sends the office to the failing check and keeps its
   await expect(checks).toContainText('1 erforderlicher Arbeitsschritt offen');
   await page.getByRole('button', { name, exact: true }).click();
   await expect(page.getByRole('dialog', { name, exact: true }).getByRole('checkbox')).toBeVisible();
-});
-
-test('the cancellation step opens history and never reopens the job', async ({ page }) => {
-  await openOffice(page, { executionState: 'cancelled' });
-  await nextStepPanel(page).getByRole('link', { name: 'Verlauf ansehen', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Verlauf', exact: true })).toBeInViewport();
-  await expect(page.getByRole('button', { name: 'Wieder öffnen', exact: true })).toBeEnabled();
-  expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
 });

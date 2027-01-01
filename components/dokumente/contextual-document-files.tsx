@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
-import { formatGermanDate as formatDate } from '@/lib/utils';
+import { cn, formatGermanDate as formatDate } from '@/lib/utils';
 import { formatFileSize } from '@/lib/documents/format';
 import { DOCUMENT_CATEGORY_LABELS, type OrganizationDocument } from '@/lib/documents/types';
 import { getUploaderName } from './document-library-file-labels';
@@ -33,10 +33,14 @@ export function documentFocus(
   };
 }
 
-/** Only files already visible on this job. A single picture keeps its ordinary row. */
-export function jobDocumentFiles(
+/**
+ * The files of one job, or a project's own, with their photos together. Only files already visible there.
+ * A single picture keeps its ordinary row. `indented` sets the whole group in instead of each row.
+ */
+export function filesWithPhotoGroup(
   documents: OrganizationDocument[],
-  rows: (files: OrganizationDocument[]) => ReactElement,
+  rows: (files: OrganizationDocument[], grouped?: boolean) => ReactElement,
+  indented = false,
 ): ReactElement {
   const photos = documents.filter(isPhoto);
   const first = photos[0];
@@ -52,11 +56,11 @@ export function jobDocumentFiles(
     .filter(Boolean)
     .join(' · ');
   return (
-    <div className="space-y-3">
+    <div className={cn('space-y-3', indented && 'py-3 pr-3 pl-8')}>
       <FormDisclosure label={label} defaultOpen>
-        {rows(photos)}
+        {rows(photos, true)}
       </FormDisclosure>
-      {other.length > 0 && rows(other)}
+      {other.length > 0 && rows(other, true)}
     </div>
   );
 }

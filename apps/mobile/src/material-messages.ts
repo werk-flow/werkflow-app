@@ -1,8 +1,10 @@
 import { isStorableText } from '@werkflow/contracts/storable-text';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import type { Article } from '@/material/articles';
 import type { StoredBooking } from '@/material/booking-store';
 import { bookingNoteSchema, type Action, type Place } from '@/material/lines';
+import { shownMoment } from '@/reports/typed-moment';
 import { TEXT_INVALID } from './report-messages';
 import { materialQuantity } from './visit-messages';
 
@@ -116,8 +118,19 @@ const NOT_BOOKED: Record<Action, string> = {
   use: 'Der Verbrauch konnte nicht gebucht werden.',
   return: 'Die Rückgabe konnte nicht gebucht werden.',
 };
+/** New words: its person lost the organization, so the phone stopped it. The server did not refuse it. */
+export const BOOKING_STOPPED = 'Übertragung gestoppt';
 /** What happened to a refused booking, by the server's code (decision 0010, the material booking amendment). */
-export function refusal({ action, reason }: Pick<StoredBooking, 'action' | 'reason'>): string {
+export function refusal({
+  action,
+  reason,
+  lostAt,
+}: Pick<StoredBooking, 'action' | 'reason' | 'lostAt'>): string {
+  // New words. The day is the one on which the store deletes it (`forgetLost` of booking-store.ts).
+  if (lostAt !== null)
+    return `Du hattest vorübergehend keinen Zugriff. Deshalb wird diese Buchung nicht mehr übertragen und am ${
+      shownMoment(new Date(Date.parse(lostAt) + DRAFT_NO_ACCESS_KEPT_MS)).day
+    } von diesem Gerät gelöscht. Prüfe die Mengen, bevor du neu buchst.`;
   if (reason === 'forbidden') return SHARED_FAILURE_MESSAGES.not_authorized;
   if (reason === 'invalid') return SHARED_FAILURE_MESSAGES.invalid_input;
   if (reason === 'version_conflict') return TOO_MUCH[action];
@@ -139,5 +152,7 @@ export const deletionQuestion = (booking: StoredBooking, standing: number) => ({
 });
 
 /** New words: under the header, so a refusal does not wait until somebody opens the Einsatz (stopped-work.ts). */
-export const refusedNotice = (jobLabel: string): string =>
-  `${jobLabel}: Eine Materialbuchung wurde nicht übertragen.`;
+export const refusedNotice = ({ jobLabel, lostAt }: Pick<StoredBooking, 'jobLabel' | 'lostAt'>): string =>
+  lostAt === null
+    ? `${jobLabel}: Eine Materialbuchung wurde nicht übertragen.`
+    : `${jobLabel}: Die Übertragung einer Materialbuchung wurde gestoppt.`;

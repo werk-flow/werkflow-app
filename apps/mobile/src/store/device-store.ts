@@ -1,5 +1,5 @@
 import type { TimeStop, WaitingStops } from '@/outbox/time-stop';
-import { createRefusals, type Refusal } from '@/store/refusals';
+import { createRefusals, type MembershipList, type Refusal } from '@/store/refusals';
 import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
@@ -190,6 +190,8 @@ const MIGRATIONS: readonly string[] = [
   'ALTER TABLE customer_decisions ADD COLUMN resent_at TEXT',
   // When a lost membership stopped a booking. One the server refused by itself has none and stays.
   'ALTER TABLE material_bookings ADD COLUMN lost_at TEXT',
+  // A picker claim from an older app says nothing about files left by the previous person.
+  'ALTER TABLE reports ADD COLUMN picker_emptied_at TEXT',
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
@@ -341,6 +343,17 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
       { userId, organizationId }: Pick<Binding, 'userId' | 'organizationId'>,
       documentId?: string,
     ) => rememberRefusal({ userId, organizationId, documentId, since: new Date().toISOString() }),
+    /** Stops what a person has unsent in each organization that a confirmed list of theirs does not name. */
+    revokeUnlisted: ({
+      userId,
+      memberships,
+    }: Pick<MembershipList, 'userId' | 'memberships'>): Promise<void> => {
+      const list = { userId, memberships, since: new Date().toISOString() };
+      return inTurn(async () => {
+        refusals.compare(list);
+        await run(refusals.apply);
+      });
+    },
     useAfterRefusals: <T>(work: (database: Database) => Promise<T>) =>
       inTurn(() =>
         run(async (database) => {
