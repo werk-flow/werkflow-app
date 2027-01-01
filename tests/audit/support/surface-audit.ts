@@ -181,7 +181,7 @@ async function auditDialog(
 ): Promise<void> {
   const { page, role } = context;
   const label = `${role} ${target.route} dialog ${target.opener}`;
-  const shareDesktop = measureOnKeyboardOpen(target, opener, fresh);
+  let desktopMeasured = false;
   const closeParents = async (): Promise<void> => {
     await opener.discardParent?.(page);
     for (const parent of opener.parents?.(page) ?? []) await dismissDialog(parent);
@@ -202,7 +202,10 @@ async function auditDialog(
     await pressKey(close, 'Escape', { into: close });
     await expect(first.layer).toBeHidden();
   } else {
-    if (shareDesktop) await measureBeforeTab(context, first.layer, `${label} at ${DESKTOP.width} px`);
+    if (measureOnKeyboardOpen(target, opener, fresh)) {
+      await measureBeforeTab(context, first.layer, `${label} at ${DESKTOP.width} px`);
+      desktopMeasured = true;
+    }
     await expectTabCycle(page, first.layer, label);
     await dismissDialog(first.layer);
   }
@@ -210,7 +213,7 @@ async function auditDialog(
   await softly(`${label}: Escape returns focus to the trigger`, () => expect(returned).toBeFocused());
   await closeParents();
   for (const viewport of DIALOG_VIEWPORTS) {
-    if (shareDesktop && viewport.width === DESKTOP.width) continue;
+    if (desktopMeasured && viewport.width === DESKTOP.width) continue;
     const { layer } = await openLayerAt(context, opener, viewport.width, { fresh: true });
     const at = `${label} at ${viewport.width} px`;
     await measureLayer(page, layer, at, role);

@@ -35,7 +35,7 @@ test('a dialog opens at the audited width unless its opener declares a desktop-o
 });
 
 test('only a fresh plain desktop dialog shares its keyboard opening with the measurement', () => {
-  const plain = { opener: 'work.create' } as const;
+  const plain = { opener: 'work.create-job-in-project' } as const;
   expect(measureOnKeyboardOpen(plain, {}, true)).toBe(true);
   expect(measureOnKeyboardOpen(plain, {}, false)).toBe(false);
   expect(measureOnKeyboardOpen({ ...plain, tabs: ['details'] }, {}, true)).toBe(false);
