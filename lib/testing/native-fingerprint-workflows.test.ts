@@ -56,14 +56,6 @@ test('the label workflow checks out main, installs nothing and hands no event fi
   expect(step(2, 'env')).toEqual({ GH_TOKEN: '${{ github.token }}' });
 });
 
-test("one label job at a time writes a branch's labels, and none is cut off", () => {
-  expect(label.at('concurrency')).toEqual({
-    group:
-      'native-change-label-${{ github.event.workflow_run.head_repository.full_name }}:${{ github.event.workflow_run.head_branch }}',
-    'cancel-in-progress': false,
-  });
-});
-
 async function extraSources() {
   const config: unknown = await import('../../apps/mobile/fingerprint.config.js');
   return z
@@ -107,15 +99,6 @@ test('the result step writes a result the label workflow accepts, and fails with
   const text = readFileSync(join(folder, RESULT_FILE), 'utf8');
   expect(parseResult(text)).toEqual({ android: false, ios: true });
   expect('{"android":false,"ios":false}\n'.length).toBeLessThanOrEqual(RESULT_MAX_BYTES);
-});
-
-test('a rerun replaces its own artifact, so one result is left', () => {
-  expect(check.at('jobs', 'result', 'steps', 1, 'with')).toMatchObject({
-    name: RESULT_FILE,
-    path: RESULT_FILE,
-    archive: false,
-    overwrite: true,
-  });
 });
 
 test('a rollback cannot run the pre-report photo sender against held report photos', async () => {

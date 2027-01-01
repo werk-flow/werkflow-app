@@ -447,7 +447,7 @@ assert.deepEqual(
 );
 
 // Only the database sees the name at the time of the move. The action returns that name,
-// even if it sent an older one. A copy and a restore still ask for their preferred name.
+// even if it sent an older one. A copy still asks for its preferred name.
 const namedDocumentId = '19100000-0000-4000-8000-0000000000e1';
 const ordinaryDocument = tableRows(world, 'documents').find((row) => row.id === standardDeletedDocumentId);
 assert.ok(ordinaryDocument);
@@ -488,10 +488,42 @@ assert.deepEqual(
     .map((call) => [call.name, call.args.p_display_name]),
   [
     ['move_document', 'Plan.pdf'],
-    ['copy_document', 'Kopie von Plan.pdf'],
+    ['copy_document_file', 'Kopie von Plan.pdf'],
     ['restore_document', 'Plan.pdf'],
   ],
 );
+
+// A new folder is written by its function, which checks the parent again: a parent deleted after
+// the action's check is not found, and any other failure is create_failed.
+for (const [answer, expected] of [
+  ['folder_not_found', 'folder_not_found'],
+  ['duplicate key value violates unique constraint', 'create_failed'],
+] as const) {
+  world.rpcCalls.length = 0;
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: answer } });
+  assert.deepEqual(
+    await createDocumentFolder({
+      expectedOrganizationId: ORGANIZATION_A,
+      name: ' Angebote ',
+      parentFolderId: ownFolderId,
+    }),
+    { success: false, error: expected },
+  );
+  assert.deepEqual(
+    world.rpcCalls.map((call) => [call.name, call.args]),
+    [
+      [
+        'create_document_folder',
+        {
+          p_actor_id: CALLER_ID,
+          p_organization_id: ORGANIZATION_A,
+          p_parent_folder_id: ownFolderId,
+          p_name: 'Angebote',
+        },
+      ],
+    ],
+  );
+}
 
 // The other move puts the target below the source just before this move writes.
 // A direct update creates a cycle. The database function refuses the second move.

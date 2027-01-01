@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import type { MetadataField } from '@/components/shared/metadata-section';
+import type { MetadataField, MetadataFieldConfig } from '@/components/shared/metadata-section';
 import { useServerAction } from '@/hooks/use-server-action';
 
 type PendingSaveConfirmation = {
@@ -8,13 +8,14 @@ type PendingSaveConfirmation = {
   confirmLabel: string;
   loadingLabel: string;
   newValue: string;
-  onSave: (newValue: string) => Promise<void>;
+  onSave: MetadataFieldConfig['onSave'];
 };
 
 /** Edit, discard and save-confirmation state of a metadata section. */
 export function useMetadataSectionState(fields: MetadataField[]) {
   const [editingFieldLabel, setEditingFieldLabel] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [openedConfig, setOpenedConfig] = useState<MetadataFieldConfig | null>(null);
   const [pendingFieldLabel, setPendingFieldLabel] = useState<string | null>(null);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [pendingSaveConfirmation, setPendingSaveConfirmation] = useState<PendingSaveConfirmation | null>(
@@ -24,11 +25,7 @@ export function useMetadataSectionState(fields: MetadataField[]) {
   const titleId = useId();
   // Pending state binds to the awaited server call and nothing else
   // (docs/technical/realtime-and-caching.md#add-a-mutation; the P1-16 defect this section fixed).
-  const { run: runSave, isPending } = useServerAction(
-    async (value: string, onSave: (newValue: string) => Promise<void>) => {
-      await onSave(value);
-    },
-  );
+  const { run: runSave, isPending } = useServerAction((save: () => Promise<void>) => save());
 
   const currentEditingField = useMemo(
     () => fields.find((field) => field.label === editingFieldLabel) ?? null,
@@ -42,6 +39,8 @@ export function useMetadataSectionState(fields: MetadataField[]) {
     setEditingFieldLabel,
     editValue,
     setEditValue,
+    openedConfig,
+    setOpenedConfig,
     pendingFieldLabel,
     setPendingFieldLabel,
     showDiscardDialog,
@@ -63,8 +62,8 @@ export type MetadataSectionState = ReturnType<typeof useMetadataSectionState>;
 /** Opening, switching, typing in and leaving a field's editor, with the discard question for unsaved changes. */
 export function createFieldNavigationHandlers(fields: MetadataField[], state: MetadataSectionState) {
   const { editingFieldLabel, pendingFieldLabel, isPending, hasUnsavedChanges } = state;
-  const { setEditingFieldLabel, setEditValue, setPendingFieldLabel, setShowDiscardDialog, setSaveError } =
-    state;
+  const { setEditingFieldLabel, setEditValue, setOpenedConfig } = state;
+  const { setPendingFieldLabel, setShowDiscardDialog, setSaveError } = state;
 
   const openFieldEditor = (fieldLabel: string) => {
     const nextField = fields.find((field) => field.label === fieldLabel);
@@ -72,6 +71,7 @@ export function createFieldNavigationHandlers(fields: MetadataField[], state: Me
 
     setEditingFieldLabel(fieldLabel);
     setEditValue(nextField.editableConfig.currentValue);
+    setOpenedConfig(nextField.editableConfig);
     setSaveError(null);
   };
 

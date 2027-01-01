@@ -8,6 +8,7 @@ import {
   useJobDetailRefreshHolds,
 } from '@/components/auftraege/job-detail/use-job-detail-refresh-gate';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
+import { ProjectRecordLoading } from '@/components/auftraege/project-detail/project-record-loading';
 import { RecordLoadingFrame } from '@/components/shared/record-loading-frame';
 import {
   JobProjectFact,
@@ -33,6 +34,8 @@ declare global {
     uiContractJobRecord?:
       | 'frame'
       | 'project-frame'
+      | 'office-project-frame'
+      | 'office-project-loading'
       | 'loading'
       | 'ready'
       | 'project'
@@ -40,15 +43,26 @@ declare global {
       | 'project-failed';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
+    /** How often the dialog handed a saved job to the page. */
+    uiContractJobsHandedOver?: number;
     uiContractRelationsFailure?: boolean;
     uiContractHoldRelations?: boolean;
     uiContractReleaseRelations?: () => void;
   }
 }
 
-/** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
+/**
+ * The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens.
+ * With saved relations, a route refresh brings a colleague's title and priority.
+ */
 export function EditJobContractFixture(): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
+  const [savedJob, setSavedJob] = useState(job);
+  useEffect(() => {
+    const refresh = () => setSavedJob({ ...job, title: 'Heizkörper tauschen', priority: 'hoch' });
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
   if (window.uiContractJobRecord)
     return (
       <BannerProvider>
@@ -60,8 +74,14 @@ export function EditJobContractFixture(): React.JSX.Element {
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              {window.uiContractJobRecord.endsWith('frame') ? (
-                <RecordLoadingFrame nested={window.uiContractJobRecord === 'project-frame'} />
+              {window.uiContractJobRecord === 'frame' ? (
+                <RecordLoadingFrame />
+              ) : window.uiContractJobRecord === 'project-frame' ? (
+                <RecordLoadingFrame record="project-job" />
+              ) : window.uiContractJobRecord === 'office-project-frame' ? (
+                <RecordLoadingFrame record="project" />
+              ) : window.uiContractJobRecord === 'office-project-loading' ? (
+                <ProjectRecordLoading />
               ) : window.uiContractJobRecord.endsWith('loading') ? (
                 <JobRecordLoading nested={window.uiContractJobRecord === 'project-loading'} />
               ) : (
@@ -74,7 +94,7 @@ export function EditJobContractFixture(): React.JSX.Element {
     );
   const shownJob = window.uiContractSavedRelations
     ? {
-        ...job,
+        ...savedJob,
         clientId: '94000000-0000-4000-8000-000000000001',
         siteId: '94000000-0000-4000-8000-000000000020',
         contactId: '94000000-0000-4000-8000-000000000030',
@@ -88,7 +108,7 @@ export function EditJobContractFixture(): React.JSX.Element {
         <JobDetailHeader
           liveJob={shownJob}
           projectInfo={null}
-          displayTitle={job.title}
+          displayTitle={shownJob.title}
           isJobActive={false}
           isAdminOrManager
           showEditDialog={editOpen}
@@ -124,6 +144,9 @@ export function EditJobContractFixture(): React.JSX.Element {
           job={shownJob}
           open={editOpen}
           onOpenChange={setEditOpen}
+          onSuccess={() => {
+            window.uiContractJobsHandedOver = (window.uiContractJobsHandedOver ?? 0) + 1;
+          }}
           selectedClient={shownJob.clientId ? { id: shownJob.clientId, name: 'WEG Lindenstraße 5' } : null}
           members={[]}
           knownProject={undefined}

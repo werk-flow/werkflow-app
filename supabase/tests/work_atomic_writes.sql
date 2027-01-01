@@ -5,6 +5,8 @@
 -- A refusal of the later step leaves the earlier step unwritten, a reference
 -- of another organization is refused, and only the service role executes the
 -- functions.
+-- A job edit is saved only over the values its form showed
+-- (migration 20271222120208_save_the_shown_job_values.sql).
 begin;
 
 insert into auth.users (
@@ -414,6 +416,156 @@ begin
 end;
 $$;
 rollback to savepoint number_lock;
+
+-- An edit carries the values its form opened with (20271222120208): a colleague's change of
+-- another field stays, a change of the same field refuses the whole edit, and the same save
+-- sent again writes nothing.
+insert into public.jobs (id, organization_id, job_number, title, description, location, planned_time, created_by)
+values ('26104150-0000-0000-0000-000000000052', '26104150-0000-0000-0000-000000000010', 'ATOM-J-4',
+  'Therme tauschen', 'Schlüssel beim Nachbarn', ' Hof ', '08:00:30', '26104150-0000-0000-0000-000000000001');
+-- p_team null keeps the team.
+create function pg_temp.edit_job(p_changes jsonb, p_team uuid[] default null) returns public.jobs
+language sql as $$
+  select public.update_job_with_assignments('26104150-0000-0000-0000-000000000010',
+    '26104150-0000-0000-0000-000000000052', '26104150-0000-0000-0000-000000000001', p_changes,
+    p_team is not null, p_team, current_date, '{}', '[]', '{}', 'fingerprint', null, null, true);
+$$;
+create function pg_temp.edited_team() returns uuid[] language sql as $$
+  select coalesce(array_agg(user_id order by user_id), '{}') from public.job_assignments
+  where job_id = '26104150-0000-0000-0000-000000000052';
+$$;
+do $$
+declare
+  v_job public.jobs;
+begin
+  -- A colleague adds a warning while the form is open.
+  perform pg_temp.edit_job('{"description": "Achtung, Hund im Hof"}');
+  v_job := pg_temp.edit_job('{"title": "Therme erneuern", "_expected": {"title": "Therme tauschen"}}');
+  if v_job.title is distinct from 'Therme erneuern' or v_job.description is distinct from 'Achtung, Hund im Hof'
+  then raise exception 'a title edit did not save, or took back a colleague''s warning: %', v_job; end if;
+
+  -- The answer was lost: the same save again finds its own values. Any write of the job would fail here.
+  perform set_config('wf_test.refuse', 'jobs', true);
+  if pg_temp.edit_job('{"title": "Therme erneuern", "_expected": {"title": "Therme tauschen"}}')
+    is distinct from v_job
+  then raise exception 'the same save sent again did not answer with the saved job'; end if;
+  perform set_config('wf_test.refuse', '', true);
+
+  -- The same field changed meanwhile: nothing of the edit is written, its other fields included.
+  begin
+    perform pg_temp.edit_job('{"description": "Schlüssel im Büro", "priority": "hoch",
+      "_expected": {"description": "Schlüssel beim Nachbarn", "priority": "mittel"}}');
+    raise exception 'a description edit over a colleague''s warning was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'job_changed' then raise; end if;
+  end;
+  if (select job from public.jobs job where job.id = v_job.id) is distinct from v_job
+  then raise exception 'a refused edit changed the job'; end if;
+
+  -- How a value is stored refuses no edit: blanks do not count, and a form shows a time to the minute.
+  v_job := pg_temp.edit_job('{"location": "Keller", "source_number": "ALT-7", "planned_time": "09:00",
+    "_expected": {"location": "Hof", "source_number": "", "planned_time": "08:00"}}');
+  if v_job.location is distinct from 'Keller' or v_job.planned_time is distinct from '09:00'
+  then raise exception 'an edit was not saved over an untrimmed text, an empty one and a time with seconds: %', v_job; end if;
+end;
+$$;
+
+-- The team is one value without an order.
+do $$
+declare
+  v_admin constant uuid := '26104150-0000-0000-0000-000000000001';
+  v_employee constant uuid := '26104150-0000-0000-0000-000000000002';
+  v_assessments integer;
+  v_date constant text := current_date + 30;
+begin
+  perform pg_temp.edit_job('{"_expected": {"selected_user_ids": []}}', array[v_employee]);
+  if pg_temp.edited_team() is distinct from array[v_employee]
+  then raise exception 'a team edit did not save: %', pg_temp.edited_team(); end if;
+  select count(*) into v_assessments from public.job_qualification_assessments
+  where job_id = '26104150-0000-0000-0000-000000000052';
+  perform pg_temp.edit_job('{"_expected": {"selected_user_ids": []}}', array[v_employee]);
+  if (select count(*) from public.job_qualification_assessments
+      where job_id = '26104150-0000-0000-0000-000000000052') is distinct from v_assessments
+  then raise exception 'the same team sent again recorded a second assessment'; end if;
+
+  -- A colleague assigns the Admin while the form is open.
+  perform pg_temp.edit_job('{}', array[v_employee, v_admin]);
+  begin
+    perform pg_temp.edit_job(jsonb_build_object('_expected',
+      jsonb_build_object('selected_user_ids', array[v_employee])), '{}');
+    raise exception 'a team edit over a colleague''s assignment was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'job_changed' then raise; end if;
+  end;
+  -- A new date names the team the server read: somebody assigned since then stays on the job.
+  begin
+    perform pg_temp.edit_job(jsonb_build_object('planned_date', v_date, '_expected',
+      jsonb_build_object('planned_date', null, 'selected_user_ids', array[v_employee])), array[v_employee]);
+    raise exception 'a date edit over a colleague''s assignment was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'job_changed' then raise; end if;
+  end;
+  if pg_temp.edited_team() is distinct from array[v_admin, v_employee]
+  then raise exception 'a refused edit changed the team: %', pg_temp.edited_team(); end if;
+  if (pg_temp.edit_job(jsonb_build_object('planned_date', v_date, '_expected',
+      jsonb_build_object('planned_date', null, 'selected_user_ids', array[v_employee, v_admin])),
+      array[v_admin])).planned_date is distinct from v_date::date
+    or pg_temp.edited_team() is distinct from array[v_admin]
+  then raise exception 'an edit of the date and the team did not save: %', pg_temp.edited_team(); end if;
+end;
+$$;
+
+-- What the server derives needs no opened value: a changed customer clears the Einsatzort.
+do $$
+declare
+  v_job public.jobs;
+begin
+  perform pg_temp.edit_job('{"client_id": "26104150-0000-0000-0000-000000000020",
+    "site_id": "26104150-0000-0000-0000-000000000030"}');
+  v_job := pg_temp.edit_job('{"client_id": "26104150-0000-0000-0000-000000000021", "site_id": null,
+    "contact_id": null, "status": "nicht_bearbeitet",
+    "_expected": {"client_id": "26104150-0000-0000-0000-000000000020"}}');
+  if v_job.client_id is distinct from '26104150-0000-0000-0000-000000000021' or v_job.site_id is not null
+  then raise exception 'a customer edit did not save, or kept the previous Einsatzort: %', v_job; end if;
+end;
+$$;
+
+-- An edit of the customer or the project also names the other one: both saved at the same moment do not both pass.
+select pg_temp.expect_refusal('a project edit over a customer somebody chose meanwhile', $sql$
+  select pg_temp.edit_job('{"project_id": "26104150-0000-0000-0000-000000000041", "_expected":
+    {"project_id": null, "client_id": "26104150-0000-0000-0000-000000000020"}}')
+$sql$, 'job_changed');
+do $$
+declare
+  v_job public.jobs;
+begin
+  v_job := pg_temp.edit_job('{"client_id": null, "site_id": null, "contact_id": null, "_expected":
+    {"client_id": "26104150-0000-0000-0000-000000000021", "project_id": null}}');
+  if v_job.client_id is not null then raise exception 'the customer stayed on the job: %', v_job; end if;
+  v_job := pg_temp.edit_job('{"project_id": "26104150-0000-0000-0000-000000000041", "_expected":
+    {"project_id": null, "client_id": null}}');
+  if v_job.project_id is distinct from '26104150-0000-0000-0000-000000000041' then
+    raise exception 'the job did not move into the project: %', v_job;
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a customer edit over a project somebody chose meanwhile', $sql$
+  select pg_temp.edit_job('{"client_id": "26104150-0000-0000-0000-000000000020", "_expected":
+    {"client_id": null, "project_id": null}}')
+$sql$, 'job_changed');
+
+select pg_temp.expect_refusal('an edit that names no opened value for a changed field', $sql$
+  select pg_temp.edit_job('{"title": "Neu", "location": "Dach", "_expected": {"title": "Therme erneuern"}}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('a team edit that names no opened team', $sql$
+  select pg_temp.edit_job('{"_expected": {}}', '{}')
+$sql$, 'invalid_input');
+select pg_temp.expect_refusal('an edit of another organization''s job with its opened value', $sql$
+  select public.update_job_with_assignments('26104150-0000-0000-0000-000000000010',
+    '26104150-0000-0000-0000-000000000059', '26104150-0000-0000-0000-000000000001',
+    '{"title": "Übernommen", "_expected": {"title": "Fremder Auftrag"}}',
+    false, null, null, null, null, null, null, null, null, null)
+$sql$, 'job_not_found');
 
 reset role;
 

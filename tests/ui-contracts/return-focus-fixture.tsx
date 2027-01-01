@@ -53,7 +53,10 @@ const dayBlock = (id: string, hour: number) => ({
 const initialBlocks = () => [dayBlock('first', 6), dayBlock('second', 8), dayBlock('third', 10)];
 const SUPPLIERS = ['Kupfer GmbH', 'Rohr AG'];
 
-/** A record whose header leaves the retry to the region below it, and two regions with a retry each. */
+/**
+ * A record whose header leaves the retry to the region below it, two regions with a retry each, and one
+ * that fills its page (`fill`) around another stale region, whose own retry is inert.
+ */
 function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
   const [stale, setStale] = useState(false);
   useEffect(() => {
@@ -71,6 +74,14 @@ function StaleRecord({ onOpen }: { onOpen: () => void }): React.JSX.Element {
       <section aria-label="Nachweis">
         <StaleRegion {...read}>
           <Button onClick={onOpen}>Im Nachweis öffnen</Button>
+        </StaleRegion>
+      </section>
+      <section aria-label="Auftrag">
+        <StaleRegion {...read} fill>
+          <StaleRegion {...read} notice="Das Material ist eventuell nicht mehr aktuell.">
+            Noch kein Material
+          </StaleRegion>
+          <Button onClick={onOpen}>Im Auftrag öffnen</Button>
         </StaleRegion>
       </section>
     </section>

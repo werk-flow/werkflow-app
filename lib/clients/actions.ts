@@ -3,6 +3,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { invoiceEmailSchema } from './invoice-delivery';
@@ -471,16 +472,6 @@ type SiteFields = Pick<
   | 'primaryContactId'
   | 'isPrimary'
 >;
-
-/** The opened values under their column names, as the update functions take them in `_expected`. */
-function openedColumns(expected: Readonly<Record<string, Json | undefined>>): Json {
-  return Object.fromEntries(
-    Object.entries(expected).map(([key, value]) => [
-      key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
-      value,
-    ]),
-  );
-}
 
 // A row saved as primary replaces the customer's previous primary contact or
 // site inside the same statement: the keep_one_primary triggers clear it.

@@ -90,6 +90,7 @@ function input(
     employeeRecordId: 'record-1',
     periodStart: period.start,
     periodEnd: period.end,
+    accountOpenedOn: period.start,
     previousBalanceMinutes: 0,
     activityIntervals: [],
     dailyTargets: [],
@@ -393,16 +394,28 @@ describe('The Zeitkonto balance of a period', () => {
     }),
   );
 
-  test('is the opening balance plus credited time minus the target plus the events, and opens the next month', () => {
+  /** The day before the two months, or a day of them; the days around their turn hold the recorded time. */
+  const openedOnArbitrary = ({ first, second }: { first: BerlinMonth; second: BerlinMonth }) =>
+    fc.oneof(
+      fc.constantFrom(addLocalDays(first.start, -1), first.start, first.end, second.start),
+      fc.constantFrom(...datesFrom(first.start, second.end)),
+    );
+
+  test('is the opening balance plus credited time minus the target from the opening date on plus the events, and opens the next month', () => {
     fc.assert(
       fc.property(
-        balanceArbitrary,
-        ({ drawn: { first, second, intervals, policy }, targets, events, opening, holidays }) => {
+        balanceArbitrary.chain((drawn) =>
+          fc.record({ balance: fc.constant(drawn), openedOn: openedOnArbitrary(drawn.drawn) }),
+        ),
+        ({ balance, openedOn }) => {
+          const { targets, events, opening, holidays } = balance;
+          const { first, second, intervals, policy } = balance.drawn;
           // The drawn policy keeps its supplement rules: they classify time and credit none.
           const calculate = (period: { start: string; end: string }, previousBalanceMinutes: number) =>
             calculateEmployeePeriod(
               input(period, {
                 policy,
+                accountOpenedOn: openedOn,
                 activityIntervals: intervals,
                 dailyTargets: targets,
                 accountEvents: events,
@@ -437,9 +450,18 @@ describe('The Zeitkonto balance of a period', () => {
           // The period stores the opening, the events and the month's change beside the balance.
           expect(result.previousBalanceMinutes).toBe(opening);
           expect(result.accountEventMinutes).toBe(eventMinutes);
-          expect(result.periodDeltaMinutes).toBe(credited - target + eventMinutes);
-          expect(result.closingBalanceMinutes).toBe(opening + credited - target + eventMinutes);
-          expect(result.overtimeCandidateMinutes).toBe(Math.max(0, credited - target));
+          // Days before the account's opening change nothing in it; the totals above still hold them.
+          const beforeOpening =
+            result.activityBuckets
+              .filter((bucket) => bucket.localDate < openedOn)
+              .reduce((sum, bucket) => sum + bucket.creditedMinutes, 0) -
+            targets
+              .filter((day) => inMonth(day.localDate) && day.localDate < openedOn)
+              .reduce((sum, day) => sum + day.targetMinutes, 0);
+          const change = credited - target - beforeOpening;
+          expect(result.periodDeltaMinutes).toBe(change + eventMinutes);
+          expect(result.closingBalanceMinutes).toBe(opening + change + eventMinutes);
+          expect(result.overtimeCandidateMinutes).toBe(Math.max(0, change));
           expect(calculate(second, result.closingBalanceMinutes).closingBalanceMinutes).toBe(
             calculate({ start: first.start, end: second.end }, opening).closingBalanceMinutes,
           );
