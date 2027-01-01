@@ -322,7 +322,7 @@ test('the keyboard path accepts a declared start control, and only that one', as
 });
 
 /** Reads one page answer that names a script file, stops it, and returns its recorded sizes. */
-async function recordPageAnswer(page: Page) {
+async function recordPageAnswer(page: Page, body: 'kept' | 'lost') {
   const names = '3:"static/chunks/1m-bnw7kja-7t.js"\n4:I[7,["$3"],"default"]\n';
   const sent = `${names}1:"Stand"\n`;
   const server = createServer((request, response) => {
@@ -337,6 +337,13 @@ async function recordPageAnswer(page: Page) {
   try {
     await page.goto(origin);
     const cdp = await page.context().newCDPSession(page);
+    const send = cdp.send.bind(cdp);
+    if (body === 'lost')
+      cdp.send = async (method, params) => {
+        if (method === 'Network.streamResourceContent' || method === 'Network.getResponseBody')
+          throw new Error('No data found for resource with given identifier');
+        return send(method, params);
+      };
     const network = await trackLabNetwork(cdp, origin);
     await page.evaluate(async () => {
       const response = await fetch('/kalender', { headers: { rsc: '1' } });
@@ -357,12 +364,54 @@ async function recordPageAnswer(page: Page) {
 test('the lab network read counts the script names of a page answer the app stopped reading on their own', async ({
   page,
 }) => {
-  const { sent, names, payload } = await recordPageAnswer(page);
+  const { sent, names, payload } = await recordPageAnswer(page, 'kept');
   expect(payload).toMatchObject({
     shape: 'route:/kalender',
     decodedBytes: sent - names,
     scriptNameBytes: names,
   });
+});
+
+test('the lab network read judges the full size of a page answer whose body is lost', async ({ page }) => {
+  const { sent, payload } = await recordPageAnswer(page, 'lost');
+  expect(payload).toMatchObject({ shape: 'route:/kalender', decodedBytes: sent, scriptNameBytes: 0 });
+});
+
+test('the lab network read keeps the rows of a read that replaced an aborted one', async ({ page }) => {
+  const origin = 'http://lab.test';
+  const board = JSON.stringify({ rows: Array.from({ length: 90 }, (_, index) => ({ index })) });
+  let supersededArrived: () => void = () => undefined;
+  const supersededStarted = new Promise<void>((resolve) => (supersededArrived = resolve));
+  await page.route(`${origin}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith('/api/'))
+      return route.fulfill({ contentType: 'text/html', body: SHELL('') });
+    // The superseded read never answers; the page aborts it.
+    if (url.searchParams.has('superseded')) return supersededArrived();
+    return route.fulfill({ contentType: 'application/json', body: board });
+  });
+  await page.goto(`${origin}/`);
+  const network = await trackLabNetwork(await page.context().newCDPSession(page), origin);
+  network.reset();
+
+  const superseded = await page.evaluateHandle(() => {
+    const controller = new AbortController();
+    void fetch('/api/calendar-board?superseded', { signal: controller.signal }).catch(() => undefined);
+    return controller;
+  });
+  await supersededStarted;
+  await superseded.evaluate((controller) => controller.abort());
+  await page.evaluate(async () => {
+    await (await fetch('/api/calendar-board?current')).json();
+  });
+  await expect.poll(() => network.inFlight()).toEqual([]);
+  await expect.poll(() => network.quietForMs()).toBeGreaterThan(100);
+
+  const { payloads, requests } = network.read();
+  // The step's total is the gated count, so it has to hold the aborted read too.
+  expect(requests).toBe(2);
+  const payload = payloads.find((entry) => entry.shape === 'api:/api/calendar-board');
+  expect(payload).toMatchObject({ requests: 2, rows: 90 });
 });
 
 /** A run directory the recorder can write to: a manifest and the workload file its digest reads. */

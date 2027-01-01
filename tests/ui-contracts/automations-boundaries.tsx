@@ -12,21 +12,23 @@ const entry = (id: string, customerName: string, reminderDue: boolean): PhotoCas
   awaitsCustomer: true,
   reminderDue,
   linkExpired: false,
-  unsentPhotos: reminderDue ? 0 : 2,
+  unsentPhotos: 0,
   deletable: true,
 });
 
 const customers: PhotoCasePage = {
-  counts: { gesendet: 2, geoeffnet: 1, fotos: 0, geprueft: 0, bereit: 3 },
+  counts: { gesendet: 2, geoeffnet: 1, fotos: 0, geprueft: 1, bereit: 3 },
   entries: [entry('1', 'Familie Oberländer', false), entry('2', 'Renate Söllner', true)],
 };
 
 const ready = ['Gisela Pfannkuch', 'Thomas Wiegand', 'Café am Mühlbach'].map((name, index) => ({
   ...entry(String(index + 3), name, false),
   awaitsCustomer: false,
-  unsentPhotos: 0,
   deletable: false,
 }));
+
+// Only a case whose photos wait to be sent counts them.
+const checked = [{ ...entry('6', 'Heinz Brandt', false), unsentPhotos: 2 }];
 
 declare global {
   interface Window {
@@ -41,7 +43,7 @@ export function AutomationsContractFixture() {
   const [data, setData] = useState<PhotoCasePage | null>(customers);
   useEffect(() => {
     window.answerAutomationsStep = (next, answer) => {
-      const entries = { gesendet: customers.entries, bereit: ready }[String(next)] ?? [];
+      const entries = { gesendet: customers.entries, geprueft: checked, bereit: ready }[String(next)] ?? [];
       const read =
         typeof answer === 'object'
           ? entries.filter(({ customerName }) => customerName === answer.only)
