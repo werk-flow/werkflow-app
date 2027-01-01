@@ -79,7 +79,9 @@ test('a search submitted while a filter change loads keeps that filter change', 
   await expect(page.getByRole('button', { name: 'Verknüpfung: Alle', exact: true })).toBeVisible();
 });
 
-test('another view keeps the search and shows in the first frame', async ({ page }) => {
+test('another view keeps the search, shows in the first frame and offers no category among folders', async ({
+  page,
+}) => {
   const views = page.getByRole('navigation', { name: 'Dokumente anzeigen' });
   const folders = views.getByRole('link', { name: 'Dokumente', exact: true });
   await expect(folders).toHaveAttribute('href', '/dokumente?view=folders&q=alt');
@@ -90,6 +92,9 @@ test('another view keeps the search and shows in the first frame', async ({ page
   await expect
     .poll(() => page.evaluate(() => window.listNavigationContract.requests))
     .toEqual(['/dokumente?view=folders&q=alt']);
+  await commitRequest(page, 0);
+  await page.getByRole('button', { name: 'Kategorie: Alle', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Kategorie filtern' })).toBeDisabled();
 });
 
 test('on the phone one sheet holds both filters, and a chip takes one away', async ({ page }) => {

@@ -526,6 +526,11 @@ async function splitListProblems(page: Page, css = ''): Promise<string[]> {
 
 for (const { fault, css, problem } of [
   {
+    fault: 'an invisible preview',
+    css: 'visibility: hidden;',
+    problem: /^list-page: detail is named, but does not show$/,
+  },
+  {
     fault: 'a preview over the results',
     css: 'margin-left: -4rem;',
     problem: /^list-page: detail starts left of the end of results$/,
@@ -735,6 +740,26 @@ test.describe('list with a current result', () => {
   }
 
   const inboxTitle = 'Urlaub 14.–16.12.';
+
+  test('crossing another task on the way to the preview does not change where it leads', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-09-08T08:00:00Z') });
+    await openSplit(page, 1280, 'ready');
+    await page.clock.pauseAt(new Date('2026-09-08T08:01:00Z'));
+    const rows = page.getByRole('main').locator('[data-slot="list-row"]');
+    const open = page.getByRole('complementary').getByRole('link', { name: 'Öffnen' });
+    const request = rows.filter({ hasText: 'Neue Anfrage' });
+    await rows.filter({ hasText: 'Übergabe prüfen' }).focus();
+    await expect(open).toHaveAttribute('href', '/auftraege');
+    await request.hover();
+    await page.clock.runFor(99);
+    await open.hover();
+    await page.clock.runFor(100);
+    await expect(open).toHaveAttribute('href', '/auftraege');
+    // A hover that stays does choose.
+    await request.hover();
+    await page.clock.runFor(100);
+    await expect(open).toHaveAttribute('href', '/anfragen');
+  });
 
   test('a list that changes keeps the previewed row at 1280', async ({ page }) => {
     await openSplit(page, 1280, 'ready');

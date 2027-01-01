@@ -692,6 +692,11 @@ test('a photo lost before or after „Trotzdem senden“ moves no button at 375 
   expect(await inputs(page)).toHaveLength(3);
   await sendAnyway(page);
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto', 'send');
+  // After a failed sending, the line of a lost photo still leads to that photo.
+  await answerHeldWrite(page, 'unavailable');
+  await unlocked(page);
+  await press(page, 'Zum Foto Nasse Stelle');
+  await expect(photoStep(page, 1)).toBeVisible();
 });
 
 for (const width of [375, 320]) {
