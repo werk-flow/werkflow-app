@@ -9,6 +9,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
+  seenEntries,
   submittedEntries,
   type ChangeRequestWithDetails,
   type PendingSession,
@@ -65,11 +66,7 @@ function useSessionDetails(session: PendingSession, removed: boolean) {
     enabled: Boolean(opened),
     deps: [session.id],
     read: (signal) =>
-      readInBackground(
-        'pending-session-details',
-        submittedEntries(session).map(({ id, updatedAt }) => ({ id, version: updatedAt })),
-        signal,
-      ),
+      readInBackground('pending-session-details', seenEntries(submittedEntries(session)), signal),
     failureMessage: 'Die Einträge konnten nicht geladen werden',
   });
   // A fresh queue may reflect changes outside the submitted entries, including approved breaks.

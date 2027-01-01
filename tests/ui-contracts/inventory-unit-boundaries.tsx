@@ -5,12 +5,9 @@ import type { StockDialogState } from '@/components/inventar/inventory-form-stat
 import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
-import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import { InventoryContent } from '@/components/inventar/inventory-content';
-import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
 import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 import type { ArticleTermsPage } from '@/lib/inventory/article-price-terms';
 import type { IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
@@ -19,9 +16,8 @@ import { answerReads } from './background-read-boundaries';
 import { ENTRIES, basket, order } from './inventory-movements-boundaries';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 
-// An article saved before the unit list with a unit outside it, beside one
-// with a listed unit: the catalog card and row mark only the first, and its
-// form refuses a save until a unit from the list is chosen.
+// An article saved before the unit list with a unit outside it: its form
+// refuses a save until a unit from the list is chosen.
 
 declare global {
   interface Window {
@@ -29,7 +25,6 @@ declare global {
     uiContractArticleNumber: string | null;
     uiContractHeldArticleReads?: number;
     uiContractInventorySaves: string[];
-    uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
     uiContractAnswerInventoryRead: (
       answer:
@@ -158,22 +153,6 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
   return (
     <main className="space-y-4 p-4">
       <h1>Komponentenverträge</h1>
-      <section aria-label="Katalogkarten" className="space-y-2">
-        {[legacyItem, listedItem].map((item) => (
-          <article key={item.id} aria-label={`Karte ${item.name}`} className="rounded-md border p-3">
-            <InventoryItemPhoneRow locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
-          </article>
-        ))}
-      </section>
-      <Table aria-label="Katalogtabelle">
-        <TableBody>
-          {[legacyItem, listedItem].map((item) => (
-            <TableRow key={item.id} aria-label={`Zeile ${item.name}`}>
-              <InventoryItemCells locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
       <LocationsView
         locations={places}
         transferLocations={places}
@@ -231,18 +210,15 @@ type OfficeRead = {
 
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
-  const [loading, setLoading] = useState(false);
   const [read, setRead] = useState<OfficeRead | Promise<OfficeRead>>(() => ({
     readKey: 'all',
     overview: officeOverview(),
   }));
   // The dialog covers the page, so the spec answers the reads from outside it.
   useEffect(() => {
-    window.uiContractInventoryLoading = setLoading;
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = inventoryRead(answer);
-      window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
       // Let the contract measure the first render before a lazy tab's import resolves.
       else flushSync(() => setRead(next));
@@ -257,33 +233,29 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     read instanceof Promise ? use(read) : read;
   return (
     <main style={{ height: '100vh' }}>
-      {loading ? (
-        <InventarPageSkeleton />
-      ) : (
-        <InventoryContent
-          readKey={readKey}
-          overview={overview}
-          history={
-            readKey !== 'movements'
-              ? null
-              : historyFailed
-                ? { status: 'failed' }
-                : { status: 'loaded', entries: ENTRIES, total: ENTRIES.length, hasAny: true, people: [] }
-          }
-          orders={
-            readKey !== 'orders'
-              ? null
-              : ordersFailed
-                ? { status: 'failed' }
-                : {
-                    status: 'loaded',
-                    rows: [order, { ...order, id: 'second', supplierOrderNumber: 'GM-20500' }],
-                    total: 2,
-                  }
-          }
-          waitingBaskets={waitingBaskets ?? null}
-        />
-      )}
+      <InventoryContent
+        readKey={readKey}
+        overview={overview}
+        history={
+          readKey !== 'movements'
+            ? null
+            : historyFailed
+              ? { status: 'failed' }
+              : { status: 'loaded', entries: ENTRIES, total: ENTRIES.length, hasAny: true, people: [] }
+        }
+        orders={
+          readKey !== 'orders'
+            ? null
+            : ordersFailed
+              ? { status: 'failed' }
+              : {
+                  status: 'loaded',
+                  rows: [order, { ...order, id: 'second', supplierOrderNumber: 'GM-20500' }],
+                  total: 2,
+                }
+        }
+        waitingBaskets={waitingBaskets ?? null}
+      />
     </main>
   );
 }

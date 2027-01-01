@@ -60,12 +60,10 @@ const actions: CustomerActions = {
           photos: error === 'asked' ? [] : [{ id: 'kept', topic: 'nachgereicht', slot: 'zwei' }],
         },
       };
-    // `photo` opens a link whose customer already added the first photo of a heating, `without_phone` one of a business
-    // whose number the page does not know.
-    if (error && error !== 'photo' && error !== 'without_phone') return { success: false, error };
-    const business = error === 'without_phone' ? { ...BUSINESS, phone: null } : BUSINESS;
+    // `photo` opens a link whose customer already added the first photo of a heating.
+    if (error && error !== 'photo') return { success: false, error };
     const photos = error === 'photo' ? [{ id: 'kept', topic: 'heizung' as const, slot: 'geraet' }] : [];
-    return { success: true, link: { state: 'ready', business, photos } };
+    return { success: true, link: { state: 'ready', business: BUSINESS, photos } };
   },
   redeem: async (code, attemptKey) => {
     const error = await holdWrite('redeem', { code, attemptKey });

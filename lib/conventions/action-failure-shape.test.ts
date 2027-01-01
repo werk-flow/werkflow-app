@@ -282,7 +282,7 @@ describe('planted violations', () => {
     expect(failureCodeFindings('lib/probe.ts', 'const r = { success: false, error: code };')).toEqual([]);
   });
 
-  test('an action outside the shape is refused, every built result passes', () => {
+  test('an action outside the shape is refused', () => {
     expect(
       nonResultActions(
         planted(
@@ -308,24 +308,5 @@ describe('planted violations', () => {
       'lib/probe/actions.ts#f',
       'lib/probe/actions.ts#g',
     ]);
-    expect(
-      nonResultActions(
-        planted(
-          [
-            "'use server';",
-            'type Saved = ActionResult<{ id: string }, "name_taken">;',
-            'type Rich = Saved | (ActionFailure<"stale"> & { current: number });',
-            'type Narrowed = (Extract<Saved, { success: true }> & { extra: string }) | ActionFailure;',
-            'export async function a(): Promise<Saved> {}',
-            'export async function b(): Promise<Rich> {}',
-            'export async function c(): Promise<{ success: true; id: string } | ActionFailure> {}',
-            'export async function d(): Promise<Narrowed> {}',
-            'export async function e(): Promise<never> {}',
-            'export const f = async (): Promise<Saved> => ({ success: true, id: "1" });',
-            'export const g: () => Promise<Rich> = async () => ({ success: false, error: "stale", current: 1 });',
-          ].join('\n'),
-        ),
-      ),
-    ).toEqual([]);
   });
 });

@@ -150,8 +150,38 @@ begin
   end if;
 end $$;
 
--- Guards service_role runs, through app_private.lock_member_actor.
+insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status) values
+('e8130000-0000-4000-8000-000000000070', 'e8130000-0000-4000-8000-000000000005',
+ 'e8130000-0000-4000-8000-000000000010', 'clock_in', now() - interval '1 hour', true, 'pending');
+-- The approval of that entry by one person, with the version it has now.
+create function pg_temp.approve_entry(p_actor_id uuid) returns text language sql as $$
+  select format('select public.review_seen_time_entries(%L, %L, %L, ''approved'', array[%L]::uuid[])',
+    p_actor_id, entry.organization_id,
+    jsonb_build_array(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at)), entry.user_id)
+  from public.time_entries entry where entry.id = 'e8130000-0000-4000-8000-000000000070'
+$$;
+grant execute on function pg_temp.approve_entry(uuid) to service_role;
+
+-- Guards service_role runs: review_seen_time_entries, then those through app_private.lock_member_actor.
 set local role service_role;
+select pg_temp.expect_refusal('a suspended Büro member approving recorded time',
+  pg_temp.approve_entry('e8130000-0000-4000-8000-000000000003'), 'not_a_member');
+select pg_temp.expect_refusal('a Büro member whose suspension fell due approving recorded time',
+  pg_temp.approve_entry('e8130000-0000-4000-8000-000000000007'), 'not_a_member');
+do $$
+begin
+  if (select status from public.time_entries where id = 'e8130000-0000-4000-8000-000000000070')
+      is distinct from 'pending'
+  then
+    raise exception 'a refused approval decided the entry';
+  end if;
+  execute pg_temp.approve_entry('e8130000-0000-4000-8000-000000000004');
+  if (select status from public.time_entries where id = 'e8130000-0000-4000-8000-000000000070')
+      is distinct from 'approved'
+  then
+    raise exception 'an active Büro member could not approve the entry';
+  end if;
+end $$;
 select pg_temp.expect_refusal('a suspended Büro member replacing the logo',
   $sql$select public.replace_company_document_file('e8130000-0000-4000-8000-000000000003',
     'e8130000-0000-4000-8000-000000000010', 'logo', null, null,

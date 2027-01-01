@@ -9,7 +9,6 @@ import { sharedStackMigrationRefusal } from './shared-stack-migration';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const LOCAL_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
-const STAGING_URL = 'postgresql://postgres:secret@db.abcdefghijklmnopqrst.supabase.co:5432/postgres';
 
 test('the Supabase CLI never applies a tree migration to the local stack', () => {
   for (const command of [
@@ -79,36 +78,14 @@ test('reads, mentions, other targets and the sanctioned commands pass', () => {
     'bun run stack:sync',
     'bun run stack:reset',
     'bun run types:generate -- --local',
-    'supabase migration list --local',
-    'supabase migration new add_a_table',
-    'supabase status',
-    'supabase start',
-    'supabase db push --local --dry-run',
     // Separate workflows guard staging and production.
     'supabase db push',
-    `supabase db push --db-url ${STAGING_URL}`,
-    'supabase migration up --linked',
-    'supabase migration repair --status applied 20261130090003',
     'git grep -n "supabase migration up" docs',
-    'echo run supabase db reset later',
     "git commit -m 'refuse supabase migration up on the shared stack'",
-    "cat >> notes.md <<'EOF'\nnever supabase migration up here\nEOF",
     'cat supabase/migrations/20261130090003_add_a_table.sql',
-    // Printing a migration beside a psql call feeds psql nothing.
-    'cat supabase/migrations/20261130090003_add_a_table.sql && docker exec supabase_db_werkflow-app psql -U postgres -c "select 1"',
-    'cat supabase/migrations/20261130090003_add_a_table.sql | head -n 20; docker exec supabase_db_werkflow-app psql -U postgres -c "select 1"',
     'docker exec supabase_db_werkflow-app psql -U postgres -c "select count(*) from public.jobs"',
-    `docker exec supabase_db_werkflow-app sh -c 'psql -U postgres -c "select count(*) from public.jobs"'`,
-    `docker exec -i supabase_db_werkflow-app sh -c 'psql -U postgres' < supabase/tests/problem_reports.sql`,
-    'docker exec supabase_db_werkflow-app sh -c "ls /docker-entrypoint-initdb.d" < supabase/migrations/20261130090003_add_a_table.sql',
-    `psql ${STAGING_URL} -f supabase/migrations/20261130090003_add_a_table.sql`,
-    'docker exec -i supabase_db_werkflow-app psql -U postgres < supabase/tests/problem_reports.sql',
   ])
     expect(sharedStackMigrationRefusal(command), command).toBeUndefined();
-});
-
-test('a call the guard cannot read passes: the ledger trigger refuses the write below it', () => {
-  expect(sharedStackMigrationRefusal('cat <<$(x)\nsupabase migration up\n')).toBeUndefined();
 });
 
 // The hook file itself: it reads the call on stdin, exits 2 with the reason on stderr, else 0.

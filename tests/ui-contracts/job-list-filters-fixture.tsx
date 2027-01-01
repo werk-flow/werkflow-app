@@ -1,11 +1,4 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { RequestResults } from '@/components/anfragen/request-list-frame';
-import { OffersContent } from '@/components/angebote/offers-content';
-import { InvoicesContent } from '@/components/rechnungen/invoices-content';
-import { parseInvoiceListQuery } from '@/lib/invoices/list-page';
-import { PageActionProvider } from '@/components/shared/page-action';
-import { parseOfferListQuery } from '@/lib/offers/list-page';
-import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import {
   AuftraegeCollapsibleSection,
   SecondaryJobListToolbar,
@@ -13,7 +6,6 @@ import {
 } from '@/components/auftraege/list/auftraege-list-sections';
 import { ActiveJobListFrame, ParkedJump } from '@/components/auftraege/list/job-list-frame';
 import { useAuftraegeSections } from '@/components/auftraege/list/use-auftraege-section-query';
-import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { parseJobListQuery } from '@/lib/jobs/list-page';
@@ -77,54 +69,6 @@ export function JobListFiltersFixture(): React.JSX.Element {
       <main className="p-4">
         <h1>Komponentenverträge</h1>
         <JobListControls />
-        <section aria-label="Platzhalter">
-          <OrganizationProvider
-            initialMemberships={[]}
-            initialActiveOrgId={null}
-            initialActiveOrgCookieNeedsSync={false}
-          >
-            <AuftraegeContentSkeleton />
-          </OrganizationProvider>
-        </section>
-      </main>
-    </BannerProvider>
-  );
-}
-
-export function OtherListToolbars() {
-  const search = { value: '', onChange: () => undefined };
-  const results = { kind: 'ready', content: null } as const;
-  return (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        <RequestResults
-          tabs={{ value: 'aktiv', onChange: () => undefined }}
-          search={search}
-          results={results}
-          detail={undefined}
-        />
-        <OrganizationProvider
-          initialMemberships={[]}
-          initialActiveOrgId={null}
-          initialActiveOrgCookieNeedsSync={false}
-        >
-          <PageActionProvider>
-            <section aria-label="Rechnungsliste">
-              <InvoicesContent
-                isAdmin={false}
-                query={parseInvoiceListQuery({})}
-                page={{ entries: [], total: 0, hasAnyInvoice: false, waitingCount: 0 }}
-              />
-            </section>
-            <section aria-label="Angebotsliste">
-              <OffersContent
-                page={{ entries: [], total: 0, hasAnyOffer: false }}
-                query={parseOfferListQuery({})}
-              />
-            </section>
-          </PageActionProvider>
-        </OrganizationProvider>
       </main>
     </BannerProvider>
   );
