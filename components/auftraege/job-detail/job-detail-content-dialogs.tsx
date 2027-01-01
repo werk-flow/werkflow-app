@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode, type RefObject } from 'react';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import { lazyQualificationWarningDialog } from '../shared/qualification-warning-dialog-lazy';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
@@ -53,6 +54,7 @@ type JobDetailContentDialogsProps = {
   projectInfo: Pick<Project, 'id' | 'name' | 'projectNumber'> | null | undefined;
   displayTitle: string;
   members: OrgMemberOption[];
+  membersFailure: ReadFailure | null;
   assignment: JobDetailAssignments;
   applyLiveJobPatch: (updatedJob: Partial<JobWithDetails>) => void;
   isDeletingRef: RefObject<boolean>;
@@ -68,6 +70,7 @@ export function JobDetailContentDialogs({
   projectInfo,
   displayTitle,
   members,
+  membersFailure,
   assignment,
   applyLiveJobPatch,
   isDeletingRef,
@@ -93,6 +96,7 @@ export function JobDetailContentDialogs({
         onOpenChange={assignment.handleAssignDialogOpenChange}
         assignment={assignment}
         members={members}
+        membersFailure={membersFailure}
         assessedForDate={liveJob.plannedDate}
       />
 
@@ -113,6 +117,7 @@ export function JobDetailContentDialogs({
         onOpenChange={dialogs.handleEditDialogOpenChange}
         selectedClient={liveJob.client}
         members={members}
+        membersFailure={membersFailure}
         knownProject={
           projectInfo && liveJob.projectId === projectInfo.id
             ? knownProjectOption({ ...projectInfo, clientId: liveJob.clientId }, liveJob.client?.name ?? null)

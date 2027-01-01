@@ -1,5 +1,11 @@
 import { Check, History, ListChecks, Play, RotateCw } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { cloneElement, type ReactElement } from 'react';
+import type { LiveViewState } from '@/hooks/use-live-view';
+import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { StatusPill } from '@/components/ui/badge';
+import { jobStatusPill } from '../job-status';
+import type { JobStatus } from '@/lib/jobs/types';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
@@ -7,9 +13,10 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Marker } from '@/components/ui/marker';
+import { TextLink } from '@/components/ui/text-link';
 import { SectionError } from '@/components/ui/section-error';
 import type { ReadinessDimension } from '@/lib/dispatch/types';
-import { formatBerlinTime, formatGermanDate } from '@/lib/utils';
+import { cn, formatBerlinTime, formatGermanDate } from '@/lib/utils';
 import {
   WORK_EXECUTION_LABELS,
   workTransitionActionLabel,
@@ -19,10 +26,21 @@ import {
 } from '@/lib/work-lifecycle/types';
 import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
 import { failingCompletionGates } from './work-lifecycle-completion-gates';
+import { SCHEDULE_PLACEHOLDER } from './work-lifecycle-empty';
 import { completionChecks, NO_HISTORY } from './work-lifecycle-gates-history';
 import { checkDetails, READINESS_CHECK_LABELS, workStatusBadges } from './work-lifecycle-status';
 
+export type OfficeRecord = {
+  overview: ReactElement;
+  status?: ReactElement;
+  /** The missing quantities, for a place that never moves the visit. */
+  shortage?: ReactElement | undefined;
+  history?: ReactElement;
+};
+
 export type JobSteps = {
+  status: JobStatus;
+  record?: (parts: OfficeRecord) => ReactElement;
   plan: RecordAction;
   assign: RecordAction;
   handover?: RecordAction & { href: string; summary: (promoted: boolean) => ReactElement };
@@ -38,6 +56,7 @@ export type OfficeStep = {
 type OfficeControls = {
   office: OfficeStep;
   snapshot: WorkLifecycleSnapshot;
+  view: { isStale: boolean };
   transitions: readonly WorkExecutionState[];
   pendingState: WorkExecutionState | null;
   openDialog: WorkLifecycleDialogOpener;
@@ -53,9 +72,16 @@ type Recommendation = {
   unpark?: string;
 };
 
+/** Whether the readiness is unread or outdated, so nobody may be advised to start on it. */
+function readinessUnknown({ snapshot, view }: Pick<OfficeControls, 'snapshot' | 'view'>): boolean {
+  if (view.isStale || snapshot.readinessLoadFailed) return true;
+  return snapshot.readiness?.dimensions.some((check) => check.loadFailed) ?? false;
+}
+
 function recommendation({
   office: { step, jobSteps },
   snapshot,
+  view,
   transitions,
   pendingState,
   openDialog,
@@ -101,12 +127,7 @@ function recommendation({
     case 'not_started':
     case 'interrupted': {
       const completing = step.kind === 'in_progress';
-      if (
-        !completing &&
-        (snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed))
-      ) {
-        return { label: 'Einsatzbereitschaft prüfen' };
-      }
+      if (!completing && readinessUnknown({ snapshot, view })) return { label: 'Einsatzbereitschaft prüfen' };
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
           label,
@@ -133,7 +154,10 @@ function recommendation({
   }
 }
 
-function officeWorkStep(props: OfficeControls) {
+function officeWorkStep(
+  props: OfficeControls,
+  readiness: ReactElement<{ officeChecks: typeof officeChecks }>,
+) {
   const {
     office: { jobSteps, blockingCount },
     snapshot,
@@ -145,17 +169,36 @@ function officeWorkStep(props: OfficeControls) {
   const panel = (
     <div role="region" aria-label="Arbeitsstand" className="space-y-3 wrap-anywhere">
       <RecordNextStep
-        step={{ title: 'Nächster Schritt: ' + label, detail: jobSteps?.details, ...(action && { action }) }}
+        step={{
+          title: 'Nächster Schritt: ' + label,
+          detail: jobSteps && (
+            <div className="grid">
+              <span className="invisible col-start-1 row-start-1">{SCHEDULE_PLACEHOLDER}</span>
+              <span className="col-start-1 row-start-1">{jobSteps.details}</span>
+            </div>
+          ),
+          ...(action && { action }),
+        }}
       />
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
-      {workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+      {jobSteps?.record && (
+        <div className="pt-3.5 @4xl/detail:pt-4.5">
+          {cloneElement(readiness, { officeChecks: recordChecks })}
+        </div>
+      )}
+      {!jobSteps?.record && workStatusBadges({ snapshot, canStart, parking, blockingCount })}
     </div>
   );
   return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };
 }
 
-function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
+// Only standalone jobs put readiness inside the next-step panel. Project jobs keep their own layout.
+function recordChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
+  return officeChecks(dimensions, onRetry, true);
+}
+
+function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>, record = false) {
   const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
   return (
     <div>
@@ -167,13 +210,70 @@ function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<u
         {fulfilled} von {dimensions.length} erfüllt
       </ReadinessStrip>
       <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
-        {dimensions.map((check) => officeCheck(check, onRetry))}
+        {dimensions.map((check) => officeCheck(check, onRetry, record))}
       </div>
+      {record && dimensions.map(warningDetails)}
     </div>
   );
 }
 
-function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>) {
+// A live shortage removes both the link and its destination. Check focus before removal,
+// then look for the replacement in the same record once React has committed both sections.
+function retainStockFocus(node: HTMLElement | null) {
+  if (!node) return;
+  return () => {
+    if (document.activeElement !== node) return;
+    const body = node.closest('[data-page-body]');
+    queueMicrotask(() => {
+      if (node.isConnected || document.activeElement !== document.body) return;
+      const replacement = body?.querySelector<HTMLElement>('[data-stock-check]');
+      replacement?.focus({ preventScroll: true });
+      if (replacement?.matches(':focus')) replacement.scrollIntoView({ block: 'center' });
+    });
+  };
+}
+
+// Material warnings can list many quantities, so they stand in their own section (`stockSection`).
+function warningDetails(check: ReadinessDimension) {
+  if (check.state !== 'warning' || check.loadFailed || check.key === 'material') return null;
+  return (
+    <div key={check.key} className="mt-3 space-y-1 text-action wrap-anywhere">
+      <p className="font-medium">{check.label}</p>
+      {checkDetails(check).map((detail) => (
+        <p key={detail}>{detail}</p>
+      ))}
+    </div>
+  );
+}
+
+// Keep short facts inline. A shortage and a successful stock check with a whole list of quantities get
+// their own section. The marker always uses the returned state.
+function hasStockBreakdown(check: ReadinessDimension) {
+  if (check.key !== 'material' || check.loadFailed) return false;
+  if (check.state === 'warning') return true;
+  return check.state === 'ok' && (check.details.length > 1 || (check.details[0]?.length ?? 0) > 32);
+}
+
+function stockSection(stock: ReadinessDimension, className?: string) {
+  return (
+    <section
+      ref={retainStockFocus}
+      id="materialpruefung"
+      tabIndex={-1}
+      aria-labelledby="materialpruefung-titel"
+      className={cn('scroll-mt-28 space-y-2 text-action wrap-anywhere', className)}
+    >
+      <SectionTitle as="h2" id="materialpruefung-titel" className="text-foreground">
+        {stock.label}
+      </SectionTitle>
+      {(stock.state === 'warning' ? checkDetails(stock) : stock.details).map((detail, index) => (
+        <p key={index}>{detail}</p>
+      ))}
+    </section>
+  );
+}
+
+function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>, record: boolean) {
   if (check.loadFailed) {
     return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
   }
@@ -181,34 +281,53 @@ function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>)
   // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
   const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
   const state = READINESS_CHECK_LABELS[check.state];
-  const details = unassessed ? [state] : checkDetails(check);
-  return (
-    <div key={check.key} className="flex min-w-0 flex-wrap items-start gap-x-2 text-action wrap-anywhere">
-      {unknown ? (
-        <span className="inline-flex items-start gap-1.5 font-medium">
-          <span aria-hidden className="-my-px size-5.5 shrink-0" />
+  const breakdown = record && hasStockBreakdown(check);
+  const showState = breakdown || unassessed || (record && check.state === 'warning');
+  const details = showState ? [state] : checkDetails(check);
+  const detailClass = cn(
+    'font-normal',
+    record ? 'ml-1.75 text-right' : 'block',
+    (!record || check.state !== 'warning') && 'text-muted-foreground',
+  );
+  const words = (
+    <span className={record ? 'flex flex-1 justify-between lg:block' : undefined}>
+      {breakdown ? (
+        <TextLink ref={retainStockFocus} data-stock-check="" className="wrap-normal" href="#materialpruefung">
           {check.label}
+        </TextLink>
+      ) : record ? (
+        <span className="wrap-normal">{check.label}</span>
+      ) : (
+        check.label
+      )}
+      {!showState && <span className="sr-only">{state}</span>}
+      {details.map((detail) => (
+        <span key={detail} className={detailClass}>
+          {detail}
         </span>
+      ))}
+    </span>
+  );
+  return (
+    <div key={check.key} className={cn('min-w-0 wrap-anywhere', record && 'grid')}>
+      {unknown ? (
+        <Marker family="open" wrap>
+          {words}
+        </Marker>
       ) : (
         <Marker
           name={check.state === 'ok' ? 'fulfilled' : check.key === 'material' ? 'material' : 'review'}
           wrap
         >
-          {check.label}
+          {words}
         </Marker>
       )}
-      {!unassessed && <span className="sr-only">{state}</span>}
-      <div className="min-w-0 grow text-right text-muted-foreground sm:text-left">
-        {details.map((detail) => (
-          <p key={detail}>{detail}</p>
-        ))}
-      </div>
     </div>
   );
 }
 
 /** A jump must land on the open checks even after someone closed the disclosure. */
-function officeCompletion(snapshot: WorkLifecycleSnapshot) {
+function officeCompletion(snapshot: WorkLifecycleSnapshot, separateHistory: boolean) {
   const { gates } = snapshot;
   const checks = completionChecks(
     snapshot,
@@ -248,34 +367,86 @@ function officeCompletion(snapshot: WorkLifecycleSnapshot) {
         </section>
       )}
       <FormDisclosure label="Abschlussprüfungen">{checks.rest}</FormDisclosure>
-      <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
-        <SectionTitle as="h2" className="text-foreground">
-          Verlauf
-        </SectionTitle>
-        <div className="divide-y">
-          {snapshot.history.length === 0
-            ? NO_HISTORY
-            : snapshot.history.map((event) => (
-                <RecordRow
-                  key={event.id}
-                  kind="history"
-                  date={formatGermanDate(event.created_at)}
-                  time={formatBerlinTime(event.created_at)}
-                  dateTime={event.created_at}
-                >
-                  {event.to_state ? WORK_EXECUTION_LABELS[event.to_state] : 'Automatische Ableitung'}
-                  {event.reason && <p className="text-muted-foreground">{event.reason}</p>}
-                </RecordRow>
-              ))}
-        </div>
-      </section>
+      {!separateHistory && officeHistory(snapshot)}
     </>
   );
+}
+
+function officeHistory(snapshot: WorkLifecycleSnapshot) {
+  return (
+    <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
+      <SectionTitle as="h2" className="text-foreground">
+        Verlauf
+      </SectionTitle>
+      <div className="divide-y">
+        {snapshot.history.length === 0
+          ? NO_HISTORY
+          : snapshot.history.map((event) => (
+              <RecordRow
+                key={event.id}
+                kind="history"
+                date={formatGermanDate(event.created_at)}
+                time={formatBerlinTime(event.created_at)}
+                dateTime={event.created_at}
+              >
+                {event.to_state ? WORK_EXECUTION_LABELS[event.to_state] : 'Automatische Ableitung'}
+                {event.reason && <p className="text-muted-foreground">{event.reason}</p>}
+              </RecordRow>
+            ))}
+      </div>
+    </section>
+  );
+}
+
+/** One live read owns the record's header, next action and history, including on the server. */
+function recordParts(
+  overview: ReactElement,
+  header: Parameters<typeof workStatusBadges>[0] & { pendingState: WorkExecutionState | null },
+  view: Pick<LiveViewState<WorkLifecycleSnapshot>, 'isStale' | 'replace'> & { staleNotice: string | null },
+  status: JobStatus,
+): OfficeRecord {
+  const { snapshot, pendingState } = header;
+  const executionState = snapshot.isLegacy && !pendingState ? null : snapshot.executionState;
+  const stock = snapshot.readinessLoadFailed
+    ? undefined
+    : snapshot.readiness?.dimensions.find(hasStockBreakdown);
+  const badges = workStatusBadges({
+    ...header,
+    record: <StatusPill {...jobStatusPill({ status, executionState })} />,
+  });
+  return {
+    overview,
+    status: (
+      <StaleRegion stale={view.isStale} onRetry={view.replace} notice={null}>
+        <div data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
+          {badges}
+        </div>
+      </StaleRegion>
+    ),
+    // Below the visit and above the material it is about: a live shortage must not push the visit down.
+    shortage:
+      stock?.state === 'warning' ? (
+        <StaleRegion stale={view.isStale} onRetry={view.replace} notice={null}>
+          {stockSection(stock)}
+        </StaleRegion>
+      ) : undefined,
+    history: (
+      <StaleRegion stale={view.isStale} onRetry={view.replace} notice={view.staleNotice}>
+        {stock?.state === 'ok' && stockSection(stock, 'mb-6')}
+        {officeHistory(snapshot)}
+      </StaleRegion>
+    ),
+  };
 }
 
 /**
  * What only the office's job page draws. That page hands it to the card: the worker's phone
  * preloads the card, so a static import there would put it into every field cold start.
  */
-export const OFFICE_WORK = { step: officeWorkStep, checks: officeChecks, completion: officeCompletion };
+export const OFFICE_WORK = {
+  step: officeWorkStep,
+  checks: officeChecks,
+  completion: officeCompletion,
+  recordParts,
+};
 export type OfficeWork = typeof OFFICE_WORK;

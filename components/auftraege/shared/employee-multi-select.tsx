@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { expandTeamForAssignment } from '@/lib/qualifications/actions';
 
@@ -25,6 +26,8 @@ interface EmployeeMultiSelectProps {
   onTeamExpansionPendingChange?: (pending: boolean) => void;
   /** Why a member cannot be planned on the date, shown under their name. */
   memberNotes?: ReadonlyMap<string, string> | undefined;
+  /** The member read failed; the open list says so and retries. */
+  loadFailure?: ReadFailure | null;
   icon?: LucideIcon;
   disabled?: boolean;
 }
@@ -42,6 +45,7 @@ export function EmployeeMultiSelect({
   onTeamApplied,
   onTeamExpansionPendingChange,
   memberNotes,
+  loadFailure = null,
   icon,
   disabled = false,
 }: EmployeeMultiSelectProps) {
@@ -95,6 +99,7 @@ export function EmployeeMultiSelect({
         selectedLabel={(count) => (count === 1 ? '1 Mitarbeiter' : `${count} Mitarbeiter`)}
         searchPlaceholder="Mitarbeiter suchen…"
         emptyMessage="Kein Mitarbeiter gefunden"
+        loadFailure={loadFailure}
         // A pending team expansion merges into the selection it started from,
         // so the selection stays fixed until the expansion settles.
         disabled={disabled || pendingTeamId !== null}

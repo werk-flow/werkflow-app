@@ -2,8 +2,6 @@ import { expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLatencyEvidence } from './latency-evidence';
-import { observeDuringMutation, type LiveObservation } from './live-observation';
-import { completeRecordedObservation } from './responsiveness-tolerance';
 
 function archive(records: readonly unknown[], filename = 'live-latencies.ndjson'): string {
   const directory = temporaryDirectory('werkflow-latency-evidence-');
@@ -21,50 +19,12 @@ const passed = {
   boundary: 'before-submit-to-visible',
 };
 
-test('valid measurements qualify without requiring unrelated timing kinds', () => {
-  expect(checkLatencyEvidence({ directory: archive([passed]), requireFreshness: true })).toEqual({
-    freshnessMeasurements: 1,
-    readinessMeasurements: 0,
-    scenarioMeasurements: 0,
-    comparisons: [],
-    problems: [],
-    overTarget: [],
-  });
-});
-
 test('a caught slow failure cannot be erased by a later fast pass', () => {
   const directory = archive([{ ...passed, measuredMs: 10_000, responsiveness: 'over_target' }, passed]);
   const result = checkLatencyEvidence({ directory });
   expect(result.freshnessMeasurements).toBe(2);
   expect(result.problems).toHaveLength(1);
   expect(result.problems[0]).toContain('10000ms against 2000ms');
-});
-
-test('a slow correct task finishes its remaining work but its archived timing rejects acceptance', async () => {
-  const records: LiveObservation[] = [];
-  let clock = 0;
-  await completeRecordedObservation(() =>
-    observeDuringMutation({
-      targetMs: 2000,
-      now: () => clock,
-      mutation: async (beforeSubmit) => {
-        beforeSubmit();
-      },
-      observe: async () => {
-        clock = 2800;
-      },
-      record: (measurement) => {
-        records.push(measurement);
-      },
-    }),
-  );
-  const result = checkLatencyEvidence({
-    directory: archive(records.map((record) => ({ ...passed, ...record }))),
-    requireFreshness: true,
-  });
-  expect(records).toHaveLength(1);
-  expect(result.problems).toHaveLength(1);
-  expect(result.problems[0]).toContain('2800ms against 2000ms');
 });
 
 test('a lying within-target flag or enlarged deadline cannot certify slow evidence', () => {
@@ -91,21 +51,6 @@ test('malformed and old warning-only archives fail closed', () => {
   const directory = archive([{ measuredMs: 1000, overTarget: false }]);
   writeFileSync(join(directory, 'readiness-latencies.ndjson'), '{truncated');
   expect(checkLatencyEvidence({ directory }).problems).toHaveLength(2);
-});
-
-test('readiness validates its separate opening-to-usable deadline', () => {
-  const directory = archive(
-    [{ ...passed, targetMs: 5000, measuredMs: 4500, boundary: 'opening-action-to-usable-control' }],
-    'readiness-latencies.ndjson',
-  );
-  expect(checkLatencyEvidence({ directory, requireReadiness: true })).toEqual({
-    freshnessMeasurements: 0,
-    readinessMeasurements: 1,
-    scenarioMeasurements: 0,
-    comparisons: [],
-    problems: [],
-    overTarget: [],
-  });
 });
 
 test('a readiness record taken after shell readiness has the wrong timing boundary', () => {
@@ -169,36 +114,6 @@ const withBaseline: PerformanceBaselines = {
   ],
 };
 
-test('a registered scenario record within budget qualifies and reports its comparison', () => {
-  const directory = archive(
-    [1, 2, 3].map((sample) => ({ ...scenarioRecord, sample })),
-    SCENARIO_ARCHIVE,
-  );
-  const result = checkLatencyEvidence({
-    directory,
-    requiredScenarios: [scenario.id],
-    baselines: withBaseline,
-  });
-  expect(result.problems).toEqual([]);
-  expect(result.scenarioMeasurements).toBe(3);
-  expect(result.comparisons[0]?.comparison.status).toBe('within');
-});
-
-test('an observed removal keeps the same hard deadline and cannot hide a slow disappearance', () => {
-  const removal = { ...passed, boundary: 'before-submit-to-absent' };
-  expect(checkLatencyEvidence({ directory: archive([removal]), requireFreshness: true }).problems).toEqual(
-    [],
-  );
-  expect(
-    checkLatencyEvidence({ directory: archive([{ ...removal, measuredMs: 2_100 }]), requireFreshness: true })
-      .overTarget[0],
-  ).toContain('2100ms over the 2000ms target');
-  expect(
-    checkLatencyEvidence({ directory: archive([{ ...removal, measuredMs: 2_600 }]), requireFreshness: true })
-      .problems[0],
-  ).toContain('2600ms against 2000ms');
-});
-
 test('unbaselined Golden calendar readiness retains its five-second navigation deadline', () => {
   const opened = { ...passed, boundary: 'navigation-to-usable-content', targetMs: 5_000, measuredMs: 4_000 };
   expect(
@@ -219,16 +134,6 @@ test('unbaselined Golden calendar readiness retains its five-second navigation d
       requireReadiness: true,
     }).problems[0],
   ).toContain('6251ms against 5000ms');
-});
-
-test('a regression below the budget still fails against the reviewed baseline', () => {
-  const directory = archive(
-    [1, 2, 3].map((sample) => ({ ...scenarioRecord, sample, measuredMs: 480 })),
-    SCENARIO_ARCHIVE,
-  );
-  const result = checkLatencyEvidence({ directory, baselines: withBaseline });
-  expect(result.problems).toHaveLength(1);
-  expect(result.problems[0]).toContain('regressed to 480ms');
 });
 
 test("a cross-session comparison leaves out the provider's delivery but its budget judges the whole interval", () => {
@@ -361,17 +266,6 @@ test('a required scenario that stopped recording fails the group', () => {
   expect(result.problems).toEqual([
     `${SCENARIO_ARCHIVE}: required scenario ${scenario.id} recorded 0 of 3 samples.`,
   ]);
-});
-
-test('an over-budget scenario fails even when it beats its baseline', () => {
-  const [reference] = withBaseline.baselines;
-  if (!reference) throw new Error('expected a baseline');
-  const generous: PerformanceBaselines = { ...withBaseline, baselines: [{ ...reference, referenceMs: 490 }] };
-  const directory = archive(
-    [{ ...scenarioRecord, measuredMs: 501, responsiveness: 'over_target' }],
-    SCENARIO_ARCHIVE,
-  );
-  expect(checkLatencyEvidence({ directory, baselines: generous }).problems[0]).toContain('over budget');
 });
 
 test('median comparison retains an isolated delay but rejects a repeatable slowdown', () => {

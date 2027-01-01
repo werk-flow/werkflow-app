@@ -173,6 +173,7 @@ function JobPage(): ReactElement {
         projectInfo={null}
         displayTitle={job.title}
         members={members}
+        membersFailure={null}
         assignment={assignment}
         applyLiveJobPatch={() => undefined}
         isDeletingRef={{ current: false }}

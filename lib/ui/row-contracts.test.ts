@@ -79,6 +79,7 @@ const PAIRS = [
     'components/inventar/inventory-table-columns.tsx',
   ],
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
+  ['components/shared/number-table.tsx'],
   ['components/shared/record-table.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
@@ -106,7 +107,6 @@ const PAIRS = [
     'components/zeiterfassung/time-account-overview-lists.tsx',
     'components/zeiterfassung/time-list-frame.tsx',
   ],
-  ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 
 // The row lists of the Wartung page and their one skeleton. A row is a component of its own, in a table
@@ -135,6 +135,10 @@ const SYNCHRONOUS_TABLES = [
   // payload inside the article dialog; the page's skeleton covers the read,
   // and a failed read shows „Erneut versuchen“ in the tab.
   'components/inventar/article-prices-panel.tsx',
+  // An invoice's deviations from its order. Most invoices show one sentence and no row, so
+  // comparison-skeleton.tsx holds that sentence for the section, and a failed read retries there.
+  // A row opens nothing on click.
+  'components/rechnungen/incoming/comparison.tsx',
 ];
 
 type Opening = ts.JsxOpeningElement | ts.JsxSelfClosingElement;
