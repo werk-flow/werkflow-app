@@ -3,8 +3,9 @@ import { ensureRealtimeHealthy, type RealtimeProbeResult } from './realtime-heal
 
 test('a second probe that fails or stays slow after the restart stops the timing groups', async () => {
   const slow: RealtimeProbeResult = { ok: true, elapsedMs: 9_000 };
-  const readiness = (second: RealtimeProbeResult) => {
-    const answers = [slow, second];
+  const failed: RealtimeProbeResult = { ok: false, elapsedMs: 30_000, detail: 'join TIMED_OUT' };
+  const readiness = (first: RealtimeProbeResult, second: RealtimeProbeResult) => {
+    const answers = [first, second];
     return ensureRealtimeHealthy({
       probe: async () => answers.shift() ?? second,
       restart: () => undefined,
@@ -12,8 +13,7 @@ test('a second probe that fails or stays slow after the restart stops the timing
       log: () => undefined,
     });
   };
-  await expect(readiness({ ok: false, elapsedMs: 30_000, detail: 'join TIMED_OUT' })).rejects.toThrow(
-    'not healthy after a restart (join TIMED_OUT)',
-  );
-  await expect(readiness(slow)).rejects.toThrow('remains slow after a restart');
+  for (const first of [slow, failed])
+    await expect(readiness(first, failed)).rejects.toThrow('not healthy after a restart (join TIMED_OUT)');
+  await expect(readiness(slow, slow)).rejects.toThrow('remains slow after a restart');
 });

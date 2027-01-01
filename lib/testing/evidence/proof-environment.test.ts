@@ -54,7 +54,7 @@ test('a different backend, bucket, key or added variable changes the digest with
   );
   expect(proofEnvironmentDigest(repository('172.19.150.82', 'NEXT_PUBLIC_NEW_FLAG=1'), {})).not.toBe(digest);
   const spaced = (bucket: string) =>
-    proofEnvironmentDigest(repository('172.19.150.82', `R2_BUCKET_NAME = "${bucket}"`), {});
+    proofEnvironmentDigest(repository('172.19.150.82', `  R2_BUCKET_NAME = "${bucket}"`), {});
   expect(spaced('one')).not.toBe(spaced('two'));
   expect(
     proofEnvironmentDigest(local, { NEXT_PUBLIC_SUPABASE_URL: 'https://different.supabase.co' }),

@@ -11,7 +11,16 @@ describe('browser run ownership', () => {
 
   // Clearing one run must never delete the world of another.
   test('two runs keep their worlds in files of their own', () => {
-    expect(worldFilePath('first-owner')).not.toBe(worldFilePath('second-owner'));
+    const previousRunKey = process.env.WERKFLOW_RUN_KEY;
+    try {
+      process.env.WERKFLOW_RUN_KEY = 'first-owner';
+      const firstWorld = worldFilePath();
+      process.env.WERKFLOW_RUN_KEY = 'second-owner';
+      expect(worldFilePath()).not.toBe(firstWorld);
+    } finally {
+      if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
+      else process.env.WERKFLOW_RUN_KEY = previousRunKey;
+    }
   });
 
   // Playwright empties its results folder at a start, and groups run side by side.
