@@ -1,4 +1,4 @@
-export type RunInventoryEntry = {
+type RunInventoryEntry = {
   runKey: string;
   status: string;
   lane: string;
@@ -11,9 +11,9 @@ export type RunInventoryEntry = {
   cleanedAt?: string | null;
 };
 
-export type RetainedWorldState = 'none' | 'open' | 'cleaned';
+type RetainedWorldState = 'none' | 'open' | 'cleaned';
 
-export function retainedWorldState(
+function retainedWorldState(
   entry: Pick<RunInventoryEntry, 'world' | 'retainedAt' | 'cleanedAt'>,
 ): RetainedWorldState {
   if (!entry.world) return 'none';
@@ -22,13 +22,16 @@ export function retainedWorldState(
   return 'none';
 }
 
-export function formatRunInventory(entries: readonly RunInventoryEntry[], recentLimit = 30): string[] {
+/** How many of the latest runs the list shows. */
+const RECENT_LIMIT = 30;
+
+export function formatRunInventory(entries: readonly RunInventoryEntry[]): string[] {
   const openEntries = entries.filter((entry) => retainedWorldState(entry) === 'open');
   const lines = [
     'run key | result | lane/suite/target | selection | world | retained world | classification',
   ];
 
-  for (const entry of entries.slice(-recentLimit)) {
+  for (const entry of entries.slice(-RECENT_LIMIT)) {
     lines.push(
       [
         entry.runKey,
