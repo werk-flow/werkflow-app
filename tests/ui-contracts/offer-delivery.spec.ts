@@ -54,6 +54,10 @@ test('„Erneut senden“ retries the failed email of the newest revision, pendi
     .click();
   const dialog = page.getByRole('dialog', { name: 'Angebot versenden' });
   const retry = dialog.getByRole('button', { name: 'Erneut senden' });
+  await expect(
+    dialog.getByText('E-Mail an verwaltung@lindenhof.example'),
+    'the failed delivery does not name its recipient before the retry',
+  ).toBeVisible();
   await retry.click();
   await expect(retry, 'the retry shows no pending state while its answer is held').toBeDisabled();
   expect(

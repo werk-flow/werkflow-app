@@ -1,8 +1,53 @@
 import { expect, test } from '@playwright/test';
+import type { AiToolRow } from '@/lib/ai/thread-types';
 import { openContractFixture } from './open-fixture';
 
 // The WerkFlow KI panel of a job page (werk-flow/werkflow-planning#540) is the
-// chat of `/ki`.
+// chat of `/ki`, here for an employee (tests/ui-contracts/ki-chat-boundaries.tsx).
+
+/** The thread the fixture's panel kept: reopened, the panel reads it again. */
+const PANEL_THREAD = '00000000-0000-4000-8000-0000000000d1';
+
+const proposedNote: AiToolRow = {
+  key: 'k:tool:1',
+  sequence: 2,
+  role: 'tool',
+  status: 'complete',
+  revision: 2,
+  label: 'Merken',
+  control: 'confirm',
+  outcome: 'ok',
+  doing: null,
+  summary: null,
+  source: null,
+  hasDetail: false,
+  approval: {
+    id: '00000000-0000-4000-8000-0000000000e1',
+    state: 'pending',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+    kind: 'memory',
+    title: 'Was WerkFlow KI sich merkt',
+    fields: [{ label: 'Neu', value: 'Kurze Antworten, bitte.', change: 'added' }],
+    result: null,
+  },
+};
+
+test('a note proposed to an employee waits in the reopened panel with both its buttons', async ({ page }) => {
+  await openContractFixture(page, 'ki-panel');
+  await page.evaluate(
+    ([id, row]) => {
+      window.uiContractKiWindows[id] = { messages: [row], hasOlder: false };
+    },
+    [PANEL_THREAD, proposedNote] as const,
+  );
+  await page.getByRole('button', { name: 'Panel öffnen', exact: true }).click();
+  const card = page
+    .getByRole('dialog', { name: 'WerkFlow KI', exact: true })
+    .getByRole('region', { name: 'Vorschlag: Merken' });
+  await expect(card.getByText('Kurze Antworten, bitte.')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Merken', exact: true })).toBeEnabled();
+  await expect(card.getByRole('button', { name: 'Ändern', exact: true })).toBeEnabled();
+});
 
 test('the job sheet hides its task while someone types', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
