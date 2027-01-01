@@ -54,7 +54,7 @@ A PR is ready when all of these hold on its latest commit:
 - The proof covers every change in the diff.
 - The level's reviews are done, and each finding is fixed or dismissed with a reason in its thread.
 - GitHub reports the PR mergeable and not `DIRTY` (`gh pr view <n> --json mergeable,mergeStateStatus`). On `DIRTY`, merge `origin/main` into the branch, resolve the conflict, push, and wait for green again. Without a conflict, never merge `origin/main` to freshen the branch: the merge queue tests the PR on the newest `main`, and while `main` requires up-to-date branches it updates a queued `BEHIND` PR itself. The one exception is a `main-green-notice.yml` comment: merge `origin/main` and push, so CI runs on the fixed `main`, since a rerun tests the old merge commit again.
-- Each group this PR selects that an open `ci-alert` issue's run failed has passed on the branch. List the failed groups of each alert's run (`gh run view <run> --log-failed | grep -E '\[verify\] [^ ]+: failed'`), using the full run a release alert links, and compare them with `bun run test:plan`. Pass the overlap with `bun run test:verify --group <ids>`. A red run in other groups never blocks a merge.
+- Each group this PR selects that an open `ci-alert` issue's run failed has passed on the branch. List the failed groups of each alert's run (`gh run view <run> --log-failed | grep -E '\[verify\] [^ ]+: failed'`), using the full run a release alert links, and compare them with the log of the `Plan` job in the PR's `CI` run. `bun run test:plan` lists every cheap gate, selected or not. Pass the overlap with `bun run test:verify --group <ids>`. A red run in other groups never blocks a merge.
 
 Once the gate holds, queue the PR and keep watching.
 
