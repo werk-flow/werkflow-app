@@ -346,6 +346,16 @@ assert.deepEqual(await actions.getJobDetails(foreignJobId), jobNotFound);
 assert.deepEqual(await actions.getJobByNumber('A-2026-900'), jobNotFound);
 assert.deepEqual(await actions.updateJob(foreignJobId, { title: 'Übernommen' }), jobNotFound);
 assert.deepEqual(await actions.updateJob(foreignJobId, { sourceNumber: 'ALT-1' }), jobNotFound);
+assert.deepEqual(
+  await actions.updateJob(foreignJobId, { title: 'Übernommen', expected: { title: 'Heizungswartung' } }),
+  jobNotFound,
+);
+// An edit with opened values names one for each field it changes, and no other.
+for (const expected of [{}, { title: 'Heizungswartung', location: null }])
+  assert.deepEqual(await actions.updateJob(assignedJobId, { title: 'Neu', expected }), {
+    success: false,
+    error: 'invalid_input',
+  });
 assert.deepEqual(await actions.updateJobAssignments(foreignJobId, [CALLER_ID]), jobNotFound);
 signInAs(world, 'admin');
 assert.deepEqual(await actions.deleteJob(foreignJobId), jobNotFound);
@@ -359,6 +369,84 @@ assert.deepEqual(await actions.updateJob(assignedJobId, { plannedDate: '2026-11-
 });
 assert.equal(databaseSnapshot(), initialDatabase, 'a refused schedule edit writes nothing');
 assert.deepEqual(world.rpcCalls, []);
+
+// An edit sends its changed columns and beside them what the form opened with; the write refuses a stale one
+// (supabase/tests/work_atomic_writes.sql). In a project, a title edit leaves the customer it already has alone.
+const noRelations = { clientId: null, siteId: null, contactId: null };
+const sentChanges: unknown[] = [];
+world.rpc = ({ args }) => {
+  sentChanges.push(args.p_changes);
+  return { data: null, error: { code: 'P0001', message: 'job_changed' } };
+};
+const projectId = '53000000-0000-4000-8000-0000000000a3';
+world.tables.projects?.push({
+  id: projectId,
+  organization_id: ORGANIZATION_A,
+  name: 'Bad',
+  client_id: clientId,
+});
+world.tables.jobs?.push({
+  ...jobRow(projectId, ORGANIZATION_A, 'A-2026-004'),
+  project_id: projectId,
+  client_id: clientId,
+});
+for (const edit of [
+  { title: ' Bad ', expected: { title: 'Heizungswartung' } },
+  { clientId, location: '', expected: { ...noRelations, location: ' Hof ' } },
+])
+  assert.deepEqual(await actions.updateJob(projectId, edit), { success: false, error: 'job_changed' });
+// A customer change clears the Einsatzort and the Ansprechpartner, so it compares them too.
+await actions.updateJob(assignedJobId, { clientId: '', expected: { ...noRelations, clientId } });
+// So does a project with another customer; one with the job's own customer leaves all three alone.
+// Each of the two compares the other, so a customer and a project saved at once never both land.
+for (const linkedProjectId of [projectWithoutClientId, projectId])
+  await actions.updateJob(assignedJobId, {
+    projectId: linkedProjectId,
+    expected: { ...noRelations, projectId: null, clientId },
+  });
+// A job keeps its own customer in a project that has none.
+await actions.updateJob(ownClientJobId, { title: 'Bad', expected: { title: 'Heizungswartung' } });
+// An older tab sends no opened values.
+await actions.updateJob(projectId, { title: 'Bad' });
+assert.deepEqual(sentChanges, [
+  { title: 'Bad', _expected: { title: 'Heizungswartung' } },
+  {
+    client_id: clientId,
+    location: null,
+    _expected: { project_id: projectId, client_id: null, location: ' Hof ' },
+  },
+  {
+    client_id: null,
+    site_id: null,
+    contact_id: null,
+    _expected: { project_id: null, client_id: clientId, site_id: null, contact_id: null },
+  },
+  {
+    project_id: projectWithoutClientId,
+    client_id: null,
+    site_id: null,
+    contact_id: null,
+    _expected: { project_id: null, client_id: clientId, site_id: null, contact_id: null },
+  },
+  { project_id: projectId, _expected: { project_id: null, client_id: clientId } },
+  { title: 'Bad', _expected: { title: 'Heizungswartung' } },
+  { title: 'Bad', client_id: clientId },
+]);
+// A colleague linked the job to a project meanwhile: its customer never replaces the chosen one unseen.
+assert.deepEqual(
+  await actions.updateJob(projectId, { clientId: '', expected: { ...noRelations, clientId } }),
+  { success: false, error: 'job_changed' },
+);
+// A new customer or project names the relations it opened with.
+for (const edit of [
+  { clientId: '', expected: { clientId } },
+  { projectId, expected: { projectId: null } },
+])
+  assert.deepEqual(await actions.updateJob(assignedJobId, edit), { success: false, error: 'invalid_input' });
+assert.equal(sentChanges.length, 7);
+world.tables.projects?.pop();
+world.tables.jobs?.pop();
+world.rpcCalls.length = 0;
 
 // A job whose material was taken or used keeps its material history: the
 // delete is refused with its reason before anything is deleted.
