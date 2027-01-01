@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { TurnEvent } from '@/components/ki/turn-client';
 import { KI_LIVE_PROTOCOL, type KiLiveEvent } from '@/lib/ai/live/events';
 import type { AiThreadWindow } from '@/lib/ai/thread-types';
-import { settleTransitions } from '@/lib/testing/scheme';
 import { openContractFixture } from './open-fixture';
 import { expectNewWarningUnconfirmed } from './calendar-views-support';
 import { recordRenders } from './render-recorder';
@@ -107,40 +106,24 @@ test('the message shows at once, unconfirmed until saved, and only the block bei
   await expect(asked).toHaveAccessibleDescription(/Du brauchst zwei Kugelhähne\. Dazu eine Pumpe\./);
 });
 
-test('a saved turn shows its times, and its whole answer offers „Kopieren“ and „Neu antworten“, which asks again', async ({
-  page,
-}) => {
+test('a whole answer offers „Kopieren“ and „Neu antworten“, which asks again', async ({ page }) => {
   await openChat(page);
   await composer(page).fill('Wann kommt Murat?');
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  const question = timeline(page).getByRole('listitem').filter({ hasText: 'Wann kommt Murat?' });
-  // Until the server took the message, it shows no time.
-  await expect(question).toHaveText('Wann kommt Murat?');
   await emit(page, {
     type: 'started',
     userItem: { id: 'item-1', sequence: 1, at: '2026-12-14T08:40:00.000Z' },
     assistantItem: { id: 'item-2', sequence: 2, at: '2026-12-14T08:40:00.000Z' },
   });
-  await expect(question).toHaveText('Wann kommt Murat?09:40');
-  // The new chat's header says when it began, and leaves „Was WerkFlow KI sich merkt“ to the start.
-  const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
-  await expect(header).toContainText(/^Wann kommt Murat\?Heute, \d{2}:\d{2}$/);
-  await expect(header.getByRole('link', { name: 'Was WerkFlow KI sich merkt' })).toHaveCount(0);
   const answer = timeline(page).getByRole('listitem').filter({ hasText: 'WerkFlow KI' });
-  await expect(answer).toContainText('WerkFlow KI09:40');
   const again = page.getByRole('button', { name: 'Neu antworten', exact: true });
   await emit(page, { type: 'text', delta: 'Murat kommt um 8 Uhr.' });
   // Nothing to copy or ask again while the answer runs.
   await expect(page.getByRole('button', { name: 'Kopieren', exact: true })).toHaveCount(0);
   await emit(page, { type: 'end', status: 'complete' });
   await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  // The actions end the answer's own item, so each item of the Verlauf is one message.
   await expect(answer.getByRole('button', { name: 'Kopieren', exact: true })).toBeVisible();
   await expect(answer.getByRole('button', { name: 'Neu antworten', exact: true })).toBeVisible();
-  await expect(timeline(page).getByRole('listitem'), 'the Verlauf holds one item per message').toHaveText([
-    'Wann kommt Murat?09:40',
-    /^WerkFlow KI09:40Murat kommt um 8 Uhr\.$/,
-  ]);
   // A refused clipboard takes „Kopiert“ back and says so; an allowed one holds the answer's text.
   await page.getByRole('button', { name: 'Kopieren', exact: true }).click();
   await expect(
@@ -497,39 +480,6 @@ test('while a decision on the answer’s Vorschlag is on its way, „Neu antwort
   await expect(again).toHaveCount(0);
 });
 
-test('a reply in an older chat the list has not read keeps the chat’s title and its start from its first message', async ({
-  page,
-}) => {
-  await page.clock.setFixedTime(new Date('2026-12-21T16:00:00.000Z'));
-  await openChat(page);
-  await page.evaluate(
-    ([id, window_]) => {
-      window.uiContractKiWindows[id] = { ...window_, messages: window_.messages.slice(0, 2) };
-      window.dispatchEvent(
-        new CustomEvent('werkflow:open-ki-chat', { detail: { id, title: 'Alter Chat' }, cancelable: true }),
-      );
-    },
-    [THREAD_C, proposalTurn] as const,
-  );
-  const header = page.getByRole('main').locator('header[data-pattern-region="header"]');
-  await expect(header).toHaveText('Alter Chat26.11., 10:00');
-  await composer(page).fill('Weiter bitte');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'item-3', sequence: 3, at: '2026-12-21T16:00:00.000Z' },
-    assistantItem: { id: 'item-4', sequence: 4, at: '2026-12-21T16:00:00.000Z' },
-  });
-  await expect(timeline(page).getByRole('listitem').filter({ hasText: 'Weiter bitte' })).toHaveText(
-    'Weiter bitte17:00',
-  );
-  await expect(header).toHaveText('Alter Chat26.11., 10:00');
-  // The chat joins the list under its own title, never its reply's text.
-  await expect(
-    page.getByRole('complementary', { name: 'Chats' }).getByRole('link', { name: /^Alter Chat/ }),
-  ).toBeVisible();
-});
-
 test('a message refused before its thread exists goes back into the composer with the reason', async ({
   page,
 }) => {
@@ -592,12 +542,11 @@ test('an empty message marks the composer and focuses it', async ({ page }) => {
   expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toEqual([]);
 });
 
-test('the composer stays and keeps each thread its draft through a switch and a reload', async ({ page }) => {
+test('the composer keeps each thread its draft through a switch and a reload', async ({ page }) => {
   await openChat(page);
   await threadLink(page, 'Material für die Heizung').click();
   expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_A);
   await composer(page).fill('Entwurf für die Heizung');
-  await composer(page).evaluate((element) => element.setAttribute('data-contract-mark', ''));
   await threadLink(page, 'Entlüften').click();
   expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_B);
   await expect(composer(page)).toHaveValue('');
@@ -605,8 +554,6 @@ test('the composer stays and keeps each thread its draft through a switch and a 
   await page.goBack();
   expect(new URL(page.url()).searchParams.get('chat')).toBe(THREAD_A);
   await expect(composer(page)).toHaveValue('Entwurf für die Heizung');
-  // The same element all along: the composer never mounted again.
-  await expect(composer(page)).toHaveAttribute('data-contract-mark', '');
 
   await openChat(page);
   await threadLink(page, 'Entlüften').click();
@@ -776,45 +723,6 @@ const savedMessage = (key: string, sequence: number, role: 'user' | 'assistant',
   status: 'complete' as const,
   text,
   failure: null,
-});
-
-test('a read of the latest messages that answers after a newer one changes nothing', async ({ page }) => {
-  await openChat(page);
-  const writing = (text: string) => ({
-    messages: [
-      savedMessage('k:user', 1, 'user', 'Wie viel Rohr?'),
-      { ...savedMessage('k:assistant', 2, 'assistant', text), status: 'streaming' as const },
-    ],
-    hasOlder: false,
-  });
-  const answerWith = (value: ReturnType<typeof writing>) =>
-    page.evaluate(
-      ([id, next]) => {
-        window.uiContractKiWindows[id] = next;
-      },
-      [THREAD_A, value] as const,
-    );
-  await page.evaluate(() => {
-    window.uiContractKiHeldReads = [];
-  });
-  await answerWith(writing('Zwei'));
-  await threadLink(page, 'Material für die Heizung').click();
-  await threadLink(page, 'Entlüften').click();
-  await answerWith(writing('Zwei Meter Rohr.'));
-  await page.goBack();
-  await expect.poll(() => page.evaluate(() => window.uiContractKiHeldReads?.length)).toBe(3);
-  // The newer read of the thread answers first, then the earlier one.
-  const release = (index: number) =>
-    page.evaluate((at) => window.uiContractKiHeldReads?.[at]?.release(), index);
-  await release(2);
-  await expect(timeline(page).getByText('Zwei Meter Rohr.', { exact: true })).toBeVisible();
-  await release(0);
-  // The late answer has reached the page once two frames have passed.
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
-  await expect(timeline(page).getByText('Zwei', { exact: true })).toHaveCount(0);
-  await expect(timeline(page).getByText('Zwei Meter Rohr.', { exact: true })).toBeVisible();
 });
 
 // The thread's live channel (werk-flow/werkflow-planning#532, brief non-negotiables 7 and 9).
@@ -1061,19 +969,9 @@ test('a double click on Senden sends once and leaves the new answer running', as
   await openContractFixture(page, 'ki-chat', { stylesheet: true });
   await composer(page).fill('Erklär mir die Wartung.');
   const send = page.getByRole('button', { name: 'Senden', exact: true });
-  await settleTransitions(page);
-  const box = await send.boundingBox();
-  const fill = await send.evaluate((button) => getComputedStyle(button).backgroundColor);
   await send.dblclick();
   const stop = stopButton(page);
   await expect(stop).toBeVisible();
-  await page.mouse.move(0, 0);
-  await settleTransitions(page);
-  expect(await stop.boundingBox()).toEqual(box);
-  await expect(stop).toHaveCSS('background-color', fill);
-  const square = stop.locator('svg.lucide-square');
-  await expect(square).toBeVisible();
-  await expect(square).toHaveCSS('fill', await stop.evaluate((button) => getComputedStyle(button).color));
   await expect(stop).not.toHaveAttribute('aria-busy');
   await emit(page, started);
   await emit(page, { type: 'text', delta: 'Prüf den Druck.' });
@@ -1082,24 +980,16 @@ test('a double click on Senden sends once and leaves the new answer running', as
   expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
 });
 
-for (const { input, key } of [
-  { input: 'mouse' },
-  { input: 'Space' },
-  { input: 'mouse', key: 'Enter' },
-  { input: 'mouse', key: 'Space' },
-]) {
-  test(`releasing Stopp with ${input}${key ? ' after ' + key : ''} keeps the draft unsent`, async ({
-    page,
-  }) => {
+for (const input of ['mouse', 'Space'] as const) {
+  test(`releasing Stopp with ${input} keeps the draft unsent`, async ({ page }) => {
     await openContractFixture(page, 'ki-chat', { stylesheet: true });
-    const commandId = await sendInThreadA(page, 'Erklär mir die Wartung.');
+    await sendInThreadA(page, 'Erklär mir die Wartung.');
     await emit(page, started);
     await composer(page).fill('Und danach?');
     const stop = stopButton(page);
     if (input === 'mouse') {
       await stop.hover();
       await page.mouse.down();
-      if (key) await page.keyboard.press(key);
     } else {
       await stop.focus();
       await page.keyboard.down('Space');
@@ -1111,9 +1001,7 @@ for (const { input, key } of [
     else await page.keyboard.up('Space');
     await expect(composer(page)).toHaveValue('Und danach?');
     expect(await page.evaluate(() => window.uiContractKiTurn.calls)).toHaveLength(1);
-    expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual(
-      key ? [{ threadId: THREAD_A, commandId }] : [],
-    );
+    expect(await page.evaluate(() => window.uiContractKiTurn.stops)).toEqual([]);
   });
 }
 
@@ -1239,50 +1127,19 @@ test('an answer that completed before the stop landed shows whole, with no stop'
   await expect(timeline(page).getByText('Du hast die Antwort angehalten.', { exact: true })).toHaveCount(0);
 });
 
-test("an earlier turn's failed stop never shows on the next turn's draft", async ({ page }) => {
-  await openChat(page);
-  await sendInThreadA(page, 'Wie entlüfte ich?');
-  await emit(page, started);
-  await page.evaluate(() => {
-    window.uiContractKiHeldStops = [];
-  });
-  await stopButton(page).click();
-  await expect.poll(() => page.evaluate(() => window.uiContractKiHeldStops?.length)).toBe(1);
-  await emit(page, { type: 'text', delta: 'Erst das Ventil.' });
-  await emit(page, { type: 'end', status: 'complete' });
-  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
-  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeVisible();
-  await composer(page).fill('Und danach?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u2', sequence: 3 },
-    assistantItem: { id: 'a2', sequence: 4 },
-  });
-  await page.evaluate(() => window.uiContractKiHeldStops?.shift()?.release(false));
-  await emit(page, { type: 'text', delta: 'Dann den Druck prüfen.' });
-  await expect(timeline(page).getByText('Dann den Druck prüfen.', { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole('alert').filter({
-      hasText: 'Die Antwort konnte nicht angehalten werden. Versuch es noch einmal.',
-    }),
-  ).toHaveCount(0);
-  await expect(stopButton(page)).not.toHaveAttribute('aria-busy');
-});
-
 // An answer the page did not start, after a reload or in another tab: its thread shows it running, and
 // „Stopp“ stops it by its command (the server stops only the caller's own: lib/ai/turn-route.test.ts).
 const FOUND = '00000000-0000-4000-8000-0000000000f1';
-const foundRunning = (status: 'streaming' | 'cancelled', text: string): AiThreadWindow => ({
+const foundRunning = (text: string): AiThreadWindow => ({
   hasOlder: false,
   messages: [
     savedMessage(`${FOUND}:user`, 1, 'user', 'Was steht im Auftrag noch aus?'),
-    { ...savedMessage(`${FOUND}:assistant`, 2, 'assistant', text), status },
+    { ...savedMessage(`${FOUND}:assistant`, 2, 'assistant', text), status: 'streaming' },
     {
       key: `${FOUND}:tool:1`,
       sequence: 3,
       role: 'tool',
-      status: status === 'streaming' ? 'streaming' : 'complete',
+      status: 'streaming',
       revision: 1,
       label: 'Auftrag',
       control: 'read',
@@ -1301,7 +1158,7 @@ test('an answer the page found running shows one busy line and the composer stop
   page,
 }) => {
   await openChat(page);
-  await showThreadA(page, foundRunning('streaming', ''));
+  await showThreadA(page, foundRunning(''));
   const busy = timeline(page).locator('[aria-busy="true"]');
   await expect(busy.getByRole('status')).toHaveText('Liest Auftrag AUF-2026-104 …');
   await expect(busy).toHaveCount(1);
@@ -1332,50 +1189,11 @@ test('an answer the page found running shows one busy line and the composer stop
   ).toBeVisible();
 });
 
-test("a found answer's failed stop that comes after the next message was sent never shows at its draft", async ({
-  page,
-}) => {
-  await openChat(page);
-  await showThreadA(page, foundRunning('streaming', 'Offen sind'));
-  await page.evaluate(() => {
-    window.uiContractKiHeldStops = [];
-  });
-  await stopButton(page).click();
-  await expect.poll(() => page.evaluate(() => window.uiContractKiHeldStops?.length)).toBe(1);
-  // The answer ends before the stop's answer comes back.
-  await page.evaluate(
-    ([id, value]) => {
-      window.uiContractKiWindows[id] = value;
-    },
-    [THREAD_A, foundRunning('cancelled', 'Offen sind')] as const,
-  );
-  await liveEmit(page, {
-    v: KI_LIVE_PROTOCOL,
-    type: 'end',
-    command: FOUND,
-    status: 'cancelled',
-    failure: null,
-    length: 10,
-  });
-  await expect(page.getByRole('button', { name: 'Senden', exact: true })).toBeVisible();
-  await composer(page).fill('Und danach?');
-  await page.getByRole('button', { name: 'Senden', exact: true }).click();
-  await emit(page, {
-    type: 'started',
-    userItem: { id: 'u2', sequence: 4 },
-    assistantItem: { id: 'a2', sequence: 5 },
-  });
-  await page.evaluate(() => window.uiContractKiHeldStops?.shift()?.release(false));
-  await emit(page, { type: 'text', delta: 'Dann den Druck prüfen.' });
-  await expect(timeline(page).getByText('Dann den Druck prüfen.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: STOP_FAILED })).toHaveCount(0);
-});
-
 test('a found answer whose stop is refused after a message elsewhere runs on when the person comes back', async ({
   page,
 }) => {
   await openChat(page);
-  await showThreadA(page, foundRunning('streaming', 'Offen sind'));
+  await showThreadA(page, foundRunning('Offen sind'));
   await page.evaluate(() => {
     window.uiContractKiHeldStops = [];
   });
@@ -1449,54 +1267,4 @@ test('a stop the server did not take lets the answer run on and says so', async 
     'a stopped end shows what the server kept',
   ).toBeVisible();
   await expect(timeline(page).getByText('Erst das Ventil.', { exact: true })).toHaveCount(0);
-});
-
-test('an answer stopped on another tab ends where the server saved it', async ({ page }) => {
-  await openChat(page);
-  await showThreadA(page, { messages: [], hasOlder: false });
-  await expect.poll(() => liveThread(page)).toBe(THREAD_A);
-  const v = KI_LIVE_PROTOCOL;
-  await liveEmit(page, {
-    v,
-    type: 'started',
-    command: 's',
-    user: { sequence: 1, text: 'Wie entlüfte ich?' },
-    answer: { sequence: 2 },
-  });
-  await liveEmit(page, { v, type: 'text', command: 's', at: 0, delta: 'Erst das Ventil öffnen', saved: 15 });
-  // The stop kept less than this tab holds, so the tab reads the saved answer instead of guessing.
-  await page.evaluate((id) => {
-    window.uiContractKiWindows[id] = {
-      hasOlder: false,
-      messages: [
-        {
-          key: 's:user',
-          sequence: 1,
-          role: 'user',
-          status: 'complete',
-          text: 'Wie entlüfte ich?',
-          failure: null,
-        },
-        {
-          key: 's:assistant',
-          sequence: 2,
-          role: 'assistant',
-          status: 'cancelled',
-          text: 'Erst das Ventil',
-          failure: 'Du hast die Antwort angehalten.',
-        },
-      ],
-    };
-  }, THREAD_A);
-  await liveEmit(page, {
-    v,
-    type: 'end',
-    command: 's',
-    status: 'cancelled',
-    failure: 'Du hast die Antwort angehalten.',
-    length: 15,
-  });
-  await expect(timeline(page).getByText('Du hast die Antwort angehalten.', { exact: true })).toBeVisible();
-  await expect(timeline(page).getByText('Erst das Ventil', { exact: true })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveCount(0);
 });

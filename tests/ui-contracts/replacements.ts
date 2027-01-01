@@ -294,14 +294,6 @@ export const contractReplacements: BunPlugin = {
       if (args.importer.endsWith('employee-inventory-content.tsx'))
         return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
     });
-    // The stock and office loading views read the role and tab from their contract.
-    builder.onResolve(
-      { filter: /^(?:@\/components\/organization\/organization-context|next\/navigation)$/ },
-      (args) => {
-        if (args.importer.endsWith('inventar-page-skeleton.tsx'))
-          return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
-      },
-    );
     // The office's /inventar takes each read from its contract and writes nothing there.
     builder.onResolve(
       {
