@@ -49,6 +49,8 @@ declare global {
       )[];
       /** The address names the second of two projects. */
       other?: boolean;
+      /** Someone else has renamed the first project. */
+      renamed?: boolean;
       employee?: boolean;
       /** The customer has this number and the contact none, so „Anrufen“ dials the customer. */
       customerPhone?: string;
@@ -115,7 +117,7 @@ function scopeSections(projectId: string, customer: string, title: string) {
 }
 
 function serverAnswer() {
-  const { failed = [], other = false, customerPhone } = window.uiContractOfficeProject ?? {};
+  const { failed = [], other = false, renamed = false, customerPhone } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
   const client = {
     ...customerContractRow('Familie Beispiel'),
@@ -126,7 +128,7 @@ function serverAnswer() {
     organizationId: exampleJob.organizationId,
     clientId: client.id,
     projectNumber: other ? 'PRO-2026-008' : 'PRO-2026-007',
-    name: other ? 'Lüftung Süd' : 'Heizzentrale Nord',
+    name: other ? 'Lüftung Süd' : renamed ? 'Heizzentrale West' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
     executionStateOverride: null,

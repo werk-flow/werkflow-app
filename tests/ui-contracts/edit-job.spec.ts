@@ -103,11 +103,11 @@ test('a project name edit keeps its opening value and the entered name after a c
   await expect(name).toHaveValue('Heizzentrale Nord');
   await name.fill('North');
   await page.evaluate((event) => {
-    window.uiContractOfficeProject = { failed: [], long: true };
+    window.uiContractOfficeProject = { failed: [], renamed: true };
     window.dispatchEvent(new Event(event));
   }, ROUTE_REFRESH_EVENT);
   await expect(
-    page.getByRole('heading', { name: /^Erneuerung/, level: 1, includeHidden: true }),
+    page.getByRole('heading', { name: 'Heizzentrale West', level: 1, includeHidden: true }),
   ).toBeAttached();
 
   const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
