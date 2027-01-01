@@ -35,8 +35,6 @@ type ContractWorld = {
   fileName?: string;
   /** `usual`: one site, one plan. `long`: every field filled. `every-site`: no single site and no plan. */
   example: 'usual' | 'long' | 'every-site';
-  /** Gives the contract for every site the plan of the usual one. */
-  onePlan?: boolean;
   page?: number;
 };
 
@@ -132,9 +130,9 @@ function contractPlan(index: number, change: Partial<MaintenancePlanItem> = {}):
   };
 }
 
-function contractPlanPage({ example, onePlan, page = 1 }: ContractWorld): MaintenanceContractPlanPage {
+function contractPlanPage({ example, page = 1 }: ContractWorld): MaintenanceContractPlanPage {
   const today = '2026-12-15';
-  if (example === 'every-site' && !onePlan) return { plans: [], total: 0, page, today };
+  if (example === 'every-site') return { plans: [], total: 0, page, today };
   if (example !== 'long') return { plans: [contractPlan(1)], total: 1, page, today };
   const second = { siteId: 'second', siteName: 'Verwaltungsgebäude' };
   const boiler = {

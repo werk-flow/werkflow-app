@@ -53,6 +53,15 @@ async function runFixture(): Promise<void> {
   assert.ok(start.includes('Letzte Chats') && !chat.includes('Letzte Chats'));
   assert.ok(chat.includes('<ol') && !start.includes('<ol'));
   assert.ok(loadingScreen(() => <KiPageSkeleton start={false} />, []).includes(NOTICE));
+  for (const [href, label] of [
+    ['/ki/gedaechtnis', 'Was WerkFlow KI sich merkt'],
+    ['/ki', 'Neuer Chat'],
+  ])
+    assert.match(
+      start,
+      new RegExp(`<a [^>]*href="${href}"[^>]*>(?:(?!</a>).)*${label}`),
+      `${label} leads on`,
+    );
   // The start keeps room for the cards the role usually gets, so they land without a jump.
   const starterPlaceholders = (screen: string) => screen.split('data-row-id="chat-starter"').length - 1;
   assert.equal(starterPlaceholders(start), 4, 'the office start keeps room for four cards');

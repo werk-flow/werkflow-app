@@ -18,6 +18,16 @@ type AnfragenContentProps = { activeOrgId: string; query: RequestListQuery } & (
   | { failed: true }
 );
 
+const LIVE_TABLES = [
+  'client_requests',
+  'clients',
+  // Who may be responsible for an Anfrage.
+  'employee_records',
+  'organization_members',
+  'personnel_access_lifecycles',
+  'personnel_onboarding_requirements',
+] as const;
+
 function emptyResults(hasAnyRequest: boolean, reset: () => void): RegionState {
   return {
     kind: 'empty',
@@ -57,9 +67,7 @@ export function AnfragenContent(props: AnfragenContentProps) {
   const shownSearch = navigation.busy ? search : query.search;
   const shownStatus = navigation.busy ? status : query.status;
 
-  useRealtimeRouterRefresh({
-    tables: ['client_requests', 'clients'],
-  });
+  useRealtimeRouterRefresh({ tables: LIVE_TABLES });
   const callbackOverdue = useCallbackOverdue(entries.map((entry) => entry.request));
   const isOverdue = (entry: RequestListEntry) => callbackOverdue(entry.request, entry.callbackOverdue);
 

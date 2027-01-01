@@ -124,7 +124,7 @@ export function createFieldWork({
     onAnswered: onOutcomeAnswered,
     renew: packs.renew,
   });
-  watchRetention(session, reports, outcomeStore);
+  watchRetention(session, reports, outcomeStore, material);
   unsentTime.subscribe(visitOutcomes.prerequisitesChanged);
   // Only a change in retained taps needs a fresh read, not each tick of the clock.
   let retained = clock.retainedTaps().length;

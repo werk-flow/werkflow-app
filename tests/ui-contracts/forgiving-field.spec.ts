@@ -325,6 +325,16 @@ test('a filter value that arrives late leaves the newer digits alone', async ({ 
   await expect(savedDates(page)).toBeEmpty();
 });
 
+test('a day corrected before its late values arrive stays corrected', async ({ page }) => {
+  await filterDate(page).focus();
+  await page.keyboard.type('15');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('17');
+  await showLateValues(page, ['01.12.2026', '15.12.2026']);
+  await page.keyboard.type('07');
+  await showLateValues(page, ['01.12.2026', '17.12.2026', '17.07.2026']);
+});
+
 test('a late value from before the field was left does not replace digits typed after it', async ({
   page,
 }) => {

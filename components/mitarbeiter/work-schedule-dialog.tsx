@@ -54,7 +54,7 @@ function WorkScheduleDayHoursFields({
   );
 }
 
-export function WorkScheduleDialog({ recordId, schedule, onClose }: WorkScheduleFormInput) {
+export function WorkScheduleDialog({ recordId, schedule, onCorrected, onClose }: WorkScheduleFormInput) {
   const {
     validFrom,
     setValidFrom,
@@ -68,7 +68,7 @@ export function WorkScheduleDialog({ recordId, schedule, onClose }: WorkSchedule
     dayErrors,
     weeklyMinutes,
     handleSubmit,
-  } = useWorkScheduleForm({ recordId, schedule, onClose });
+  } = useWorkScheduleForm({ recordId, schedule, onCorrected, onClose });
 
   const fields = (
     <>

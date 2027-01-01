@@ -18,7 +18,7 @@ import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import type { ManagerAssigneeOption } from '@/lib/members/profile-name';
+import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import { updateOffer } from '@/lib/offers/actions';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import {
@@ -51,7 +51,7 @@ const HEADER_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   offer_not_found: 'Das Angebot gibt es nicht mehr.',
   recipient_not_found: 'Den Rechnungsempfänger gibt es nicht mehr. Wähle einen anderen.',
   recipient_archived: 'Der Rechnungsempfänger ist archiviert. Wähle einen anderen.',
-  owner_not_found: 'Die verantwortliche Person gehört nicht mehr zum Büro. Wähle eine andere.',
+  owner_not_found: 'Diese Person kann aktuell nicht als zuständig ausgewählt werden. Wähle eine andere.',
 };
 const SAVE_FAILED = OFFER_FAILURE_MESSAGES.save_failed ?? '';
 
@@ -304,7 +304,9 @@ function OfferHeaderFields({ offer, owners, form, setForm, shown, pending }: Hea
           <SearchableSelect
             value={form.ownerUserId}
             onChange={(ownerUserId) => setForm({ ...form, ownerUserId })}
-            options={ownerOptions(owners, offer.owner)}
+            options={owners.map((owner) => ({ value: owner.userId, label: owner.name }))}
+            // A saved person without access stays named here, but the list no longer offers them.
+            readOnlyLabel={form.ownerUserId === offer.owner?.userId ? offer.owner.name : undefined}
             placeholder="Person wählen"
             searchPlaceholder="Person suchen…"
             emptyMessage="Niemand gefunden"
@@ -360,14 +362,6 @@ function OfferTextFields({
       />
     </>
   );
-}
-
-/** The office's members; a responsible person who left the office stays offered until changed. */
-function ownerOptions(owners: readonly ManagerAssigneeOption[], current: OfferDetail['owner']) {
-  const options = owners.map((owner) => ({ value: owner.userId, label: owner.name }));
-  return current && !owners.some((owner) => owner.userId === current.userId)
-    ? [{ value: current.userId, label: current.name }, ...options]
-    : options;
 }
 
 /**

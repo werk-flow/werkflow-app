@@ -13,6 +13,7 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { getEffectiveCondition, type EmploymentCondition } from '@/lib/personnel/types';
 import { getEffectiveSchedule, getWeeklyScheduleMinutes, type WorkSchedule } from '@/lib/personnel/schedule';
 import { formatDuration } from '@/lib/time-tracking/helpers';
+import { useSavedVersion } from './use-saved-version';
 import { VersionDeleteDialog } from './version-delete-dialog';
 import { WorkScheduleDialog } from './work-schedule-dialog';
 import { getScheduleErrorMessage } from './work-schedule-format';
@@ -105,12 +106,13 @@ export function WorkScheduleSection({ recordId, schedules, conditions, canEdit }
   const router = useRouter();
   const { showBanner } = useBanner();
   const [dialogState, setDialogState] = useState<DialogState>({ mode: 'closed' });
+  const [shown, keepSaved] = useSavedVersion(schedules);
   const { deleteTarget, setDeleteTarget, isDeleting, deleteError, setDeleteError, handleDelete } =
     useWorkScheduleDelete(router, showBanner);
 
   const todayIso = getBusinessTodayIso();
-  const current = getEffectiveSchedule(schedules, todayIso);
-  const sorted = [...schedules].sort((a, b) => b.validFrom.localeCompare(a.validFrom));
+  const current = getEffectiveSchedule(shown, todayIso);
+  const sorted = [...shown].sort((a, b) => b.validFrom.localeCompare(a.validFrom));
 
   return (
     <div className="min-w-0">
@@ -157,6 +159,7 @@ export function WorkScheduleSection({ recordId, schedules, conditions, canEdit }
         <WorkScheduleDialog
           recordId={recordId}
           schedule={dialogState.mode === 'edit' ? dialogState.schedule : null}
+          onCorrected={keepSaved}
           onClose={(saved) => {
             setDialogState({ mode: 'closed' });
             if (saved) router.refresh();

@@ -1,4 +1,3 @@
-import { PackagePageSkeleton } from '@/components/angebote/leistungspakete/leistungspakete-skeleton';
 import { useState } from 'react';
 import { PackagesContent } from '@/components/angebote/leistungspakete/leistungspakete-content';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -61,21 +60,16 @@ export function PackagesContractFixture() {
   const [entries, setEntries] = useState<PackageListEntry[] | null>([original]);
   return (
     <CatalogContext>
-      <Button onClick={() => setEntries([{ ...original }])}>Alten Stand lesen</Button>
       <Button onClick={() => setEntries([{ ...original, name: 'Neue Wartung', version: 2 }])}>
         Gespeicherten Stand lesen
       </Button>
       <Button onClick={() => setEntries([])}>Archivierten Stand lesen</Button>
       <Button onClick={() => setEntries([exchange, original])}>Zwei Pakete lesen</Button>
       <Button onClick={() => setEntries(null)}>Fehler lesen</Button>
-      {params.laedt ? (
-        <PackagePageSkeleton />
-      ) : (
-        <PackagesContent
-          page={!params.fehler && entries ? { entries, total: entries.length, hasAnyPackage: true } : null}
-          query={parseLeistungListQuery(params)}
-        />
-      )}
+      <PackagesContent
+        page={!params.fehler && entries ? { entries, total: entries.length, hasAnyPackage: true } : null}
+        query={parseLeistungListQuery(params)}
+      />
     </CatalogContext>
   );
 }

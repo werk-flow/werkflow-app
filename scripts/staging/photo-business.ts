@@ -45,7 +45,7 @@ import {
   createPhotoAdmin,
   failureLine,
   keepForOwner,
-  loadKit,
+  startJourney,
   signIn,
   withStagingBrowser,
   writePrivate,
@@ -67,7 +67,7 @@ import {
 // case in every stage, for the owner's own test of the photo link. A complete one stays on staging until
 // `staging:cleanup -- --run <run id> --actor <actor id>` names each actor. An incomplete one goes at once.
 
-const kit = loadKit();
+const kit = await startJourney('photo-business');
 const network = { timeout: 30_000 };
 /** Every actor of this setup, each of its own run. The Admin comes before its members, as their cleanup needs. */
 const actors: Actor[] = [];

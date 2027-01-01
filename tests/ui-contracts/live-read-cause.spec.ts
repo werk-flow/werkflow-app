@@ -5,7 +5,7 @@ import { loadContractBundle } from './open-fixture';
 // A live-view read that only a Realtime join catch-up asked for sends `x-werkflow-read:
 // join-catch-up` (lib/realtime/read-cause.ts), so the lab's duplicate-read guard can tell it
 // from a repeat. The tag changes no read: the same reads start at the same moments with it as
-// without it. The first test holds on the source before the tag as well.
+// without it.
 
 type Reads = { tags: string[]; held: Route[] };
 
@@ -96,10 +96,6 @@ async function liveReads(page: Page, reads: Reads): Promise<void> {
   await readCount(6);
   await expect(page.getByLabel('Offene Aufgaben')).toHaveText('6');
 }
-
-test('each catch-up and change starts the same reads at the same moments', async ({ page }) => {
-  await liveReads(page, await openCounts(page));
-});
 
 test('only the reads a join alone asked for carry the join catch-up tag', async ({ page }) => {
   const reads = await openCounts(page);

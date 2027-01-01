@@ -139,7 +139,7 @@ export function pruneRunArchive(mode: 'plan' | 'prune'): string {
  * list-pagination runner crashed on the layout run's manifest temp file). A
  * vanished entry weighs nothing; every other error still propagates.
  */
-export function fileSizeOrZero(path: string): number {
+function fileSizeOrZero(path: string): number {
   try {
     return statSync(path).size;
   } catch (error) {
@@ -169,12 +169,9 @@ export function prunableArchiveBytes(archiveRoot: string, runKeys: readonly stri
   );
 }
 
-export function availableStorageProblem(
-  availableBytes: number,
-  reserve = MINIMUM_FREE_BYTES,
-): string | undefined {
-  if (availableBytes >= reserve) return undefined;
-  return `Only ${(availableBytes / 1024 ** 3).toFixed(1)} GB is available for browser evidence; keep at least ${(reserve / 1024 ** 3).toFixed(0)} GB free. Free disk space or inspect bun run test:runs prune. Retained or cited evidence must stay protected.`;
+function availableStorageProblem(availableBytes: number): string | undefined {
+  if (availableBytes >= MINIMUM_FREE_BYTES) return undefined;
+  return `Only ${(availableBytes / 1024 ** 3).toFixed(1)} GB is available for browser evidence; keep at least ${(MINIMUM_FREE_BYTES / 1024 ** 3).toFixed(0)} GB free. Free disk space or inspect bun run test:runs prune. Retained or cited evidence must stay protected.`;
 }
 
 /** A volume query replaces recursive archive traversal on the normal execution path. */

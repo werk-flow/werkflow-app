@@ -11,7 +11,8 @@ import { ParkplatzButton } from './parkplatz-button';
 import { CalendarViewTabs } from './calendar-view-tabs';
 import { BoardToolbar } from './board/board-toolbar';
 import type { CalendarMember } from './members';
-import type { CalendarOverlays } from './use-calendar-overlays';
+import { useSetDialogs } from './calendar-open-dialogs';
+import type { CalendarPanels } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
 import type { UndatedQueue } from './use-parking-data';
@@ -19,7 +20,7 @@ import type { UndatedQueue } from './use-parking-data';
 type CalendarToolbarProps = {
   viewState: CalendarViewState;
   viewScope: CalendarViewScope;
-  overlays: CalendarOverlays;
+  panels: CalendarPanels;
   members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
@@ -36,7 +37,7 @@ type CalendarToolbarProps = {
 export function CalendarToolbar({
   viewState,
   viewScope,
-  overlays,
+  panels,
   members,
   isAdminOrManager,
   phone,
@@ -49,7 +50,8 @@ export function CalendarToolbar({
   onSilentRefresh,
 }: CalendarToolbarProps): React.JSX.Element {
   const { view, setView, preferences, updatePreferences } = viewState;
-  const { setParkplatzOpen, setDispatchPanelOpen, setHelpOpen } = overlays;
+  const { dispatchPanelOpen, setParkplatzOpen, setDispatchPanelOpen } = panels;
+  const setDialogs = useSetDialogs();
 
   const hydrated = useHydrated();
   const board = isAdminOrManager && view === 'week';
@@ -64,7 +66,7 @@ export function CalendarToolbar({
         isAdminOrManager && (
           <CalendarUndated visible={board} queue={undated} layout={undatedLayout} onPlanned={onSilentRefresh}>
             <Button
-              variant={overlays.dispatchPanelOpen ? 'selected' : 'ghost'}
+              variant={dispatchPanelOpen ? 'selected' : 'ghost'}
               size="sm"
               onClick={() => {
                 setDispatchPanelOpen((open) => !open);
@@ -72,8 +74,8 @@ export function CalendarToolbar({
               }}
               disabled={!hydrated}
               data-testid="dispatch-panel-toggle"
-              aria-label={overlays.dispatchPanelOpen ? 'Einsätze schließen' : 'Einsätze öffnen'}
-              aria-pressed={overlays.dispatchPanelOpen}
+              aria-label={dispatchPanelOpen ? 'Einsätze schließen' : 'Einsätze öffnen'}
+              aria-pressed={dispatchPanelOpen}
             >
               <Send aria-hidden />
               Einsätze
@@ -81,7 +83,7 @@ export function CalendarToolbar({
             <ParkplatzButton
               ref={parkplatzButtonRef}
               count={parkingFailed ? null : parkingLoading ? 'loading' : viewScope.filteredParkedJobs.length}
-              isOpen={overlays.parkplatzOpen}
+              isOpen={panels.parkplatzOpen}
               onToggle={() => {
                 setParkplatzOpen((open) => !open);
                 setDispatchPanelOpen(false);
@@ -97,7 +99,7 @@ export function CalendarToolbar({
           onChange={updatePreferences}
           teams={viewScope.boardTeams}
           showActualTime={viewScope.showActualTime}
-          onHelp={() => setHelpOpen(true)}
+          onHelp={() => setDialogs({ helpOpen: true })}
           board={board}
           phone={phone}
           members={isAdminOrManager ? members : []}
