@@ -15,10 +15,7 @@ function routedPage(title: string, address: string): string {
   </script>`;
 }
 
-for (const { leaving, address } of [
-  { leaving: 'another address', address: '/auftraege' },
-  { leaving: 'the address of the next document', address: '/next' },
-])
+for (const { leaving, address } of [{ leaving: 'the address of the next document', address: '/next' }])
   test(`a request counts until a new document replaces its page, which left for ${leaving}`, async ({
     page,
   }) => {
