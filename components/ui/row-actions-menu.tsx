@@ -37,12 +37,13 @@ type RowActionsMenuProps = {
 
 type MenuPosition = Pick<CSSProperties, 'top' | 'right' | 'bottom'>;
 
-/** Below the trigger when the items fit there, otherwise above it. */
+/** Below the trigger when the items fit there, otherwise on the side with more room. */
 function menuPosition(bounds: DOMRect, itemCount: number): MenuPosition {
-  // An item is never higher than the trigger, which grows with it where a field worker taps.
-  const estimatedHeight = itemCount * bounds.height + 16;
+  // At least the menu's height: no item is higher than the trigger, which grows where a field worker taps.
+  const maxHeight = itemCount * bounds.height + 24;
   const right = Math.max(8, window.innerWidth - bounds.right);
-  return window.innerHeight - bounds.bottom >= estimatedHeight || bounds.top < estimatedHeight
+  const roomBelow = window.innerHeight - bounds.bottom;
+  return roomBelow >= Math.min(maxHeight, bounds.top)
     ? { top: bounds.bottom + 4, right }
     : { bottom: window.innerHeight - bounds.top + 4, right };
 }
