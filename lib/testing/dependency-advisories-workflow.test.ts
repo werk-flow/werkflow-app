@@ -81,26 +81,36 @@ test('only a full run of main passes an advisory production already has', () => 
   expect(workflowsWith('CI_PRODUCTION_LOCK')).toEqual(['ci.yml']);
   expect(JSON.stringify(ci.at('jobs')).split('CI_PRODUCTION_LOCK')).toHaveLength(2);
   // A pull request, the queue, a push and a proof on a branch call ci.yml without `full` or off main.
-  expect(ci.step('fast', step)).toMatchObject({
-    id: 'production',
-    if: "inputs.full && github.ref == 'refs/heads/main'",
-  });
-  // A skipped read leaves the audit strict. A failed one fails the job.
+  expect(ci.step('fast', step)).toMatchObject({ id: 'production', if: 'inputs.full' });
   const steps = ci.at('jobs', 'fast', 'steps');
   expect(Array.isArray(steps) ? steps.at(-1) : undefined).toMatchObject({
     uses: './.github/actions/ci-job',
-    env: {
-      CI_PRODUCTION_LOCK:
-        "${{ steps.production.outcome == 'success' && format('{0}/production.lock', runner.temp) || '' }}",
-    },
+    env: { CI_PRODUCTION_LOCK: '${{ steps.production.outputs.lock }}' },
     with: { job: 'fast' },
   });
   command('git', 'test "$*" = "show origin/production:bun.lock" && echo lock && exit "$SHOW"');
-  const reads = (show: string) =>
-    ci.runStep('fast', step, { env: { PATH: stubbedPath(), RUNNER_TEMP: stub, SHOW: show } }).passed;
-  expect(reads('0')).toBe(true);
-  expect(readFileSync(join(stub, 'production.lock'), 'utf8')).toBe('lock\n');
-  expect(reads('1')).toBe(false);
+  const output = join(stub, 'output');
+  const read = (ref: string, show = '0') => {
+    writeFileSync(output, '');
+    const { passed } = ci.runStep('fast', step, {
+      env: {
+        PATH: stubbedPath(),
+        GITHUB_OUTPUT: output,
+        GITHUB_REF: ref,
+        RUNNER_TEMP: stub,
+        SHOW: show,
+      },
+    });
+    return { passed, output: readFileSync(output, 'utf8') };
+  };
+  const lock = join(stub, 'production.lock');
+  expect(read('refs/heads/main')).toEqual({ passed: true, output: `lock=${lock}\n` });
+  expect(readFileSync(lock, 'utf8')).toBe('lock\n');
+  // Without the output the audit stays strict. A branch name differs from main by its case alone.
+  for (const ref of ['refs/heads/Main', 'refs/heads/topic', 'refs/tags/main'])
+    expect(read(ref), ref).toEqual({ passed: true, output: '' });
+  // A failed read fails the job.
+  expect(read('refs/heads/main', '1')).toEqual({ passed: false, output: '' });
 });
 
 test('the audit step fails with the audit and records when and against which commit it asked', () => {

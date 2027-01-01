@@ -182,11 +182,16 @@ jobs:
       # (docs/technical/security.md, "Supply chain"). The checkout above fetched every branch.
       - name: Read production's lockfile
         id: production
-        if: inputs.full && github.ref == 'refs/heads/main'
-        run: git show origin/production:bun.lock > "$RUNNER_TEMP/production.lock"
+        if: inputs.full
+        # Compared here, because an expression ignores case and would let a branch named Main pass.
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            git show origin/production:bun.lock > "$RUNNER_TEMP/production.lock"
+            echo "lock=$RUNNER_TEMP/production.lock" >> "$GITHUB_OUTPUT"
+          fi
       - uses: ./.github/actions/ci-job
         env:
-          CI_PRODUCTION_LOCK: ${{ steps.production.outcome == 'success' && format('{0}/production.lock', runner.temp) || '' }}
+          CI_PRODUCTION_LOCK: ${{ steps.production.outputs.lock }}
         with:
           job: fast
 
