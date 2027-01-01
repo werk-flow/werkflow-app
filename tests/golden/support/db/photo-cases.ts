@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { TestWorld } from '../world';
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
+import { BARE_JPEG } from '../../../../lib/testing/fixtures/synthetic-jpeg';
 import { PHOTO_MOTIFS } from '../../../../lib/photo-cases/customer-motifs';
 import type { PhotoReadability } from '../../../../lib/photo-cases/photo-check';
 import { seedStoredImageDocument } from './documents';
@@ -171,6 +172,8 @@ export async function seedSentPhotoCase(
       orgId: world.orgId,
       actorId: world.users.buero.id,
       displayName: `${title} zu ${input.requestNumber}.jpg`,
+      // The PDF takes only the clean JPEG that the upload stores.
+      jpeg: BARE_JPEG,
     });
     await admin
       .from('document_links')
