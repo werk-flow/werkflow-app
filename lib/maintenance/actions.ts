@@ -50,6 +50,7 @@ function maintenanceFailureCode(error: { message?: string } | null, fallback: st
   const known = [
     'maintenance_not_authorized',
     'maintenance_idempotency_conflict',
+    'attempt_changed',
     'maintenance_stale_version',
     'maintenance_reason_required',
     'maintenance_coverage_not_found',
@@ -319,7 +320,7 @@ export async function createMaintenanceVisit(input: {
     // unpaged-read: capped — one row per due item of the visit this key created, and maintenanceVisitSchema takes at most 20.
     context.admin
       .from('maintenance_due_work_events')
-      .select('maintenance_due_work_id, request_payload')
+      .select('actor_id, maintenance_due_work_id, request_payload, reason')
       .eq('organization_id', context.organizationId)
       .eq('idempotency_key', parsed.data.idempotencyKey)
       .like('request_operation', 'due_visit_link:%'),
@@ -328,7 +329,7 @@ export async function createMaintenanceVisit(input: {
     return { success: false, error: 'maintenance_visit_context_failed' };
   }
   if (replayEvents.length > 0) {
-    const replay = await readReplayedVisitJobNumber(context, replayEvents, parsed.data.dueWorkIds);
+    const replay = await readReplayedVisitJobNumber(context, replayEvents, parsed.data);
     if (!replay.success) return replay;
     refreshMaintenancePaths();
     return { success: true, jobNumber: replay.jobNumber };

@@ -36,6 +36,7 @@ const initialDate = query.get('date') ?? '2026-09-08';
 const busy = location.search.includes('busy');
 const overflow = query.get('overflow');
 const personal = role === 'employee';
+const overlap = location.search.includes('overlap');
 // A week outside the person's employment has no row for them.
 const people = location.search.includes('outside')
   ? 0
@@ -43,7 +44,7 @@ const people = location.search.includes('outside')
     ? 16
     : overflow === 'mixed'
       ? 13
-      : busy || overflow || personal
+      : busy || overflow || personal || overlap
         ? 1
         : 0;
 const monday = busy
@@ -70,10 +71,19 @@ const prefetched = {
         assignedUserIds: personal ? ['contract-caller'] : [],
         assignedEmployeeRecordIds: [overflow === 'mixed' && index >= 12 ? 'r9' : 'r1'],
       })),
+      // Two visits of one person at the same time are a conflict.
+      ...(overlap ? ['Wartung', 'Prüfung'] : []).map((title) => ({
+        ...contractJob(title),
+        plannedDate: initialDate,
+        startAt: initialDate + 'T07:00:00Z',
+        endAt: initialDate + 'T09:00:00Z',
+        assignedEmployeeRecordIds: ['r1'],
+      })),
       {
         ...contractJob('Rohrprüfung'),
         plannedDate: initialDate,
-        ...(personal && { assignedUserIds: ['contract-caller'], assignedEmployeeRecordIds: ['r1'] }),
+        ...(personal && { assignedUserIds: ['contract-caller'] }),
+        ...((personal || overlap) && { assignedEmployeeRecordIds: ['r1'] }),
       },
     ],
     vacation: [],

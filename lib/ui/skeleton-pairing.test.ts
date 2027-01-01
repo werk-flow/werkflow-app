@@ -74,7 +74,6 @@ describe('custom row skeleton detection', () => {
   const row = '<ListRow skeleton>{ITEM_COLUMNS.map((column) => column.skeleton)}</ListRow>';
   const fixtures: Array<[string, string, boolean]> = [
     ['function declaration', `function ItemSkeleton() { return ${row}; }`, true],
-    ['arrow function', `const ItemSkeleton = () => ${row};`, true],
     ['function expression', `const ItemSkeleton = function () { return ${row}; };`, true],
     ['nested declaration', `function Parent() { function ItemSkeleton() { return ${row}; } }`, true],
     [

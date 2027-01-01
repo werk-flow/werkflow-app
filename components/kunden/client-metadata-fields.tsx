@@ -1,18 +1,20 @@
 'use client';
 
 import { CheckedContact } from './fact-parts';
-import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateClient, type UpdateClientInput } from '@/lib/clients/actions';
 import { CLIENT_TYPE_LABELS, type Client } from '@/lib/jobs/types';
 import { Constants } from '@werkflow/database-types';
 import { formatGermanDate } from '@/lib/utils';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 
 import { ContactLink } from './contact-link';
 import type { useCommunicationContactGuard } from './use-communication-contact-guard';
 
 const CLIENT_SAVE_ERROR_MESSAGES: Record<string, string> = {
+  client_changed: CHANGED_MEANWHILE,
   not_authorized: 'Du bist nicht berechtigt, Kunden zu bearbeiten.',
   name_required: 'Bitte gib einen Namen ein.',
   client_not_found: 'Der Kunde wurde nicht gefunden.',
@@ -45,7 +47,7 @@ function clientIdentityFields(
       editableConfig: {
         type: 'text',
         currentValue: client.name,
-        onSave: (v) => saveClientField({ name: v }),
+        onSave: (v) => saveClientField({ name: v, expected: { name: client.name } }),
       },
     },
     {
@@ -56,6 +58,7 @@ function clientIdentityFields(
         currentValue: client.clientType,
         onSave: (v) =>
           saveClientField({
+            expected: { clientType: client.clientType },
             clientType: constrainedValue(Constants.public.Enums.client_type, v, 'client type'),
           }),
         options: clientTypeOptions,
@@ -68,7 +71,8 @@ function clientIdentityFields(
       editableConfig: {
         type: 'text',
         currentValue: client.customerNumber ?? '',
-        onSave: (v) => saveClientField({ customerNumber: v }),
+        onSave: (v) =>
+          saveClientField({ customerNumber: v, expected: { customerNumber: client.customerNumber } }),
         placeholder: 'z. B. K-1001',
       },
     },
@@ -79,7 +83,7 @@ function clientIdentityFields(
       editableConfig: {
         type: 'text',
         currentValue: sourceNumber ?? '',
-        onSave: (v) => saveClientField({ sourceNumber: v }),
+        onSave: (v) => saveClientField({ sourceNumber: v, expected: { sourceNumber } }),
         placeholder: 'Nummer aus dem bisherigen Programm',
       },
     },
@@ -113,7 +117,7 @@ function clientContactFields(
       editableConfig: {
         type: 'text',
         currentValue: client.phone ?? '',
-        onSave: (v) => saveClientField({ phone: v }),
+        onSave: (v) => saveClientField({ phone: v, expected: { phone: client.phone } }),
         placeholder: 'Telefonnummer',
       },
     },
@@ -123,7 +127,7 @@ function clientContactFields(
       editableConfig: {
         type: 'text',
         currentValue: client.email ?? '',
-        onSave: (v) => saveClientField({ email: v }),
+        onSave: (v) => saveClientField({ email: v, expected: { email: client.email } }),
         placeholder: 'E-Mail-Adresse',
       },
     },
@@ -133,7 +137,7 @@ function clientContactFields(
       editableConfig: {
         type: 'textarea',
         currentValue: client.address ?? '',
-        onSave: (v) => saveClientField({ address: v }),
+        onSave: (v) => saveClientField({ address: v, expected: { address: client.address } }),
         placeholder: 'Straße, PLZ, Ort',
       },
     },
@@ -143,7 +147,7 @@ function clientContactFields(
       editableConfig: {
         type: 'textarea',
         currentValue: client.notes ?? '',
-        onSave: (v) => saveClientField({ notes: v }),
+        onSave: (v) => saveClientField({ notes: v, expected: { notes: client.notes } }),
         placeholder: 'Interne Notizen',
       },
     },
@@ -159,7 +163,7 @@ export function buildClientMetadataFields(
   // A rejected save must surface in the field (MetadataSection catches the
   // throw); a discarded result would close the editor over unsaved data.
   const saveClientField: SaveClientField = async (input) => {
-    const result = await updateClient(client.id, input);
+    const result = await ownWrites.track(updateClient(client.id, input));
     if (!result.success) {
       throw new MetadataSaveError(
         describeFailure(
@@ -178,5 +182,5 @@ export function buildClientMetadataFields(
       label: 'Erstellt am',
       value: formatGermanDate(client.createdAt),
     },
-  ];
+  ].map(savedAsOpened);
 }

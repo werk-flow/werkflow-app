@@ -19,10 +19,13 @@ insert into auth.users (
 ('26104150-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'work-atomic-employee@example.test', '', now(), '{}',
  '{"first_name":"Employee","last_name":"Atomic"}', now(), now()),
+('26104150-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
+ 'authenticated', 'authenticated', 'work-atomic-office@example.test', '', now(), '{}',
+ '{"first_name":"Office","last_name":"Atomic"}', now(), now()),
 ('26104150-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'work-atomic-foreign@example.test', '', now(), '{}',
  '{"first_name":"Foreign","last_name":"Atomic"}', now(), now()),
-('26104150-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000000',
+('26104150-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000000',
  'authenticated', 'authenticated', 'work-atomic-suspended@example.test', '', now(), '{}', '{}', now(), now());
 
 insert into public.organizations (id, name, admin_id, unique_code) values
@@ -32,11 +35,12 @@ insert into public.organizations (id, name, admin_id, unique_code) values
   '26104150-0000-0000-0000-000000000003', 'FOREWORK');
 insert into public.organization_members (organization_id, user_id, role) values
 ('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000002', 'employee'),
-('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000004', 'buero');
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000004', 'buero'),
+('26104150-0000-0000-0000-000000000010', '26104150-0000-0000-0000-000000000005', 'buero');
 insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
 select organization_id, id, 'suspended', now() from public.employee_records
 where organization_id = '26104150-0000-0000-0000-000000000010'
-  and user_id = '26104150-0000-0000-0000-000000000004';
+  and user_id = '26104150-0000-0000-0000-000000000005';
 
 insert into public.clients (id, organization_id, name) values
 ('26104150-0000-0000-0000-000000000020', '26104150-0000-0000-0000-000000000010', 'Bestandskunde'),
@@ -171,6 +175,89 @@ grant execute on function pg_temp.assert_work_unchanged(text) to service_role;
 
 set local role service_role;
 
+-- A refused first save releases its key. A repeat never writes the list again.
+savepoint before_step;
+do $$
+declare
+  org uuid := '26104150-0000-0000-0000-000000000010';
+  admin_id uuid := '26104150-0000-0000-0000-000000000001';
+  office uuid := '26104150-0000-0000-0000-000000000004';
+  job uuid := '26104150-0000-0000-0000-000000000051';
+  project uuid := '26104150-0000-0000-0000-000000000040';
+  anchor_id uuid := '26104150-0000-0000-0000-000000000060';
+  job_key uuid := gen_random_uuid();
+  project_key uuid := gen_random_uuid();
+  call_sql text := 'select public.create_instruction_item_once(%L, %L, %L, %L, %L, %L, %L)';
+  job_order uuid[] := array[anchor_id, job_key, '26104150-0000-0000-0000-000000000061',
+    '26104150-0000-0000-0000-000000000062'];
+  project_order uuid[] := array['26104150-0000-0000-0000-000000000063',
+    '26104150-0000-0000-0000-000000000064', project_key];
+begin
+  perform pg_temp.expect_refusal('no key',
+    format(call_sql, org, office, null, job, null, 'Step', null), 'invalid_input');
+  perform pg_temp.expect_refusal('two lists',
+    format(call_sql, org, office, job_key, job, project, 'Step', null), 'invalid_input');
+  perform pg_temp.expect_refusal('no list',
+    format(call_sql, org, office, job_key, null, null, 'Step', null), 'invalid_input');
+  perform pg_temp.expect_refusal('employee adding a step',
+    format(call_sql, org, '26104150-0000-0000-0000-000000000002', job_key, job, null, 'Step', null), 'not_authorized');
+  perform pg_temp.expect_refusal('foreign manager adding a step',
+    format(call_sql, org, '26104150-0000-0000-0000-000000000003', job_key, job, null, 'Step', null), 'not_authorized');
+  perform pg_temp.expect_refusal('foreign job',
+    format(call_sql, org, office, job_key, '26104150-0000-0000-0000-000000000059', null, 'Step', null), 'job_not_found');
+  perform pg_temp.expect_refusal('foreign project',
+    format(call_sql, org, office, job_key, null, '26104150-0000-0000-0000-000000000049', 'Step', null), 'project_not_found');
+  perform pg_temp.expect_refusal('foreign anchor',
+    format(call_sql, org, office, job_key, job, null, 'Step', '26104150-0000-0000-0000-000000000069'), 'item_not_found');
+  perform pg_temp.expect_refusal('blank project step',
+    format(call_sql, org, admin_id, project_key, null, project, '  ', null), 'content_required');
+
+  for attempt in 1..2 loop
+    if public.create_instruction_item_once(org, office, job_key, job, null, 'Step', anchor_id)
+        is distinct from job_key then raise exception 'job save % returned the wrong id', attempt; end if;
+    if public.create_instruction_item_once(org, admin_id, project_key, null, project, 'Append', null)
+        is distinct from project_key then raise exception 'project save % returned the wrong id', attempt; end if;
+    if (select array_agg(id order by sort_order) from public.job_instruction_items where job_id = job)
+        is distinct from job_order
+      or (select array_agg(sort_order order by sort_order) from public.job_instruction_items where job_id = job)
+        is distinct from array[0, 1, 2, 3]
+    then raise exception 'job save % did not insert the step once after its anchor', attempt; end if;
+    if (select array_agg(id order by sort_order) from public.job_instruction_items where project_id = project)
+        is distinct from project_order
+      or (select array_agg(sort_order order by sort_order) from public.job_instruction_items where project_id = project)
+        is distinct from array[0, 1, 2]
+    then raise exception 'project save % did not append the step once', attempt; end if;
+    perform set_config('wf_test.refuse', 'job_instruction_items', true);
+  end loop;
+  perform set_config('wf_test.refuse', '', true);
+
+  perform pg_temp.expect_refusal('changed text',
+    format(call_sql, org, office, job_key, job, null, 'Other', anchor_id), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed anchor',
+    format(call_sql, org, office, job_key, job, null, 'Step', null), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed job',
+    format(call_sql, org, office, job_key, '26104150-0000-0000-0000-000000000050', null, 'Step', anchor_id), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed project',
+    format(call_sql, org, admin_id, project_key, null, '26104150-0000-0000-0000-000000000041', 'Append', null), 'attempt_changed');
+  perform pg_temp.expect_refusal('changed author',
+    format(call_sql, org, admin_id, job_key, job, null, 'Step', anchor_id), 'attempt_changed');
+
+  update public.job_instruction_items set content = 'Edited' where id = job_key;
+  perform public.reorder_instruction_items(org, job, null, array[job_key, anchor_id] || job_order[3:]);
+  if public.create_instruction_item_once(org, office, job_key, job, null, 'Step', anchor_id) is distinct from job_key
+  then raise exception 'the moved step lost its id'; end if;
+  if not exists (select 1 from public.job_instruction_items where id = job_key and content = 'Edited' and sort_order = 0)
+  then raise exception 'the retry undid a later edit or move'; end if;
+
+  perform public.delete_instruction_item(org, job_key);
+  perform pg_temp.expect_refusal('repeat after deletion',
+    format(call_sql, org, office, job_key, job, null, 'Step', anchor_id), 'item_not_found');
+  if (select count(*) from public.job_instruction_items where job_id = job) is distinct from 3
+  then raise exception 'the retry recreated a deleted step'; end if;
+end;
+$$;
+rollback to before_step;
+
 -- A project customer change whose job step is refused leaves the project unchanged.
 set local wf_test.refuse = 'jobs';
 select pg_temp.expect_refusal('project customer change with a refused job step', $sql$
@@ -303,7 +390,7 @@ select pg_temp.expect_refusal(actor.kind || ' ' || edit.kind,
 from (values
   ('employee', '26104150-0000-0000-0000-000000000002'),
   ('stranger', '26104150-0000-0000-0000-000000000003'),
-  ('suspended office member', '26104150-0000-0000-0000-000000000004')
+  ('suspended office member', '26104150-0000-0000-0000-000000000005')
 ) actor(kind, id)
 cross join (values
   ('project edit', '{"name":"North","_expected":{"name":"Badsanierung"}}'),
@@ -732,6 +819,7 @@ begin
     'public.update_job_with_assignments(uuid, uuid, uuid, jsonb, boolean, uuid[], date, uuid[], jsonb, jsonb, text, text, uuid, boolean)',
     'public.reorder_instruction_items(uuid, uuid, uuid, uuid[])',
     'public.create_job_instruction_item(uuid, uuid, uuid, text, uuid)',
+    'public.create_instruction_item_once(uuid, uuid, uuid, uuid, uuid, text, uuid)',
     'public.delete_instruction_item(uuid, uuid)'
   ] loop
     if not has_function_privilege('service_role', v_function, 'execute') then
@@ -758,4 +846,66 @@ begin
 end;
 $$;
 
+rollback;
+
+-- Two sessions submit the same draft before either has a reply. Only the setup
+-- and the two saves commit. Clean up the synthetic owner even after an interrupted run.
+\connect postgres supabase_admin
+begin;
+set local search_path = public, extensions, pg_temp;
+create extension if not exists dblink with schema extensions;
+select dblink_connect('step_first', 'dbname=postgres user=postgres');
+select dblink_connect('step_second', 'dbname=postgres user=postgres');
+create temporary table step_cleanup (statement text) on commit drop;
+insert into step_cleanup values ($clean$
+  delete from public.organizations where id = '15450000-0000-0000-0000-000000000010';
+  delete from auth.users where id = '15450000-0000-0000-0000-000000000001';
+$clean$);
+select dblink_exec('step_first', statement) from step_cleanup;
+select dblink_exec('step_first', $setup$
+  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values ('15450000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000',
+    'authenticated', 'authenticated', 'step-race@example.test', '', now(), '{}',
+    '{"first_name":"Step","last_name":"Race"}', now(), now());
+  insert into public.organizations (id, name, admin_id, unique_code)
+  values ('15450000-0000-0000-0000-000000000010', 'Step race', '15450000-0000-0000-0000-000000000001', 'STEPRACE');
+  insert into public.jobs (id, organization_id, job_number, title, created_by)
+  values ('15450000-0000-0000-0000-000000000050', '15450000-0000-0000-0000-000000000010',
+    'RACE-J-1', 'Step race', '15450000-0000-0000-0000-000000000001');
+$setup$);
+
+do $$
+declare
+  save_step text := $save$
+    select public.create_instruction_item_once('15450000-0000-0000-0000-000000000010',
+      '15450000-0000-0000-0000-000000000001', '15450000-0000-0000-0000-000000000060',
+      '15450000-0000-0000-0000-000000000050', null, 'Step', null)
+  $save$;
+  second_pid integer;
+  first_id uuid;
+  second_id uuid;
+begin
+  perform dblink_exec('step_first', 'begin; set local role service_role');
+  select id into first_id from dblink('step_first', save_step) as result(id uuid);
+  select pid into second_pid from dblink('step_second', 'select pg_backend_pid()') as second(pid integer);
+  perform dblink_exec('step_second', 'set role service_role');
+  perform dblink_send_query('step_second', save_step);
+  while cardinality(pg_blocking_pids(second_pid)) = 0 and dblink_is_busy('step_second') = 1 loop
+  end loop;
+  if cardinality(pg_blocking_pids(second_pid)) = 0 then
+    raise exception 'the second create never waited for the first';
+  end if;
+  perform dblink_exec('step_first', 'commit');
+  select id into second_id from dblink_get_result('step_second') as result(id uuid);
+  if first_id is distinct from '15450000-0000-0000-0000-000000000060'::uuid
+    or second_id is distinct from first_id
+    or (select array_agg(id) from public.job_instruction_items
+      where job_id = '15450000-0000-0000-0000-000000000050') is distinct from array[first_id]
+  then raise exception 'concurrent saves did not return one id and leave one step'; end if;
+end;
+$$;
+select dblink_exec('step_first', statement) from step_cleanup;
+select dblink_disconnect('step_second');
+select dblink_disconnect('step_first');
 rollback;
