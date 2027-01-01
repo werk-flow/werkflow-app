@@ -132,6 +132,8 @@ export type CustomerEntry = z.output<typeof customerEntrySchema>;
 
 const SUMMARY_TEXT_LENGTH = 80;
 
+const answerLine = (question: string, answer: string) => `${question} ${answer}`;
+
 /** The entry as the Anfrage keeps it. An answer the topic does not offer is dropped. */
 export function customerRequest({ topic, answers, text, street, postalCode, city, phone }: CustomerEntry): {
   summary: string;
@@ -142,7 +144,7 @@ export function customerRequest({ topic, answers, text, street, postalCode, city
 } {
   const given = PHOTO_TOPIC_QUESTIONS[topic].flatMap(({ id, label, options }) => {
     const chosen = options.find((option) => option.value === answers[id]);
-    return chosen ? [{ id, value: chosen.value, line: `${label} ${chosen.label}` }] : [];
+    return chosen ? [{ id, value: chosen.value, line: answerLine(label, chosen.label) }] : [];
   });
   const [firstLine = ''] = text.split('\n');
   // By whole signs: a cut inside an emoji would leave half of it.
@@ -160,5 +162,34 @@ export function customerRequest({ topic, answers, text, street, postalCode, city
     address: address || null,
     phone: phone || null,
     answers: Object.fromEntries(given.map(({ id, value }) => [id, value])),
+  };
+}
+
+/** The Anfrage's description, read back: the customer's own words, the answers, and what the office wrote below. */
+export type CustomerConcern = { words: string; answers: { label: string; value: string }[]; below: string };
+
+/**
+ * The office can edit the description, so a paragraph counts as the answers only while it holds exactly the lines
+ * `customerRequest` writes. Everything else stays text, as it is.
+ */
+export function readCustomerConcern(topic: PhotoTopic, description: string): CustomerConcern {
+  const answersIn = (paragraph: string) => {
+    const lines = paragraph.split('\n');
+    const answers = PHOTO_TOPIC_QUESTIONS[topic].flatMap(({ label, options }) => {
+      const chosen = options.find((option) => lines.includes(answerLine(label, option.label)));
+      return chosen ? [{ label, value: chosen.label }] : [];
+    });
+    return answers.map(({ label, value }) => answerLine(label, value)).join('\n') === paragraph
+      ? answers
+      : [];
+  };
+  const paragraphs = description.split('\n\n');
+  // The answers follow the customer's words, so the last such paragraph is theirs.
+  const at = paragraphs.findLastIndex((paragraph) => answersIn(paragraph).length > 0);
+  if (at < 0) return { words: description, answers: [], below: '' };
+  return {
+    words: paragraphs.slice(0, at).join('\n\n'),
+    answers: answersIn(paragraphs[at] ?? ''),
+    below: paragraphs.slice(at + 1).join('\n\n'),
   };
 }

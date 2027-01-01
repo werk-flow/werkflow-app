@@ -93,7 +93,7 @@ const manyPhotos: SetCapture['destination'] = async (world) => ({
     requestNumber: 'ANF-2026-0911',
     withReadings: true,
     details:
-      'Seit heute früh bleibt das Wasser kalt, und unter dem Gerät steht eine kleine Pfütze. Der Druck war gestern schon niedrig.\n\nWas geht nicht? Heizung und Wasser\nSeit wann? Seit heute',
+      'Seit heute früh bleibt das Wasser kalt, und unter dem Gerät steht eine kleine Pfütze. Der Druck war gestern schon niedrig.\n\nWas geht nicht? Beides\nSeit wann ist das so? Seit heute',
     photos: [
       { slot: 'geraet', readability: 'lesbar' },
       { slot: 'typenschild', readability: 'lesbar' },

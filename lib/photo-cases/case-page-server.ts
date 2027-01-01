@@ -23,7 +23,7 @@ import {
   type PhotoCaseDetail,
   type SentPhotoCase,
 } from './case-page';
-import { PHOTO_TOPIC_LABELS, PHOTO_TOPICS } from './customer-form';
+import { PHOTO_TOPIC_LABELS, PHOTO_TOPICS, readCustomerConcern } from './customer-form';
 import { PHOTO_MOTIFS } from './customer-motifs';
 import {
   countUnsentPhotos,
@@ -192,7 +192,7 @@ async function readSent(
       files.data.map(({ slot }) => slot),
     ),
     request,
-    concern: concernOf(request.details, answers),
+    concern: readCustomerConcern(topic, concernOf(request.details, answers)),
     answers,
     missing: open ? { id: open.id, wanted: open.wanted, askedAt: open.asked_at } : null,
     client: client.data,

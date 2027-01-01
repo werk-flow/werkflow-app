@@ -2,10 +2,9 @@
 
 import { ListPageContent } from '@/components/shared/list-page';
 import { ListPageSkeleton, UnreleasedPageSkeleton } from '@/components/shared/list-page-frame';
-import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Section } from '@/components/shared/section';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import { NEW_PHOTO_LINK, PhotoCaseFigures } from './automations-frame';
+import { NEW_PHOTO_LINK, PhotoCaseFigures, PhotoCaseRowsSkeleton } from './automations-frame';
 
 const choosesNothing = () => undefined;
 
@@ -26,16 +25,7 @@ export function AutomationsPageSkeleton() {
             <Section
               title="Link gesendet"
               count={null}
-              state={{
-                kind: 'loading',
-                skeleton: (
-                  <div className="divide-y">
-                    {[1, 2, 3].map((row) => (
-                      <ListResultSkeleton key={row} meta="Handynummer und Datum" />
-                    ))}
-                  </div>
-                ),
-              }}
+              state={{ kind: 'loading', skeleton: <PhotoCaseRowsSkeleton count={3} /> }}
             />
           ),
         }}

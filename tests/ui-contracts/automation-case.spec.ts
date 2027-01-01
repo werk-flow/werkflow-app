@@ -11,6 +11,9 @@ type Read =
   | 'due'
   | 'expired'
   | 'sent'
+  | 'edited-concern'
+  | 'noted-concern'
+  | 'no-concern'
   | 'checked'
   | 'asked'
   | 'asked-due'
@@ -94,6 +97,37 @@ for (const width of [375, 1280])
     await page.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
     await expect(photo).toBeFocused();
+  });
+
+for (const width of [375, 1280])
+  test(`each question is a label with its answer, and an edited description stays one text at ${width}px`, async ({
+    page,
+  }) => {
+    const concern = page.getByRole('region', { name: 'Anliegen', exact: true });
+    const pairs = concern.getByRole('group');
+    await open(page, 'sent', width);
+    await expect(pairs).toHaveCount(3);
+    const pair = concern.getByRole('group', { name: 'Was geht nicht?', exact: true });
+    const [question, value] = [pair.getByText('Was geht nicht?'), pair.getByText('Die Heizung')];
+    const [asked, given] = [await question.boundingBox(), await value.boundingBox()];
+    if (!asked || !given) throw new Error('The question and its answer must be visible');
+    expect(given.y).toBeGreaterThanOrEqual(asked.y + asked.height);
+    await expect(concern.getByText('klick')).toHaveText(
+      'Bitte <b>schnell</b>: https://boese.example.test/klick',
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    await show(page, 'noted-concern');
+    await expect(pairs).toHaveCount(3);
+    await expect(concern).toContainText(/Weiß ich nichtRückruf ab 14 Uhr\.$/);
+    await expect(concern).not.toContainText('nichts dazu geschrieben');
+
+    await show(page, 'edited-concern');
+    await expect(pairs).toHaveCount(0);
+    await expect(concern.getByText('Was geht nicht?')).toHaveText('Was geht nicht? Alles\nSeit heute');
+
+    await show(page, 'no-concern');
+    await expect(concern).toContainText('Der Kunde hat nichts dazu geschrieben.');
   });
 
 for (const width of [375, 1280])

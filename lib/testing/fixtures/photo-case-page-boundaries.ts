@@ -79,7 +79,7 @@ const request = {
   caller_phone: '0170 5550109',
   caller_address: 'Musterweg 5, 50667 Köln',
   summary: 'Heizung: Es tropft.',
-  details: 'Es tropft.\nSeit gestern.\n\nNachgereicht am 04.12.2026:\nUnten links.',
+  details: 'Es tropft.\nSeit gestern.\n\nWas geht nicht? Beides\n\nNachgereicht am 04.12.2026:\nUnten links.',
   status: 'umgewandelt',
   converted_job_id: JOB,
   converted_project_id: null,
@@ -230,7 +230,12 @@ assert.deepEqual(
 assert.deepEqual(sent.missingMotifs, ['Anzeige oder nasse Stelle']);
 assert.deepEqual(sent.work, { label: 'Auftrag A-2026-0031', href: '/auftraege/A-2026-0031' });
 assert.equal(sent.deletionBlocker, 'photo_case_has_work');
-assert.deepEqual([sent.sentAt, sent.concern, sent.missing], [AT, 'Es tropft.\nSeit gestern.', null]);
+assert.deepEqual([sent.sentAt, sent.missing], [AT, null]);
+assert.deepEqual(sent.concern, {
+  words: 'Es tropft.\nSeit gestern.',
+  answers: [{ label: 'Was geht nicht?', value: 'Beides' }],
+  below: '',
+});
 // The answer stands under its request. Its photo came two days before it was sent and says so; nothing checks it.
 const answer = {
   id: ANSWERED,
