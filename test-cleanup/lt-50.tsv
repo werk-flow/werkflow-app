@@ -1,0 +1,178 @@
+tests/audit/lab/field.spec.ts#1	45	24	1	LAB-F1 the field worker opens today's job from the job list @AUDIT-LAB-F1
+tests/audit/lab/field.spec.ts#2	70	24	1	LAB-F2 the field worker ticks a checklist point done @AUDIT-LAB-F2
+tests/audit/lab/field.spec.ts#3	95	30	1	LAB-F3 the field worker saves a new Arbeitsnachweis @AUDIT-LAB-F3
+tests/audit/lab/field.spec.ts#4	126	37	1	LAB-F4 the field worker clocks in, stays idle, and clocks out @AUDIT-LAB-F4
+tests/audit/lab/field.spec.ts#5	165	27	1	LAB-F5 the field worker's pages rest while the clock runs @AUDIT-LAB-F5
+tests/audit/lab/office.spec.ts#1	57	33	1	LAB-O1 the office opens a job from the list and goes back @AUDIT-LAB-O1
+tests/audit/lab/office.spec.ts#2	91	17	1	LAB-O2 the office finds a customer by name @AUDIT-LAB-O2
+tests/audit/lab/office.spec.ts#3	109	26	1	LAB-O3 the office creates a job @AUDIT-LAB-O3
+tests/audit/lab/office.spec.ts#4	136	34	1	LAB-O4 the office moves a visit to another person's day @AUDIT-LAB-O4
+tests/audit/lab/office.spec.ts#5	171	33	1	LAB-O5 the office approves an open time submission @AUDIT-LAB-O5
+tests/audit/lab/office.spec.ts#6	205	20	1	LAB-A1 the owner opens the task list from the sidebar @AUDIT-LAB-A1
+tests/audit/lab/office.spec.ts#7	226	16	1	LAB-A2 the owner opens the employee settings @AUDIT-LAB-A2
+tests/audit/lab/office.spec.ts#8	244	18	1	LAB-O6 the office's and the owner's pages rest @AUDIT-LAB-O6
+tests/audit/performance/calendar-live.spec.ts#1	37	71	1	both office dashboards show a colleague starting work without rereading planning lists, clock or active jobs @FRESHNESS @AUDIT-PERFORMANCE-LIVE-CLOCK
+tests/audit/performance/calendar-live.spec.ts#2	109	28	1	closure creation and removal reach the already-open calendar @FRESHNESS @AUDIT-PERFORMANCE-LIVE-CLOSURE
+tests/audit/performance/calendar-live.spec.ts#3	138	42	1	a provisional correction appears and withdrawal removes it without receiver navigation @FRESHNESS @READINESS @AUDIT-PERFORMANCE-LIVE-CORRECTION
+tests/audit/performance/calendar.spec.ts#1	75	16	1	PERF-01 seeds the typical profile into the group's organization @AUDIT-PERFORMANCE-01
+tests/audit/performance/calendar.spec.ts#2	93	186	1	PERF-02 calendar entry, drops and view switches report usable content within budget @AUDIT-PERFORMANCE-02
+tests/audit/performance/calendar.spec.ts#3	281	62	1	PERF-03 retained calendar rows cannot be edited during a held or failed read @AUDIT-PERFORMANCE-03
+tests/audit/performance/field.spec.ts#1	34	60	1	PERF-F1 the clock acknowledges a tap at once and confirms the saved state @AUDIT-PERFORMANCE-F1
+tests/audit/performance/field.spec.ts#2	96	49	1	PERF-F2 an approval reaches the employee's open history within the live target @AUDIT-PERFORMANCE-F2
+tests/audit/performance/lists.spec.ts#1	50	10	1	PERF-L1 seeds the typical profile into the group's organization @AUDIT-PERFORMANCE-L1
+tests/audit/performance/lists.spec.ts#2	62	88	1	PERF-L2 the office lists and a job open with the typical profile @AUDIT-PERFORMANCE-L2
+tests/audit/performance/lists.spec.ts#3	152	54	1	PERF-L4 an assignment reaches the administrator's open job list within the live target @AUDIT-PERFORMANCE-L4
+tests/audit/performance/lists.spec.ts#4	207	47	1	PERF-L3 pages and global search retain access to records beyond the initial page @AUDIT-PERFORMANCE-L3
+tests/audit/performance/planning-benchmark.spec.ts#1	35	176	1	fixed planning workload proves overlapping saves and both role openings @AUDIT-PERFORMANCE-PLANNING @FRESHNESS
+tests/audit/pagination/list-pagination.spec.ts#1	36	39	1	inventory pages preserve global filters, editing and creation @AUDIT-PERFORMANCE-PAGINATION-INVENTORY
+tests/audit/pagination/list-pagination.spec.ts#2	76	36	1	document work pages hydrate later link targets and filter the whole dataset @AUDIT-PERFORMANCE-PAGINATION-DOCUMENTS
+tests/audit/problem-reports/report-a-problem.spec.ts#1	80	63	1	E6-F01 E6-F02 a field worker reports from a phone, redacts the screenshot and finds the report
+tests/audit/problem-reports/report-a-problem.spec.ts#2	144	13	1	E6-F01 E6-F02 the office reports from the desktop, redacts the screenshot and finds the report
+tests/audit/problem-reports/screenshot-redraw.spec.ts#1	112	36	1	`a seeded customer and job leave no seeded value in the redraw (${viewport.name})`
+tests/audit/problem-reports/support-queue.spec.ts#1	70	84	1	E6-F03 support triages a report and answers, and the reporter and a colleague see it live
+tests/audit/problem-reports/support-queue.spec.ts#2	155	37	1	E6-F04 support files a report for a caller, who finds it in „Meine Meldungen“
+tests/audit/wave-1/a1-auftraege.spec.ts#1	90	47	1	A1-12/A1-13: Zuweisung entfernen, bearbeiten und Auftrag löschen
+tests/audit/wave-1/a1-auftraege.spec.ts#2	138	48	1	A1-15/A1-16: Entplanen bleibt Planung und Projektparken bewahrt fertige Kinder
+tests/audit/wave-1/a1-auftraege.spec.ts#3	187	54	1	A1-17/A1-18: Checkliste, Attribution und Abschlussdatum
+tests/audit/wave-1/a1-auftraege.spec.ts#4	242	111	1	A1-19: Auftragsliste sucht, filtert, sortiert, klappt Projekte auf und aktualisiert live [BASE-WORK-F08/P1-00-F01]
+tests/audit/wave-1/a1-auftraege.spec.ts#5	354	44	1	A1-20: Auftrags-Spalten bleiben pro Nutzer wählbar [BASE-WORK-F08]
+tests/audit/wave-1/a1-auftraege.spec.ts#6	398	83	1	A1-21: Einsatzbereitschaft nennt, was fehlt, und Zuweisen prüft die Planung wie der Kalender [werk-flow/werkflow-planning#50/#69]
+tests/audit/wave-1/a1-dokumente.spec.ts#1	66	28	1	`at 375 px ${role} can keep a folder and a file selected together`
+tests/audit/wave-1/a1-dokumente.spec.ts#2	96	132	1	A1-33: Stapel, Ordner, Drag & Drop und großer Upload mit echtem Fortschritt [BASE-DOCUMENT-F02/P1-00A-F01]
+tests/audit/wave-1/a1-dokumente.spec.ts#3	229	92	1	A1-34/A1-35: Ordner, Verschieben/Kopieren und Arbeitsverknüpfung
+tests/audit/wave-1/a1-dokumente.spec.ts#4	322	108	1	A1-36/A1-37: Papierkorb, Wiederherstellung, endgültiges Löschen, Version und Verlauf
+tests/audit/wave-1/a1-dokumente.spec.ts#5	431	59	1	A1-38: Handwerker lädt am zugewiesenen Auftrag hoch, öffnet und lädt signiert herunter [BASE-DOCUMENT-F04/P1-00A-F02]
+tests/audit/wave-1/a1-inventar.spec.ts#1	154	107	1	A1-39/A1-42: Material planen, geplant und ungeplant entnehmen, Projekt summiert
+tests/audit/wave-1/a1-inventar.spec.ts#2	262	37	1	Stornieren und Wiederöffnen ändern offenen Bedarf in einer zweiten Sitzung
+tests/audit/wave-1/a1-inventar.spec.ts#3	300	52	1	Automatisch ableiten entfernt den Bedarf eines stornierten Projekts in der zweiten Sitzung
+tests/audit/wave-1/a1-inventar.spec.ts#4	353	131	1	A1-40/A1-44: Artikel und Lager per UI sowie alle Inventaransichten
+tests/audit/wave-1/a1-inventar.spec.ts#5	485	61	1	office transfer preserves total stock and shows both places in history
+tests/audit/wave-1/a1-inventar.spec.ts#6	547	78	1	employee refills a vehicle and brings stock back without office inventory data
+tests/audit/wave-1/a1-inventar.spec.ts#7	626	75	1	A1-41: Zu-/Abgang, Negativsperre und nachvollziehbare Bewegung
+tests/audit/wave-1/a1-inventar.spec.ts#8	702	79	1	A1-43: CSV-Import zeigt die Wirkung vor dem Buchen, lehnt eine unbekannte Einheit ab und warnt vor einer Wiederholung
+tests/audit/wave-1/a1-kalender.spec.ts#1	67	74	1	A1-21/A1-24: Kalenderansichten und getrennte Plan-/Arbeitszeitfilter
+tests/audit/wave-1/a1-kalender.spec.ts#2	142	28	1	A1-22: Kalender-Drag verschiebt Planung erst nach bestätigtem Warnpfad
+tests/audit/wave-1/a1-kalender.spec.ts#3	171	81	1	A1-23: Kalender erstellt, skaliert, hängt um und parkt per Drag & Drop [BASE-CALENDAR-F02]
+tests/audit/wave-1/a1-kalender.spec.ts#4	253	72	1	A1-24/A1-25: Kalender-Zeiteintrag, Blocktrennung, Pending-Dialog, Filter und Realtime [BASE-CALENDAR-F03/F04]
+tests/audit/wave-1/a1-kunden.spec.ts#1	86	12	1	An empty job submission brings the whole title error above the dialog footer
+tests/audit/wave-1/a1-kunden.spec.ts#2	99	29	1	A pending team keeps the job draft active and blocks submission until it settles
+tests/audit/wave-1/a1-kunden.spec.ts#3	129	29	1	A missing template version keeps its identity until the user changes it
+tests/audit/wave-1/a1-kunden.spec.ts#4	159	146	1	A1-09/A1-11: Kundendaten inline und Kunde direkt im Arbeitsdialog
+tests/audit/wave-1/a1-kunden.spec.ts#5	306	164	1	A1-R01: vollständige Auftragsdaten, Mehrfachzuweisung und Projektableitung [BASE-WORK-F01/F02/F05/F07]
+tests/audit/wave-1/a1-kunden.spec.ts#6	471	60	1	A1-10/A1-14: Ein Kunde mit Arbeit wird archiviert statt gelöscht, Projektlöschung erhält die Arbeit
+tests/audit/wave-1/a1-organisation.spec.ts#1	74	39	1	A1-01/A1-07: Konto, erste Organisation und Auto-Ausstempeln beim Abmelden
+tests/audit/wave-1/a1-organisation.spec.ts#2	114	54	1	A1-02: Ein Code erzeugt eine Beitrittsanfrage, die Freigabe öffnet die App ohne Neuladen
+tests/audit/wave-1/a1-organisation.spec.ts#3	169	181	1	A1-02/A1-03/A1-05/A1-26/A1-27/A1-28: Beitritt per Code, Organisationswechsel, Live-Status, Pause, Auftragwechsel und Org-Sperre
+tests/audit/wave-1/a1-organisation.spec.ts#4	354	80	1	A1-04/A1-06: Handwerker-Oberfläche und konservative Rollenregeln
+tests/audit/wave-1/a1-zeiten.spec.ts#1	66	77	1	A1-29: Manuelle Zeiten lehnen falsche Reihenfolge und Überlappung ab
+tests/audit/wave-1/a1-zeiten.spec.ts#2	144	119	1	A1-30: Manager korrigiert, hängt um und löscht bestehende Arbeitsblöcke
+tests/audit/wave-1/a1-zeiten.spec.ts#3	264	51	1	A1-31: Verlauf filtert Zeitraum, Mitarbeiter und Status [BASE-TIME-F06]
+tests/audit/wave-1/a1-zeiten.spec.ts#4	316	32	1	A1-32: Nur Admin ändert Pausenregel und abgeschlossene Historie bleibt stabil
+tests/audit/wave-1/a2-anfragen.spec.ts#1	83	39	1	A2-09: Unbekannte Anruferin wird bestehendem Kunden zugeordnet und bleibt nachvollziehbar
+tests/audit/wave-1/a2-anfragen.spec.ts#2	123	64	1	A2-10/A2-11: Eigene Anfragenummer überlebt späten Vorschlag; Klärung und Wiederöffnung bleiben bestehen
+tests/audit/wave-1/a2-anfragen.spec.ts#3	188	34	1	A2-13: Anfrage wird genau einmal in ein Projekt umgewandelt und beidseitig verlinkt
+tests/audit/wave-1/a2-anfragen.spec.ts#4	223	93	1	A2-R01: Anfrage erfasst alle optionalen Fakten und die vollständige Auswahl
+tests/audit/wave-1/a2-anfragen.spec.ts#5	317	27	1	A2-R02: Anfrage-Anhang öffnet im Viewer und landet im Papierkorb
+tests/audit/wave-1/a2-anfragen.spec.ts#6	345	52	1	A2-R03: Abschlussgründe sind verpflichtend; umgewandelte Anfragen sind schreibgeschützt
+tests/audit/wave-1/a2-anfragen.spec.ts#7	398	73	1	A2-R04: Auftragsumwandlung ist vollständig vorbefüllt, editierbar, ungeplant und versandfrei
+tests/audit/wave-1/a2-anfragen.spec.ts#8	472	76	1	A2-R07: Anfragenliste filtert und sucht alle Katalogidentitäten
+tests/audit/wave-1/a2-anfragen.spec.ts#9	550	8	1	A2-D02: Handwerker findet Anfragen nicht in der Navigation
+tests/audit/wave-1/a2-beziehungen.spec.ts#1	70	68	1	A2-17: verwaiste Nachfassaktion wird von beiden Managern gesehen und neu zugewiesen
+tests/audit/wave-1/a2-beziehungen.spec.ts#2	139	106	1	A2-R05: Chronik und Nachfassaktionen belegen alle Quellen, Filter und Attribution
+tests/audit/wave-1/a2-beziehungen.spec.ts#3	246	130	1	A2-R06: Kommunikationspräferenzen sind vollständig automatisiert und E-Mail-Ausnahmen nachvollziehbar
+tests/audit/wave-1/a2-stammdaten.spec.ts#1	46	99	1	A2-01/A2-02/A2-03: Hauptkontakte, Archiv/Wiederherstellung und Kundenadresse als Einsatzort
+tests/audit/wave-1/a2-stammdaten.spec.ts#2	146	27	1	A2-04: Kundennummer ist manuell und organisationsweit eindeutig
+tests/audit/wave-1/a2-stammdaten.spec.ts#3	174	101	1	A2-06: Projektvorgaben vererben sich, Auftrag darf abweichen und Kundenwechsel erhält Kinder
+tests/audit/wave-1/a3-personal.spec.ts#1	124	195	1	A3-01/A3-03: Vollständige Personalakte, geplante Kondition und nachvollziehbare Werte
+tests/audit/wave-1/a3-personal.spec.ts#2	320	46	1	A3-R01: Personalzeilen zeigen Beschäftigungs- und Zugangsstatus, Mitgliederzeilen nur Abweichungen
+tests/audit/wave-1/a3-personal.spec.ts#3	367	73	1	A3-06/A3-07: Betriebsruhe respektiert die Datumsgrenze, Büro pflegt sie mit; Feiertagswechsel bleibt historisch
+tests/audit/wave-1/a3-personal.spec.ts#4	441	52	1	A3-R02: Arbeitszeitmodell steuert Ziel, Fortschritt, Überstunden und Listenwerte zugänglich
+tests/audit/wave-1/a3-personal.spec.ts#5	494	103	1	A3-11: Betroffene sehen eigene Verantwortung und Vertretung, Büro liest nur, Manager sehen die Personenzusammenfassung
+tests/audit/wave-1/a4-abwesenheit.spec.ts#1	139	48	1	A4-04: Neueste Kondition des Jahres bestimmt den Urlaubssaldo
+tests/audit/wave-1/a4-abwesenheit.spec.ts#2	188	70	1	A4-R01: Vorschau zeigt normale und halbe Tage und schließt Feiertag, freien Wochenplantag und Betriebsruhe aus [P1-06-F01]
+tests/audit/wave-1/a4-abwesenheit.spec.ts#3	259	160	1	A4-06/A4-09/A4-10: Sonstige Abwesenheit ändert Urlaub nicht, verlangt Korrekturgrund und fragt keine Diagnose ab
+tests/audit/wave-1/a4-abwesenheit.spec.ts#4	420	66	1	A4-R02: Freigabe zeigt neutral eine andere Abwesenheit und nur Aufträge im beantragten Zeitraum [P1-06-F03]
+tests/audit/wave-1/a4-abwesenheit.spec.ts#5	487	87	1	A4-R03: Halber Urlaubstag halbiert das Tagesziel; Manager sehen alle Kalenderzustände, Beschäftigte nur den eigenen [P1-06-F05]
+tests/audit/wave-1/a4-abwesenheit.spec.ts#6	575	53	1	A4-R04: Eigene halbtägige Krankmeldung halbiert das Tagesziel und lässt sich selbst stornieren [P1-08-F02/P1-08-F05]
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#1	232	169	1	A5-01/A5-02/A5-03/A5-04: Aufgabenseite zeigt Alter und Zuständigkeit, Meine Anträge tragen Status und Gründe, Sammel-Lesen ist deterministisch und beide Badges zählen ehrlich [P1-07-F01/P1-07-F02/P1-07-F03]
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#2	402	133	1	A5-05/A5-06: Teams sind datumswirksame Planungs-Abkürzungen — Büro legt an, Ausweis ohne Zugang wird sichtbar übersprungen, der Kalender plant Personal ohne Zugang mit ein und die Auflösung erhält die Historie [P1-09-F01/P1-09-F02]
+tests/audit/wave-1/a5-aufgaben-qualifikationen.spec.ts#3	536	362	1	A5-07/A5-08/A5-09/A5-10: Fünf Abdeckungszustände mit stärkster Person, Mehrfach-Warnung mit Pflichtgrund, Azubi-Standard aus, rechtzeitiger Ablaufhinweis; Bearbeitungsdialog und Kalender-Drag prüfen erneut und die Eigenansicht bleibt nur lesend [P1-09-F02/P1-09-F03/P1-09-F04/P1-09-F05/P1-09-F06]
+tests/audit/wave-1/a6-planung.spec.ts#1	196	78	1	A6-T1: Interne Terminarten, Büro als Planer, Nachtarbeit über Mitternacht und ganztägige Mehrtagesbesuche [P1-11-F01]
+tests/audit/wave-1/a6-planung.spec.ts#2	275	38	1	A6-T2: Eine Wochenserie mit zusätzlich gewähltem Wochentag wird genau an diesen Tagen geplant [P1-11-F01]
+tests/audit/wave-1/a6-planung.spec.ts#3	314	67	1	A6-T3: Serien reichen 18 Monate in die Zukunft und wachsen per Klick um je sechs Monate ohne Duplikate [P1-11-F02]
+tests/audit/wave-1/a6-planung.spec.ts#4	382	115	1	A6-T4: Vergangenes und Begonnenes bleibt unverändert; abgesagte und ausgelassene Termine bleiben sichtbar [P1-11-F03]
+tests/audit/wave-1/a6-planung.spec.ts#5	498	115	1	A6-T5: Schwebende Urlaubsanträge warnen mit Person und Datum; geänderte Fakten erzwingen eine neue Entscheidung [P1-11-F04]
+tests/audit/wave-1/a6-planung.spec.ts#6	614	88	1	A6-T6: Kapazitätsquellen — Betriebsruhe, Feiertag, genehmigter Urlaub und Krankheit erklären Person und Datum [P1-11-F04]
+tests/audit/wave-1/a6-planung.spec.ts#7	703	69	1	A6-T7: Personal ohne Login ist manager-sichtbar verplant; Handwerker sehen genau ihre Termine [P1-11-F05]
+tests/audit/wave-1/a7-einsaetze.spec.ts#1	194	96	1	A7-T1: Das Bereitschaftsbild ist ehrlich — sechs Dimensionen, Material nie reserviert, Unbekanntes nie grün [P1-12-F02]
+tests/audit/wave-1/a7-einsaetze.spec.ts#2	291	90	1	A7-T2: Belegbare Fahrzeit warnt; die Mein-Einsatz-Karte trägt Termin, Ort und Hinweis; Bestätigen läuft über /aufgaben [P1-12-F02/P1-12-F03/P1-12-F07]
+tests/audit/wave-1/a7-einsaetze.spec.ts#3	382	63	1	A7-T3: Empfängerstände — Übernommen bei reiner Empfängeränderung, „nicht möglich" ohne Login, nie automatisch bestätigt [P1-12-F01/P1-12-F04]
+tests/audit/wave-1/a7-einsaetze.spec.ts#4	446	82	1	A7-T4: Rückfrage über /aufgaben wird Manager-Aufgabe; die Plananpassung erzeugt automatisch den neuen Stand; ein geänderter Ort macht Bestätigungen ungültig [P1-12-F03/P1-12-F04/P1-12-F05]
+tests/audit/wave-1/a7-einsaetze.spec.ts#5	529	82	1	A7-T5: Parkplatz — bewusster Kontext, Einsatz an die Zugewiesenen, manueller Storno und Neusenden mit geändertem Hinweis [P1-12-F04/P1-12-F06/P1-12-F12/P1-14-F21]
+tests/audit/wave-1/a7-einsaetze.spec.ts#6	612	95	1	A7-T6: Parken storniert aktive Einsätze sichtbar; der atomare Kontext nutzt das gemeinsame Grundvokabular; die fällige Wiedervorlage wird Aufgabe [P1-12-F06/P1-12-F08/P1-12-F10/P1-14-F19/P1-14-F21]
+tests/audit/wave-1/a7-einsaetze.spec.ts#7	708	87	1	A7-T7: Kundenzusage — Ankunftsfenster, vier Kanäle, kein Versand; nach dem Verschieben sichtbare Abweichung und Rückzug mit Grund [P1-12-F13/P1-12-F14]
+tests/audit/wave-1/a7-einsaetze.spec.ts#8	796	58	1	A7-T8: Batch-Auswahl kennt nur die Zukunft; ganztägige Besuche brauchen eine Tagesverschiebung — alles oder nichts [P1-12-F15/P1-12-F17]
+tests/audit/wave-1/a7-einsaetze.spec.ts#9	855	99	1	A7-T9: Batch mit neuer Uhrzeit — Vorschau je Termin alt und neu, Konflikte nur mit Grund, Serientermine werden Einzel-Ausnahmen [P1-12-F15/P1-12-F16/P1-12-F17]
+tests/audit/wave-2/p1-13.spec.ts#1	117	57	1	empty state, role denial, validation, creation, filters, and safe realtime catch-up
+tests/audit/wave-2/p1-13.spec.ts#2	175	118	1	draft content covers tasks, evidence, material, qualifications, dependencies, and publish
+tests/audit/wave-2/p1-13.spec.ts#3	294	131	1	a template-backed job keeps an editable, attributed snapshot
+tests/audit/wave-2/p1-13.spec.ts#4	426	54	1	archive and reactivation hide a template from new work while its history keeps the application
+tests/audit/wave-2/p1-13.spec.ts#5	481	101	1	after-creation preview, duplicate and additional warnings, and project-direct rows
+tests/audit/wave-2/p1-13.spec.ts#6	583	91	1	request conversion applies a template and every creation context offers the optional picker
+tests/audit/wave-2/p1-13.spec.ts#7	675	97	1	a retired capability blocks template use with a named correction and other organizations see no template
+tests/audit/wave-2/p1-14.spec.ts#1	62	56	1	summary, filters, role transitions, stale recovery, and dialog catch-up
+tests/audit/wave-2/p1-14.spec.ts#2	119	65	1	blockers, owners, review, attention, resolution, and parking stay one model
+tests/audit/wave-2/p1-14.spec.ts#3	185	101	1	work prerequisites block start, follow predecessor state, reject cycles, and retain history
+tests/audit/wave-2/p1-14.spec.ts#4	287	108	1	live readiness and authoritative completion gates remain honest through handover
+tests/audit/wave-2/p1-14.spec.ts#5	396	78	1	project derivation, parking cascade, and reasoned override hold
+tests/audit/wave-2/p1-15.spec.ts#1	119	177	1	targets, roles, five structured kinds, and validation
+tests/audit/wave-2/p1-15.spec.ts#2	297	61	1	immutable revisions, stale-write recovery, idempotent actions, and realtime catch-up
+tests/audit/wave-2/p1-15.spec.ts#3	359	87	1	four-eyes responsibility, review outcomes, attention identity, and void history
+tests/audit/wave-2/p1-15.spec.ts#4	447	239	1	customer outcomes, signature, document/source/evidence links, and deterministic export
+tests/audit/wave-2/p1-16.spec.ts#1	75	164	1	role-aware standalone and project-child packs expose only practical field context
+tests/audit/wave-2/p1-16.spec.ts#2	240	97	1	dispatch and readiness keep one next action without changing execution facts
+tests/audit/wave-2/p1-16.spec.ts#3	338	63	1	ordered instructions, interruption, reopening, and completion feedback remain authoritative
+tests/audit/wave-2/p1-16.spec.ts#4	402	92	1	time and material context stay separate from planning, valuation, and consumption
+tests/audit/wave-2/p1-16.spec.ts#5	495	45	1	own blockers, assignment revocation, recovery states, and later-slice boundaries stay explicit
+tests/audit/wave-2/p1-17.spec.ts#1	167	20	1	establishes job/project scope, exact routes, warning facts, and role boundaries
+tests/audit/wave-2/p1-17.spec.ts#2	188	89	1	a tick renders no page, and Back refreshes the page behind it once
+tests/audit/wave-2/p1-17.spec.ts#3	278	137	1	composes a project package from immutable child releases and keeps it through a successor
+tests/audit/wave-2/p1-18.spec.ts#1	70	28	1	registers a component under its root and shows unknown facts honestly
+tests/audit/wave-2/p1-18.spec.ts#2	99	11	1	rejects a serial number that another asset already uses
+tests/audit/wave-2/p1-18.spec.ts#3	111	52	1	a refused replacement keeps the choices and a successful retry focuses the renewal offer
+tests/audit/wave-2/p1-18.spec.ts#4	164	32	1	offers only work at the equipment site for a work link
+tests/audit/wave-2/p1-18.spec.ts#5	197	30	1	corrects a replacement recorded on the wrong asset and keeps both identities
+tests/audit/wave-2/p1-19.spec.ts#1	54	39	1	finds a case by its linked equipment without inventing links
+tests/audit/wave-2/p1-19.spec.ts#2	94	41	1	offers only jobs at the case site
+tests/audit/wave-2/p1-19.spec.ts#3	136	41	1	rejects a stale edit from a second manager without overwriting the newer state
+tests/audit/wave-2/p1-19.spec.ts#4	178	20	1	links an uploaded document to the exact service case
+tests/audit/wave-2/p1-20.spec.ts#1	278	49	1	requires an explicit reason for a second plan on the same equipment
+tests/audit/wave-2/p1-20.spec.ts#2	328	36	1	links a reactive service case to due work without creating a job
+tests/audit/wave-2/p1-20.spec.ts#3	365	61	1	keeps due and coverage rows readable from phone to desktop
+tests/audit/wave-2/p1-20.spec.ts#4	427	118	1	attaches a coverage document and keeps its frame stable while loading
+tests/audit/wave-2/p1-20.spec.ts#5	546	49	1	pausing requires a reason, keeps Enter for its text and sends one request
+tests/audit/wave-2/p1-20.spec.ts#6	596	22	1	rejects a stale pause from a second manager
+tests/audit/wave-2/p1-20.spec.ts#7	619	16	1	terminates and then archives a plan with reasons
+tests/audit/wave-2/p1-20.spec.ts#8	639	16	1	`contract plans retry by keyboard as ${role} @AUDIT-W2-P1-20`
+tests/audit/wave-2/p1-21.spec.ts#1	19	46	1	records a job-linked travel route and role, then a standby context from a stopped clock
+tests/audit/wave-2/p1-22.spec.ts#1	35	39	1	returns a correction for clarification and resubmits the answer
+tests/audit/wave-2/p1-22.spec.ts#2	75	28	1	applies a Büro correction for another person at once but keeps the own correction a request @READINESS
+tests/audit/wave-2/p1-22.spec.ts#3	104	25	1	reviews two selected corrections in one batch
+tests/audit/wave-2/p1-23.spec.ts#1	68	43	1	assigns an employee exception and rejects a Büro adjustment request
+tests/audit/wave-2/p1-23.spec.ts#2	112	110	1	blocks close for an incomplete historical sequence and clears the finding after recalculation
+tests/audit/wave-2/p1-24.spec.ts#1	26	42	1	keeps a future starter usable without login and separates protected classes for Büro
+tests/audit/wave-2/p1-24.spec.ts#2	69	27	1	records a planned employment transition
+tests/audit/wave-3/document-pdfs.spec.ts#1	33	15	1	Admin gets the Musterangebot and the checked Musterrechnung as PDFs
+tests/audit/wave-3/document-pdfs.spec.ts#2	49	38	1	Büro files the Servicebericht of a completed maintenance visit
+tests/audit/wave-3/e2c-invoice-cancel.spec.ts#1	30	27	1	the cancelled status filter keeps the number search, returns to page one and reveals the original on a phone
+tests/audit/wave-3/e2c-invoice-cancel.spec.ts#2	58	62	1	Back from the correction draft shows the original Storniert with its chain, without Realtime
+tests/audit/wave-3/e3-accounting.spec.ts#1	11	46	1	Büro replaces a rejected handover once, retaining its original ZIP and every invoice @AUDIT-W3
+tests/audit/wave-3/e3-incoming.spec.ts#1	12	19	1	Büro receives an invoice and takes a duplicate with a reason @AUDIT-W3
+tests/audit/wave-3/e3-incoming.spec.ts#2	32	6	1	Büro approves a higher price on a part delivery and assigns the credit at the reviewed balance @AUDIT-W3
+tests/audit/wave-3/invoice-payments.spec.ts#1	19	77	1	a wrong receipt stays in the invoice after correction and only settlement removes the row @AUDIT-W3-INVOICE-PAYMENTS @AUDIT-W3
+tests/audit/wave-3/open-items.spec.ts#1	8	59	1	Skonto and its payment reverse separately before a set-off closes and links both documents @AUDIT-W3-OPEN-ITEMS @AUDIT-W3
+tests/audit/wave-3/p1-24a.spec.ts#1	135	94	1	AUDIT-01 the board opens at each horizon with weekends, closure and team grouping @P1-24A-01
+tests/audit/wave-3/p1-24a.spec.ts#2	230	157	1	AUDIT-02 every other drop kind: refusal on an absence day, date move, copy, bar edge, note, park and unpark by drag @P1-24A-02
+tests/audit/wave-3/p1-24a.spec.ts#3	388	86	1	AUDIT-03 keyboard and form paths, filters, search and persistence @P1-24A-03
+tests/audit/wave-3/p1-24a.spec.ts#4	475	79	1	AUDIT-04 the day view: lanes, drag-to-create, resize, and the refusal past midnight @P1-24A-04
+tests/audit/wave-3/p1-24a.spec.ts#5	555	63	1	AUDIT-05 the month view: closure label, absence bar, „+n mehr“, a date move and the popover @P1-24A-05
