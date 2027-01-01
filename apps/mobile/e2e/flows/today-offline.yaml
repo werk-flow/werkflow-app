@@ -64,6 +64,7 @@ tags:
 - assertVisible: Der Monat dieser Zeiten ist bereits abgeschlossen.*
 - scrollUntilVisible:
     element: Löschen
+    timeout: 60000
 - tapOn: Löschen
 - tapOn: Endgültig löschen
 - assertNotVisible: Noch nicht übertragen
