@@ -50,6 +50,7 @@ function maintenanceFailureCode(error: { message?: string } | null, fallback: st
   const known = [
     'maintenance_not_authorized',
     'maintenance_idempotency_conflict',
+    'attempt_changed',
     'maintenance_stale_version',
     'maintenance_reason_required',
     'maintenance_coverage_not_found',
