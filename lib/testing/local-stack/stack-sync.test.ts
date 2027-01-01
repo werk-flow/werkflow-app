@@ -14,6 +14,7 @@ import {
   RESET_CONFIRMATION,
   localSchemaChangeRefusal,
   syncDecision,
+  withoutStackGuard,
 } from './stack-sync';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
@@ -155,4 +156,45 @@ test('the rolled-back SQL test installs exactly the trigger the sync installs', 
     .replace(/^begin;/, '')
     .replace(/commit;$/, '');
   expect(sqlShape(read('supabase/tests/shared_stack_ledger_guard.sql'))).toContain(sqlShape(guard));
+});
+
+/** The titles pg_dump gives the entries of each object GUARD_SQL creates; an unknown kind fails. */
+function guardDumpTitles(): string[] {
+  const schema = 'Schema: supabase_migrations';
+  return [...GUARD_SQL.matchAll(/^\s*create (?:or replace )?(.+)$/gm)].flatMap(([, created = '']) => {
+    const [, routine] = /^function supabase_migrations\.(\w+\(\)) /.exec(created) ?? [];
+    if (routine)
+      return [`${routine}; Type: FUNCTION; ${schema}`, `FUNCTION ${routine}; Type: ACL; ${schema}`];
+    const [, table] = /^table if not exists supabase_migrations\.(\w+) \($/.exec(created) ?? [];
+    if (table)
+      return [
+        `${table}; Type: TABLE; ${schema}`,
+        `${table}_id_seq; Type: SEQUENCE; ${schema}`,
+        `${table} ${table}_pkey; Type: CONSTRAINT; ${schema}`,
+      ];
+    const [, trigger, on] = /^trigger (\w+) .* on supabase_migrations\.(\w+)$/.exec(created) ?? [];
+    if (trigger) return [`${on} ${trigger}; Type: TRIGGER; ${schema}`];
+    const [, eventTrigger] = /^event trigger (\w+) /.exec(created) ?? [];
+    if (eventTrigger) return [`${eventTrigger}; Type: EVENT TRIGGER; Schema: -`];
+    throw new Error(`withoutStackGuard does not know this object of the guard: ${created}`);
+  });
+}
+
+// The recovery rehearsal loads the stack's schema into a database of its own. A guard object left in
+// it stops the rehearsal; a product object left out would hide a fault the restore must show.
+test('a dump of the stack loses every object the guard installs, and keeps every other one', () => {
+  const entry = (title: string) => `--\n-- Name: ${title}; Owner: postgres\n--\n\nSELECT '${title}';\n\n\n`;
+  const product = [
+    'schema_migrations; Type: TABLE; Schema: supabase_migrations',
+    'werkflow_record_ddl(); Type: FUNCTION; Schema: public',
+    'jobs werkflow_main_only; Type: TRIGGER; Schema: public',
+    'refuse_product_ddl; Type: EVENT TRIGGER; Schema: -',
+  ];
+  const guard = guardDumpTitles();
+  expect(guard).not.toBeEmpty();
+  const dump = (titles: string[]) =>
+    `--\n-- PostgreSQL database dump\n--\n\n\\restrict key\n\n${titles.map(entry).join('')}--\n-- PostgreSQL database dump complete\n--\n\n\\unrestrict key\n`;
+  // The guard's last entry ends the dump, as the event trigger does in the stack's.
+  const mixed = [...product.slice(0, 2), ...guard.slice(0, 5), ...product.slice(2), ...guard.slice(5)];
+  expect(withoutStackGuard(dump(mixed))).toBe(dump(product));
 });
