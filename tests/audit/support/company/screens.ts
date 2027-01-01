@@ -866,10 +866,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'support-aufnehmen',
     role: 'support',
     route: '/support/aufnehmen',
-    prepare: async (page, world) => {
-      const { organizationId } = await kiOrganizationFor(world);
-      await openSurface(page, { route: `/support/aufnehmen?organisation=${organizationId}` });
-    },
+    at: ({ records }) => `/support/aufnehmen?organisation=${records.id('organization', 'company')}`,
     shows: ['Golden Test SHK Kirsch & Kirsch Wasser und Wärme'],
   },
 ];
