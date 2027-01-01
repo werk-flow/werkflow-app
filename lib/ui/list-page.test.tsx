@@ -230,6 +230,7 @@ test('grouped headings announce only the active sort and selected wins over open
 });
 
 test('unavailable figures have no controls and a passive detail stays beside its value', () => {
+  expect(renderToStaticMarkup(<ListFigures items={[]} />)).toBe('');
   const figures = [
     { label: 'Heute', value: 0, detail: 'von 3' },
     { label: 'Offen', value: 3, action: { label: 'Ansehen', href: '/aufgaben' } },
