@@ -293,9 +293,11 @@ function measureDailyWarningMinutes(
   for (const [index, current] of workedIntervals.entries()) {
     const previous = workedIntervals[index - 1];
     if (!previous) continue;
-    const previousDate = formatBerlinLocalDate(previous.endedAt);
+    // An end at 00:00 belongs to the day before. Work that goes on without a gap is split there, no rest.
+    const previousDate = formatBerlinLocalDate(new Date(Date.parse(previous.endedAt) - 1));
     const currentDate = formatBerlinLocalDate(current.startedAt);
-    if (previousDate === currentDate) continue;
+    if (previousDate === currentDate || Date.parse(previous.endedAt) === Date.parse(current.startedAt))
+      continue;
     const restMinutes = Math.max(
       0,
       Math.floor((new Date(current.startedAt).getTime() - new Date(previous.endedAt).getTime()) / 60_000),
