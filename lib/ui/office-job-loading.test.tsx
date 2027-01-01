@@ -62,8 +62,8 @@ test.skipIf(COURSE !== undefined).each(['arrives', 'fails'])(
 
 const FRAMES = [
   <RecordLoadingFrame key="job" />,
-  <RecordLoadingFrame key="nested" nested />,
-  <RecordLoadingFrame key="project" />,
+  <RecordLoadingFrame key="nested" record="project-job" />,
+  <RecordLoadingFrame key="project" record="project" />,
 ].map((frame) => renderToStaticMarkup(frame));
 
 async function finished(View: () => ReactElement) {

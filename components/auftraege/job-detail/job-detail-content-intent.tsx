@@ -54,16 +54,16 @@ type OfficeLoading = ComponentType<{ nested?: boolean }>;
  * and throws it at every later record, so a failed download answers with the light frame instead: the page
  * downloads again and reports the failure itself.
  */
-function officeLoading(load: () => Promise<OfficeLoading>) {
+function officeLoading(load: () => Promise<OfficeLoading>, Frame: OfficeLoading) {
   const Full = lazy<OfficeLoading>(() =>
     load().then(
       (view) => ({ default: view }),
-      () => ({ default: RecordLoadingFrame }),
+      () => ({ default: Frame }),
     ),
   );
   return function OfficeLoadingView(props: ComponentProps<OfficeLoading>) {
     return (
-      <Suspense fallback={<RecordLoadingFrame {...props} />}>
+      <Suspense fallback={<Frame {...props} />}>
         <Full {...props} />
       </Suspense>
     );
@@ -72,9 +72,11 @@ function officeLoading(load: () => Promise<OfficeLoading>) {
 
 // They stand in this file because the jobs' layout has loaded it before any click. From a file of its own,
 // a loading view would first download that file (`lab.office.job-open`).
-export const OfficeJobLoading = officeLoading(() =>
-  loadJobDetailContent().then((mod) => mod.JobRecordLoading),
+export const OfficeJobLoading = officeLoading(
+  () => loadJobDetailContent().then((mod) => mod.JobRecordLoading),
+  ({ nested }) => <RecordLoadingFrame record={nested ? 'project-job' : 'job'} />,
 );
-export const OfficeProjectLoading = officeLoading(() =>
-  loadOfficeProject().then((mod) => mod.ProjectRecordLoading),
+export const OfficeProjectLoading = officeLoading(
+  () => loadOfficeProject().then((mod) => mod.ProjectRecordLoading),
+  () => <RecordLoadingFrame record="project" />,
 );
