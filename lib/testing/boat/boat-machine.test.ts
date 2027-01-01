@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, expect, jest, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { temporaryDirectory } from '../temporary-directory';
 import { boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
@@ -81,6 +81,8 @@ test('a script that printed its whole done line ends the wait, though Boat keeps
 });
 
 afterEach(() => {
+  mock.restore();
+  jest.useRealTimers();
   setSystemTime();
 });
 
@@ -119,6 +121,29 @@ test('a run waits out a Boat outage of 14 minutes, and each outage counts from i
   expect(lines.filter((line) => line.includes('waits up to 15 min for Boat'))).toHaveLength(2);
 });
 
+/** Seconds that pass only when a test says so, for `AbortSignal.timeout` too, and the ends of watched signals. */
+function fakeSeconds() {
+  jest.useFakeTimers();
+  spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+    const deadline = new AbortController();
+    setTimeout(() => deadline.abort(), milliseconds);
+    return deadline.signal;
+  });
+  let now = 0;
+  const ended: string[] = [];
+  return {
+    ended,
+    watch: (what: string, signal: AbortSignal | null | undefined) =>
+      signal?.addEventListener('abort', () => ended.push(`${what} after ${now} s`)),
+    pass: (seconds: number) => {
+      for (const end = now + seconds; now < end; ) {
+        now++;
+        jest.advanceTimersByTime(1_000);
+      }
+    },
+  };
+}
+
 // werk-flow/werkflow-planning#833 S15: Boat accepted a start whose answer never came back.
 // A Ctrl-C during the start loses its answer the same way, so the search and the deletion must outlive it.
 test.each([
@@ -128,6 +153,7 @@ test.each([
   'a lost start, interrupted: %p, deletes the machine Boat started for it, and only that one',
   async (interrupted, reason) => {
     const interrupt = new AbortController();
+    const { ended, watch, pass } = fakeSeconds();
     const deleted: string[] = [];
     let start = '';
     const client = boatClient('boat_secret', withinBudget, async (url, init) => {
@@ -139,19 +165,24 @@ test.each([
       }
       init?.signal?.throwIfAborted();
       if (init?.method === 'DELETE') {
+        watch('deletion', init.signal);
+        pass(15);
         deleted.push(pathname.split('/').at(-1) ?? '');
         return Response.json({ operation: { id: 'op_1', status: 'pending' } });
       }
       if (pathname.endsWith('/limits')) return Response.json({ nextStartDollars: 0 });
       if (pathname.endsWith('/sandboxes') && !searchParams.has('label'))
         return Response.json({ sandboxes: [] });
-      if (searchParams.has('label'))
+      if (searchParams.has('label')) {
+        watch('search', init?.signal);
+        pass(9);
         return Response.json({
           sandboxes: [
             { id: 'bx_lost', state: 'provisioning', labels: { start } },
             { id: 'bx_other', state: 'running', labels: { start: 'another start' } },
           ],
         });
+      }
       return Response.json({ code: 'not_found' }, { status: 404 });
     });
     const lines: string[] = [];
@@ -166,6 +197,8 @@ test.each([
     }).catch((error: unknown) => error);
     expect(String(failure)).toContain(reason);
     expect(deleted).toEqual(['bx_lost']);
+    // After Ctrl-C the search may take 9 of its 10 s, and the deletion still gets 15 s of its own.
+    expect(ended).toEqual(interrupted ? ['search after 10 s', 'deletion after 24 s'] : []);
     expect(lines.join('\n')).toContain('Boat started machine bx_lost, though its answer was lost');
   },
 );

@@ -94,11 +94,16 @@ afterEach(() => {
 });
 
 /** Runs a command on `machine` whose status reads answer `failure`; every later command really runs there. */
-async function giveUp(machine: ReturnType<typeof busyMachine>, failure: () => Response) {
+async function giveUp(
+  machine: ReturnType<typeof busyMachine>,
+  failure: () => Response,
+  packingReadsRunning: boolean,
+) {
   const { signal } = new AbortController();
   let clock = Date.parse('2026-12-22T19:47:08Z');
   setSystemTime(clock);
   const commands: { exitCode: number; stdout: string }[] = [];
+  let packReads = 0;
   const client = boatClient(
     'boat_secret',
     () => ({ within: true, line: 'room left' }),
@@ -120,7 +125,11 @@ async function giveUp(machine: ReturnType<typeof busyMachine>, failure: () => Re
       }
       if (url.includes('/commands/2?')) {
         setSystemTime((clock += 60_000));
-        return Response.json({ status: 'exited', running: false, stderr: '', ...commands[1] });
+        if (!packingReadsRunning)
+          return Response.json({ status: 'exited', running: false, stderr: '', ...commands[1] });
+        if (++packReads > 40) throw new Error('the packing still waits on Boat');
+        const stdout = packReads === 1 ? commands[1]?.stdout : '';
+        return Response.json({ status: 'running', running: true, exitCode: null, stderr: '', stdout });
       }
       if (url.endsWith('/files/download-url')) {
         expect(JSON.parse(String(init?.body))).toEqual({ path: '/home/user/finished.tgz' });
@@ -148,12 +157,19 @@ const badGateway = () => new Response('', { status: 502 });
 const lost = () => Response.json({ status: 'lost', running: false, exitCode: null, stdout: '', stderr: '' });
 
 test.each([
-  ['an outage that outlasts the wait', badGateway, 'Boat answered 502 unknown.'],
-  ['a command Boat lost', lost, 'Boat lost the command on machine bx_test.'],
+  ['an outage that outlasts the wait', badGateway, 'Boat answered 502 unknown.', false],
+  ['a command Boat lost', lost, 'Boat lost the command on machine bx_test.', false],
+  // Boat can report a command running long after its end, on a billed machine.
+  [
+    'a lost command, and packing Boat still reports running,',
+    lost,
+    'Boat lost the command on machine bx_test.',
+    true,
+  ],
 ])(
   'after %s only the finished groups come back, and the run stays unavailable',
-  async (_case, failure, reason) => {
-    const { checkout, error, output } = await giveUp(busyMachine(), failure);
+  async (_case, failure, reason, packingReadsRunning) => {
+    const { checkout, error, output } = await giveUp(busyMachine(), failure, packingReadsRunning);
     expect(unavailable(error, new AbortController().signal)).toEqual({ unavailable: reason });
 
     const [report] = readReportHistory(
