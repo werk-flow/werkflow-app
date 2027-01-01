@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 const office = { heading: 'Inventar', stylesheet: true, extraCss: appFonts() };
 
@@ -138,6 +138,60 @@ test('the article shows all three decimals from the form through confirmation on
         window.uiContractAnswerInventoryRead('created');
       });
   }
+});
+
+test('a new article keeps one attempt key from its opening through a lost answer', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  const open = page.getByRole('button', { name: 'Artikel anlegen', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Artikel anlegen' });
+  const name = dialog.getByRole('textbox', { name: /^Name/ });
+  const submit = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await open.click();
+  await name.fill('Montagerohr');
+  await submit.click();
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Die Antwort ist ausgeblieben. Versuche es erneut. Bleib dafür in diesem Fenster.',
+  );
+  await expect(name).toHaveValue('Montagerohr');
+  await name.fill('Montageschiene');
+  await submit.click();
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Ein früherer Versuch hat andere Werte gespeichert. Lade die Seite neu und prüfe, was gespeichert ist.',
+  );
+
+  // While the save waits, the office edits another article. The lost answer
+  // brings back the new article's values with their own key.
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await open.click();
+  await name.fill('Rohrschelle');
+  await submit.click();
+  await expectHeldWrite(page, 'create-article', 'create-article', 'create-article');
+  await page
+    .getByRole('row', { name: /Kupferrohr/ })
+    .getByRole('button', { name: 'Aktionen', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Artikel bearbeiten' })).toBeVisible();
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(name).toHaveValue('Rohrschelle');
+  await submit.click();
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+
+  const calls = await page.evaluate(() => window.uiContractWrites.calls);
+  const create = z.object({ name: z.string(), attemptKey: uuidSchema });
+  const sent = calls.map(({ input }) => create.parse(input));
+  const first = sent[0]?.attemptKey;
+  const next = sent[2]?.attemptKey;
+  expect(sent).toEqual([
+    { name: 'Montagerohr', attemptKey: first },
+    { name: 'Montageschiene', attemptKey: first },
+    { name: 'Rohrschelle', attemptKey: next },
+    { name: 'Rohrschelle', attemptKey: next },
+  ]);
+  expect(next).not.toBe(first);
 });
 
 test('the preview follows the selected article and gives focus back to its row', async ({ page }) => {

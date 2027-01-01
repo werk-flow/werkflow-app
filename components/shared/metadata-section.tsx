@@ -55,6 +55,12 @@ export interface MetadataField {
     | undefined;
 }
 
+/** Every save of the field names the value its editor opened with. */
+export function savedAsOpened(field: MetadataField): MetadataField {
+  if (!field.editableConfig) return field;
+  return { ...field, editableConfig: { ...field.editableConfig, savesAsOpened: true } };
+}
+
 export type MetadataFieldConfig = NonNullable<MetadataField['editableConfig']>;
 
 export interface MetadataFieldEditorProps {

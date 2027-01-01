@@ -89,10 +89,17 @@ function unexpectedCall(name: string): never {
 
 export const getJobInstructionItems = (): never => unexpectedCall('getJobInstructionItems');
 export const getProjectInstructionItems = (): never => unexpectedCall('getProjectInstructionItems');
-export async function createJobInstructionItem(input: { jobId: string; content: string }) {
+export async function createJobInstructionItem(input: {
+  jobId: string;
+  content: string;
+  attemptKey: string;
+}) {
   const error = await holdWrite('createJobInstructionItem', input);
   if (error !== null) return { success: false, error };
-  return { success: true, item: { ...firstStep, id: 'item-new', content: input.content, sortOrder: 2 } };
+  return {
+    success: true,
+    item: { ...firstStep, id: input.attemptKey, content: input.content.trim(), sortOrder: 2 },
+  };
 }
 export const createProjectInstructionItem = (): never => unexpectedCall('createProjectInstructionItem');
 export const updateJobInstructionItemContent = (input: { itemId: string; content: string }) =>

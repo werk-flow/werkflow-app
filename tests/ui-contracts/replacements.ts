@@ -308,7 +308,7 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /components\/inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+          /components\/(?:inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)|arbeitsvorlagen\/use-work-template-editor-options)\.tsx?$/.test(
             args.importer,
           )
         )
@@ -960,7 +960,7 @@ export const contractReplacements: BunPlugin = {
     // The profile and memberships the start page refresh fixtures read in the browser.
     builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
       if (
-        args.importer.endsWith('user-profile-context.tsx') ||
+        args.importer.endsWith('user-profile-provider.tsx') ||
         args.importer.endsWith('organization-context.tsx')
       )
         return { path: join(import.meta.dir, 'today-refresh-session-boundaries.ts') };

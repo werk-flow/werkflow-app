@@ -16,7 +16,7 @@ import { OfficeProjectContent } from '@/components/auftraege/project-detail/offi
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
 import { snapshot, openBlocker } from '@/lib/testing/fixtures/work-lifecycle';

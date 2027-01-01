@@ -39,7 +39,7 @@ const LEISTUNG_UNIT_OPTIONS = OFFERED_INVENTORY_UNITS.map((unit) => ({
 
 export type LeistungDialogSubmit =
   | { mode: 'create'; fields: LeistungFieldsForm; price: LeistungPriceForm }
-  | { mode: 'edit'; leistungId: string; fields: LeistungFieldsForm };
+  | { mode: 'edit'; opened: LeistungListEntry; fields: LeistungFieldsForm };
 
 /**
  * „Leistung anlegen“ with its first price, or „Leistung bearbeiten“ for the
@@ -66,8 +66,7 @@ export function LeistungDialog({
 
   const save = useLeistungSave(
     errors,
-    () =>
-      onSubmit(entry ? { mode: 'edit', leistungId: entry.id, fields } : { mode: 'create', fields, price }),
+    () => onSubmit(entry ? { mode: 'edit', opened: entry, fields } : { mode: 'create', fields, price }),
     onClose,
     retryStale,
   );

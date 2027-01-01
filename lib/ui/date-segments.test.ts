@@ -43,4 +43,10 @@ describe('buildDateFromSegments', () => {
   test('keeps intermediate short years literal', () => {
     expect(buildDateFromSegments(1, 1, 202)?.getFullYear()).toBe(202);
   });
+
+  test('returns undefined when a segment is below 1', () => {
+    expect(buildDateFromSegments(0, 1, 2026)).toBeUndefined();
+    expect(buildDateFromSegments(1, 0, 2026)).toBeUndefined();
+    expect(buildDateFromSegments(1, 1, 0)).toBeUndefined();
+  });
 });

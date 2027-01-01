@@ -5,6 +5,8 @@
 // and the pages read only the caller's organization.
 // supabase/tests/offers.sql and offer_sending.sql prove the functions' refusals, grants and history.
 import assert from 'node:assert/strict';
+import { isValidElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
@@ -436,21 +438,24 @@ world.rpc = ({ name }) =>
 const sparse = (await readOfferWithRevisions(ORGANIZATION_A, ownOfferId))?.offer;
 assert.equal(sparse?.site?.address, '12345');
 
+const chosen = { prepaymentShareBasisPoints: 5000, skontoBasisPoints: 500 };
+const tiers = [{ prepaymentShareBasisPoints: 2000, skontoBasisPoints: 200 }, chosen];
+function recordSnapshot(status: string, contactId: string, skontoTiers: typeof tiers = []) {
+  return pageOf({
+    costs: [],
+    priceSources: [],
+    packageSources: [],
+    offer: { ...sparse, status, skontoTiers, site: null, contact: { id: contactId, name: 'Lea Schulz' } },
+  });
+}
+
 // A record's page: the snapshot decides whose number shows and whether the offer awaits work.
 const { OfferRecord } = await import('@/components/angebote/offer-record');
 const { RecordPageFrame } = await import('@/components/shared/record-page-frame');
 const { KeptRecord } = await import('@/components/shared/kept-record');
 const showRecord = async (status: string, contactId: string) => {
   world.rpc = ({ name }) => ({
-    data:
-      name === 'get_offer_with_revisions'
-        ? pageOf({
-            costs: [],
-            priceSources: [],
-            packageSources: [],
-            offer: { ...sparse, status, site: null, contact: { id: contactId, name: 'Lea Schulz' } },
-          })
-        : null,
+    data: name === 'get_offer_with_revisions' ? recordSnapshot(status, contactId) : null,
     error: null,
   });
   world.rpcCalls.length = 0;
@@ -489,6 +494,56 @@ const sentRevision = {
   documentId: ownOfferId,
   sentBy: null,
 };
+const { OfferDecision } = await import('@/components/angebote/offer-decision');
+for (const skontoTier of [null, chosen]) {
+  const acceptance = {
+    skontoTier,
+    skontoNoneTicked: skontoTier === null,
+    id: ownOfferId,
+    revision: 1,
+    acceptedByName: 'Erika Muster',
+    acceptedOn: '2026-12-01',
+    channel: 'unterschrift',
+    note: '',
+    chosenOptions: [],
+    scope: [],
+    netCents: 84,
+    taxCents: 16,
+    grossCents: 100,
+    validUntil: sentRevision.validUntil,
+    recordedBy: null,
+    document: null,
+    withdrawal: null,
+  };
+  world.rpc = ({ name }) => ({
+    data:
+      name === 'get_offer_with_revisions'
+        ? {
+            ...recordSnapshot('angenommen', ownClientId, tiers),
+            revisions: [sentRevision],
+            decisions: { closing: null, acceptances: [acceptance] },
+          }
+        : null,
+    error: null,
+  });
+  const page = await renderTree(
+    () => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }),
+    new Set([OfferRecord]),
+  );
+  const frame = page.find((element) => element.type === RecordPageFrame);
+  const state = field(frame, 'props', 'state');
+  assert.equal(field(state, 'title'), 'Heizungstausch');
+  const decision = field(state, 'main', '0', 'state', 'content');
+  assert.ok(isValidElement(decision) && decision.type === OfferDecision);
+  const markup = renderToStaticMarkup(decision);
+  assert.match(markup, /Auftragsumfang/);
+  assert.match(
+    markup,
+    skontoTier
+      ? /Skonto für Anzahlung: 5 % Skonto bei 50 % Anzahlung/
+      : /Skonto für Anzahlung: Keine Stufe angekreuzt/,
+  );
+}
 const extraWork = { kind: 'job', workId: ownClientId, number: 'A-1', title: 'Bad', projectNumber: null };
 const pricedExtra = {
   extraId: ownClientId,
@@ -656,4 +711,18 @@ assert.deepEqual(
     packageSource: null,
   },
   'a stored cost above the editor limit did not load',
+);
+
+// On a priced draft the KI entry belongs in the header, outside the empty editor's starting choices.
+const { OfferKi, OfferKiButton } = await import('@/components/angebote/offer-ki');
+process.env.AI_ORGANIZATION_IDS = ORGANIZATION_A;
+const pricedDraft = await renderTree(
+  () => OfferPage({ params: Promise.resolve({ offerId: ownOfferId }) }),
+  new Set([OfferDraft]),
+);
+const ki = pricedDraft.find((element) => element.type === OfferKi);
+assert.equal(field(ki, 'props', 'offer', 'empty'), false);
+assert.ok(
+  pricedDraft.some((element) => element.type === OfferKiButton),
+  'priced draft lost its KI button',
 );

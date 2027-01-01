@@ -7,7 +7,7 @@ import { OfferContentEditor } from '@/components/angebote/editor/offer-content-e
 import { KeptRecord, KeptRecordRegion } from '@/components/shared/kept-record';
 import { OfferDraftFrame } from '@/components/angebote/offer-draft-frame';
 import { OfferHeaderEdit } from '@/components/angebote/offer-header-dialog';
-import { OfferKi } from '@/components/angebote/offer-ki';
+import { OfferKi, OfferKiButton } from '@/components/angebote/offer-ki';
 import { OfferRevisionDelivery } from '@/components/angebote/offer-revision-delivery';
 import {
   OfferAcceptanceStep,
@@ -20,7 +20,8 @@ import { OfferSteps } from '@/components/angebote/offer-steps';
 import { OfferUnsavedProvider } from '@/components/angebote/offer-unsaved';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { UserProfileProvider, useUserProfile } from '@/components/user/user-profile-context';
+import { useUserProfile } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import type { RevisionContent } from '@/lib/offers/accepted-scope';
 import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import type { OfferCostedSection, OfferRevision, OfferWithCosts } from '@/lib/offers/types';
@@ -294,8 +295,9 @@ export function OffersContractFixture(): React.JSX.Element {
       organizationId="contract-organization"
       userId="93000000-0000-4000-8000-000000000001"
       role="buero"
-      offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: true }}
+      offer={{ id: OFFER.id, contentVersion: content.contentVersion, empty: content.sections.length === 0 }}
     >
+      <OfferKiButton />
       {editor}
     </OfferKi>
   ) : (

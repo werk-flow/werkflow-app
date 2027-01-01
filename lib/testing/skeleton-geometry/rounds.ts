@@ -1,7 +1,7 @@
 import type { SurfaceGroup } from '../selection/surface-groups';
 
 /**
- * Split independent theme journeys without increasing a round's runtime budget. An area whose
+ * Split geometry journeys without increasing a round's runtime budget. An area whose
  * every case is excluded (excluded-routes.json) runs no round: 0 parts and no registered group.
  * When the exclusion shrinks, lib/testing/spec-support/skeleton-geometry-cases.test.ts fails until
  * its rounds return here, in lib/testing/selection/skeleton-groups.ts and as spec files
