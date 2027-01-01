@@ -65,6 +65,10 @@ test('a step whose read fails says so, and one seen before keeps its customers; 
   page,
 }) => {
   await open(page, 1280);
+  await expect(list(page, 'Link gesendet')).toContainText('Familie Oberländer');
+  await expect(stage(page, 'Link gesendet')).toHaveAccessibleName('Link gesendet 2 Kunden');
+  await expect(stage(page, 'Link gesendet')).toHaveAttribute('aria-pressed', 'true');
+  await expect(stage(page, 'Geöffnet')).toHaveAccessibleName('Geöffnet 1 Kunde');
   await stage(page, 'Bereit 3 Kunden').click();
   await expect(list(page, 'Bereit')).toBeVisible();
   // The browser's own way back ends the held press.
@@ -198,6 +202,9 @@ test('„Erinnern“ stands only on a due customer and opens its link; a failure
   page,
 }) => {
   await open(page, 1280);
+  await expect(page.getByRole('group', { name: 'Familie Oberländer', exact: true })).toContainText(
+    '2 Fotos angekommen',
+  );
   await expect(page.getByRole('button', { name: 'Erinnern', exact: true })).toHaveCount(1);
   await expect(visibleText(page, '0170 5550101 · Link vom 20.12.2026')).toBeVisible();
   await page.getByRole('button', { name: 'Erinnern', exact: true }).click();

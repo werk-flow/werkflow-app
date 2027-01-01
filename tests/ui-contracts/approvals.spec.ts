@@ -133,8 +133,14 @@ test('the preview names what remains and only the office can open the first day 
 });
 
 test('rejecting needs a reason and a refusal preserves it for correction', async ({ page }) => {
-  await page.getByRole('button', { name: 'Urlaubsantrag von Bruno Beispiel ablehnen' }).click();
+  const open = page.getByRole('button', { name: 'Urlaubsantrag von Bruno Beispiel ablehnen' });
+  await open.click();
   const dialog = page.getByRole('dialog', { name: 'Urlaubsantrag ablehnen' });
+  const cancel = dialog.getByRole('button', { name: 'Abbrechen' });
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
   const field = dialog.getByRole('textbox', { name: 'Grund' });
   const reject = dialog.getByRole('button', { name: 'Ablehnen' });
   await reject.click();
