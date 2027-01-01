@@ -17,6 +17,7 @@ import {
   getRelationId,
   splitByActive,
   provisionalRelationId,
+  relationEdit,
   type SiteDialogState,
 } from './client-relation-drafts';
 import { SITE_PLACEMENT } from './list-placements';
@@ -40,7 +41,7 @@ interface ClientSitesState {
 
 /** A new site's dialog; the first active site starts as the primary one. */
 function newSiteDialogState(isPrimary: boolean): SiteDialogState {
-  return { siteId: null, draft: { ...EMPTY_SITE, isPrimary }, error: null };
+  return { siteId: null, opened: null, draft: { ...EMPTY_SITE, isPrimary }, error: null };
 }
 
 /** The dialog with its name error when the name is missing, after focusing the field; null when valid. */
@@ -54,6 +55,7 @@ function siteDialogWithNameError(siteDialog: SiteDialogState): SiteDialogState |
 function siteEditorDialogState(site: ClientSite): SiteDialogState {
   return {
     siteId: site.id,
+    opened: site,
     draft: {
       name: site.name,
       street: site.street ?? '',
@@ -73,6 +75,7 @@ function siteEditorDialogState(site: ClientSite): SiteDialogState {
 function adoptedAddressDialogState(clientAddress: string, isPrimary: boolean): SiteDialogState {
   return {
     siteId: null,
+    opened: null,
     draft: {
       ...EMPTY_SITE,
       name: 'Hauptstandort',
@@ -81,6 +84,17 @@ function adoptedAddressDialogState(clientAddress: string, isPrimary: boolean): S
     },
     error: null,
   };
+}
+
+/** The row a save shows until the server confirms it, and the edit it sends; no edit for a new or unchanged site. */
+function siteSave(
+  { opened, draft }: SiteDialogState,
+  clientId: string,
+  sites: ClientSite[],
+): { edit: ReturnType<typeof relationEdit<ClientSite>>; echo: ClientSite } {
+  const edited = buildSiteEcho(opened ?? { id: provisionalRelationId(), clientId }, draft);
+  const edit = opened && relationEdit(opened, edited, ['street', 'postalCode', 'city'], sites);
+  return { edit, echo: edit?.echo ?? edited };
 }
 
 /** The optimistic work-site list of one customer with its dialog and row actions. */
@@ -122,29 +136,28 @@ export function useClientSites({
     if (!siteDialog) return;
     const invalidDialog = siteDialogWithNameError(siteDialog);
     if (invalidDialog) return setSiteDialog(invalidDialog);
-    const { siteId, draft } = siteDialog;
-    const stored = sites.find((site) => site.id === siteId);
-    const echoId = siteId ?? provisionalRelationId();
-    const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
+    const { siteId, opened, draft } = siteDialog;
+    const { edit, echo } = siteSave(siteDialog, clientId, sites);
+    if (opened && !edit) return setSiteDialog(null);
     const demoted = demotePrimaryHolders(siteList, echo);
     // The opened id decides, never the list: a site missing from it must not become a second one.
-    if (siteId) siteList.update(echoId, echo);
-    else siteList.insert(echoId, echo);
+    if (siteId) siteList.update(echo.id, echo);
+    else siteList.insert(echo.id, echo);
     setSiteDialog(null);
     void (async () => {
       const result = await (
-        siteId ? updateClientSite(siteId, draft) : createClientSite(clientId, draft)
+        siteId && edit ? updateClientSite(siteId, edit.input) : createClientSite(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
-        const reopen = (error: string) => setSiteDialog({ siteId, draft, error });
-        siteList.revert([echoId, ...demoted], clientRelationErrorMessage(result.error), reopen);
+        const reopen = (error: string) => setSiteDialog({ siteId, opened, draft, error });
+        siteList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
       for (const id of demoted) siteList.settle(id);
-      if (siteId) return rowTasks.settleRow(siteList, echoId, waitForSites);
-      siteList.commit(echoId, result.site);
+      if (siteId) return rowTasks.settleRow(siteList, echo.id, waitForSites);
+      siteList.commit(echo.id, result.site);
       router.refresh();
     })();
   }

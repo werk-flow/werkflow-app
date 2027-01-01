@@ -17,6 +17,7 @@ const booking: StoredBooking = {
   capturedAt: '2026-12-24T12:00:00.000Z',
   state: 'refused',
   reason: 'version_conflict',
+  lost: false,
 };
 
 test('a booking says what was booked where, to the thousandth', () => {

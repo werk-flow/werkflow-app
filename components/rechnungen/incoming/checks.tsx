@@ -31,7 +31,9 @@ export function InvoiceChecks({ record, skonto }: { record: InvoiceRecord; skont
     <div className="flex flex-col gap-2">
       {clear && (
         <Marker name="fulfilled" wrap>
-          Beträge passen zusammen, keine doppelte Rechnung gefunden.
+          {values?.kind === 'credit_note'
+            ? 'Beträge passen zusammen, keine doppelte Gutschrift gefunden.'
+            : 'Beträge passen zusammen, keine doppelte Rechnung gefunden.'}
         </Marker>
       )}
       {!clear &&

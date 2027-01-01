@@ -88,6 +88,8 @@ export type UseLiveViewOptions<T> = {
      * (`liveUpdatesHeld`); the view reads once after the hold.
      */
     onlyEvents: boolean;
+    /** Accepted row changes still awaiting a successful read. Absent or null requires a full read. */
+    eventTables?: readonly RealtimeTable[] | null;
   }) => Promise<LiveViewResult<T>>;
   /**
    * Server-rendered data for the initial paint. When present, the mount read
@@ -228,8 +230,8 @@ function createViewReads<T>(
   return createLiveReads<LiveViewResult<T>>({
     read: (signal, onlyEvents) => {
       // A join catch-up's fetch says so (lib/realtime/read-cause.ts); the read itself is unchanged.
-      causes.started(signal, onlyEvents);
-      return readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents });
+      const eventTables = causes.started(signal, onlyEvents);
+      return readRef.current({ invalidatedAt: invalidatedAtRef.current, signal, onlyEvents, eventTables });
     },
     readKey: () => readKeyRef.current,
     reading: (on) => {
@@ -239,6 +241,7 @@ function createViewReads<T>(
     commit: (result) => {
       result.onCommit?.();
       if (result.ok) {
+        causes.committed();
         hasDataRef.current = true;
         setData(result.data);
         setIsStale(false);
@@ -412,9 +415,10 @@ function useEventReads(
       }
       if (suspendedRef.current || liveUpdatesHeld() || !pendingWhileSuspendedRef.current) return;
       pendingWhileSuspendedRef.current = false;
+      causes.held();
       scheduleRead(false);
     },
-    [scheduleRead, pendingWhileSuspendedRef, suspendedRef, schedulerRef],
+    [scheduleRead, causes, pendingWhileSuspendedRef, suspendedRef, schedulerRef],
   );
   useEffect(() => {
     suspendedRef.current = suspended;

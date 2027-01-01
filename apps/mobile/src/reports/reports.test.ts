@@ -766,7 +766,7 @@ test.each(['ready', 'sent'])('membership loss stops a %s report even after rejoi
   phone.server.members.delete(anna.userId);
   phone.server.away = false;
   await client.checkAccess();
-  expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+  expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'no_membership' });
   phone.server.members.add(anna.userId);
   await signIn('anna');
   expect(await stands(running)).toEqual([['stopped', 'forbidden']]);
@@ -845,7 +845,7 @@ test.each(['unknown', 'busy', 'restart'])('confirmed membership loss survives %s
   if (mode === 'unknown') await signIn('anna');
   else await client.checkAccess();
   await quiet();
-  expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+  expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'no_membership' });
   phone.server.members.add(anna.userId);
   const next = mode === 'restart' ? await restarted(phone) : running;
   await next.signIn('anna');
@@ -1012,7 +1012,7 @@ test('a locked refusal marker cannot prevent SQLite from keeping a new refusal',
   phone.server.away = false;
   const next = app(phone);
   await next.signIn('anna');
-  expect(next.session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+  expect(next.session.state()).toMatchObject({ status: 'signedOut', reason: 'no_membership' });
   phone.database.parts.readRefusals = read;
   phone.server.members.add(anna.userId);
   const back = app(phone);

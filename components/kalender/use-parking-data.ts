@@ -39,15 +39,24 @@ export function useParkedJobs({
   });
   const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
+  // The current request owns both lists while running and after both succeed. A clock
+  // event must not wait for it: a save can supersede it before it ever answers.
+  const queueOwnerId = useRef<number | null>(null);
   const readParkedJobs = useCallback(
-    async (onlyEvents: boolean): Promise<boolean> => {
+    async (onlyEvents: boolean, onlyTimeRows = false): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
+      if (onlyTimeRows && queueOwnerId.current === parkedJobsRequestIdRef.current) return true;
       const requestId = ++parkedJobsRequestIdRef.current;
+      queueOwnerId.current = requestId;
       const result = await readInBackground('parked-jobs', { organizationId }).catch(() => null);
       if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
       // Nothing moves under a drag or the cursor, no failure notice either: the live view reads once after the hold.
-      if (onlyEvents && liveUpdatesHeld()) return true;
+      if (onlyEvents && liveUpdatesHeld()) {
+        queueOwnerId.current = null;
+        return true;
+      }
       const read = result && 'undated' in result ? result.undated : undefined;
+      if (!read || !result?.success) queueOwnerId.current = null;
       setUndated((current) => ({ shown: read ?? current.shown, failed: !read }));
       if (!result?.success) {
         setParkedJobsFailed(true);
@@ -61,14 +70,14 @@ export function useParkedJobs({
   );
   const fetchParkedJobs = useCallback(() => readParkedJobs(false), [readParkedJobs]);
   const readPlanningExtras = useCallback<PlanningExtrasRead>(
-    async (onlyEvents = false) => (isAdminOrManager ? readParkedJobs(onlyEvents) : true),
+    async (onlyEvents = false, onlyTimeRows = false) =>
+      isAdminOrManager ? readParkedJobs(onlyEvents, onlyTimeRows) : true,
     [isAdminOrManager, readParkedJobs],
   );
-  const updateParkedJobs = useCallback(
-    (update: (previous: CalendarJob[]) => CalendarJob[]) =>
-      setParked((current) => ({ ...current, jobs: update(current.jobs), unconfirmed: true })),
-    [],
-  );
+  const updateParkedJobs = useCallback((update: (previous: CalendarJob[]) => CalendarJob[]) => {
+    queueOwnerId.current = null;
+    setParked((current) => ({ ...current, jobs: update(current.jobs), unconfirmed: true }));
+  }, []);
   return {
     undated: isAdminOrManager ? { ...undated, retry: fetchParkedJobs } : undefined,
     parkedJobsFailed,

@@ -445,6 +445,13 @@ for (const width of [375, 1280]) {
       ],
       layout,
     );
+    // A responsible person who lost access stays named, but only members with access are offered.
+    const owner = dialog.getByRole('combobox', { name: 'Verantwortlich' });
+    await expect(owner).toHaveText('Max Ehemalig');
+    await owner.click();
+    await expect(page.getByRole('option')).toHaveText(['Erika Musterfrau']);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('option')).toHaveCount(0);
     const add = dialog.getByRole('button', { name: 'Stufe hinzufügen' });
     await add.click();
     await add.click();

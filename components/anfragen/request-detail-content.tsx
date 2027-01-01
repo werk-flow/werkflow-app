@@ -150,6 +150,14 @@ function useRequestLiveUpdates({ request, photoCase }: RequestDetailData, isEdit
   const tables: RealtimeTable[] = ['client_requests', 'documents', 'document_links', 'invoices'];
   if (request.equipmentId !== null) tables.push('installed_equipment');
   if (isEditable && !request.clientId) tables.push('clients', 'client_contacts');
+  // Who may be responsible for it, offered while it can be edited.
+  if (isEditable)
+    tables.push(
+      'employee_records',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    );
   // One hook, so one burst across these tables refreshes the route once.
   useRealtimeRouterRefresh({
     tables: photoCase ? [...tables, ...PHOTO_CASE_LIVE_TABLES] : tables,

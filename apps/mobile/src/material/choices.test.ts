@@ -58,6 +58,7 @@ const refused: StoredBooking = {
   capturedAt: '2026-12-24T12:00:00.000Z',
   state: 'refused',
   reason: 'version_conflict',
+  lost: false,
 };
 /** The line the refused booking goes onto when it is made anew; null for a new one, undefined for no form. */
 const lineOfAnew = (old: Partial<StoredBooking>, now = pack()): string | null | undefined =>
