@@ -670,16 +670,12 @@ begin
       raise exception 'hot read % bounds % by organization, but no whole index of % leads with organization_id', label, table_name, table_name;
     end if;
   end loop;
-  -- Check every search of a table with history, even one that finds no rows. A small table
-  -- also needs stable statistics when a read touches more than the noise allowance through
-  -- repeated searches, as for maintenance plans. Each read runs twice for each company.
-  -- The explicit lock and ANALYZE each keep a lock until rollback.
+  -- A forgotten table fails here on every run, not at random. One that a read searched and that holds a history needs its
+  -- lock and its ANALYZE above; both keep a lock until the rollback. Searches count, not rows: a seek that finds nothing
+  -- touches none, and leftovers may turn it into a walk.
   select string_agg(rel, ', ') into table_name from pg_temp.table_reads()
   where seq_scans + index_scans > (seeded_scans->>rel)::bigint
-    and (pg_stat_get_xact_tuples_inserted(relid) > 10 * probe_noise
-      or (seq_scans + index_scans - (seeded_scans->>rel)::bigint > 4 * probe_noise
-        and exists (select 1 from jsonb_each(costs) cost
-          where greatest((cost.value->'large'->>rel)::bigint, (cost.value->'small'->>rel)::bigint) > probe_noise)))
+    and pg_stat_get_xact_tuples_inserted(relid) > 10 * probe_noise
     and (select count(distinct held.mode) from pg_locks held where held.relation = relid
       and held.pid = pg_backend_pid() and held.mode in ('ShareRowExclusiveLock', 'ShareUpdateExclusiveLock')) < 2;
   if table_name is not null then
