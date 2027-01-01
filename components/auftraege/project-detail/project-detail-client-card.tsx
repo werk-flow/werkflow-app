@@ -4,12 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { type Client, CLIENT_TYPE_LABELS } from '@/lib/jobs/types';
 
-type ProjectDetailClientCardProps = {
-  liveClient: Client | null;
-  onAssignClient: (() => void) | undefined;
-};
-
-export function ProjectDetailClientCard({ liveClient, onAssignClient }: ProjectDetailClientCardProps) {
+export function ProjectDetailClientCard({ liveClient }: { liveClient: Client | null }) {
   if (liveClient) {
     return (
       <EntityLinkCard
@@ -35,7 +30,6 @@ export function ProjectDetailClientCard({ liveClient, onAssignClient }: ProjectD
       href=""
       icon={<Building2 className="size-5" />}
       emptyState={{ text: 'Kein Kunde zugewiesen' }}
-      onEmptyClick={onAssignClient}
     />
   );
 }

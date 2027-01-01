@@ -55,12 +55,15 @@ export function WorkRequestEntriesSection({
   id,
   initialEntries,
   className = '',
+  bare = false,
 }: {
   kind: WorkTargetKind;
   id: string;
   initialEntries?: WorkRequestEntry[] | undefined;
   className?: string;
+  /** Without a frame, for a page whose sections have none. */
+  bare?: boolean;
 }) {
   const view = useWorkRequestEntries(kind, id, initialEntries);
-  return <WorkRequestEntriesView view={view} id={id} className={className} />;
+  return <WorkRequestEntriesView view={view} id={id} className={className} bare={bare} />;
 }

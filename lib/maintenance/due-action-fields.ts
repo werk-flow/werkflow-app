@@ -70,6 +70,7 @@ const REFUSED_FIELDS: Readonly<Partial<Record<string, MaintenanceDueRequiredFiel
   maintenance_due_evidence_required: 'evidenceIds',
   maintenance_due_evidence_mismatch: 'evidenceIds',
   maintenance_next_action_owner_invalid: 'nextActionOwnerId',
+  owner_not_found: 'nextActionOwnerId',
   maintenance_next_action_date_invalid: 'nextActionTargetDate',
   maintenance_return_date_taken: 'nextActionTargetDate',
 };

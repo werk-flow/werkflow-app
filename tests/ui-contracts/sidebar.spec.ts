@@ -3,8 +3,11 @@ import { Constants } from '@werkflow/database-types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
+import { getSettingsNavigation } from '@/lib/settings/sections';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
+import { switchScheme } from '@/lib/testing/scheme';
+import { measureInteractions } from '@/lib/testing/interaction-audit/measure';
 import { frameBreaches, type LoadingFrame } from '@/lib/testing/skeleton-geometry/geometry';
 import { readSkeletonGeometry, startSkeletonGeometry } from '@/lib/testing/skeleton-geometry/recorder';
 import { appFonts } from './app-fonts';
@@ -151,6 +154,7 @@ for (const role of Constants.public.Enums.org_role) {
       window.sidebarFitRole = member;
     }, role);
     await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+    if (role !== 'buero') await switchScheme(page, 'dark');
     const bar = page.getByRole('navigation', { name: 'Schnellzugriff' });
     expect(new Set(await bar.getByRole('link').allInnerTexts())).toEqual(new Set(PHONE_TABS[role]));
     if (role === 'employee') {
@@ -164,6 +168,16 @@ for (const role of Constants.public.Enums.org_role) {
     const menu = page.getByRole('navigation', { name: 'Hauptnavigation' });
     await expect(menu.getByRole('link')).toHaveCount(linkCount(role));
     await expect(page.getByRole('button', { name: 'Menü schließen' })).toBeFocused();
+    if (role !== 'buero') {
+      const drawer = page.getByRole('complementary').filter({ has: menu });
+      await expect(drawer).toBeInViewport({ ratio: 1 });
+      const breaches = await measureInteractions(
+        page,
+        { role, id: 'menu', width: 375, scheme: 'dark' },
+        drawer,
+      );
+      expect(breaches.filter((key) => /^(press|target44)\|/.test(key))).toEqual([]);
+    }
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(more).toBeFocused();
@@ -607,7 +621,15 @@ test('the focus never goes to a settings page that is out of view', async ({ pag
   await expect(trigger).toBeFocused();
 });
 
-for (const role of ['admin', 'employee'] as const) {
+function linkTargets(area: Locator): Promise<(string | null)[]> {
+  return area.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+}
+
+for (const [role, links] of [
+  ['admin', 15],
+  ['buero', 13],
+  ['employee', 4],
+] as const) {
   test(`a failed membership read keeps the title and the navigation of ${role} on the phone`, async ({
     page,
   }) => {
@@ -618,12 +640,15 @@ for (const role of ['admin', 'employee'] as const) {
     const main = page.getByRole('main');
     await expect(main.getByText('Einstellungen konnten nicht geladen werden')).toBeVisible();
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
+    const allowed = getSettingsNavigation(role).groups.flatMap(({ items }) => items.map(({ href }) => href));
+    expect(allowed).toHaveLength(links);
     const strip = main.getByRole('navigation', { name: 'Einstellungsbereiche' });
-    await expect(strip.getByRole('link')).toHaveCount(role === 'admin' ? 15 : 4);
+    await expect(strip.getByRole('link')).toHaveCount(links);
+    expect(await linkTargets(strip)).toEqual(allowed);
     await main.getByRole('button', { name: 'Einstellungsbereiche' }).click();
-    await expect(page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link')).toHaveCount(
-      role === 'admin' ? 15 : 4,
-    );
+    const sheet = page.getByRole('dialog', { name: 'Einstellungsbereiche' });
+    await expect(sheet.getByRole('link')).toHaveCount(links);
+    expect(await linkTargets(sheet)).toEqual(allowed);
   });
 }
 

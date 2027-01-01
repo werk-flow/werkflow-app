@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Clock } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { PlainButton } from '@/components/ui/plain-button';
@@ -17,6 +17,7 @@ import { figureClass } from '@/components/ui/figure';
 type ProjectTimeSummary = ReturnType<typeof useProjectDetailTime>['projectTimeSummary'];
 
 type ProjectDetailTimeSummaryCardProps = {
+  bare?: boolean;
   isLoadingTime: boolean;
   timeLoadError: boolean;
   /** A refresh failed: the totals are last-known. */
@@ -26,6 +27,7 @@ type ProjectDetailTimeSummaryCardProps = {
 };
 
 export function ProjectDetailTimeSummaryCard({
+  bare = false,
   isLoadingTime,
   timeLoadError,
   timeStale,
@@ -35,8 +37,8 @@ export function ProjectDetailTimeSummaryCard({
   const [showTimeDetails, setShowTimeDetails] = useState(false);
 
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
-      <SectionTitle icon={<Clock className="size-4" />} className="mb-4">
+    <div className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}>
+      <SectionTitle icon={<Clock className="size-4" />} className={cn('mb-4', bare && 'text-foreground')}>
         Gesamte Zeiterfassung
       </SectionTitle>
 
@@ -76,8 +78,12 @@ export function ProjectDetailTimeSummaryCard({
                     className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-hover transition-colors"
                   >
                     <span>Pro Auftrag ({projectTimeSummary.perJob.length})</span>
-                    <ChevronDown
-                      className={cn('size-3.5 transition-transform', showTimeDetails && 'rotate-180')}
+                    {/* ChevronDown here duplicates list controls in the Arbeitsvorlagen prefetch. */}
+                    <ChevronRight
+                      className={cn(
+                        'size-3.5 transition-transform',
+                        showTimeDetails ? 'rotate-270' : 'rotate-90',
+                      )}
                     />
                   </PlainButton>
 

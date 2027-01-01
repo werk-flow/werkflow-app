@@ -261,7 +261,9 @@ function applyEditedJobAssignments({
   dialogMembers,
   setLiveJob,
 }: Pick<JobDetailAssignmentsInput, 'dialogMembers' | 'setLiveJob'> & { edit: EditedJob }) {
-  const selectedIds = new Set(selectedEmployeeIds ?? []);
+  // An edit that left the team alone names none: the page keeps the team it read.
+  if (!selectedEmployeeIds) return setLiveJob((current) => ({ ...current, ...updatedJob }));
+  const selectedIds = new Set(selectedEmployeeIds);
   const memberLookup = new Map(dialogMembers.map((member) => [member.userId, member]));
   setLiveJob((current) => replaceJobAssignmentsAfterEdit(current, updatedJob, selectedIds, memberLookup));
 }

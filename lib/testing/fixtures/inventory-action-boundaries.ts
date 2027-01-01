@@ -158,7 +158,8 @@ const adjust = [
 ] as const;
 const changeForeignLine = [
   'updateJobMaterialLine',
-  () => updateJobMaterialLine({ lineId: foreignLineId, plannedQuantity: 3 }),
+  () =>
+    updateJobMaterialLine({ lineId: foreignLineId, plannedQuantity: 3, expected: { plannedQuantity: 2 } }),
 ] as const;
 const deleteForeignLine = ['deleteJobMaterialLine', () => deleteJobMaterialLine(foreignLineId)] as const;
 const officeOnly = [
@@ -351,11 +352,14 @@ await assertRefused(
   'reads',
 );
 
-// Büro neither changes nor removes another organization's material line: the change does not find it,
-// and the one removing call names the caller's organization.
-await assertRefused(world, [changeForeignLine], { success: false, error: 'line_not_found' }, 'reads');
+// Both calls must name the caller's organization when a foreign line is refused.
 refuseForeignIds(world, new Map([[foreignLineId, 'line_not_found']]));
-await assertRefused(world, [deleteForeignLine], { success: false, error: 'line_not_found' }, 'one-call');
+await assertRefused(
+  world,
+  [changeForeignLine, deleteForeignLine],
+  { success: false, error: 'line_not_found' },
+  'one-call',
+);
 
 // A line with recorded use stays on its job: remove_job_material_line refuses
 // it in its one call, under the caller's organization and actor.

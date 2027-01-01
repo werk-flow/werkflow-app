@@ -1,4 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
+import type { ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import type { Database, Json } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
 import type { z } from '@/lib/zod';
@@ -77,6 +78,7 @@ export type ClientFollowUp = {
   note: string | null;
   ownerUserId: string;
   ownerName: string;
+  /** Whether the owner is an Admin or Büro member with current access. */
   ownerIsActiveManager: boolean;
   dueAt: string;
   status: FollowUpStatus;
@@ -89,12 +91,6 @@ export type ClientFollowUp = {
   completedAt: string | null;
   cancelledBy: string | null;
   cancelledAt: string | null;
-};
-
-export type FollowUpOwner = {
-  userId: string;
-  name: string;
-  role: 'admin' | 'buero';
 };
 
 const COMMUNICATION_CHANNELS = ['phone', 'email', 'sms', 'letter', 'in_person'] as const;
@@ -181,7 +177,8 @@ export type CommunicationGuidance = {
 export type CustomerRelationshipBundle = {
   timeline: TimelinePage;
   followUps: ClientFollowUp[];
-  followUpOwners: FollowUpOwner[];
+  /** Who can take over a follow-up. */
+  followUpOwners: ManagerAssigneeOption[];
   communicationSettings: CommunicationSettings | null;
   communicationPreferences: CommunicationPreference[];
 };

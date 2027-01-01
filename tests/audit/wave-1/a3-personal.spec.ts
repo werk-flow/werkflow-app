@@ -70,7 +70,7 @@ import {
   informationalCalendarEvent,
   todayOvertime,
 } from '../support/a3-steps';
-import { waitForRouteIntercept } from '../support/network';
+import { removeRoute, waitForRouteIntercept } from '../support/network';
 
 // A3 — Personal (P1-03, P1-04, P1-05). The edge cases, role variants and
 // list values around the golden journeys: the full master-data form with its
@@ -181,7 +181,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
       await adminPage.waitForURL(/\/mitarbeiter\/[0-9a-f-]{36}/);
     } finally {
       releaseSuggestion();
-      await adminPage.unroute('**/api/background-read?*');
+      await removeRoute(adminPage, '**/api/background-read?*');
     }
 
     const a3RecordId = adminPage.url().match(/\/mitarbeiter\/([0-9a-f-]{36})/)?.[1];

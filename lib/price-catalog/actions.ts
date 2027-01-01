@@ -111,6 +111,7 @@ export async function createLeistung(
 }
 
 /** Changes number, name, description, kind and tax rate of an active Leistung; its unit and prices stay. */
+// separate-writes: one-write-retried — The first update matched no row and wrote nothing. The second attempt compares the edits with the new row.
 export async function updateLeistung(
   rawInput: UpdateLeistungInput,
 ): Promise<ActionResult<{ leistungId: string; updatedAt: string }>> {
@@ -122,31 +123,63 @@ export async function updateLeistung(
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     const admin = createSupabaseAdminClient();
-    const { data, error } = await admin
-      .from('leistungen')
-      .update({
-        leistung_number: input.leistungNumber,
-        name: input.name,
-        description: input.description,
-        kind: input.kind,
-        tax_rate_basis_points: input.taxRateBasisPoints,
-        updated_by: userId,
-      })
-      .eq('organization_id', orgId)
-      .eq('id', input.leistungId)
-      .is('archived_at', null)
-      .select('id, updated_at');
-    if (error?.code === '23505') return { success: false, error: 'leistung_number_taken' };
-    if (error) {
-      logError('updateLeistung: update failed', error);
-      return { success: false, error: 'save_failed' };
+    const fields = [
+      ['leistung_number', input.leistungNumber],
+      ['name', input.name],
+      ['description', input.description],
+      ['kind', input.kind],
+      ['tax_rate_basis_points', input.taxRateBasisPoints],
+    ] as const;
+    const changes = fields.flatMap(([column, change]) =>
+      change && change.value !== change._expected ? [{ column, ...change }] : [],
+    );
+    // Compare text here: a full description is too long for a PostgREST filter URL.
+    // If a write changed the stamp after the read, compare again once against the new row.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { data: current, error: readError } = await admin
+        .from('leistungen')
+        .select('id, updated_at, leistung_number, name, description, kind, tax_rate_basis_points')
+        .eq('organization_id', orgId)
+        .eq('id', input.leistungId)
+        .is('archived_at', null)
+        .maybeSingle();
+      if (readError) {
+        logError('updateLeistung: read failed', readError);
+        return { success: false, error: 'save_failed' };
+      }
+      if (!current) return { success: false, error: 'leistung_not_found' };
+
+      const pending = changes.filter(({ column, value }) => current[column] !== value);
+      if (pending.length === 0) {
+        revalidatePath(LEISTUNGEN_PATH);
+        return { success: true, leistungId: current.id, updatedAt: current.updated_at };
+      }
+      if (pending.some(({ column, _expected }) => current[column] !== _expected))
+        return { success: false, error: 'leistung_changed' };
+
+      const { data, error } = await admin
+        .from('leistungen')
+        .update({
+          ...Object.fromEntries(pending.map(({ column, value }) => [column, value])),
+          updated_by: userId,
+        })
+        .eq('organization_id', orgId)
+        .eq('id', input.leistungId)
+        .is('archived_at', null)
+        .eq('updated_at', current.updated_at)
+        .select('id, updated_at');
+      if (error?.code === '23505') return { success: false, error: 'leistung_number_taken' };
+      if (error) {
+        logError('updateLeistung: update failed', error);
+        return { success: false, error: 'save_failed' };
+      }
+      const [updated] = data;
+      if (updated) {
+        revalidatePath(LEISTUNGEN_PATH);
+        return { success: true, leistungId: updated.id, updatedAt: updated.updated_at };
+      }
     }
-    // The Leistung's stamp is its transaction's start time, which its signal carries too: the saving
-    // tab skips that echo (lib/realtime/own-writes.ts).
-    const [updated] = data;
-    if (!updated) return { success: false, error: 'leistung_not_found' };
-    revalidatePath(LEISTUNGEN_PATH);
-    return { success: true, leistungId: updated.id, updatedAt: updated.updated_at };
+    return { success: false, error: 'leistung_changed' };
   } catch (error) {
     logError('updateLeistung: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

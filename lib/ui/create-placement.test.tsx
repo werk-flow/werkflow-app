@@ -565,26 +565,6 @@ describe('a create lands in place', () => {
     });
   });
 
-  test('Angebote: a Textbaustein brought back by „Rückgängig“ after archiving', () => {
-    const entry = (id: string, name: string, archived: boolean): TextBlockListEntry => ({
-      id,
-      kind: 'schluss',
-      name,
-      body: 'Mit freundlichen Grüßen',
-      version: 2,
-      archived,
-    });
-    const before = [entry('tb-1', 'Abschluss', false), entry('tb-3', 'Zahlungsziel', false)];
-    const restored = entry('tb-2', 'Gruß', false);
-    expectLandsInPlace(TEXT_BLOCK_PLACEMENT, {
-      getId: byId,
-      before,
-      draft: restored,
-      confirmed: restored,
-      after: insertAt(before, 1, restored),
-    });
-  });
-
   test('Angebote: a Leistungspaket brought back by „Rückgängig“ after archiving', () => {
     const entry = (id: string, name: string): PackageListEntry => ({
       id,

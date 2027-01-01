@@ -1,12 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
 import { StatusPill } from '@/components/ui/badge';
 import { LiveDot } from '@/components/ui/live-dot';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { useActiveJobs } from '@/hooks/use-active-jobs';
 import { getJobDisplayTitle, type Job, type Project } from '@/lib/jobs/types';
 import { jobDetailHref } from '@/lib/jobs/routes';
@@ -14,57 +11,36 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { jobStatusPill } from '@/components/auftraege/job-status';
 
-type ProjectDetailChildJobsCardProps = {
-  jobs: Job[];
-  project: Pick<Project, 'id' | 'projectNumber'>;
-  isAdminOrManager: boolean;
-  onAssignJobs: () => void;
-  /** The member read failed: a new job cannot be created until it loads. */
-  membersFailed: boolean;
-};
+type ProjectJobRowProps = { job: Job; project: Pick<Project, 'id' | 'projectNumber'> };
 
+/** The jobs of the project an employee works on. */
 export function ProjectDetailChildJobsCard({
   jobs,
   project,
-  isAdminOrManager,
-  onAssignJobs,
-  membersFailed,
-}: ProjectDetailChildJobsCardProps) {
+}: {
+  jobs: Job[];
+  project: ProjectJobRowProps['project'];
+}) {
+  const { activeJobIds } = useActiveJobs();
   return (
     <div className="rounded-lg border bg-card">
-      <div className="flex items-center justify-between border-b px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <h3 className="text-sm font-semibold">
-          {isAdminOrManager ? 'Aufträge in diesem Projekt' : 'Deine Aufträge in diesem Projekt'}{' '}
-          <span className="text-muted-foreground">({jobs.length})</span>
+          Deine Aufträge in diesem Projekt <span className="text-muted-foreground">({jobs.length})</span>
         </h3>
-        {isAdminOrManager && (
-          <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={() => onAssignJobs()}>
-            <Plus className="size-3" />
-            Zuweisen
-          </Button>
-        )}
       </div>
-
-      {membersFailed && (
-        <RegionLoadError title="Die Mitarbeiterliste konnte nicht geladen werden" className="m-3">
-          Neue Aufträge kannst du anlegen, sobald sie wieder geladen ist.
-        </RegionLoadError>
-      )}
-
       {jobs.length === 0 ? (
         <EmptyState
           size="compact"
           className="p-4"
           title="Noch keine Aufträge in diesem Projekt."
           reason="Ein Projekt bündelt mehrere Aufträge; diesem ist noch keiner zugeordnet."
-          nextStep={
-            isAdminOrManager ? 'Ordne Aufträge über „Zuweisen“ zu.' : 'Das Büro ordnet die Aufträge zu.'
-          }
+          nextStep="Das Büro ordnet die Aufträge zu."
         />
       ) : (
         <div className="space-y-2 p-3">
           {jobs.map((job) => (
-            <ChildJobRow key={job.id} job={job} project={project} />
+            <ChildJobRow key={job.id} job={job} project={project} active={activeJobIds.has(job.id)} />
           ))}
         </div>
       )}
@@ -72,8 +48,7 @@ export function ProjectDetailChildJobsCard({
   );
 }
 
-function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' | 'projectNumber'> }) {
-  const { activeJobIds } = useActiveJobs();
+function ChildJobRow({ job, project, active }: ProjectJobRowProps & { active: boolean }) {
   const href = jobDetailHref(job, project);
 
   return (
@@ -86,7 +61,7 @@ function ChildJobRow({ job, project }: { job: Job; project: Pick<Project, 'id' |
               <span className="line-clamp-2 break-words" title={getJobDisplayTitle(job)}>
                 {getJobDisplayTitle(job)}
               </span>
-              {activeJobIds.has(job.id) && <LiveDot className="ml-2" />}
+              {active && <LiveDot className="ml-2" />}
             </span>
           </div>
           <div className="mt-0.5 flex items-center gap-2">

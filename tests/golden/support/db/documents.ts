@@ -44,10 +44,14 @@ export async function seedStoredImageDocument(input: {
   jobId?: string;
   equipmentId?: string;
   clientId?: string;
+  /** The stored original, a one-pixel PNG unless the page needs the real format. */
+  jpeg?: Buffer;
   /** The previous program and the number it gave the original. */
   origin?: { sourceSystem: string; sourceReference: string };
 }): Promise<string> {
   const documentId = randomUUID();
+  const body = input.jpeg ?? ONE_PIXEL_PNG;
+  const contentType = input.jpeg ? 'image/jpeg' : 'image/png';
   const storagePath = buildDocumentStoragePath({
     organizationId: input.orgId,
     documentId,
@@ -56,8 +60,8 @@ export async function seedStoredImageDocument(input: {
   await putStorageObject({
     organizationId: input.orgId,
     path: storagePath,
-    body: ONE_PIXEL_PNG,
-    contentType: 'image/png',
+    body,
+    contentType,
   });
   await createAdminClient()
     .rpc(
@@ -71,8 +75,8 @@ export async function seedStoredImageDocument(input: {
         p_original_file_name: input.displayName,
         p_display_name: input.displayName,
         p_category: 'photo',
-        p_mime_type: 'image/png',
-        p_size_bytes: ONE_PIXEL_PNG.byteLength,
+        p_mime_type: contentType,
+        p_size_bytes: body.byteLength,
         p_link_kind: input.jobId ? 'job' : input.equipmentId ? 'equipment' : input.clientId ? 'client' : null,
         p_link_target_id: input.jobId ?? input.equipmentId ?? input.clientId ?? null,
       }),

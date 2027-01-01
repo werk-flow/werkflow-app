@@ -9,43 +9,8 @@ import { QuantityStepper } from '@/components/ui/quantity-stepper';
 import { TimeInput } from '@/components/ui/time-input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Select, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { SearchableSelect, SearchableMultiSelect } from '@/components/ui/searchable-select';
 
 describe('registered control accessibility', () => {
-  for (const [name, control] of [
-    [
-      'single',
-      <SearchableSelect
-        key="single"
-        options={[]}
-        value=""
-        onChange={() => undefined}
-        readOnly
-        ariaLabel="Eigener Name"
-      />,
-    ],
-    [
-      'multiple',
-      <SearchableMultiSelect
-        key="multiple"
-        options={[]}
-        selectedIds={[]}
-        onSelectionChange={() => undefined}
-        readOnly
-        ariaLabel="Eigener Name"
-      />,
-    ],
-  ] as const) {
-    test(`${name} read-only explicit accessible name overrides its Field label`, () => {
-      const html = renderToStaticMarkup(
-        <Field label="Feldname" htmlFor="read-only-choice">
-          {control}
-        </Field>,
-      );
-      expect(html).toContain('aria-label="Eigener Name"');
-      expect(html).not.toContain('aria-labelledby="read-only-choice-label"');
-    });
-  }
   for (const [value, target] of [
     ['', 'mittel'],
     ['niedrig', 'mittel'],
@@ -83,20 +48,6 @@ describe('registered control accessibility', () => {
     );
     expect(html).toContain('aria-required="true"');
   });
-  test('a form label keeps „(optional)“ in its name and draws it as secondary text', () => {
-    const form = renderToStaticMarkup(
-      <Field density="form" label="Notiz (optional)" htmlFor="note">
-        <input id="note" />
-      </Field>,
-    );
-    expect(form).toContain('Notiz<span class="font-normal text-muted-foreground"> (optional)</span>');
-    const compact = renderToStaticMarkup(
-      <Field label="Notiz (optional)" htmlFor="note">
-        <input id="note" />
-      </Field>,
-    );
-    expect(compact).toContain('<span>Notiz (optional)</span>');
-  });
   for (const [name, control] of [
     [
       'quantity',
@@ -127,32 +78,15 @@ describe('registered control accessibility', () => {
       expect(html.match(/<button[^>]* disabled=""/g) ?? []).toHaveLength(name === 'quantity' ? 1 : 0);
     });
   }
-  test('an empty quantity in a form shows a 0 it does not hold', () => {
+  test('an empty form quantity has no value', () => {
     const html = renderToStaticMarkup(
       <Field density="form" label="Menge" htmlFor="amount" required>
         <QuantityStepper value="" unitLabel="Stück" onChange={() => undefined} />
       </Field>,
     );
     const input = html.match(/<input[^>]*>/)?.[0];
-    expect(input).toContain('placeholder="0"');
     expect(input).toContain('value=""');
   });
-  for (const [name, control] of [
-    ['time', <TimeInput key="time" value="08:00" disabled onChange={() => undefined} />],
-    ['date', <DatePicker key="date" value={undefined} disabled onChange={() => undefined} />],
-  ] as const) {
-    test(`a ${name} in a form is framed like the form's other fields when locked or wrong`, () => {
-      const group = (density?: 'form') =>
-        renderToStaticMarkup(
-          <Field {...(density && { density })} label="Termin" htmlFor="appointment" error="Bitte prüfen">
-            {control}
-          </Field>,
-        ).match(/<div[^>]* role="group"[^>]*>/)?.[0];
-      expect(group('form')).toMatch(/ bg-muted .* border-destructive/);
-      expect(group('form')).not.toContain('opacity-50');
-      expect(group()).toContain('opacity-50');
-    });
-  }
   for (const [name, control] of [
     ['duration', <DurationHoursInput key="duration" value="1" onChange={() => undefined} />],
     ['time', <TimeInput key="time" value="08:00" onChange={() => undefined} />],

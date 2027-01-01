@@ -48,6 +48,43 @@ test('the time warning precedes the empty state and disappears when all time is 
   await expect(link).toHaveCount(0);
 });
 
+for (const [label, warning] of [
+  ['Ohne Ende', 'Eine Zeitbuchung ist hier nicht dabei: Sie hat noch kein Ende.'],
+  ['Ohne Freigabe', 'Eine Zeitbuchung ist hier nicht dabei: Sie wartet noch auf Freigabe.'],
+  ['Beides und eine Stunde', '2 Zeitbuchungen sind hier nicht dabei: 1 ohne Ende, 1 noch ohne Freigabe.'],
+] as const) {
+  test(`a half-billed Festpreis keeps the time section for ${label}`, async ({ page }) => {
+    await openContractFixture(page, 'billing-review');
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await expect(row(page, 'Festpreis: Spülkasten tauschen')).toContainText('Offen 240,00 €');
+    const time = page.getByRole('region', { name: 'Arbeitszeit und Fahrtzeit' });
+    await expect(time).toBeVisible();
+    await expect(time.getByText(warning)).toBeVisible();
+    const link = time.getByRole('link', { name: 'Zeiten im Auftrag ansehen' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/auftraege/AUF-2026-031');
+    if (label === 'Beides und eine Stunde') {
+      const approved = time.getByRole('group', { name: 'Arbeitszeit · Lena Monteurin' });
+      await expect(approved.getByText(/Freigegeben 1 Std\b/)).toBeVisible();
+    }
+    await expect(page.getByRole('main').locator('[data-slot="section-error"]')).toHaveCount(0);
+  });
+}
+
+test('a first Festpreis step shows the balance and focuses an excessive amount', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Festpreis öffnen', exact: true }).click();
+  const title = 'Festpreis: Spülkasten tauschen';
+  const group = row(page, title);
+  await expect(group.getByText('Offen 480,00 €', { exact: true })).toBeVisible();
+  await decide(page, title, 'Abrechenbar');
+  const amount = group.getByRole('textbox', { name: 'Betrag netto' });
+  await amount.fill('500,00');
+  await save(page).click();
+  await expect(group.getByText('Gib einen Betrag bis 480,00 € an.')).toBeVisible();
+  await expect(amount).toBeFocused();
+});
+
 test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();
@@ -61,6 +98,8 @@ test('a pristine billing form adopts the refreshed basis version and price befor
 }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Grundlage öffnen', exact: true }).click();
+  await expect(page.getByRole('main').getByText(/^Fassung 1: nach Aufwand\./)).toBeVisible();
+  await expect(visibleText(page, 'Noch keine freigegebene Zeit.', true)).toBeVisible();
   await page.getByRole('button', { name: 'Grundlage aktualisieren', exact: true }).click();
   await decide(page, 'Kupferrohr 15 mm', 'Abrechenbar');
   await save(page).click();

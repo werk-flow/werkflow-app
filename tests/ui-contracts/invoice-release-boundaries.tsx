@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
 import { ReleaseQueue } from '@/components/rechnungen/release-queue';
-import { InvoiceReleasePageSkeleton } from '@/components/rechnungen/release-queue-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -46,8 +45,8 @@ const QUEUES = {
   ],
   Leer: [],
 } satisfies Record<string, ReleaseQueueEntry[]>;
-type View = keyof typeof QUEUES | 'Fehler' | 'Lädt';
-const VIEWS: readonly View[] = ['Gefüllt', 'Auffällige', 'Viele', 'Leer', 'Fehler', 'Lädt'];
+type View = keyof typeof QUEUES | 'Fehler';
+const VIEWS: readonly View[] = ['Gefüllt', 'Auffällige', 'Viele', 'Leer', 'Fehler'];
 
 export function InvoiceReleaseContractFixture(): React.JSX.Element {
   const [view, setView] = useState<View>('Gefüllt');
@@ -61,9 +60,7 @@ export function InvoiceReleaseContractFixture(): React.JSX.Element {
             </Button>
           ))}
         </div>
-        {view === 'Lädt' ? (
-          <InvoiceReleasePageSkeleton />
-        ) : view === 'Fehler' ? (
+        {view === 'Fehler' ? (
           <ReleaseQueue unavailable={<RegionLoadError title="Die Freigabe konnte nicht geladen werden" />} />
         ) : (
           <ReleaseQueue entries={QUEUES[view]} />

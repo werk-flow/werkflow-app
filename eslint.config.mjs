@@ -1545,6 +1545,19 @@ const eslintConfig = defineConfig([
       'playwright-spec/bounded-timeout': 'error',
     },
   },
+  // Both explicit removal and a route's last use must keep interception on.
+  {
+    files: ['tests/**/*.ts'],
+    ignores: [
+      // A measurement-digest input: its bytes are part of every reviewed
+      // performance reference, so its removal changes only with a recalibration.
+      'tests/audit/support/performance-steps.ts',
+    ],
+    plugins: { 'playwright-spec': playwrightSpecRules },
+    rules: {
+      'playwright-spec/no-direct-unroute': 'error',
+    },
+  },
   // Test hygiene (docs/technical/testing.md, Never): every unit test,
   // component contract and browser spec waits on a fact instead of the clock,
   // holds no duration below a fixed number, runs once under its runner's shared

@@ -385,7 +385,7 @@ export async function recordJobMaterialUseAs(
   if (line.status === 'cancelled') return { success: false, error: 'line_cancelled' };
   if (input.expectedItemId) {
     // A line's article changes only while nothing was taken or returned (the
-    // filtered update in updateJobMaterialLine), and taken_quantity only grows.
+    // database's update_job_material_line), and taken_quantity only grows.
     // So the article of a line that took something is the one the use books;
     // a line that took nothing has nothing to use, the database's answer too.
     if (toNumber(line.taken_quantity) <= 0) return { success: false, error: 'use_exceeds_taken' };

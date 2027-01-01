@@ -15,6 +15,7 @@ import {
 } from './action-boundary-world';
 import { embedWorkAccess } from './work-artifact-embeds';
 
+const attemptKey = '90000000-0000-4000-8000-000000000311';
 const jobId = '90000000-0000-4000-8000-000000000101';
 const foreignJobId = '90000000-0000-4000-8000-000000000109';
 const projectId = '90000000-0000-4000-8000-000000000201';
@@ -67,7 +68,7 @@ assert.deepEqual(await actions.reorderJobInstructionItems({ jobId, itemIds: reve
   success: false,
   error: 'not_authorized',
 });
-assert.deepEqual(await actions.createJobInstructionItem({ jobId, content: 'Neu' }), {
+assert.deepEqual(await actions.createJobInstructionItem({ attemptKey, jobId, content: 'Neu' }), {
   success: false,
   error: 'not_authorized',
 });
@@ -89,15 +90,27 @@ assert.deepEqual(
   await actions.reorderProjectInstructionItems({ projectId: foreignProjectId, itemIds: [foreignItemId] }),
   { success: false, error: 'project_not_found' },
 );
-assert.deepEqual(await actions.createJobInstructionItem({ jobId: foreignJobId, content: 'Neu' }), {
-  success: false,
-  error: 'job_not_found',
-});
+assert.deepEqual(
+  await actions.createJobInstructionItem({ attemptKey, jobId: foreignJobId, content: 'Neu' }),
+  {
+    success: false,
+    error: 'job_not_found',
+  },
+);
 assert.deepEqual(await actions.deleteJobInstructionItem({ itemId: foreignItemId }), {
   success: false,
   error: 'item_not_found',
 });
 assert.deepEqual(world.rpcCalls, [], 'a refused caller reaches no database function');
+
+for (const key of [{}, { attemptKey: 'invalid' }]) {
+  const input = { content: 'Step', ...key };
+  const invalid = { success: false, error: 'invalid_input' };
+  assert.deepEqual(
+    await Reflect.apply(actions.createJobInstructionItem, null, [{ jobId, ...input }]),
+    invalid,
+  );
+}
 
 // Each change is one function call for the caller's organization and the verified list.
 assert.deepEqual(await actions.reorderJobInstructionItems({ jobId, itemIds: reversed }), { success: true });
@@ -126,23 +139,46 @@ assert.deepEqual(await actions.reorderJobInstructionItems({ jobId, itemIds: [ite
 });
 world.rpc = () => ({ data: null, error: { message: 'item_not_found' } });
 assert.deepEqual(
-  await actions.createJobInstructionItem({ jobId, content: ' Neu ', afterItemId: foreignItemId }),
+  await actions.createJobInstructionItem({ attemptKey, jobId, content: ' Neu ', afterItemId: foreignItemId }),
   {
     success: false,
     error: 'item_not_found',
   },
 );
 assert.deepEqual(world.rpcCalls.at(-1), {
-  name: 'create_job_instruction_item',
+  name: 'create_instruction_item_once',
   args: {
     p_organization_id: ORGANIZATION_A,
     p_job_id: jobId,
+    p_project_id: null,
+    p_attempt_key: attemptKey,
     p_actor_id: CALLER_ID,
     p_content: 'Neu',
     p_after_item_id: foreignItemId,
   },
 });
+world.rpc = () => ({ data: null, error: { message: 'attempt_changed' } });
+assert.deepEqual(await actions.createProjectInstructionItem({ projectId, attemptKey, content: ' Step ' }), {
+  success: false,
+  error: 'attempt_changed',
+});
+assert.deepEqual(world.rpcCalls.at(-1), {
+  name: 'create_instruction_item_once',
+  args: {
+    p_organization_id: ORGANIZATION_A,
+    p_actor_id: CALLER_ID,
+    p_attempt_key: attemptKey,
+    p_job_id: null,
+    p_project_id: projectId,
+    p_content: 'Step',
+    p_after_item_id: null,
+  },
+});
 world.rpc = () => ({ data: null, error: { message: 'foreign key violation' } });
+assert.deepEqual(await actions.createProjectInstructionItem({ projectId, attemptKey, content: 'Step' }), {
+  success: false,
+  error: 'create_failed',
+});
 assert.deepEqual(await actions.reorderJobInstructionItems({ jobId, itemIds: reversed }), {
   success: false,
   error: 'reorder_failed',
@@ -199,8 +235,9 @@ world.rpc = () => ({ data: createdId, error: null });
 const changes = {
   reorderJobInstructionItems: () => actions.reorderJobInstructionItems({ jobId, itemIds: reversed }),
   reorderProjectInstructionItems: () => actions.reorderProjectInstructionItems({ projectId, itemIds: [] }),
-  createJobInstructionItem: () => actions.createJobInstructionItem({ jobId, content: 'Neu' }),
-  createProjectInstructionItem: () => actions.createProjectInstructionItem({ projectId, content: 'Neu' }),
+  createJobInstructionItem: () => actions.createJobInstructionItem({ attemptKey, jobId, content: 'Neu' }),
+  createProjectInstructionItem: () =>
+    actions.createProjectInstructionItem({ attemptKey, projectId, content: 'Neu' }),
   updateJobInstructionItemContent: () =>
     actions.updateJobInstructionItemContent({ itemId: createdId, content: 'Neu' }),
   updateInstructionItemDetails: saveDetails,

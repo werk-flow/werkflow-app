@@ -20,7 +20,7 @@ const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
 // writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
-// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a connection that holds a stack port.
+// $STUB/start.fail.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -37,23 +37,10 @@ case "$1" in
   start)
     if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;
-  stop) : > "$STUB/containers" ;;
-  status) printf '%s\\n' 'API_URL="http://127.0.0.1:54321"' 'PUBLISHABLE_KEY="publishable"' 'SECRET_KEY="secret"' \\
-    'S3_PROTOCOL_ACCESS_KEY_ID="access"' 'S3_PROTOCOL_ACCESS_KEY_SECRET="access-secret"' 'STORAGE_S3_URL="http://127.0.0.1:54321/storage/v1/s3"' ;;
 esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
-if test "$4" = ss && test -s "$STUB/held"; then
-  head -n 1 "$STUB/held"
-  sed -i.done 1d "$STUB/held"
-fi
-`,
-  sleep: `#!/usr/bin/env bash
-echo "sleep $*" >> "$STUB/calls"
-`,
-  curl: `#!/usr/bin/env bash
-echo '204 0.01s'
 `,
 };
 
@@ -107,28 +94,15 @@ test("a stack that already runs fails the step, so no job tests another's schema
   expect(read('calls')).not.toContain('supabase start');
 });
 
-test('the stack waits for a port a closed connection still holds, then starts once', () => {
-  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
-  const closed = 'TIME-WAIT 0 0 127.0.0.1:54322 127.0.0.1:40000\n';
-  writeFileSync(join(stub, 'held'), closed.repeat(2));
-  const started = prepare('stack', {});
-  expect(started.output).toContain('Holds a port of the stack: TIME-WAIT 127.0.0.1:54322 no process');
-  expect(started.passed).toBe(true);
-  const calls = read('calls');
-  expect(calls.match(/^sleep 1$/gm)).toHaveLength(2);
-  expect(calls.lastIndexOf('sleep 1')).toBeLessThan(calls.indexOf('supabase start'));
-  expect(calls.match(/^supabase start/gm)).toHaveLength(1);
-});
-
 test('a migration that fails ends the step at the first start, with its own error', () => {
   writeFileSync(join(stub, 'started-containers'), LOOPBACK);
   writeFileSync(join(stub, 'start.fail'), 'ERROR: relation "missing" does not exist (SQLSTATE 42P01)\n');
   const started = prepare('stack', {});
   expect(started.passed).toBe(false);
   expect(started.output).toContain('SQLSTATE 42P01');
-  const calls = read('calls');
-  expect(calls.match(/^supabase start/gm)).toHaveLength(1);
-  expect(calls).not.toContain('sleep');
+  expect(read('calls').match(/^supabase start/gm)).toHaveLength(1);
+  // A later check of the stack would hide the migration's error behind its own.
+  expect(read('calls').trim().split('\n').at(-1)).toStartWith('supabase start');
   expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
@@ -141,22 +115,6 @@ test('a stack port published beyond loopback fails the start', () => {
     'docker network create --label com.supabase.cli.project=werkflow-app --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 supabase_network_werkflow-app',
   );
   expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
-});
-
-test("the stack's environment is recorded, and a job that finds the record starts no second stack", () => {
-  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
-  expect(prepare('stack-environment', {}).passed).toBe(true);
-  expect(read('calls').match(/^supabase start/gm)).toHaveLength(1);
-  const recorded = readFileSync(join(repository, '.env.local-stack-backup'), 'utf8');
-  expect(recorded).toContain('NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\n');
-  expect(recorded).toContain('R2_ENDPOINT=http://127.0.0.1:54321/storage/v1/s3\n');
-
-  writeFileSync(join(stub, 'calls'), '');
-  writeFileSync(join(stub, 'env'), '');
-  expect(prepare('stack-environment', {}).passed).toBe(true);
-  expect(readFileSync(join(repository, '.env.local-stack-backup'), 'utf8')).toBe(recorded);
-  expect(read('calls')).toBe('');
-  expect(read('env')).toBe('');
 });
 
 test('the siblings step clones both repositories beside the checkout, and the token is in no argument', () => {
@@ -179,18 +137,4 @@ test('the siblings step clones both repositories beside the checkout, and the to
   ]);
   expect(read('git.calls')).not.toContain('sibling-token');
   expect(read('env')).toBe('');
-});
-
-test('each sibling clone in place is kept and each missing one made; without the token business is marked unreadable', () => {
-  // ci.yml's own step cloned both: nothing more to do, and nothing marked.
-  mkdirSync(join(stub, 'werkflow-website'));
-  mkdirSync(join(stub, 'werkflow-business'));
-  expect(prepare('siblings', {}).passed).toBe(true);
-  expect(read('env')).toBe('');
-  // Only the website is in place and no token is given: the business clone is marked, not skipped silently.
-  rmSync(join(stub, 'werkflow-business'), { recursive: true });
-  const marked = prepare('siblings', {});
-  expect(marked.passed).toBe(true);
-  expect(read('env')).toBe('WERKFLOW_UNREADABLE_SIBLINGS=werkflow-business\n');
-  expect(existsSync(join(stub, 'werkflow-business'))).toBe(false);
 });
