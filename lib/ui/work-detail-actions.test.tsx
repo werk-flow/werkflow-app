@@ -220,6 +220,7 @@ test('a released Übergabe stays open to look at, and is no next step', () => {
   );
   expect(page.split('href="/auftraege/projekt/PRJ-2026-001/uebergabe"')).toHaveLength(2);
   expect(page.split('data-testid="work-handover-summary"')[1]).toContain('>Übergabe ansehen<');
+  expect(page).toContain('Nächster Schritt: Keine offene Aktion');
 });
 
 test('a failed refresh keeps the last Übergabe with its retry, and recommends it no longer', () => {
