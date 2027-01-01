@@ -46,6 +46,11 @@ begin
         and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
         and t.tgfoid='app_private.emit_realtime_deletion()'::regprocedure)
   ) then raise exception 'published_table_missing_deletion_trigger'; end if;
+  -- profiles is not published, yet its deletion must reach members who never got a profile signal.
+  if not exists (select 1 from pg_trigger t where t.tgrelid='public.profiles'::regclass
+    and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
+    and t.tgfoid='app_private.emit_realtime_deletion()'::regprocedure)
+  then raise exception 'profiles_missing_deletion_trigger'; end if;
   -- An organization's deletion removes thousands of rows in one statement;
   -- the WHEN clause skips the per-row call for them before it is made.
   if exists (select 1 from pg_trigger t
@@ -131,14 +136,6 @@ declare
   member constant uuid := '57000000-0000-0000-0000-000000000002';
   outsider constant uuid := '57000000-0000-0000-0000-000000000003';
 begin
-  if has_column_privilege('authenticated', 'public.profiles', 'organization_id', 'INSERT,UPDATE')
-    or exists (select 1 from public.profiles where id = manager and organization_id is not null)
-  then raise exception 'profile_filter_column_must_be_empty_and_read_only'; end if;
-  begin
-    update public.profiles set organization_id = org where id = manager;
-    raise exception 'profile_accepted_organization';
-  exception when check_violation then null; end;
-
   -- All three request the same organization, including the other organization's Admin.
   insert into realtime.subscription (subscription_id, entity, claims, filters)
     select receiver, format('%I.%I', schemaname, tablename)::regclass,
@@ -146,10 +143,6 @@ begin
       array[row('organization_id', 'eq', org::text, false)::realtime.user_defined_filter]
     from pg_publication_tables cross join unnest(array[manager, member, outsider]) receiver
     where pubname = 'supabase_realtime' and schemaname = 'public';
-  -- A second tab for the same Admin still binds profiles without a filter.
-  insert into realtime.subscription (subscription_id, entity, claims)
-    values ('57000000-0000-0000-0000-000000000004', 'public.profiles',
-      jsonb_build_object('role', 'authenticated', 'sub', manager));
   update public.profiles set first_name = 'Neu' where id = manager;
 end $$;
 
@@ -164,20 +157,45 @@ language sql as $$
       'columns', jsonb_build_array(
         jsonb_build_object('name', 'id', 'type', 'uuid', 'value', row_id),
         jsonb_build_object('name', 'organization_id', 'type', 'uuid', 'value',
-          case when source <> 'profiles' then '57000000-0000-0000-0000-000000000010' end))
+          '57000000-0000-0000-0000-000000000010'))
     )) delivery cross join lateral unnest(delivery.subscription_ids) receiver
     where delivery.errors = '{}' and receiver between '57000000-0000-0000-0000-000000000001'
-      and '57000000-0000-0000-0000-000000000004' order by receiver
+      and '57000000-0000-0000-0000-000000000003' order by receiver
   );
 $$;
 
 savepoint active_member;
+-- profiles itself is not published: each change of a person must reach their colleague as a signal.
 do $$
 declare
   org constant uuid := '57000000-0000-0000-0000-000000000010';
   manager constant uuid := '57000000-0000-0000-0000-000000000001';
   member constant uuid := '57000000-0000-0000-0000-000000000002';
-  legacy constant uuid := '57000000-0000-0000-0000-000000000004';
+  change text;
+  previous tid;
+  signal tid;
+begin
+  foreach change in array array['name', 'picture', 'deleted login'] loop
+    select ctid into previous from public.profile_signals where id = member and organization_id = org;
+    if change = 'name' then
+      update public.profiles set last_name = 'Neu' where id = member;
+    elsif change = 'picture' then
+      update public.profiles set avatar_path = 'example.png' where id = member;
+    else
+      update public.profiles set email = null, avatar_path = null, login_deleted_at = now() where id = member;
+    end if;
+    select ctid into signal from public.profile_signals where id = member and organization_id = org;
+    if signal is null or signal is not distinct from previous
+      or pg_temp.live_receivers('profile_signals', member) is distinct from array[manager, member]
+    then raise exception 'profile_change_missed_a_colleague_or_reached_an_outsider: %', change; end if;
+  end loop;
+end $$;
+rollback to savepoint active_member;
+do $$
+declare
+  org constant uuid := '57000000-0000-0000-0000-000000000010';
+  manager constant uuid := '57000000-0000-0000-0000-000000000001';
+  member constant uuid := '57000000-0000-0000-0000-000000000002';
   notice uuid;
   target uuid;
   employee uuid;
@@ -186,8 +204,6 @@ begin
     and table_name = 'clients' and row_id = '57000000-0000-0000-0000-000000000020';
   select id into strict target from public.employment_target_signals where organization_id = org and user_id = member;
   select id into strict employee from public.employee_records where organization_id = org and user_id = member;
-  if pg_temp.live_receivers('profiles', manager) is distinct from array[legacy]
-  then raise exception 'only_legacy_binding_should_receive_raw_profile'; end if;
   if pg_temp.live_receivers('profile_signals', manager) is distinct from array[manager, member]
     or pg_temp.live_receivers('realtime_deletions', notice) is distinct from array[manager, member]
   then raise exception 'live_profile_and_deletion_must_reach_only_current_members'; end if;
