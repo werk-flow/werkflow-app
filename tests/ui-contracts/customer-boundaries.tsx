@@ -160,6 +160,7 @@ export function CreateClientContractFixture(): React.JSX.Element {
 
 declare global {
   interface Window {
+    uiContractClientNoteChangedElsewhere?: () => void;
     uiContractClientDeliveryChangedElsewhere?: () => void;
     /** Each move of focus out of a dialog, named by the control it went to. */
     uiContractDialogFocusLeaks: string[] | undefined;
@@ -325,6 +326,14 @@ const followUp: CustomerRelationshipBundle['followUps'][number] = {
 /** The same customer while loading and after all of its reads settle. */
 export function CustomerWorkContractFixture(): React.JSX.Element {
   const [failed, setFailed] = useState(false);
+  const [client, setClient] = useState<Client>(workClient);
+  useEffect(() => {
+    window.uiContractClientNoteChangedElsewhere = () =>
+      setClient({ ...workClient, notes: 'Office', customerNumber: 'KD-10013' });
+    return () => {
+      delete window.uiContractClientNoteChangedElsewhere;
+    };
+  }, []);
   const [recordFailed, setRecordFailed] = useState(false);
   const [requestsFailed, setRequestsFailed] = useState(false);
   const [ownerHasAccess, setOwnerHasAccess] = useState(true);
@@ -346,7 +355,7 @@ export function CustomerWorkContractFixture(): React.JSX.Element {
                 recordFailed
                   ? null
                   : {
-                      client: workClient,
+                      client,
                       archivedAt: null,
                       sourceNumber: null,
                       relations: { contacts: [], sites: [] },

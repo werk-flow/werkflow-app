@@ -77,7 +77,11 @@ function LeistungenList(): React.JSX.Element {
           !params.leer &&
           entry.archived === (query.view === 'archiviert') &&
           entry.name.toLocaleLowerCase('de').includes(query.search.toLocaleLowerCase('de')),
-      ).map((entry) => ({ ...entry })),
+      ).map((entry) =>
+        params.revised && entry.id === 'monteur'
+          ? { ...entry, description: 'B', taxRateBasisPoints: 700 }
+          : { ...entry },
+      ),
     });
   return (
     <LeistungenContent

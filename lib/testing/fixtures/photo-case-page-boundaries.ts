@@ -79,7 +79,7 @@ const request = {
   caller_phone: '0170 5550109',
   caller_address: 'Musterweg 5, 50667 Köln',
   summary: 'Heizung: Es tropft.',
-  details: 'Es tropft.\nSeit gestern.\n\nNachgereicht am 04.12.2026:\nUnten links.',
+  details: 'Es tropft.\nSeit gestern.\n\nWas geht nicht? Beides\n\nNachgereicht am 04.12.2026:\nUnten links.',
   status: 'umgewandelt',
   converted_job_id: JOB,
   converted_project_id: null,
@@ -96,6 +96,7 @@ const world = installActionWorld({
     photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
     photoCaseRow(FOREIGN_CASE, ORGANIZATION_B, { received_at: AT, request_id: id('11'), topic: 'heizung' }),
   ].map((row) => photoCaseProgressRow(row)),
+  photo_cases: [{ id: SENT_CASE, organization_id: ORGANIZATION_A, answers: { betroffen: 'beides' } }],
   photo_case_rounds: [
     {
       id: ANSWERED,
@@ -230,7 +231,12 @@ assert.deepEqual(
 assert.deepEqual(sent.missingMotifs, ['Anzeige oder nasse Stelle']);
 assert.deepEqual(sent.work, { label: 'Auftrag A-2026-0031', href: '/auftraege/A-2026-0031' });
 assert.equal(sent.deletionBlocker, 'photo_case_has_work');
-assert.deepEqual([sent.sentAt, sent.concern, sent.missing], [AT, 'Es tropft.\nSeit gestern.', null]);
+assert.deepEqual([sent.sentAt, sent.missing], [AT, null]);
+assert.deepEqual(sent.concern, {
+  words: 'Es tropft.\nSeit gestern.',
+  answers: [{ label: 'Was geht nicht?', value: 'Beides' }],
+  below: '',
+});
 // The answer stands under its request. Its photo came two days before it was sent and says so; nothing checks it.
 const answer = {
   id: ANSWERED,
@@ -332,6 +338,7 @@ const withoutPhoto = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
 assert.equal(withoutPhoto?.sent?.photos[0]?.url, null);
 for (const table of [
   'photo_case_progress',
+  'photo_cases',
   'photo_case_rounds',
   'photo_case_files',
   'photo_case_tokens',

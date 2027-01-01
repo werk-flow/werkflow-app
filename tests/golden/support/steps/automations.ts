@@ -44,6 +44,24 @@ export async function openPhotoCaseDeletion(page: Page): Promise<Locator> {
   return page.getByRole('menuitem', { name: 'Löschen', exact: true });
 }
 
+/** The case's PDF from the press to the finished file. */
+export const casePdfDialog = (page: Page): Locator =>
+  page.getByRole('dialog', { name: 'Als PDF', exact: true });
+
+/** A phone holds the page's actions in the menu of its header. */
+const onPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 0) < 768;
+
+/** What keeps the focus around the PDF: „Als PDF“, or on a phone the menu that holds it. */
+export const casePdfButton = (page: Page): Locator =>
+  page.getByRole('button', { name: onPhone(page) ? 'Weitere Aktionen' : 'Als PDF', exact: true });
+
+/** „Als PDF“, with the phone's menu opened first. */
+export async function casePdfTrigger(page: Page): Promise<Locator> {
+  if (!onPhone(page)) return casePdfButton(page);
+  await casePdfButton(page).click();
+  return page.getByRole('menuitem', { name: 'Als PDF', exact: true });
+}
+
 export const askCustomerButton = (page: Page): Locator =>
   page.getByRole('button', { name: 'Noch etwas anfordern', exact: true }).filter({ visible: true });
 

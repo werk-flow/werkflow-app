@@ -27,7 +27,10 @@ const proposedNote: AiToolRow = {
     expiresAt: '2099-01-01T00:00:00.000Z',
     kind: 'memory',
     title: 'Was WerkFlow KI sich merkt',
-    fields: [{ label: 'Neu', value: 'Kurze Antworten, bitte.', change: 'added' }],
+    fields: [
+      { label: 'Entfällt', value: 'Ausführliche Antworten, bitte.', change: 'removed' },
+      { label: 'Neu', value: 'Kurze Antworten, bitte.', change: 'added' },
+    ],
     result: null,
   },
 };
@@ -45,6 +48,9 @@ test('a note proposed to an employee waits in the reopened panel with both its b
     .getByRole('dialog', { name: 'WerkFlow KI', exact: true })
     .getByRole('region', { name: 'Vorschlag: Merken' });
   await expect(card.getByText('Kurze Antworten, bitte.')).toBeVisible();
+  await expect(card.getByText('Entfällt', { exact: true })).toBeVisible();
+  await expect(card.getByText('Ausführliche Antworten, bitte.')).toBeVisible();
+  await expect(card.getByText('noch nicht gemerkt')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Merken', exact: true })).toBeEnabled();
   await expect(card.getByRole('button', { name: 'Ändern', exact: true })).toBeEnabled();
 });

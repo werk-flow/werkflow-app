@@ -5,7 +5,7 @@ import { jobStatusPill } from '@/components/auftraege/job-status';
 import { StatusPill } from '@/components/ui/badge';
 import { useCallback, type ReactNode } from 'react';
 import { TextLink } from '@/components/ui/text-link';
-import { MetadataSaveError, type MetadataField } from '@/components/shared/metadata-section';
+import { MetadataSaveError, savedAsOpened, type MetadataField } from '@/components/shared/metadata-section';
 import { updateJob } from '@/lib/jobs/actions';
 import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import { formatSiteAddress } from '@/lib/clients/types';
@@ -39,12 +39,6 @@ type JobDetailFieldContext = {
 /** A refused inline save: the section names a colleague's change, any other failure gets its general sentence. */
 function jobSaveError(error: string, message: string): Error {
   return error === 'job_changed' ? new MetadataSaveError(CHANGED_MEANWHILE) : new Error(message);
-}
-
-/** Every save of a job field names the value its editor opened with. */
-function savedAsOpened(field: MetadataField): MetadataField {
-  if (!field.editableConfig) return field;
-  return { ...field, editableConfig: { ...field.editableConfig, savesAsOpened: true } };
 }
 
 /** The job number and, when set, the number in the previous system; both change in the edit dialog. */

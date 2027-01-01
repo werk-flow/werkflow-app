@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { removeRoute } from '../audit/support/network';
+import { removeRoute, routeFirst } from '../audit/support/network';
 import { clockDock, clockStatus, runningClockLauncher } from '../golden/support/steps/time-clock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
@@ -214,7 +214,7 @@ test('three outbox scripts failing across reconnect still send the kept clock-in
     const request = Promise.withResolvers<Route>();
     pending.push(request.promise);
     await page.route(url, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
-    await page.route(url, (route) => request.resolve(route), { times: 1 });
+    await routeFirst(page, 1, url, (route) => request.resolve(route));
   }
 
   await tapStartOffline(page, server);

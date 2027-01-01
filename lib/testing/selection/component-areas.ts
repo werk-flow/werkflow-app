@@ -158,6 +158,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'busy-elements',
       'wait-line',
       'global-search',
+      'header-slot-hydration',
       'hydration-settle',
       'interaction',
       'interaction-audit',

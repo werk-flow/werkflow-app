@@ -9,7 +9,7 @@ import {
 } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { UserProfileProvider } from '@/components/user/user-profile-context';
+import { UserProfileProvider } from '@/components/user/user-profile-provider';
 import { readTodayOnDevice, saveTodayOnDevice } from '@/lib/field-sync/device/today-store';
 import { claimToday } from '@/lib/field-sync/device/today-sync';
 import { clearTodayOnDevice } from '@/lib/field-sync/device/today-wipe';
