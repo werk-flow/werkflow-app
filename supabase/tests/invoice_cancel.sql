@@ -725,11 +725,52 @@ begin
 end;
 $$;
 
--- Deleting an organization removes its invoices and their links with it.
+-- A line of an issued invoice goes only inside a cascade and only for an organization the deletion's setting
+-- names: not by a direct delete under that setting, and not in a trigger while it names another organization.
+select set_config('app.deleting_organization_ids', '38080000-0000-4000-8000-000000000010', true);
+select pg_temp.expect_refusal('a direct line delete under the organization deletion setting',
+  format('delete from public.invoice_lines where invoice_id = %L', pg_temp.id('kept')), 'invoice_issued');
+create temp table nested_delete (invoice_id uuid) on commit drop;
+create function pg_temp.delete_lines_nested() returns trigger language plpgsql as $$
+begin
+  delete from public.invoice_lines where invoice_id = new.invoice_id;
+  return new;
+end;
+$$;
+create trigger delete_lines_nested after insert on nested_delete
+  for each row execute function pg_temp.delete_lines_nested();
+select set_config('app.deleting_organization_ids', '38080000-0000-4000-8000-000000000011', true);
+select pg_temp.expect_refusal('a nested line delete while another organization is deleted',
+  format('insert into nested_delete values (%L)', pg_temp.id('kept')), 'invoice_issued');
+select set_config('app.deleting_organization_ids', '', true);
+
+-- Deleting an organization removes its invoices and their links with it, also when the lines go before the
+-- invoices, as in a database restored from a logical dump (werk-flow/werkflow-planning#1142). The cascades run
+-- in the order of their triggers' names, which end in a number that grows with each new key.
+set constraints all immediate;
+alter table public.invoice_lines drop constraint invoice_lines_organization_id_fkey,
+  add constraint invoice_lines_organization_id_fkey foreign key (organization_id)
+    references public.organizations (id) on delete cascade;
+alter table public.invoices drop constraint invoices_organization_id_fkey,
+  add constraint invoices_organization_id_fkey foreign key (organization_id)
+    references public.organizations (id) on delete cascade;
+do $$
+begin
+  if (select array_agg(key.conrelid::regclass::text order by cascade.tgname)
+      from pg_trigger cascade join pg_constraint key on key.oid = cascade.tgconstraint
+      where cascade.tgrelid = 'public.organizations'::regclass
+        and cascade.tgfoid = 'pg_catalog."RI_FKey_cascade_del"'::regproc
+        and key.conrelid in ('public.invoices'::regclass, 'public.invoice_lines'::regclass))
+    is distinct from array['invoice_lines', 'invoices'] then
+    raise exception 'the lines'' cascade does not come before the invoices''';
+  end if;
+end;
+$$;
 delete from public.organizations where id = '38080000-0000-4000-8000-000000000010';
 do $$
 begin
-  if exists (select 1 from public.invoices where organization_id = '38080000-0000-4000-8000-000000000010') then
+  if exists (select 1 from public.invoices where organization_id = '38080000-0000-4000-8000-000000000010')
+    or exists (select 1 from public.invoice_lines where organization_id = '38080000-0000-4000-8000-000000000010') then
     raise exception 'organization teardown left invoice rows';
   end if;
 end;
