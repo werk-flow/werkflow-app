@@ -10,11 +10,11 @@ const JOB_NUMBER = 'AUF-2026-0910';
 const NESTED_JOB_NUMBER = 'AUF-2026-0911';
 const PROJECT_NUMBER = 'PRJ-2026-0910';
 
-/** Finishes a job or project as the office does, through the product's own function. */
-async function finishWork(world: TestWorld, type: 'job' | 'project', id: string): Promise<void> {
+/** Finishes a job as the office does, through the product's own function. Its project follows its jobs. */
+async function finishJob(world: TestWorld, id: string): Promise<void> {
   const server = createAdminClient();
   const { data: work } = await server
-    .from(type === 'job' ? 'jobs' : 'projects')
+    .from('jobs')
     .select('execution_version')
     .eq('id', id)
     .eq('organization_id', world.orgId)
@@ -26,7 +26,7 @@ async function finishWork(world: TestWorld, type: 'job' | 'project', id: string)
       .rpc('transition_work_execution', {
         p_organization_id: world.orgId,
         p_actor_id: world.users.admin.id,
-        p_target_type: type,
+        p_target_type: 'job',
         p_target_id: id,
         p_expected_version: version,
         p_to_state: state,
@@ -37,7 +37,11 @@ async function finishWork(world: TestWorld, type: 'job' | 'project', id: string)
   }
 }
 
-/** Every role's case shares the world, so a later case finds the finished work there. Returns the single job's id. */
+/**
+ * Every role's case shares the world, so a later case finds the finished work there. The single job is finished
+ * last: one that is not finished comes from a case that failed halfway, and its taken number fails this case too.
+ * Returns the single job's id.
+ */
 async function prepareFinishedWork(world: TestWorld): Promise<string> {
   const { clientId } = await prepareLayoutDetails(world);
   const server = createAdminClient();
@@ -46,6 +50,7 @@ async function prepareFinishedWork(world: TestWorld): Promise<string> {
     .select('id')
     .eq('organization_id', world.orgId)
     .eq('job_number', JOB_NUMBER)
+    .eq('execution_state', 'execution_complete')
     .maybeSingle()
     .throwOnError();
   if (existing) return existing.id;
@@ -90,9 +95,8 @@ async function prepareFinishedWork(world: TestWorld): Promise<string> {
     { job_id: nestedJobId },
     { project_id: projectId },
   ]);
-  await finishWork(world, 'job', jobId);
-  await finishWork(world, 'job', nestedJobId);
-  await finishWork(world, 'project', projectId);
+  await finishJob(world, nestedJobId);
+  await finishJob(world, jobId);
   return jobId;
 }
 
