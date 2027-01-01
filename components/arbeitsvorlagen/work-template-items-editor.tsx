@@ -117,7 +117,9 @@ export function ItemsEditor({
     <Section
       title="Arbeitsschritte"
       note="Sie stehen später am Auftrag oder Projekt unter „Arbeitsschritte“."
-      {...(editable && { action: { label: 'Arbeitsschritt', icon: Plus, outline: true, onClick: addItem } })}
+      {...(editable && {
+        action: { label: 'Arbeitsschritt', icon: Plus, outline: true as const, onClick: addItem },
+      })}
       state={{
         kind: 'ready',
         content: (

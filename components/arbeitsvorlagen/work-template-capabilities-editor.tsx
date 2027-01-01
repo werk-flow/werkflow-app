@@ -57,7 +57,9 @@ export function CapabilitiesEditor({
     <Section
       title="Geplante Qualifikationen"
       note="Bei Aufträgen fließen diese Anforderungen in die bestehende Besetzungsprüfung ein."
-      {...(editable && { action: { label: 'Qualifikation', icon: Plus, outline: true, onClick: add } })}
+      {...(editable && {
+        action: { label: 'Qualifikation', icon: Plus, outline: true as const, onClick: add },
+      })}
       state={{
         kind: 'ready',
         content: (

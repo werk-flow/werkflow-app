@@ -90,7 +90,7 @@ export function MaterialsEditor({
     <Section
       title="Geplantes Material"
       note="Mengen werden geplant, nicht reserviert oder ausgebucht."
-      {...(editable && { action: { label: 'Material', icon: Plus, outline: true, onClick: add } })}
+      {...(editable && { action: { label: 'Material', icon: Plus, outline: true as const, onClick: add } })}
       state={{
         kind: 'ready',
         content: (
