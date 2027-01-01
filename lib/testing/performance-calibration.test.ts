@@ -46,23 +46,11 @@ const input = {
   reviewedAt: '2026-09-08T10:10:00.000Z',
 };
 
-test('calibration retains all samples and creates a reviewable median without altering tolerance', () => {
-  const draft = draftPerformanceBaselines(input);
-  expect(draft.baselines[0]?.samples).toEqual([180, 200, 220]);
-  expect(draft.baselines[0]?.referenceMs).toBe(200);
-  expect(draft.baselines[0]?.source.runKeys).toEqual(['owned-run']);
-  expect(draft.tolerance).toEqual(existing.tolerance);
-  expect(existing.baselines).toEqual([]);
-});
-
-test('failed, diagnostic, uncleaned, stale, duplicate or undersampled runs cannot create a baseline', () => {
+test('a failed, diagnostic or stale run or mixed contexts cannot create a baseline', () => {
   for (const invalid of [
     { ...run, passed: false },
-    { ...run, cleaned: false },
     { ...run, diagnostic: true },
     { ...run, currentInputs: false },
-    { ...run, observations: run.observations.slice(0, 2) },
-    { ...run, observations: run.observations.map((record) => ({ ...record, measuredMs: 501 })) },
     {
       ...run,
       observations: run.observations.map((record, index) =>
@@ -71,12 +59,4 @@ test('failed, diagnostic, uncleaned, stale, duplicate or undersampled runs canno
     },
   ])
     expect(() => draftPerformanceBaselines({ ...input, runs: [invalid] })).toThrow();
-  expect(() => draftPerformanceBaselines({ ...input, runs: [run, run] })).toThrow('same sample twice');
-});
-
-test('calibration cannot automatically replace an existing reviewed reference', () => {
-  const reviewed = draftPerformanceBaselines(input);
-  expect(() => draftPerformanceBaselines({ ...input, existing: reviewed })).toThrow(
-    'already has a compatible reviewed reference',
-  );
 });

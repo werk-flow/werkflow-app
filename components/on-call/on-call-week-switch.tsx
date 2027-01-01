@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { formatGermanDateRange } from '@/lib/utils';
+
+import { HandoverPlace, WEEK_RANGE_SKELETON, WeekSwitchFrame } from './on-call-week-frame';
 
 const WEEK_PATH = '/service/bereitschaft';
 const weekHref = (monday: string): string => `${WEEK_PATH}?woche=${monday}`;
@@ -19,18 +20,24 @@ function WeekArrow({ href, label, children }: { href: string | null; label: stri
 }
 
 /** The week on screen with the way to its neighbours. `monday` is null while the week loads. */
-export function OnCallWeekSwitch({ monday, handover }: { monday: string | null; handover?: ReactNode }) {
+export function OnCallWeekSwitch({
+  monday,
+  onHandOver,
+}: {
+  monday: string | null;
+  onHandOver?: (() => void) | undefined;
+}) {
   return (
-    <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
+    <WeekSwitchFrame>
       <WeekArrow href={monday && weekHref(addLocalDays(monday, -7))} label="Vorige Woche">
         <ChevronLeft aria-hidden="true" />
       </WeekArrow>
       {monday ? (
-        <p className="min-w-0 text-sm font-medium tabular-nums">
+        <p className="text-sm font-medium tabular-nums">
           {formatGermanDateRange(monday, addLocalDays(monday, 6))}
         </p>
       ) : (
-        <Skeleton className="h-5 w-44" />
+        WEEK_RANGE_SKELETON
       )}
       <WeekArrow href={monday && weekHref(addLocalDays(monday, 7))} label="Nächste Woche">
         <ChevronRight aria-hidden="true" />
@@ -44,7 +51,12 @@ export function OnCallWeekSwitch({ monday, handover }: { monday: string | null; 
           Diese Woche
         </Button>
       )}
-      {handover && <div className="md:hidden">{handover}</div>}
-    </nav>
+      <HandoverPlace empty={monday !== null && !onHandOver}>
+        <Button variant="outline" disabled={!onHandOver} onClick={onHandOver}>
+          <ArrowRightLeft aria-hidden="true" />
+          Übergeben
+        </Button>
+      </HandoverPlace>
+    </WeekSwitchFrame>
   );
 }

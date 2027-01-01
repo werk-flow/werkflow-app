@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Label } from '@/components/ui/label';
+import { SectionError } from '@/components/ui/section-error';
+import type { ReadFailure } from '@/hooks/use-client-read';
 import type { InventoryLocation, InventoryPickerOption } from '@/lib/inventory/types';
 import { INVENTORY_PICKER_PAGE_SIZE } from '@/lib/inventory/types';
 import { cn } from '@/lib/utils';
@@ -45,6 +47,8 @@ type MaterialSelectionDialogProps = {
   setDialog: (dialog: MaterialDialogState | null) => void;
   items: InventoryPickerOption[];
   locations: InventoryLocation[];
+  /** The catalog read of the page failed; the dialog keeps what it knows and retries. */
+  catalogFailure: ReadFailure | null;
   isSaving: boolean;
   /** The office sees supplier details; a field worker never does. */
   isAdminOrManager: boolean;
@@ -109,6 +113,7 @@ type MaterialDialogEditor = ReturnType<typeof materialDialogEditor>;
 function MaterialCatalogColumn({
   dialog,
   items,
+  catalogFailed,
   showSupplier,
   isSearching,
   searchFailed,
@@ -120,6 +125,7 @@ function MaterialCatalogColumn({
   'items' | 'isSearching' | 'searchFailed' | 'onRetrySearch' | 'supplierCatalog'
 > & {
   dialog: MaterialDialogState;
+  catalogFailed: boolean;
   showSupplier: boolean;
   editor: MaterialDialogEditor;
 }) {
@@ -137,6 +143,7 @@ function MaterialCatalogColumn({
       // A full page means the catalog may hold more than the list shows.
       hasMoreItems={matchingItems.length >= INVENTORY_PICKER_PAGE_SIZE}
       isSearching={isSearching}
+      catalogFailed={catalogFailed}
       searchFailed={searchFailed}
       onRetrySearch={onRetrySearch}
       onAdd={editor.addItem}
@@ -182,6 +189,7 @@ export function MaterialSelectionDialog({
   setDialog,
   items,
   locations,
+  catalogFailure,
   isSaving,
   isAdminOrManager,
   isSearching,
@@ -192,13 +200,15 @@ export function MaterialSelectionDialog({
 }: MaterialSelectionDialogProps) {
   if (!dialog) return null;
 
-  const currentDialog = dialog;
-  const mode = currentDialog.mode;
-  const canAddMultiple = mode === 'plan' || mode === 'take';
-  const catalog = materialDialogCatalog(currentDialog);
-  const editor = materialDialogEditor(currentDialog, setDialog, { locations, mode, canAddMultiple });
-
+  const { mode } = dialog;
   const { title, description } = getMaterialDialogCopy(mode);
+  // A use books on the line itself and picks nothing from the catalog.
+  const pickerFailure = mode === 'use' ? null : catalogFailure;
+  const canAddMultiple = mode === 'plan' || mode === 'take';
+  const catalog = materialDialogCatalog(dialog);
+  const twoColumns = catalog === 'catalog' || catalog === 'locked';
+  const fullWidth = cn(twoColumns && 'lg:col-span-2');
+  const editor = materialDialogEditor(dialog, setDialog, { locations, mode, canAddMultiple });
 
   return (
     <Dialog open onOpenChange={(open) => !open && setDialog(null)} pending={isSaving}>
@@ -219,14 +229,15 @@ export function MaterialSelectionDialog({
           <DialogBody
             className={cn(
               'grid grid-cols-1 gap-5 py-1',
-              (catalog === 'catalog' || catalog === 'locked') &&
-                'lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]',
+              twoColumns && 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.9fr)]',
             )}
           >
+            {pickerFailure && <SectionError failure={pickerFailure} className={fullWidth} />}
             {catalog === 'catalog' && (
               <MaterialCatalogColumn
-                dialog={currentDialog}
+                dialog={dialog}
                 items={items}
+                catalogFailed={catalogFailure !== null}
                 showSupplier={isAdminOrManager}
                 isSearching={isSearching}
                 searchFailed={searchFailed}
@@ -238,11 +249,11 @@ export function MaterialSelectionDialog({
             {catalog === 'locked' && <LockedItemNotice />}
 
             <SelectedMaterialPositions
-              rows={currentDialog.rows}
+              rows={dialog.rows}
               items={items}
               locations={locations}
               mode={mode}
-              canRemove={(canAddMultiple || mode === 'edit') && currentDialog.rows.length > 1}
+              canRemove={(canAddMultiple || mode === 'edit') && dialog.rows.length > 1}
               onUpdateRow={editor.updateRow}
               onRemoveRow={editor.removeRow}
             />
@@ -251,9 +262,7 @@ export function MaterialSelectionDialog({
               <FurtherMaterialButton onClick={() => editor.patchDialog({ catalogOpen: true })} />
             )}
 
-            <ErrorText className={cn((catalog === 'catalog' || catalog === 'locked') && 'lg:col-span-2')}>
-              {currentDialog.error}
-            </ErrorText>
+            <ErrorText className={fullWidth}>{dialog.error}</ErrorText>
           </DialogBody>
 
           <MaterialDialogFooter mode={mode} isSaving={isSaving} onCancel={() => setDialog(null)} />

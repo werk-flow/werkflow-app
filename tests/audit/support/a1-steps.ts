@@ -1,11 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { WORK_EXECUTION_LABELS } from '../../../lib/work-lifecycle/types';
 import { materialRowLocation, materialRowQuantity } from '../../golden/support/steps/inventory';
 import { settledBeforeTimeout } from '../../golden/support/steps/interaction';
-import { detailsRegion, retryDialogTransaction } from '../../golden/support/steps/shared';
+import { retryDialogTransaction } from '../../golden/support/steps/shared';
 import {
   lifecycleAction,
+  lifecycleState,
   transitionWork,
   workLifecycleCard,
 } from '../../golden/support/steps/work-lifecycle';
@@ -62,10 +62,7 @@ export async function bookMaterialDialog(
 /** The work states a1 specs move a fresh job into. */
 type SettableJobState = 'in_progress' | 'execution_complete';
 
-/**
- * Moves a not-started job to the work state through the lifecycle card and
- * checks that its Details card shows that state.
- */
+/** Move a new job through the lifecycle and wait for its confirmed state. */
 export async function setJobStatus(page: Page, state: SettableJobState): Promise<void> {
   if (state === 'in_progress') {
     await transitionWork(page, 'not_started', 'in_progress');
@@ -77,7 +74,7 @@ export async function setJobStatus(page: Page, state: SettableJobState): Promise
     if (canStart) await transitionWork(page, 'not_started', 'in_progress');
     await transitionWork(page, 'in_progress', 'execution_complete');
   }
-  await expect(detailsRegion(page.getByRole('main'))).toContainText(WORK_EXECUTION_LABELS[state]);
+  await expect(lifecycleState(page, state)).toBeVisible();
 }
 
 export async function expectSignedWindowOpen(page: Page, clickDownload: () => Promise<void>): Promise<void> {

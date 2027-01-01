@@ -99,11 +99,6 @@ describe('a member read', () => {
     expect(refused([member(READ)], { debt: { ...debt, 'public.gone(uuid)': 1 } })).toBe(1);
     expect(refused([member(READ)], { debt: {} })).toBe(1);
   });
-
-  test('stays unseen in dynamic SQL and behind a view (enforcement-ladder-backlog.md)', () => {
-    expect(refused([member("execute 'select 1 from public.organization_members';")])).toBe(0);
-    expect(refused([member('perform 1 from public.member_overview m where m.user_id = p_id;')])).toBe(0);
-  });
 });
 
 describe('a reason', () => {
@@ -174,7 +169,8 @@ describe('a reason', () => {
     expect(check('member-read', [excused, 'alter function public.f(uuid) stable;'])).toEqual([
       expect.stringContaining(`${NEW}_planted.sql cannot lock`),
     ]);
-    expect(check('member-read', [excused, 'alter function public.f(uuid) owner to postgres;'])).toEqual([]);
+    for (const same of ['owner to postgres', 'volatile'])
+      expect(check('member-read', [excused, `alter function public.f(uuid) ${same};`]), same).toEqual([]);
   });
 });
 

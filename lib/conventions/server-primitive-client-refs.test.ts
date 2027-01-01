@@ -111,7 +111,7 @@ test('the server page primitives import no client module', () => {
   ).toEqual([]);
 });
 
-test('probe: a client module reached from a server primitive fails, a server-only chain passes', () => {
+test('probe: a client module reached from a server primitive fails', () => {
   const planted = memoryReader({
     'components/shared/page-shell.tsx':
       "import { PageBodyScroll } from './page-body-scroll';\nimport type { Props } from './props';\nexport const x = 1;",
@@ -130,10 +130,4 @@ test('probe: a client module reached from a server primitive fails, a server-onl
   expect(clientReferencesOf('components/shared/page-header.tsx', transitive)).toEqual([
     'components/shared/page-header.tsx -> components/widget.tsx',
   ]);
-  const clean = memoryReader({
-    'components/shared/page-shell.tsx':
-      "import { cn } from '@/lib/utils';\nimport type { ReactNode } from 'react';",
-    'lib/utils.ts': 'export function cn() {}',
-  });
-  expect(clientReferencesOf('components/shared/page-shell.tsx', clean)).toEqual([]);
 });

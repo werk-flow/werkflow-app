@@ -22,11 +22,6 @@ import {
   settlePage,
 } from '../support/visual-references';
 import { prepareVisualWorld, standaloneReplacements, visualReplacements } from '../support/visual-fixtures';
-import { LAYOUTS, layoutWidths } from '../../../lib/testing/drift/layouts';
-import { CONVERTED_SCREENS } from '../../../lib/testing/drift/screen-table';
-import { COMPANY_SCREENS } from '../support/company/screens';
-import { inEachCompanyView } from '../support/company/views';
-import { expectNoDrift } from '../support/drift/check';
 import { switchScheme } from '../../../lib/testing/scheme';
 
 // Visual references (release mode only): one reference per page family
@@ -35,8 +30,6 @@ import { switchScheme } from '../../../lib/testing/scheme';
 // family renders its desktop and its phone reference, each in light and dark
 // mode. The app families run in `APP_FAMILY_RUN_ORDER`, the calendar last.
 // docs/technical/standards-audit.md owns the acceptance and update rules.
-// Each converted company screen is held to Grundlagen and its pattern here too
-// (lib/testing/drift/screen-table.ts), so every product change checks it.
 // Tag: @AUDIT-VISUAL.
 
 type Replacements = readonly (readonly [string, string])[];
@@ -136,20 +129,4 @@ test.describe('@AUDIT-VISUAL rendered references of every page family', () => {
       }
     });
   }
-});
-
-test.describe('@AUDIT-VISUAL converted screens hold to Grundlagen and their pattern', () => {
-  for (const screen of COMPANY_SCREENS.filter(({ id }) => CONVERTED_SCREENS.includes(id)))
-    test(`${screen.id} has no drift`, async ({ rolePage, browser, baseURL, world }, testInfo) => {
-      const layout = LAYOUTS[screen.id];
-      await inEachCompanyView(
-        { rolePage, browser, baseURL, world },
-        screen,
-        async ({ page, width, scheme }) => {
-          await expectNoDrift(page, testInfo, screen.id, { width, scheme });
-          await screen.check?.(page, { width, scheme });
-        },
-        layout ? layoutWidths(layout) : undefined,
-      );
-    });
 });

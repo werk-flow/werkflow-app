@@ -145,3 +145,7 @@ test('a rollback cannot edit frozen reports, bypass decisions or mistake a decis
 test('a rollback cannot open an ended session by overlooking its mark', async () => {
   expect(await extraSources()).toContainEqual({ type: 'contents', id: 'sessionEndMark', contents: '1' });
 });
+
+test('a rollback cannot send a time whose stop waits beside the database', async () => {
+  expect(await extraSources()).toContainEqual({ type: 'contents', id: 'timeStopStore', contents: '1' });
+});

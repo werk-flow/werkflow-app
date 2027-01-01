@@ -6,10 +6,12 @@ import { openContractFixture } from './open-fixture';
 // Include the sidebar, page insets and scrollbar. The office pane at 768 px is only 446 px wide.
 const officePane = '@media (min-width: 768px) { main { padding-inline: 280px 42px; } }';
 
-/** A resize resolves before the page has its new width, so a measurement must wait for that width. */
+/** A resize resolves before the page has its new width and layout, so a measurement must wait for both. */
 async function resizeTo(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  // Across a breakpoint `useMediaQuery` renders again after the width changes, before the next animation frame.
+  await page.evaluate(() => new Promise(requestAnimationFrame));
 }
 
 async function historyFrame(corrections: Locator, entries: Locator): Promise<LoadingFrame> {
@@ -56,7 +58,7 @@ for (const role of ['employee', 'buero'] as const) {
     { total: own ? 1 : 2, submitted: own ? 'own' : 'office' },
     { total: 4 },
   ] as const) {
-    test(`${role} history stays in place as ${corrections.total} corrections arrive`, async ({ page }) => {
+    test(`${role} history stays in place around ${corrections.total} corrections`, async ({ page }) => {
       await page.addInitScript((data) => {
         window.holdHistory = true;
         // A full office page has only the short action. The other cases include two stacked actions.
@@ -68,120 +70,158 @@ for (const role of ['employee', 'buero'] as const) {
         extraCss: appFonts() + 'main { padding-inline: 1rem; }' + (own ? '' : officePane),
       });
       const requests = page.getByRole('region', { name: 'Zeitkorrekturen', exact: true });
-      const entries = page.getByRole('region', { name: 'Zeiteinträge', exact: true });
+      const entries = page.getByRole('region', {
+        name: 'Zeiteinträge',
+        exact: true,
+        includeHidden: true,
+      });
       await expect(requests.locator('[aria-busy=true]')).toBeVisible();
-      await expect(entries.locator('[data-skeleton]:visible')).not.toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
-      const measure = async (state: 'loading' | 'entriesOnly' | 'ready') => {
+      const measure = async (widths: readonly number[]) => {
         const frames = new Map<number, LoadingFrame>();
-        for (const width of [320, 375, 640, 768, 1280, 1920]) {
+        for (const width of widths) {
           await resizeTo(page, width);
-          const frame = await historyFrame(requests, entries);
-          frames.set(width, frame);
-          if (!('submitted' in corrections)) continue;
-          if (state !== 'ready') {
-            const summaries = requests.locator('li[data-skeleton]:visible');
-            await expect(summaries).toHaveCount(3);
-            await expect(requests.getByRole('button', { includeHidden: true })).toHaveCount(0);
-            if (width <= 768)
-              await expect(summaries.locator('[data-slot="skeleton"]:visible')).toHaveCount(6);
-          }
-          // Narrow office review buttons start below the scroll pane. The wide pane shows one set.
-          if (!own && width <= 768) continue;
-          const placeholderRow = own
-            ? entries.locator('#history-day-loading-0 + div > [data-skeleton]:first-child')
-            : requests.locator('li[data-skeleton]:visible');
-          const readyRow = own
-            ? entries.locator('[data-time-entry="correction:day:start"]')
-            : requests.getByTestId('time-correction-history-1');
-          const actions = (own ? state === 'loading' : state !== 'ready')
-            ? placeholderRow.locator(':scope > :last-child > [data-slot="skeleton"]:visible')
-            : readyRow.getByRole('button');
-          const boxes = await actions.evaluateAll((buttons) =>
-            buttons.map((button) => {
-              const { x, y, width, height } = button.getBoundingClientRect();
-              return { x, y, width, height };
-            }),
-          );
-          expect(boxes, `${state} at ${width} px`).toHaveLength(own ? 2 : 4);
-          for (const [index, box] of boxes.entries()) frame.parts[`action ${index}`] = box;
+          frames.set(width, await historyFrame(requests, entries));
         }
         return frames;
       };
-      const loading = await measure('loading');
-      await page.evaluate(() => window.releaseHistory());
-      await expect(entries.locator('[data-time-entry]:visible')).not.toHaveCount(0);
-      const entriesOnly = await measure('entriesOnly');
+      // Beside the entries the corrections move nothing, so both load in view. Above them they hold the entries back.
+      const beside = own ? [1280, 1920] : [];
+      const above = [320, 375, 640, 768, 1280, 1920].filter((width) => !beside.includes(width));
+      const early = await measure(beside);
+      for (const width of above) {
+        await resizeTo(page, width);
+        await expect(entries).toBeHidden();
+      }
       await page.evaluate(() => window.releaseCorrections());
       await expect(requests.locator('[aria-busy=true]')).toHaveCount(0);
       await expect(requests.locator('[data-testid^="time-correction-"]')).toHaveCount(corrections.total);
-      const ready = await measure('ready');
-      for (const [width, frame] of ready) {
-        for (const [state, before] of Object.entries({ loading, entriesOnly })) {
+      const loading = await measure([...above, ...beside]);
+      await page.evaluate(() => window.releaseHistory());
+      await expect(entries.locator('[data-time-entry]:visible')).not.toHaveCount(0);
+      const ready = await measure([...above, ...beside]);
+      for (const [width, frame] of ready)
+        for (const [state, before] of Object.entries({ early, loading })) {
           const previous = before.get(width);
-          if (!previous) throw new Error('Missing history measurement');
-          expect.soft(frameBreaches(previous, frame), `${width} px from ${state}`).toEqual([]);
+          if (previous) expect.soft(frameBreaches(previous, frame), `${width} px from ${state}`).toEqual([]);
         }
-      }
-      if (corrections.total === 4) {
-        await page.setViewportSize({ width: 375, height: 812 });
-        const more = requests.getByRole('button', { name: 'Alle anzeigen', exact: true });
-        // End must scroll the collapsed phone preview, even when the media query changes after resize.
-        await expect(more).toBeVisible();
-        await expect(more).toHaveAttribute('aria-expanded', 'false');
-        const list = requests.getByRole('region', { name: 'Korrekturliste' });
-        await list.focus();
-        await page.keyboard.press('End');
-        await expect(more).toBeInViewport({ ratio: 1 });
-        await more.press('Enter');
-        await page.keyboard.press('Tab');
-        const fourth = requests.getByTestId('time-correction-history-4');
-        const answer = fourth.getByRole('textbox', { name: 'Antwort' });
-        await expect(answer).toBeFocused();
-        await expect(answer).toBeInViewport({ ratio: 1 });
-        await answer.press('Tab');
-        await page.keyboard.press('Tab');
-        await expect(fourth.getByRole('button', { name: 'Erneut einreichen' })).toBeInViewport({ ratio: 1 });
-      }
     });
   }
-}
 
-test('the narrow office table keeps both times and the long correction action inside their columns', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await openContractFixture(page, 'entry-history-admin', {
-    stylesheet: true,
-    extraCss: appFonts() + officePane,
-  });
-  const region = page.getByRole('region', { name: 'Tabelle', exact: true });
-  const row = region.locator('[data-time-entry="correction:day:drive"]');
-  const action = row.getByRole('button', { name: 'Tätigkeit danach korrigieren' });
-  await expect(action).toBeEnabled();
-  await page.evaluate(() => document.fonts.ready);
-  expect(await region.evaluate((node) => node.clientWidth)).toBe(446);
-  const cells = row.getByRole('cell');
-  for (const name of ['07.09.2026, 09:00', '08.09.2026, 12:00']) {
-    const time = row.getByRole('cell', { name, exact: true });
-    expect(
-      await time.evaluate((node) => {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
-      }),
-      name,
-    ).toBe(1);
-  }
-  expect(
-    await cells.evaluateAll((nodes) =>
-      nodes.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
-    ),
-  ).toEqual([]);
-  await region.evaluate((node) => node.scrollTo(node.scrollWidth, 0));
-  await expect(action).toBeInViewport({ ratio: 1 });
-  expect(await action.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
-});
+  for (const width of [375, 768])
+    for (const total of [1, 2])
+      test(`${role} history at ${width} px shows ${total} corrections in full above entries that appear in place`, async ({
+        page,
+      }) => {
+        await page.addInitScript(
+          ([count, submitted]) => {
+            window.holdHistory = true;
+            window.correctionHistory = { total: count, submitted };
+          },
+          [total, own ? 'own' : 'office'] as const,
+        );
+        await page.setViewportSize({ width, height: 812 });
+        await openContractFixture(page, `entry-history-${role}`, {
+          stylesheet: true,
+          extraCss: appFonts() + 'main { padding-inline: 1rem; }' + officePane,
+        });
+        const requests = page.getByRole('region', { name: 'Zeitkorrekturen', exact: true });
+        const entries = page.getByRole('region', {
+          name: 'Zeiteinträge',
+          exact: true,
+          includeHidden: true,
+        });
+        await expect(requests.locator('[aria-busy=true]')).toBeVisible();
+        await expect(entries.locator('[data-skeleton]')).not.toHaveCount(0);
+        await expect.poll(() => page.evaluate(() => typeof window.releaseHistory)).toBe('function');
+        // The entries are read first, and still wait for the height above them.
+        await page.evaluate(() => window.releaseHistory());
+        await expect(entries.locator('[data-time-entry]')).not.toHaveCount(0);
+        await expect(entries).toBeHidden();
+        await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => window.releaseCorrections());
+        await expect(entries).toBeVisible();
+        const top = () => entries.evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+        const appeared = await top();
+
+        const rows = requests.locator('[data-testid^="time-correction-"]');
+        await expect(rows).toHaveCount(total);
+        const actions = own ? ['Zurückziehen'] : ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben'];
+        for (const row of await rows.all()) {
+          for (const part of [
+            row.getByText('Begründung:', { exact: false }),
+            ...actions.map((name) => row.getByRole('button', { name, exact: true })),
+          ]) {
+            await part.scrollIntoViewIfNeeded();
+            await expect(part).toBeInViewport({ ratio: 1 });
+          }
+        }
+        expect(
+          await requests.evaluate((region) =>
+            [region, ...region.querySelectorAll('*')]
+              .filter((node) => /auto|scroll/.test(getComputedStyle(node).overflowY))
+              .map((node) => node.className),
+          ),
+          'nothing scrolls inside the corrections',
+        ).toEqual([]);
+        expect(Math.abs((await top()) - appeared)).toBeLessThanOrEqual(8);
+
+        // Every entry shows its state and its action without a sideways scroll.
+        const shown = entries.locator('[data-time-entry]').filter({ visible: true });
+        for (const part of [
+          ...(await shown.getByRole('button').all()),
+          ...(own ? [] : await shown.locator('[data-slot=badge]').all()),
+        ]) {
+          await part.scrollIntoViewIfNeeded();
+          await expect(part).toBeInViewport({ ratio: 1 });
+        }
+        expect(
+          await entries.evaluate((region) =>
+            [region, ...region.querySelectorAll('*')]
+              .filter(
+                (node) =>
+                  node.scrollWidth > node.clientWidth && /auto|scroll/.test(getComputedStyle(node).overflowX),
+              )
+              .map((node) => node.className),
+          ),
+        ).toEqual([]);
+      });
+
+  for (const width of [375, 768])
+    test(`${role} history at ${width} px shows its entries when the corrections above them fail to load`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        window.holdHistory = true;
+        window.correctionHistory = { total: 1, fail: true };
+      });
+      await page.setViewportSize({ width, height: 812 });
+      await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: officePane });
+      const requests = page.getByRole('region', { name: 'Zeitkorrekturen', exact: true });
+      const entries = page.getByRole('region', { name: 'Zeiteinträge', exact: true, includeHidden: true });
+      await expect(requests.locator('[aria-busy=true]')).toBeVisible();
+      await expect(entries).toBeHidden();
+      await expect.poll(() => page.evaluate(() => typeof window.releaseHistory)).toBe('function');
+      await page.evaluate(() => window.releaseHistory());
+      await page.evaluate(() => window.releaseCorrections());
+      await expect(requests).toContainText('Die Zeitkorrekturen konnten nicht geladen werden');
+      const shown = entries.locator('[data-time-entry]').filter({ visible: true });
+      await expect(shown).not.toHaveCount(0);
+
+      // The entries stay while the retry reads and when it answers.
+      await page.evaluate(() => {
+        window.correctionHistory = { total: 1 };
+        window.releaseCorrections = () => undefined;
+      });
+      const idle = await page.evaluateHandle(() => window.releaseCorrections);
+      await requests.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+      await expect.poll(() => page.evaluate((held) => window.releaseCorrections !== held, idle)).toBe(true);
+      await expect(shown).not.toHaveCount(0);
+      await page.evaluate(() => window.releaseCorrections());
+      await expect(requests.locator('[data-testid^="time-correction-"]')).toHaveCount(1);
+      await expect(shown).not.toHaveCount(0);
+    });
+}
 
 function correctionBounds(buttons: Locator) {
   return buttons.evaluateAll((nodes) => {
@@ -262,7 +302,8 @@ for (const role of ['employee', 'buero'] as const) {
     for (const [width, before] of loading) {
       await resizeTo(page, width);
       const single = await correctionBounds(buttons);
-      const phone = width < 768;
+      // The office's table needs a wide page. Until then its rows let the action flow below the text.
+      const phone = width < (own ? 768 : 1280);
       const edge = phone ? 'left' : 'right';
       expect(single[edge]).toBe(before[edge]);
       if (!phone && own) expect(single.left).toBeGreaterThanOrEqual(before.lastLeft);

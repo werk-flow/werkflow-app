@@ -120,6 +120,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build reads open requests through it; read_manager_attention_sets replaced it, so drop it in the first migration after the next production release',
   open_supplier_catalog_import:
     'the deployed production build opens a wholesaler delivery through it; open_supplier_catalog_batch replaced it (werk-flow/werkflow-planning#770), so drop it in the first migration after the next production release',
+  save_inventory_item_supplier:
+    'the released app saves a supplier without the shown reference. Drop it after the release that ships save_shown_inventory_item_supplier and move the seed callers to that function',
   remove_inventory_item_supplier:
     'the deployed production build removes a supplier from an article through it; remove_shown_inventory_item_supplier replaced it, so drop it in the first migration after the next production release',
   renew_employee_capability:

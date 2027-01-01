@@ -1,41 +1,45 @@
 'use client';
 
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react';
+import { useContext, useMemo } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { CalendarGrid, CalendarGridHead } from '@/components/shared/calendar-grid';
 import {
-  CalendarGrid,
-  CalendarGridHead,
-  CALENDAR_WEEK_SCROLL_STYLE,
-} from '@/components/shared/calendar-grid';
+  CalendarGridNotice,
+  CalendarPane,
+  CalendarPhoneFrame,
+  CalendarPlanNotice,
+  CalendarPlanPart,
+  CalendarPlanRow,
+  CalendarPlanText,
+} from '@/components/shared/calendar-plan';
 import { VisitLegend } from '@/components/shared/calendar-visit';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
-import { ScrollRegion } from '@/components/ui/scroll-region';
-import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
 import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
+import { scopedEntries, scopedJobs } from '@/lib/calendar/member-scope';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
-import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { useCalendarAnnounce } from './surface/live-region';
 import { loadingPhoneWeek, PhoneDates } from './board/phone-week-parts';
-import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
-import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
+import { knownDayLabel } from '@/lib/calendar/header-labels';
+import { calendarAnchorDate } from '@/lib/calendar/navigation';
+import { toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
 import { CalendarColumn, CalendarQueueContext } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
-import { CalendarRetry } from './calendar-read-error';
 import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
 import type { CalendarOverlays } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { CalendarViewState } from './use-calendar-view-state';
+import { useTodayJump } from './use-today-jump';
 import type { ParkFlowState } from './use-park-flow';
 
 type CalendarSurfaceProps = {
@@ -88,26 +92,15 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
     <>
       {!showUnavailable && !staleWeek && !inPanel && readError}
       {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
-      <div
-        className={cn('flex flex-1', staleWeek ? 'min-h-16' : 'min-h-0')}
-        {...unconfirmedMarker(unconfirmed)}
-      >
+      <CalendarPlanRow stale={staleWeek} unconfirmed={unconfirmed}>
         <CalendarColumn>
           {staleWeek && !queue?.phone && readError}
-          <ScrollRegion
-            name="calendar"
-            axes="both"
-            focusable={{ label: 'Kalenderansicht' }}
-            className={cn(
-              'flex-1 overscroll-none transition-opacity',
-              inert && 'opacity-60',
-              queue?.phone && '[overflow-anchor:none]',
-            )}
-            data-calendar-scroll-container=""
-            style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
-            aria-busy={isReloading || undefined}
-            inert={inert || undefined}
-            ref={scrollContainerRef}
+          <CalendarPane
+            week={surface.viewState.view === 'week'}
+            phoneQueue={!!queue?.phone}
+            busy={isReloading}
+            inert={inert}
+            scrollerRef={scrollContainerRef}
           >
             <CalendarPlan
               surface={surface}
@@ -115,7 +108,7 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
               showUnavailable={showUnavailable}
               error={showUnavailable && !inPanel ? readError : null}
             />
-          </ScrollRegion>
+          </CalendarPane>
         </CalendarColumn>
         {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
           <DispatchPanel
@@ -139,10 +132,8 @@ export function CalendarBody(props: CalendarBodyProps): React.JSX.Element {
             onScheduleJob={(job) => setScheduleParkedJob(job)}
           />
         )}
-      </div>
-      {/* The phone queue comes before retry in the tab order. Lay the notice above
-          the plan after the old slot has saved its focus and visible bounds. */}
-      {staleWeek && queue?.phone && <div className="order-first">{readError}</div>}
+      </CalendarPlanRow>
+      {staleWeek && queue?.phone && readError}
     </>
   );
 }
@@ -164,14 +155,9 @@ function useCalendarNotice({
   const unavailable = showUnavailable ? viewState.view : null;
   const title = calendarReadFailure(calendarStale, data.parkingFailed, unavailable, staleWeek);
   const inset = inPanel || unavailable === 'week';
-  // A stale plan is inert. Keep focus in its notice until the plan can receive it.
-  const Notice = staleWeek ? CalendarRetry : SectionError;
   const readError = title ? (
-    <Notice
-      className={cn(
-        staleWeek ? 'border-b py-2 sm:py-4' : inset ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10',
-        staleWeek && queue?.phone && 'px-4',
-      )}
+    <CalendarPlanNotice
+      place={staleWeek ? (queue?.phone ? 'stale-phone' : 'stale') : inset ? 'pane' : 'page'}
       title={title}
       onRetry={() => {
         if (queue?.active && showUnavailable) scrollContainerRef.current?.focus({ preventScroll: true });
@@ -195,37 +181,48 @@ function CalendarPlan({
   error: React.ReactNode;
 }) {
   const queue = useContext(CalendarQueueContext);
+  const firstFrame = !useHydrated() && !isLoading;
   const content = showUnavailable ? (
-    <FailedSurface {...surface} error={error} />
+    <FailedSurface surface={surface} error={error} />
   ) : isLoading ? (
-    <LoadingSurface {...surface} />
+    <LoadingSurface surface={surface} />
   ) : (
-    <CalendarSurface {...surface} />
+    <CalendarSurface surface={surface} />
   );
-  if (!queue?.active) return content;
-  const { viewState, todayIso } = surface;
+  const { viewState, todayIso, isAdminOrManager } = surface;
+  const ownDay = viewState.view === 'day' && !isAdminOrManager;
+  if (viewState.view !== 'week' && !ownDay) return content;
+  // The server cannot know the width, so CSS shows a phone its own layout until hydration.
   // A resolved week chooses its phone preview after Plantafel has applied the saved filters.
-  const firstWeek = queue.firstFrame && !isLoading && showUnavailable;
+  const firstWeek = firstFrame && !ownDay && showUnavailable;
+  const firstDay = firstFrame && ownDay && !showUnavailable;
   return (
     <>
-      {firstWeek && loadingPhoneWeek(weekColumns(viewState, todayIso), 6, viewState.phoneSelection.date)}
+      {firstWeek &&
+        loadingPhoneWeek(
+          weekColumns(viewState, todayIso),
+          isAdminOrManager ? 6 : 1,
+          viewState.phoneSelection.date,
+        )}
+      {firstDay && (
+        <CalendarPhoneFrame>
+          <LoadingSurface surface={surface} />
+        </CalendarPhoneFrame>
+      )}
       {/* Detach both parts together so the queue can measure focus before the dates disappear. */}
-      {queue.inert && (
-        <div className="contents">
+      {queue?.inert && (
+        <CalendarPlanPart>
           <PhoneDates
             columns={weekColumns(viewState, todayIso)}
             loading="rows"
             selectedDate={viewState.phoneSelection.date}
           />
-        </div>
+        </CalendarPlanPart>
       )}
       {/* Keep the queue outside the inert plan without moving it above the date strip. */}
-      <div
-        inert={queue.inert}
-        className={firstWeek ? 'hidden sm:block' : queue.inert ? 'opacity-60' : 'contents'}
-      >
+      <CalendarPlanPart inert={queue?.inert} phoneHidden={firstWeek || firstDay}>
         {content}
-      </div>
+      </CalendarPlanPart>
     </>
   );
 }
@@ -241,15 +238,10 @@ function weekColumns(viewState: CalendarViewState, todayIso: string) {
   return boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso });
 }
 
-function FailedSurface({
-  phone,
-  viewState,
-  todayIso,
-  data,
-  error,
-}: CalendarSurfaceProps & { error: React.ReactNode }) {
+function FailedSurface({ surface, error }: { surface: CalendarSurfaceProps; error: React.ReactNode }) {
+  const { phone, viewState, todayIso, data } = surface;
   const columns = viewState.view === 'week' ? weekColumns(viewState, todayIso) : null;
-  const notice = error ?? <p className="p-4">Kalender konnte nicht geladen werden.</p>;
+  const notice = error ?? <CalendarPlanText>Kalender konnte nicht geladen werden.</CalendarPlanText>;
   if (!columns) return notice;
   if (!phone)
     return (
@@ -258,7 +250,7 @@ function FailedSurface({
         <CalendarGrid columns={columns} role="table" aria-label="Wochentage">
           <CalendarGridHead columns={columns} loading="rows" />
         </CalendarGrid>
-        <div className="sticky left-0 border-b py-2">{notice}</div>
+        <CalendarGridNotice>{notice}</CalendarGridNotice>
       </>
     );
   return (
@@ -280,17 +272,19 @@ function FailedSurface({
 }
 
 /** The view's frame with the dates and the density it will have. */
-function LoadingSurface({
-  viewState,
-  todayIso,
-  isAdminOrManager,
-}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
+function LoadingSurface({ surface }: { surface: CalendarSurfaceProps }): React.JSX.Element {
+  const { viewState, todayIso, isAdminOrManager, data, currentUserId } = surface;
   const { density } = viewState.preferences;
   return (
     <KalenderContentSkeleton
       view={viewState.view}
       selectedDate={viewState.phoneSelection.date}
       monthAnchor={toLocalDateString(viewState.currentDate)}
+      dayLabel={
+        isAdminOrManager
+          ? undefined
+          : knownDayLabel(data.range, currentUserId, toLocalDateString(viewState.currentDate))
+      }
       isAdminOrManager={isAdminOrManager}
       density={density}
       columns={viewState.view === 'week' ? weekColumns(viewState, todayIso) : undefined}
@@ -319,61 +313,96 @@ function calendarReadFailure(
   return `Der Kalender konnte nicht aktualisiert werden. ${detail}`;
 }
 
-/** What the week board, the day view and the month all take. */
-function everyViewProps(
-  props: Pick<
-    CalendarSurfaceProps,
-    'todayIso' | 'viewScope' | 'data' | 'mutations' | 'surfaceActions' | 'parkFlow' | 'verticalScroller'
-  >,
-) {
+/** Keep the phone's member scope, but apply the layer switches after grouping by day and person. */
+function dayContent({
+  phone,
+  viewState,
+  viewScope,
+  data,
+  isAdminOrManager,
+  currentUserId,
+}: CalendarSurfaceProps) {
+  const { filteredJobs, filteredEntries, selectedMemberIds } = viewScope;
+  const scope = { isManager: isAdminOrManager, currentUserId, selectedMemberIds };
+  const hideJobs = phone && !viewState.preferences.showJobs;
+  const hideHours = phone && !viewState.showWorkingHours;
   return {
-    todayIso: props.todayIso,
-    jobs: props.viewScope.filteredJobs,
-    holidays: props.data.range.holidays,
-    mutations: props.mutations,
-    actions: props.surfaceActions,
-    parkingContexts: props.data.parkingContexts,
-    onParkedContextMissing: props.parkFlow.handleParkedContextMissing,
-    verticalScroller: props.verticalScroller,
+    jobs: hideJobs ? scopedJobs(data.range.jobs, true, { ...scope, view: 'day' }) : filteredJobs,
+    entries: hideHours ? scopedEntries(data.range.entries, true, scope) : filteredEntries,
+    hiddenLayers: {
+      ...(hideJobs && { job: () => viewState.updatePreferences({ showJobs: true }) }),
+      block: hideHours,
+    },
   };
 }
 
+function WeekSurface({
+  surface,
+  school,
+}: {
+  surface: CalendarSurfaceProps;
+  school: ReturnType<typeof schoolCalendarEntries>;
+}): React.JSX.Element {
+  const { viewState, viewScope, data, phone, todayIso, mutations, surfaceActions, verticalScroller } =
+    surface;
+  const { preferences } = viewState;
+  const { board, entries, holidays, vacation, sickness } = data.range;
+  const { anchorIso, revealToday } = boardWeekAnchor(viewState, todayIso);
+  return (
+    <Plantafel
+      todayIso={todayIso}
+      jobs={viewScope.filteredJobs}
+      holidays={holidays}
+      mutations={mutations}
+      actions={surfaceActions}
+      parkingContexts={data.parkingContexts}
+      onParkedContextMissing={surface.parkFlow.handleParkedContextMissing}
+      verticalScroller={verticalScroller}
+      anchorIso={anchorIso}
+      revealToday={revealToday}
+      phoneSelection={viewState.phoneSelection}
+      preferences={preferences}
+      showActualTime={viewScope.showActualTime}
+      board={board}
+      entries={entries}
+      vacation={vacation}
+      sickness={sickness}
+      school={school}
+      onIsolateRow={(employeeRecordId) => isolateBoardRow(employeeRecordId, board, viewScope, viewState)}
+      onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
+      phone={phone}
+    />
+  );
+}
+
 /** The week board, the day view or the month, fed by the one range owner and the one optimistic owner. */
-function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
-  const { viewState, viewScope, data, phone, organizationSettings, currentUserId, currentUserRole } = props;
-  const { isAdminOrManager, onSessionClick } = props;
-  const { currentDate, view, preferences } = viewState;
-  const { board, entries, vacation, sickness, changeRequestMap } = data.range;
+function CalendarSurface({ surface }: { surface: CalendarSurfaceProps }): React.JSX.Element {
+  const { viewState, viewScope, data, phone, organizationSettings, currentUserId, currentUserRole } = surface;
+  const { isAdminOrManager, onSessionClick, todayIso, mutations, surfaceActions, verticalScroller } = surface;
+  const { currentDate, view } = viewState;
+  const { board, holidays, vacation, sickness, changeRequestMap } = data.range;
+  const { handleParkedContextMissing } = surface.parkFlow;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
   const school = useMemo(() => schoolCalendarEntries(board), [board]);
-  const everyView = everyViewProps(props);
-  if (view === 'week')
-    return (
-      <Plantafel
-        {...everyView}
-        {...boardWeekAnchor(viewState, props.todayIso)}
-        phoneSelection={viewState.phoneSelection}
-        preferences={preferences}
-        showActualTime={viewScope.showActualTime}
-        board={board}
-        entries={entries}
-        vacation={vacation}
-        sickness={sickness}
-        school={school}
-        onIsolateRow={(employeeRecordId) => isolateBoardRow(employeeRecordId, board, viewScope, viewState)}
-        onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
-        phone={phone}
-      />
-    );
-  if (view === 'day')
+  if (view === 'week') return <WeekSurface surface={surface} school={school} />;
+  if (view === 'day') {
+    const day = dayContent(surface);
     return (
       <DayView
-        {...everyView}
+        todayIso={todayIso}
+        jobs={day.jobs}
+        entries={day.entries}
+        hiddenLayers={day.hiddenLayers}
+        holidays={holidays}
+        mutations={mutations}
+        actions={surfaceActions}
+        parkingContexts={data.parkingContexts}
+        onParkedContextMissing={handleParkedContextMissing}
+        verticalScroller={verticalScroller}
         phone={phone}
         date={currentDate}
         zoom={viewState.dayZoom}
         onZoomChange={viewState.setDayZoom}
-        entries={viewScope.filteredEntries}
         members={viewScope.filteredMembers}
         board={board}
         organizationSettings={organizationSettings}
@@ -384,9 +413,17 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
         onResetFilters={() => viewState.updatePreferences(CALENDAR_FILTER_RESET)}
       />
     );
+  }
   return (
     <MonthView
-      {...everyView}
+      todayIso={todayIso}
+      jobs={viewScope.filteredJobs}
+      holidays={holidays}
+      mutations={mutations}
+      actions={surfaceActions}
+      parkingContexts={data.parkingContexts}
+      onParkedContextMissing={handleParkedContextMissing}
+      verticalScroller={verticalScroller}
       boardRows={board.rows}
       memberUserIds={viewScope.selectedMemberIds}
       date={currentDate}
@@ -419,41 +456,4 @@ function isolateBoardRow(
       memberUserIds:
         selectedMemberIds?.length === 1 && selectedMemberIds[0] === row.userId ? null : [row.userId],
     });
-}
-
-// A repeated jump in the same week still scrolls. An uncovered window waits
-// for the ready render, when the requested day actually belongs to the board.
-function useTodayJump(
-  ref: React.RefObject<HTMLDivElement | null>,
-  { todayIso, viewState: { todayJump, view } }: CalendarSurfaceProps,
-  ready: boolean,
-) {
-  const last = useRef<Date | null>(null);
-  const announce = useCalendarAnnounce();
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (
-      !root ||
-      !ready ||
-      !todayJump ||
-      todayJump === last.current ||
-      !isCurrentCalendarPeriod(todayJump, 'day', todayIso)
-    )
-      return;
-    last.current = todayJump;
-    const section = root.querySelector<HTMLElement>(
-      `[data-calendar-day="${todayIso}"],[data-month-cell="${todayIso}"]`,
-    );
-    const column = root.querySelector<HTMLElement>(`[data-board-column="${todayIso}"]`);
-    const target = section ?? root;
-    target.focus({ preventScroll: true });
-    if (section) section.scrollIntoView({ block: view === 'month' ? 'center' : 'start', inline: 'nearest' });
-    else {
-      root.scrollTop = 0;
-      // The day timeline owns its hour offset, even on a repeated jump to the same date.
-      if (view === 'week') root.scrollLeft = 0;
-      column?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    }
-    announce(`Heute, ${formatGermanDate(todayIso)}`);
-  }, [ref, ready, todayJump, todayIso, view, announce]);
 }

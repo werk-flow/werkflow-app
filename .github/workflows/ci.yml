@@ -4,8 +4,8 @@ name: CI
 # defines the planned jobs, their needs and events. Each calls scripts/ci/job.ts and runs its groups
 # through scripts/verify.ts, the engine of a local run. Only GitHub runs the cancellation jobs.
 # The required check is `Check` at the end of this file.
-# - A pull request's run, draft or ready, is the fast tier: Lint, Fast, SQL and
-#   E-invoices, each running only the groups the plan selects for the diff
+# - A pull request's run, draft or ready, is the fast tier: Lint, Fast, Build, SQL
+#   and E-invoices, each running only the groups the plan selects for the diff
 #   (lib/testing/selection/fast-tier.ts, e-invoice-selection.ts). A job whose selection is empty is
 #   skipped with the plan's reason.
 # - The merge queue's run (`integration`) adds Component contracts, the plan's browser shards and,
@@ -22,8 +22,7 @@ name: CI
 # (lib/testing/ci/midnight-clock.ts).
 on:
   # No label event starts a run: a relabel on the same commit cancelled the run in progress and
-  # left the required `Check` failed or "Expected". The Fast job reads the PR's labels at run
-  # time, and list-growth.yml reruns it when a growth label changes.
+  # left the required `Check` failed or "Expected".
   # Marking a draft ready starts no run: the draft's run already is the PR's whole run.
   # Only a new head starts a run: GitHub counts only the newest run of this workflow on a commit, so
   # a title or body edit's run displaced the head's green Check and left it "Expected" (2026-11-23,
@@ -49,9 +48,8 @@ on:
 permissions:
   contents: read
 
-# A new commit's run cancels the PR's older run. A rerun takes a group of its own commit:
-# list-growth.yml may rerun a commit the PR has just left, and that rerun must neither cancel nor
-# replace the new head's run.
+# A new commit's run cancels the PR's older run. A rerun takes a group of its own commit: it may
+# rerun a commit the PR has just left, and must neither cancel nor replace the new head's run.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}-${{ inputs.full && 'full' || 'diff' }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.event.pull_request.head.sha || github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -130,15 +128,14 @@ jobs:
         with:
           job: lint
 
-  # The static gates, Unit, then the run's one production build, which every browser shard serves.
+  # The static gates and Unit.
   fast:
     name: Fast
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'fast')
     runs-on: ubuntu-24.04
-    # The former Static gates, Unit and Build jobs had 20 min each; the build follows the rest.
     timeout-minutes: 30
-    # migrations:order reads the open pull requests' migrations; the approval reads the PR's labels.
+    # migrations:order reads the open pull requests' migrations.
     permissions:
       contents: read
       pull-requests: read
@@ -180,13 +177,23 @@ jobs:
       # Without the token the business clone is missing: docs:check then says it cannot read it.
       - name: Mark a missing sibling clone
         run: bun scripts/ci/prepare.ts siblings
-      # The owner's approval for a shrink-only list to grow, read at run time from the labels of the
-      # run's PRs (scripts/ci/prepare.ts approval).
-      - name: Read the list growth approval
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-        run: bun scripts/ci/prepare.ts approval
+      - uses: ./.github/actions/ci-job
+        with:
+          job: fast
+
+  # The run's one production build, which every browser shard serves. It waits for no gate
+  # (werk-flow/werkflow-planning#1564, a trial).
+  build:
+    name: Build
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'build')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
       # The stack's URL and keys are the CLI's fixed defaults, so the build needs no stack. The job
-      # writes .env.local only after the static gates and Unit, which run without it as before.
+      # writes .env.local itself.
       - uses: ./.github/actions/local-stack
         with:
           environment-only: 'true'
@@ -195,13 +202,13 @@ jobs:
         env:
           CI_BUILD_TAR: ${{ contains(fromJSON(needs.plan.outputs.jobs), 'browser') && format('{0}/build.tar', runner.temp) || '' }}
         with:
-          job: fast
+          job: build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: contains(fromJSON(needs.plan.outputs.jobs), 'browser')
         with:
           name: build
           path: ${{ runner.temp }}/build.tar
-          # A rerun of failed jobs, possible for 30 days, reuses the passed Fast job's artifact.
+          # A rerun of failed jobs, possible for 30 days, reuses the passed Build job's artifact.
           retention-days: 30
           if-no-files-found: error
           overwrite: true
@@ -339,10 +346,10 @@ jobs:
 
   browser:
     name: Browser ${{ matrix.shard }}
-    # A shard serves the Fast job's build, and a run whose Lint failed cannot land. Lint may be
-    # reused, and a skipped need skips this job by default.
-    needs: [plan, lint, fast]
-    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser') && needs.fast.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.lint.result) }}
+    # A shard serves the Build job's build and waits for no gate. A failed Lint or Fast fails Check,
+    # and cancels the queue's run through its stop job.
+    needs: [plan, build]
+    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -387,8 +394,44 @@ jobs:
         if: always()
         run: df --human-readable / || true
 
-  # One job with four needs would wait for the slowest. Check the direct result too because
+  # One job with every need would wait for the slowest. Check the direct result too because
   # failure() includes Plan. always() lets the cancel step finish so the notice can read its result.
+  stop-lint:
+    needs: lint
+    if: failure() && github.event_name == 'merge_group' && needs.lint.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
+  stop-fast:
+    needs: fast
+    if: failure() && github.event_name == 'merge_group' && needs.fast.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
+  stop-build:
+    needs: build
+    if: failure() && github.event_name == 'merge_group' && needs.build.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
   stop-components:
     needs: components
     if: failure() && github.event_name == 'merge_group' && needs.components.result == 'failure'
@@ -444,7 +487,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [plan, lint, fast, sql, components, invoices, android, browser]
+    needs: [plan, lint, fast, build, sql, components, invoices, android, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Reads the body of a pull request that converts a screen (lib/testing/ci/design-comparison.ts).

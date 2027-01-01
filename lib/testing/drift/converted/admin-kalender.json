@@ -1,0 +1,54 @@
+{
+  "screens": ["admin-kalender"],
+  "files": [
+    "app/(app)/kalender/page.tsx",
+    "app/(app)/kalender/loading.tsx",
+    "components/kalender/calendar-body.tsx",
+    "components/kalender/calendar-container.tsx",
+    "components/kalender/calendar-header.tsx",
+    "components/kalender/calendar-read-error.tsx",
+    "components/kalender/calendar-view-tabs.tsx",
+    "components/loading-states/kalender-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", ["tabs", "filters"], "results"],
+      "inside": {
+        "header": ["primary"],
+        "results": ["figures"]
+      },
+      "components": {
+        "primary": ["button"],
+        "tools": ["button"],
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["tabs", "tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "primary": ["button"],
+        "tools": ["button"],
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger", "button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tabs", "tools", "filters"], ["figures", "results"]],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "primary": ["button"],
+        "tools": ["button"],
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger", "input"]
+      }
+    }
+  },
+  "note": "The orders without a date follow the space: with the week's visits on a phone, above the tools on a desktop, beside the week on a wide one."
+}

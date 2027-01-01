@@ -2,23 +2,26 @@ import { expect, test } from '@playwright/test';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
-for (const { width, submissions } of [
+// Four digits need no 1,234 drawn rows, which take longer than a test may: that case mounts the heading
+// with its count and two submissions. The others stand in the whole panel.
+for (const { width, submissions, fixture = 'approvals', held = submissions } of [
   { width: 320, submissions: 1 },
   { width: 352, submissions: 123 },
   { width: 375, submissions: 1 },
   { width: 375, submissions: 2 },
   { width: 375, submissions: 123 },
-  { width: 375, submissions: 1234 },
+  { width: 375, submissions: 1234, fixture: 'time-approval-count', held: 2 },
   { width: 1280, submissions: 2 },
 ]) {
   test(`the padded heading at ${width} px keeps its height and keyboard actions with ${submissions} pending`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.addInitScript(() => {
+    await page.addInitScript((count) => {
       window.holdApprovalDownloads = [];
-    });
-    await openContractFixture(page, 'approvals', {
+      window.submissionCount = count;
+    }, submissions);
+    await openContractFixture(page, fixture, {
       stylesheet: true,
       extraCss: `${appFonts()} main { padding-inline: 1rem; }`,
     });
@@ -59,7 +62,7 @@ for (const { width, submissions } of [
         entryIds: [`entry-${index}`],
       }));
       for (const release of window.holdApprovalDownloads ?? []) release();
-    }, submissions);
+    }, held);
     const panel = main.getByTestId('pending-approvals-panel');
     await expect(panel).toHaveAttribute('data-loaded', 'true');
     const refresh = panel.getByRole('button', { name: 'Anträge aktualisieren' });

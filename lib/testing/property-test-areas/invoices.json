@@ -10,6 +10,8 @@
     "lib/werkflow-billing/invoice-model.ts"
   ],
   "covered": [
+    "lib/incoming-invoices/comparison-findings.ts",
+    "lib/incoming-invoices/comparison-read.ts",
     "lib/incoming-invoices/check-amounts.ts",
     "lib/incoming-invoices/pdf-object.ts",
     "lib/incoming-invoices/read-invoice.ts",
@@ -36,6 +38,9 @@
     "lib/werkflow-billing/invoice-model.ts"
   ],
   "exempt": {
+    "lib/incoming-invoices/comparison-server.ts": "Reads comparisons and order options. SQL owns the amounts.",
+    "lib/incoming-invoices/order-link-actions.ts": "Links an order by id without changing amounts.",
+    "lib/incoming-invoices/order-link-refusals.ts": "German messages for refused order links.",
     "lib/incoming-invoices/decision-actions.ts": "Passes the office decision or deadline to the invoice transaction without calculating money.",
     "lib/incoming-invoices/write-refusals.ts": "German messages for refused changes.",
     "lib/incoming-invoices/review-actions.ts": "Authorizes a revision and calls the writer. Typed values owns the amount rules.",
