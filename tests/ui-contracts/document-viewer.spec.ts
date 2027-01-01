@@ -62,3 +62,39 @@ test('Tab and Shift+Tab stay in the PDF document dialog and skip the embedded vi
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
 });
+
+test('the keyboard reaches the end of the longest allowed name on a small phone, the download in view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(
+    (name) => {
+      window.uiContractFiles = [name];
+    },
+    `${'W'.repeat(496)}.pdf`,
+  );
+  await page.route('http://localhost/contract.pdf', (route) => route.fulfill({ body: '' }));
+  await openContractFixture(page, 'document-viewer', { stylesheet: true });
+  await page.getByRole('button', { name: 'Dokument öffnen' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('iframe')).toBeAttached();
+  const download = dialog.getByRole('button', { name: 'Herunterladen' });
+  await expect(download).toBeInViewport({ ratio: 1 });
+  /** Whether the last letter of the name can be seen: nothing cuts it off or covers it. */
+  const showsEnd = () =>
+    dialog.getByRole('heading').evaluate((heading) => {
+      const end = document.createRange();
+      end.selectNodeContents(heading);
+      const line = [...end.getClientRects()].at(-1);
+      if (!line) throw new Error('The name has no line.');
+      const shown = document.elementFromPoint(line.right - 2, line.top + line.height / 2);
+      return shown !== null && heading.contains(shown);
+    });
+  expect(await showsEnd()).toBe(false);
+  // The keys that scroll the name work from the action beside it.
+  await download.focus();
+  await page.keyboard.press('End');
+  await expect.poll(showsEnd).toBe(true);
+  await expect(download).toBeFocused();
+  await expect(download).toBeInViewport({ ratio: 1 });
+});

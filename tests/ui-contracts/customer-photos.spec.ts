@@ -223,7 +223,7 @@ test('every step can be passed without an answer', async ({ page }) => {
   expect((await inputs(page))[1]).toMatchObject({ topic: 'heizung', answers: {}, text: '', phone: '' });
 });
 
-test('another topic keeps the own words', async ({ page }) => {
+test('another topic drops the answers of the first and keeps the own words', async ({ page }) => {
   await openContact(page);
   for (const step of [
     'Wasser oder Abfluss',
@@ -239,6 +239,21 @@ test('another topic keeps the own words', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Beschreiben Sie es kurz' })).toHaveValue(
     'Unter der Spüle tropft es.',
   );
+  await press(page, 'Weiter');
+  await press(page, 'Absenden');
+  await sendAnyway(page);
+  await expectHeldWrite(page, 'open', 'send');
+  // The whole entry: an object matcher would accept an answer left over from the first topic.
+  expect((await inputs(page))[1]).toEqual({
+    token: 'firstLink',
+    topic: 'bad',
+    answers: {},
+    text: 'Unter der Spüle tropft es.',
+    street: '',
+    postalCode: '',
+    city: '',
+    phone: '',
+  });
 });
 
 test('a link that opens nothing leads to the code, whose repeat is the same attempt', async ({ page }) => {
@@ -938,6 +953,12 @@ test('every picture the customer takes has an id of its own, also for the same m
   await expectHeldWrite(page, 'open', 'storePhoto');
   await answerHeldWrite(page, 'photo_refused');
   await expect(page.getByRole('alert')).toBeVisible();
+  // The same bytes would be refused again: the page leads to the phone's dialog, not to another try.
+  let choosers = 0;
+  page.on('filechooser', () => (choosers += 1));
+  await expect(page.getByRole('button', { name: 'Noch einmal übertragen', exact: true })).toHaveCount(0);
+  await press(page, 'Anderes Foto wählen');
+  await expect.poll(() => choosers).toBe(1);
   // Another picture in place of the refused one, and one more after that one was taken back.
   await choosePhoto(page, 200);
   await expectHeldWrite(page, 'open', 'storePhoto', 'storePhoto');
@@ -1101,6 +1122,10 @@ test('the last step names a photo to take again only when it opens at 375 px', a
   await page.clock.resume();
   await press(page, 'Zum Foto Typenschild');
   await expect(photoStep(page, 2)).toBeVisible();
+  // A plate nobody can reach must not keep the customer searching or opening the device.
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
+  );
   // Who saw the request there and goes on is not asked again.
   await page.clock.runFor(1000);
   await passPlate(page);
