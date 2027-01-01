@@ -61,14 +61,56 @@ test('only a passed audit lets the release ship, and a refused one opens the rel
 const production = 'a'.repeat(40);
 const auditStep = 'Audit the dependencies of the candidate';
 
-test('only the release audit asks to carry advisories', () => {
+/** The workflows whose text holds `text`. */
+const workflowsWith = (text: string): string[] => {
   const workflows = join(repositoryRoot, WORKFLOWS_FOLDER);
-  const uses = readdirSync(workflows).filter(
-    (file) => /\.ya?ml$/.test(file) && readFileSync(join(workflows, file), 'utf8').includes('--release-lock'),
+  return readdirSync(workflows).filter(
+    (file) => /\.ya?ml$/.test(file) && readFileSync(join(workflows, file), 'utf8').includes(text),
   );
-  expect(uses).toEqual(['release.yml']);
+};
+
+test('only the release audit asks to carry advisories as it ships', () => {
+  expect(workflowsWith('--release-lock')).toEqual(['release.yml']);
   expect(JSON.stringify(release.at('jobs')).split('--release-lock')).toHaveLength(2);
   expect(release.step('audit', auditStep).run).toContain('--release-lock');
+});
+
+test('only a full run of main passes an advisory production already has', () => {
+  const ci = readWorkflow('ci.yml');
+  const step = "Read production's lockfile";
+  expect(workflowsWith('CI_PRODUCTION_LOCK')).toEqual(['ci.yml']);
+  expect(JSON.stringify(ci.at('jobs')).split('CI_PRODUCTION_LOCK')).toHaveLength(2);
+  // A pull request, the queue, a push and a proof on a branch call ci.yml without `full` or off main.
+  expect(ci.step('fast', step)).toMatchObject({ id: 'production', if: 'inputs.full' });
+  const steps = ci.at('jobs', 'fast', 'steps');
+  expect(Array.isArray(steps) ? steps.at(-1) : undefined).toMatchObject({
+    uses: './.github/actions/ci-job',
+    env: { CI_PRODUCTION_LOCK: '${{ steps.production.outputs.lock }}' },
+    with: { job: 'fast' },
+  });
+  command('git', 'test "$*" = "show origin/production:bun.lock" && echo lock && exit "$SHOW"');
+  const output = join(stub, 'output');
+  const read = (ref: string, show = '0') => {
+    writeFileSync(output, '');
+    const { passed } = ci.runStep('fast', step, {
+      env: {
+        PATH: stubbedPath(),
+        GITHUB_OUTPUT: output,
+        GITHUB_REF: ref,
+        RUNNER_TEMP: stub,
+        SHOW: show,
+      },
+    });
+    return { passed, output: readFileSync(output, 'utf8') };
+  };
+  const lock = join(stub, 'production.lock');
+  expect(read('refs/heads/main')).toEqual({ passed: true, output: `lock=${lock}\n` });
+  expect(readFileSync(lock, 'utf8')).toBe('lock\n');
+  // Without the output the audit stays strict. A branch name differs from main by its case alone.
+  for (const ref of ['refs/heads/Main', 'refs/heads/topic', 'refs/tags/main'])
+    expect(read(ref), ref).toEqual({ passed: true, output: '' });
+  // A failed read fails the job.
+  expect(read('refs/heads/main', '1')).toEqual({ passed: false, output: '' });
 });
 
 test('the audit step fails with the audit and records when and against which commit it asked', () => {
