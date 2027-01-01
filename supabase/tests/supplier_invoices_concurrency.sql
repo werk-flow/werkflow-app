@@ -80,6 +80,9 @@ declare
     '10631000-0000-4000-8000-000000000010', %L, 1, gen_random_uuid(), %L, 'Grund')::text$q$;
   pay constant text := $q$select public.record_supplier_invoice_payment('10631000-0000-4000-8000-000000000001',
     '10631000-0000-4000-8000-000000000010', %L, gen_random_uuid(), %L, %s, '2037-01-15')::text$q$;
+  enter constant text := $q$select public.record_open_item_payment('10631000-0000-4000-8000-000000000001',
+    '10631000-0000-4000-8000-000000000010', %L, null, %L, %L, %s, '2037-01-15', %s)::text$q$;
+  key constant uuid := '10631000-0000-4000-8000-000000000901';
   link constant text := $q$insert into public.document_links (organization_id, document_id, job_id, created_by)
     values ('10631000-0000-4000-8000-000000000010', '10631000-0000-4000-8000-000000000%s',
       '10631000-0000-4000-8000-000000000050', '10631000-0000-4000-8000-000000000001') returning id::text$q$;
@@ -131,11 +134,45 @@ begin
     raise exception 'two decisions at once must leave the first alone: %', answer;
   end if;
 
+  -- Two people record 50 of the 119 as paid, each from a page that shows 119. The second is refused and counts after a
+  -- fresh read (werk-flow/werkflow-planning#1587).
+  answer := pg_temp.race(format(enter, key, invoice, 'payment', 50, 119),
+    format(enter, gen_random_uuid(), invoice, 'payment', 50, 119));
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'a payment from an outdated page must be refused: %', answer;
+  end if;
+  perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'payment', 50, 69)) as fresh(id text);
+  -- One press sent twice at once: the second waits for the first and answers the same entry.
+  step := format(enter, '10631000-0000-4000-8000-000000000902', invoice, 'payment', 119, 19);
+  answer := pg_temp.race(step, step);
+  if answer is distinct from (select id from dblink('supplier_first', $q$select id::text from public.invoice_payments
+      where attempt_key = '10631000-0000-4000-8000-000000000902'$q$) as saved(id text)) then
+    raise exception 'one key sent twice at once must answer the one payment: %', answer;
+  end if;
+
+  -- A page that showed nothing open and no credit is outdated too: the open amount is still 0, only the credit is new.
+  perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'payment', 100, 0), false) as outdated(id text);
+  answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'an overpaid invoice must refuse a payment from a page that shows no credit: %', answer;
+  end if;
+
   -- 100 cents were paid too much, and two people record 70 as paid back: the second meets the credit the first left.
-  perform * from dblink('supplier_first', format(pay, invoice, 'payment', 219)) as paid(id text);
-  answer := pg_temp.race(format(pay, invoice, 'refund', 70), format(pay, invoice, 'refund', 70));
+  answer := pg_temp.race(format(enter, gen_random_uuid(), invoice, 'refund', 70, -100),
+    format(enter, gen_random_uuid(), invoice, 'refund', 70, -100));
+  if answer is distinct from 'ERROR:  open_amount_changed' then
+    raise exception 'a refund from an outdated page must be refused: %', answer;
+  end if;
+  perform * from dblink('supplier_second', format(enter, gen_random_uuid(), invoice, 'refund', 70, -30), false) as fresh(id text);
+  answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
   if answer is distinct from 'ERROR:  refund_exceeds_credit' then
     raise exception 'two refunds must not both use one credit: %', answer;
+  end if;
+  -- The answer to the first payment was lost, and the balance has changed since.
+  select again.id into answer from dblink('supplier_second', format(enter, key, invoice, 'payment', 50, 119)) as again(id text);
+  if answer is distinct from (select id from dblink('supplier_first', format(
+      'select id::text from public.invoice_payments where attempt_key = %L', key)) as saved(id text)) then
+    raise exception 'a repeated key must answer the saved entry: %', answer;
   end if;
 
   -- Two people assign one new supplier to two invoices at once, each in their own spelling.
@@ -164,7 +201,7 @@ begin
 
   -- Under another isolation level a wait would end with the old snapshot and miss what the first session left.
   foreach step in array array[format(register, 102, 'R 9'), format(link, 102), format(decide, invoice, 'reopen'),
-    format(pay, invoice, 'payment', 1)] loop
+    format(pay, invoice, 'payment', 1), format(enter, gen_random_uuid(), invoice, 'payment', 1, 0)] loop
     perform dblink_exec('supplier_second', 'begin isolation level repeatable read');
     perform * from dblink('supplier_second', step, false) as refused(value text);
     answer := split_part(dblink_error_message('supplier_second'), E'\n', 1);
