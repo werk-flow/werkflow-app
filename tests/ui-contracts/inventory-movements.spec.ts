@@ -68,6 +68,8 @@ test('movement history names job and project and distinguishes stock from use on
   await openMovementsFixture(page);
   const history = page.getByRole('region', { name: 'Bewegungen mit Verlauf' });
   await page.setViewportSize({ width: 1280, height: 800 });
+  const booking = history.getByRole('row').filter({ hasText: 'Kupferrohr' });
+  await expect(booking.getByRole('cell', { name: '01.12.2026, 09:00', exact: true })).toBeVisible();
   const destination = history.getByRole('link', { name: /AUF-2026-125/ });
   expect(await destination.innerText()).toBe('Auftrag AUF-2026-125\nProjekt PRJ-2026-0042');
   await page.setViewportSize({ width: 375, height: 812 });

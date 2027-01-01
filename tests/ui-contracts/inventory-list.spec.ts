@@ -71,6 +71,8 @@ test('failed orders and baskets keep the first order in place while its code loa
   const orders = main.getByRole('status').filter({ hasText: 'Bestellungen' });
   await expect(orders.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeFocused();
   expect(ready.baskets).toContain('Bestellung unklar');
+  const baskets = main.getByRole('status').filter({ hasText: 'Warenkörbe' });
+  await expect(baskets.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
 });
 
 test('a failed history refresh keeps the last movements inert until a successful retry', async ({ page }) => {

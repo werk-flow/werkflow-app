@@ -382,6 +382,60 @@ test('a changed resend from a new chat goes to the thread its refused message wa
   expect(resent?.commandId).not.toBe(first?.commandId);
 });
 
+test('after a reload, a changed resend from the new chat shows the refused message it joins', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'ki-chat');
+  const text = 'Welche Teile fehlen?';
+  const first = await sendTwoFiles(page, text);
+  if (!first) throw new Error('The message was not sent.');
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'refused', message: 'Gerade nicht.' }));
+
+  // The route saved the refused message with both files in a new thread; the page reloads.
+  await openContractFixture(page, 'ki-chat');
+  await page.evaluate(
+    ({ thread, read }) => {
+      window.uiContractKiWindows[thread] = read;
+    },
+    {
+      thread: first.threadId,
+      read: {
+        hasOlder: false,
+        messages: [
+          fileItem(first.commandId, KEPT, 'Aufmaß.pdf', 1),
+          fileItem(first.commandId, REMOVED, 'Skizze.pdf', 2),
+          {
+            key: `${first.commandId}:user`,
+            sequence: 3,
+            role: 'user',
+            status: 'complete',
+            text,
+            failure: null,
+          },
+        ],
+      } satisfies AiThreadWindow,
+    },
+  );
+  await attached(page).getByRole('button', { name: 'Skizze.pdf entfernen' }).click();
+  await composer(page).fill('Welche Teile fehlen fürs Aufmaß?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  const [resent] = await page.evaluate(() => window.uiContractKiTurn.calls);
+  expect(resent?.threadId).toBe(first.threadId);
+
+  // The answer completes before any live event: the refused message and the file it kept still show.
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'u', sequence: 5 },
+    assistantItem: { id: 'a', sequence: 6 },
+    files: [{ fileId: KEPT, sequence: 4 }],
+  });
+  await emit(page, { type: 'end', status: 'complete' });
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'answered' }));
+  await expect(timeline(page).getByText(text, { exact: true })).toBeVisible();
+  await expect(timeline(page).getByRole('listitem').filter({ hasText: 'Skizze.pdf' })).toHaveCount(1);
+  await expect(timeline(page).getByRole('listitem').filter({ hasText: 'Aufmaß.pdf' })).toHaveCount(1);
+});
+
 test('a removed file keeps its place until the server removed it, and an upload on its way can be cancelled', async ({
   page,
 }) => {
@@ -400,11 +454,20 @@ test('a removed file keeps its place until the server removed it, and an upload 
   });
   await attached(page).getByRole('button', { name: 'Lieferschein 5.pdf entfernen' }).click();
   await expect(attached(page).getByRole('listitem')).toHaveCount(4);
-  await choose(page, [pdf('Rechnung.pdf')]);
-  await expect(
-    page.getByRole('main').getByText('„Rechnung.pdf“: Eine Nachricht nimmt höchstens 5 Dateien mit.'),
-  ).toBeVisible();
-  expect(await page.evaluate(() => window.uiContractKiUploads.length)).toBe(0);
+  for (const returned of [false, true]) {
+    // Leaving the page and coming back keeps the place too.
+    if (returned) {
+      await page.evaluate(() => window.uiContractKiShowChat(false));
+      await expect(composer(page)).toHaveCount(0);
+      await page.evaluate(() => window.uiContractKiShowChat(true));
+      await expect(attached(page).getByRole('listitem')).toHaveCount(4);
+    }
+    await choose(page, [pdf('Rechnung.pdf')]);
+    await expect(
+      page.getByRole('main').getByText('„Rechnung.pdf“: Eine Nachricht nimmt höchstens 5 Dateien mit.'),
+    ).toBeVisible();
+    expect(await page.evaluate(() => window.uiContractKiUploads.length)).toBe(0);
+  }
   await page.evaluate(() => window.uiContractKiHeldDiscards?.shift()?.(true));
   await choose(page, [pdf('Rechnung.pdf')]);
   await expect(attached(page).getByRole('status')).toHaveText('wird hochgeladen …');
@@ -424,6 +487,61 @@ test('a removed file keeps its place until the server removed it, and an upload 
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   const [call] = await page.evaluate(() => window.uiContractKiTurn.calls);
   expect(call?.fileIds).toEqual(ids.slice(0, 4));
+});
+
+test("a moved removal refused after a changed resend cannot exceed the draft's file count cap", async ({
+  page,
+}) => {
+  await openContractFixture(page, 'ki-chat');
+  const text = 'Welche Teile fehlen?';
+  const first = await sendTwoFiles(page, text);
+  if (!first) throw new Error('The message was not sent.');
+  await page.evaluate((thread) => {
+    window.uiContractKiWindows[thread] = { messages: [], hasOlder: false };
+  }, first.threadId);
+  await page.evaluate(() => window.uiContractKiTurn.resolve?.({ kind: 'refused', message: 'Gerade nicht.' }));
+  await page.evaluate(() => {
+    window.uiContractKiHeldDiscards = [];
+  });
+  await attached(page).getByRole('button', { name: 'Skizze.pdf entfernen' }).click();
+
+  // The saved thread's own draft is full, while the new chat's draft still keeps a place for Skizze.pdf.
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('link', { name: text, exact: true })
+    .click();
+  await choose(
+    page,
+    Array.from({ length: 5 }, (_, index) => pdf(`Ziel ${index + 1}.pdf`)),
+  );
+  for (let index = 0; index < 5; index += 1) {
+    await finishUpload(page, `00000000-0000-4000-8000-00000000040${index}`, 1);
+  }
+  await expect(attached(page).getByRole('listitem')).toHaveCount(5);
+  await page
+    .getByRole('complementary', { name: 'Chats' })
+    .getByRole('button', { name: 'Neuer Chat', exact: true })
+    .click();
+  await expect(attached(page).getByText('Aufmaß.pdf')).toBeVisible();
+  await composer(page).fill('Welche Teile fehlen fürs Aufmaß?');
+  await page.getByRole('button', { name: 'Senden', exact: true }).click();
+  const [, resent] = await page.evaluate(() => window.uiContractKiTurn.calls);
+  expect(resent?.threadId).toBe(first.threadId);
+  expect(resent?.fileIds).toEqual([KEPT]);
+  await emit(page, {
+    type: 'started',
+    userItem: { id: 'u', sequence: 5 },
+    assistantItem: { id: 'a', sequence: 6 },
+    files: [{ fileId: KEPT, sequence: 4 }],
+  });
+
+  // The removal moved to the saved thread with the draft; refused, it must not add a sixth file there.
+  await page.evaluate(() => window.uiContractKiHeldDiscards?.shift()?.(false));
+  await expect(
+    page.getByRole('main').getByText('wurde nicht in der Nachricht behalten', { exact: false }),
+  ).toBeVisible();
+  await expect(attached(page).getByRole('listitem')).toHaveCount(5);
+  await expect(attached(page).getByText('Skizze.pdf')).toHaveCount(0);
 });
 
 test('a new chat takes its files along once saved, and a refusal after sign-out writes nothing back', async ({
