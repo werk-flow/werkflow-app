@@ -665,6 +665,38 @@ describe('the choice of an organization', () => {
     },
   );
 
+  test.each([
+    ['a choice', 'choice', () => listing([ORGANIZATION]), { status: 'signedIn', check: 'confirmed' }],
+    ['a check', 'check', () => listing([ORGANIZATION]), { status: 'signedIn', check: 'confirmed' }],
+    ['a choice without any membership', 'choice', noMembership, signedOut('no_membership')],
+  ] as const)(
+    'the answer to %s repeated with a renewed token counts when a confirmation came before it',
+    async (_, older, last, state) => {
+      const renewal = Promise.withResolvers<RefreshResult>();
+      const { session, client, sent } = await annaWith(
+        (_sent, count) => {
+          if (count === 2) return verdict(401, 'unauthenticated');
+          if (count === 4) return last();
+          if (count > 4) throw new Error('no connection');
+          return listing([ORGANIZATION, THIRD]);
+        },
+        { refresh: () => renewal.promise },
+      );
+      await client.checkAccess();
+      const ask = (what: 'check' | 'choice') =>
+        what === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+      const late = ask(older);
+      await settled();
+      await ask(older === 'check' ? 'choice' : 'check');
+      expect(session.me()?.memberships).toHaveLength(2);
+      renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+      await late;
+      expect(sent).toHaveLength(4);
+      expect(session.state()).toEqual(state);
+      expect(session.me()?.memberships.length).toBe(state.status === 'signedIn' ? 1 : undefined);
+    },
+  );
+
   test('a list from before a newer refusal of the app ends nothing', async () => {
     const held = Promise.withResolvers<Response>();
     const { session, client } = await annaWith(({ url }, count) => {

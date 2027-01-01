@@ -11,8 +11,10 @@ export type Answer<T> =
   | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
-/** With the refusal of this version of the app that stood when the answered request left. */
-type Asked<T> = Exclude<Answer<T>, { kind: 'ok' }> | { kind: 'ok'; value: T; refusal: symbol | null };
+/** With what stood when the answered request left: the refusal of this version of the app, and `confirmations`. */
+type Asked<T> =
+  | Exclude<Answer<T>, { kind: 'ok' }>
+  | { kind: 'ok'; value: T; refusal: symbol | null; known: number };
 
 /** `stayed`: the person cancelled. `replaced`: a newer tap took the place of this choice. */
 export type ChoiceResult = 'chosen' | 'replaced' | 'stayed' | NoAnswer;
@@ -93,6 +95,12 @@ export function createFieldSyncClient({
    */
   const isHeld = ({ path }: FieldSyncRequest): boolean => session.isOutdated() && path !== FIELD_SYNC_ME_PATH;
 
+  /**
+   * How often the server confirmed this person's list. An answer asked for before the last one may be older.
+   * Noted each time a request leaves, so the answer to one repeated with a new token counts as the newer one it is.
+   */
+  let confirmations = 0;
+
   /** The status, the body and the server's own verdict for a refusal; null without an answer. */
   async function call(
     token: string,
@@ -111,6 +119,7 @@ export function createFieldSyncClient({
       if (!session.isLive(binding)) stop();
     });
     const refusal = session.refusal();
+    const known = confirmations;
     const askedAt = Date.now();
     try {
       const response = await send(new URL(path, backendUrl).href, {
@@ -124,7 +133,7 @@ export function createFieldSyncClient({
       if (session.isLive(binding)) onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
-      return { status: response.status, ok: response.ok, json, verdict, refusal };
+      return { status: response.status, ok: response.ok, json, verdict, refusal, known };
     } catch {
       // No signal, no answer in time, or the session ended.
       if (session.isLive(binding)) onOffline?.();
@@ -143,9 +152,6 @@ export function createFieldSyncClient({
     return access;
   }
 
-  /** How often the server confirmed this person's list. An answer asked for before the last one may be older. */
-  let confirmations = 0;
-
   /** `organizationId` is the one of `binding`, except where a choice asks for another. */
   async function ask<T>(
     binding: Binding,
@@ -153,7 +159,6 @@ export function createFieldSyncClient({
     asked: FieldSyncRequest,
     schema: z.ZodType<T>,
   ): Promise<Asked<T>> {
-    const known = confirmations;
     let access = await tokenOf(binding, asked);
     if (access.kind !== 'token') return access;
     let answer = await call(access.token, binding, organizationId, asked);
@@ -169,14 +174,15 @@ export function createFieldSyncClient({
     if (!answer) return { kind: isHeld(asked) ? 'failed' : 'offline' };
     if (answer.ok) {
       const value = schema.safeParse(answer.json);
-      return value.success ? { kind: 'ok', value: value.data, refusal: answer.refusal } : { kind: 'failed' };
+      const { refusal, known } = answer;
+      return value.success ? { kind: 'ok', value: value.data, refusal, known } : { kind: 'failed' };
     }
     if (refusedWith(answer, 426, UPDATE_REQUIRED)) session.checked(binding, 'outdated');
     if (isForbidden(answer)) {
       // The server answers the same for one job that is not theirs. This read names no object, so its
       // refusal is about the person: with any membership left, the server would name that organization.
       if (asked.path === FIELD_SYNC_ME_PATH) {
-        if (confirmations === known) session.end(binding, 'no_membership');
+        if (confirmations === answer.known) session.end(binding, 'no_membership');
       } else {
         try {
           await asked.onForbidden?.();
@@ -210,9 +216,10 @@ export function createFieldSyncClient({
    */
   async function check(binding: Binding): Promise<void> {
     const visit = await opened(binding);
-    const known = confirmations;
+    const before = confirmations;
     const answer = await ask(binding, binding.organizationId, { path: FIELD_SYNC_ME_PATH }, meSchema);
     if (answer.kind === 'ended') return;
+    const known = answer.kind === 'ok' ? answer.known : before;
     if (session.visit() !== visit || confirmations !== known) return check(binding);
     if (answer.kind !== 'ok')
       return session.checked(binding, answer.kind === 'offline' ? 'offline' : 'failed');
@@ -291,8 +298,9 @@ export function createFieldSyncClient({
     for (;;) {
       const visit = await opened(binding);
       if (isReplaced()) return 'replaced';
-      let known = confirmations;
+      const asked = confirmations;
       const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, meSchema);
+      let known = answer.kind === 'ok' ? answer.known : asked;
       const isLate = session.visit() !== visit || confirmations !== known;
       if (isReplaced() && (isLate || answer.kind !== 'ok')) return 'replaced';
       if (answer.kind === 'ended') return 'failed';
