@@ -4,6 +4,7 @@ import { useState, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { updateJob } from '@/lib/jobs/actions';
+import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
 import type { JobEntityOption } from '@/lib/jobs/option-types';
 import { updateProject } from '@/lib/projects/actions';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
@@ -56,9 +57,11 @@ async function saveJobDetailClient({
         return;
       }
     } else {
-      const result = await updateJob(liveJob.id, { clientId });
+      const result = await updateJob(liveJob.id, { clientId, expected: { clientId: liveJob.clientId } });
       if (!result.success && result.error !== 'no_changes') {
-        setClientSaveError('Der Kunde konnte nicht gespeichert werden.');
+        setClientSaveError(
+          result.error === 'job_changed' ? CHANGED_MEANWHILE : 'Der Kunde konnte nicht gespeichert werden.',
+        );
         return;
       }
       if (result.success) {
@@ -95,7 +98,10 @@ async function saveJobDetailProject({
   suppressRefreshRef.current = true;
   let result: Awaited<ReturnType<typeof updateJob>>;
   try {
-    result = await updateJob(liveJob.id, { projectId: chosenProject.value });
+    result = await updateJob(liveJob.id, {
+      projectId: chosenProject.value,
+      expected: { projectId: liveJob.projectId },
+    });
   } catch {
     suppressRefreshRef.current = false;
     setProjectSaveError('Das Projekt konnte nicht gespeichert werden.');
@@ -104,7 +110,9 @@ async function saveJobDetailProject({
   if (!result.success && result.error !== 'no_changes') {
     // The dialog stays open and the failure is visible (no silent close).
     suppressRefreshRef.current = false;
-    setProjectSaveError('Das Projekt konnte nicht gespeichert werden.');
+    setProjectSaveError(
+      result.error === 'job_changed' ? CHANGED_MEANWHILE : 'Das Projekt konnte nicht gespeichert werden.',
+    );
     return;
   }
   setShowProjectDialog(false);

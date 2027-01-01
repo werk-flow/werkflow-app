@@ -254,6 +254,22 @@ for (const { warning, ...dialog } of WARNINGS) {
   });
 }
 
+test('a field of the job page saves with the value it opened with, not with a colleague’s newer one', async ({
+  page,
+}) => {
+  await openWarnedJob(page, 'planning');
+  const field = page.getByRole('group', { name: 'Geschätzte Dauer' });
+  await field.getByRole('button', { name: 'Geschätzte Dauer bearbeiten' }).click();
+  await field.getByRole('textbox').fill('2,5');
+  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await expect(page.getByRole('group', { name: 'Titel' })).toContainText('Heizkörper tauschen');
+  await expect(field.getByRole('textbox')).toHaveValue('2,5');
+  await field.getByRole('button', { name: 'Speichern' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractWarnings?.edits))
+    .toEqual([{ estimatedDurationMinutes: 150, expected: { estimatedDurationMinutes: null } }]);
+});
+
 test('a confirmed crew save runs until the next warning has downloaded, and taking that back saves nothing', async ({
   page,
 }) => {

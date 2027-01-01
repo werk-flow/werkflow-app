@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // „Bearbeiten“ in the job page's actions menu opens the edit dialog on the
 // title. The menu's focus return to its trigger pulled focus out of the
@@ -38,4 +38,44 @@ test('the actions menu closed without a choice returns focus to its trigger', as
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(trigger).toBeFocused();
+});
+
+test('a title edit sends only the title with the one the dialog opened with, and a refusal keeps the entered text', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractSavedRelations = true;
+  });
+  await openContractFixture(page, 'edit-job');
+  await page.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Auftrag bearbeiten' });
+  await expect(dialog.getByText('Wird geladen…', { exact: true })).toHaveCount(0);
+  const title = dialog.getByLabel('Titel');
+  await title.fill('Heizkörper spülen');
+  // A colleague's save reaches the page behind the open dialog.
+  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await expect(
+    page.getByRole('heading', { name: 'Heizkörper tauschen', level: 1, includeHidden: true }),
+  ).toBeAttached();
+
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'update-job');
+  const sent = await page.evaluate(() => window.uiContractWrites.calls[0]?.input);
+  expect(sent).toEqual({
+    jobId: '9a000000-0000-4000-8000-000000000155',
+    input: {
+      title: 'Heizkörper spülen',
+      expected: { title: 'Heizkörper entlüften' },
+      assignmentApproval: null,
+      planningApproval: null,
+    },
+  });
+  await answerHeldWrite(page, 'job_changed');
+  await expect(
+    dialog.getByText(
+      'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu und trag deine Änderung noch einmal ein.',
+    ),
+  ).toBeVisible();
+  await expect(title).toHaveValue('Heizkörper spülen');
 });

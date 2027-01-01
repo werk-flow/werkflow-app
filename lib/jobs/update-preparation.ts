@@ -7,6 +7,7 @@ import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { z } from '@/lib/zod';
 import type { JobSchedule } from '@/lib/planning/legacy-visit-window';
@@ -200,7 +201,10 @@ function jobChangeColumns({
   if (input.description !== undefined) updateData.description = input.description?.trim() || null;
   if (input.projectId !== undefined) updateData.project_id = input.projectId || null;
   if (resultingProjectId) {
-    updateData.client_id = inheritedProjectClientId ?? null;
+    // An edit with opened values leaves the project's customer alone while the job has it: between this
+    // read and the write, a colleague may give the project and its jobs another one.
+    if (!input.expected || clientChanged || input.clientId !== undefined)
+      updateData.client_id = inheritedProjectClientId ?? null;
   } else if (input.clientId !== undefined) {
     updateData.client_id = input.clientId || null;
   }
@@ -258,11 +262,18 @@ function jobUpdateArguments({
           teamSourceId: input.assignmentTeamSourceId,
         })
       : null;
+  const opened = input.expected && {
+    ...input.expected,
+    // A new date assesses the team again: the people the server read must still be the team.
+    ...(assignmentArguments && finalSelectedUserIds
+      ? { selectedUserIds: input.expected.selectedUserIds ?? finalSelectedUserIds }
+      : {}),
+  };
   return rpcArgs('update_job_with_assignments', {
     p_organization_id: orgId,
     p_job_id: jobId,
     p_actor_id: actorId,
-    p_changes: toJson(updateData),
+    p_changes: toJson(opened ? { ...updateData, _expected: openedColumns(opened) } : updateData),
     p_replace_assignments: assignmentArguments !== null,
     p_selected_user_ids: assignmentArguments?.p_selected_user_ids ?? null,
     p_assessed_for_date: assignmentArguments?.p_assessed_for_date ?? null,

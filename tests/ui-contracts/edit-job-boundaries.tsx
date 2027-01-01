@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
 import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
@@ -19,18 +19,27 @@ declare global {
   }
 }
 
-/** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
+/**
+ * The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens.
+ * A route refresh brings a colleague's title and priority.
+ */
 export function EditJobContractFixture(): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
+  const [savedJob, setSavedJob] = useState(job);
+  useEffect(() => {
+    const refresh = () => setSavedJob({ ...job, title: 'Heizkörper tauschen', priority: 'hoch' });
+    window.addEventListener('ui-contract:route-refresh', refresh);
+    return () => window.removeEventListener('ui-contract:route-refresh', refresh);
+  }, []);
   const shownJob = window.uiContractSavedRelations
     ? {
-        ...job,
+        ...savedJob,
         clientId: '94000000-0000-4000-8000-000000000001',
         siteId: '94000000-0000-4000-8000-000000000020',
         contactId: '94000000-0000-4000-8000-000000000030',
         location: 'Lindenstraße 5, 10115 Berlin',
       }
-    : job;
+    : savedJob;
   return (
     <BannerProvider>
       <main>
@@ -38,7 +47,7 @@ export function EditJobContractFixture(): React.JSX.Element {
         <JobDetailHeader
           liveJob={shownJob}
           projectInfo={null}
-          displayTitle={job.title}
+          displayTitle={shownJob.title}
           isJobActive={false}
           isAdminOrManager
           showEditDialog={editOpen}

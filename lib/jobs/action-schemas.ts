@@ -65,15 +65,51 @@ export const createJobInputSchema = z.object({
   estimatedDurationMinutes: minutesSchema.optional(),
 });
 
+// What an edit opened with, as the reader returned it: a stored value may be older than today's rules.
+const openedText = z.string().nullable();
+const openedMinutes = z.number().int().nullable();
+const openedJobSchema = z
+  .strictObject({
+    title: z.string(),
+    description: openedText,
+    clientId: uuidSchema.nullable(),
+    projectId: uuidSchema.nullable(),
+    jobNumber: openedText,
+    sourceNumber: openedText,
+    priority: z.enum(Constants.public.Enums.job_priority),
+    plannedDate: z.string().date().nullable(),
+    plannedTime: openedText,
+    estimatedDurationMinutes: openedMinutes,
+    plannedWorkingMinutes: openedMinutes,
+    location: openedText,
+    siteId: uuidSchema.nullable(),
+    contactId: uuidSchema.nullable(),
+    selectedUserIds: z.array(uuidSchema),
+  })
+  .partial();
+/** The edited fields of a job with the values its form opened with. */
+export type OpenedJobValues = z.input<typeof openedJobSchema>;
+
+const jobEditSchema = z.object({
+  ...jobFieldsShape,
+  title: jobFieldsShape.title.optional(),
+  plannedDate: blankableIsoDateSchema.nullish(),
+  plannedTime: z.string().max(20).nullish(),
+  estimatedDurationMinutes: minutesSchema.nullish(),
+  expected: openedJobSchema.optional(),
+});
+
+/** An edit with opened values names one for each field it changes, and no other. */
+function hasOpenedValues({ expected, ...edit }: z.output<typeof jobEditSchema>): boolean {
+  if (!expected) return true;
+  return openedJobSchema
+    .keyof()
+    .options.every((field) => (edit[field] === undefined) === (expected[field] === undefined));
+}
+
 export const updateJobArgumentsSchema = z.object({
   jobId: uuidSchema,
-  input: z.object({
-    ...jobFieldsShape,
-    title: jobFieldsShape.title.optional(),
-    plannedDate: blankableIsoDateSchema.nullish(),
-    plannedTime: z.string().max(20).nullish(),
-    estimatedDurationMinutes: minutesSchema.nullish(),
-  }),
+  input: jobEditSchema.refine(hasOpenedValues),
 });
 
 export const updateJobAssignmentsArgumentsSchema = z.object({

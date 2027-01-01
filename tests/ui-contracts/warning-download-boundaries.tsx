@@ -1,6 +1,6 @@
 // The job page's saves that the server refuses with a warning, whose dialog downloads only then:
 // the contract fails or holds that download and looks for the entered data afterwards.
-import { useState, type ComponentType, type ReactElement } from 'react';
+import { useEffect, useState, type ComponentType, type ReactElement } from 'react';
 
 import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
 import {
@@ -31,6 +31,8 @@ declare global {
       release?: () => void;
       /** The reason of each save, null for one without. */
       reasons: (string | null)[];
+      /** What each job edit sent besides its reasons. */
+      edits?: unknown[];
       /** A job number that someone else took meanwhile. */
       takenNumber?: string;
       /** The numbers of the created jobs. */
@@ -106,6 +108,7 @@ export async function updateJob(
   _jobId: string,
   { assignmentApproval, planningApproval, ...changes }: Approvals & Partial<typeof job>,
 ): Promise<UpdateJobResult> {
+  (contract().edits ??= []).push(changes);
   return refusal({ assignmentApproval, planningApproval }) ?? { success: true, job: { ...job, ...changes } };
 }
 
@@ -145,6 +148,12 @@ const members: OrgMemberOption[] = [
 
 function JobPage(): ReactElement {
   const [liveJob, setLiveJob] = useState(job);
+  // A route refresh brings a colleague's title and duration.
+  useEffect(() => {
+    const refresh = () => setLiveJob({ ...job, title: 'Heizkörper tauschen', estimatedDurationMinutes: 60 });
+    window.addEventListener('ui-contract:route-refresh', refresh);
+    return () => window.removeEventListener('ui-contract:route-refresh', refresh);
+  }, []);
   const dialogs = useJobDetailDialogVisibility();
   const assignment = useJobDetailAssignments({
     liveJob,

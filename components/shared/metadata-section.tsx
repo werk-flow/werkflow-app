@@ -38,7 +38,8 @@ export interface MetadataField {
     | {
         type: 'text' | 'textarea' | 'select' | 'date' | 'time' | 'duration';
         currentValue: string;
-        onSave: (newValue: string) => Promise<void>;
+        /** `openedValue` is the field's `currentValue` when its editor opened; a page refresh may have changed it since. */
+        onSave: (newValue: string, openedValue: string) => Promise<void>;
         options?: { value: string; label: string }[] | undefined;
         placeholder?: string | undefined;
         nullable?: boolean | undefined;
@@ -85,16 +86,16 @@ type MetadataSectionProps = {
 
 /** Saving the edited value, behind the field's confirmation question when it asks for one. */
 function createFieldSaveHandlers(state: MetadataSectionState, focusEditor: () => void) {
-  const { editValue, currentConfig, pendingSaveConfirmation, runSave } = state;
+  const { editValue, openedValue, currentConfig, pendingSaveConfirmation, runSave } = state;
   const { setEditingFieldLabel, setEditValue, setPendingSaveConfirmation, setSaveError } = state;
 
   /** Answers the failure to show, or null once the value is saved and the editor closed. */
   const persistFieldValue = async (
     value: string,
-    onSave: (newValue: string) => Promise<void>,
+    onSave: MetadataFieldConfig['onSave'],
   ): Promise<string | null> => {
     try {
-      await runSave(value, onSave);
+      await runSave(() => onSave(value, openedValue));
       setEditingFieldLabel(null);
       setEditValue('');
       return null;
