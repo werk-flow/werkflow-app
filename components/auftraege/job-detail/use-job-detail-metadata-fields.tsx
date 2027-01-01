@@ -41,6 +41,12 @@ function jobSaveError(error: string, message: string): Error {
   return error === 'job_changed' ? new MetadataSaveError(CHANGED_MEANWHILE) : new Error(message);
 }
 
+/** Every save of a job field names the value its editor opened with. */
+function savedAsOpened(field: MetadataField): MetadataField {
+  if (!field.editableConfig) return field;
+  return { ...field, editableConfig: { ...field.editableConfig, savesAsOpened: true } };
+}
+
 /** The job number and, when set, the number in the previous system; both change in the edit dialog. */
 function buildJobDetailNumberFields(liveJob: JobWithDetails): MetadataField[] {
   return [
@@ -473,7 +479,7 @@ export function useJobDetailMetadataFields({
     ...buildJobDetailIdentityFields(fieldContext),
     ...buildJobDetailPlanningFields(fieldContext),
     ...buildJobDetailSiteFields(job, liveJob, record),
-  ];
+  ].map(savedAsOpened);
 
   return { metadataFields, inlineEditWarningDialog };
 }

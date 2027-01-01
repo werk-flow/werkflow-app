@@ -38,8 +38,9 @@ export interface MetadataField {
     | {
         type: 'text' | 'textarea' | 'select' | 'date' | 'time' | 'duration';
         currentValue: string;
-        /** The save of the field as it was when its editor opened: a page refresh during the edit does not replace it. */
         onSave: (newValue: string) => Promise<void>;
+        /** Runs the `onSave` from when the editor opened, for a save that compares the opened value: a refresh during the edit does not replace it. */
+        savesAsOpened?: boolean;
         options?: { value: string; label: string }[] | undefined;
         placeholder?: string | undefined;
         nullable?: boolean | undefined;
@@ -107,7 +108,8 @@ function createFieldSaveHandlers(state: MetadataSectionState, focusEditor: () =>
   };
 
   const handleSave = () => {
-    if (!currentConfig || !openedConfig) return;
+    if (!currentConfig) return;
+    const { onSave } = (currentConfig.savesAsOpened && openedConfig) || currentConfig;
     // Without a form the date field cannot refuse such a year itself.
     const dateError = currentConfig.type === 'date' && earlyDateError(parseIsoLocalDate(editValue));
     if (dateError) {
@@ -123,13 +125,13 @@ function createFieldSaveHandlers(state: MetadataSectionState, focusEditor: () =>
         confirmLabel: confirmation.confirmLabel ?? 'Speichern',
         loadingLabel: confirmation.loadingLabel ?? 'Wird gespeichert…',
         newValue: editValue,
-        onSave: openedConfig.onSave,
+        onSave,
       });
       return;
     }
 
     setSaveError(null);
-    void persistFieldValue(editValue, openedConfig.onSave).then(setSaveError);
+    void persistFieldValue(editValue, onSave).then(setSaveError);
   };
 
   // The confirmation stays open with the failure; on success it closes and the editor with it.
