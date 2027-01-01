@@ -1,0 +1,118 @@
+tests/ui-contracts/office-start.spec.ts#1	keep	yes	Names from time and vacation approvals would appear on the start page; also holds count, three-item limit and links into Aufgaben.	-
+tests/ui-contracts/office-start.spec.ts#2	delete	no	The page maps the groups in the order the pure function returns; the order is already a unit test.	lib/attention/task-sections.test.ts "the office start shows every Aufgaben section in its order but the time and vacation approvals…"
+tests/ui-contracts/office-start.spec.ts#3	keep	no	After a failed refresh the page would claim "Alles erledigt." although tasks may be open.	-
+tests/ui-contracts/office-start.spec.ts#4	keep	yes	With only personnel tasks open the page would say all is done, or name the person; the way to Aufgaben would be missing.	-
+tests/ui-contracts/office-start.spec.ts#5	delete	no	Combines the personnel-only text with the shared stale frame; both halves are shown by neighbouring cases.	tests/ui-contracts/office-start.spec.ts#4 (text and link), tests/ui-contracts/office-start.spec.ts#7 (stale frame and retry); the combination: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#6	rows	no	Keep the failed half: lines 127-131, a failure without a retry is a dead end. Drop the loading half, lines 132-134: a placeholder shown briefly.	the skeleton and "Alles erledigt." need data by type (RegionState, officeState); otherwise nothing, accepted
+tests/ui-contracts/office-start.spec.ts#7	keep	no	Failed refresh would hide the last tasks or show them as current; the one case with tasks in the stale frame.	-
+tests/ui-contracts/office-start.spec.ts#8	rows	no	Keep 1280 (toolbar free, retry busy, plan locked until recovery). Drop 375: the phone notice is measured in the undated specs.	tests/ui-contracts/calendar-undated.spec.ts "calendar at 375 keeps the phone queue focused…" and "a short calendar keeps the second job, toolbar and retry reachable"
+tests/ui-contracts/office-start.spec.ts#9	rows	no	Keep week and day: returning to a failed range must not unlock edits on old data. Drop month: same inert branch as day.	tests/ui-contracts/office-start.spec.ts#9 (day): CalendarBody locks day and month by the same expression
+tests/ui-contracts/office-start.spec.ts#10	delete	no	Case 11 runs the same steps at the same width and role, with the figures failed as well.	tests/ui-contracts/office-start.spec.ts#11
+tests/ui-contracts/office-start.spec.ts#11	keep	no	One failed read would take calendar or Aufgaben with it, or the figures would have no retry of their own.	-
+tests/ui-contracts/office-start.spec.ts#12	keep	no	Figures would stay old after a change, lose focus, vanish on a failed refresh, or reread the whole calendar.	-
+tests/ui-contracts/office-start.spec.ts#13	delete	no	Guards one name in the table list; without it the figures lag until the next event or reload.	tests/ui-contracts/office-start.spec.ts#12 proves the live refresh by another table; the jobs entry itself: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#14	keep	no	A follow-up falling due writes no row; without the timer the overdue total stays wrong all day.	-
+tests/ui-contracts/office-start.spec.ts#15	delete	no	Two second-wide timing gaps around the same due-time rule; the total would be one too low until the next refresh.	tests/ui-contracts/office-start.spec.ts#14 and lib/date-time/deadline-tick.test.ts; the two gaps: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#16	rows	no	Keep 320, 768 and 1280 px: tasks below the figures must stay reachable. Drop 375 and 1920 px: same layouts with more room.	tests/ui-contracts/office-start.spec.ts#16 at 320 px (stacked) and 1280 px (side by side)
+tests/ui-contracts/office-start.spec.ts#17	keep	yes	A caller the server refuses would keep seeing company figures while the page still believes the old role.	-
+tests/ui-contracts/office-start.spec.ts#18	keep	yes	Company figures would stay after losing Admin, or show another organization's numbers after a switch.	-
+tests/ui-contracts/office-start.spec.ts#19	delete	no	Pixel positions of a caption line at eleven widths; a wrong break looks untidy and blocks nobody.	tests/audit/layout/mobile-viewport.spec.ts "admin /dashboard fits a 375 px viewport" and viewport-details.spec.ts (768 to 1680 px) for overflow; the line breaks: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#20	keep	no	A failed Parkplatz read would lock the calendar, show two retries or claim that nothing is parked.	-
+tests/ui-contracts/office-start.spec.ts#21	keep	no	Keyboard focus on a day would land hidden behind the sticky names column; no audit checks covered focus.	-
+tests/ui-contracts/office-start.spec.ts#22	delete	no	Next week would open scrolled sideways in a narrow pane on a Sunday; one scroll repairs it.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#23	delete	no	Hiding the weekend on a Sunday would move a manual scroll in a 500 px pane; one scroll repairs it.	tests/ui-contracts/calendar-board.spec.ts "a narrow week opens on today and leaves a manual scroll alone" (another control); this one: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#24	keep	no	"Heute" or "t" would do nothing on a second press, or jump before the needed week has loaded.	-
+tests/ui-contracts/office-start.spec.ts#25	keep	no	With weekends hidden "Heute" on a Saturday would show nothing, or overwrite the saved weekend choice.	-
+tests/ui-contracts/office-start.spec.ts#26	keep	no	Failed refresh would offer planning actions on outdated parked jobs, or make the cards vanish.	-
+tests/ui-contracts/office-start.spec.ts#27	delete	no	Repeated "Heute" would reset the sideways hour offset of the day; one scroll repairs it.	nothing, accepted
+tests/ui-contracts/office-start.spec.ts#28	delete	no	A placeholder wider than its column at one width, visible only until the calendar code arrives.	tests/audit/layout/viewport-details.spec.ts covers the loaded /dashboard at 768 px; the placeholder: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#29	keep	no	First failure would look like no visits; a failed refresh would leave outdated visits open to dispatch actions.	-
+tests/ui-contracts/office-start.spec.ts#30	rows	no	Keep 1280 with opening the panel, the dialog and lines 772-776 (Escape closes one layer, focus returns). Drop 375 and every pixel measure.	icon insets and row heights: nothing, accepted
+tests/ui-contracts/office-start.spec.ts#31	keep	no	On the phone a failed first week would trap the person: no day to open and no retry.	-
+tests/ui-contracts/office-start.spec.ts#32	keep	no	Tapping a day would not select or focus it, today would be lost, or "Tag" would open the wrong day.	-
+tests/ui-contracts/open-items.spec.ts#1	keep	yes	Customer, open amount, overdue days or the invoice link would be wrong in the row people collect money by.	-
+tests/ui-contracts/open-items.spec.ts#2	keep	yes	Supplier deadline, expected credit, credit sign or a rejected invoice's refund would be shown wrongly.	-
+tests/ui-contracts/open-items.spec.ts#3	keep	yes	A Skonto day shown as the due day makes the office pay or plan on the wrong date.	-
+tests/ui-contracts/open-items.spec.ts#4	keep	yes	Rows of customers would stand under "Lieferanten", or filters, sums and search would not match the address and history.	-
+tests/ui-contracts/open-items.spec.ts#5	keep	no	A new filter on page 2 would open an empty page; the pager would lead nowhere.	-
+tests/ui-contracts/open-items.spec.ts#6	delete	no	Pager and filters go through one change function; combining the values and writing them to the address are both proven.	tests/ui-contracts/open-items.spec.ts#4 (combined filters), tests/ui-contracts/open-items.spec.ts#5 (pager) and lib/invoices/open-items.test.ts "the address keeps the side, the deadline, the search and the page…"
+tests/ui-contracts/open-items.spec.ts#7	keep	yes	A colleague's payment would leave a paid invoice and old sums on screen, inviting a second entry.	-
+tests/ui-contracts/open-items.spec.ts#8	rows	no	Keep the two resets (lines 302-313): they must keep the chosen side. Drop the wording-only checks, lines 293-300 and 315-323.	wording of empty lists: nothing, accepted
+tests/ui-contracts/open-items.spec.ts#9	keep	yes	A failed read would blank the sums or rows, or show old amounts as current without a retry.	-
+tests/ui-contracts/open-items.spec.ts#10	keep	yes	After a failed read, rows of the former query would stand under the new filter as its result.	-
+tests/ui-contracts/open-items.spec.ts#11	keep	yes	"Keine offenen Posten" from an old read would look current although money may be open.	-
+tests/ui-contracts/open-items.spec.ts#12	keep	yes	After switching organization, amounts or rows of the former one would remain while the new read fails.	-
+tests/ui-contracts/open-items.spec.ts#13	keep	yes	Phone row would not open the invoice, show wrong open amount or due day, or lose its filters.	-
+tests/ui-contracts/open-items.spec.ts#14	delete	no	Positions of four regions while loading, six runs; a small shift harms nobody and skeleton audits open this page.	tests/audit/layout/skeletons-commercial*.spec.ts (/rechnungen/offene-posten, admin and buero, 375 and 1280 px); the supplier side: nothing, accepted
+tests/ui-contracts/open-items.spec.ts#15	delete	no	A design choice, no refusal: a payment button on a phone row would still record a correct payment.	tests/audit/wave-3/invoice-payments.spec.ts checks the customer row at 375 px; the supplier row: nothing, accepted
+tests/ui-contracts/open-items.spec.ts#16	delete	no	Control heights after narrowing an open dialog from 768 to 375 px; sizes belong to the registry, amounts to case 17.	tests/ui-contracts/foundation.spec.ts "at ${width} px the picker icon and taller phone controls apply only at form density"; tests/ui-contracts/open-items.spec.ts#17 for the Skonto text
+tests/ui-contracts/open-items.spec.ts#17	keep	yes	Double press would record two payments, a retry would change its key, or the rest would be booked as the wrong kind.	-
+tests/ui-contracts/open-items.spec.ts#18	keep	yes	Refund would be offered for a credit that invoices can use up, or recorded with the wrong side or amount.	-
+tests/ui-contracts/open-items.spec.ts#19	keep	yes	Overpayment would be booked with a Skonto, or a day-only Skonto would not be recognized.	-
+tests/ui-contracts/open-items.spec.ts#20	keep	yes	More than the reducible rest would be written off after a bounced payment.	-
+tests/ui-contracts/open-items.spec.ts#21	keep	yes	Retry after a lost answer would carry a new key and record the payment twice.	-
+tests/ui-contracts/open-items.spec.ts#22	keep	yes	A Skonto already granted would be suggested and booked a second time.	-
+tests/ui-contracts/request-capture.spec.ts#1	keep	yes	Retry after a lost answer would capture the same request twice, or the next request would reuse the old key.	-
+tests/ui-contracts/request-capture.spec.ts#2	keep	yes	Changed retry would lose its input or take a new key and capture a second request.	-
+tests/ui-contracts/request-capture.spec.ts#3	keep	no	A late number suggestion would change the retry; the server refuses it and the person is stuck.	-
+tests/ui-contracts/request-capture.spec.ts#4	delete	no	Suggestion, press and lost answer must meet within one render; the server then refuses the retry, no duplicate arises.	tests/ui-contracts/request-capture.spec.ts#3 (suggestion after the press); the same-moment race: nothing, accepted
+tests/ui-contracts/request-capture.spec.ts#5	keep	no	A failed refresh would close the dialog and lose typed text, or offer changes on an outdated request.	-
+tests/ui-contracts/request-capture.spec.ts#6	keep	yes	On an outdated request the payer could be changed and documents uploaded; the open dialog would vanish.	-
+tests/ui-contracts/request-capture.spec.ts#7	keep	yes	A customer matched to the former caller could be assigned to the new one; a failed search would have no retry.	-
+tests/ui-contracts/request-capture.spec.ts#8	keep	yes	The second press would create a customer for a changed caller without asking about matches again.	-
+tests/ui-contracts/request-capture.spec.ts#9	delete	no	Needs caller A, then B, then A again; the person was already warned about the same caller.	tests/ui-contracts/request-capture.spec.ts#8 (the next caller is not armed); the return to the first caller: nothing, accepted
+tests/ui-contracts/request-capture.spec.ts#10	delete	no	A leftover notice text after the caller changed twice; the actions themselves stay correct.	tests/ui-contracts/request-capture.spec.ts#8 (the action is asked anew); the text: nothing, accepted
+tests/ui-contracts/request-capture.spec.ts#11	keep	yes	Press for a caller changed meanwhile would create a customer with data nobody confirmed, or fail without showing the new caller.	-
+tests/ui-contracts/request-capture.spec.ts#12	keep	no	One failed region would hide the last history, or lock the whole request.	-
+tests/ui-contracts/request-capture.spec.ts#13	keep	yes	Retry after a lost answer or refresh would create the customer twice.	-
+tests/ui-contracts/request-capture.spec.ts#14	keep	no	A lost status change would stay on screen as if it had been saved.	-
+tests/ui-contracts/request-capture.spec.ts#15	rows	no	Keep 375 with lines 365-383 (call, route, convert, no attaching without customer). Drop 1280 and 1920, and lines 385-401 (columns, button widths).	tests/audit/layout/viewport-details.spec.ts "admin /anfragen/[requestId] fits…" for overflow; column and button widths: nothing, accepted
+tests/ui-contracts/request-capture.spec.ts#16	delete	no	Mostly CSS of the shared form dialog; kept input and the error after a lost answer are proven in case 1.	tests/ui-contracts/request-capture.spec.ts#1; tests/ui-contracts/foundation.spec.ts "the form at ${width} px keeps edits through a failed submit…" and "at ${width} px the dialog keeps its fields and footer inside the viewport…"
+tests/ui-contracts/request-capture.spec.ts#17	rows	no	Keep the link's presence, its target and its absence without a case. Drop the gap measure and failed refresh, lines 483-494.	tests/ui-contracts/request-capture.spec.ts#5 (content stays after a failed refresh); the line position: nothing, accepted
+tests/ui-contracts/request-capture.spec.ts#18	keep	yes	The link to a customer's photo case would stay after the person's access to it ended.	-
+tests/ui-contracts/sidebar.spec.ts#1	keep	no	Every save would load all sidebar targets again on a phone connection; or a hovered link would not be warmed.	-
+tests/ui-contracts/sidebar.spec.ts#2	delete	no	Tests only the small measuring function of case 5 with made-up pages.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#3	delete	no	Fallback wording for a profile without a name.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#4	delete	no	Gap between two controls in landscape on a touch device; a slight overlap blocks no work.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#5	rows	no	Keep admin and buero with link count and overflow (lines 117-129, 148-149). Drop employee (shorter list) and all font, padding and height checks.	fonts and sizes: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#6	keep	yes	Büro or employee would be offered creating an organization, or the keyboard could not reach the role's own action.	-
+tests/ui-contracts/sidebar.spec.ts#7	rows	no	Keep links per role, "Mehr" with every link, Escape and focus return. Drop font weight and target sizes, lines 214 and 217-222.	sizes: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#8	keep	yes	Settings column would show a role sections it may not open, or hide Mitarbeiter.	-
+tests/ui-contracts/sidebar.spec.ts#9	delete	no	Besides pixels only the reveal of the current entry remains, which the phone audit checks on every settings route.	tests/audit/layout/mobile-viewport.spec.ts "admin /einstellungen/mitarbeiter fits a 375 px viewport" (expectCurrentAreaItemInView)
+tests/ui-contracts/sidebar.spec.ts#10	rows	no	Keep one role (admin): focus returns on Escape, goes to the title on a choice, Back reveals the entry. Drop buero, employee and lines 401-415.	entries per role: lib/settings/sections.test.ts and tests/ui-contracts/sidebar.spec.ts#8; icon geometry: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#11	keep	no	Revealing the strip's entry on Back would also scroll the page or the shell around it.	-
+tests/ui-contracts/sidebar.spec.ts#12	rows	no	Keep "Aufträge & Projekte" at 375 and 1280. Drop the other seven pages and 1920: 24 long runs of one frame rule.	tests/audit/layout/skeletons-settings*.spec.ts (every settings page, 375 and 1280 px) and tests/audit/layout/mobile-viewport.spec.ts
+tests/ui-contracts/sidebar.spec.ts#13	delete	no	Case 20 walks the same way: sheet to the own-frame page, loaded, title focused, then sheet to the shared frame.	tests/ui-contracts/sidebar.spec.ts#20 (and tests/ui-contracts/sidebar.spec.ts#24 for the focus before the page has loaded)
+tests/ui-contracts/sidebar.spec.ts#14	keep	no	A page arriving late would close the open sheet or drop keyboard focus from it.	-
+tests/ui-contracts/sidebar.spec.ts#15	keep	no	Visiting another area would throw away unsaved settings.	-
+tests/ui-contracts/sidebar.spec.ts#16	keep	no	Switching between the two frames would discard unsaved entries, the focus and the scroll position.	-
+tests/ui-contracts/sidebar.spec.ts#17	keep	no	Pages would open scrolled to another page's place, hiding title and first fields; breaks from the second return on.	-
+tests/ui-contracts/sidebar.spec.ts#18	delete	no	The scroll position during loading would be lost when the page arrives; one scroll repairs it.	tests/ui-contracts/sidebar.spec.ts#17 (loaded pages keep their place); the loading screen: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#19	keep	no	Keyboard focus would fall to the document when a page or its frame arrives.	-
+tests/ui-contracts/sidebar.spec.ts#20	keep	no	Focus would go to a hidden page after Back or a second visit, leaving a keyboard user lost.	-
+tests/ui-contracts/sidebar.spec.ts#21	delete	no	A wrong title for a moment during the first load; nothing stays wrong.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#22	keep	yes	After a failed membership read the person would lose title and navigation, or an employee would see office sections.	-
+tests/ui-contracts/sidebar.spec.ts#23	keep	no	An old choice from the sheet would steal the focus on every later visit.	-
+tests/ui-contracts/sidebar.spec.ts#24	keep	no	A page finishing its load would pull the focus away from where the person had moved.	-
+tests/ui-contracts/sidebar.spec.ts#25	keep	no	A refused save would lose the draft, show no reason, or keep an old error after the next attempt.	-
+tests/ui-contracts/sidebar.spec.ts#26	keep	yes	Organization deletion would ask for an outdated name after a rename, or one failed read would lock the AI switch.	-
+tests/ui-contracts/sidebar.spec.ts#27	keep	yes	After a failed deletion the customer would not learn that the paid subscription has already ended.	-
+tests/ui-contracts/sidebar.spec.ts#28	keep	yes	The refusal replacing the dialog would hide that the subscription has already ended.	-
+tests/ui-contracts/sidebar.spec.ts#29	delete	no	Same retained-page rule as the other settings drafts; the field's draft also survives a new read in case 25.	tests/ui-contracts/sidebar.spec.ts#15 and tests/ui-contracts/sidebar.spec.ts#16 (retained pages), tests/ui-contracts/sidebar.spec.ts#25 (draft through a read); this form: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#30	delete	no	Same retained-page rule again, for a first name that is typed anew in seconds.	tests/ui-contracts/sidebar.spec.ts#15 and tests/ui-contracts/sidebar.spec.ts#16 (retained pages); this form: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#31	delete	no	Same retained-page rule; the draft of these company details on return has its own case in their spec.	tests/ui-contracts/company-profile.spec.ts "a refusal that arrives while away stays with the draft on return"; tests/ui-contracts/sidebar.spec.ts#16
+tests/ui-contracts/sidebar.spec.ts#32	keep	yes	Büro would be offered saving, switching or deleting the organization.	-
+tests/ui-contracts/sidebar.spec.ts#33	delete	no	Title and scroll region of a route that redirects at once.	tests/audit/layout/viewport-details.spec.ts "admin /einstellungen redirects to its audited page"
+tests/ui-contracts/sidebar.spec.ts#34	keep	no	During an organization switch the shown navigation would take a press or focus for the old organization.	-
+tests/ui-contracts/sidebar.spec.ts#35	keep	yes	Büro would be told it may not edit notes or closure days it may, or miss the notice where it may not.	-
+tests/ui-contracts/sidebar.spec.ts#36	keep	no	Focus on the hidden file input would scroll the shell itself and push the header out of reach.	-
+tests/ui-contracts/sidebar.spec.ts#37	delete	no	Counts of title, navigation and scroll region on a static page; the same frame is checked while navigating.	tests/ui-contracts/sidebar.spec.ts#12 (one title, navigation in place); tests/audit/layout/mobile-viewport.spec.ts "admin /einstellungen/profil fits a 375 px viewport"
+tests/ui-contracts/sidebar.spec.ts#38	keep	no	The chosen page would stay hidden behind the phone's open menu, or the focus would be lost.	-
+tests/ui-contracts/sidebar.spec.ts#39	rows	no	Keep admin and employee at both widths: the page would jump on every load. Drop buero: same shell as admin.	tests/ui-contracts/sidebar.spec.ts#39 (admin)
+tests/ui-contracts/sidebar.spec.ts#40	delete	no	Tests the measuring with a made-up breach; the comparison has its own unit test.	lib/testing/skeleton-geometry/geometry.test.ts "the same frame and an 8 px change pass; a larger move or a missing part fails"
+tests/ui-contracts/sidebar.spec.ts#41	delete	no	Corner radius and colour of placeholders.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#42	delete	no	Icon size in pixels.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#43	delete	no	Loading page of the job list: heading height, placeholder count and corners; five runs.	tests/audit/layout/skeletons-work*.spec.ts (/auftraege, all roles at 375 px); 320 px: nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#44	delete	no	Control height during the short loading screen of an organization switch.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#45	delete	no	Corners, colours and offsets of the count badge.	nothing, accepted
+tests/ui-contracts/sidebar.spec.ts#46	delete	no	A dismissed template would lose its first words after visiting another page; typed again in seconds.	nothing, accepted
