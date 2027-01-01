@@ -371,7 +371,9 @@ begin
     'public.list_open_item_page(%L, %L, ''supplier'', true)', 'public.get_open_item_figures(%L, %L)',
     format('public.list_set_off_invoices(%%L, %%L, %L)', pg_temp.bill(204)),
     format('public.record_payment_with_rest(%%L, %%L, gen_random_uuid(), %L, null, 1, ''2037-01-01'', 2, ''skonto'')', pg_temp.id(101)),
-    format('public.record_open_item_payment(%%L, %%L, gen_random_uuid(), %L, null, ''payment'', 1, ''2037-01-01'', 0)', pg_temp.id(101))] loop
+    format('public.record_open_item_payment(%%L, %%L, gen_random_uuid(), %L, null, ''payment'', 1, ''2037-01-01'', 0)', pg_temp.id(101)),
+    format('app_private.lock_open_item_balance(%%2$L, %%1$L, %L, null)', pg_temp.id(101)),
+    format('app_private.lock_open_item_balance(%%2$L, %%1$L, null, %L)', pg_temp.bill(201))] loop
     foreach person in array array['13332000-0000-4000-8000-000000000003', foreign_admin] loop
       perform pg_temp.refused(step, format('select * from ' || step, person, org), 'not_authorized');
     end loop;

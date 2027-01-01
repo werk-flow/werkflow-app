@@ -5,10 +5,14 @@
 
 -- Locks an issued or a supplier invoice until the transaction ends, then reads what is open on it, negative for a
 -- credit. An amount held while a supplier invoice is checked or disputed counts, as in record_payment_with_rest.
--- Security definer, because the server role may not lock a supplier invoice.
-create function app_private.lock_open_item_balance(p_organization_id uuid, p_invoice_id uuid, p_supplier_invoice_id uuid)
+-- Security definer, because the server role may not lock a supplier invoice. So it checks the actor itself, whoever
+-- calls it.
+create function app_private.lock_open_item_balance(
+  p_organization_id uuid, p_actor_id uuid, p_invoice_id uuid, p_supplier_invoice_id uuid
+)
 returns numeric language plpgsql security definer set search_path = '' as $$
 begin
+  perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   -- Else a wait for another session would end with the old snapshot and miss the entry that session wrote.
   if current_setting('transaction_isolation') <> 'read committed' then raise exception 'read_committed_required'; end if;
   if p_invoice_id is not null then
@@ -23,8 +27,8 @@ begin
   return (select b.open_cents - b.credit_cents + b.held_cents - b.held_credit_cents
     from app_private.supplier_invoice_balances(p_organization_id, p_supplier_invoice_id, null) b);
 end $$;
-revoke all on function app_private.lock_open_item_balance(uuid, uuid, uuid) from public, anon, authenticated;
-grant execute on function app_private.lock_open_item_balance(uuid, uuid, uuid) to service_role;
+revoke all on function app_private.lock_open_item_balance(uuid, uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function app_private.lock_open_item_balance(uuid, uuid, uuid, uuid) to service_role;
 
 -- Records a payment or a refund on an issued or a supplier invoice and answers the entry. p_expected_balance_cents is
 -- what the caller's page showed: the open amount, negative for a credit. An overpaid invoice has nothing open, so the
@@ -48,7 +52,7 @@ begin
       where f.organization_id = p_organization_id and f.attempt_key = p_attempt_key);
   end if;
   if (p_kind in ('payment', 'refund')) is not true then raise exception 'invalid_input'; end if;
-  if app_private.lock_open_item_balance(p_organization_id, p_invoice_id, p_supplier_invoice_id)
+  if app_private.lock_open_item_balance(p_organization_id, p_actor_id, p_invoice_id, p_supplier_invoice_id)
     is distinct from p_expected_balance_cents then
     raise exception 'open_amount_changed';
   end if;
