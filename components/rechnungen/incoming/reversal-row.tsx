@@ -103,8 +103,9 @@ type HistoryProps = { record: InvoiceRecord; read: ReversalRead; menu: EntryMenu
 function UncomparedLinks({ record, read, menu }: HistoryProps) {
   const answer = read ? use(read) : null;
   const { shown, stale } = useGroupRead(answer, record.id);
-  // An approved document reports the failed read under „Erwartete Gutschrift“.
-  if (!shown) return record.state !== 'approved' && <RegionContent state={reversalsFailure(stale.onRetry)} />;
+  // An approved document reports the failed read under „Erwartete Gutschrift“. An empty last read has no row to keep.
+  if (!shown || (stale.stale && !shown.order_links.length))
+    return record.state !== 'approved' && <RegionContent state={reversalsFailure(stale.onRetry)} />;
   // Hidden while empty: nobody linked an order by hand.
   if (!shown.order_links.length) return null;
   return (

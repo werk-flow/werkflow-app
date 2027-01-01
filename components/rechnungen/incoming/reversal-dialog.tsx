@@ -107,12 +107,17 @@ type Waiting = { kind: ReversalTarget['kind'] } & (
 );
 type Reads = { entries: SettledRead<InvoiceReversals>; payments: SettledRead<SupplierPayments> };
 
-function reversalIsShown(waiting: Waiting, { entries, payments }: Reads) {
-  // Somebody may reopen the document meanwhile. Then it has no payments to wait for.
-  if (waiting.kind === 'setOff' && !payments.source) return !!entries.answer;
-  const read = waiting.kind === 'setOff' ? payments : entries;
+/** The read that shows the entry. Somebody may reopen the document: then it has no payments to wait for. */
+const readOf = (kind: ReversalTarget['kind'], { entries, payments }: Reads) =>
+  kind === 'setOff' && payments.source ? payments : entries;
+
+function reversalIsShown(waiting: Waiting, reads: Reads) {
+  const { entries, payments } = reads;
+  const read = readOf(waiting.kind, reads);
   if (!read.answer) return false;
   if ('after' in waiting) return read.source !== waiting.after;
+  // A document reopens only once its set-off is taken back.
+  if (waiting.kind === 'setOff' && read === entries) return true;
   const ids =
     waiting.kind === 'setOff'
       ? payments.answer?.offsets.map((row) => row.id)
@@ -136,7 +141,7 @@ export function useInvoiceReversals(
   function close(kind: ReversalTarget['kind'], closed: Closed) {
     open(null);
     if (closed === 'unknown') {
-      wait({ kind, after: (kind === 'setOff' ? payments : reads.entries).source });
+      wait({ kind, after: readOf(kind, reads).source });
       refresh();
     } else if (closed) wait({ kind, id: closed.id });
   }

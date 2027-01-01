@@ -222,19 +222,26 @@ test('a failed history read keeps the last rows without their menus and retries 
   await expect(menus(page)).toHaveCount(3);
 });
 
-test('a failed read after an empty history offers its retry on the credit note', async ({ page }) => {
-  await open(page, { note: true, unseen: true }, 'none');
-  await expect(section(page, 'Zahlungen')).toBeVisible();
-  await expect(section(page, 'Erwartete Gutschrift')).toHaveCount(0);
-  await refresh(page, { unseen: false, failed: true });
-  const credits = section(page, 'Erwartete Gutschrift');
-  await expect(credits).toContainText('Die Zuordnungen konnten nicht geladen werden');
-  await page.evaluate(() => {
-    if (window.invoiceEntries) window.invoiceEntries.failed = false;
+for (const { state, note, region, row } of [
+  { state: 'approved', note: true, region: 'Erwartete Gutschrift', row: 'Rechnung NL-204518 zugeordnet' },
+  { state: 'to_check', note: false, region: 'Verlauf', row: 'Bestellung B-2026-0214' },
+] as const)
+  test('a failed read after an empty history offers its retry: ' + state, async ({ page }) => {
+    await open(page, { note, unseen: true }, 'none');
+    await expect(section(page, 'Zahlungen')).toBeVisible();
+    await page.evaluate((next) => {
+      window.invoiceState = next;
+    }, state);
+    await refresh(page);
+    const shown = section(page, region);
+    await refresh(page, { unseen: false, failed: true });
+    await expect(shown).toContainText('Die Zuordnungen konnten nicht geladen werden');
+    await page.evaluate(() => {
+      if (window.invoiceEntries) window.invoiceEntries.failed = false;
+    });
+    await shown.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(shown.getByRole('listitem').filter({ hasText: row })).toBeVisible();
   });
-  await credits.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(credits.getByRole('listitem')).toContainText('Rechnung NL-204518 zugeordnet');
-});
 
 for (const answer of ['lost', null])
   test(`a set-off taken back does not lock a document reopened meanwhile: ${answer ?? 'saved'}`, async ({
@@ -328,4 +335,9 @@ for (const [code, world, text] of [
     await answerHeldWrite(page, code);
     await expect(dialog.getByRole('alert')).toContainText(text);
     await expect(dialog.getByLabel('Grund')).toHaveValue('Falsch');
+    // The same attempt would fail again, so the dialog leads back to the page.
+    await expect(button(page, 'Wieder öffnen')).toHaveCount(0);
+    await button(page, 'Rechnung prüfen').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(button(page, 'Weitere Aktionen')).toHaveCount(0);
   });

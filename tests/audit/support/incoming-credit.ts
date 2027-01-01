@@ -154,10 +154,11 @@ export async function purchasingCredit(page: Page, world: TestWorld): Promise<vo
   const setOff = confirmed(
     page.getByRole('region', { name: 'Zahlungen', exact: true }).getByRole('listitem'),
   );
-  await openMenuItem(
+  const undo = await openMenuItem(
     setOff.getByRole('button', { name: 'Aktionen öffnen' }),
     page.getByRole('menuitem', { name: 'Zurücknehmen' }),
   );
+  await undo.click();
   const reversal = page.getByRole('dialog');
   await reversal.getByLabel('Grund').fill('Falsche Rechnung');
   await reversal.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
