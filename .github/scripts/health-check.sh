@@ -98,10 +98,13 @@ case "$kind" in
 
   database)
     case "$value" in *$'\n'*) fail "${variable} holds a line break." ;; esac
-    grep -qE '^postgres(ql)?://([^:/@]+(:[^@]*)?@)?[^@]*$' <<< "$value" \
-      || fail "${variable} is no postgres:// URL with a user name before its one @."
+    # No wider than push-migrations.py, or only the release would find an address the push refuses.
+    grep -qE '^postgres(ql)?://[^:/@]+(:[^@]*)?@[^:/?@,%]+(:[0-9]+)?(/[^?@]*)?(\?[^@]*)?$' <<< "$value" \
+      || fail "${variable} is no postgres:// URL with a user name, one @ and one plain host."
     grep -qE '^[^?]*(\?((sslmode|connect_timeout|application_name)=[A-Za-z0-9_.-]*(&|$))*)?$' <<< "$value" \
       || fail "${variable} has a query option other than sslmode, connect_timeout or application_name."
+    test -z "$(sed -n 's/^[^?]*?//p' <<< "$value" | tr '&' '\n' | cut -d= -f1 | sort | uniq -d)" \
+      || fail "${variable} repeats a query option."
     address="$(sed -E 's#^([^:/]+://[^:/@]+):[^@]*@#\1@#' <<< "$value")"
     password="$(sed -nE 's#^[^:/]+://[^:/@]+:([^@]*)@.*#\1#p' <<< "$value")"
     password="${password//\\/\\\\}"

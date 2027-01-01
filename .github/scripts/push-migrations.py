@@ -19,7 +19,7 @@ LOCK_TIMEOUT = b"set local lock_timeout = '5s';\n"
 # Seconds before the 2nd to 5th try.
 PAUSES = (5, 10, 20, 40)
 
-# The shape health-check.sh accepts, with one plain host.
+# health-check.sh refuses every address refused here, so Health finds it before a release does.
 URL = re.compile(r"postgres(?:ql)?://([^:/@]+)(?::([^@]*))?@([^:/?@,%]+)(?::(\d+))?(?:/([^?@]*))?(?:\?([^@]*))?")
 URL_OPTIONS = {
     "sslmode": "PGSSLMODE",

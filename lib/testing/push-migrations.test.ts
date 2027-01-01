@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { CI_TOOLS } from './ci/dag';
 import { readWorkflow } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
@@ -194,6 +195,18 @@ test.each([
   const run = push(url);
   expect(run).toMatchObject({ status: 1, tries: 0 });
   expect(run.output).toContain('No migration ran.');
+});
+
+test('the Supabase CLI is the version the push was rehearsed with', () => {
+  const release = readFileSync(join(scripts, '../workflows/release.yml'), 'utf8');
+  const versions = [...release.matchAll(/supabase\/setup-cli@.*\n\s+with:\n\s+version: (.+)/g)].map(
+    ([, version]) => version,
+  );
+  expect(
+    [CI_TOOLS.supabaseCli, ...versions],
+    'The push reads the output of this CLI version. With the new one on a throwaway database, rehearse again: ' +
+      'notices and warnings between two files print nothing, and a lock timeout is retried. Then raise the number here.',
+  ).toEqual(['2.122.1', '2.122.1']);
 });
 
 test('staging and the release run the same push, and an older release commit gets it from the workflow', () => {
