@@ -613,6 +613,75 @@ describe('the choice of an organization', () => {
     expect(session.me()?.memberships).toHaveLength(3);
   });
 
+  const noMembership = () => Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 });
+
+  test.each([
+    ['a refusal', () => listing([ORGANIZATION])],
+    ['a yes', () => listing([OTHER_ORGANIZATION])],
+    ['no membership at all', noMembership],
+  ])('%s from before a newer confirmation of the same list is asked for again', async (_, late) => {
+    const held = Promise.withResolvers<Response>();
+    const { session, client, sent } = await annaWith(({ organization }, count) =>
+      count === 2 ? held.promise : listing(BOTH, organization),
+    );
+    await client.checkAccess();
+    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+    await settled();
+    await client.checkAccess();
+    held.resolve(late());
+    expect(await choice).toBe('chosen');
+    expect(session.me()?.memberships).toHaveLength(2);
+    expect(sent).toHaveLength(4);
+  });
+
+  test('a check from before the list of a refused choice ends nothing', async () => {
+    const held = Promise.withResolvers<Response>();
+    const { session, client } = await annaWith(({ organization }, count) => {
+      if (count === 2) return held.promise;
+      return listing(count === 1 ? BOTH : [ORGANIZATION], organization);
+    });
+    await client.checkAccess();
+    const check = client.checkAccess();
+    await settled();
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('failed');
+    held.resolve(listing([OTHER_ORGANIZATION]));
+    await check;
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    expect(session.me()?.organizationId).toBe(ORGANIZATION);
+  });
+
+  test('the list counts although the person stays at the final count', async () => {
+    const { session, client } = await annaWith(({ organization }, count) =>
+      listing(count === 1 ? [...BOTH, THIRD] : BOTH, organization),
+    );
+    await client.checkAccess();
+    const stays = async (leave: (recheck: () => Promise<boolean>) => void) => {
+      leave(async () => false);
+      return true;
+    };
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION, stays)).toBe('replaced');
+    expect(session.me()?.organizationId).toBe(ORGANIZATION);
+    expect(session.me()?.memberships).toHaveLength(2);
+  });
+
+  test.each([
+    ['confirms what is left', BOTH, { status: 'signedIn', check: 'confirmed' }],
+    ['ends a session whose organization is gone', [OTHER_ORGANIZATION], signedOut('forbidden')],
+  ] as const)('the list of a choice that a newer tap replaced %s', async (_, left, state) => {
+    const held = Promise.withResolvers<Response>();
+    const { session, client } = await annaWith(({ organization }, count) =>
+      count === 2 ? held.promise : listing([...BOTH, THIRD], organization),
+    );
+    await client.checkAccess();
+    const choice = client.chooseOrganization(OTHER_ORGANIZATION);
+    await settled();
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    held.resolve(listing(left, OTHER_ORGANIZATION));
+    expect(await choice).toBe('replaced');
+    expect(session.state()).toEqual(state);
+    expect(session.me()?.memberships.length).toBe(state.status === 'signedIn' ? 2 : undefined);
+  });
+
   test('only a choice changes the organization: a lost membership still ends the session', async () => {
     let current = BOTH;
     const { session, client } = await annaWith(inOrganizations(() => current));

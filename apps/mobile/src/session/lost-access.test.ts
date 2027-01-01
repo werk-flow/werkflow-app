@@ -29,7 +29,7 @@ function sharedPhone() {
   const phone: {
     memberships: typeof memberships;
     /** Takes the place of the server's answer to who is there. */
-    answer: (() => Response) | null;
+    answer: (() => Response | Promise<Response>) | null;
   } = { memberships, answer: null };
   const send = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (!String(input).endsWith(FIELD_SYNC_ME_PATH)) return base.send(input, init);
@@ -416,6 +416,34 @@ describe('an organization that is not open', () => {
     await quiet();
     expect(await held(running, ANNA, ORGANIZATION)).toEqual(LOST);
     expect(await held(running, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
+  });
+
+  test('a choice stops the work of the organization she left, although she would stay at the final count', async () => {
+    const { phone, running } = await unsentInBoth();
+    phone.memberships.set(ANNA, [ORGANIZATION]);
+    await running.client.chooseOrganization(ORGANIZATION, async (leave) => {
+      leave(async () => false);
+      return true;
+    });
+    await quiet();
+    expect(await held(running, ANNA, OTHER_ORGANIZATION)).toEqual(LOST);
+    expect(await held(running, ANNA, ORGANIZATION)).toEqual(OPEN);
+  });
+
+  test('an answer from before a newer confirmation stops no work', async () => {
+    const { phone, running } = await unsentInBoth();
+    const me = meOf(ANNA, ORGANIZATION);
+    const memberships = me.memberships.filter((one) => one.organizationId === ORGANIZATION);
+    const late = Promise.withResolvers<Response>();
+    phone.answer = () => late.promise;
+    const choice = running.client.chooseOrganization(ORGANIZATION);
+    await quiet();
+    phone.answer = null;
+    await check(running);
+    late.resolve(Response.json({ ...me, memberships }));
+    expect(await choice).toBe('chosen');
+    await quiet();
+    for (const id of BOTH) expect(await held(running, ANNA, id)).toEqual(OPEN);
   });
 
   test('a loss the store could not look at stops the work although the organization takes her back first', async () => {
