@@ -138,7 +138,8 @@ const { readJobMaterialConsumption } = await import('@/lib/inventory/material-li
 const operationId = '90000000-0000-4000-8000-0000000000aa';
 const use = { operationId, quantity: 1, note: null };
 
-const take = { operationId, locationId: foreignLocationId, quantity: 1 };
+const booking = { operationId, locationId: foreignLocationId, quantity: 1 };
+const take = { ...booking, itemId: foreignItemId };
 const upsert = [
   'upsertInventoryItem',
   () =>
@@ -216,7 +217,7 @@ await assertRefused(
 await assertRefused(
   world,
   [
-    ['returnJobMaterial', () => returnJobMaterial({ ...take, lineId: foreignLineId })],
+    ['returnJobMaterial', () => returnJobMaterial({ ...booking, lineId: foreignLineId })],
     ['recordJobMaterialUse', () => recordJobMaterialUse({ ...use, lineId: foreignLineId })],
   ],
   { success: false, error: 'line_not_found' },
@@ -330,7 +331,7 @@ await assertRefused(
       'takeProjectMaterial',
       () => takeProjectMaterial({ ...take, projectId: ownProjectId, lineId: foreignLineId }),
     ],
-    ['returnJobMaterial', () => returnJobMaterial({ ...take, lineId: foreignLineId })],
+    ['returnJobMaterial', () => returnJobMaterial({ ...booking, lineId: foreignLineId })],
     ['recordJobMaterialUse', () => recordJobMaterialUse({ ...use, lineId: foreignLineId })],
   ],
   { success: false, error: 'line_not_found' },
@@ -381,6 +382,19 @@ await assertRefused(world, [upsert], { success: false, error: 'item_not_found' }
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
 await assertRefused(world, [adjust], { success: false, error: 'movement_failed' }, 'one-call');
 assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+// A take names the article the person saw. Another organization's article on an
+// own line reaches the function as sent, under the caller's organization, and is refused.
+for (const [name, bookTake] of [
+  ['takeJobMaterial', () => takeJobMaterial({ ...take, jobId: ownJobId, lineId: ownJobLineId })],
+  [
+    'takeProjectMaterial',
+    () => takeProjectMaterial({ ...take, projectId: ownProjectId, lineId: ownProjectLineId }),
+  ],
+] as const) {
+  await assertRefused(world, [[name, bookTake]], { success: false, error: 'movement_failed' }, 'one-call');
+  assert.equal(world.rpcCalls[0]?.args.p_organization_id, ORGANIZATION_A);
+  assert.equal(world.rpcCalls[0]?.args.p_item_id, foreignItemId);
+}
 // plan_job_material checks the article inside the caller's organization.
 await assertRefused(
   world,

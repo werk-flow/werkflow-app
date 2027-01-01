@@ -44,6 +44,8 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/logo-image': 'it is the fixed logo picture of the shell and the standalone screens',
   'shared/metadata-discard-question':
     'it is a question of MetadataSection inside AlertDialog, which the page shows',
+  'shared/metadata-field-editor':
+    'it is the edit row of MetadataSection, downloaded at the click that opens it',
   'shared/metadata-value-row': 'it is one row of MetadataSection, which the page shows',
   'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,
   'shared/page-body-keyboard-scroll': `${DRAWS_NOTHING} it makes a page body reachable by keyboard`,

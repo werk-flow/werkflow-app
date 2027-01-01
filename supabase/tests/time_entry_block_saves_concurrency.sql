@@ -1,9 +1,10 @@
 -- save_time_entry_block against a second session (migrations
 -- 20271222120009_save_a_recorded_block_at_once.sql and
 -- 20271222120020_refuse_a_direct_change_of_corrected_time.sql). Of a save and the
--- close of its month, of two saves of one block, and of a save and a Zeitkorrektur
--- of the block, one wins: the other waits for it and is refused, and no block is
--- left half written. Two saves of different blocks
+-- close of its month, of two saves of one block, of a save and a Zeitkorrektur
+-- of the block, and of a save and the approval of the block (migration
+-- 20271222120151_review_the_times_the_approver_saw.sql), one wins: the other waits
+-- for it and is refused, and no block is left half written. Two saves of different blocks
 -- queue at the organization's revision instead of meeting in a deadlock, and the
 -- second is told to check again.
 --
@@ -150,6 +151,22 @@ $correct$, record.id,
     and entry.entry_type = 'clock_in' and entry.timestamp >= '2026-07-01'
 $$;
 
+-- The Admin's approval of the employee's block of a month, as read now.
+create function pg_temp.approve_block(p_month date) returns text language sql as $$
+  select format($approve$
+do $body$
+begin
+  perform public.review_seen_time_entries('11470000-0000-4000-8000-000000000031',
+    '11470000-0000-4000-8000-000000000030', %L, 'approved',
+    array['11470000-0000-4000-8000-000000000032'::uuid]);
+end $body$
+$approve$, jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at)))
+  from public.time_entries entry
+  where entry.organization_id = '11470000-0000-4000-8000-000000000030'
+    and entry.user_id = '11470000-0000-4000-8000-000000000032'
+    and entry.timestamp >= p_month and entry.timestamp < p_month + interval '1 month'
+$$;
+
 -- Prepares June from the time recorded now, and answers the statement that closes it.
 create function pg_temp.prepare_june() returns text language plpgsql as $$
 begin
@@ -277,6 +294,22 @@ begin
   if pg_temp.block_times(v_employee, '2026-07-01') is distinct from replace(v_moved, ' 11 ', ' 13 ') then
     raise exception 'the save after the correction left %', pg_temp.block_times(v_employee, '2026-07-01');
   end if;
+
+  -- The save first: the approval waits, then meets times the approver did not see.
+  perform dblink_exec('block_save_setup', $pending$
+    insert into public.time_entries (organization_id, user_id, entry_type, timestamp, is_manual, status) values
+    ('11470000-0000-4000-8000-000000000030', '11470000-0000-4000-8000-000000000032', 'clock_in',
+      '2026-08-10 07:00+02', true, 'pending'),
+    ('11470000-0000-4000-8000-000000000030', '11470000-0000-4000-8000-000000000032', 'clock_out',
+      '2026-08-10 16:00+02', true, 'pending')
+  $pending$);
+  v_answer := pg_temp.race(pg_temp.move_block(v_employee, '2026-08-01'), pg_temp.approve_block('2026-08-01'));
+  if v_answer is null or v_answer not like '%stale_version%' then
+    raise exception 'an approval beside a save of its block answered %', v_answer;
+  end if;
+  if (select count(*) from public.time_entries entry
+    where entry.organization_id = '11470000-0000-4000-8000-000000000030' and entry.status = 'pending') is distinct from 2::bigint
+  then raise exception 'an approval covered times that changed while it waited'; end if;
 end $$;
 
 select dblink_exec('block_save_setup', statement) from block_save_cleanup;
