@@ -433,9 +433,12 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         error: { code: 'PGRST103', message: 'Requested range not satisfiable' },
         count: affected.length,
       };
+    // `stored`, not a second look at the table: fixtures count those as reads.
+    if (this.operation === 'select' && this.cardinality === 'many' && sortedTables.has(stored))
+      affected = orderedRows(affected, this.rowOrders);
     if (this.cardinality === 'many')
       return {
-        data: this.operation === 'select' ? this.responseRows(this.listed(affected)) : affected,
+        data: this.operation === 'select' ? this.responseRows(affected) : affected,
         error: null,
         count: affected.length,
       };
@@ -450,10 +453,6 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         count: null,
       };
     return { data: affected[0] ?? null, error: null, count: null };
-  }
-
-  private listed(rows: Row[]): Row[] {
-    return sortedTables.has(this.tables[this.table] ?? []) ? orderedRows(rows, this.rowOrders) : rows;
   }
 
   /** The requested page of a read, it and each embedded array cut at `max_rows` without an error, as PostgREST cuts them. */
