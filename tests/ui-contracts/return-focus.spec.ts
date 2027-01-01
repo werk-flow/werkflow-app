@@ -121,6 +121,7 @@ test("a dialog opened from a picker's popup returns the focus to the picker", as
 for (const [name, region] of [
   ['Im Kopf öffnen', 'Arbeitsschritte'],
   ['Im Nachweis öffnen', 'Nachweis'],
+  ['Im Auftrag öffnen', 'Auftrag'],
 ] as const) {
   test(`„${name}“ hands the focus to the retry of „${region}“ while its data is stale, and a later read leaves it there`, async ({
     page,
@@ -134,9 +135,11 @@ for (const [name, region] of [
     await read('failed');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+    // The region's own retry stands first; one further down belongs to a region inside its inert content.
     const retry = record
       .getByRole('region', { name: region })
-      .getByRole('button', { name: 'Erneut versuchen' });
+      .getByRole('button', { name: 'Erneut versuchen' })
+      .first();
     await expect(retry).toBeFocused();
     await page.clock.install();
     await read('good');
