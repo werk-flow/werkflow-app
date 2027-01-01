@@ -1,0 +1,102 @@
+lib/ui/planning-warning-retry.test.ts#1	keep	yes	A conflict-free job save could prompt for justification or submit twice before returning the new job ID.	-
+lib/ui/planning-warning-retry.test.ts#2	keep	yes	A stale assessment could reuse the previous approval fingerprint or reason and apply the wrong conflict decision.	-
+lib/ui/planning-warning-retry.test.ts#3	keep	yes	Cancelling a planning warning could silently resubmit the visit instead of returning the original warning.	-
+lib/ui/planning-warning-retry.test.ts#4	keep	yes	A stale occurrence refusal could be swallowed or retried as a planning approval.	-
+lib/ui/popper-dependency.test.ts#1	keep	no	The installed Radix graph could resolve a Popper version missing callback and stable reference fixes despite the root pin.	-
+lib/ui/popper-dependency.test.ts#2	keep	no	Resolving nested menus from the root could hide an outdated private Popper installation.	-
+lib/ui/popper-dependency.test.ts#3	keep	no	The dependency guard could reject valid hoisted Popper installs and block every build.	-
+lib/ui/popper-dependency.test.ts#4	keep	no	Caching by package name could skip a third consumer’s private outdated Popper after two consumers share a repaired copy.	-
+lib/ui/popper-dependency.test.ts#5	keep	no	Comparing only installed and pinned versions could admit matching releases below the repair floor.	-
+lib/ui/primitive-state-themes.test.ts#1	keep	no	A dark state override could mask the caller’s checked fill in every instance of a shared control.	-
+lib/ui/problem-report-automatic-answer.test.tsx#1	keep	no	A generated response could appear to come from a person on either report surface.	-
+lib/ui/problem-report-automatic-answer.test.tsx#2	keep	no	An unconditional automatic badge could misattribute a support worker’s response.	-
+lib/ui/project-material-sections.test.tsx#1	keep	yes	Project totals could omit outstanding or billable quantities, or inherited job lines could expose editing commands.	-
+lib/ui/project-material-sections.test.tsx#2	keep	yes	Rounding to hundredths would hide billable thousandths in inherited lines and project totals.	-
+lib/ui/qualification-dates.test.tsx#1	keep	no	Moving management into the populated branch would leave staff without the link needed to add the first qualification.	-
+lib/ui/qualification-dates.test.tsx#2	keep	no	Personnel detail could drop or substitute the certificate expiry date independently of the employee’s own list.	-
+lib/ui/qualification-dates.test.tsx#3	keep	no	One employee view could lose certification evidence, confirmation or validity dates while the other remains correct.	-
+lib/ui/qualification-dates.test.tsx#4	keep	no	An exclusive end comparison could show a valid certificate as expired on its final day.	-
+lib/ui/qualification-dates.test.tsx#5	keep	no	A skill could claim certification evidence or show a fictitious end date for an open validity interval.	-
+lib/ui/request-header-badges.test.tsx#1	delete	no	Removing the flex wrapper could split badges across lines. Both facts remain visible and repeating five statuses exercises identical grouping.	nothing, accepted
+lib/ui/section-error.test.tsx#1	keep	no	Widening the props could allow unnamed failures or dead ends without recovery instructions or a retry.	-
+lib/ui/section-error.test.tsx#2	keep	no	A caller supplying only a title and retry could lose the recovery button or reassurance that other sections still work.	-
+lib/ui/section-error.test.tsx#3	keep	no	Simplifying sentence splitting could cut recovery instructions at abbreviations or lose the second sentence explaining what still works.	-
+lib/ui/section-error.test.tsx#4	keep	no	A retry already in flight could appear idle or lose its accessible name.	-
+lib/ui/section-error.test.tsx#5	keep	no	A blocked section could offer a useless retry instead of signalling a prerequisite.	-
+lib/ui/section.test.tsx#1	rows	no	Drop the bg-primary assertion and sorted order comparison. Rearranging a note leaves navigation, heading and count intact.	lib/ui/section.test.tsx#1 retains heading, href and presence checks
+lib/ui/section.test.tsx#2	rows	no	Drop the exact five-skeleton count. Combining placeholders is harmless while loading actions remain inert.	lib/ui/section.test.tsx#2 retains the no-controls assertion and label checks
+lib/ui/section.test.tsx#3	keep	no	A local read failure could remove the section’s working navigation or fail to announce the error.	-
+lib/ui/section.test.tsx#4	keep	no	Section buttons could lose their disambiguating accessible names or omit pending feedback.	-
+lib/ui/section.test.tsx#5	rows	no	Drop both border checks and the bg-primary check. Changing outline styling must still leave the action disabled.	lib/ui/section.test.tsx#5 retains the disabled assertion
+lib/ui/select-registry.test.ts#1	keep	no	Adding equipment subtypes or transitions could exceed the option limit in a runtime collection exempt from static counting.	-
+lib/ui/select-registry.test.ts#2	keep	yes	An increased discount tier cap plus the no-selection option could exceed the raw selector limit during offer acceptance.	-
+lib/ui/select-registry.test.ts#3	keep	no	An unbounded or oversized option list could bypass the searchable selector across the application.	-
+lib/ui/select-registry.test.ts#4	keep	no	The scanner could undercount imported or re-exported options or silently accept unknown sources as bounded.	-
+lib/ui/select-server-label.test.tsx#1	keep	no	Server HTML could show an empty status trigger until hydration despite an active filter.	-
+lib/ui/select-server-label.test.tsx#2	keep	no	A controlled empty select could lose its prompt and leave an unnamed choice in the first render.	-
+lib/ui/select-server-label.test.tsx#3	keep	no	The inferred item label could replace an explicit display value in the server response.	-
+lib/ui/session-end-barrier-lapse.test.ts#1	keep	yes	A heartbeat renewal could hide a lapse during the unsent-work check and allow sign-out over another tab’s new work.	-
+lib/ui/session-end-barrier-lapse.test.ts#2	keep	yes	The isolated lapse simulation could fail without the parent propagating the child’s failure to the suite.	-
+lib/ui/session-end-offline-check.test.ts#1	keep	yes	An unavailable prompt could allow sign-out over a draft, remove its marker or leave the session barrier in place.	-
+lib/ui/session-end-offline-check.test.ts#2	keep	yes	The isolated offline draft check could fail without the parent reporting its exit status.	-
+lib/ui/sidebar-nav-coverage.test.ts#1	keep	no	Route discovery could silently skip nested authenticated pages and leave the navigation scan vacuous.	-
+lib/ui/sidebar-nav-coverage.test.ts#2	keep	yes	A new authenticated page could highlight two entries or none in the released admin sidebar.	-
+lib/ui/sidebar-nav-coverage.test.ts#3	keep	no	Removing a profile destination could leave settings or reports counted as covered by a link the card no longer contains.	-
+lib/ui/sidebar-nav-coverage.test.ts#4	keep	yes	A role’s visual reference could assume a different active link from the navigation actually supplied to that role.	-
+lib/ui/sidebar-nav-groups.test.ts#1	keep	yes	Regrouping links could split one role’s sidebar area into separate blocks or displace Start.	-
+lib/ui/sidebar-nav-groups.test.ts#2	keep	yes	Office users could see a separate templates link or an incorrect active work entry on nested paths.	-
+lib/ui/sidebar-nav-groups.test.ts#3	keep	no	The server-supplied AI link could introduce a different group beside the employee task link.	-
+lib/ui/sidebar-nav-groups.test.ts#4	keep	yes	An office-only link could reach field workers, or their calendar could disappear from their work area.	-
+lib/ui/sidebar-prefetch.test.ts#1	keep	no	A direct Next link import could bypass the persistent sidebar’s intent-based prefetch policy.	-
+lib/ui/skeleton-pairing.test.ts#1	keep	no	The detector could mistake unrelated columns or disabled placeholders for a paired skeleton or miss nested and expression-based implementations.	-
+lib/ui/skeleton-pairing.test.ts#2	keep	no	A path filter change could silently empty the loading-file scan.	-
+lib/ui/skeleton-pairing.test.ts#3	keep	no	Loading files could hand-build interactive rows and drift from the shared list skeletons.	-
+lib/ui/skeleton-pairing.test.ts#4	keep	no	A changed declaration pattern could silently exclude the column definitions from pairing checks.	-
+lib/ui/skeleton-pairing.test.ts#5	keep	no	A column update could reach only the live header or only its skeleton across the product tree.	-
+lib/ui/start-loading-boundary.test.ts#1	keep	yes	A shared dashboard placeholder could pull live office reports into a field worker’s runtime imports.	-
+lib/ui/start-row-pairs.test.tsx#1	keep	no	A Start placeholder could lose its interactive row styling while the loaded row still changes on hover, violating required skeleton parity.	-
+lib/ui/status-families.test.tsx#1	keep	no	Two status meanings could silently share a glyph or ship the wrong icon.	-
+lib/ui/status-families.test.tsx#2	keep	no	A new stylesheet glyph could ship without an example on the shared control reference page.	-
+lib/ui/status-families.test.tsx#3	keep	no	A status could use an unregistered combination of glyph and colours across the application.	-
+lib/ui/status-families.test.tsx#4	keep	no	Two areas could use contradictory status families for the same word.	-
+lib/ui/status-families.test.tsx#5	keep	no	A marker could signal a different meaning through colour than a pill with the same label.	-
+lib/ui/status-families.test.tsx#6	keep	no	Case-sensitive grouping could hide a conflict between differently capitalized labels.	-
+lib/ui/status-pill.test.tsx#1	keep	no	Widening pill props could let a caller pass another domain’s state or override its assigned colour.	-
+lib/ui/status-pill.test.tsx#2	keep	no	A new badge variant could bypass the status registry by supplying a state colour directly.	-
+lib/ui/stylesheet-keyframes.test.ts#1	keep	no	Tailwind optimization could silently strip keyframe properties from the shipped stylesheet.	-
+lib/ui/stylesheet-keyframes.test.ts#2	keep	no	The scanner could overlook emptied frames when a healthy namesake survives under a media condition.	-
+lib/ui/stylesheet-keyframes.test.ts#3	keep	no	Valid minifier shorthand or normalized offsets could trigger false failures across all builds.	-
+lib/ui/support-queue-failed-read.test.tsx#1	keep	no	Treating a failed queue read as zero results would tell support that no reports remain.	-
+lib/ui/support-queue-failed-read.test.tsx#2	keep	no	An expired queue page could claim no matches and strand support without a way back.	-
+lib/ui/support-queue-failed-read.test.tsx#3	keep	no	Returning from a missing page could clear filters, reset could retain them, or changing status could leave the old page selected.	-
+lib/ui/switcher-select.test.tsx#1	delete	no	Including punctuation in the decorative initials changes neither the displayed company name nor the selected organization.	nothing, accepted
+lib/ui/tab-strip-scroll.test.ts#1	keep	no	Recentring an already visible active tab could shift the strip under the user during a resize.	-
+lib/ui/tab-strip-scroll.test.ts#2	keep	no	A wrong right-edge delta could leave the selected tab offscreen after navigation.	-
+lib/ui/tab-strip-scroll.test.ts#3	keep	no	A reversed left-edge delta could move an earlier selected tab further out of sight.	-
+lib/ui/tab-strip-scroll.test.ts#4	keep	no	Aligning an oversized tab’s trailing edge could hide the beginning of its label on a phone.	-
+lib/ui/table-headers.test.ts#1	keep	no	An empty table heading could leave assistive technology unable to identify an action or selection column.	-
+lib/ui/table-headers.test.ts#2	keep	no	The scanner could miss self-closing headers or empty definitions, or reject a valid accessible hidden heading.	-
+lib/ui/tabs-hydration.test.tsx#1	keep	no	The page action could accept a click before hydration and silently fail to open its dialog.	-
+lib/ui/tabs-hydration.test.tsx#2	keep	no	Users could click server-rendered tabs before their selection handlers exist and see no response.	-
+lib/ui/tabs-panels.test.ts#1	keep	no	A filter-only tab set could point assistive technology at nonexistent panels.	-
+lib/ui/tabs-panels.test.ts#2	keep	no	The scanner could accept undeclared panel-less tabs or reject explicit opt-outs and real panels.	-
+lib/ui/tailwind-source.test.ts#1	keep	no	A source directive change could drop application utilities or ship unused test classes in the startup stylesheet.	-
+lib/ui/tailwind-source.test.ts#2	keep	no	Duplicate declarations could silently override constant tokens or leave utility rules using stale inline values.	-
+lib/ui/tailwind-source.test.ts#3	keep	no	A component could depend on an excluded utility that Tailwind silently drops.	-
+lib/ui/tailwind-source.test.ts#4	rows	no	Remove only the looks array and object samples. Both repeat the ordinary string literal path.	lib/ui/tailwind-source.test.ts#4 retains the HIDDEN constant and distinct template, attribute, event and comparison probes
+lib/ui/time-account-overview-lists.test.tsx#1	keep	yes	Staff could receive the administrator’s account setup link or an administrator could lose it.	-
+lib/ui/time-account-overview-lists.test.tsx#2	keep	yes	Employees could mistake an expiry for a payout or see a raw closing date instead of the accounting month.	-
+lib/ui/time-account-overview-lists.test.tsx#3	keep	yes	An uncalculated month could appear as zero or lose its missing balance explanation on one surface.	-
+lib/ui/time-account-overview-lists.test.tsx#4	keep	yes	A valid zero month could be rendered as missing time on the phone or in the table.	-
+lib/ui/time-block-clock-change.test.tsx#1	keep	yes	Wall-clock subtraction could show three hours for both clock changes while the drawn span still looks right.	-
+lib/ui/time-block-clock-change.test.tsx#2	keep	yes	Rounding each work segment before summing would lose a minute and could distort the displayed extent.	-
+lib/ui/time-block-clock-change.test.tsx#3	keep	yes	A break crossing the repeated hour could lose that hour or charge it as work.	-
+lib/ui/time-block-clock-change.test.tsx#4	keep	yes	An open shift could omit the repeated hour when calculating elapsed time through now.	-
+lib/ui/time-block-only-break.test.tsx#1	keep	yes	Reading only the approved start could hide a pending deletion, correction or approval on the end entry.	-
+lib/ui/time-block-only-break.test.tsx#2	keep	yes	Hiding recorded hours could falsely describe the phone user’s day as free or filtered.	-
+lib/ui/time-block-only-break.test.tsx#3	keep	yes	Grouping entries before removing pending deletions could display a shift already awaiting removal.	-
+lib/ui/time-block-only-break.test.tsx#4	keep	yes	A completed break could read as zero work or lose its duration on a narrow block or spoken label.	-
+lib/ui/time-block-only-break.test.tsx#5	keep	yes	A leading break could misname a mixed block or reduce displayed work under automatic rules.	-
+lib/ui/time-block-only-break.test.tsx#6	keep	yes	An automatic break covering all travel could erase the trip’s identity on the calendar and phone.	-
+lib/ui/time-block-only-break.test.tsx#7	keep	yes	A running break could replace the shift’s start or hide accumulated work and break minutes.	-
+lib/ui/time-block-only-break.test.tsx#8	keep	yes	The calendar could include break time in the work figure or lose the break indicator on a completed shift.	-
