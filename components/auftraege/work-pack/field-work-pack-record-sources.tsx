@@ -131,7 +131,7 @@ function FieldWorkPackArtifactsSource({ job, currentUserId, data }: FieldWorkPac
 
 /** Documents and images of the job. */
 function FieldWorkPackDocumentsSource({ job, data }: Omit<FieldWorkPackRecordProps, 'currentUserId'>) {
-  const { documentsResult, documents, evidenceRequirements, readOnly } = data;
+  const { documentsResult, documents, instructionItemsResult, evidenceRequirements, readOnly } = data;
   return (
     <FieldWorkPackSource
       sourceId={`${job.id}:documents`}
@@ -143,7 +143,7 @@ function FieldWorkPackDocumentsSource({ job, data }: Omit<FieldWorkPackRecordPro
         <JobFilesSection
           jobId={job.id}
           documents={documents}
-          evidenceRequirements={evidenceRequirements}
+          evidenceRequirements={instructionItemsResult.success ? evidenceRequirements : null}
           readOnly={readOnly}
         />
       ) : null}

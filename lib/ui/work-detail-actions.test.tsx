@@ -249,12 +249,14 @@ test('the field worker’s photos count what the office asked for, and a job tha
     [[...asked, report], 'Fotos1 von 2'],
     [[report], 'Fotos3'],
     [[], 'Fotos3'],
+    // Unread steps: no number stands between the heading and its button.
+    [null, 'FotosFoto'],
   ] as const) {
     const page = renderDetails(
       <JobFilesSection
         jobId={job.id}
         documents={['Kessel.png', 'Pumpe.png', 'Ventil.png'].map((name) => contractDocument(name, name))}
-        evidenceRequirements={[...evidenceRequirements]}
+        evidenceRequirements={evidenceRequirements && [...evidenceRequirements]}
         readOnly={false}
       />,
     );

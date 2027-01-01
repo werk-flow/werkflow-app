@@ -23,6 +23,7 @@ import {
   type DocumentUploadItem,
   type DocumentUploadRow,
 } from './document-upload-rows';
+import { useStaleRecordGuard, type RetryStale } from './stale-record-guard';
 
 function getFolderSegments(relativePath?: string): string[] {
   if (!relativePath) return [];
@@ -76,6 +77,8 @@ type DocumentUploadDialogProps = {
   /** True while a file of the list is on its way. */
   isRunning: boolean;
   notice?: ReactNode;
+  /** False while the record must be read again first: the notice offers that one step. */
+  canRetry?: boolean;
   /** Sends the failed files again; the files that arrived stay as they are. */
   onRetry: () => void;
   /** Stops the running upload after the user confirmed that unfinished files are lost. */
@@ -95,6 +98,7 @@ export function DocumentUploadDialog({
   rows,
   isRunning,
   notice,
+  canRetry = true,
   onRetry,
   onCancel,
   onClose,
@@ -145,7 +149,7 @@ export function DocumentUploadDialog({
         <DocumentUploadFooter
           isRunning={isRunning}
           confirmingCancel={!!confirming}
-          canRetry={rows.some(isRetryableUploadRow)}
+          canRetry={canRetry && rows.some(isRetryableUploadRow)}
           onContinue={() => setConfirming(null)}
           onCancel={() => {
             setConfirming(null);
@@ -263,6 +267,8 @@ type DocumentBatchUploadDialogProps = {
   items: DocumentUploadItem[];
   target: DocumentUploadTarget;
   allowFolderCreation?: boolean;
+  /** Set while the last read of the record failed: no failed file is sent again until this refresh lands. */
+  retryStale?: RetryStale;
   /** Called after each run, also a retry or a cancelled one, with the files that are still missing. */
   onComplete: (failedCount: number, uploadedDocuments: OrganizationDocument[]) => void;
 };
@@ -306,7 +312,7 @@ function useSuccessClose() {
 }
 
 function useDocumentUploadQueue(
-  input: Required<Omit<DocumentBatchUploadDialogProps, 'title' | 'description'>>,
+  input: Required<Omit<DocumentBatchUploadDialogProps, 'title' | 'description' | 'retryStale'>>,
 ) {
   const { open, onOpenChange, items, target, allowFolderCreation, onComplete } = input;
   const { run: runUploadTask, isPending } = usePendingTask();
@@ -406,9 +412,11 @@ export function DocumentBatchUploadDialog({
   title = 'Dateien hochladen',
   description = 'Die Dateien werden automatisch hochgeladen.',
   allowFolderCreation = false,
+  retryStale,
   ...props
 }: DocumentBatchUploadDialogProps): ReactElement {
   const queue = useDocumentUploadQueue({ ...props, allowFolderCreation });
+  const guard = useStaleRecordGuard(retryStale, queue.handleRetry, 'Deine Auswahl bleibt erhalten.');
   const oversizedCount = props.items.filter((item) => item.file.size > DOCUMENT_MAX_FILE_SIZE_BYTES).length;
 
   return (
@@ -419,14 +427,17 @@ export function DocumentBatchUploadDialog({
       rows={queue.rows}
       isRunning={queue.isRunning}
       notice={
-        oversizedCount > 0 &&
-        !queue.hasStarted && (
-          <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
-            {oversizedCount} Datei(en) sind größer als 50 MB und werden nicht hochgeladen.
-          </ErrorText>
-        )
+        <>
+          {oversizedCount > 0 && !queue.hasStarted && (
+            <ErrorText className="rounded-md border border-destructive-line bg-destructive-soft px-3 py-2">
+              {oversizedCount} Datei(en) sind größer als 50 MB und werden nicht hochgeladen.
+            </ErrorText>
+          )}
+          {!queue.isRunning && queue.rows.some(isRetryableUploadRow) && guard.feedback}
+        </>
       }
-      onRetry={queue.handleRetry}
+      canRetry={!retryStale}
+      onRetry={guard.onWrite}
       onCancel={queue.handleCancel}
       onClose={() => queue.handleOpenChange(false)}
     />

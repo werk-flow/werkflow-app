@@ -21,6 +21,8 @@ export function FieldLiveOverview({ children }: { children: ReactNode }) {
       // An office decision on the job's access proposal shows on the Einsatzort.
       'site_access_proposals',
       'job_instruction_items',
+      // A photo filed for a step moves the count of the photos the office asked for.
+      'job_instruction_item_evidence_fulfillments',
       'job_material_lines',
       'inventory_stock_levels',
       'inventory_movements',

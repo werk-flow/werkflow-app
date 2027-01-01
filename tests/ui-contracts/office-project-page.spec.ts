@@ -203,6 +203,30 @@ test('a failed project read keeps the last page of this project below one notice
   for (const name of ROWS) await expect(row(page, 'Erster', name)).toHaveCount(0);
 });
 
+test('an outdated region of a fully outdated page is as readable as the rest of the page', async ({
+  page,
+}) => {
+  await openProject(page, { failed: [] }, true);
+  // The Arbeitsstand fails first, so its regions are already outdated when the whole page follows.
+  await refreshWith(page, { failed: ['lifecycleSnapshot'] });
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(1);
+  await refreshWith(page, { failed: ['project'] });
+  await expect(staleRegions(page, 'Verlauf')).toHaveCount(2);
+  // What the reader sees of an element: its own opacity times that of everything around it.
+  const visibility = (content: Locator) =>
+    content.evaluate((node) => {
+      let product = 1;
+      for (let part: Element | null = node; part; part = part.parentElement)
+        product *= Number(getComputedStyle(part).opacity);
+      return product;
+    });
+  const history = staleRegions(page, 'Verlauf').getByText('Automatische Ableitung', { exact: true });
+  await expect(history).toBeVisible();
+  const pageFade = await visibility(row(page, 'Erster', 'Bericht'));
+  expect(pageFade, 'an outdated page is faded').toBeLessThan(1);
+  expect(await visibility(history), 'its outdated region is not faded again').toBeCloseTo(pageFade, 5);
+});
+
 test('an outdated Arbeitsstand recommends no completion until its retry succeeds', async ({ page }) => {
   await openProject(page);
   await refreshWith(page, { failed: ['lifecycleSnapshot'] });
@@ -456,7 +480,8 @@ test('an employee’s files count only what they may open, after the jobs on a p
       return { x, y, right, bottom };
     });
   // Three files of the project and three of the employee's job: the other job's three stay out.
-  await expect(files).toContainText(/Dokumente.*6/);
+  const heading = files.locator('[data-slot="contextual-documents-header"]');
+  await expect(heading.getByText('6', { exact: true })).toBeVisible();
   for (const width of [375, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const [job, fact, file] = [await place(jobs), await place(facts), await place(files)];

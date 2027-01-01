@@ -69,14 +69,18 @@ function otherFiles({ section, documents, canUpload, isRowBusy }: FileListInput)
 type JobFilesSectionProps = {
   jobId: string;
   documents: OrganizationDocument[];
-  /** What the steps of the job ask for. Empty while they could not be read. */
-  evidenceRequirements: JobInstructionItemWithDetails['evidenceRequirements'];
+  /** What the steps of the job ask for, or null when they could not be read. */
+  evidenceRequirements: JobInstructionItemWithDetails['evidenceRequirements'] | null;
   /** The work is closed: its files stay readable, and no new one is taken. */
   readOnly: boolean;
 };
 
-/** How many of the photos the office asked for are there. A job that asks for none counts its photos. */
+/**
+ * How many of the photos the office asked for are there. A job that asks for none counts its photos,
+ * and unread steps give no count: a plain number would say that none are asked for.
+ */
 function photoCount(requirements: JobFilesSectionProps['evidenceRequirements'], photos: number) {
+  if (!requirements) return '';
   const asked = requirements.filter((requirement) => requirement.documentCategory === 'photo');
   if (asked.length === 0) return photos;
   return `${asked.filter((requirement) => requirement.fulfillment).length} von ${asked.length}`;
@@ -140,7 +144,7 @@ export function JobFilesSection({
       </section>
       {canUpload && camera.input}
       {canUpload && picker.input}
-      <DocumentReadDialogs section={section} documentTarget={documentTarget} />
+      <DocumentReadDialogs section={section} documentTarget={documentTarget} retryStale={undefined} />
     </div>
   );
 }
