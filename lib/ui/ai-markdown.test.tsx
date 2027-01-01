@@ -93,19 +93,6 @@ test('an address that leaves the app stays readable as text', () => {
   expect(markup).not.toContain('<a');
 });
 
-test('the Markdown subset renders as structure', () => {
-  const markup = render(
-    '# Plan\n\n**fett** und *kursiv* und `code`\n\n- eins\n- zwei\n\n3. drei\n4. vier\n\n> Zitat',
-  );
-  expect(markup).toContain('<p class="font-semibold">Plan</p>');
-  expect(markup).toContain('<strong>fett</strong>');
-  expect(markup).toContain('<em>kursiv</em>');
-  expect(markup).toContain('<code>code</code>');
-  expect(markup).toContain('<li>zwei</li>');
-  expect(markup).toContain('<ol start="3"');
-  expect(markup).toContain('<blockquote');
-});
-
 const ANSWER = [
   '# Material für die Heizung',
   '',

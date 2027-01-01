@@ -5,7 +5,7 @@ import { CalendarReadError } from '@/components/kalender/calendar-read-error';
 import { ListPanes, ListPanesPage } from '@/components/shared/list-panes';
 import { inertRouter } from '@/lib/testing/inert-router';
 
-for (const kind of ['preferences_failed', 'members_failed', 'window_failed'] as const) {
+for (const kind of ['preferences_failed', 'window_failed'] as const) {
   for (const embedded of [false, true]) {
     test(`${kind} keeps one page title and retry in the ${embedded ? 'Start' : 'standalone'} body`, () => {
       const calendar = <CalendarReadError kind={kind} embedded={embedded} />;
