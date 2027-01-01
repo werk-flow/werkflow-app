@@ -63,8 +63,11 @@ describe('retained state archive ownership', () => {
     restoreRetainedWorkloads(source, target);
     expect(readdirSync(target).sort()).toEqual(workloads);
     rmSync(join(source, 'planning-benchmark-workload.json'));
+    const performance = join(target, 'performance-workload.json');
+    writeFileSync(performance, 'left by an earlier diagnostic');
     restoreRetainedWorkloads(source, target);
     expect(readdirSync(target)).toEqual(['performance-workload.json']);
+    expect(readFileSync(performance, 'utf8')).toBe('{}');
     rmSync(join(source, 'performance-workload.json'));
     restoreRetainedWorkloads(source, target);
     expect(readdirSync(target)).toEqual([]);

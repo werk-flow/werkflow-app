@@ -141,7 +141,7 @@ test('a second replay of the same test on the same world is refused with the exa
     suite: 'audit',
     grep: 'A5-07',
     runs: [
-      replay('first-replay', 'failed'),
+      replay('first-replay', 'failed', { diagnosticWorld: 'retained' }),
       replay('cleaned-replay', 'passed', { cleanedAt: '2026-10-05T02:00:00.000Z' }),
       replay('other-world', 'failed', { sourceRunKey: 'elsewhere', diagnosticWorld: 'retained' }),
     ],

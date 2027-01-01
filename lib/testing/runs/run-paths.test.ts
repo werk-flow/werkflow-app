@@ -31,7 +31,7 @@ describe('browser run ownership', () => {
     try {
       process.env.WERKFLOW_RUN_KEY = 'inherited';
       expect(manifestActiveStateDirectory('/workspace', manifest)).toBe(
-        browserRunPaths('/workspace', manifest.runKey).activeState,
+        '/workspace/.agent-logs/playwright-runs/requested/active',
       );
     } finally {
       if (previousRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
