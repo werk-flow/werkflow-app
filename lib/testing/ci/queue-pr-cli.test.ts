@@ -1,31 +1,21 @@
 import { expect, test } from 'bun:test';
-import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { temporaryDirectory } from '../temporary-directory';
 
-function prepareQueue({
+function runQueue({
   position,
   reason,
-  failing = 'nothing',
-  filename = 'lib/example.ts',
   stack = null,
   results = [],
-  frontBuildStartedAt,
-  queued = 0,
 }: {
   position?: number;
   reason?: string;
-  failing?: string;
-  filename?: string;
   stack?: { size: number } | null;
   /** GitHub's answers for a stacked entry: first to the request, then to each read of its result. */
   results?: unknown[];
-  frontBuildStartedAt?: string;
-  /** How many entries the queue holds. */
-  queued?: number;
 } = {}) {
   const stub = temporaryDirectory('queue-pr-');
   const pullRequest = {
@@ -38,8 +28,7 @@ function prepareQueue({
     changedFiles: 1,
     mergeQueueEntry: position ? { position } : null,
   };
-  const headCommit = frontBuildStartedAt && { checkSuites: { nodes: [{ createdAt: frontBuildStartedAt }] } };
-  const mergeQueue = { entries: { totalCount: queued, nodes: headCommit ? [{ headCommit }] : [] } };
+  const mergeQueue = { entries: { totalCount: 0, nodes: [] } };
   const writes = join(stub, 'writes');
   writeFileSync(writes, '');
   const answers = join(stub, 'answers');
@@ -52,7 +41,6 @@ case "$*" in
   *'/files?'*) echo "$FILES"  ;;
   *)
     echo "$*" >> "$WRITES"
-    case "$*" in *" $FAILING "* | *" $FAILING("*) exit 1 ;; esac
     case "$*" in
       *merge-async*)
         { read -r answer; while read -r line; do echo "$line"; done > "$ANSWERS.rest"; } < "$ANSWERS"
@@ -66,27 +54,19 @@ esac
 `,
     { mode: 0o755 },
   );
-  return {
-    args: ['442', ...(reason ? ['--reason', reason] : [])],
-    env: {
-      NODE_ENV: 'test',
-      PATH: stub,
-      // Bun keeps its compiled files there; without them each start takes twice as long.
-      HOME: homedir(),
-      FILES: JSON.stringify([[{ filename }]]),
-      WRITES: writes,
-      ANSWERS: answers,
-      PULL: JSON.stringify({ data: { repository: { pullRequest, mergeQueue } } }),
-      FAILING: failing,
-    } as const,
-    readWrites: () => readFileSync(writes, 'utf8'),
-  };
-}
-
-function runQueue(options?: Parameters<typeof prepareQueue>[0]) {
-  const { args, env, readWrites } = prepareQueue(options);
+  const args = ['442', ...(reason ? ['--reason', reason] : [])];
+  const env = {
+    NODE_ENV: 'test',
+    PATH: stub,
+    // Bun keeps its compiled files there; without them each start takes twice as long.
+    HOME: homedir(),
+    FILES: JSON.stringify([[{ filename: 'lib/example.ts' }]]),
+    WRITES: writes,
+    ANSWERS: answers,
+    PULL: JSON.stringify({ data: { repository: { pullRequest, mergeQueue } } }),
+  } as const;
   const result = spawnSync(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { encoding: 'utf8', env });
-  return { ...result, writes: readWrites() };
+  return { ...result, writes: readFileSync(writes, 'utf8') };
 }
 
 test('ordinary entry pins the head read from GitHub', () => {

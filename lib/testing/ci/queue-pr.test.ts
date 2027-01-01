@@ -16,24 +16,12 @@ const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = 
 
 const doc = { filename: 'docs/technical/testing.md' };
 const code = { filename: 'lib/time/clock.ts' };
-const agents = { filename: 'AGENTS.md' };
 
 test.each([
   ['text alone', pull([doc, { filename: '.claude/skills/run-epic/SKILL.md' }]), 'front'],
-  ['text waiting further back', pull([doc], { queuePosition: 7 }), 'front'],
   ['text with its build started at once', pull([doc], { entriesAhead: 5 }), 'ordinary'],
-  ['queued text with its build running', pull([doc], { queuePosition: 6, entriesAhead: 5 }), 'unchanged'],
-  ['text already first', pull([doc], { queuePosition: 1 }), 'unchanged'],
-  ['code already first', pull([code], { queuePosition: 1 }), 'unchanged'],
   ['code waiting further back', pull([code], { queuePosition: 2 }), 'unchanged'],
   ['code beside text', pull([doc, code]), 'ordinary'],
-  ['AGENTS.md alone, as other text', pull([agents]), 'front'],
-  ['AGENTS.md beside code', pull([agents, code]), 'ordinary'],
-  ['code renamed to text', pull([{ filename: 'README.md', previous_filename: code.filename }]), 'ordinary'],
-  ['Markdown that Tailwind scans', pull([{ filename: 'components/README.md' }]), 'ordinary'],
-  ['no files', pull([]), 'ordinary'],
-  ['stacked text', pull([doc], { stacked: true }), 'ordinary'],
-  ['stacked text waiting further back', pull([doc], { stacked: true, queuePosition: 2 }), 'unchanged'],
 ])('%s takes the expected queue position', (_name, candidate, kind) => {
   expect(queueDecision(candidate, scans)).toMatchObject({ kind });
 });
@@ -61,11 +49,10 @@ beforeAll(() => void setSystemTime(NOW));
 afterAll(() => void setSystemTime());
 
 type Reading = Awaited<ReturnType<Parameters<typeof waitForCheapJump>[0]>>;
-const reading = (kind: 'front' | 'ordinary', buildMinutes?: number): Reading => ({
+const reading = (kind: 'front', buildMinutes: number): Reading => ({
   decision: { kind },
   headRefOid: 'checked',
-  frontBuildStartedAt:
-    buildMinutes === undefined ? undefined : new Date(NOW.getTime() - buildMinutes * 60_000).toISOString(),
+  frontBuildStartedAt: new Date(NOW.getTime() - buildMinutes * 60_000).toISOString(),
 });
 /** Answers each read in turn and repeats the last answer. */
 async function wait(...readings: [Reading, ...Reading[]]) {

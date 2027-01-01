@@ -5,23 +5,10 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
-import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const candidateScript = join(repositoryRoot, '.github/scripts/release-candidate.sh');
-
-// The owner's target (2026-11-07): PROD is live by 05:00 Berlin on every weekday.
-const LIVE_BY = '05:00';
-const RELEASE_DECIDES = '03:30';
-// A full run, nightly or the release's own: 23 to 29 minutes since 2026-10-31, plus headroom.
-const FULL_RUN_MINUTES = 45;
-// The slowest full run on record, before the CI overhaul (2026-10-30).
-const SLOWEST_FULL_RUN_MINUTES = 62;
-// From a green full run to a promoted build: under 7 minutes in the releases so far.
-const SHIP_MINUTES = 10;
-// ci-alert.timer passes every 10 minutes (werk-flow/werkflow-planning ops/ci-alert.timer).
-const TIMER_PASS_MINUTES = 10;
 
 const releaseWorkflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'release.yml'), 'utf8');
 const mainFullRunWorkflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'main-full-run.yml'), 'utf8');
@@ -32,12 +19,6 @@ let stub = '';
 beforeEach(() => {
   stub = temporaryDirectory('ci-schedule-');
 });
-
-/** Minutes after Berlin midnight of an `HH:MM` time. */
-function minutesOf(clock: string) {
-  const [hours, minutes] = clock.split(':').map(Number);
-  return (hours ?? 0) * 60 + (minutes ?? 0);
-}
 
 test('no cron and no hold job: the release waits for a dispatch, and the timer finds its own by name', () => {
   // A cron run starts up to 10 hours late and held a runner until 03:30 (werk-flow/werkflow-planning#503).

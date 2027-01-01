@@ -408,6 +408,15 @@ test("a pull request's Check needs the comparison of a converted screen, and the
 
 const FIXED_CLOCK = resolve(import.meta.dir, '../fixtures/fixed-clock.ts');
 
+test('a process that preloads the fixed clock reads noon in Berlin on 26 November', () => {
+  const clock = spawnSync(
+    process.execPath,
+    ['--preload', FIXED_CLOCK, '--eval', 'console.log(new Date().toISOString())'],
+    { encoding: 'utf8' },
+  );
+  expect(clock.stdout.trim()).toBe('2026-11-26T11:00:00.000Z');
+});
+
 /** The midday after the 23:40 a proof acts on: the fixed clock reads noon of 26 November. */
 const MOVED = ['set 2026-11-27T11:00:00.000Z', 'restore'];
 test.each([

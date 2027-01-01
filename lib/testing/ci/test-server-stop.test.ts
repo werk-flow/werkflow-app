@@ -3,12 +3,9 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
 import { getListenerGroup } from '../runner/app-listener';
-import { assertAppPortFree } from '../runner/app-port';
 import { stopTestServer } from './test-server-stop';
 
-const SESSION = join(import.meta.dir, '../local-stack/test-session.ts');
 const leftovers: number[] = [];
 
 afterEach(() => {

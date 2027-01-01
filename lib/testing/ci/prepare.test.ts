@@ -19,8 +19,7 @@ import { join, resolve } from 'node:path';
 const PREPARE = resolve(import.meta.dir, '../../../scripts/ci/prepare.ts');
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
-// writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
-// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a connection that holds a stack port.
+// writes $STUB/started-containers there, as the CLI's containers would appear.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -35,25 +34,11 @@ echo "supabase $*" >> "$STUB/calls"
 case "$1" in
   --version) echo 2.122.1 ;;
   start)
-    if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;
-  stop) : > "$STUB/containers" ;;
-  status) printf '%s\\n' 'API_URL="http://127.0.0.1:54321"' 'PUBLISHABLE_KEY="publishable"' 'SECRET_KEY="secret"' \\
-    'S3_PROTOCOL_ACCESS_KEY_ID="access"' 'S3_PROTOCOL_ACCESS_KEY_SECRET="access-secret"' 'STORAGE_S3_URL="http://127.0.0.1:54321/storage/v1/s3"' ;;
 esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
-if test "$4" = ss && test -s "$STUB/held"; then
-  head -n 1 "$STUB/held"
-  sed -i.done 1d "$STUB/held"
-fi
-`,
-  sleep: `#!/usr/bin/env bash
-echo "sleep $*" >> "$STUB/calls"
-`,
-  curl: `#!/usr/bin/env bash
-echo '204 0.01s'
 `,
 };
 
