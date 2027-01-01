@@ -244,12 +244,12 @@ for (const answer of ['lost', null])
     const dialog = await start(page, 'Zahlungen');
     await dialog.getByLabel('Grund').fill('Falsch');
     await button(page, 'Zurücknehmen').click();
-    await answerHeldWrite(page, answer);
-    if (answer) await dialog.locator('form').getByRole('button', { name: 'Schließen' }).click();
-    await expect(dialog).toHaveCount(0);
     await page.evaluate(() => {
       window.invoiceState = 'to_check';
     });
+    await answerHeldWrite(page, answer);
+    if (answer) await dialog.locator('form').getByRole('button', { name: 'Schließen' }).click();
+    await expect(dialog).toHaveCount(0);
     await refresh(page);
     await expect(button(page, 'Freigeben')).toBeEnabled();
   });
