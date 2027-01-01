@@ -244,10 +244,16 @@ test('the field’s problem is read with the note about an earlier email, and a 
   const warning = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
   await warning.scrollIntoViewIfNeeded();
   await expect(warning).toBeInViewport({ ratio: 1 });
-  // Text for screen readers alone and text cut off after some lines still count as visible.
+  // Transparent text, text for screen readers alone and text cut off after some lines still count as visible.
+  await expect(warning).toBeVisible();
   const hidden = await warning.evaluate((element) => ({
+    transparent: !element.checkVisibility({ opacityProperty: true }),
     below: element.scrollHeight - element.clientHeight,
     beside: element.scrollWidth - element.clientWidth,
   }));
-  expect(hidden, 'the note is not readable as a whole').toEqual({ below: 0, beside: 0 });
+  expect(hidden, 'the note is not readable as a whole').toEqual({
+    transparent: false,
+    below: 0,
+    beside: 0,
+  });
 });
