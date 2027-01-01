@@ -111,7 +111,7 @@ acceptanceSet({
       ...base,
       id: 'buero-start-ki-aufgaben',
       route: '/dashboard',
-      view: { kind: 'tab', value: 'tasks' },
+      view: { kind: 'tab', value: 'side' },
       widths: [375],
       destination: waitingCardOn('/dashboard'),
       act: expectStartTask,

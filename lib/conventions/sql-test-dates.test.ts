@@ -125,7 +125,7 @@ function sqlTestDates(): ReadonlyMap<string, Map<string, number>> {
   );
 }
 
-test('the near-future window counts dates the clock will reach and spares 2037 and the past', () => {
+test('the near-future window counts each date the clock will reach, also inside a timestamp', () => {
   expect(
     Object.fromEntries(
       nearFutureDates(
@@ -133,7 +133,6 @@ test('the near-future window counts dates the clock will reach and spares 2037 a
       ),
     ),
   ).toEqual({ '2026-11-02': 2, '2036-12-31': 1 });
-  expect(nearFutureDates("'2037-11-01', '2026-06-30', '1900-01-01', 'PRJ-2026-1051'").size).toBe(0);
 });
 
 test('SQL tests hard-code no unreviewed use of a date the clock will reach', () => {

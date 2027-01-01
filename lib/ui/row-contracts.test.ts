@@ -79,6 +79,7 @@ const PAIRS = [
     'components/inventar/inventory-table-columns.tsx',
   ],
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
+  ['components/shared/number-table.tsx'],
   ['components/shared/record-table.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
@@ -106,7 +107,6 @@ const PAIRS = [
     'components/zeiterfassung/time-account-overview-lists.tsx',
     'components/zeiterfassung/time-list-frame.tsx',
   ],
-  ['components/kennzahlen/weekly-numbers-view.tsx', 'components/loading-states/kennzahlen-page-skeleton.tsx'],
 ] as const;
 
 // The row lists of the Wartung page and their one skeleton. A row is a component of its own, in a table
