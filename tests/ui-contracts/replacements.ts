@@ -307,7 +307,7 @@ export const contractReplacements: BunPlugin = {
       },
       (args) => {
         if (
-          /components\/inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+          /components\/(?:inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)|arbeitsvorlagen\/use-work-template-editor-options)\.tsx?$/.test(
             args.importer,
           )
         )

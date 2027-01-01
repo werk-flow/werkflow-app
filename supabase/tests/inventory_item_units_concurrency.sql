@@ -5,6 +5,10 @@
 -- once it commits, is refused with unit_in_use, so no planned quantity is
 -- relabeled in another unit.
 --
+-- Two identical creates under one attempt key at once save one article with one
+-- first count (werk-flow/werkflow-planning#1544): the second waits for the first
+-- and answers its article.
+--
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
 -- that broke off) and at the end. Only the stack's superuser may open dblink
@@ -44,6 +48,8 @@ begin
   insert into public.projects (id, organization_id, name, created_by) values
   ('39700000-0000-4000-8000-000000000030', '39700000-0000-4000-8000-000000000010',
    'Bad Musterstraße', '39700000-0000-4000-8000-000000000001');
+  insert into public.inventory_locations (id, organization_id, name, location_type) values
+  ('39700000-0000-4000-8000-000000000040', '39700000-0000-4000-8000-000000000010', 'Hauptlager', 'storage');
 end $$
 $setup$);
 
@@ -94,6 +100,67 @@ begin
     raise exception 'the article must keep the unit its material line counts in, got %', v_unit;
   end if;
 end $$;
+
+-- Two sessions send the same create; the first has not committed yet.
+create temporary table create_race_call (statement text) on commit drop;
+insert into create_race_call values ($create$
+  select (public.create_inventory_item_once(
+    '39700000-0000-4000-8000-000000000010', '39700000-0000-4000-8000-000000000001',
+    '39700000-0000-4000-8000-000000000050',
+    '{"name":"Pressbogen 90°","item_type":"material","unit":"piece","is_billable":true,"global_minimum_stock":0,
+      "track_quantity":true,"track_individual_assets":false}'::jsonb,
+    null, 'RACE-CREATE', '39700000-0000-4000-8000-000000000040', 5)).id
+$create$);
+select dblink_connect('create_race_first', 'dbname=postgres user=postgres');
+select dblink_connect('create_race_second', 'dbname=postgres user=postgres');
+create temporary table create_race_pid on commit drop as
+select pid from dblink('create_race_second', 'select pg_backend_pid()') as second_session(pid integer);
+select dblink_exec('create_race_first', 'begin');
+create temporary table create_race_first_item on commit drop as
+select created.id from create_race_call call, dblink('create_race_first', call.statement) as created(id uuid);
+select dblink_send_query('create_race_second', statement) from create_race_call;
+
+do $$
+declare
+  v_pid integer := (select pid from create_race_pid);
+  v_deadline timestamptz := clock_timestamp() + interval '10 seconds';
+begin
+  while cardinality(pg_blocking_pids(v_pid)) = 0 loop
+    if clock_timestamp() > v_deadline then
+      raise exception 'the second create never waited for the first under the same attempt key';
+    end if;
+  end loop;
+end $$;
+
+select dblink_exec('create_race_first', 'commit');
+
+do $$
+declare
+  v_second uuid;
+  v_message text;
+  v_saved text;
+begin
+  select id into v_second from dblink_get_result('create_race_second', false) as result(id uuid);
+  v_message := dblink_error_message('create_race_second');
+  perform * from dblink_get_result('create_race_second', false) as result(id uuid);
+  if v_second is null or v_second is distinct from (select id from create_race_first_item) then
+    raise exception 'the second of two identical creates must answer the first one''s article, got % (%)', v_second, v_message;
+  end if;
+  select saved into v_saved from dblink('unit_race_setup', $read$
+    select format('%s article, %s first count, stock %s', count(distinct item.id), count(movement.id),
+      (select sum(stock.quantity_on_hand) from public.inventory_stock_levels stock
+        where stock.organization_id = '39700000-0000-4000-8000-000000000010'))
+    from public.inventory_items item
+    left join public.inventory_movements movement on movement.item_id = item.id
+    where item.organization_id = '39700000-0000-4000-8000-000000000010' and item.name = 'Pressbogen 90°'
+  $read$) as state(saved text);
+  if v_saved is distinct from '1 article, 1 first count, stock 5.000' then
+    raise exception 'two identical creates at once must save one article with one first count, got %', v_saved;
+  end if;
+end $$;
+
+select dblink_disconnect('create_race_second');
+select dblink_disconnect('create_race_first');
 
 select dblink_exec('unit_race_setup', statement) from unit_race_cleanup;
 

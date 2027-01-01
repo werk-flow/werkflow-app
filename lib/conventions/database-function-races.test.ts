@@ -403,10 +403,13 @@ describe('the probes catch the flagged code', () => {
       'takes p_attempt_key and claims no attempt',
     );
 
-    // A definer function claims through the step, behind the request manager lock, which raises. Every demand stays.
+    // A definer function claims through the step, behind the request or the inventory manager lock, which raise. Every demand stays.
     const step = claim().replace('claim_write_attempt', 'claim_write_attempt_step');
     const check = '  perform app_private.lock_request_manager(p_organization_id, p_actor_id);';
     expect(problem({ check, afterCheck: step })).toBeUndefined();
+    const inventoryCheck = check.replace('lock_request_manager', 'lock_inventory_manager');
+    expect(problem({ check: inventoryCheck, afterCheck: step })).toBeUndefined();
+    expect(problem({ check: inventoryCheck, beforeCheck: step })).toBe(unguarded);
     expect(problem({ check })).toBe('takes p_attempt_key and claims no attempt');
     expect(problem({ check, beforeCheck: step })).toBe(unguarded);
     expect(problem({ check, afterReplay: step })).toBe('returns before it claims its attempt');
