@@ -4,6 +4,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { getListenerGroup } from '../runner/app-listener';
+import { assertAppPortFree } from '../runner/app-port';
 import { stopTestServer } from './test-server-stop';
 
 const leftovers: number[] = [];
@@ -78,6 +79,20 @@ test('a stop that leaves the port held fails and names the port', async () => {
   await expect(stopped).rejects.toThrow('createServer');
   // Nobody recorded that group, so the stop may not signal it.
   expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, true]);
+});
+
+test('a server that missed its own cancellation loses the listener group recorded at readiness', async () => {
+  // As on the Mac's shard 3: the server exits on SIGTERM without stopping the listener it started
+  // in a group of its own (runSessionCommand), which would keep holding the port.
+  const groups = await startServer(`
+    require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(LISTENER)}], { stdio: ['ignore', 'inherit', 'ignore'], detached: true });
+    setInterval(() => {}, 1000);
+  `);
+  const listener = getListenerGroup(groups.port);
+  expect(listener?.groupId).toBe(groups.listener);
+  await stopTestServer(groups.server, groups.port, listener ?? undefined);
+  expect([groupListed(groups.server), groupListed(groups.listener)]).toEqual([false, false]);
+  await expect(assertAppPortFree(groups.port)).resolves.toBeUndefined();
 });
 
 test('a recorded listener group whose leader started at another time is never signalled', async () => {
