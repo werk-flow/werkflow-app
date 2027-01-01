@@ -1,9 +1,8 @@
 // Rule test: theme tokens agree across platforms and cannot change the web app's layout.
-// check:changed scans {app,components,hooks,lib}/**/*.css
-// check:changed scans packages/design-tokens/tokens.css
+// check:changed scans **/*.css
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import Color from 'colorjs.io';
 import { AtRule, Container, list, parse, Rule, type Declaration } from 'postcss';
 
@@ -59,11 +58,30 @@ function isShadow(value: string): boolean {
   });
 }
 
+/** Every stylesheet of the web app: those in its folders, and those they import from anywhere else. */
+function webStylesheets(): string[] {
+  const folders = readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !/^(?:\.|(?:node_modules|apps|packages)$)/.test(entry.name))
+    .map(({ name }) => name);
+  const files = new Set(
+    [...new Bun.Glob(`{${folders.join(',')}}/**/*.css`).scanSync({ cwd: root })].map((file) =>
+      join(root, file),
+    ),
+  );
+  for (const file of files) {
+    parse(readFileSync(file, 'utf8')).walkAtRules('import', ({ params }) => {
+      const target = /^(?:url\(\s*)?['"]?(\.[^'")\s]+)/.exec(params)?.[1];
+      if (target) files.add(join(dirname(file), target));
+    });
+  }
+  return [...files];
+}
+
 // The skeleton sweep measures one theme. Follow aliases across stylesheets so even a
 // colour token that invalidates a layout declaration in just one theme fails here.
 test('a colour scheme can change only colour and shadow tokens outside layout calculations', () => {
-  const css = [...new Bun.Glob('{app,components,hooks,lib}/**/*.css').scanSync({ cwd: root })]
-    .map((file) => readFileSync(join(root, file), 'utf8'))
+  const css = webStylesheets()
+    .map((file) => readFileSync(file, 'utf8'))
     .join('\n');
   const sheet = parse(css);
   const tokens = tokensOf(css, 'dark');
