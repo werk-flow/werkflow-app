@@ -27581,6 +27581,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_accounting_export_state: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_export_id: string;
+          p_organization_id: string;
+          p_reason?: string;
+          p_state: string;
+        };
+        Returns: undefined;
+      };
       record_ai_approval: {
         Args: {
           p_arguments: Json;

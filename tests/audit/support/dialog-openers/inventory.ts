@@ -1,4 +1,5 @@
 import { seedOpenPair } from '../../../golden/support/db/open-items';
+import { openAccountingHandover } from '../accounting-handover-fixture';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -642,6 +643,13 @@ export const COMMERCIAL_OPENERS = {
   'commercial.offer-conversion': {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
+  },
+  'commercial.handover-reject': {
+    trigger: async ({ page, world }) => {
+      await openAccountingHandover(page, world);
+      return page.getByRole('main').getByRole('button', { name: 'Abgelehnt', exact: true });
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Als abgelehnt eintragen' }),
   },
   'commercial.invoice-order': {
     trigger: async ({ page, world }) => {

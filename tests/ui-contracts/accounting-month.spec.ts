@@ -9,6 +9,14 @@ import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
+async function expectClosedHandover(page: Page) {
+  const requests = () => page.evaluate(() => window.listNavigationContract.requests);
+  expect(await requests()).toEqual([]);
+  await answerHeldWrite(page, null);
+  const id = '40110000-0000-4000-8000-000000000003';
+  await expect.poll(requests).toEqual(['/rechnungen/buchhaltung/2026-11?stapel=' + id]);
+}
+
 async function monthView(page: Page, view: Window['monthView']) {
   await page.evaluate((value) => {
     const loading = window.monthView === 'loading';
@@ -315,12 +323,17 @@ for (const width of [375, 1280, 1920])
         expect(attempts.at(-1)).toEqual(attempts.at(-2));
         expect(attempts.at(-1)).toMatchObject({ fingerprint: 'cd'.repeat(32) });
         expect(attempts.at(-3)).toMatchObject({ fingerprint: 'ab'.repeat(32) });
-        expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
-        await answerHeldWrite(page, null);
-        await expect
-          .poll(() => page.evaluate(() => window.listNavigationContract.requests))
-          .toEqual(['/rechnungen/buchhaltung']);
+        await expectClosedHandover(page);
+      });
+      test(`@ACCEPT first close opens handover ${role} ${width} ${scheme}`, async ({ page }, info) => {
+        const { main, finish, capture } = await openMonth(page, info);
+        await monthView(page, 'ready');
+        await finish.click();
+        await expectHeldWrite(page, 'close');
+        await expectClosedHandover(page);
+        // Returning to the list shows the same saved batch.
         await page.evaluate(() => {
+          window.monthView = 'list';
           window.listNavigationContract.commit('/rechnungen/buchhaltung');
           window.dispatchEvent(new Event('ui-contract:route-refresh'));
         });
