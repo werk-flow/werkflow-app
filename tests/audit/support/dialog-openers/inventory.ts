@@ -19,8 +19,10 @@ import {
   inventoryRowActionsButton,
   itemDialogPicker,
   itemDialogPickerCreateAction,
+  materialLineMenuButton,
   materialPlanButton,
   materialPlanLayer,
+  openMaterialLineCommand,
 } from '../../../golden/support/steps/inventory';
 import { confirmed, openMenuItem } from '../../../golden/support/steps/shared';
 import { createAdminClient } from '../../../golden/support/db/shared';
@@ -432,9 +434,10 @@ export const INVENTORY_OPENERS = {
         return number;
       });
       await page.goto(`/auftraege/projekt/${projectNumber}`);
-      return page.getByRole('button', { name: 'Reservieren', exact: true }).first();
+      return openMaterialLineCommand(page, world.inventory.itemName, 'Reservieren');
     },
     layer: (page) => page.getByRole('dialog', { name: 'Material reservieren', exact: true }),
+    returnFocus: ({ page, world }) => materialLineMenuButton(page, world.inventory.itemName),
   },
   'inventory.location': {
     mainView: { tab: 'locations' },
