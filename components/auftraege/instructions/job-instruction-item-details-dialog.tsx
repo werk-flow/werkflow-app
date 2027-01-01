@@ -21,15 +21,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { ErrorText } from '@/components/ui/error-text';
 import { useServerAction } from '@/hooks/use-server-action';
-import { CHANGED_MEANWHILE } from '@werkflow/copy/action-messages';
+import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
 import { updateInstructionItemDetails } from '@/lib/jobs/instruction-items-actions';
 import type { JobInstructionItemWithDetails } from '@/lib/jobs/types';
 import { generateDraftId } from './job-instruction-draft-id';
 
 type InstructionItemKind = JobInstructionItemWithDetails['itemKind'];
 type InstructionRequirementState = JobInstructionItemWithDetails['requirementState'];
-type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequirements'][number] & {
-  sortOrder: number;
+type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequirements'][number];
+
+const NOT_SAVED = 'Die Schrittdetails konnten nicht gespeichert werden.';
+const SAVE_DETAILS_ERROR_MESSAGES = {
+  instruction_dependency_cycle: 'Abhängigkeiten dürfen keinen Kreis bilden.',
+  instruction_item_details_stale: CHANGED_MEANWHILE,
 };
 
 export function InstructionItemDetailsDialog({
@@ -52,7 +56,7 @@ export function InstructionItemDetailsDialog({
   const [groupLabel, setGroupLabel] = useState(shown.groupLabel ?? '');
   const [notes, setNotes] = useState(shown.notes ?? '');
   const [predecessorIds, setPredecessorIds] = useState(shown.predecessorItemIds);
-  const [evidence, setEvidence] = useState(shown.evidence);
+  const [evidence, setEvidence] = useState<InstructionEvidenceDraft[]>(shown.evidence);
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
   async function save(event: React.FormEvent) {
@@ -66,13 +70,13 @@ export function InstructionItemDetailsDialog({
         requirementState,
         groupLabel,
         notes,
-        evidence,
+        evidence: numberedByPlace(evidence),
         predecessorItemIds: predecessorIds,
       });
       if (result.success) onSaved(result.item);
-      else setError(saveDetailsFailureMessage(result.error));
+      else setError(describeFailure(result.error, SAVE_DETAILS_ERROR_MESSAGES, NOT_SAVED));
     } catch {
-      setError('Die Schrittdetails konnten nicht gespeichert werden.');
+      setError(NOT_SAVED);
     }
   }
   return (
@@ -118,16 +122,15 @@ function shownDetailsOf(item: JobInstructionItemWithDetails) {
     requirementState: item.requirementState,
     groupLabel: item.groupLabel,
     notes: item.notes,
-    evidence: item.evidenceRequirements.map((entry, index) => ({ ...entry, sortOrder: index })),
+    evidence: numberedByPlace(item.evidenceRequirements),
     predecessorItemIds: item.predecessors.map((entry) => entry.id),
     fulfillmentIds: item.evidenceRequirements.flatMap((entry) => entry.fulfillment?.id ?? []),
   };
 }
 
-function saveDetailsFailureMessage(code: string): string {
-  if (code === 'instruction_dependency_cycle') return 'Abhängigkeiten dürfen keinen Kreis bilden.';
-  if (code === 'instruction_item_details_stale') return CHANGED_MEANWHILE;
-  return 'Die Schrittdetails konnten nicht gespeichert werden.';
+/** No two pieces of evidence of a step may share a `sortOrder`, so each takes its place in the list as it is sent. */
+function numberedByPlace(evidence: InstructionEvidenceDraft[]) {
+  return evidence.map((entry, sortOrder) => ({ ...entry, sortOrder }));
 }
 
 function InstructionItemGroupField({
@@ -256,7 +259,6 @@ function InstructionItemEvidenceFields({
                 id: generateDraftId(),
                 description: '',
                 documentCategory: 'photo',
-                sortOrder: current.length,
               },
             ])
           }
