@@ -111,6 +111,7 @@ export async function createLeistung(
 }
 
 /** Changes number, name, description, kind and tax rate of an active Leistung; its unit and prices stay. */
+// separate-writes: one-write-retried — The first update matched no row and wrote nothing. The second attempt compares the edits with the new row.
 export async function updateLeistung(
   rawInput: UpdateLeistungInput,
 ): Promise<ActionResult<{ leistungId: string; updatedAt: string }>> {
