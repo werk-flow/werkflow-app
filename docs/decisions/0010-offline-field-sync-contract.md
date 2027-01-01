@@ -786,3 +786,7 @@ Decided by the E16 lead for werk-flow/werkflow-planning#1556. It applies [the ru
 Decided for werk-flow/werkflow-planning#1555. This extends [the rule for a device whose clock is wrong](#amendment-2026-12-24-a-time-event-of-a-device-whose-clock-is-wrong-is-not-recorded) to cover a failed write.
 
 If IndexedDB refuses a stop, the browser keeps the operation, person and organization ids, outcome and code in localStorage, never a time. Every outbox reader applies the stop to its event. The next successful change to that chain stores the verdict with the event or applies the person's retry or deletion. Only then does the browser remove the stop from localStorage. A later answer never replaces a stored `device_clock_wrong`. If localStorage also refuses the write, the open page holds the stop. Closing the page before the outbox saves it loses the stop.
+
+## Amendment 2027-01-01: a clock-in from before the job was parked
+
+Decided for werk-flow/werkflow-planning#1630. The server records a clock-in, switch or break end for work, travel or a call-out if the worker captured it before the current parking began. The job stays parked and its execution state stays the same, even if work had never started. The server still refuses an operation without a captured time, a time captured at or after parking and any clock-in on a finished job.
