@@ -36,22 +36,24 @@ for (const role of ['employee', 'buero'] as const) {
     await expect(shown).not.toHaveCount(0);
   });
 
-  test(`${role} history offers every action of a submitted correction beside its reason`, async ({
+  test(`${role} history offers every action of each submitted correction beside its reason`, async ({
     page,
   }) => {
     const own = role === 'employee';
     await page.addInitScript(
       (submitted) => {
-        window.correctionHistory = { total: 1, submitted };
+        window.correctionHistory = { total: 2, submitted };
       },
       own ? ('own' as const) : ('office' as const),
     );
     await page.setViewportSize({ width: 375, height: 812 });
     await openContractFixture(page, `entry-history-${role}`, { stylesheet: true });
-    const request = page.getByTestId('time-correction-history-1');
-    await expect(request.getByText('Begründung:', { exact: false })).toBeVisible();
-    await expect(request.getByRole('button')).toHaveText(
-      own ? ['Zurückziehen'] : ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben'],
-    );
+    for (const id of ['history-1', 'history-2']) {
+      const request = page.getByTestId(`time-correction-${id}`);
+      await expect(request.getByText('Begründung:', { exact: false })).toBeVisible();
+      await expect(request.getByRole('button')).toHaveText(
+        own ? ['Zurückziehen'] : ['Kommentar', 'Rückfrage', 'Ablehnen', 'Freigeben'],
+      );
+    }
   });
 }

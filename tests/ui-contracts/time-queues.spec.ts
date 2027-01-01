@@ -106,6 +106,10 @@ for (const width of [375, 1280])
     expect(Math.abs((await offset()) - loading)).toBeLessThanOrEqual(8);
     // Two sessions and the change request.
     await expect(main.getByTestId('pending-approvals-panel').getByText('3', { exact: true })).toBeVisible();
+    // „Alle genehmigen“ includes the second session of the same person and day, so it must stand in the list.
+    const second = main.getByTestId('pending-session-second');
+    for (const name of ['Bearbeiten', 'Ablehnen', 'Genehmigen'])
+      await expect(second.getByRole('button', { name, exact: true })).toBeEnabled();
     await bulk.press('Enter');
     const confirmation = page.getByRole('alertdialog', {
       name: 'Alle Zeiteinträge genehmigen?',
