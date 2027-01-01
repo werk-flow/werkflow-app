@@ -39,6 +39,10 @@ export function FieldRecordFixture({
         unavailable ? (
           <div id="anlagen">
             <SectionError title="Anlagendaten nicht verfügbar" onRetry={() => setUnavailable(false)} />
+            {/* A failed refresh keeps the last card, disabled. */}
+            <p id="anlage-1" aria-disabled="true">
+              Wärmepumpe
+            </p>
           </div>
         ) : (
           <p id="anlage-1">Wärmepumpe</p>

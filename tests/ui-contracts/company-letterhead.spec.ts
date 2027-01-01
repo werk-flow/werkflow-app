@@ -34,6 +34,15 @@ async function removeLogoThenSwitch(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
 }
 
+/**
+ * The other organization gets a logo after the late answer. Once its row shows,
+ * anything that answer set has rendered too.
+ */
+async function showLaterRender(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Anderes Logo' }).click();
+  await expect(page.getByRole('button', { name: 'Entfernen' })).toBeVisible();
+}
+
 test('a refused removal answered after a switch shows no error on the other organization', async ({
   page,
 }) => {
@@ -41,8 +50,9 @@ test('a refused removal answered after a switch shows no error on the other orga
   await openContractFixture(page, 'company-letterhead');
   await removeLogoThenSwitch(page);
   await answerHeldWrite(page, 'file_changed');
-  await expect(page.getByRole('button', { name: 'Organisation wechseln' })).toBeVisible();
-  await expect(page.getByRole('main').getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
+  await showLaterRender(page);
+  // The whole page: a banner stands outside `main`.
+  await expect(page.locator('body').getByText(/Jemand hat die Datei inzwischen geändert/)).toHaveCount(0);
 });
 
 test('a removal accepted after a switch shows no success on the other organization', async ({ page }) => {
@@ -53,7 +63,7 @@ test('a removal accepted after a switch shows no success on the other organizati
   await page.clock.pauseAt(new Date('2026-11-13T09:01:00Z'));
   await removeLogoThenSwitch(page);
   await answerHeldWrite(page, null);
-  await expect(page.getByRole('button', { name: 'Organisation wechseln' })).toBeVisible();
+  await showLaterRender(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Logo wurde entfernt.' })).toHaveCount(0);
 });
 

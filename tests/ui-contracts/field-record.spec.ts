@@ -83,5 +83,6 @@ test('a link to equipment that failed to load focuses the error and exposes its 
   await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('alert')).toBeFocused();
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(page.getByRole('main').locator('#anlage-1')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('main').locator('#anlage-1:not([aria-disabled])')).toBeVisible();
 });

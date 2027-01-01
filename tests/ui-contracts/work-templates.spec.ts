@@ -36,7 +36,7 @@ test('„Filter zurücksetzen“ shows every active template again, and „Öffn
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tab', { name: 'Archiv 0', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Veröffentlicht 1', exact: true }).click();
-  await search.fill('  RÄUME ');
+  await search.fill('  RÄUME  ');
   await expect(row('Ausbau')).toBeVisible();
   await search.fill('fehlt');
   await page.getByRole('button', { name: 'Filter zurücksetzen' }).click();
