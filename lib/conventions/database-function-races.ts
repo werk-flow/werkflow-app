@@ -104,7 +104,7 @@ const CLAIM =
 
 // A guard named to raise when the actor may not act. A predicate answers whether; `perform` would
 // discard its answer, so it guards only as `if not <predicate>(…) then raise`.
-const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|lock_request_manager|assert_[a-z_0-9]+|require_[a-z_0-9]+)`;
+const GUARD = String.raw`(?:lock_[a-z_0-9]*actor[a-z_0-9]*|lock_request_manager|lock_inventory_manager|assert_[a-z_0-9]+|require_[a-z_0-9]+)`;
 const PREDICATE = String.raw`(?:[a-z_0-9]*_)?(?:is|has|can)_[a-z_0-9]+`;
 const CALLEE = String.raw`(?:app_private|public)\.`;
 
