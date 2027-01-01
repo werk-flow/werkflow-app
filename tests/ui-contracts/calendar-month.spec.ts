@@ -88,6 +88,26 @@ test('failed Undo cancels a dependent gesture and preserves the confirmed positi
   await expect(page.getByRole('alert')).toContainText('nicht');
 });
 
+test('a started span takes the first free lane after a crowded day and stays locked in both places', async ({
+  page,
+}) => {
+  await expect(card(page, 'Solarthermie')).toHaveAttribute('data-locked', '');
+  await expect(card(page, 'Solarthermie')).toHaveAccessibleName(/begonnen oder vergangen/);
+  await page.getByRole('button', { name: 'Überschneidung' }).click();
+  await expect(monthDay(page, '2026-06-10').getByRole('button', { name: /mehr/ })).toHaveCount(0);
+  const span = card(page, 'Badsanierung');
+  await expect(page.getByRole('gridcell').filter({ hasText: 'Badsanierung' })).toHaveAttribute(
+    'aria-colspan',
+    '3',
+  );
+  await expect(span).toHaveAttribute('data-locked', '');
+  await expect(span).toHaveAccessibleName(/begonnen oder vergangen/);
+  await monthDay(page, '2026-06-09').getByRole('button', { name: '+1 mehr' }).click();
+  const copy = monthDayPopover(page, '2026-06-09').getByRole('button', { name: /Badsanierung/ });
+  await expect(copy).toHaveAttribute('data-locked', '');
+  await expect(copy).toHaveAccessibleName(/begonnen oder vergangen/);
+});
+
 test('the planning shortcut appears on hover and on keyboard focus', async ({ page }) => {
   const cell = monthCell(page, '2026-06-15');
   const plan = cell.getByRole('button', { name: 'Termin am 15.6. planen' });
@@ -297,6 +317,8 @@ test('a closure with a spanning absence keeps three lanes, and overflow lists th
     'aria-colspan',
     '3',
   );
+  await expect(card(page, 'Erster Termin')).toHaveAttribute('data-visit-family', 'problem');
+  await expect(card(page, 'Monatsauftrag')).toHaveAttribute('data-visit-family', 'planned');
   await day.getByRole('button', { name: '+2 mehr' }).click();
   const all = monthDayPopover(page, '2026-06-17');
   await expect(all.getByText(/Berufsschule/)).toBeVisible();

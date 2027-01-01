@@ -802,6 +802,7 @@ const monthJobs = [
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
   const [panel, setPanel] = useState(false);
+  const [overlap, setOverlap] = useState(false);
   const parked = contractJob('Geparkter Auftrag');
   const parkingContexts = new Map([
     [
@@ -826,13 +827,21 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
   const [personal, setPersonal] = useState(false);
   const phone = usePhoneQuery();
   const date = march ? calendarAnchorDate('2026-03-15') : monthAnchor;
-  const school = crowded
-    ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
-    : [];
+  const school = overlap
+    ? ['A', 'B', 'C'].map((personName) => ({
+        employeeRecordId: personName,
+        personName,
+        startDate: '2026-06-08',
+        endDate: '2026-06-09',
+      }))
+    : crowded
+      ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
+      : [];
   const board = boardFor(['2026-06-15', '2026-06-16']);
   return (
     <Providers now={Date.parse('2026-06-15T06:00:00.000Z')}>
       <button onClick={() => setPanel(true)}>Parkplatz öffnen</button>
+      <button onClick={() => setOverlap(true)}>Überschneidung</button>
       <button onClick={() => setLoading('unknown')}>Ohne Datum laden</button>
       <button onClick={() => setLoading('known')}>Monat laden</button>
       <button onClick={() => setLoading(undefined)}>Monat zeigen</button>
@@ -846,6 +855,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
               cardsOpen={phone}
               jobs={[
                 ...monthJobs,
+                visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
                 {
                   ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),
                   endDateExclusive: '2026-06-13',

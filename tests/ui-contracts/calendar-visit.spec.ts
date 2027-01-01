@@ -28,12 +28,12 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await expect(material).toBeVisible();
   await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
   await expect(first).toHaveAccessibleName(
-    /Heizung im Dachgeschoss kontrollieren.*09:00–11:00.*Konflikt.*Rückfrage/,
+    /Heizung im Dachgeschoss kontrollieren.*09:00–11:00.*Konflikt.*Serientermin.*Rückfrage/,
   );
   await expect(first.getByText('09:00 – 11:00', { exact: true })).toBeVisible();
   await expect(first.getByText(/Wohnungsbaugesellschaft/)).toBeVisible();
-  const interval = cell.getByText('10:00–11:00', { exact: true });
-  await expect(interval).toBeVisible();
+  await expect(cell.getByText(/Über\u00ad?schnei\u00ad?dung/)).toBeVisible();
+  await expect(cell.getByText('10:00–11:00', { exact: true })).toBeVisible();
   await first.press('Enter');
   const details = page.getByRole('dialog');
   await expect(details).toContainText(MATERIAL_UNRESERVED_LABEL);

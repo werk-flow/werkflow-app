@@ -95,6 +95,7 @@ test('a confirmed resize offers Undo whose returned failure is visible and relea
 });
 
 test('resizing an expanded short visit follows its actual endpoint', async ({ page }) => {
+  await expect(card(page, 'Kurzer Termin')).toHaveAccessibleName(/Kurzer Termin, 12:00–12:02/);
   const timeline = await dayTimeline(page, 'worker-2').boundingBox();
   if (!timeline) throw new Error('Missing timeline');
   await dragHandleBy(page, trailingResizeHandle(card(page, 'Kurzer Termin')), timeline.width / 24 / 2);
@@ -141,9 +142,7 @@ test('resizing recorded time opens a reason-required correction without changing
   await expect(block).toBeVisible();
 });
 
-test('the phone day list exposes short activities and visits without a cropped timeline', async ({
-  page,
-}) => {
+test('the phone day list exposes short activities and visits', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
   const region = page.getByRole('region', { name: 'Kalenderansicht' });

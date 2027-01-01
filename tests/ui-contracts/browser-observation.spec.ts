@@ -3,6 +3,7 @@ import { assertWorkspaceTestLock } from '../../lib/testing/runner/workspace-test
 import type { LiveObservation } from '../../lib/testing/live-observation';
 import {
   calendarTarget,
+  calendarEventTarget,
   firstVisibleBrowserTimestamp,
   jobRowAssigneeTarget,
   usableContentTarget,
@@ -64,7 +65,13 @@ test('a confirmed assignment needs its exact visible job number', async ({ page 
   const target = jobRowAssigneeTarget(page, 'AUF-42', 'Kim Weber');
   const row = (content: string) =>
     `<tr><td>${content}</td><td><span aria-label="Kim Weber">KW</span></td></tr>`;
-  const copies = ['AUF-420', '<span hidden>AUF-42</span>'].map(row).join('');
+  const copies = [
+    'AUF-420',
+    '<span hidden>AUF-42</span>',
+    '<a>Nachtrag zu AUF-42</a><div><span>AUF-43</span></div>',
+  ]
+    .map(row)
+    .join('');
   await page.setContent(`<table>${copies}</table>`);
   await expect(target.locator).toHaveCount(0);
   expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
@@ -74,6 +81,17 @@ test('a confirmed assignment needs its exact visible job number', async ({ page 
   await target.locator.evaluate((element) => element.closest('tr')?.setAttribute('data-unconfirmed', ''));
   await expect(target.locator).toHaveCount(0);
   expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
+});
+
+test('an event is observed by its own title, never by another visible event', async ({ page }) => {
+  await page.setContent(
+    '<a data-calendar-card="month">Anderer Auftrag</a><a data-calendar-card="month" hidden>Messbesuch 1</a>',
+  );
+  const target = calendarEventTarget(page, 'Messbesuch 1');
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBe(false);
+  await page.evaluate(() => document.querySelector('[hidden]')?.removeAttribute('hidden'));
+  expect(await page.evaluate(firstVisibleBrowserTimestamp, target.observation)).toBeGreaterThan(0);
+  await expect(target.locator).toBeVisible();
 });
 
 test('a new standalone visit cannot be substituted by a recurrence or another date after event reordering', async ({

@@ -176,6 +176,16 @@ test('a visit whose warnings changed meanwhile is not saved by a second Enter fr
   await expectNewWarningUnconfirmed(page, dialog, { from: duration, confirm: save });
 });
 
+test('a started occurrence is history: not a drag source, no handles, no write', async ({ page }) => {
+  const started = card(page, 'Begonnener Termin');
+  await expect(started).toHaveAttribute('data-locked', '');
+  await expect(started).toHaveAccessibleName(/begonnen oder vergangen/);
+  await dragPointer(page, started, boardCell(page, 'r1', '2026-09-10'));
+  expect(await writeCount(page)).toBe(0);
+  await expect(boardRowCard(page, 'r2', 'Begonnener Termin')).toBeVisible();
+  await expect(card(page, TITLE)).not.toHaveAttribute('data-locked', '');
+});
+
 test('pointer moves during a drag commit nothing in React and Escape cancels without a write', async ({
   page,
 }) => {
