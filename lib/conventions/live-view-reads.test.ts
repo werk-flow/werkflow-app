@@ -424,12 +424,17 @@ describe('the scan follows wrappers across files', () => {
     'components/probe/nested.ts': `import { loadThing as load } from '@/components/probe/wrapper';\nexport const deeper = () => load();\n`,
     'components/probe/barrel.ts': `export { deeper } from './nested';\n`,
     'components/probe/site.tsx': `import { useEffect } from 'react';\nimport { deeper } from './barrel';\nexport function Site() { useEffect(() => { void deeper(); }, []); return null; }\n`,
+    'components/probe/read-site.tsx': `import { useClientRead } from '@/hooks/use-client-read';\nimport { loadThing } from './wrapper';\nexport function Site() { useClientRead({ read: () => loadThing(), deps: [] }); return null; }\n`,
   };
   const scanner = createScanner((file) => planted[file] ?? null);
   const scan = (file: string) => scanner.serverActionCallsFrom(file, (source) => effectCallbacks(source));
 
   test('an effect that reaches a Server Action through a re-exported, renamed wrapper in two other files is found at the wrapper', () => {
     expect(scan('components/probe/site.tsx')).toEqual(['components/probe/wrapper.ts:2 readThing']);
+  });
+
+  test('a useClientRead read that calls a wrapper in another file is found', () => {
+    expect(scan('components/probe/read-site.tsx')).toEqual(['components/probe/wrapper.ts:2 readThing']);
   });
 });
 
@@ -439,19 +444,15 @@ describe('the scan follows Server Actions passed as values', () => {
     'components/probe/loader.tsx': `import { useEffect } from 'react';\nexport function Loader({ onLoad }: { onLoad: () => void }) { useEffect(() => { onLoad(); }, [onLoad]); return null; }\n`,
     'components/probe/props-loader.tsx': `import { useEffect } from 'react';\nexport function PropsLoader(props: { onLoad: () => void }) { useEffect(() => { props.onLoad(); }, [props]); return null; }\n`,
     'components/probe/use-loader.ts': `import { useEffect } from 'react';\nexport function useLoader(load: () => void) { useEffect(() => { load(); }, [load]); }\n`,
-    'components/probe/stored.tsx': `import { useEffect, useRef } from 'react';\nexport function Stored({ onSave }: { onSave: () => void }) { const latest = useRef(onSave); useEffect(() => { latest.current = onSave; }); return null; }\n`,
     'components/probe/forwarding.tsx': `import { Loader } from './loader';\nexport function Forwarding({ onLoad }: { onLoad: () => void }) { return <Loader onLoad={onLoad} />; }\n`,
-    'components/probe/memo-loader.tsx': `import { memo, useEffect } from 'react';\nexport const MemoLoader = memo(function Inner({ onLoad }: { onLoad: () => void }) { useEffect(() => { onLoad(); }, [onLoad]); return null; });\n`,
     'components/probe/page.tsx': [
       `import { readThing } from './actions';`,
       `import { Loader } from './loader';`,
       `import { PropsLoader } from './props-loader';`,
       `import { useLoader } from './use-loader';`,
-      `import { Stored } from './stored';`,
-      `import { MemoLoader } from './memo-loader';`,
       `export function Page() {`,
       `  useLoader(readThing);`,
-      `  return <><Loader onLoad={() => void readThing()} /><PropsLoader onLoad={readThing} /><Stored onSave={readThing} /><MemoLoader onLoad={readThing} /></>;`,
+      `  return <><Loader onLoad={() => void readThing()} /><PropsLoader onLoad={readThing} /></>;`,
       `}`,
     ].join('\n'),
   };
@@ -462,12 +463,12 @@ describe('the scan follows Server Actions passed as values', () => {
   const scan = (file: string) => scanner.serverActionCallsFrom(file, (source) => effectCallbacks(source));
 
   test('a destructured prop called from an effect is followed to the JSX element that passes the action', () => {
-    expect(scan('components/probe/loader.tsx')).toEqual(['components/probe/page.tsx:9 readThing']);
+    expect(scan('components/probe/loader.tsx')).toEqual(['components/probe/page.tsx:7 readThing']);
   });
 
   test('a prop read on the props object and a hook parameter are followed the same way', () => {
-    expect(scan('components/probe/props-loader.tsx')).toEqual(['components/probe/page.tsx:9 readThing']);
-    expect(scan('components/probe/use-loader.ts')).toEqual(['components/probe/page.tsx:8 readThing']);
+    expect(scan('components/probe/props-loader.tsx')).toEqual(['components/probe/page.tsx:7 readThing']);
+    expect(scan('components/probe/use-loader.ts')).toEqual(['components/probe/page.tsx:6 readThing']);
   });
 
   test('a prop forwarded through another component is followed to the caller that passes the action', () => {

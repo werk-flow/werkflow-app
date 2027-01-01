@@ -24,6 +24,7 @@ test('a package that imports from the app fails, by alias or by a path out of it
     "type Result = import('@/lib/field-sync/operations').FieldSyncOperationResult;",
     "import { z } from '../../../lib/zod';",
     "import type { Database } from '../../database-types/database.types';",
+    "import { z } from '/repository/lib/zod';",
   ])
     expect(await boundaryFindings(source), source).toHaveLength(1);
 });
@@ -32,6 +33,8 @@ test('a package import the rule cannot read fails, since it could name any modul
   for (const source of [
     'const load = (name: string) => import(name);',
     "import { createRequire } from 'node:module';",
+    "const { createRequire } = await import('module');",
+    "const load = (name: string) => require('@/lib/' + name);",
   ])
     expect(await boundaryFindings(source), source).toHaveLength(1);
 });
@@ -41,6 +44,7 @@ test('a package that imports server-only, a Next.js module or a Supabase client 
     "import 'server-only';",
     "import { headers } from 'next/headers';",
     "import { createClient } from '@supabase/supabase-js';",
+    "module.require('next/headers');",
   ])
     expect(await boundaryFindings(source), source).toHaveLength(1);
 });

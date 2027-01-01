@@ -182,10 +182,18 @@ test('the check passes a refresh after a branch that navigates and returns, and 
     '    }',
     '    router.refresh();',
     '  };',
-    '  return { onReturned, onStayed };',
+    '  const onNested = (parent: string | null, done: boolean) => {',
+    '    if (parent) {',
+    '      router.push(parent);',
+    '      if (done) return;',
+    '    }',
+    '    router.refresh();',
+    '  };',
+    '  return { onReturned, onStayed, onNested };',
     '}',
   ].join('\n');
   expect(findNavigationRefreshes(new Map([['hooks/use-leave.ts', source]]))).toEqual([
     { file: 'hooks/use-leave.ts', line: 15 },
+    { file: 'hooks/use-leave.ts', line: 22 },
   ]);
 });

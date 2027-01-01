@@ -69,12 +69,38 @@ test.each([
   expect(await controls(source)).toHaveLength(1);
 });
 
+test('each other way to a raw control is a finding of its own in one module', async () => {
+  const ways: [source: string, ...named: string[]][] = [
+    [`import { 'Pressable' as Press } from 'react-native';`, 'Pressable'],
+    [`export { Text as Label } from 'react-native';`, 'Text'],
+    [
+      `import { codegenNativeComponent, NativeComponentRegistry } from 'react-native';`,
+      'codegenNativeComponent',
+      'NativeComponentRegistry',
+    ],
+    [`import Inner from '../../../../node_modules/react-native/index';`, 'node_modules/react-native/index'],
+    [`const { Switch } = module.require('react-native');`, 'react-native'],
+    [`import Native = require('react-native');`, 'react-native'],
+    [`import { Animated } from 'react-native'; const Line = Animated.Text;`, 'Animated.Text'],
+    [`import { Badge } from 'expo-router/react-navigation';`, 'Badge'],
+    [
+      `import { Stack } from 'expo-router/stack'; export const Probe = () => <Stack.Toolbar.Button />;`,
+      'Stack.Toolbar',
+    ],
+  ];
+  expect(await controls(ways.map(([source]) => source).join('\n'))).toEqual(
+    ways.flatMap(([, ...named]) => named.map((name) => expect.stringContaining(name))),
+  );
+});
+
 test('a view that takes a touch itself fails outside the registry', async () => {
   for (const prop of [
     'onTouchEnd={go}',
+    'onAccessibilityTap={go}',
     'onClick={go}',
     'onStartShouldSetResponder={go}',
     '{...{ onTouchEnd: go }}',
+    "{...{ 'onTouchStartCapture': go }}",
   ]) {
     const source = `import { View } from 'react-native';\nexport const Probe = () => <View ${prop} />;`;
     expect(await controls(source), prop).toEqual([expect.stringContaining('makes a button out of a view')]);
@@ -83,8 +109,13 @@ test('a view that takes a touch itself fails outside the registry', async () => 
   expect(await controls(`import { PanResponder } from 'react-native';`)).toHaveLength(1);
 });
 
-test('the navigation, a hook and a file beside the registry follow the same rule', async () => {
-  for (const file of ['src/app/_layout.tsx', 'src/use-probe.ts', 'src/components/ui-probe.tsx'])
+test('the navigation, a hook, a JavaScript file and a file beside the registry follow the same rule', async () => {
+  for (const file of [
+    'src/app/_layout.tsx',
+    'src/use-probe.ts',
+    'src/probe.jsx',
+    'src/components/ui-probe.tsx',
+  ])
     expect(await controls(`import { Pressable } from 'react-native';`, `apps/mobile/${file}`)).toHaveLength(
       1,
     );
@@ -114,7 +145,9 @@ test('the registry takes a raw control by name and never passes it on', async ()
   expect(await controls(wraps, REGISTRY)).toEqual([]);
   for (const leak of [
     `export { Pressable } from 'react-native';`,
+    `export * from 'react-native';`,
     `import { Pressable } from 'react-native'; export { Pressable };`,
+    `import { TextInput } from 'react-native'; export default TextInput;`,
     `import { Pressable } from 'react-native'; export const Press = Pressable;`,
   ])
     expect(await controls(leak, REGISTRY), leak).toHaveLength(1);
@@ -124,12 +157,17 @@ test('a screen that tells Android and iOS apart fails', async () => {
   for (const source of [
     `import { Platform } from 'react-native';`,
     `import { Platform } from 'expo';`,
+    `import * as Expo from 'expo-modules-core';`,
     `export const ios = process.env.EXPO_OS === 'ios';`,
+    `export const ios = process.env['EXPO_OS'] === 'ios';`,
     `export const Probe = () => <View className="bg-card ios:active:bg-muted" />;`,
     'export const Probe = ({ on }) => <View className={`android:p-4 ${on}`} />;',
   ])
     expect(await branches(source), source).toHaveLength(1);
   expect(await branches('export {};', 'apps/mobile/src/app/mehr/probe.ios.tsx')).toHaveLength(1);
+  expect(
+    await branches(`import { Platform } from 'react-native';`, 'apps/mobile/src/app/probe.jsx'),
+  ).toHaveLength(1);
 });
 
 test('an inline disable cannot switch the registry off', async () => {

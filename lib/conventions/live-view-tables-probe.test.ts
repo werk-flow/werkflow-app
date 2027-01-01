@@ -88,6 +88,18 @@ test('SQL RPC helpers and cycles resolve to their published sources', () => {
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs', 'profiles']);
 });
 
+test('two live views of one component each need the tables of their own read', () => {
+  const probe = plantedProbe({
+    'components/view.tsx': `function View() {
+      const jobs = useLiveView({ tables: ['jobs'], read: () => admin.from('jobs').select('*') });
+      const profiles = useLiveView({ tables: ['jobs'], read: () => admin.from('profiles').select('*') });
+    }`,
+  });
+  expect(probe.scan('components/view.tsx').map(({ site, missing }) => [site, missing])).toEqual([
+    ['components/view.tsx::View::profiles', ['profiles']],
+  ]);
+});
+
 test('a filtered table array cannot silently claim whole-array coverage', () => {
   const probe = plantedProbe({
     'components/view.tsx': `function View() { useLiveView({ tables: ['jobs'].filter(Boolean), read: () => admin.from('jobs').select('*') }); }`,

@@ -88,7 +88,10 @@ describe('test-hygiene/no-unpinned-clock scope', () => {
 
   test('standard global qualifiers cannot hide a direct clock read', async () => {
     expect(
-      await clockLines('page.evaluate(() => [window.Date.now(), new globalThis.Date(), self.Date()]);', spec),
-    ).toEqual([1, 1, 1]);
+      await clockLines(
+        'page.evaluate(() => [window.Date.now(), new globalThis.Date(), self.Date(), global["Date"]["now"]()]);',
+        spec,
+      ),
+    ).toEqual([1, 1, 1, 1]);
   });
 });

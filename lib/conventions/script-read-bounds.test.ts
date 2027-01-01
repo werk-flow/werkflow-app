@@ -44,6 +44,7 @@ test('GitHub collection reads need pagination even with per_page=100', () => {
     `execSync('gh api repos/a/b/branches')`,
     `gh('api', 'repos/a/b/issues', '--paginate=false')`,
     `gh('api', '--method=GET', '-f', 'per_page=100', 'repos/a/b/issues')`,
+    `gh('api', '-XGET', '-fper_page=100', 'repos/a/b/issues')`,
   ])
     expect(scriptReadBounds('scripts/probe.ts', command)).toHaveLength(1);
   for (const command of [
