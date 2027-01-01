@@ -1,13 +1,14 @@
-Review only, round 5, level 1. Short and narrow. The owner approved this one last round; there is no further one. First run `git fetch -q origin main t3/1565-sets-b t3/1565-case-list && git checkout --detach a8cc7aaece139c223ea4a4c33d838a915eb0fffe`. Then read:
+Review only, round 5, level 1. Short and narrow. The owner approved this one last round; there is no further one. First run `git fetch -q origin main t3/1565-sets-b t3/1565-case-list && git checkout --detach b3392a5da2aa65af80d3216d094f84c71f984492`. Then read:
 
 1. `git show origin/t3/1565-case-list:test-cleanup/astra-brief.md`: the original brief. Follow its limits and its reply format.
 2. `git show origin/t3/1565-case-list:test-cleanup/round-2273-findings.md` and `…/round-2273-r4-findings.md`: every finding of the four earlier rounds, with proof.
 
 PR: https://github.com/werk-flow/werkflow-app/pull/2273 (a draft until you are done).
 
-**What changed since round 4 (`60b9dcf6e5`):** `git diff 60b9dcf6e5 HEAD`.
+**What changed since round 4 (`60b9dcf6e5`):** the four commits below. The branch has also merged `origin/main`, so read the PR's whole change with `git diff origin/main...HEAD` and single commits with `git show`.
 - `233156011f` and `638075d2f0` add the checks for S15 to S20, in five unit fixtures.
 - `a8cc7aaece` puts two picture sets back for good, by the owner's decision: `billing-charging-basis` and `deposit-prefill`. So S15, S16 and S17 no longer depend on the new checks. Only look whether those two sets and their seeds work as on `origin/main` (one unused choice, `'keine'`, was left out of the seed).
+- `b3392a5da2` follows `main`'s new invoice draft in the S17 check and shortens one sentence in a doc. Out of scope.
 
 **Scope: three removed sets only.** Each is on `origin/main` under `tests/audit/support/acceptance-sets/`: `textbausteine-2026-12-04.ts`, `ki-memory-2026-12-04.ts`, `ki-organization-memory-2026-12-10.ts`. Round 4 found nothing lost in the other six; do not read them again.
 
