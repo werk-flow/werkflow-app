@@ -6,7 +6,7 @@ import type { useBanner } from '@/components/ui/banner';
 import { describeBatchRefusal } from '@werkflow/copy/action-messages';
 import { deleteEntry } from '@/lib/time-tracking/entry-block-actions';
 import { reviewEntries } from '@/lib/time-tracking/review-actions';
-import type { TimeEntry } from '@/lib/time-tracking/types';
+import { seenEntries, type TimeEntry } from '@/lib/time-tracking/types';
 import { isUuid } from '@/lib/validation/uuid';
 import { formatActionError } from './entry-details-labels';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
@@ -35,9 +35,7 @@ export function deleteEntryDetailsBlock(
         organizationId: entryOrganizationId,
         userId: entryUserId,
         // The calendar closes a block nobody clocked out of with an end of its own, which is no recorded entry.
-        entries: readOpenedEntries()
-          .filter(({ id }) => isUuid(id))
-          .map(({ id, updatedAt }) => ({ id, version: updatedAt })),
+        entries: seenEntries(readOpenedEntries().filter(({ id }) => isUuid(id))),
       });
       if (!result.success) return describeBatchRefusal(result.error, formatActionError(result));
       onOpenChange(false);
@@ -51,7 +49,7 @@ export function deleteEntryDetailsBlock(
 }
 
 export function reviewEntryDetailsEntries(
-  { runAction, showBanner, setError, onRefresh }: EntryDetailsCommandContext,
+  { runAction, showBanner, setError, onOpenChange, onRefresh }: EntryDetailsCommandContext,
   pendingEntries: TimeEntry[],
   decision: 'approved' | 'rejected',
 ): void {
@@ -59,12 +57,18 @@ export function reviewEntryDetailsEntries(
   const isApproval = decision === 'approved';
   void runAction(isApproval ? 'approve' : 'reject', async () => {
     try {
-      const result = await reviewEntries(
-        pendingEntries.map((entry) => entry.id),
-        decision,
-      );
+      const result = await reviewEntries(seenEntries(pendingEntries), decision);
       if (!result.success) {
-        setError(describeBatchRefusal(result.error, formatActionError(result.error)));
+        const refusal = describeBatchRefusal(result.error, formatActionError(result.error));
+        if (result.error !== 'stale_version') {
+          setError(refusal);
+          return;
+        }
+        // The dialog keeps the block it opened with, so a retry in it would be refused for good. The
+        // calendar shows the current times, and the block opens again with them.
+        onOpenChange(false);
+        showBanner({ variant: 'error', message: refusal });
+        onRefresh();
         return;
       }
 
