@@ -113,6 +113,8 @@ export type EmployeePeriodCalculationInput = {
   employeeRecordId: string;
   periodStart: string;
   periodEnd: string;
+  /** The Zeitkonto's opening date: its opening balance already holds every day before it. */
+  accountOpenedOn: string;
   previousBalanceMinutes: number;
   policy: TimeAccountPolicy;
   policyByDate?: ReadonlyMap<string, TimeAccountPolicy>;

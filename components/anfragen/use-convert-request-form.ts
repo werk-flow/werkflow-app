@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -24,6 +24,7 @@ const ERROR_MESSAGES = {
   request_changed: 'Der Kunde der Anfrage hat sich gerade geändert. Prüfe die Angaben und wandle erneut um.',
   contact_not_found: 'Der Ansprechpartner gehört nicht mehr zu diesem Kunden.',
   job_number_required: 'Bitte gib eine Auftragsnummer ein.',
+  project_number_required: 'Bitte gib eine Projektnummer ein.',
   job_number_taken: 'Diese Auftragsnummer ist bereits vergeben.',
   project_number_taken: 'Diese Projektnummer ist bereits vergeben.',
   title_or_description_required: 'Bitte gib einen Titel ein.',
@@ -56,6 +57,7 @@ const FIELD_SERVER_MESSAGES: Record<ConversionFieldId, readonly string[]> = {
   ],
   'convert-number': [
     ERROR_MESSAGES.job_number_required,
+    ERROR_MESSAGES.project_number_required,
     ERROR_MESSAGES.job_number_taken,
     ERROR_MESSAGES.project_number_taken,
   ],
@@ -75,7 +77,12 @@ function conversionFieldErrors(
   return {
     // An offer's customer is the request's, no input of the dialog: its absence shows above the actions.
     'convert-client': clientId || target === 'offer' ? undefined : ERROR_MESSAGES.client_required,
-    'convert-number': target === 'job' && !number.trim() ? ERROR_MESSAGES.job_number_required : undefined,
+    'convert-number':
+      target === 'offer' || number.trim()
+        ? undefined
+        : target === 'job'
+          ? ERROR_MESSAGES.job_number_required
+          : ERROR_MESSAGES.project_number_required,
     'convert-title': !title.trim() ? titleMessage : titleTooLong ? OFFER_TITLE_TOO_LONG : undefined,
   };
 }
@@ -142,38 +149,35 @@ export interface ConvertRequestForm {
   handleSubmit: (event: React.FormEvent) => Promise<void>;
 }
 
-/** The number field, prefilled with the next free job or project number while the dialog is open. */
+/**
+ * The number field, prefilled with the next free job or project number while the dialog is open.
+ * Each target has its own number, and a suggestion fills only an empty one: a repeated press
+ * sends the number the first one sent.
+ */
 function useSuggestedConversionNumber(
   open: boolean,
   target: ConversionTarget,
 ): { number: string; setNumber: (number: string) => void } {
-  const [number, setNumber] = useState('');
-  const lastSuggestedNumberRef = useRef('');
-  // Each opening starts empty, so the fresh suggestion fills the field like the
-  // other fields reset; a target switch while open keeps a number the user typed.
+  const [numbers, setNumbers] = useState({ job: '', project: '' });
+  // Each opening starts empty, so the fresh suggestion fills the field like the other fields reset.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setNumber('');
+    if (open) setNumbers({ job: '', project: '' });
   }
 
-  // Apply the suggestion only when the field is empty or still holds a
-  // previous suggestion — never overwrite a number the user typed.
   // An offer takes its number when it is created, so the dialog suggests none.
+  const numbered = target === 'job' ? 'job' : 'project';
   useSuggestedRecordNumber(
-    target === 'job' ? 'next-job-number' : 'next-project-number',
+    numbered === 'job' ? 'next-job-number' : 'next-project-number',
     open && target !== 'offer',
-    (suggestion) =>
-      setNumber((current) => {
-        if (current && current !== lastSuggestedNumberRef.current) {
-          return current;
-        }
-        lastSuggestedNumberRef.current = suggestion;
-        return suggestion;
-      }),
+    (suggestion) => setNumbers((current) => ({ ...current, [numbered]: current[numbered] || suggestion })),
   );
 
-  return { number, setNumber };
+  return {
+    number: numbers[numbered],
+    setNumber: (number) => setNumbers((current) => ({ ...current, [numbered]: number })),
+  };
 }
 
 /** The editable conversion fields; the number lives in useSuggestedConversionNumber. */
@@ -382,7 +386,7 @@ export function useConvertRequestForm({
   const { run: runConvert, isPending: isLoading } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
-  // One conversion per opening: a retry after a lost answer returns its work.
+  // One conversion per opening: an unchanged retry after a lost answer returns its work, a changed one is refused.
   const { attemptKey, renewAttemptKey } = useAttemptKey();
 
   // Prefill from the request each time the dialog opens, during render and

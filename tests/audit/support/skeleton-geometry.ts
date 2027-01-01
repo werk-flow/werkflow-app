@@ -17,6 +17,7 @@ import {
 import type { CaptureSpec } from './acceptance-rounds';
 import { prepareLayoutDetails } from './layout-fixtures';
 import { giveJobsTheirUsualRows } from './ordinary-job';
+import { giveProjectItsUsualRows } from './ordinary-project';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { giveMaintenanceItsOrdinaryWork } from './maintenance-fixtures';
@@ -161,6 +162,8 @@ export async function captureSkeletonGeometry(
   if (skeletonGeometryExcluded(capture.route)) return;
   if (OFFICE_JOB_PAGES.includes(capture.route) && capture.role !== 'employee')
     await giveJobsTheirUsualRows(context.world);
+  if (capture.route === '/auftraege/projekt/[projectNumber]' && capture.role !== 'employee')
+    await giveProjectItsUsualRows(context.world);
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/service/wartung') await giveMaintenanceItsOrdinaryWork(context);

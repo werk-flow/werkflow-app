@@ -1,6 +1,7 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { createElement, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { StoredBooking } from '../material/booking-store';
 
 // Keep the doubles for phone storage and native controls out of the other screens' tests.
 if (process.env.PHONE_RETRIES !== '1') {
@@ -13,11 +14,14 @@ if (process.env.PHONE_RETRIES !== '1') {
 } else {
   const view = ({ children }: { children?: ReactNode }) => children;
   const empty = () => null;
+  const labelOf = ({ label }: { label: string }) => label;
   const reloadPack = mock<(id: string) => Promise<void>>(async () => undefined);
   const retryReportPhoto = mock<(id: string) => Promise<boolean>>(async () => true);
   let read = 'ready';
   let packReady = false;
+  let bookings: StoredBooking[] = [];
   beforeEach(() => {
+    bookings = [];
     packReady = false;
     read = 'ready';
   });
@@ -58,11 +62,11 @@ if (process.env.PHONE_RETRIES !== '1') {
   }));
   mock.module('@/components/questions', () => ({ confirmDeletion: mock() }));
   mock.module('@/components/ui/banner', () => ({ Banner: empty }));
-  mock.module('@/components/ui/button', () => ({ Button: empty, ButtonRow: () => 'actions' }));
+  mock.module('@/components/ui/button', () => ({ Button: labelOf, ButtonRow: () => 'actions' }));
   mock.module('@/components/ui/empty-state', () => ({ EmptyState: empty }));
   mock.module('@/components/visit-section', () => ({ VisitSection: view, ListCut: empty }));
   mock.module('@/components/ui/text', () => ({ Text: view, Heading: view }));
-  mock.module('@/components/ui/status-pill', () => ({ StatusPill: empty }));
+  mock.module('@/components/ui/status-pill', () => ({ StatusPill: labelOf }));
   mock.module('@/components/ui/icon', () => ({ Icon: empty }));
   mock.module('@/photos/phone-photo-files', () => ({ photoUri: empty }));
   mock.module('@/components/report-card', () => ({ ReportCard: empty }));
@@ -83,7 +87,7 @@ if (process.env.PHONE_RETRIES !== '1') {
     refreshMaterial,
     useMe: empty,
     useSessionState: () => ({}),
-    useMaterial: () => ({ bookings: [], read }),
+    useMaterial: () => ({ bookings, read }),
     usePack: () => (packReady ? { pack } : { pack: null, noAnswer: 'failed' }),
     useReports: () => ({ arrived: [], waiting: [] }),
     openingReport: empty,
@@ -125,6 +129,51 @@ if (process.env.PHONE_RETRIES !== '1') {
       expect(actions).toHaveLength(1);
     }
   });
+  test.each(['take', 'use', 'return'] as const)(
+    'a %s stopped with its person’s access says so and when it goes, and one the server refused keeps its words',
+    async (action) => {
+      const { MaterialSection } = await import('./material-section');
+      const shown = (lostAt: string | null): string => {
+        bookings = [
+          {
+            operationId: 'booking',
+            lineId: line.id,
+            itemId: line.itemId,
+            name: line.name,
+            unit: line.unit,
+            jobId: 'site',
+            jobLabel: 'Auftrag 1',
+            action,
+            newLine: false,
+            quantity: 2,
+            location: action === 'use' ? null : { id: 'store', name: 'Hauptlager' },
+            note: null,
+            capturedAt: '2026-12-24T08:00:00.000Z',
+            state: 'refused',
+            reason: 'forbidden',
+            lostAt,
+          },
+        ];
+        return renderToStaticMarkup(
+          createElement(MaterialSection, { jobId: 'site', pack, offline: false, bookable: true }),
+        );
+      };
+      const label = 'Übertragung gestoppt';
+      const sentence =
+        'Du hattest vorübergehend keinen Zugriff. Deshalb wird diese Buchung nicht mehr übertragen und am 31.12.2026 von diesem Gerät gelöscht. Prüfe die Mengen, bevor du neu buchst.';
+      const lost = shown('2026-12-24T09:00:00.000Z');
+      expect(lost).toContain(label);
+      expect(lost).toContain(sentence);
+      expect(lost).not.toContain('Nicht übertragen');
+      // The person books anew on the line, not from here.
+      expect(lost).toContain('Löschen');
+      expect(lost).not.toContain('Neu buchen');
+      const refused = shown(null);
+      expect(refused).toContain('Nicht übertragen');
+      expect(refused).toContain('Du hast keine Berechtigung für diese Aktion.');
+      expect(refused).not.toContain(label);
+    },
+  );
   test('a failed local read retries bookings before the form can open', async () => {
     const { default: MaterialScreen } = await import('../app/(app)/(heute)/einsatz/material');
     actions.length = 0;

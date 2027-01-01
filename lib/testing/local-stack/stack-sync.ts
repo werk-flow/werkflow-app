@@ -35,6 +35,7 @@ const REFUSAL =
  */
 const PLATFORM_ROLE = 'supabase_admin';
 
+const GUARD_FUNCTION = 'werkflow_main_only';
 const GUARD_TRIGGERS = ['werkflow_main_only', 'werkflow_main_only_truncate'] as const;
 const DDL_FUNCTION = 'werkflow_record_ddl';
 /** The record's event triggers: one for created and altered objects, one for dropped ones. */
@@ -88,7 +89,7 @@ end
  */
 export const GUARD_SQL = `
 begin;
-create or replace function supabase_migrations.werkflow_main_only() returns trigger
+create or replace function supabase_migrations.${GUARD_FUNCTION}() returns trigger
 language plpgsql as $guard$
 begin
   if current_setting('werkflow.stack_sync', true) = 'main' then
@@ -98,9 +99,9 @@ begin
 end
 $guard$;
 create or replace trigger ${GUARD_TRIGGERS[0]} before insert or update or delete on supabase_migrations.schema_migrations
-  for each row execute function supabase_migrations.werkflow_main_only();
+  for each row execute function supabase_migrations.${GUARD_FUNCTION}();
 create or replace trigger ${GUARD_TRIGGERS[1]} before truncate on supabase_migrations.schema_migrations
-  for each statement execute function supabase_migrations.werkflow_main_only();
+  for each statement execute function supabase_migrations.${GUARD_FUNCTION}();
 create table if not exists ${STACK_DDL_TABLE} (
   id bigint generated always as identity primary key,
   command_tag text not null,
@@ -125,6 +126,38 @@ commit;
  * function holds this body, in a read-only session.
  */
 export const GUARD_QUERY = `select (select count(*) from pg_trigger where tgrelid = 'supabase_migrations.schema_migrations'::regclass and tgname in (${GUARD_TRIGGERS.map((name) => `'${name}'`).join(', ')}) and tgenabled = 'O') = ${GUARD_TRIGGERS.length} and (select count(*) from pg_event_trigger where evtname in (${DDL_TRIGGERS.map(([name]) => `'${name}'`).join(', ')}) and evtenabled = 'A') = ${DDL_TRIGGERS.length} and exists (select 1 from pg_proc where oid = to_regprocedure('supabase_migrations.${DDL_FUNCTION}()') and md5(prosrc) = '${createHash('md5').update(RECORD_BODY).digest('hex')}')`;
+
+const inLedgerSchema = (title: string) => `${title}; Schema: supabase_migrations`;
+const DDL_TABLE = STACK_DDL_TABLE.replace('supabase_migrations.', '');
+
+/** Every object GUARD_SQL installs, by the title pg_dump gives its entry. */
+const GUARD_DUMP_ENTRIES: ReadonlySet<string> = new Set([
+  ...[GUARD_FUNCTION, DDL_FUNCTION].flatMap((name) => [
+    inLedgerSchema(`${name}(); Type: FUNCTION`),
+    inLedgerSchema(`FUNCTION ${name}(); Type: ACL`),
+  ]),
+  ...GUARD_TRIGGERS.map((name) => inLedgerSchema(`schema_migrations ${name}; Type: TRIGGER`)),
+  ...DDL_TRIGGERS.map(([name]) => `${name}; Type: EVENT TRIGGER; Schema: -`),
+  inLedgerSchema(`${DDL_TABLE}; Type: TABLE`),
+  inLedgerSchema(`${DDL_TABLE}_id_seq; Type: SEQUENCE`),
+  inLedgerSchema(`${DDL_TABLE} ${DDL_TABLE}_pkey; Type: CONSTRAINT`),
+]);
+
+/**
+ * A plain pg_dump of the stack's schema without the guard, which no migration creates and no
+ * customer database has. Loaded elsewhere, its record fails on the event triggers' owner and its
+ * ledger trigger refuses the migration history. Every other entry stays, so a fault in the
+ * product's schema still fails the load.
+ */
+export function withoutStackGuard(dump: string): string {
+  return dump
+    .split(/^(?=--\n-- (?:Name: |PostgreSQL database dump complete$))/m)
+    .filter((entry) => {
+      const title = /^--\n-- Name: (.+); Owner: /.exec(entry)?.[1];
+      return title === undefined || !GUARD_DUMP_ENTRIES.has(title);
+    })
+    .join('');
+}
 
 /** Where the reset's steps live. */
 const RESET_DOC = 'the supabase-live-workflow skill, "Reset the shared stack"';

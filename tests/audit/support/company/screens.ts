@@ -218,6 +218,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
       'Keine Abrechnungsgrundlage erfasst',
       'Keine Qualifikationen geplant',
       'Noch keine Arbeitsnachweise erfasst',
+      'Noch keine Änderung protokolliert',
     ],
   },
   {

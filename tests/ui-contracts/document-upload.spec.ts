@@ -752,6 +752,18 @@ test("deleting a file of a project's job stays in that job when the project link
     .toEqual([false, true]);
 });
 
+test('deleting the only file beside grouped photos focuses the heading', async ({ page }) => {
+  await openUploadDialog(page, { fixture: 'office-files', files: ['Plan.pdf', 'Bad.jpg', 'Keller.jpg'] });
+  const region = page.getByRole('region', { name: 'Dokumente & Bilder' });
+  await expect(region.getByRole('button', { name: /^2 Fotos/ })).toBeVisible();
+  const row = region.locator('[data-slot="list-row"]').filter({ hasText: 'Plan.pdf' });
+  await row.getByRole('button', { name: 'Dateiaktionen öffnen' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).press('Enter');
+  await page.getByRole('button', { name: 'In Papierkorb verschieben' }).press('Enter');
+  await expect(row).toHaveCount(0);
+  await expect(region.getByRole('heading', { name: 'Dokumente & Bilder' })).toBeFocused();
+});
+
 test('Tab goes on from the place of a focused photo that another person deleted', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'job-files', files: ['Bad.jpg', 'Keller.jpg', 'Dach.jpg'] });
   const photos = page.getByRole('region', { name: 'Fotos' });

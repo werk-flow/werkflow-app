@@ -26,8 +26,8 @@ export type MaterialState = {
 /** A booking as its form opens. Its ids belong to the form, so a second tap on its button makes no second booking. */
 export type BookingDraft = {
   readonly owner: Owner;
-  /** The sign-in that opened the form. A lost membership voids it (session/losses.ts). */
-  readonly signIn: number;
+  /** The session's generation that opened the form. A lost membership voids it (session/losses.ts). */
+  readonly openedIn: number;
   readonly operationId: string;
   readonly jobId: string;
   readonly jobLabel: string;
@@ -189,7 +189,7 @@ export function createMaterial({
     if (!owner || session.isOutdated()) return null;
     return {
       owner,
-      signIn: binding.signIn,
+      openedIn: binding.generation,
       operationId: createId(),
       jobId,
       jobLabel,
@@ -206,8 +206,8 @@ export function createMaterial({
     draft: BookingDraft,
     entries: Entries,
   ): Promise<'on_device' | 'not_saved' | 'invalid_note'> {
-    const { owner, signIn, replaces, article, ...rest } = draft;
-    if (isLost(owner, signIn)) return 'not_saved';
+    const { owner, openedIn, replaces, article, ...rest } = draft;
+    if (isLost(owner, openedIn)) return 'not_saved';
     const { place, quantity } = entries;
     const note = bookingNoteSchema.safeParse(entries.note);
     if (!note.success) return 'invalid_note';

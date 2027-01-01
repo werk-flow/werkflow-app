@@ -1,3 +1,4 @@
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import {
   DOCUMENT_REGISTER_KIND,
@@ -193,6 +194,8 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
     size: async (name) => disk.kept.get(name) ?? null,
     names: async () => [...disk.kept.keys()],
     clearRenders: async () => undefined,
+    pickerFiles: async () =>
+      [...disk.cache.keys()].filter((uri) => uri.startsWith('file:///cache/ImagePicker/')),
     remove: async (name) => {
       disk.meddle('remove');
       disk.kept.delete(name);
@@ -207,9 +210,10 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
   return { disk, files };
 }
 
-export function newPhone() {
+export function newPhone(platform: AppPlatform = 'android') {
   const { server, send, put } = memoryServer();
-  return { database: memoryDatabase(), vault: memoryVault().vault, server, send, ...memoryFiles(put) };
+  const { vault } = memoryVault();
+  return { platform, database: memoryDatabase(), vault, server, send, ...memoryFiles(put) };
 }
 
 /** A person's session on `phone` and its way to the server, without any work yet. */
@@ -280,6 +284,7 @@ export function app(
     client,
     store,
     files: phone.files,
+    platform: phone.platform,
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
   });

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
-import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
@@ -38,8 +37,6 @@ declare global {
     uiContractInvoiceReadFails: ((failed: boolean, from?: string) => void) | null;
     /** Renders the settings page for Büro, who reads it. */
     uiContractInvoiceSettingsAsOffice: (() => void) | null;
-    /** Puts the page's loading view in its place, as the route shows it before the page. */
-    uiContractInvoiceSettingsLoading: (() => void) | null;
     /**
      * Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. On a
      * record, as read after its first send, after a read that failed, or after another session's cancel.
@@ -238,7 +235,6 @@ export function InvoiceListContractFixture(): React.JSX.Element {
 
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
   const [numbering, setNumbering] = useState(NUMBERING);
-  const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState(TERMS);
   const [failed, setFailed] = useState(false);
   const [opened, setOpened] = useState('');
@@ -251,7 +247,6 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
       setOpened(from);
     };
     window.uiContractInvoiceSettingsAsOffice = () => setCanEdit(false);
-    window.uiContractInvoiceSettingsLoading = () => setLoading(true);
     window.uiContractInvoiceSettingsNewYear = () =>
       setNumbering({
         ...NUMBERING,
@@ -293,16 +288,12 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
       >
         <main>
           <h1>Komponentenverträge</h1>
-          {loading ? (
-            <InvoiceSettingsSkeleton />
-          ) : (
-            <InvoiceSettingsPage
-              key={opened}
-              organizationId={ORGANIZATION_ID}
-              read={failed ? null : { ...settings, numbering }}
-              canEdit={canEdit}
-            />
-          )}
+          <InvoiceSettingsPage
+            key={opened}
+            organizationId={ORGANIZATION_ID}
+            read={failed ? null : { ...settings, numbering }}
+            canEdit={canEdit}
+          />
         </main>
       </OrganizationProvider>
     </BannerProvider>

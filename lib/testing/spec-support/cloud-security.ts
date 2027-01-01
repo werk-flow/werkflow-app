@@ -62,9 +62,11 @@ where has_table_privilege('anon','public.realtime_deletions','INSERT,UPDATE,DELE
 or has_table_privilege('authenticated','public.realtime_deletions','INSERT,UPDATE,DELETE')
 union all
 select pt.tablename || ': missing deletion notification trigger'
-from pg_publication_tables pt join pg_namespace n on n.nspname=pt.schemaname
+-- profiles is not published, yet its deletion still sends a notice.
+from (select schemaname, tablename from pg_publication_tables where pubname='supabase_realtime'
+union select 'public', 'profiles') pt join pg_namespace n on n.nspname=pt.schemaname
 join pg_class c on c.relname=pt.tablename and c.relnamespace=n.oid
-where pt.pubname='supabase_realtime' and not (pt.schemaname='public' and pt.tablename in (${WITHOUT_DELETION_NOTICE}))
+where not (pt.schemaname='public' and pt.tablename in (${WITHOUT_DELETION_NOTICE}))
 and not exists (select 1 from pg_trigger t where t.tgrelid=c.oid and not t.tgisinternal
 and t.tgname='emit_realtime_deletion' and t.tgenabled='O' and t.tgtype=9
 and t.tgfoid=to_regprocedure('app_private.emit_realtime_deletion()'))

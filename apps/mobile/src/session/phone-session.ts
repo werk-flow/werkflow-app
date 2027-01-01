@@ -94,6 +94,7 @@ const work = createFieldWork({
   client,
   device,
   files: phonePhotoFiles,
+  platform: RUNNING_APP.platform,
   outbox,
   outboxStore,
   unsentTime,

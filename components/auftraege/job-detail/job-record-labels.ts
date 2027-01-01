@@ -11,5 +11,6 @@ export const JOB_DOCUMENTS = {
   description: 'Lade Dateien zu diesem Auftrag hoch oder verknüpfe vorhandene Dokumente.',
   emphasizeUpload: false,
 };
+export const PROJECT_DOCUMENTS = { title: 'Dokumente', emphasizeUpload: false };
 export const NO_CLIENT = 'Kein Kunde zugewiesen';
 export const NO_PROJECT = 'Keinem Projekt zugeordnet';
