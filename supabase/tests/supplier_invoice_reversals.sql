@@ -198,6 +198,8 @@ begin
     end if;
     perform pg_temp.refused('changed retry ' || target.operation, format(request, office, org, attempt,
       target.page, target.entry_id, 'Other reason'), 'attempt_changed');
+    perform pg_temp.refused('changed original ' || target.operation, format(request, office, org, attempt,
+      target.page, gen_random_uuid(), reason), 'attempt_changed');
     perform pg_temp.refused('changed page ' || target.operation, format(request, office, org, attempt,
       unrelated, target.entry_id, reason), 'attempt_changed');
     if target.entry_id is distinct from link then
