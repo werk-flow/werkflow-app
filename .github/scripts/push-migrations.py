@@ -19,8 +19,8 @@ LOCK_TIMEOUT = b"set local lock_timeout = '5s';\n"
 # Seconds before the 2nd to 5th try.
 PAUSES = (5, 10, 20, 40)
 
-# The shape health-check.sh accepts.
-URL = re.compile(r"postgres(?:ql)?://([^:/@]+)(?::([^@]*))?@([^:/?@]+)(?::(\d+))?(?:/([^?@]*))?(?:\?([^@]*))?")
+# The shape health-check.sh accepts, with one plain host.
+URL = re.compile(r"postgres(?:ql)?://([^:/@]+)(?::([^@]*))?@([^:/?@,%]+)(?::(\d+))?(?:/([^?@]*))?(?:\?([^@]*))?")
 URL_OPTIONS = {
     "sslmode": "PGSSLMODE",
     "connect_timeout": "PGCONNECT_TIMEOUT",
@@ -34,9 +34,9 @@ NO_TRANSACTION = "-- pg-delta: transaction=false"
 # Comments, strings and function bodies. Comments nest, so their end is found by COMMENT_EDGE.
 NOT_CODE = re.compile(
     r"""--[^\r\n]*|/\*
-    |\be'(?:[^'\\]|\\.|'')*'(?:(?:\s|--[^\r\n]*[\r\n])*'(?:[^'\\]|\\.|'')*')*
+    |\b[eE]'(?:[^'\\]|\\.|'')*'(?:(?:\s|--[^\r\n]*[\r\n])*'(?:[^'\\]|\\.|'')*')*
     |'(?:[^']|'')*'|"[^"]*"|(?<![\w$])(\$\w*\$).*?\1""",
-    re.IGNORECASE | re.DOTALL | re.VERBOSE,
+    re.DOTALL | re.VERBOSE,
 )
 COMMENT_EDGE = re.compile(r"/\*|\*/")
 ATOMIC_BODY = re.compile(r"\bbegin\s+atomic\b(?:.*?;)??\s*end\b", re.IGNORECASE | re.DOTALL)
@@ -50,7 +50,7 @@ RUNS_ALONE = re.compile(
 
 APPLYING = re.compile(r"Applying migration (.+\.sql)\.\.\.")
 SQL_ERROR = re.compile(r"[A-Z]+: .*\(SQLSTATE ([0-9A-Z]{5})\)")
-AT_STATEMENT = re.compile(r"At statement: (\d+)")
+AT_STATEMENT = re.compile(r"At statement: (\d{1,4})")
 ADDRESS = re.compile(r"\d+(?:\.\d+){3}(?::\d+)?|[0-9a-f]*:[0-9a-f]*:[0-9a-f:.]*", re.IGNORECASE)
 
 
@@ -108,6 +108,7 @@ def hide(line, hidden):
 def push(folder, environment, hidden, protected):
     """Run the CLI once; return its exit code and whether a new try is safe."""
     file = code = statement = None
+    applied = False
     with subprocess.Popen(
         ["supabase", "db", "push", "--include-all", "--db-url", "postgresql://", "--workdir", folder],
         env=environment,
@@ -118,19 +119,22 @@ def push(folder, environment, hidden, protected):
         errors="replace",
     ) as cli:
         for line in map(str.rstrip, cli.stdout):
-            # Only the first error counts: what follows it quotes the data and the statement.
-            if code:
-                if statement is None and (at := AT_STATEMENT.fullmatch(line)):
-                    statement = int(at[1])
-            elif applying := APPLYING.fullmatch(line):
+            applying = None if applied else APPLYING.fullmatch(line)
+            if applying:
                 file = applying[1]
                 print(line)
                 if file not in protected:
                     print(f"{file} runs without a lock timeout: not all of it can run in one transaction.")
             elif file is None:
                 print(hide(line, hidden))
-            elif error := SQL_ERROR.fullmatch(line):
-                code = error[1]
+            elif not applied:
+                # The CLI prints nothing between two files, so this line is the end or the error.
+                # Every later line can quote data.
+                applied = True
+                error = SQL_ERROR.fullmatch(line)
+                code = error and error[1]
+            elif statement is None and (at := AT_STATEMENT.fullmatch(line)):
+                statement = int(at[1])
     if cli.returncode and file:
         # The CLI counts from 0, and the lock timeout is statement 0 of a protected file.
         number = "unknown" if statement is None else statement + (file not in protected)

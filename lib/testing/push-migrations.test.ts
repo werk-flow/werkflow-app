@@ -44,6 +44,7 @@ const FILES = {
   '20270101000006_end.sql': 'create table b(id int); end; alter table a add column c int;\n',
   '20270101000007_escape.sql': "select e'a'\n'b\\'c';\nvacuum a;\nselect 'd';\n",
   '20270101000008_comment.sql': "select e'a' -- it's\n;\nvacuum a;\nselect 'd';\n",
+  '20270101000009_tag.sql': "do $do$ begin raise notice '$DO$'; end $do$;\ncommit;\nselect '$DO$';\n",
 };
 
 // Answers try n with $STUB/answer-n and exit code $STUB/exit-n, else with success. It keeps its
@@ -137,6 +138,10 @@ test.each([
     'an error whose statement quotes a lock timeout',
     `${APPLYING}ERROR: syntax error (SQLSTATE 42601)\n${LOCKED}`,
   ],
+  [
+    'an error of several lines that quotes a migration and a lock timeout',
+    `Applying migration 20270101000002_build index.sql...\nERROR: invalid input: "\n${APPLYING}${LOCKED}" (SQLSTATE 22P02)\n`,
+  ],
   ['output without a code', `${APPLYING}canceling statement due to lock timeout\n`],
   ['a lock timeout of an unnamed file', LOCKED],
   [
@@ -166,28 +171,30 @@ test('a file the CLI does not run in one transaction is pushed unchanged, and th
 });
 
 test('the log names the file, statement and code of an error, and nothing the database quotes', () => {
-  const quoted = 'Key (email)=(person@example.test) is duplicated.';
-  const error = `ERROR: could not create unique index "u" (SQLSTATE 23505)\n${quoted}\nAt statement: 2\ncreate\n`;
-  answer(1, `${APPLYING}NOTICE: person@example.test\n${error}`, 1);
+  const quoted =
+    'Key (email)=(person@example.test) is duplicated.\nApplying migration person@example.test.sql...';
+  const error = `ERROR: person@example.test is taken (SQLSTATE 23505)\n${quoted}\nAt statement: 2\ncreate\n`;
+  answer(1, APPLYING + error, 1);
   const { output } = push();
   expect(output).toContain('20270101000001_table.sql failed: SQLSTATE 23505, statement 2.');
   expect(output).not.toContain('person@example.test');
 });
 
 test('a migration that cannot be copied stops the run before any push', () => {
-  symlinkSync('missing.sql', join(checkout, 'supabase/migrations/20270101000009_gone.sql'));
+  symlinkSync('missing.sql', join(checkout, 'supabase/migrations/20270101000010_gone.sql'));
   const run = push();
   expect(run, run.output).toMatchObject({ status: 1, tries: 0 });
 });
 
-test.each(['options=projectref', 'sslmode=disable'])(
-  'an address with %s added stops before any migration',
-  (option) => {
-    const run = push(`${DATABASE_URL}&${option}`);
-    expect(run).toMatchObject({ status: 1, tries: 0 });
-    expect(run.output).toContain('No migration ran.');
-  },
-);
+test.each([
+  ['an unknown option', `${DATABASE_URL}&options=projectref`],
+  ['a repeated option', `${DATABASE_URL}&sslmode=disable`],
+  ['two hosts', DATABASE_URL.replace('@', '@other.example.test,')],
+])('an address with %s stops before any migration', (_, url) => {
+  const run = push(url);
+  expect(run).toMatchObject({ status: 1, tries: 0 });
+  expect(run.output).toContain('No migration ran.');
+});
 
 test('staging and the release run the same push, and an older release commit gets it from the workflow', () => {
   const release = readWorkflow('release.yml');
