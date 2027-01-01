@@ -18,7 +18,7 @@ tags:
     centerElement: true
     timeout: 60000
 - tapOn: .*Heizung warten.*
-- assertVisible: Stand ..:..
+- assertVisible: Stand (gestern, )?..:..
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 # Both phones ask for the camera with the first photo.
 - stopApp

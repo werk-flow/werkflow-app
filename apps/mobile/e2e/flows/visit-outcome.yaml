@@ -31,7 +31,7 @@ tags:
     file: ../steps/open-visit.yaml
     env:
       JOB: c0000000-0000-4000-8000-000000000001
-- assertVisible: Stand ..:..
+- assertVisible: Stand (gestern, )?..:..
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - tapOn: Einsatz abschließen
 - assertVisible:
