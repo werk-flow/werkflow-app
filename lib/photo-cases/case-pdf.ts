@@ -25,6 +25,7 @@ export async function photoCaseDocument(
   source: (id: string) => Promise<CaseOriginal>,
 ): Promise<BusinessDocument> {
   const { request } = sent;
+  const { words, answers, below } = sent.concern;
   const day = formatGermanDate(sent.sentAt);
   const blocks: DocumentBlock[] = [
     {
@@ -33,7 +34,12 @@ export async function photoCaseDocument(
         .filter(Boolean)
         .join('\n'),
     },
-    { heading: sent.topic, text: sent.concern || 'Der Kunde hat nichts dazu geschrieben.' },
+    {
+      heading: sent.topic,
+      text: words || (answers.length > 0 ? '' : 'Der Kunde hat nichts dazu geschrieben.'),
+    },
+    ...answers.map(({ label, value }) => ({ heading: label, text: value })),
+    ...(below ? [{ text: below }] : []),
   ];
   let remaining = PHOTO_BUDGET;
   async function appendPhotos(photos: CasePhoto[]) {

@@ -24,7 +24,7 @@ import { contractDocument } from './document-upload-boundaries';
 import { job as firstJob } from './example-job';
 import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
-import { exampleHandover } from './office-project-example';
+import { firstOpenWorkspace } from './example-handover';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { materialContractItem, materialContractLocation, takenContractLine } from './material-boundaries';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -164,7 +164,7 @@ function serverAnswer() {
     handoverWorkspace: failed.includes('handoverWorkspace')
       ? null
       : handoverDue
-        ? exampleHandover({ targetType: 'job', targetId: job.id, number: readKey, title: job.title }, 'draft')
+        ? { ...firstOpenWorkspace(false), targetId: job.id, packageState: 'draft' as const }
         : ('not_reviewer' as const),
     requestEntries: [],
   };

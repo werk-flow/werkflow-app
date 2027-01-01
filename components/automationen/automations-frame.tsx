@@ -1,5 +1,6 @@
 import { CircleCheck, Eye, Images, ScanSearch, Send, type LucideIcon } from 'lucide-react';
 
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { StageChart } from '@/components/shared/stage-chart';
 import { Section } from '@/components/shared/section';
 import type { PhotoCasePage } from '@/lib/photo-cases/list-page';
@@ -47,5 +48,16 @@ export function PhotoCaseFigures({
         ),
       }}
     />
+  );
+}
+
+/** The customers of a step before they are read. */
+export function PhotoCaseRowsSkeleton({ count }: { count: number }) {
+  return (
+    <div className="divide-y">
+      {Array.from({ length: count }, (_, row) => (
+        <ListResultSkeleton key={row} meta="Handynummer und Datum" />
+      ))}
+    </div>
   );
 }

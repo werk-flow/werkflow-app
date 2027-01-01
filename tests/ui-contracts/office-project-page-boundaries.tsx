@@ -26,7 +26,6 @@ import { instructionSteps } from './instruction-service-boundaries';
 import './lifecycle-boundaries';
 import { materialContractItem, materialContractLocation } from './material-boundaries';
 import {
-  exampleHandover,
   projectChargingBasis,
   projectHistory,
   projectLead,
@@ -52,22 +51,12 @@ declare global {
       /** The address names the second of two projects. */
       other?: boolean;
       employee?: boolean;
-      cancelled?: boolean;
-      /** The work is done: the office person reviews its Übergabe, or has released it. */
-      handover?: 'draft' | 'released';
       /** The customer has this number and the contact none, so „Anrufen“ dials the customer. */
       customerPhone?: string;
-      /** Names as long as customers and offices write them. */
-      long?: boolean;
-      /** A new project: no job, file, report, step or material yet. */
-      empty?: boolean;
       loading?: boolean;
     };
   }
 }
-
-const LONG =
-  'Erneuerung der Heizzentrale mit Warmwasserbereitung und Donaudampfschifffahrtsverwaltungsgebäude';
 
 /** Someone works on the second job right now. */
 const running = { activeJobIds: new Set(['job-2']), activeProjectIds: new Set<string>(), isLoading: false };
@@ -83,9 +72,9 @@ const projectFailure = (
   />
 );
 
-function projectJobs(project: Project, long: boolean, done: boolean): Job[] {
-  const job = { ...exampleJob, projectId: project.id, title: long ? LONG : exampleJob.title };
-  const jobs: Job[] = [
+function projectJobs(project: Project): Job[] {
+  const job = { ...exampleJob, projectId: project.id };
+  return [
     {
       ...job,
       id: 'job-1',
@@ -105,9 +94,6 @@ function projectJobs(project: Project, long: boolean, done: boolean): Job[] {
     },
     { ...job, id: 'job-3', jobNumber: 'AUF-2026-203' },
   ];
-  return done
-    ? jobs.map((one) => ({ ...one, executionState: 'execution_complete', status: 'fertig' }))
-    : jobs;
 }
 
 /** The accepted offer, and the basis that was agreed before it. */
@@ -133,30 +119,21 @@ function scopeSections(projectId: string, customer: string, title: string) {
 }
 
 function serverAnswer() {
-  const {
-    failed = [],
-    other = false,
-    cancelled = false,
-    handover,
-    customerPhone,
-    long = false,
-    empty = false,
-  } = window.uiContractOfficeProject ?? {};
+  const { failed = [], other = false, customerPhone } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
   const client = {
-    ...customerContractRow(long ? LONG : 'Familie Beispiel'),
+    ...customerContractRow('Familie Beispiel'),
     phone: customerPhone ?? '030 000000',
   };
-  const doneState = handover === 'released' ? 'handed_over' : handover && 'execution_complete';
   const project: Project = {
     id: other ? 'other-project' : 'project',
     organizationId: exampleJob.organizationId,
     clientId: client.id,
     projectNumber: other ? 'PRO-2026-008' : 'PRO-2026-007',
-    name: long ? LONG : other ? 'Lüftung Süd' : 'Heizzentrale Nord',
+    name: other ? 'Lüftung Süd' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
-    executionStateOverride: cancelled ? 'cancelled' : (doneState ?? null),
+    executionStateOverride: null,
     executionOverrideReason: null,
     executionVersion: 1,
     siteId: 'site',
@@ -204,14 +181,6 @@ function serverAnswer() {
     inventoryLocations: [materialContractLocation],
     members: [{ userId: exampleJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
   };
-  if (empty)
-    Object.assign(reads, {
-      instructionItems: [],
-      initialArtifacts: [],
-      documents: [],
-      jobDocumentGroups: [],
-      materialSummary: { directLines: [], jobGroups: [], totals: [] },
-    });
   for (const read of failed) if (read in reads) Object.assign(reads, { [read]: null });
   const site = {
     id: 'site',
@@ -223,7 +192,7 @@ function serverAnswer() {
   };
   const contact = {
     id: 'contact',
-    name: long ? LONG : 'Robin Beispiel',
+    name: 'Robin Beispiel',
     role: 'Hausverwaltung',
     phone: customerPhone ? null : '030 000001',
   };
@@ -234,50 +203,31 @@ function serverAnswer() {
       ...lifecycle.snapshot,
       targetType: 'project',
       targetId: project.id,
-      isLegacy: !cancelled && !handover,
-      executionState: cancelled ? 'cancelled' : (doneState ?? (empty ? 'not_started' : 'in_progress')),
-      history: empty ? [] : projectHistory(project.id, cancelled),
-      // Two jobs are still open, which the busiest example names before it may be completed.
-      gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: long ? 2 : 0 },
+      isLegacy: true,
+      executionState: 'in_progress',
+      history: projectHistory(project.id),
+      gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: 0 },
     };
   const page = {
     project,
     client,
-    jobs: empty ? [] : projectJobs(project, long, !!handover),
+    jobs: projectJobs(project),
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...lifecycle.snapshot },
-    handoverWorkspace: failed.includes('handoverWorkspace')
-      ? null
-      : handover
-        ? exampleHandover(
-            {
-              targetType: 'project',
-              targetId: project.id,
-              number: project.projectNumber,
-              title: project.name,
-            },
-            handover,
-          )
-        : ('not_reviewer' as const),
+    handoverWorkspace: failed.includes('handoverWorkspace') ? null : ('not_reviewer' as const),
   };
   const office = {
     originRequest: failed.includes('originRequest')
       ? ('failed' as const)
-      : empty
-        ? null
-        : { id: 'request', number: 'AN-2026-042', summary: 'Heizung erneuern' },
-    scopeSection: empty ? null : scopeSections(project.id, client.name, project.name),
+      : { id: 'request', number: 'AN-2026-042', summary: 'Heizung erneuern' },
+    scopeSection: scopeSections(project.id, client.name, project.name),
     officeFacts: {
       location: failed.includes('location') ? null : { site, contact },
       names: failed.includes('names') ? null : { 'job-1': ['Alex Muster', 'Team Nord'] },
     },
-    workLeadPanel: failed.includes('workLeadPanel')
-      ? ('failed' as const)
-      : empty
-        ? { current: null, history: [] }
-        : projectLead(long ? LONG : 'Alex Muster'),
+    workLeadPanel: failed.includes('workLeadPanel') ? ('failed' as const) : projectLead(),
   };
   return { readKey, page, office };
 }

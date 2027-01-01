@@ -163,6 +163,7 @@ export const SUPPLIER_INVOICE_SQL_FILES: readonly string[] = [
   'supplier_invoice_credit_assignment.sql',
   'supplier_invoice_pages.sql',
   'supplier_invoice_pages_volume.sql',
+  'supplier_invoice_reversals.sql',
   'supplier_invoice_writes.sql',
   'supplier_invoices.sql',
   'supplier_invoices_concurrency.sql',

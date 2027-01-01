@@ -107,6 +107,12 @@ function CustomerFollowUpFields({
             }))}
             value={followUpDraft.ownerUserId}
             onChange={(value) => onDraftChange({ ...followUpDraft, ownerUserId: value })}
+            // A saved owner without access stays named here, but the list no longer offers them.
+            readOnlyLabel={
+              followUpDraft.ownerUserId === followUpDraft.savedOwner?.userId
+                ? followUpDraft.savedOwner.name
+                : undefined
+            }
             placeholder="Person wählen"
             searchPlaceholder="Person suchen…"
             emptyMessage="Keine Person gefunden"

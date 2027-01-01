@@ -7,6 +7,7 @@ import { ALL_REQUESTS } from './acceptance-interception';
 import { isTreePrefetch, navigationStart } from './acceptance-state-plan';
 import { appRouter } from './acceptance-states';
 import { nextFrames } from './layout-measure';
+import { removeRoute } from './network';
 import { openSurface } from './surface-routes';
 
 function kindOf(route: Route): RouteRequestKind {
@@ -71,6 +72,6 @@ export async function expectNoParentSkeleton(
     holding = false;
     inFlight.stop();
     await Promise.all(held.splice(0).map((route) => route.continue()));
-    await page.unroute(ALL_REQUESTS, hold);
+    await removeRoute(page, ALL_REQUESTS, hold);
   }
 }

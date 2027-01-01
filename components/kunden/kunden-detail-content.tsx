@@ -28,6 +28,7 @@ import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import { MEMBER_ACCESS_TABLES } from '@/lib/realtime/tables';
 import {
   customerRelatedRecords,
   isCustomerDetailEvent,
@@ -395,6 +396,8 @@ function useKundenDetailRealtime(
       'installed_equipment',
       'offers',
       'leistung_signals',
+      // Who can own a follow-up.
+      ...MEMBER_ACCESS_TABLES,
     ],
     eventFilter: (event) =>
       !isLeavingRef.current &&

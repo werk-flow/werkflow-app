@@ -7,13 +7,13 @@ import { logReadFailure, loggedRead } from '@/lib/data/read-request-cache';
 import { compareRecordNumbers } from '@/lib/format/record-number';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { readJobAssignmentOfUser } from '@/lib/jobs/job-access-reads';
+import { getManagerAssigneeOptions, type ManagerAssigneeOption } from '@/lib/members/manager-assignees';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readServiceContact, serviceContactFacts } from './site-contact';
 import { formatSiteRowAddress } from '@/lib/clients/types';
 import type { Tables } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
-import { constrainedValue } from '@/lib/validation/constrained-value';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import {
@@ -30,7 +30,6 @@ import type {
   ServiceCaseCreateInput,
   ServiceCaseDetail,
   ServiceCaseDetailResult,
-  ServiceCaseDetailWorkspace,
   ServiceCaseDocument,
   ServiceCaseEvidenceInput,
   ServiceCaseEvidenceOption,
@@ -405,45 +404,14 @@ async function loadEvidenceOptions(
     }));
 }
 
+/** Who can take over a follow-up of the case; a failed read throws. */
 async function loadFollowUpOwnerOptions(
   admin: AdminClient,
   organizationId: string,
-): Promise<ServiceCaseDetailWorkspace['followUpOwners']> {
-  const membershipsResult = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('organization_members')
-        .select('user_id, role')
-        .eq('organization_id', organizationId)
-        .in('role', ['admin', 'buero'])
-        .order('user_id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  if (membershipsResult.error) throw new Error('service_case_owners_failed');
-  const userIds = membershipsResult.data.map((member) => member.user_id);
-  const profilesResult = await readInBatches(userIds, (batch) =>
-    admin
-      .from('profiles')
-      .select('id, first_name, last_name, email')
-      .in('id', [...batch]),
-  );
-  if (profilesResult.error) throw new Error('service_case_owners_failed');
-  const profiles = new Map(profilesResult.data.map((profile) => [profile.id, profile]));
-  return membershipsResult.data
-    .map((member) => {
-      const profile = profiles.get(member.user_id);
-      return {
-        userId: member.user_id,
-        name:
-          [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
-          profile?.email ||
-          'Unbekannt',
-        // The read filters on these two roles.
-        role: constrainedValue(['admin', 'buero'], member.role, 'organization_members.role'),
-      };
-    })
-    .sort((left, right) => left.name.localeCompare(right.name, 'de'));
+): Promise<ManagerAssigneeOption[]> {
+  const result = await getManagerAssigneeOptions(admin, organizationId);
+  if (!result.success) throw new Error('service_case_owners_failed');
+  return result.options;
 }
 
 /** Every read of one case detail beside its events' actors, in parallel; a failed helper read throws. */

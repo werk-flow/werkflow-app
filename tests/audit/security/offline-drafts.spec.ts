@@ -6,6 +6,7 @@ import {
   workArtifactField,
 } from '../../golden/support/spec-helpers/work-artifact-dialog';
 import { openPage } from '../../golden/support/streamed-content';
+import { removeRoute } from '../support/network';
 import { bypassHttpCache, setNetwork, waitForOfflineShell } from '../support/offline-shell';
 import {
   closePhoneMenu,
@@ -185,7 +186,7 @@ test('a sign-out names an unsent report draft with its photo, keeps it on „Abb
   });
 
   await test.step('with the handler answering, the person sends the draft', async () => {
-    await page.unroute(syncPath);
+    await removeRoute(page, syncPath);
     await deviceDraftSendButton(page, reportTitle).click();
     await expectDraftsOnDevice(page, 0);
     await expectAttachedReports(
