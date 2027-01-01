@@ -315,6 +315,25 @@ test('no flow names a visit by its bare title or expects an iPhone to ask before
   expect(failsOnIphone(openVisit.replace(ASKED_ONCE, '- tapOn: Open\n'))).toBe(true);
 });
 
+// Without the pulls the flow still passes on a phone, and nothing else pulls Heute without signal.
+test('Heute pulls once without signal and once after it is back', () => {
+  const [, commands] = flowSchema.parse(Bun.YAML.parse(tree.files.get('heute.yaml') ?? ''));
+  const notices = ['Gerade kein Netz', 'Offline · Stand ..:..'];
+  const pulls = commands.filter(
+    (step) =>
+      typeof step !== 'string' &&
+      ('swipe' in step || Object.values(step).some((text) => notices.some((notice) => notice === text))),
+  );
+  expect(pulls).toEqual([
+    { swipe: expect.anything() },
+    { assertVisible: 'Gerade kein Netz' },
+    { assertVisible: 'Offline · Stand ..:..' },
+    { swipe: expect.anything() },
+    { assertNotVisible: 'Gerade kein Netz' },
+    { assertNotVisible: 'Offline · Stand ..:..' },
+  ]);
+});
+
 // "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [

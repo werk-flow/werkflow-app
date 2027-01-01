@@ -199,6 +199,7 @@ describe('no layout awaits a read above a loading.tsx', () => {
     const layouts = layoutsAboveLoading(listProductSources(['app']));
     expect(layouts).toContain('app/(app)/layout.tsx');
     expect(layouts).toContain('app/layout.tsx');
+    expect(layouts).toContain('app/(app)/zeiterfassung/layout.tsx');
     expect(layouts.flatMap((layout) => blockingComponents(layout, repositorySources))).toEqual([]);
   });
 

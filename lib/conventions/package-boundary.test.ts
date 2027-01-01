@@ -20,7 +20,7 @@ test('a package that imports from the app fails, by alias or by a path out of it
     "import { z } from '@/lib/zod';",
     "export { uuidSchema } from '@/lib/validation/uuid';",
     "export * from '@/lib/field-sync/operations';",
-    "const operations = await import('@/lib/field-sync/operations');",
+    'const operations = await import(`@/lib/field-sync/operations`);',
     "type Result = import('@/lib/field-sync/operations').FieldSyncOperationResult;",
     "import { z } from '../../../lib/zod';",
     "import type { Database } from '../../database-types/database.types';",

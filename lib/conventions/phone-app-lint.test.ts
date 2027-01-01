@@ -62,10 +62,11 @@ test.each([
     [
       'className="bg-white"',
       'className="border-t-black/50"',
-      'className="bg-taupe-500"',
+      'className="active:bg-taupe-500"',
       'className="text-mauve-700"',
       'className="bg-olive-100"',
       'className="border-mist-200"',
+      'className="border-t-slate-200"',
       'selectionColorClassName="accent-amber-300"',
     ],
   ],

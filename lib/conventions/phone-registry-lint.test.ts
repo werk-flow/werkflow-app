@@ -79,12 +79,12 @@ test('each other way to a raw control is a finding of its own in one module', as
       'NativeComponentRegistry',
     ],
     [`import Inner from '../../../../node_modules/react-native/index';`, 'node_modules/react-native/index'],
-    [`const { Switch } = module.require('react-native');`, 'react-native'],
+    ['const { Switch } = module.require(`react-native`);', 'react-native'],
     [`import Native = require('react-native');`, 'react-native'],
     [`import { Animated } from 'react-native'; const Line = Animated.Text;`, 'Animated.Text'],
     [`import { Badge } from 'expo-router/react-navigation';`, 'Badge'],
     [
-      `import { Stack } from 'expo-router/stack'; export const Probe = () => <Stack.Toolbar.Button />;`,
+      `import { Stack as Pages } from 'expo-router/stack'; export const Probe = () => <Pages.Toolbar.Button />;`,
       'Stack.Toolbar',
     ],
   ];
@@ -147,8 +147,10 @@ test('the registry takes a raw control by name and never passes it on', async ()
     `export { Pressable } from 'react-native';`,
     `export * from 'react-native';`,
     `import { Pressable } from 'react-native'; export { Pressable };`,
+    `import { Text as NativeText } from 'react-native'; export { NativeText as Text };`,
     `import { TextInput } from 'react-native'; export default TextInput;`,
     `import { Pressable } from 'react-native'; export const Press = Pressable;`,
+    `export const load = () => import('react-native');`,
   ])
     expect(await controls(leak, REGISTRY), leak).toHaveLength(1);
 });
@@ -156,7 +158,7 @@ test('the registry takes a raw control by name and never passes it on', async ()
 test('a screen that tells Android and iOS apart fails', async () => {
   for (const source of [
     `import { Platform } from 'react-native';`,
-    `import { Platform } from 'expo';`,
+    `import { Platform as Phone } from 'expo';`,
     `import * as Expo from 'expo-modules-core';`,
     `export const ios = process.env.EXPO_OS === 'ios';`,
     `export const ios = process.env['EXPO_OS'] === 'ios';`,

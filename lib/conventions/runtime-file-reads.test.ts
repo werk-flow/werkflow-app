@@ -10,6 +10,7 @@ const unsafeReads = [
   `import { readFile } from 'node:fs/promises'; let path = new URL('./a', import.meta.url); if (condition) { path = new URL('file:///a'); } readFile(path);`,
   `import { readFile } from 'node:fs/promises'; let path = new URL('file:///a'); if (condition) { path = new URL('./a', import.meta.url); } readFile(path);`,
   `import { promises as fs } from 'node:fs'; fs.readFile(new URL('./font.ttf', import.meta.url));`,
+  `const { promises: fs } = await import('node:fs'); fs.readFile(new URL('./font.ttf', import.meta.url));`,
   `const { readFile: read } = await import('fs/promises'); const path = new URL('./font.ttf', import.meta.url); const alias = path; read(alias);`,
   `const fs = await import('node:fs'); fs['readFileSync'](new URL('./font.ttf', import.meta.url));`,
   `import { readFile } from 'node:fs/promises'; readFile(new URL('./font.ttf', import.meta.url));`,
