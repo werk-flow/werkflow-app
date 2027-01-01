@@ -6,7 +6,7 @@
 -- of another organization is refused, and only the service role executes the
 -- functions.
 -- A job edit is saved only over the values its form showed
--- (migration 20271222120164_save_the_shown_job_values.sql).
+-- (migration 20271222120208_save_the_shown_job_values.sql).
 begin;
 
 insert into auth.users (
@@ -417,7 +417,7 @@ end;
 $$;
 rollback to savepoint number_lock;
 
--- An edit carries the values its form opened with (20271222120164): a colleague's change of
+-- An edit carries the values its form opened with (20271222120208): a colleague's change of
 -- another field stays, a change of the same field refuses the whole edit, and the same save
 -- sent again writes nothing.
 insert into public.jobs (id, organization_id, job_number, title, description, location, planned_time, created_by)
