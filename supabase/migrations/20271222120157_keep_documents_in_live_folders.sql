@@ -5,6 +5,8 @@
 -- arrivals but allows the foreign keys' KEY SHARE: a copy, rename or permanent
 -- deletion can finish its audit insert while holding a document. Permanent
 -- deletion and upload still take lock_document_id before writing the document.
+-- These writes wait, so each asks app_private.effective_member_role first: it
+-- holds the actor's membership and access until commit.
 -- Tier 2 checks in document_writes.sql and document_names_concurrency.sql.
 
 create or replace function public.finalize_document_upload(
@@ -38,6 +40,7 @@ declare
   v_service_case_id uuid := case when p_link_kind = 'service_case' then p_link_target_id end;
   v_coverage_id uuid := case when p_link_kind = 'maintenance_coverage' then p_link_target_id end;
   v_target_payload jsonb;
+  v_role public.org_role;
 begin
   if (p_link_kind is null) <> (p_link_target_id is null)
     or p_link_kind not in (
@@ -46,13 +49,11 @@ begin
   then
     raise exception 'invalid_target';
   end if;
-  if not exists (
-    select 1 from public.organization_members member
-    where member.organization_id = p_organization_id and member.user_id = p_actor_id
-  ) then
+  v_role := app_private.effective_member_role(p_organization_id, p_actor_id);
+  if v_role is null then
     raise exception 'not_a_member';
   end if;
-  if not app_private.is_document_manager(p_organization_id, p_actor_id)
+  if v_role not in ('admin', 'buero')
     and not (
       p_link_kind = 'job' and p_folder_id is null and exists (
         select 1 from public.job_assignments assignment
@@ -163,7 +164,7 @@ declare
   v_updated public.documents;
   v_constraint text;
 begin
-  if not app_private.is_document_manager(p_organization_id, p_actor_id) then
+  if coalesce(app_private.effective_member_role(p_organization_id, p_actor_id) not in ('admin', 'buero'), true) then
     raise exception 'not_authorized';
   end if;
   if p_folder_id is not null and not exists (
@@ -227,8 +228,9 @@ declare
   v_folder_id uuid;
   v_display_name text;
   v_constraint text;
+  v_role public.org_role := app_private.effective_member_role(p_organization_id, p_actor_id);
 begin
-  if not app_private.is_document_manager(p_organization_id, p_actor_id) then
+  if coalesce(v_role not in ('admin', 'buero'), true) then
     raise exception 'not_authorized';
   end if;
   -- The first read only locates the folder. Recheck that choice under the
@@ -251,7 +253,7 @@ begin
     select 1 from public.personnel_documents protected
     where protected.document_id = p_document_id and protected.organization_id = p_organization_id
       and protected.access_class <> 'personnel_standard'
-  ) and not app_private.p1_24_is_admin(p_organization_id, p_actor_id) then
+  ) and v_role <> 'admin' then
     raise exception 'not_authorized';
   end if;
   loop
@@ -315,7 +317,7 @@ declare
   v_folder_ids uuid[];
   v_deleted_count integer;
 begin
-  if not app_private.is_document_manager(p_organization_id, p_actor_id) then
+  if coalesce(app_private.effective_member_role(p_organization_id, p_actor_id) not in ('admin', 'buero'), true) then
     raise exception 'not_authorized';
   end if;
   v_locked := app_private.lock_document_folders(p_organization_id);

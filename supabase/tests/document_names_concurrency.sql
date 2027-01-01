@@ -7,8 +7,9 @@
 -- repeats it after a lost answer (werk-flow/werkflow-planning#1213). The second
 -- call waits for the document's lock and answers with the first one's document.
 --
--- Finally a move into a child while its parent goes to the trash, and
--- two managers moving folders into each other (werk-flow/werkflow-planning#1527).
+-- Finally a move into a child while its parent goes to the trash,
+-- two managers moving folders into each other, and an office member who is
+-- suspended while they write (werk-flow/werkflow-planning#1527).
 --
 -- The sessions need committed rows, so this file writes one synthetic
 -- organization through dblink connections and deletes it at the start (a run
@@ -28,7 +29,7 @@ create temporary table name_race_cleanup (statement text) on commit drop;
 insert into name_race_cleanup values
   ('delete from public.personnel_documents where organization_id = ''13031000-0000-4000-8000-000000000010'''),
   ('delete from public.organizations where id = ''13031000-0000-4000-8000-000000000010'''),
-  ('delete from auth.users where id = ''13031000-0000-4000-8000-000000000001''');
+  ('delete from auth.users where id in (''13031000-0000-4000-8000-000000000001'', ''13031000-0000-4000-8000-000000000002'')');
 select dblink_exec('name_race_setup', statement) from name_race_cleanup;
 
 select dblink_exec('name_race_setup', $setup$
@@ -40,10 +41,15 @@ begin
   ) values
   ('13031000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
    'authenticated', 'authenticated', 'name-race-admin@example.test', '', now(), '{}'::jsonb,
-   '{"first_name":"Erika","last_name":"Musterfrau"}'::jsonb, now(), now());
+   '{"first_name":"Erika","last_name":"Musterfrau"}'::jsonb, now(), now()),
+  ('13031000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000',
+   'authenticated', 'authenticated', 'name-race-office@example.test', '', now(), '{}'::jsonb,
+   '{"first_name":"Max","last_name":"Mustermann"}'::jsonb, now(), now());
   insert into public.organizations (id, name, admin_id, unique_code) values
   ('13031000-0000-4000-8000-000000000010', 'Document name race SQL',
    '13031000-0000-4000-8000-000000000001', 'DOCNAMER');
+  insert into public.organization_members (organization_id, user_id, role) values
+  ('13031000-0000-4000-8000-000000000010', '13031000-0000-4000-8000-000000000002', 'buero');
   insert into public.employee_records (id, organization_id) values
   ('13031000-0000-4000-8000-000000000020', '13031000-0000-4000-8000-000000000010');
 end $$;
@@ -198,6 +204,52 @@ begin
   if (select parent_folder_id from public.document_folders where id = v_a) is distinct from v_b
     or not exists (select 1 from public.document_folders where id = v_b and parent_folder_id is null)
   then raise exception 'the two folder moves did not leave A below B and B at the root'; end if;
+end $$;
+
+-- The suspension has not committed when the office member writes. Each write
+-- waits for it and is then refused.
+do $$
+declare
+  v_admin constant uuid := '13031000-0000-4000-8000-000000000001';
+  v_office constant uuid := '13031000-0000-4000-8000-000000000002';
+  v_org constant uuid := '13031000-0000-4000-8000-000000000010';
+  v_live constant uuid := '13031000-0000-4000-8000-000000000042';
+  v_trashed constant uuid := '13031000-0000-4000-8000-000000000041';
+  v_a constant uuid := '13031000-0000-4000-8000-000000000062';
+  v_b constant uuid := '13031000-0000-4000-8000-000000000063';
+  v_transition constant text := 'select public.set_personnel_access_transition(%1$L, %2$L,
+    (select id from public.employee_records where organization_id = %2$L and user_id = %3$L),
+    %4$s, %5$L, clock_timestamp(), %6$L, gen_random_uuid(), %7$L)';
+  v_version integer := 0;
+  v_write record;
+  v_error text;
+begin
+  for v_write in select * from (values
+    ('upload', format('select public.finalize_document_upload(%L, %L, gen_random_uuid(), %L, %L, %L, %L, %L, %L, 10, null, null)::text',
+      v_office, v_org, v_b, v_org || '/gesperrt/image.jpg', 'image.jpg', 'image.jpg', 'photo', 'image/jpeg'), 'not_a_member'),
+    ('move', format('select public.move_document(%L, %L, %L, %L, %L)::text', v_office, v_org, v_live, v_b, 'image.jpg'), 'not_authorized'),
+    ('restore', format('select public.restore_document(%L, %L, %L, %L)::text', v_office, v_org, v_trashed, 'image.jpg'), 'not_authorized'),
+    ('folder move', format('select public.move_document_folder(%L, %L, %L, null)::text', v_office, v_org, v_a), 'not_authorized'),
+    ('folder deletion', format('select public.delete_document_folder(%L, %L, %L)::text', v_office, v_org, v_b), 'not_authorized')
+  ) as writes(label, statement, refusal) loop
+    perform dblink_exec('name_race_first', 'begin');
+    perform * from dblink('name_race_first', format(
+      v_transition, v_admin, v_org, v_office, v_version, 'suspend_now', 'Test', repeat('a', 64)
+    )) as suspended(id uuid);
+    perform dblink_send_query('name_race_second', v_write.statement);
+    perform pg_temp.await_second_session();
+    perform dblink_exec('name_race_first', 'commit');
+    perform * from dblink_get_result('name_race_second', false) as written(done text);
+    v_error := split_part(dblink_error_message('name_race_second'), chr(10), 1);
+    perform * from dblink_get_result('name_race_second', false) as written(done text);
+    if v_error is distinct from 'ERROR:  ' || v_write.refusal then
+      raise exception '% by a member suspended meanwhile ended with: %', v_write.label, v_error;
+    end if;
+    perform * from dblink('name_race_setup', format(
+      v_transition, v_admin, v_org, v_office, v_version + 1, 'reactivate', 'Test', repeat('b', 64)
+    )) as reactivated(id uuid);
+    v_version := v_version + 2;
+  end loop;
 end $$;
 
 select dblink_exec('name_race_setup', statement) from name_race_cleanup;

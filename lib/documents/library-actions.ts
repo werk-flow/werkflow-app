@@ -200,7 +200,13 @@ export async function moveDocument(rawInput: MoveDocumentInput): Promise<Documen
     return documentWriteFailure(
       'Failed to move document',
       error,
-      ['document_not_found', 'protected_document_boundary', 'invalid_target', 'folder_not_found'],
+      [
+        'document_not_found',
+        'protected_document_boundary',
+        'invalid_target',
+        'folder_not_found',
+        'not_authorized',
+      ],
       'update_failed',
     );
   }
@@ -339,7 +345,7 @@ export async function restoreDocument(rawDocumentId: string): Promise<DocumentMu
     return documentWriteFailure(
       'Failed to restore document',
       error,
-      ['document_not_found'],
+      ['document_not_found', 'not_authorized'],
       'restore_failed',
     );
   }
