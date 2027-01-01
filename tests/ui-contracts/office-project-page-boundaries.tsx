@@ -30,6 +30,7 @@ import {
   projectLead,
   projectMaterial,
   projectOrder,
+  projectHandoverWorkspace,
 } from './office-project-example';
 import { ROUTE_REFRESH_EVENT } from './route-refresh-event';
 import { approvedCustomerReport } from './work-artifact-boundaries';
@@ -50,8 +51,13 @@ declare global {
       /** The address names the second of two projects. */
       other?: boolean;
       employee?: boolean;
+      cancelled?: boolean;
+      /** The work is done: the office person reviews its Übergabe, or has released it. */
+      handover?: 'draft' | 'released';
       /** The customer has this number and the contact none, so „Anrufen“ dials the customer. */
       customerPhone?: string;
+      /** A new project: no job, file, report, step or material yet. */
+      empty?: boolean;
       loading?: boolean;
     };
   }
@@ -68,9 +74,9 @@ const projectFailure = (
   />
 );
 
-function projectJobs(project: Project): Job[] {
+function projectJobs(project: Project, done: boolean): Job[] {
   const job = { ...exampleJob, projectId: project.id };
-  return [
+  const jobs: Job[] = [
     {
       ...job,
       id: 'job-1',
@@ -90,6 +96,9 @@ function projectJobs(project: Project): Job[] {
     },
     { ...job, id: 'job-3', jobNumber: 'AUF-2026-203' },
   ];
+  return done
+    ? jobs.map((one) => ({ ...one, executionState: 'execution_complete', status: 'fertig' }))
+    : jobs;
 }
 
 /** The accepted offer, and the basis that was agreed before it. */
@@ -115,12 +124,20 @@ function scopeSections(projectId: string, customer: string, title: string) {
 }
 
 function serverAnswer() {
-  const { failed = [], other = false, customerPhone } = window.uiContractOfficeProject ?? {};
+  const {
+    failed = [],
+    other = false,
+    cancelled = false,
+    handover,
+    customerPhone,
+    empty = false,
+  } = window.uiContractOfficeProject ?? {};
   const name = other ? 'Zweiter' : 'Erster';
   const client = {
     ...customerContractRow('Familie Beispiel'),
     phone: customerPhone ?? '030 000000',
   };
+  const doneState = handover === 'released' ? 'handed_over' : handover && 'execution_complete';
   const project: Project = {
     id: other ? 'other-project' : 'project',
     organizationId: exampleJob.organizationId,
@@ -129,7 +146,7 @@ function serverAnswer() {
     name: other ? 'Lüftung Süd' : 'Heizzentrale Nord',
     description: null,
     statusOverride: null,
-    executionStateOverride: null,
+    executionStateOverride: cancelled ? 'cancelled' : (doneState ?? null),
     executionOverrideReason: null,
     executionVersion: 1,
     siteId: 'site',
@@ -177,6 +194,14 @@ function serverAnswer() {
     inventoryLocations: [materialContractLocation],
     members: [{ userId: exampleJob.createdBy, firstName: 'Alex', lastName: 'Muster', role: 'employee' }],
   };
+  if (empty)
+    Object.assign(reads, {
+      instructionItems: [],
+      initialArtifacts: [],
+      documents: [],
+      jobDocumentGroups: [],
+      materialSummary: { directLines: [], jobGroups: [], totals: [] },
+    });
   for (const read of failed) if (read in reads) Object.assign(reads, { [read]: null });
   const site = {
     id: 'site',
@@ -199,31 +224,41 @@ function serverAnswer() {
       ...lifecycle.snapshot,
       targetType: 'project',
       targetId: project.id,
-      isLegacy: true,
-      executionState: 'in_progress',
-      history: projectHistory(project.id),
+      isLegacy: !cancelled && !handover,
+      executionState: cancelled ? 'cancelled' : (doneState ?? (empty ? 'not_started' : 'in_progress')),
+      history: empty ? [] : projectHistory(project.id, cancelled),
       gates: { ...lifecycle.snapshot.gates, incompleteProjectChildren: 0 },
     };
   const page = {
     project,
     client,
-    jobs: projectJobs(project),
+    jobs: empty ? [] : projectJobs(project, !!handover),
     derivedStatus: { statusByJobs: 'in_bearbeitung', progress: 40, trafficLight: 'green' } as const,
     currentUserId: exampleJob.createdBy,
     ...reads,
     lifecycleSnapshot: failed.includes('lifecycleSnapshot') ? null : { ...lifecycle.snapshot },
-    handoverWorkspace: failed.includes('handoverWorkspace') ? null : ('not_reviewer' as const),
+    handoverWorkspace: failed.includes('handoverWorkspace')
+      ? null
+      : handover
+        ? projectHandoverWorkspace(project, handover)
+        : ('not_reviewer' as const),
   };
   const office = {
     originRequest: failed.includes('originRequest')
       ? ('failed' as const)
-      : { label: 'Anfrage AN-2026-042', href: '/anfragen/request' },
-    scopeSection: scopeSections(project.id, client.name, project.name),
+      : empty
+        ? null
+        : { label: 'Anfrage AN-2026-042', href: '/anfragen/request' },
+    scopeSection: empty ? null : scopeSections(project.id, client.name, project.name),
     officeFacts: {
       location: failed.includes('location') ? null : { site, contact },
       names: failed.includes('names') ? null : { 'job-1': ['Alex Muster', 'Team Nord'] },
     },
-    workLeadPanel: failed.includes('workLeadPanel') ? ('failed' as const) : projectLead(),
+    workLeadPanel: failed.includes('workLeadPanel')
+      ? ('failed' as const)
+      : empty
+        ? { current: null, history: [] }
+        : projectLead(),
   };
   return { readKey, page, office };
 }
