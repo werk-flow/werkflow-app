@@ -1,8 +1,9 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { Section } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -16,6 +17,7 @@ import {
 import { Field } from '@/components/ui/field';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { Input } from '@/components/ui/input';
+import { ListRow } from '@/components/ui/list-row';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SelectWithCreate } from '@/components/ui/select-with-create';
 import { CAPABILITY_KINDS, type CapabilityDefinition, type CapabilityKind } from '@/lib/qualifications/types';
@@ -42,7 +44,6 @@ export function CapabilitiesEditor({
   onCreateCapability: (lineId: string, input: CreateCapabilityInput) => void;
   isCapabilityPending: (capabilityId: string) => boolean;
 }) {
-  const titleId = useId();
   function add() {
     onChange({
       ...draft,
@@ -53,36 +54,32 @@ export function CapabilitiesEditor({
     });
   }
   return (
-    <section className="space-y-3" aria-labelledby={titleId}>
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 id={titleId} className="font-semibold">
-            Geplante Qualifikationen
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Bei Aufträgen fließen diese Anforderungen in die bestehende Besetzungsprüfung ein.
-          </p>
-        </div>
-        {editable && (
-          <Button type="button" size="sm" variant="outline" onClick={add}>
-            <Plus className="size-4" />
-            Qualifikation
-          </Button>
-        )}
-      </div>
-      {draft.capabilities.map((line) => (
-        <WorkTemplateCapabilityLine
-          key={line.id}
-          line={line}
-          pending={isCapabilityPending(line.capabilityId)}
-          draft={draft}
-          editable={editable}
-          onChange={onChange}
-          capabilities={capabilities}
-          onCreateCapability={onCreateCapability}
-        />
-      ))}
-    </section>
+    <Section
+      title="Geplante Qualifikationen"
+      note="Bei Aufträgen fließen diese Anforderungen in die bestehende Besetzungsprüfung ein."
+      {...(editable && {
+        action: { label: 'Qualifikation', icon: Plus, outline: true as const, onClick: add },
+      })}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="space-y-3">
+            {draft.capabilities.map((line) => (
+              <WorkTemplateCapabilityLine
+                key={line.id}
+                line={line}
+                pending={isCapabilityPending(line.capabilityId)}
+                draft={draft}
+                editable={editable}
+                onChange={onChange}
+                capabilities={capabilities}
+                onCreateCapability={onCreateCapability}
+              />
+            ))}
+          </div>
+        ),
+      }}
+    />
   );
 }
 
@@ -110,50 +107,49 @@ function WorkTemplateCapabilityLine({
     });
   }
   return (
-    <div
-      className={cn(
-        'grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_auto_auto] sm:items-end',
-        pending && 'opacity-70',
-      )}
+    <ListRow
+      className={cn('block px-6 py-4', pending && 'opacity-70')}
       aria-busy={pending || undefined}
       data-testid="work-template-capability"
       data-row-id={line.id}
     >
-      <CapabilityPickerField
-        line={line}
-        pending={pending}
-        editable={editable}
-        capabilities={capabilities}
-        onSelect={(value) => updateLine((item) => ({ ...item, capabilityId: value }))}
-        onCreateCapability={onCreateCapability}
-      />
-      <label className="flex items-center gap-2">
-        <Checkbox
-          checked={line.requireConfirmation}
-          disabled={!editable}
-          onCheckedChange={(checked) =>
-            updateLine((item) => ({ ...item, requireConfirmation: checked === true }))
-          }
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+        <CapabilityPickerField
+          line={line}
+          pending={pending}
+          editable={editable}
+          capabilities={capabilities}
+          onSelect={(value) => updateLine((item) => ({ ...item, capabilityId: value }))}
+          onCreateCapability={onCreateCapability}
         />
-        Bestätigung nötig
-      </label>
-      {editable && (
-        <Button
-          type="button"
-          size="icon"
-          label="Qualifikation löschen"
-          variant="ghost"
-          onClick={() =>
-            onChange({
-              ...draft,
-              capabilities: draft.capabilities.filter((item) => item.id !== line.id),
-            })
-          }
-        >
-          <Trash2 className="size-4" />
-        </Button>
-      )}
-    </div>
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={line.requireConfirmation}
+            disabled={!editable}
+            onCheckedChange={(checked) =>
+              updateLine((item) => ({ ...item, requireConfirmation: checked === true }))
+            }
+          />
+          Bestätigung nötig
+        </label>
+        {editable && (
+          <Button
+            type="button"
+            size="icon"
+            label="Qualifikation löschen"
+            variant="ghost"
+            onClick={() =>
+              onChange({
+                ...draft,
+                capabilities: draft.capabilities.filter((item) => item.id !== line.id),
+              })
+            }
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )}
+      </div>
+    </ListRow>
   );
 }
 

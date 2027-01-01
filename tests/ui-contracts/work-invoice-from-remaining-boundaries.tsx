@@ -2,17 +2,8 @@ import { Activity, useState } from 'react';
 import { InvoiceFromWorkButton } from '@/components/auftraege/billing/invoice-from-work-button';
 import { OrganizationClientScope } from '@/components/organization/organization-client-scope';
 import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
-import { BannerProvider, useBanner } from '@/components/ui/banner';
+import { BannerProvider } from '@/components/ui/banner';
 import { ContractPathname } from './service-boundaries';
-
-function OrdinaryBannerButton() {
-  const { showBanner } = useBanner();
-  return (
-    <button type="button" onClick={() => showBanner({ variant: 'success', message: 'Gespeichert' })}>
-      Hinweis anzeigen
-    </button>
-  );
-}
 
 // „Alles Offene abrechnen“ on a made-up job with an order, and a saved step's „Rechnung erstellen“
 // (docs/features/commercial-and-finance.md): the step and the draft answer
@@ -29,7 +20,6 @@ export function WorkInvoiceFromRemainingContractFixture(): React.JSX.Element {
         <OrganizationClientScope organizationId={organization}>
           <main className="space-y-4 p-4">
             <h1>Komponentenverträge</h1>
-            <OrdinaryBannerButton />
             <button type="button" onClick={() => setOrganization('organization-two')}>
               Organisation wechseln
             </button>

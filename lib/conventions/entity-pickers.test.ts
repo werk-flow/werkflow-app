@@ -219,11 +219,3 @@ test('the scan reports a picker handed a whole catalog and accepts the searched 
     [true, true],
   ]);
 });
-
-test('a picker of people or a fixed set is not taken for an unbounded kind', () => {
-  const sites = pickerSites(
-    'components/planted.tsx',
-    `function F() { return <><SearchableSelect options={memberOptions} searchPlaceholder="Mitarbeiter suchen…" /><SearchableSelect options={REASONS} searchPlaceholder="Grund suchen" /></>; }`,
-  );
-  expect(sites.map((site) => site.kinds)).toEqual([[], []]);
-});

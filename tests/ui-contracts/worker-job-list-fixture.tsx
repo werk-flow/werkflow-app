@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
-import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import { OfficeJobList } from '@/components/loading-states/auftraege-page-skeleton';
-import { OrganizationProvider } from '@/components/organization/organization-context';
 import { ListPage } from '@/components/shared/list-page';
 import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
@@ -23,8 +21,6 @@ declare global {
     officeListContract?: boolean;
     /** The page holds the project alone; its two undated jobs are not on it. */
     projectAloneContract?: boolean;
-    /** The route's loading view in place of the list, until the list is read. */
-    showWorkLoading: (loading: boolean) => void;
     restoreWorkRead: () => void;
     failWorkRead: (section?: keyof typeof queries) => void;
   }
@@ -147,18 +143,7 @@ export function WorkerJobListFixture() {
 
   const [org, setOrg] = useState('first');
   const [failure, fail] = useState<typeof queries | null>(null);
-  const [loading, showLoading] = useState(false);
-  const [memberships] = useState(() => [
-    {
-      orgId: first.organizationId,
-      name: 'Musterbetrieb Haustechnik GmbH',
-      uniqueCode: first.organizationId,
-      role: window.officeListContract ? ('buero' as const) : ('employee' as const),
-      joinedAt: '2026-09-01T00:00:00Z',
-    },
-  ]);
   useEffect(() => {
-    window.showWorkLoading = showLoading;
     window.restoreWorkRead = () => fail(null);
     window.failWorkRead = (section) =>
       fail(section ? { ...queries, [section]: jobListQuery({ search: 'Pumpe' }) } : queries);
@@ -171,15 +156,7 @@ export function WorkerJobListFixture() {
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, readAgain);
   }, []);
 
-  const results = loading ? (
-    <OrganizationProvider
-      initialMemberships={memberships}
-      initialActiveOrgId={first.organizationId}
-      initialActiveOrgCookieNeedsSync={false}
-    >
-      <AuftraegeContentSkeleton />
-    </OrganizationProvider>
-  ) : failure ? (
+  const results = failure ? (
     <WorkListResults
       key={org}
       queries={failure}

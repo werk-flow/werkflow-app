@@ -25,7 +25,8 @@ function image(width: number, height: number, black: readonly (readonly [number,
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', header),
-    chunk('IDAT', deflateSync(raw)),
+    // Rows stay uncompressed, so a changed image keeps its file length and only its bytes differ.
+    chunk('IDAT', deflateSync(raw, { level: 0 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }

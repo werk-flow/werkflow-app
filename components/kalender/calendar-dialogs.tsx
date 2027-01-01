@@ -17,7 +17,8 @@ import type { CalendarMutations } from './mutations/use-calendar-mutations';
 import { lazyParkingContextDialog } from './parking-context-dialog-lazy';
 import { ParkingContextOverlay } from './parking-context-overlay';
 import type { CalendarData } from './use-calendar-data';
-import type { CalendarAddEntry, CalendarOverlays } from './use-calendar-overlays';
+import { useOpenDialogs, useSetDialogs, type CalendarAddEntry } from './calendar-open-dialogs';
+import type { CalendarPanels } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
 import type { ParkFlowState } from './use-park-flow';
 
@@ -146,7 +147,7 @@ function TimeCorrectionOverlay({
 
 type CalendarDialogsProps = {
   organizationId: string;
-  overlays: CalendarOverlays;
+  panels: CalendarPanels;
   parkFlow: ParkFlowState;
   data: CalendarData;
   viewScope: CalendarViewScope;
@@ -167,13 +168,14 @@ type CalendarDialogsProps = {
  * drag or a card command started.
  */
 export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element {
-  const { overlays, parkFlow, data, viewScope, mutations, members, boardRows, isAdminOrManager } = props;
+  const { panels, parkFlow, data, viewScope, mutations, members, boardRows, isAdminOrManager } = props;
   const { currentUserId, currentUserRole, showBanner, onManualEntrySuccess } = props;
   const { announce } = props;
-  const { addEntry, setAddEntry, parkedDispatchJob, setParkedDispatchJob } = overlays;
+  const { helpOpen, selectedSession, openCard, addEntry, parkedDispatchJob } = useOpenDialogs();
+  const setDialogs = useSetDialogs();
   const { parkingContextJob, scheduleParkedJob, setScheduleParkedJob } = parkFlow;
   const { handleSilentRefresh } = data;
-  useParkplatzDialogDownloads(isAdminOrManager && overlays.parkplatzOpen);
+  useParkplatzDialogDownloads(isAdminOrManager && panels.parkplatzOpen);
   const boardRowsForForms = isAdminOrManager ? boardRows : [];
   return (
     <>
@@ -191,9 +193,9 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
       {isAdminOrManager && parkedDispatchJob && (
         <ParkedDispatchOverlay
           job={parkedDispatchJob}
-          onClose={() => setParkedDispatchJob(null)}
+          onClose={() => setDialogs({ parkedDispatchJob: null })}
           onIssued={() => {
-            setParkedDispatchJob(null);
+            setDialogs({ parkedDispatchJob: null });
             handleSilentRefresh();
           }}
         />
@@ -212,10 +214,10 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
       {isAdminOrManager && addEntry && (
         <AddEntryOverlay
           addEntry={addEntry}
-          onClose={() => setAddEntry(null)}
+          onClose={() => setDialogs({ addEntry: null })}
           onManualEntrySuccess={onManualEntrySuccess}
           onJobSuccess={() => {
-            setAddEntry(null);
+            setDialogs({ addEntry: null });
             announce('Eintrag wurde angelegt.');
             handleSilentRefresh();
           }}
@@ -223,8 +225,8 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
       )}
 
       <JobEventPopover
-        card={overlays.openCard}
-        onClose={() => overlays.setOpenCard(null)}
+        card={openCard}
+        onClose={() => setDialogs({ openCard: null })}
         memberNames={viewScope.memberNameMap}
         canEditPlanning={isAdminOrManager}
         rows={boardRowsForForms}
@@ -232,20 +234,20 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
         onPark={isAdminOrManager ? parkFlow.handlePark : null}
       />
 
-      {overlays.selectedSession && (
+      {selectedSession && (
         <EntryDetailsOverlay
-          session={overlays.selectedSession}
+          session={selectedSession}
           members={members}
           data={data}
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}
-          onClose={() => overlays.setSelectedSession(null)}
+          onClose={() => setDialogs({ selectedSession: null })}
         />
       )}
       <ShortcutsHelp
         canEditPlanning={isAdminOrManager}
-        open={overlays.helpOpen}
-        onOpenChange={overlays.setHelpOpen}
+        open={helpOpen}
+        onOpenChange={(open) => setDialogs({ helpOpen: open })}
       />
     </>
   );

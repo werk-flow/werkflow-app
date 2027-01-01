@@ -1,0 +1,15 @@
+{
+  "screens": ["support-aufnehmen"],
+  "files": [
+    "app/(support)/support/aufnehmen/page.tsx",
+    "app/(support)/support/aufnehmen/loading.tsx",
+    "components/loading-states/support-page-skeletons.tsx",
+    "components/support/support-filing-form.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": { "rows": ["header", "fields", "actions"] },
+    "1280": { "rows": ["header", "fields", "actions"] }
+  },
+  "note": "No mockup shows this page. The form drawing and FormLayout are its measure."
+}

@@ -1,16 +1,9 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 
-import {
-  SUPPORT_AREA,
-  SUPPORT_FILING_SUBTITLE,
-  SUPPORT_FILING_TITLE,
-  SUPPORT_QUEUE_CRUMB,
-  SupportFilingFormSkeleton,
-} from '@/components/loading-states/support-page-skeletons';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { SupportFilingPageSkeleton } from '@/components/loading-states/support-page-skeletons';
+import { FormLayout } from '@/components/shared/form-layout';
+import { FILING_PAGE } from '@/components/support/report-labels';
 import { SupportFilingForm } from '@/components/support/support-filing-form';
 import { listSupportFilingOptions } from '@/lib/problem-reports/support-actions';
 import { isSupportRefusal } from '@/lib/problem-reports/support-messages';
@@ -26,7 +19,12 @@ async function FilingData({ searchParams }: { searchParams: FilingSearchParams }
   const result = await listSupportFilingOptions(organizationId);
   if (!result.success) {
     if (isSupportRefusal(result.error)) notFound();
-    return <RegionLoadError title="Die Organisationen konnten nicht geladen werden" />;
+    return (
+      <FormLayout
+        header={FILING_PAGE.header}
+        state={{ kind: 'failed', message: 'Die Organisationen konnten nicht geladen werden' }}
+      />
+    );
   }
   const known = result.options.organizations.some((organization) => organization.id === organizationId);
   return <SupportFilingForm options={result.options} organizationId={known ? organizationId : null} />;
@@ -34,18 +32,8 @@ async function FilingData({ searchParams }: { searchParams: FilingSearchParams }
 
 export default function SupportFilingPage({ searchParams }: { searchParams: FilingSearchParams }) {
   return (
-    <PageShell>
-      <PageHeader
-        eyebrow={SUPPORT_AREA}
-        breadcrumbs={[SUPPORT_QUEUE_CRUMB, { label: SUPPORT_FILING_TITLE }]}
-        title={SUPPORT_FILING_TITLE}
-        subtitle={SUPPORT_FILING_SUBTITLE}
-      />
-      <PageBody maxWidth="content">
-        <Suspense fallback={<SupportFilingFormSkeleton />}>
-          <FilingData searchParams={searchParams} />
-        </Suspense>
-      </PageBody>
-    </PageShell>
+    <Suspense fallback={<SupportFilingPageSkeleton />}>
+      <FilingData searchParams={searchParams} />
+    </Suspense>
   );
 }

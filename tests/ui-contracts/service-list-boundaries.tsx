@@ -1,13 +1,5 @@
-import { ServiceListSwitchPlaceholder } from '@/components/sidebar/org-switch-overlay';
-import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  ServiceCasesPageSkeleton,
-  ServiceCasesSwitchSkeleton,
-} from '@/components/loading-states/service-cases-page-skeleton';
-import {
-  EquipmentPageSkeleton,
-  EquipmentSwitchSkeleton,
-} from '@/components/loading-states/equipment-page-skeleton';
+import { ServiceCasesPageSkeleton } from '@/components/loading-states/service-cases-page-skeleton';
+import { EquipmentPageSkeleton } from '@/components/loading-states/equipment-page-skeleton';
 import ServiceListsLayout from '@/app/(app)/service/(lists)/layout';
 import { ContractPathname } from './service-boundaries';
 // The lists „Servicefälle“ and „Anlagen“ on their real navigation, live read and rows. The spec answers each
@@ -30,13 +22,12 @@ import { useSearchParams } from './list-navigation-service-boundaries';
 import { answerReads } from './background-read-boundaries';
 
 type ServiceListContract = {
-  serverHeaderHeight: (cases: boolean) => number;
   /** Records a row opened through the router, not through its link. */
   opened: string[];
   reads: string[];
   /** Whether the server answers the next reads, the page's own included. */
   failing: boolean;
-  loading: 'route' | 'switch' | 'plain' | false;
+  loading: 'route' | false;
   cases: ServiceCaseListItem[];
   equipment: EquipmentListItem[];
   /** Ends the running create. It joins the server's rows when it succeeds. */
@@ -103,23 +94,6 @@ function device(number: number, name: string, more: Partial<EquipmentListItem> =
 }
 
 window.serviceListContract = {
-  // Measure the actual HTML before the count can portal into the header slot.
-  serverHeaderHeight(cases) {
-    const Loading = cases ? ServiceCasesPageSkeleton : EquipmentPageSkeleton;
-    const root = document.createElement('main');
-    root.innerHTML = renderToStaticMarkup(
-      <ContractPathname.Provider value={cases ? '/service/faelle' : '/service/anlagen'}>
-        <ServiceListsLayout>
-          <Loading />
-        </ServiceListsLayout>
-      </ContractPathname.Provider>,
-    );
-    document.body.append(root);
-    const height = root.querySelector('header')?.clientHeight;
-    root.remove();
-    if (!height) throw new Error('Missing server-rendered Service header');
-    return height;
-  },
   opened: [],
   reads: [],
   failing: false,
@@ -259,29 +233,23 @@ export function ServiceListContractFixture({ list }: { list: 'cases' | 'equipmen
   const area = input.area ?? (list === 'cases' ? 'faelle' : 'anlagen');
   const cases = area === 'faelle';
   const Loading = cases ? ServiceCasesPageSkeleton : EquipmentPageSkeleton;
-  const Switch = cases ? ServiceCasesSwitchSkeleton : EquipmentSwitchSkeleton;
-  const content =
-    loading === 'plain' ? (
-      <ServiceListSwitchPlaceholder />
-    ) : loading === 'switch' ? (
-      <Switch />
-    ) : (
-      <ServiceListsLayout>
-        {!cases && area !== 'anlagen' ? null : loading ? (
-          <Loading />
-        ) : cases ? (
-          <ServiceCaseListContent
-            initialPage={failed ? null : casePage(input)}
-            query={parseServiceCaseListQuery(input)}
-          />
-        ) : (
-          <EquipmentListContent
-            initialPage={failed ? null : equipmentPage(input)}
-            query={parseEquipmentListQuery(input)}
-          />
-        )}
-      </ServiceListsLayout>
-    );
+  const content = (
+    <ServiceListsLayout>
+      {!cases && area !== 'anlagen' ? null : loading ? (
+        <Loading />
+      ) : cases ? (
+        <ServiceCaseListContent
+          initialPage={failed ? null : casePage(input)}
+          query={parseServiceCaseListQuery(input)}
+        />
+      ) : (
+        <EquipmentListContent
+          initialPage={failed ? null : equipmentPage(input)}
+          query={parseEquipmentListQuery(input)}
+        />
+      )}
+    </ServiceListsLayout>
+  );
   return (
     <ContractPathname.Provider value={'/service/' + area}>
       <RealtimeProvider>

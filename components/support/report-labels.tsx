@@ -18,6 +18,19 @@ export const SUPPORT_QUEUE_TITLE = 'Meldungen';
 export const SUPPORT_QUEUE_SUBTITLE = 'Die Meldungen aller Organisationen, die älteste zuerst.';
 export const SUPPORT_QUEUE_CRUMB = { label: SUPPORT_QUEUE_TITLE, href: '/support' } as const;
 
+/** The words of the page support files a caller's report on. */
+export const FILING_PAGE = {
+  header: { title: 'Meldung aufnehmen', eyebrow: SUPPORT_AREA, back: SUPPORT_QUEUE_CRUMB },
+  intro: 'Für jemanden, der angerufen hat. Die Person sieht die Meldung danach in „Meine Meldungen“.',
+  organization: 'Organisation',
+  member: 'Wer hat angerufen?',
+  memberHint: 'Wähle zuerst die Organisation aus.',
+  description: 'Was hat die Person gemeldet?',
+  descriptionHint:
+    'So genau, wie sie es am Telefon gesagt hat: was sie tun wollte und was stattdessen passiert ist.',
+  submit: 'Meldung aufnehmen',
+} as const;
+
 /** The words of a report's page that its loading state measures or shows. */
 export const REPORT_PAGE = {
   fallback: 'Meldung',

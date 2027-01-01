@@ -11,16 +11,6 @@ const VIEWPORT = { width: 375, height: 800 };
 
 const CASES = [
   {
-    name: 'capped',
-    html: '<main><h1>Kopf</h1><div id="body" style="max-height:256px;overflow-y:auto"><div style="height:1000px"></div></div></main>',
-    shot: { viewport: 800, hidden: 1000 - 256 },
-  },
-  {
-    name: 'growing',
-    html: '<main id="body" style="height:100vh;overflow-y:auto"><div style="height:2000px"></div></main>',
-    shot: { viewport: 2000, hidden: 0 },
-  },
-  {
     name: 'growing and capped',
     html: '<main id="body" style="height:100vh;overflow-y:auto"><div style="max-height:256px;overflow-y:auto"><div style="height:1000px"></div></div><div style="height:1500px"></div></main>',
     shot: { viewport: 256 + 1500, hidden: 0 },

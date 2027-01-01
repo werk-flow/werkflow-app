@@ -77,6 +77,7 @@
     "prod-key:unlink": "bun scripts/agent-access-check.ts unlink-prod-key",
     "browserbase": "bun scripts/browserbase.ts",
     "staging:invoice": "bun scripts/staging/invoice.ts",
+    "staging:photo-business": "bun scripts/staging/photo-business.ts",
     "staging:photo-link": "bun scripts/staging/photo-link.ts",
     "staging:smoke": "bun scripts/staging/smoke.ts",
     "staging:cleanup": "bun scripts/staging/cleanup.ts",

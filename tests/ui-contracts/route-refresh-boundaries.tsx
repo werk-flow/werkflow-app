@@ -2,7 +2,6 @@ import { type ReactNode, Suspense, use, useEffect, useState } from 'react';
 import { BannerProvider } from '@/components/ui/banner';
 import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job-instruction-items-card';
 import { instructionSteps, stepsWith, type StepChanges } from './instruction-service-boundaries';
-import { MaterialPlanHost } from './material-plan-fixture';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -116,7 +115,6 @@ export function OfficeJobPage({
       <h1>Auftrag im Büro</h1>
       {children}
       <JobInstructionItemsCard jobId="job-1" initialItems={steps} isAdminOrManager currentUserActor={null} />
-      <MaterialPlanHost />
     </BannerProvider>
   );
 }

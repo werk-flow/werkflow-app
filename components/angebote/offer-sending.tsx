@@ -1,6 +1,7 @@
 'use client';
 
 import { ExternalLink, FileText } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { PdfFrame, usePdfRead } from '@/components/shared/pdf-frame';
@@ -120,7 +121,8 @@ type PdfPreview = ReturnType<typeof usePdfRead>;
  * required, and the send names the preview's hash, so the server files
  * exactly that PDF or refuses with `preview_outdated`, which renders it anew.
  */
-function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => void) {
+function useOfferSend(offer: SendableOffer, preview: PdfPreview, onClose: () => void) {
+  const router = useRouter();
   const { showBanner } = useBanner();
   const unsaved = useOfferUnsaved();
   // One key per opening: a press repeated after a lost answer gets the first revision.
@@ -128,6 +130,8 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
   const [channel, setChannel] = useState<OfferChannel | null>(null);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An earlier press or another tab recorded this draft through another channel, which the page does not show yet.
+  const [sentOtherwise, setSentOtherwise] = useState(false);
   const { run, isPending } = usePendingTask();
   // The action's answer carries the page with the sent offer; the dialog stays pending until it is on screen.
   const settle = useSettleOnChange(offer.version);
@@ -160,6 +164,7 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
       if (!result?.success) {
         setError(result ? describeFailure(result.error, SEND_FAILURE_MESSAGES, SEND_FAILED) : SEND_FAILED);
         if (result?.error === 'preview_outdated') preview.reload();
+        if (result?.error === 'attempt_changed') setSentOtherwise(true);
         return;
       }
       // A view that did not settle already says so; success shows only for a settled view.
@@ -168,7 +173,7 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
           variant: 'success',
           message: `${offer.offerNumber} ist als gesendet festgehalten (Revision ${result.revision}). Das PDF liegt bei den Revisionen.`,
         });
-      onSent();
+      onClose();
     });
   };
   return {
@@ -178,6 +183,10 @@ function useOfferSend(offer: SendableOffer, preview: PdfPreview, onSent: () => v
     error,
     pending: isPending,
     submit,
+    dismiss: () => {
+      onClose();
+      if (sentOtherwise) router.refresh();
+    },
   };
 }
 
@@ -217,7 +226,7 @@ function OfferPreviewDialog({
   const unsaved = useOfferUnsaved();
   const blocker = offerSendBlocker(offer, getBusinessTodayIso());
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={send.pending}>
+    <Dialog open onOpenChange={(open) => !open && send.dismiss()} pending={send.pending}>
       <DialogContent data-pattern="dialog" size="form">
         <form onSubmit={send.submit} className="contents" noValidate>
           <DialogHeader data-pattern-region="header" className="text-left">

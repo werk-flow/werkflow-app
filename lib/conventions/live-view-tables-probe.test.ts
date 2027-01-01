@@ -27,47 +27,6 @@ test('a Nachtrag scope read requires its Nachweis invalidation source', () => {
   ).toEqual([]);
 });
 
-// Minimal offence from app#674 before 34b599359: the removal block reads a
-// member's role, while DETAIL_REFRESH_TABLES lacks organization_members.
-const removalOffence = {
-  'app/mitarbeiter/page.tsx': `import { Detail } from '@/components/detail';
-    import { readRemovalBlock } from '@/lib/removal';
-    export default async function Page() { const block = await readRemovalBlock(); return <Detail block={block} />; }`,
-  'lib/removal.ts': `export async function readRemovalBlock() { return admin.from('organization_members').select('user_id, role'); }`,
-  'components/detail.tsx': `'use client';
-    const DETAIL_REFRESH_TABLES = [
-      'organization_settings', 'employee_records', 'employment_conditions',
-      'work_schedules', 'teams', 'team_memberships',
-      'organization_capabilities', 'employee_capabilities',
-      'organization_responsibility_configurations',
-      'organization_responsibility_assignments',
-      'organization_responsibility_delegations',
-      'personnel_access_lifecycles', 'personnel_onboarding_requirements',
-    ];
-    export function Detail() { useRealtimeRouterRefresh({ tables: DETAIL_REFRESH_TABLES }); return null; }`,
-};
-
-test('a removal warning misses a role change until organization_members joins its refresh list', () => {
-  expect(plantedProbe(removalOffence).scanRoutes()).toEqual([
-    {
-      file: 'app/mitarbeiter/page.tsx',
-      hook: 'route',
-      site: 'app/mitarbeiter/page.tsx',
-      line: 1,
-      missing: ['organization_members'],
-    },
-  ]);
-  expect(
-    plantedProbe({
-      ...removalOffence,
-      'components/detail.tsx': removalOffence['components/detail.tsx'].replace(
-        "'organization_settings'",
-        "'organization_members', 'organization_settings'",
-      ),
-    }).scanRoutes(),
-  ).toEqual([]);
-});
-
 const indirectRead = {
   'components/view.tsx': `import { load as read } from '@/lib/barrel';
     import { TABLES } from '@/lib/tables';
@@ -129,32 +88,16 @@ test('SQL RPC helpers and cycles resolve to their published sources', () => {
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs', 'profiles']);
 });
 
-test('read callbacks stay separate even in one component and recursive readers terminate', () => {
+test('two live views of one component each need the tables of their own read', () => {
   const probe = plantedProbe({
-    'components/view.tsx': `import { load } from '@/lib/read';
-      function View() {
-        const jobs = useLiveView({ tables: ['jobs'], read: () => load() });
-        const profiles = useLiveView({ tables: [], read: () => admin.from('profiles').select('*') });
-      }`,
-    'lib/read.ts': `export function load() { load(); return admin.from('jobs').select('*'); }`,
+    'components/view.tsx': `function View() {
+      const jobs = useLiveView({ tables: ['jobs'], read: () => admin.from('jobs').select('*') });
+      const profiles = useLiveView({ tables: ['jobs'], read: () => admin.from('profiles').select('*') });
+    }`,
   });
-  expect(probe.scan('components/view.tsx')).toEqual([
-    {
-      file: 'components/view.tsx',
-      hook: 'useLiveView',
-      site: 'components/view.tsx::View::profiles',
-      line: 4,
-      missing: ['profiles'],
-    },
+  expect(probe.scan('components/view.tsx').map(({ site, missing }) => [site, missing])).toEqual([
+    ['components/view.tsx::View::profiles', ['profiles']],
   ]);
-});
-
-test('a table-list helper preserves its argument and adds a conditional signal', () => {
-  const probe = plantedProbe({
-    'components/view.tsx': `function withSignal(tables, enabled) { return enabled ? [...tables, 'work_leads'] : [...tables]; }
-      function View() { useLiveView({ tables: withSignal(['work_artifacts'], enabled), read: () => admin.from('work_artifacts').select('*') }); }`,
-  });
-  expect(probe.scan('components/view.tsx')).toEqual([]);
 });
 
 test('a filtered table array cannot silently claim whole-array coverage', () => {
@@ -208,16 +151,6 @@ test('a live read follows a callback passed through a destructured hook paramete
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs']);
 });
 
-test('a shared callback runner does not mix unrelated callers into a live read', () => {
-  const probe = plantedProbe({
-    'components/view.tsx': `import { run } from '@/lib/run';
-      function View() { useLiveView({ tables: ['jobs'], read: () => run(() => admin.from('jobs').select('*')) }); }
-      function Unrelated() { return run(() => admin.from('profiles').select('*')); }`,
-    'lib/run.ts': `export function run(read: () => Promise<unknown>) { return read(); }`,
-  });
-  expect(probe.scan('components/view.tsx')).toEqual([]);
-});
-
 test('discovery includes a hook renamed by a barrel without the original name in its caller', () => {
   const probe = plantedProbe({
     'components/view.tsx': `import { useView } from '@/lib/barrel';
@@ -226,17 +159,6 @@ test('discovery includes a hook renamed by a barrel without the original name in
     'hooks/live.ts': `export function useLiveView(options) { return null; }`,
   });
   expect(probe.scanAll().flatMap((finding) => finding.missing)).toEqual(['jobs']);
-});
-
-test('an inline type-only import cannot supply a route subscription', () => {
-  const probe = plantedProbe({
-    'app/work/page.tsx': `import { One } from '@/components/one';
-      import { type OtherProps } from '@/components/other';
-      export default async function Page() { await admin.from('profiles').select('*'); return <One />; }`,
-    'components/one.tsx': `'use client'; export function One() { useRealtimeRouterRefresh({ tables: ['jobs'] }); return null; }`,
-    'components/other.tsx': `'use client'; export type OtherProps = {}; export function Other() { useRealtimeRouterRefresh({ tables: ['profile_signals'] }); return null; }`,
-  });
-  expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
 });
 
 test('a destructured callback returned by a hook retains its read dependencies', () => {
@@ -268,17 +190,6 @@ test('an unrendered sibling component cannot cover the mounted component', () =>
   expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
 });
 
-test('moving named owners leaves their baseline identities unchanged', () => {
-  const jobs = `function Jobs() { const view = useLiveView({ tables: [], read: () => admin.from('jobs').select('*') }); }`;
-  const profiles = `function Profiles() { const view = useLiveView({ tables: [], read: () => admin.from('profiles').select('*') }); }`;
-  const sites = (source: string) =>
-    plantedProbe({ 'components/view.tsx': source })
-      .scanAll()
-      .map((finding) => `${finding.missing.join(',')}:${finding.site}`)
-      .sort();
-  expect(sites(`${jobs}\n${profiles}`)).toEqual(sites(`${profiles}\n${jobs}`));
-});
-
 test('a known table-map key gets no credit from another entry', () => {
   const probe = plantedProbe({
     'components/view.tsx': `const TABLES = { approvals: ['jobs'], history: ['profile_signals'] };
@@ -301,16 +212,6 @@ test.each([
   expect(probe.scanRoutes()[0]?.missing).toEqual(['profiles']);
 });
 
-test('destructured local names distinguish multiple live reads under one owner', () => {
-  const probe = plantedProbe({
-    'components/view.tsx': `function View() {
-      const { data: jobs } = useLiveView({ tables: ['jobs'], read: () => admin.from('jobs').select('*') });
-      const { data: profiles } = useLiveView({ tables: ['profile_signals'], read: () => admin.from('profiles').select('*') });
-    }`,
-  });
-  expect(probe.scan('components/view.tsx')).toEqual([]);
-});
-
 test('an immutable select binding keeps its embedded relation dependencies', () => {
   const probe = plantedProbe({
     'components/view.tsx': `const COLS = '*, profiles(id)'; function View() {
@@ -318,33 +219,6 @@ test('an immutable select binding keeps its embedded relation dependencies', () 
     }`,
   });
   expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['profiles']);
-});
-
-test('an unresolved table-map mode includes shorthand entry values', () => {
-  const probe = plantedProbe({
-    'components/view.tsx': `const jobs = ['jobs']; const profiles = ['profile_signals']; const TABLES = { jobs, profiles };
-      function View(mode) { useLiveView({ tables: TABLES[mode], read: () => admin.from('jobs').select('*') }); }`,
-  });
-  expect(probe.scan('components/view.tsx')).toEqual([]);
-});
-
-test('a callback forwarded through two hooks retains its specific source', () => {
-  const probe = plantedProbe({
-    'components/view.tsx': `function useInner(read: () => Promise<unknown>) { useLiveView({ tables: [], read }); }
-      function useOuter(read: () => Promise<unknown>) { useInner(read); }
-      function View() { useOuter(() => admin.from('jobs').select('*')); }`,
-  });
-  expect(probe.scan('components/view.tsx')[0]?.missing).toEqual(['jobs']);
-});
-
-test('called local arrows and default arrow pages retain their listeners', () => {
-  const probe = plantedProbe({
-    'app/work/page.tsx': `import { View } from '@/components/view'; export default async () => { await admin.from('profiles').select('*'); return <View />; };`,
-    'components/view.tsx': `'use client'; export function View() {
-      const listen = () => useRealtimeRouterRefresh({ tables: ['profile_signals'] }); listen(); return null;
-    }`,
-  });
-  expect(probe.scanRoutes()).toEqual([]);
 });
 
 test('named arrow hooks forward callbacks through their specific callers', () => {

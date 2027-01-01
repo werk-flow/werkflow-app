@@ -92,6 +92,12 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
   },
   {
     kind: 'script',
+    id: 'scripts/ci-cost.ts',
+    owner: 'CI maintainer',
+    reason: 'Prints what CI cost per merged pull request, on demand. No gate reads the figures.',
+  },
+  {
+    kind: 'script',
     id: 'scripts/recovery/invoice-original-queue-entries.sql',
     owner: 'Document storage maintainer',
     reason:
@@ -111,6 +117,28 @@ const SELECTION_EXCEPTIONS: readonly SelectionException[] = [
     kind: 'source',
     id: 'lib/testing/workload-archive/planning-benchmark-workload.json',
     reason: 'Archived generated workload evidence for the opt-in planning benchmark.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/ci-cost/summary.ts',
+    reason: 'Sums the figures scripts/ci-cost.ts prints. No gate reads them.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/incident-mechanisms.ts',
+    reason:
+      'Checks that a Tier 1 or 2 prevention typed for a failed attempt names a mechanism. No gate reads that text: too strict, the command refuses; too lax, the note is weaker.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/incident-record.ts',
+    reason:
+      'Checks that a prevention typed for a failed attempt names its tier. No gate reads that text: too strict, the command refuses; too lax, the note is weaker.',
+  },
+  {
+    kind: 'source',
+    id: 'lib/testing/runs/run-inventory.ts',
+    reason: 'Formats the list of browser runs an operator prints. Cleanup and every gate read the manifests.',
   },
 ];
 

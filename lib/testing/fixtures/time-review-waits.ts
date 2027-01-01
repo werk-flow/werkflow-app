@@ -11,7 +11,7 @@ import {
   signInAs,
   tableRows,
 } from './action-boundary-world';
-import { createInMemoryAdmin } from './in-memory-admin';
+import { createInMemoryAdmin, seenRows } from './in-memory-admin';
 
 const adminId = '6f000000-0000-4000-8000-000000000001';
 const bueroId = '6f000000-0000-4000-8000-000000000002';
@@ -108,7 +108,7 @@ const world = installActionWorld({
   organization_responsibility_delegations: [],
 });
 world.rpc = ({ args }) => ({
-  data: Array.isArray(args.p_entry_ids) ? args.p_entry_ids.length : 0,
+  data: Array.isArray(args.p_versions) ? args.p_versions.length : 0,
   error: null,
 });
 
@@ -164,6 +164,8 @@ mock.module('@/lib/data/cached', () => ({
   },
 }));
 const { getPendingSessions, reviewEntries } = await import('@/lib/time-tracking/review-actions');
+const review = (ids: readonly string[]) =>
+  reviewEntries(seenRows(tableRows(world, 'time_entries'), ids), 'approved');
 
 type AnswerFirst = (name: string) => boolean;
 /** The closed months before the responsibility, and the other way round. */
@@ -214,22 +216,19 @@ const dayReads = ['rpc/read_time_correction_applications', 'time_entries', 'time
 signInAs(world, 'admin');
 world.callerId = adminId;
 for (const first of answerOrders) {
-  const approval = await answerInRounds(() => reviewEntries([entries.fitterPending], 'approved'), first);
+  const approval = await answerInRounds(() => review([entries.fitterPending]), first);
   assert.equal(approval.result.success, true);
   assert.deepEqual(approval.rounds, [
     ['identity'],
     ['time_entries'],
     [...stateReads, ...dayReads, 'time_periods'].toSorted(),
-    ['rpc/review_time_entries'],
+    ['rpc/review_seen_time_entries'],
     ['time_entries'],
   ]);
 }
 
 // The role comes from the membership: a member without an employee record can be decided on.
-assert.equal(
-  (await answerInRounds(() => reviewEntries([entries.recordlessPending], 'approved'))).result.success,
-  true,
-);
+assert.equal((await answerInRounds(() => review([entries.recordlessPending]))).result.success, true);
 
 // One refusal wins over every later one, whichever read answers first, and nothing is written.
 type Refusal = {
@@ -298,7 +297,7 @@ for (const refusal of refusals) {
     world.callerId = refusal.callerId;
     world.rpcCalls.length = 0;
     for (const table of refusal.failing ?? []) failing.add(table);
-    const { result } = await answerInRounds(() => reviewEntries(refusal.entryIds, 'approved'), first);
+    const { result } = await answerInRounds(() => review(refusal.entryIds), first);
     failing.clear();
     assert.deepEqual(result, { success: false, error: refusal.error });
     assert.deepEqual(world.rpcCalls, [], `${refusal.error}: a refused review reached the database function`);
@@ -319,7 +318,7 @@ for (const entryId of [entries.fitterPending, entries.fitterDecided]) {
   world.rpcCalls.length = 0;
   fitterMembership.role = 'employee';
   const promoted = await answerInRounds(
-    () => reviewEntries([entryId], 'approved'),
+    () => review([entryId]),
     () => true,
     (round) => {
       if (round === 2) fitterMembership.role = 'buero';

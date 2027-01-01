@@ -130,7 +130,7 @@ describe('the way to the server', () => {
     await client.checkAccess();
     expect(session.state()).toEqual(signedOut('forbidden'));
     await settled();
-    expect(phone).toEqual({ key: null, file: null });
+    expect(phone).toEqual({ key: null, file: null, mark: true });
   });
 
   test('a forbidden for one job keeps the session, unless the person is refused too', async () => {

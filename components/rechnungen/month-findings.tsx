@@ -101,7 +101,7 @@ function repairButtons(f: Finding, partner: Partner) {
     );
   });
 }
-export function monthStep(preview: MonthPreview, partner: Partner): RecordStep {
+export function monthStep(preview: MonthPreview, partner: Partner): Exclude<RecordStep, { kind: 'loading' }> {
   const [first, ...rest] = preview.findings;
   if (!first)
     return { title: 'Der Monat hat zu viele Buchungen für eine Datei. Bitte melde das dem Support.' };
