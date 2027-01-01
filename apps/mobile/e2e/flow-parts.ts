@@ -42,11 +42,13 @@ export const KEYBOARD_CHECK = 'Keyboard ready';
 
 const DRIVER = '-[maestro_driver_iosUITests.maestro_driver_iosUITests testHttpServer]';
 
+// The driver's test never ends by itself, so its failure is the driver's end. Maestro copies the interrupted
+// flow's log seconds before XCTest writes that it restarts, so do not ask for that line.
 // The driver survives some errors, so only the last one before its end says why it ended. A request after that
 // error means the driver went on.
 function driverCrashed(log: string): boolean {
   const end = log.indexOf(`Test Case '${DRIVER}' failed (`);
-  if (end < 0 || !log.includes('Restarting after unexpected exit, crash, or test timeout', end)) return false;
+  if (end < 0) return false;
   const last = log.slice(log.lastIndexOf(': error: ', end), end);
   return (
     last.startsWith(`: error: ${DRIVER} : Failed to resolve query:`) &&

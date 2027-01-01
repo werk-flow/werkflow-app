@@ -37,6 +37,15 @@ test('the first failed flow with the driver crash starts again with its suffix, 
   });
 });
 
+test('the interrupted flow is found although its log ends before XCTest restarts the driver', () => {
+  const xctest = new Map(run.xctest).set(interrupted, crash.slice(0, crash.indexOf('Restarting')));
+  expect(plan.secondStart({ ...run, xctest })).toEqual({
+    name: interrupted,
+    files: ['visit-outcome.yaml', 'today-offline.yaml'],
+    earlierFailure: false,
+  });
+});
+
 test('an error the driver survived does not hide the crash after it', () => {
   const survived = `${error}\n[FlyingFox] <127.0.0.1> request: GET /viewHierarchy\n`;
   const xctest = new Map(run.xctest)
