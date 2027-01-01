@@ -9,71 +9,10 @@ import {
   WORK_EXECUTION_STATES,
   WORK_TRANSITIONS,
   workTransitionActionLabel,
-  type WorkBlocker,
   type WorkDependency,
-  type WorkLifecycleSnapshot,
 } from './types';
 
-const snapshot = (overrides: Partial<WorkLifecycleSnapshot>): WorkLifecycleSnapshot => ({
-  targetType: 'job',
-  targetId: '00000000-0000-4000-8000-000000000001',
-  executionState: 'not_started',
-  executionVersion: 0,
-  isLegacy: false,
-  isPlanned: false,
-  gates: {
-    incompleteRequiredInstructions: 0,
-    reopenedInstructionPredecessors: 0,
-    incompleteInstructionEvidence: 0,
-    openBlockers: 0,
-    openStartDependencies: 0,
-    openCompletionDependencies: 0,
-    activeJobClocks: 0,
-    incompleteProjectChildren: 0,
-    measurementArtifacts: 0,
-    openDefects: 0,
-    pendingFormalApprovals: 0,
-    requiredCustomerDecisions: 0,
-    requiredSignatures: 0,
-    artifactFacts: [],
-    notAssessable: [],
-  },
-  blockers: [],
-  resolvedBlockers: [],
-  dependencies: [],
-  history: [],
-  readiness: null,
-  readinessLoadFailed: false,
-  ownOwnerId: null,
-  ownerOptions: [],
-  ...overrides,
-});
-
-/** An open blocker row of the job; the next action reads only its kind and state. */
-const openBlocker = (kind: WorkBlocker['kind']): WorkBlocker => ({
-  id: '00000000-0000-4000-8000-000000000005',
-  organization_id: '00000000-0000-4000-8000-000000000003',
-  job_id: '00000000-0000-4000-8000-000000000001',
-  project_id: null,
-  instruction_item_id: null,
-  parent_project_parking_blocker_id: null,
-  kind,
-  state: 'open',
-  reason: null,
-  details: null,
-  next_review_date: null,
-  responsible_employee_record_id: null,
-  resolution_note: null,
-  resolved_at: null,
-  resolved_by: null,
-  is_legacy: false,
-  legacy_source: null,
-  version: 1,
-  created_at: '2026-08-23T12:00:00Z',
-  created_by: null,
-  updated_at: '2026-08-23T12:00:00Z',
-  updated_by: null,
-});
+import { snapshot, openBlocker } from '@/lib/testing/fixtures/work-lifecycle';
 
 /** An unsatisfied prerequisite of the job; the next action reads only its effect and satisfaction. */
 const unsatisfiedDependency = (effect: WorkDependency['effect']): WorkDependency => ({
@@ -167,6 +106,21 @@ describe('work lifecycle', () => {
     expect(workTransitionActionLabel('interrupted', 'in_progress')).toBe('Ausführung fortsetzen');
     expect(workTransitionActionLabel('in_progress', 'cancelled')).toBe('Stornieren');
     expect(workTransitionActionLabel('cancelled', 'not_started')).toBe('Wieder öffnen');
+  });
+
+  test('terminal work keeps its own next step despite open points', () => {
+    for (const executionState of ['execution_complete', 'handed_over', 'cancelled'] as const) {
+      for (const manager of [true, false]) {
+        const base = snapshot({ executionState });
+        for (const points of [
+          { blockers: [openBlocker('parking')] },
+          { blockers: [openBlocker('blocker')] },
+          { dependencies: [unsatisfiedDependency('blocks_start')] },
+        ]) {
+          expect(getWorkNextAction({ ...base, ...points }, manager)).toBe(getWorkNextAction(base, manager));
+        }
+      }
+    }
   });
 
   test('prioritizes parking, blockers, and prerequisites over state guidance', () => {

@@ -17,6 +17,7 @@ import type { StoredBooking } from '@/material/booking-store';
 import { canBookAnew, deletedWith, materialLines, type Action, type MaterialLine } from '@/material/lines';
 import {
   BOOK_ANEW,
+  BOOKING_STOPPED,
   bookingLine,
   deletionQuestion,
   KEPT_HERE,
@@ -35,15 +36,16 @@ const SYMBOLS: Record<Action, SymbolName> = { take: 'circle-check', use: 'hammer
 
 /** Where a booking stands, in a word. `line` are the others on its line. */
 function standing(
-  { state }: StoredBooking,
+  { state, lostAt }: StoredBooking,
   line: readonly StoredBooking[],
   offline: boolean,
 ): { state: PillState; label: string } {
-  if (state === 'refused') return { state: 'problem', label: NOT_ARRIVED };
+  if (state === 'refused')
+    return { state: 'problem', label: lostAt === null ? NOT_ARRIVED : BOOKING_STOPPED };
   if (state === 'recorded') return { state: 'done', label: ARRIVED };
   if (
     state === 'held' &&
-    line.some((other) => other.action === 'take' && other.state === 'refused' && !other.lost)
+    line.some((other) => other.action === 'take' && other.state === 'refused' && other.lostAt === null)
   )
     return { state: 'waiting', label: WAITS_FOR_TAKE };
   return offline

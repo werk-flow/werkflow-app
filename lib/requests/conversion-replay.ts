@@ -1,78 +1,49 @@
 import 'server-only';
 
+import type { Json } from '@werkflow/database-types';
 import { revalidatePath } from 'next/cache';
+import { workWriteFailure } from '@/lib/jobs/write-refusals';
+import type { ConvertRequestResult } from '@/lib/requests/types';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { logReadFailure } from '@/lib/data/read-request-cache';
-import type { ClientRequest, ConvertRequestResult } from '@/lib/requests/types';
-import { z } from '@/lib/zod';
 
-// The 'converted' history row of a conversion, as the conversion functions write it.
-const convertedEventSchema = z.discriminatedUnion('target', [
-  z.object({
-    target: z.literal('job'),
-    jobId: z.string(),
-    jobNumber: z.string().nullable(),
-    attemptKey: z.string().optional(),
-  }),
-  z.object({
-    target: z.literal('project'),
-    projectId: z.string(),
-    projectNumber: z.string().nullable(),
-    attemptKey: z.string().optional(),
-  }),
-]);
+const REPEAT_REFUSALS = ['not_authorized', 'request_not_found', 'already_converted', 'attempt_changed'];
 
-// A converted request answers a retry of its conversion: the work a
-// conversion into `target` under `attemptKey` made, from the request's
-// history, else already_converted. The conversion functions answer a retry
-// that reaches them the same way, under the request's lock
-// (app_private.lock_request_for_conversion).
-async function readConvertedWork(
-  admin: AdminClient,
-  request: ClientRequest,
-  target: 'job' | 'project',
-  attemptKey: string | undefined,
-): Promise<ConvertRequestResult> {
-  if (!attemptKey) return { success: false, error: 'already_converted' };
-  // A request converts once, so it has one 'converted' row at most.
-  const { data, error } = await admin
-    .from('client_request_events')
-    .select('event_payload')
-    .eq('organization_id', request.organizationId)
-    .eq('request_id', request.id)
-    .eq('event_type', 'converted')
-    .limit(1);
-  if (error) {
-    logReadFailure('convertedWorkOf: conversion history read failed', error);
-    return { success: false, error: 'load_failed' };
-  }
-  const converted = convertedEventSchema.safeParse(data[0]?.event_payload);
-  if (!converted.success || converted.data.attemptKey !== attemptKey) {
-    return { success: false, error: 'already_converted' };
-  }
-  const event = converted.data;
-  if (target === 'job' && event.target === 'job' && event.jobId === request.convertedJobId) {
-    return { success: true, target: 'job', jobId: event.jobId, jobNumber: event.jobNumber };
-  }
-  if (target === 'project' && event.target === 'project' && event.projectId === request.convertedProjectId) {
-    return {
-      success: true,
-      target: 'project',
-      projectId: event.projectId,
-      projectNumber: event.projectNumber,
-    };
-  }
-  return { success: false, error: 'already_converted' };
-}
+const repeatFailure = (error: { message: string }): ConvertRequestResult =>
+  workWriteFailure(
+    'convertedWorkOf: the first conversion was not read',
+    error,
+    REPEAT_REFUSALS,
+    'load_failed',
+  );
 
-/** The retry's answer. It renders the request's page again, as a first conversion does: the page waits for that render. */
+/**
+ * A converted request answers a repeat of its conversion: the work the
+ * conversion into `target` under `attemptKey` made, attempt_changed when it
+ * sent something else, else already_converted. The conversion functions
+ * decide it, here without new work to create. A repeat renders the request's
+ * page again, as a first conversion does: the page waits for that render.
+ */
 export async function convertedWorkOf(
   admin: AdminClient,
-  request: ClientRequest,
   target: 'job' | 'project',
-  attemptKey: string | undefined,
+  attempt: { orgId: string; userId: string; requestId: string; attemptKey: string | undefined; sent: Json },
 ): Promise<ConvertRequestResult> {
-  const answer = await readConvertedWork(admin, request, target, attemptKey);
-  if (answer.success) revalidatePath(`/anfragen/${request.id}`);
-  return answer;
+  if (!attempt.attemptKey) return { success: false, error: 'already_converted' };
+  const repeat = {
+    p_organization_id: attempt.orgId,
+    p_actor_id: attempt.userId,
+    p_request_id: attempt.requestId,
+    p_attempt_key: attempt.attemptKey,
+    p_sent: attempt.sent,
+  };
+  if (target === 'job') {
+    const { data, error } = await admin.rpc('convert_client_request_to_job_once', repeat);
+    if (error) return repeatFailure(error);
+    revalidatePath(`/anfragen/${attempt.requestId}`);
+    return { success: true, target, jobId: data.id, jobNumber: data.job_number };
+  }
+  const { data, error } = await admin.rpc('convert_client_request_to_project_once', repeat);
+  if (error) return repeatFailure(error);
+  revalidatePath(`/anfragen/${attempt.requestId}`);
+  return { success: true, target, projectId: data.id, projectNumber: data.project_number };
 }

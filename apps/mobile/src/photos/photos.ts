@@ -1,3 +1,4 @@
+import type { AppPlatform } from '@werkflow/contracts/app-headers';
 import { createQueue } from '@/store/queue';
 import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
@@ -25,6 +26,10 @@ export type PhotoFiles = {
   names: () => Promise<string[]>;
   /** Clears failed or interrupted encodes while no save can be using the files. */
   clearRenders: () => Promise<void>;
+  /** What the camera and the picker left in their own cache folder; none while one of them is open. */
+  pickerFiles: (underLock?: boolean) => Promise<string[]>;
+  /** False for an empty camera output. A damaged or unreadable image throws. */
+  pickerJpeg: (uri: string) => Promise<boolean>;
   /** Deletes a kept file. None is no failure. */
   remove: (name: string) => Promise<void>;
   /** Deletes the copy the camera or the picker left in the app's cache, and nothing outside it. */
@@ -75,6 +80,7 @@ export function createPhotos({
   client,
   store,
   files,
+  platform,
   sendOperations,
   createId,
 }: {
@@ -82,6 +88,7 @@ export function createPhotos({
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request'>;
   store: PhotoStore;
   files: PhotoFiles;
+  platform: AppPlatform;
   sendOperations: () => Promise<void>;
   createId: () => string;
 }) {
@@ -108,13 +115,26 @@ export function createPhotos({
     });
 
   /**
-   * Deletes the phone's copy of each photo the server has, and each file no row names, which a save that
-   * broke off left. It reads the rows first: a store that does not answer deletes nothing.
+   * Deletes the phone's copy of each photo the server has, each file no row names, which a save that
+   * broke off left, and what the picker left and no report waits for. It reads the rows first: a store
+   * that does not answer deletes nothing.
    */
   async function clean(): Promise<void> {
     await files.clearRenders().catch(() => undefined);
     for (const { source } of await store.pendingSources())
       if (!inUse?.(source)) await discard(source).catch(() => undefined);
+    // Listed before the reports are asked: a camera that opens meanwhile first stores its report's claim.
+    const left = await files.pickerFiles().catch(() => []);
+    if (left.length) {
+      // Only Android hands a picture out after the app ended. The iPhone asks the store all the same: a
+      // picture that was just picked is in its import by the time the store answers.
+      const awaited = await store.awaitsPicker().then(
+        (claimed) => claimed && platform === 'android',
+        () => true,
+      );
+      for (const source of awaited ? [] : left)
+        if (!inUse?.(source)) await files.removeSource(source).catch(() => undefined);
+    }
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);
     for (const [name, state] of states)
@@ -334,6 +354,23 @@ export function createPhotos({
     send,
     tidy,
     dropSources,
+    async emptyPicker(current: () => boolean) {
+      if (platform !== 'android') return true;
+      return inTurn(async () => {
+        for (const uri of await files.pickerFiles(true)) {
+          if (!current()) return false;
+          if (!inUse?.(uri)) await files.removeSource(uri).catch(() => undefined);
+        }
+        return (await files.pickerFiles(true)).length === 0;
+      });
+    },
+    async recoverPicker() {
+      if (platform !== 'android') return null;
+      const [uri, ...others] = await files.pickerFiles(true);
+      if (!uri) return null;
+      if (others.length || inUse?.(uri)) throw new Error('Ambiguous picker output.');
+      return (await files.pickerJpeg(uri)) ? uri : null;
+    },
     /** An interrupted upload still needs its local copy until the server confirms the bytes. */
     async hasFiles(photos: readonly Pick<StoredPhoto, 'documentId' | 'sizeBytes' | 'state'>[]) {
       for (const photo of photos)

@@ -51,6 +51,8 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/page-body-keyboard-scroll': `${DRAWS_NOTHING} it makes a page body reachable by keyboard`,
   'shared/pdf-frame': 'it shows a PDF file that the browser draws',
   'shared/record-actions': 'the standard RecordPage example shows its edit, menu, quick and next actions',
+  'shared/record-form-frame':
+    'it is the path and title of RecordPage above a FormLayout, which the page shows',
   'shared/record-groups': 'the standard RecordPage example shows its sections folded into columns',
   'shared/record-loading-frame':
     'it is the empty RecordPage while the office code downloads; the job page contract compares it',

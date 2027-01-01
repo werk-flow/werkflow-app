@@ -4,7 +4,7 @@
 // area's routes change (werk-flow/werkflow-app#485: two office routes added a field cold-start
 // request). The organization-switch overlay reaches each area's skeleton through `import()`.
 // The registries in components/ui/ and components/shared/ are the shell's own parts and stay.
-// check:changed scans {components,hooks,lib,packages}/**/*.{ts,tsx}
+// check:changed scans {app,components,hooks,lib,packages}/**/*.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import {
@@ -13,10 +13,26 @@ import {
   resolveProductModule,
   type SourceHost,
 } from './module-imports';
+import { codeImportedFiles } from './module-specifier';
 import { listProductSources, parseProductSource } from './product-sources';
 
 const APP_LAYOUT = 'app/(app)/layout.tsx';
 const SHELL_PARTS = ['components/ui/', 'components/shared/'];
+
+test('only the app layout imports the user profile provider', () => {
+  const importers = listProductSources(['app', 'components', 'hooks', 'lib']).filter((file) => {
+    if (file.includes('/fixtures/')) return false;
+    const text = repositorySources(file);
+    return (
+      text?.includes('user-profile-provider') &&
+      codeImportedFiles(file, text).includes('components/user/user-profile-provider.tsx')
+    );
+  });
+  expect(
+    importers,
+    'Keeping the provider apart from its readers saves one script on every app route.',
+  ).toEqual([APP_LAYOUT]);
+});
 
 /**
  * Whether a declaration brings no code: `import type`, `export type`, or named bindings that are
@@ -118,6 +134,19 @@ function staticallyReachedSkeletons(
     skeletons.has(target) ? [`${file} -> ${target}`] : [],
   );
 }
+
+// An assigned employee sees no material on a project, and every worker's job list prefetches this page's code.
+test("an employee's project page and its loading view reach no material list", () => {
+  const edges = [
+    'components/auftraege/project-detail/project-detail-content.tsx',
+    'app/(app)/auftraege/projekt/[projectNumber]/(page)/loading.tsx',
+  ].flatMap((page) => staticEdges(page, repositorySources));
+  // The count alone proves that the walk read the page.
+  const material = edges
+    .map(([, target]) => target)
+    .filter((file) => file.startsWith('components/inventar/'));
+  expect(material).toEqual(['components/inventar/material-line-count.ts']);
+});
 
 // Personnel settings is a list page, so its own loading view brings the list frame into the settings layout.
 test('the knowledge settings loading and error views load no list toolbar or search controls', () => {

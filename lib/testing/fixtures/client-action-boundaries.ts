@@ -53,7 +53,10 @@ const {
 
 const managerCalls = [
   ['createClient', () => createClient({ name: 'Neukunde', clientType: 'privat' })],
-  ['updateClient', () => updateClient(foreignClientId, { name: 'Umbenannt' })],
+  [
+    'updateClient',
+    () => updateClient(foreignClientId, { name: 'Umbenannt', expected: { name: 'Fremder Kunde' } }),
+  ],
   ['deleteClient', () => deleteClient(foreignClientId)],
   ['getClientDetail', () => getClientDetail(foreignClientId)],
   ['updateClientContact', () => updateClientContact(foreignContactId, { name: 'Umbenannt' })],
@@ -237,13 +240,56 @@ world.rpc = ({ name, args }) => {
 };
 assert.ok((await updateClient(ownClientId, { invoiceEmail: '', invoiceDelivery: 'email' })).success);
 
+// Only the changed fields and their opened values reach the locked comparison.
+world.revalidations.length = 0;
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'client_changed' } });
+assert.deepEqual(
+  await updateClient(ownClientId, {
+    sourceNumber: ' X-1 ',
+    invoiceDelivery: 'post',
+    notes: '',
+    expected: { sourceNumber: null, invoiceDelivery: 'email', notes: ' Office ' },
+  }),
+  { success: false, error: 'client_changed' },
+);
+assert.deepEqual(world.rpcCalls.at(-1), {
+  name: 'update_client_master',
+  args: {
+    p_actor_id: CALLER_ID,
+    p_organization_id: ORGANIZATION_A,
+    p_client_id: ownClientId,
+    p_changes: {
+      source_number: 'X-1',
+      invoice_delivery: 'post',
+      notes: null,
+      _expected: { source_number: null, invoice_delivery: 'email', notes: ' Office ' },
+    },
+  },
+});
+assert.deepEqual(world.revalidations, [], 'a refusal must not refresh the list under the open dialog');
+const unknownField = { name: 'Alpha', expected: { name: 'Beta', organizationId: ORGANIZATION_B } };
+await assertRefused(
+  world,
+  [['unknown opened field', () => updateClient(ownClientId, unknownField)]],
+  { success: false, error: 'invalid_input' },
+  'none',
+);
+await assertRefused(
+  world,
+  [['unchanged customer', () => updateClient(ownClientId, { expected: {} })]],
+  { success: false, error: 'no_changes' },
+  'reads',
+);
+
 // An emptied optional field is stored as null, never as an empty string.
+world.revalidations.length = 0;
 world.rpc = ({ name, args }) => {
   assert.equal(name, 'update_client_master');
   assert.deepEqual(args.p_changes, { email: null, phone: null, address: null, notes: null });
   return { data: { id: ownClientId, organization_id: ORGANIZATION_A }, error: null };
 };
 assert.ok((await updateClient(ownClientId, { email: '', phone: ' ', address: '', notes: '\n' })).success);
+assert.deepEqual(world.revalidations, ['/kunden']);
 // The name stays required: a blank one writes nothing.
 await assertRefused(
   world,

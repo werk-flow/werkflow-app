@@ -21,6 +21,7 @@ import { settleLiveShell } from './performance-steps';
 import { openSurface } from './surface-routes';
 import { startSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from './layout-measure';
+import { removeRoute } from './network';
 import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
 import { prepareGeometryTab, phoneTaskView, expectPhoneTaskView } from './geometry-tab';
 
@@ -59,7 +60,7 @@ async function refuseForeignPrefetches(page: Page, targetPath: string): Promise<
       ? route.abort('blockedbyclient')
       : route.fallback();
   await page.route(ALL_REQUESTS, handler);
-  return () => page.unroute(ALL_REQUESTS, handler);
+  return () => removeRoute(page, ALL_REQUESTS, handler);
 }
 
 /** Calls `window.next.router[method](url)`, the app router that Next.js exposes on the page. */

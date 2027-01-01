@@ -7,6 +7,7 @@ import type { AssignmentEvaluation } from '@/lib/qualifications/types';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
 import { toJson } from '@/lib/supabase/json';
+import { openedColumns } from '@/lib/supabase/opened-columns';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import type { z } from '@/lib/zod';
 import type { JobSchedule } from '@/lib/planning/legacy-visit-window';
@@ -148,11 +149,22 @@ async function resolveJobCustomer(
     }
   | ActionFailure
 > {
-  const resultingClientId = resultingProjectId
-    ? (inheritedProjectClientId ?? null)
-    : input.clientId !== undefined
-      ? input.clientId || null
-      : existing.client_id;
+  // Another field's edit leaves the job's customer alone, also one the project does not have.
+  const keepsCustomer = input.expected && input.projectId === undefined && input.clientId === undefined;
+  const resultingClientId =
+    resultingProjectId && !keepsCustomer
+      ? (inheritedProjectClientId ?? null)
+      : input.clientId !== undefined
+        ? input.clientId || null
+        : existing.client_id;
+  // The form offers a customer only without a project: somebody linked the job to one meanwhile.
+  if (
+    input.expected &&
+    input.clientId !== undefined &&
+    input.projectId === undefined &&
+    resultingClientId !== (input.clientId || null)
+  )
+    return { success: false, error: 'job_changed' };
   const clientChanged = resultingClientId !== existing.client_id;
 
   // A customer change invalidates the previous customer's site/contact;
@@ -200,7 +212,10 @@ function jobChangeColumns({
   if (input.description !== undefined) updateData.description = input.description?.trim() || null;
   if (input.projectId !== undefined) updateData.project_id = input.projectId || null;
   if (resultingProjectId) {
-    updateData.client_id = inheritedProjectClientId ?? null;
+    // An edit with opened values leaves the project's customer alone while the job has it: between this
+    // read and the write, a colleague may give the project and its jobs another one.
+    if (!input.expected || clientChanged || input.clientId !== undefined)
+      updateData.client_id = inheritedProjectClientId ?? null;
   } else if (input.clientId !== undefined) {
     updateData.client_id = input.clientId || null;
   }
@@ -236,6 +251,7 @@ function jobUpdateArguments({
   jobId,
   actorId,
   input,
+  resultingProjectId,
   updateData,
   assignmentAssessment,
   finalSelectedUserIds,
@@ -244,6 +260,7 @@ function jobUpdateArguments({
   jobId: string;
   actorId: string;
   input: JobUpdateChanges;
+  resultingProjectId: string | null;
   updateData: Record<string, unknown>;
   assignmentAssessment: AssignmentEvaluation | null;
   finalSelectedUserIds: string[] | null;
@@ -258,11 +275,28 @@ function jobUpdateArguments({
           teamSourceId: input.assignmentTeamSourceId,
         })
       : null;
+  const opened = input.expected && {
+    ...input.expected,
+    // A new customer belongs to the project read above, and a new project to the customer the form showed:
+    // the other one, saved between this read and the write, refuses the edit.
+    projectId:
+      input.clientId !== undefined && input.projectId === undefined
+        ? resultingProjectId
+        : input.expected.projectId,
+    clientId: 'client_id' in updateData || input.projectId ? input.expected.clientId : undefined,
+    // These two are compared only when the edit replaces them.
+    siteId: 'site_id' in updateData ? input.expected.siteId : undefined,
+    contactId: 'contact_id' in updateData ? input.expected.contactId : undefined,
+    // A new date assesses the team again: the people the server read must still be the team.
+    ...(assignmentArguments && finalSelectedUserIds
+      ? { selectedUserIds: input.expected.selectedUserIds ?? finalSelectedUserIds }
+      : {}),
+  };
   return rpcArgs('update_job_with_assignments', {
     p_organization_id: orgId,
     p_job_id: jobId,
     p_actor_id: actorId,
-    p_changes: toJson(updateData),
+    p_changes: toJson(opened ? { ...updateData, _expected: openedColumns(opened) } : updateData),
     p_replace_assignments: assignmentArguments !== null,
     p_selected_user_ids: assignmentArguments?.p_selected_user_ids ?? null,
     p_assessed_for_date: assignmentArguments?.p_assessed_for_date ?? null,
@@ -276,12 +310,14 @@ function jobUpdateArguments({
   });
 }
 
-/** The job columns the edit changes, after its references and customer were checked. */
+/** The project the edit leaves and the job columns it changes, after its references and customer were checked. */
 async function checkedJobChanges(
   admin: AdminClient,
   orgId: string,
   { jobId, input, existing }: { jobId: string; input: JobUpdateChanges; existing: StoredJob },
-): Promise<{ success: true; updateData: Record<string, unknown> } | ActionFailure> {
+): Promise<
+  { success: true; resultingProjectId: string | null; updateData: Record<string, unknown> } | ActionFailure
+> {
   const references = await checkJobReferences(admin, orgId, { jobId, input, existing });
   if (!references.success) return references;
   const { resultingProjectId, inheritedProjectClientId } = references;
@@ -296,6 +332,7 @@ async function checkedJobChanges(
 
   return {
     success: true,
+    resultingProjectId,
     updateData: jobChangeColumns({
       input,
       existing,
@@ -373,7 +410,7 @@ export async function prepareJobUpdate({
 
   const changes = await checkedJobChanges(admin, orgId, { jobId, input, existing });
   if (!changes.success) return changes;
-  const { updateData } = changes;
+  const { resultingProjectId, updateData } = changes;
 
   const shouldAssessAssignments = input.selectedUserIds !== undefined || input.plannedDate !== undefined;
   let assignmentAssessment: AssignmentEvaluation | null = null;
@@ -421,6 +458,7 @@ export async function prepareJobUpdate({
       jobId,
       actorId,
       input,
+      resultingProjectId,
       updateData,
       assignmentAssessment,
       finalSelectedUserIds,

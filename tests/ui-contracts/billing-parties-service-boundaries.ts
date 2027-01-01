@@ -1,5 +1,5 @@
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
-import type { BillingWorkKind } from '@/lib/billing-parties/types';
+import type { BillingWorkKind, WorkBillingParties } from '@/lib/billing-parties/types';
 import { answerReads, unexpectedRead } from './background-read-boundaries';
 
 const weg = {
@@ -36,6 +36,8 @@ declare global {
   interface Window {
     uiContractBillingSaves: number;
     uiContractBillingRecipients: string[];
+    /** What the read answers in the fixture of a whole page. */
+    uiContractBillingParties?: WorkBillingParties;
   }
 }
 
@@ -65,9 +67,12 @@ async function readSiteBillingRecipientContract(): Promise<{
 }
 
 answerReads({
-  'work-billing-parties': (input) =>
-    window.uiContractFixture === 'billing-parties'
+  'work-billing-parties': (input) => {
+    const parties = window.uiContractBillingParties;
+    if (parties) return { success: true, parties };
+    return window.uiContractFixture === 'billing-parties'
       ? readCaseBillingContract()
-      : unexpectedRead('work-billing-parties', input),
+      : unexpectedRead('work-billing-parties', input);
+  },
   'site-billing-recipient': () => readSiteBillingRecipientContract(),
 });

@@ -177,12 +177,26 @@ jobs:
       # Without the token the business clone is missing: docs:check then says it cannot read it.
       - name: Mark a missing sibling clone
         run: bun scripts/ci/prepare.ts siblings
+      # An advisory production already has fails no full run of main, so the newest commit can ship.
+      # Every other run audits strictly (docs/technical/security.md, "Supply chain"). The checkout
+      # above fetched every branch.
+      - name: Read production's lockfile
+        id: production
+        if: inputs.full
+        # Compared here, because an expression ignores case and would let a branch named Main pass.
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            git show origin/production:bun.lock > "$RUNNER_TEMP/production.lock"
+            echo "lock=$RUNNER_TEMP/production.lock" >> "$GITHUB_OUTPUT"
+          fi
       - uses: ./.github/actions/ci-job
+        env:
+          CI_PRODUCTION_LOCK: ${{ steps.production.outputs.lock }}
         with:
           job: fast
 
   # The run's one production build, which every browser shard serves. It waits for no gate
-  # (werk-flow/werkflow-planning#1564, a trial).
+  # (docs/decisions/0012-pull-requests-ci-and-releases.md, 2027-01-01).
   build:
     name: Build
     needs: plan

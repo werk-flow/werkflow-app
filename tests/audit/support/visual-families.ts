@@ -252,9 +252,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/angebote/[offerId]'],
     route: (details) => `/angebote/${details.offerId}`,
-    // The area layout keeps „Angebote“ as the page's h1 above the offer.
-    heading: 'Angebote',
-    title: VISUAL_NAMES.offer,
+    heading: VISUAL_NAMES.offer,
   },
   {
     id: 'rechnungen',

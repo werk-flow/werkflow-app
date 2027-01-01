@@ -1137,7 +1137,7 @@ body.is-dragging * {
   }
   @variant max-md {
     .record-number {
-      font: var(--font-weight-semibold) var(--text-lg) var(--font-heading);
+      font: var(--font-weight-semibold) var(--text-lg) / --spacing(5) var(--font-heading);
     }
   }
   .record-columns,

@@ -1,3 +1,4 @@
+import type { ProjectOfficeFacts } from '@/lib/projects/project-office-facts';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
@@ -38,7 +39,13 @@ function phoneLine(phone: string) {
   );
 }
 
-export function JobRelations({ job, onClient }: { job: JobWithDetails; onClient: () => void }) {
+export function JobRelations({
+  job,
+  onClient,
+}: {
+  job: Pick<JobWithDetails, 'client'> & Partial<NonNullable<ProjectOfficeFacts['location']>>;
+  onClient: () => void;
+}) {
   const { client, contact, site } = job;
   return (
     <>
@@ -127,8 +134,8 @@ export function ProjectLeadFact({ projectId, lead }: { projectId: string; lead: 
       {shown.name === null ? (
         <EmptyState
           size="compact"
-          title="Noch keine Projektleitung."
-          reason="Für dieses Projekt wurde noch niemand benannt."
+          title="Keine Projektleitung."
+          reason="Für dieses Projekt ist gerade niemand benannt."
           nextStep="Öffne das Projekt, um die Leitung zu benennen."
         />
       ) : (

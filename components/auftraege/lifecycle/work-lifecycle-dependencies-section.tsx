@@ -85,6 +85,7 @@ export function workLifecycleDependenciesSection({
   rowBusy,
   openDialog,
 }: WorkLifecycleDependenciesSectionProps) {
+  const cancelled = snapshot.targetType === 'project' && snapshot.executionState === 'cancelled';
   const add = { 'aria-label': 'Voraussetzung hinzufügen', ...openDialog({ type: 'dependency' }) };
   const label = record ? 'Hinzufügen' : add['aria-label'];
   return (
@@ -95,7 +96,7 @@ export function workLifecycleDependenciesSection({
         ) : (
           <h3 className="text-sm font-medium">Voraussetzungen</h3>
         )}
-        {isManager && (
+        {isManager && !cancelled && (
           <Button type="button" size="sm" variant="ghost" flushStart {...add}>
             <Plus className="size-4" />
             {label}
@@ -108,9 +109,11 @@ export function workLifecycleDependenciesSection({
           title={NO_DEPENDENCIES.title}
           reason={NO_DEPENDENCIES.reason}
           nextStep={
-            isManager
-              ? NO_DEPENDENCIES.nextStep(label)
-              : 'Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.'
+            cancelled
+              ? 'Im Verlauf siehst du die bisherigen Änderungen.'
+              : isManager
+                ? NO_DEPENDENCIES.nextStep(label)
+                : 'Das Büro trägt Voraussetzungen ein, wenn vorher etwas fertig sein muss.'
           }
         />
       ) : (

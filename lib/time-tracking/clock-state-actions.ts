@@ -9,7 +9,7 @@ import { getAuthenticatedUser } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { readCurrentClockState } from './current-clock-state';
-import { endSessionBeforeSignOut } from './sign-out-session-end';
+import { endEntryDayBeforeSignOut, endSessionBeforeSignOut } from './sign-out-session-end';
 import { ACTIVE_JOB_KINDS, collectActiveJobIds } from './active-jobs';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
 import { getDayBounds } from './action-access';
@@ -55,7 +55,6 @@ export async function clockOutBeforeSignOut(): Promise<
       return { success: true, clockedOutOrgIds: [] };
     }
 
-    const nowIso = new Date().toISOString();
     const canonicalClosedOrgIds = new Set<string>();
     const legacyClosedOrgIds = new Set<string>();
     const failedOrgIds = new Set<string>();
@@ -69,22 +68,9 @@ export async function clockOutBeforeSignOut(): Promise<
     }
 
     for (const org of openOrgs) {
-      const { error: insertError } = await admin.from('time_entries').insert({
-        user_id: user.id,
-        organization_id: org.organizationId,
-        entry_type: 'clock_out',
-        timestamp: nowIso,
-        is_manual: false,
-        status: 'approved',
-      });
-
-      if (insertError) {
-        logError('Error inserting clock_out before sign-out:', insertError);
-        failedOrgIds.add(org.organizationId);
-        continue;
-      }
-
-      legacyClosedOrgIds.add(org.organizationId);
+      const outcome = await endEntryDayBeforeSignOut(admin, user.id, org.organizationId);
+      if (outcome === 'failed') failedOrgIds.add(org.organizationId);
+      if (outcome === 'ended') legacyClosedOrgIds.add(org.organizationId);
     }
 
     if (failedOrgIds.size > 0) {

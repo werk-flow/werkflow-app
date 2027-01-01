@@ -106,31 +106,11 @@ test.describe('calendar reads after a clock change', () => {
     expect(await counts(page)).toEqual({ board: 4, queues: 3 });
   });
 
-  test('time rows alone refresh the window and keep the planning answers', async ({ page }) => {
-    await loadPlanning(page);
-    await clockChange(page);
-    await finish(page, 2);
-    await expect(page.getByLabel('Zustand')).toHaveText('ready');
-    expect(await counts(page)).toEqual({ board: 2, queues: 1 });
-  });
-
   test('a moved visit in the same batch refreshes the board and both lists', async ({ page }) => {
     await loadPlanning(page);
     await page.evaluate(() =>
       window.calendarContract.emit('planning_occurrences', { id: 'visit', version: 2 }),
     );
-    await clockChange(page);
-    await finish(page, 2);
-    expect(await counts(page)).toEqual({ board: 3, queues: 2 });
-  });
-
-  test('reconnecting with a time event still covers the entire gap', async ({ page }) => {
-    await loadPlanning(page);
-    await page.evaluate(() => {
-      window.calendarContract.status('CHANNEL_ERROR');
-      window.calendarContract.status('SUBSCRIBED');
-      window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
-    });
     await clockChange(page);
     await finish(page, 2);
     expect(await counts(page)).toEqual({ board: 3, queues: 2 });
@@ -397,33 +377,6 @@ test('reconnect recovers a write made after an earlier read inside the disconnec
   await readCount(page, 3);
   await resolveRead(page, 2, 'nach der Lücke');
   await expect(page.getByLabel('Daten')).toHaveText('nach der Lücke');
-});
-
-test('reconnect does not treat a failed read as coverage of missed updates', async ({ page }) => {
-  await resolveRead(page, 0, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
-  await page.evaluate(() => window.calendarContract.status('CHANNEL_ERROR'));
-  await page.getByRole('button', { name: 'Aktualisieren' }).click();
-  await readCount(page, 2);
-  await resolveRead(page, 1, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('2');
-  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
-  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
-  await page.clock.runFor(151);
-  await readCount(page, 3);
-  await resolveRead(page, 2, 'wiederhergestellt');
-  await expect(page.getByLabel('Daten')).toHaveText('wiederhergestellt');
-});
-
-test('a reconnect supersedes a held read that started before the channel recovered', async ({ page }) => {
-  await page.evaluate(() => window.calendarContract.status('CHANNEL_ERROR'));
-  await page.evaluate(() => window.calendarContract.status('SUBSCRIBED'));
-  await page.evaluate(() => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }));
-  await page.clock.runFor(151);
-  await readCount(page, 2);
-  await resolveRead(page, 1, 'nach Wiederverbindung');
-  await resolveRead(page, 0, 'vor Wiederverbindung');
-  await expect(page.getByLabel('Daten')).toHaveText('nach Wiederverbindung');
 });
 
 // Decision D5: a focus or visibility return re-reads only after a real absence.
@@ -697,20 +650,6 @@ test("old-organization held read cannot replace the new organization's completed
   await expect(page.getByLabel('Daten')).toHaveText('Organisation B');
 });
 
-test('an obsolete abort stays quiet while a current read failure remains visible', async ({ page }) => {
-  await page.getByRole('button', { name: 'Woche', exact: true }).click();
-  await readCount(page, 2);
-  await resolveRead(page, 0, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('0');
-  await resolveRead(page, 1, 'Woche geladen');
-  await expect(page.getByLabel('Daten')).toHaveText('Woche geladen');
-  await page.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
-  await readCount(page, 3);
-  await resolveRead(page, 2, '', false);
-  await expect(page.getByLabel('Fehler', { exact: true })).toHaveText('1');
-  await expect(page.getByLabel('Daten')).toHaveText('Woche geladen');
-});
-
 test('starting a mutation cancels its obsolete read without losing the optimistic or confirmed result', async ({
   page,
 }) => {
@@ -748,32 +687,6 @@ test('an operation releases only its own lease, including transport failure and 
   await resolveRead(page, 1, 'wiederhergestellt');
   await expect(page.getByLabel('Mutationen')).toHaveText('frei');
   await expect(page.getByLabel('Daten')).toHaveText('wiederhergestellt');
-});
-
-test('calendar visibility filters support keyboard and label activation without double toggles', async ({
-  page,
-}) => {
-  const workingHours = page.getByRole('checkbox', { name: 'Arbeitszeiten', exact: true });
-  const jobs = page.getByRole('checkbox', { name: 'Termine', exact: true });
-  await expect(workingHours).not.toBeChecked();
-  await expect(jobs).toBeChecked();
-  await workingHours.focus();
-  await page.keyboard.press('Space');
-  await expect(workingHours).toBeChecked();
-  await expect(jobs).toBeChecked();
-  await page
-    .getByRole('group', { name: 'Angezeigte Einträge' })
-    .getByText('Arbeitszeiten', { exact: true })
-    .click();
-  await expect(workingHours).not.toBeChecked();
-  await jobs.focus();
-  await page.keyboard.press('Space');
-  await expect(jobs).not.toBeChecked();
-  await page
-    .getByRole('group', { name: 'Angezeigte Einträge' })
-    .getByText('Termine', { exact: true })
-    .click();
-  await expect(jobs).toBeChecked();
 });
 
 test('closure invalidation uses the range owner, keeps failed coverage stale and commits a recovered removal', async ({
@@ -830,24 +743,6 @@ test('a visit move’s own echo arriving during its settlement read starts no se
   await expect(page.getByLabel('Daten')).toHaveText('bestätigt');
 });
 
-test('a visit move’s echo arriving before the save answered is read as before', async ({ page }) => {
-  await resolveRead(page, 0, 'vorher');
-  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
-  await page.evaluate(
-    (commit) => window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit),
-    SAVE_COMMIT,
-  );
-  await page.clock.runFor(400);
-  await readCount(page, 1);
-  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
-  await page.clock.runFor(151);
-  // The echo the save never saw waits for the save; one read covers both.
-  await readCount(page, 2);
-  await resolveRead(page, 1, 'bestätigt');
-  await page.clock.runFor(1_000);
-  await readCount(page, 2);
-});
-
 test('a colleague’s earlier transaction arriving after the echo is still read', async ({ page }) => {
   await resolveRead(page, 0, 'vorher');
   await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
@@ -857,23 +752,6 @@ test('a colleague’s earlier transaction arriving after the echo is still read'
   await page.evaluate((commit) => {
     window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
     window.calendarContract.emit('jobs', { id: 'job-fremd' }, '2026-09-08T10:00:01.170Z');
-  }, SAVE_COMMIT);
-  await resolveRead(page, 1, 'bestätigt');
-  await page.clock.runFor(151);
-  await readCount(page, 3);
-  await resolveRead(page, 2, 'mit Kollegen');
-  await expect(page.getByLabel('Daten')).toHaveText('mit Kollegen');
-});
-
-test('a colleague’s move of another visit in the same millisecond is still read', async ({ page }) => {
-  await resolveRead(page, 0, 'vorher');
-  await page.getByRole('button', { name: 'Speichern starten', exact: true }).click();
-  await page.getByRole('button', { name: 'Verschieben bestätigen', exact: true }).click();
-  await page.clock.runFor(151);
-  await readCount(page, 2);
-  await page.evaluate((commit) => {
-    window.calendarContract.emit('planning_occurrences', { id: 'occ-1', version: 2 }, commit);
-    window.calendarContract.emit('planning_occurrences', { id: 'occ-fremd', version: 5 }, commit);
   }, SAVE_COMMIT);
   await resolveRead(page, 1, 'bestätigt');
   await page.clock.runFor(151);

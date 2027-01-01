@@ -104,8 +104,10 @@ function PagePath({ breadcrumbs, pattern }: { breadcrumbs: PageBreadcrumb[]; pat
           ) : (
             <span
               className={cn(
-                'truncate',
-                standard ? 'record-number tabular-nums max-md:text-foreground' : 'text-foreground',
+                // The phone's bar holds two lines, so a long record number wraps instead of ending early.
+                standard
+                  ? 'record-number line-clamp-2 tabular-nums max-md:text-foreground md:line-clamp-1'
+                  : 'truncate text-foreground',
               )}
             >
               {crumb.label}

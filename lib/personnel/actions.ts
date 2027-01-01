@@ -30,6 +30,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import {
   createPersonnelRecordSchema,
   masterDataPatchSchema,
+  openedMasterDataSchema,
   employmentConditionSchema,
   shownEmploymentConditionSchema,
   shownWorkScheduleSchema,
@@ -351,9 +352,11 @@ function isMasterDataKey(key: string): key is keyof PersonnelMasterDataPatch {
 export async function updatePersonnelMasterData(
   recordIdInput: string,
   patchInput: PersonnelMasterDataPatch,
+  openedInput?: PersonnelMasterDataPatch,
 ): Promise<UpdatePersonnelResult> {
   const parsedPatch = masterDataPatchSchema.safeParse(patchInput);
-  if (!parsedPatch.success) return { success: false, error: 'invalid_input' };
+  const opened = openedMasterDataSchema.safeParse(openedInput);
+  if (!parsedPatch.success || !opened.success) return { success: false, error: 'invalid_input' };
   const patch = parsedPatch.data;
   const parsedRecordId = uuidSchema.safeParse(recordIdInput);
   if (!parsedRecordId.success) return { success: false, error: 'invalid_input' };
@@ -364,13 +367,20 @@ export async function updatePersonnelMasterData(
     const { orgId, userId } = guard.context;
 
     const columnPatch: Record<string, string | null> = {};
+    const expected: Record<string, string | null> = {};
     for (const [key, value] of Object.entries(patch)) {
       if (!isMasterDataKey(key)) continue;
       const normalized = normalizeOptionalText(value);
       if ((key === 'entryDate' || key === 'exitDate') && normalized && !isParsableIsoDate(normalized)) {
         return { success: false, error: 'invalid_date' };
       }
-      columnPatch[MASTER_DATA_COLUMNS[key]] = normalized;
+      const column = MASTER_DATA_COLUMNS[key];
+      columnPatch[column] = normalized;
+      if (opened.data) {
+        const original = opened.data[key];
+        if (original === undefined) return { success: false, error: 'invalid_input' };
+        expected[column] = original;
+      }
     }
 
     if (Object.keys(columnPatch).length === 0) {
@@ -386,7 +396,7 @@ export async function updatePersonnelMasterData(
         p_actor_id: userId,
         p_organization_id: orgId,
         p_record_id: recordId,
-        p_patch: columnPatch,
+        p_patch: opened.data ? { ...columnPatch, _expected: expected } : columnPatch,
       }),
     );
     if (error)

@@ -9,7 +9,7 @@ import {
 } from '@/customer-decisions/decision-store';
 import { deliveryStore } from '@/customer-decisions/delivery-store';
 import { decisionEdit } from '@/customer-decisions/rules';
-import { schedulePhotoCleanup } from '@/photos/photo-store';
+import { AWAITS_PICKER, schedulePhotoCleanup } from '@/photos/photo-store';
 import { NO_ACCESS } from '@/store/refusals';
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
@@ -203,6 +203,13 @@ export async function reportAnswered(...[database, owner, operation, answer]: Pa
 
 export class ReportUnavailable extends Error {}
 
+const clearPicker = (database: Database) =>
+  database.run(
+    `UPDATE reports SET form = json_remove(form, '$.picking'), picker_emptied_at = NULL
+     WHERE json_valid(form) AND json_extract(form, '$.picking') = 1`,
+    [],
+  );
+
 /** The reports on the phone. They are work, not a cache: no wipe names them, and each stays its person's. */
 export function createReportStore(device: DeviceStore) {
   const changing = (work: (database: Database) => Promise<void>): Promise<void> =>
@@ -219,13 +226,12 @@ export function createReportStore(device: DeviceStore) {
       })),
     read: (owner: Owner): Promise<StoredReport[]> =>
       device.useAfterRefusals((database) => readReports(database, owner)),
-    /** An older app may have left more than one claim on Android's single pending result. */
-    canRecover: (owner: Owner, id: string) =>
+    clearPicker: () => changing(clearPicker),
+    canRecover: (owner: Owner, id: string, fromFolder = false) =>
       device.useAfterRefusals(async (database) =>
         Boolean(
           await database.first(
-            `WITH claims AS (SELECT * FROM reports WHERE json_valid(form) AND json_extract(form, '$.picking') = 1)
-         SELECT 1 FROM claims WHERE ${MINE} AND state='draft' AND (SELECT count(*) FROM claims) = 1`,
+            `${AWAITS_PICKER} AND ${MINE}${fromFolder ? ' AND picker_emptied_at = changed_at' : ''}`,
             keyOf(id, owner),
           ),
         ),
@@ -248,22 +254,26 @@ export function createReportStore(device: DeviceStore) {
       changing(async (database) => {
         if (current && !current()) throw new ReportUnavailable('Report already removed');
         // Android has one pending picker result for the entire app, also across handovers.
-        if (form?.picking)
-          await database.run(
-            `UPDATE reports SET form = json_remove(form, '$.picking')
-           WHERE report_id <> ? AND json_valid(form) AND json_extract(form, '$.picking') = 1`,
-            [reportId],
-          );
+        if (form?.picking) await clearPicker(database);
         const now = new Date().toISOString();
         await database.run(
-          `INSERT INTO reports (report_id, user_id, organization_id, job_id, form, state, since, changed_at)
-           SELECT ?, ?, ?, ?, ?, 'draft', ?, ?
+          `INSERT INTO reports (report_id, user_id, organization_id, job_id, form, state, since, changed_at, picker_emptied_at)
+           SELECT ?, ?, ?, ?, ?, 'draft', ?6, ?6, CASE WHEN ?7 THEN ?6 END
            WHERE NOT EXISTS (SELECT 1 FROM customer_decisions WHERE report_id=?1)
            ON CONFLICT (report_id) DO UPDATE
-           SET form = excluded.form, state = 'draft', reason = NULL, since = excluded.since, changed_at = excluded.changed_at
+           SET form = excluded.form, state = 'draft', reason = NULL, since = excluded.since, changed_at = excluded.changed_at,
+               picker_emptied_at = excluded.picker_emptied_at
            WHERE user_id = excluded.user_id AND organization_id = excluded.organization_id AND ${FREE}
              AND json_extract(form, '$.revisionId') = json_extract(excluded.form, '$.revisionId')`,
-          [reportId, owner.userId, owner.organizationId, jobId, JSON.stringify(form), now, now],
+          [
+            reportId,
+            owner.userId,
+            owner.organizationId,
+            jobId,
+            JSON.stringify(form),
+            now,
+            form?.picking ? 1 : 0,
+          ],
         );
         if (!(await database.first('SELECT 1 WHERE changes() = 1')))
           throw new ReportUnavailable('Report is no longer editable');
@@ -377,6 +387,7 @@ export function createReportStore(device: DeviceStore) {
       return attached;
     },
     revoke: device.revokeReports,
+    revokeUnlisted: device.revokeUnlisted,
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
     async forgetLost(now: Date, sourcesFor: (id: string) => readonly string[]) {
       const expired: string[] = [];

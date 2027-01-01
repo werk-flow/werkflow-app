@@ -45,7 +45,7 @@ export function JobInstructionItemsCard({
   // One busy set for every row mutation (toggle, edit, delete, reorder, and
   // the optimistic create row): the spinner sits on the affected row and the
   // other rows stay usable.
-  const busy = useBusyIds();
+  const mutationsPending = useBusyIds();
   const owner: InstructionListOwner = projectId !== undefined ? { projectId } : { jobId };
 
   function showErrorBanner(message: string) {
@@ -58,6 +58,13 @@ export function JobInstructionItemsCard({
     refreshSignal,
   });
   const { items, replaceItem } = itemList;
+  // A create is pending under its own id: a list read can bring the saved step
+  // during a retry, and that step takes edits like any other.
+  const busy = {
+    ...mutationsPending,
+    isBusy: (id: string) =>
+      mutationsPending.isBusy(id) || items.some((item) => item.isOptimistic && item.id === id),
+  };
   const mutations = { owner, currentUserActor, itemList, showErrorBanner };
   const draftState = useJobInstructionDraft({ ...mutations, isAdminOrManager, runOnRow: busy.run });
   const editing = useJobInstructionItemEditing({

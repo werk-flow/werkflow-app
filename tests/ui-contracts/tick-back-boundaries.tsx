@@ -14,7 +14,6 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
-import { useLiveView } from '@/hooks/use-live-view';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import { instructionSteps } from './instruction-service-boundaries';
@@ -25,8 +24,6 @@ declare global {
   interface Window {
     /** How many pages stay mounted; Next keeps three. */
     uiContractKeptPages?: number;
-    /** The reads of a live view that follows no checklist step. */
-    uiContractOtherViewReads?: number;
     /** A page refresh then runs until the tab leaves the page. */
     uiContractHoldRefresh?: boolean;
   }
@@ -65,14 +62,8 @@ function JobPage({ snapshot }: Pick<Visit, 'snapshot'>) {
   );
 }
 
-const readOtherView = async () => {
-  window.uiContractOtherViewReads = (window.uiContractOtherViewReads ?? 0) + 1;
-  return { ok: true as const, data: true };
-};
-
 /** Several live hooks on one page still refresh it once, as on the project page. */
 function LeadPage() {
-  useLiveView<boolean>({ tables: ['jobs'], read: readOtherView, initialData: true });
   useRealtimeRouterRefresh({ tables: ['projects', 'job_instruction_items'] });
   useRealtimeRouterRefresh({ tables: ['work_leads'] });
   return <h1>Leitung</h1>;

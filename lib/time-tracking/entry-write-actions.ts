@@ -31,7 +31,7 @@ function manualEntryInsertFailure(error: { message: string } | null): string {
   return timeWriteFailure('Error inserting manual entries:', error, 'insert_failed');
 }
 
-// separate-writes: one-write-retried — timeline_changed rolls back the whole insert. Each try checks the new day.
+// separate-writes: one-write-retried — timeline_changed and working_in_other_org roll back the whole insert. Each try checks the new day.
 export async function addManualEntry(rawParams: AddManualEntryParams): Promise<AddManualEntryResult> {
   try {
     const parsed = addManualEntryInputSchema.safeParse(rawParams);
@@ -78,6 +78,7 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
       return { success: false, error: 'period_closed' };
     }
 
+    let workingElsewhere = false;
     for (let attempt = 1; attempt <= SAVE_TRIES; attempt += 1) {
       // Read before staging. A competing save must invalidate the day we checked.
       const timeline = await readCorrectionTimelineRevision(organizationId);
@@ -105,14 +106,16 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
           job_id: entry.jobId,
         })),
       });
-      if (error?.code === 'P0001' && error.message === 'timeline_changed') continue;
+      // A start elsewhere since the check: the next try reads it and decides whether the caller learns its name.
+      workingElsewhere = error?.code === 'P0001' && error.message === 'working_in_other_org';
+      if (workingElsewhere || (error?.code === 'P0001' && error.message === 'timeline_changed')) continue;
       if (error || data?.length !== entries.length)
         return { success: false, error: manualEntryInsertFailure(error) };
 
       revalidatePath('/zeiterfassung');
       return { success: true, entries: toTimeEntries(data) };
     }
-    return { success: false, error: 'insert_failed' };
+    return { success: false, error: workingElsewhere ? 'working_in_other_org' : 'insert_failed' };
   } catch (error) {
     logError('Unexpected error in addManualEntry:', error);
     return { success: false, error: 'unexpected_error' };

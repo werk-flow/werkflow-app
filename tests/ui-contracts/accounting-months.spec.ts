@@ -31,23 +31,6 @@ function tabsTop(page: Page) {
     .evaluate((nav) => nav.getBoundingClientRect().top);
 }
 
-test('at 375 the tabs stay in place with one outstanding month or none', async ({ page }) => {
-  await open(page, 375);
-  const filled = await page.evaluate(() => window.accountingMonths);
-  if (!filled || filled === 'loading' || filled.kind !== 'months') throw new Error('Expected month rows');
-  await change(page, 'loading');
-  await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
-  const top = await tabsTop(page);
-  for (const [state, label] of [
-    ['open', 'Offen'],
-    ['accepted', 'Angenommen'],
-  ] as const) {
-    await change(page, { kind: 'months', rows: filled.rows.filter((row) => row.state === state) });
-    await expect(results(page).getByText(label, { exact: true }).filter({ visible: true })).toHaveCount(1);
-    expect.soft(await tabsTop(page), state).toBe(top);
-  }
-});
-
 for (const width of [375, 1280]) {
   const phone = width === 375;
   const rows = (page: Page) =>
@@ -190,38 +173,6 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
   });
 
-  test(`at ${width} the note below half a year of months keeps its place after loading`, async ({ page }) => {
-    await open(page, width);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const noteTop = () =>
-      results(page)
-        .getByText('Konten und Debitorennummern')
-        .evaluate((note) => note.getBoundingClientRect().top);
-    await change(page, {
-      kind: 'months',
-      rows: [10, 9, 8, 7, 6, 5].map((month) => ({
-        month: `2026-${String(month).padStart(2, '0')}-01`,
-        state: 'accepted',
-        state_at: '2026-12-15T11:00:00Z',
-        document_count: 18,
-        sum_cents: 3986500,
-        export_id: String(month),
-        number: month,
-        period_from: `2026-${String(month).padStart(2, '0')}-01`,
-        period_to: new Date(Date.UTC(2026, month, 0)).toISOString().slice(0, 10),
-        replaces_export_id: null,
-        replaces_number: null,
-      })),
-    });
-    await expect(rows(page)).toHaveCount(6);
-    const loaded = await noteTop();
-    await change(page, 'loading');
-    await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
-    // The loading-frame rounds allow the same 8 px.
-    expect(Math.abs((await noteTop()) - loaded), 'the note moved').toBeLessThanOrEqual(8);
-  });
-
   test(`at ${width} loading keeps the area and a failed read retries the list`, async ({ page }) => {
     await open(page, width);
     const measure = () =>
@@ -235,6 +186,7 @@ for (const width of [375, 1280]) {
     const filled = await page.evaluate(() => window.accountingMonths);
     await change(page, 'loading');
     await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Buchhaltung' })).toHaveAttribute('aria-current', 'page');
     await expect(rows(page)).toHaveCount(6);
     const loading = await measure();

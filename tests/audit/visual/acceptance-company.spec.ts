@@ -41,6 +41,11 @@ test.describe(`@AUDIT-VISUAL-ACCEPT @ACCEPT ${SET}`, () => {
         { rolePage, browser, baseURL, world },
         screen,
         async ({ page, scope, width, scheme, held }) => {
+          // The view before scrolled to its revealed line, where a pinned header covers the rows to measure.
+          if (screen.reveal)
+            await scope.evaluate((root) => {
+              for (const element of [root, ...root.querySelectorAll('*')]) element.scrollTop = 0;
+            });
           await checkDrift(page, testInfo, screenId, { width, scheme }, capture);
           await screen.check?.(page, { width, scheme });
           if (screen.reveal)

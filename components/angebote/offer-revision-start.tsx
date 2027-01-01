@@ -1,18 +1,17 @@
 'use client';
 
-import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 
+import { useStaleRecordGuard } from '@/components/dokumente/stale-record-guard';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { useHydrated } from '@/hooks/use-hydrated';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { startOfferRevision } from '@/lib/offers/actions';
 import type { OfferDetail } from '@/lib/offers/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
+import { useKeptOffer } from './kept-offer';
 
 const START_FAILED = 'Die neue Revision konnte nicht angelegt werden. Versuche es erneut.';
 const START_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
@@ -26,21 +25,21 @@ const START_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
  * „Bearbeiten“ of a sent offer: after a confirmation the offer becomes the
  * draft of its next revision, with the Positionen as sent. The sent revision
  * stays as it was and the newest sent one until the next is recorded as sent.
- * Once the page shows the draft (`startable` false) the trigger goes, but an
- * open confirmation stays until its start has settled and its banner shows.
+ * Its owner keeps it mounted while closed: a press repeated after a lost
+ * answer needs the key of the first one.
  */
-export function StartOfferRevisionButton({
+export function StartOfferRevisionDialog({
   offer,
   sentRevision,
-  startable,
+  open,
+  onOpenChange,
 }: {
   offer: Pick<OfferDetail, 'id' | 'offerNumber' | 'version'>;
   /** The newest sent revision, which the draft follows. */
   sentRevision: number;
-  /** The offer is sent and no draft of its next revision is open. */
-  startable: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const hydrated = useHydrated();
   const { showBanner } = useBanner();
   // One key per sent version: a press repeated after a lost answer gets the first start, and a
   // version sent since, such as revision n+1 from another tab, starts its own next revision.
@@ -49,17 +48,14 @@ export function StartOfferRevisionButton({
   // The action's answer carries the page with the draft; the dialog stays pending until it is on screen.
   const settle = useSettleOnChange(offer.version);
   const start = useServerAction(startOfferRevision);
+  // While the page's last read failed, the start waits and the retry stands in the dialog, which holds no input.
+  const page = useKeptOffer();
+  const { feedback } = useStaleRecordGuard(page?.stale ? page.onRetry : undefined, () => undefined);
   const next = sentRevision + 1;
   return (
     <ConfirmActionDialog
-      trigger={
-        startable && (
-          <Button variant="outline" size="sm" disabled={!hydrated}>
-            <Pencil className="size-4" />
-            Bearbeiten
-          </Button>
-        )
-      }
+      open={open}
+      onOpenChange={onOpenChange}
       title={`Revision ${next} bearbeiten?`}
       description={
         <p>
@@ -67,6 +63,7 @@ export function StartOfferRevisionButton({
         </p>
       }
       confirmLabel={`Revision ${next} bearbeiten`}
+      confirmDisabled={feedback !== null}
       onConfirm={async () => {
         const since = settle.markChange();
         // Recorded, so this tab skips the Realtime echo of its own start (lib/realtime/own-writes.ts).
@@ -85,6 +82,8 @@ export function StartOfferRevisionButton({
           });
         return null;
       }}
-    />
+    >
+      {feedback}
+    </ConfirmActionDialog>
   );
 }

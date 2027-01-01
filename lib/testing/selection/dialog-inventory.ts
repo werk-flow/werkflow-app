@@ -69,7 +69,7 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-sending.tsx#OfferPreviewDialog|Vorschau {offer.offerNumber}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-preview' }],
   },
-  'components/angebote/offer-revision-start.tsx#StartOfferRevisionButton|{`Revision ${next} bearbeiten?`}': {
+  'components/angebote/offer-revision-start.tsx#StartOfferRevisionDialog|{`Revision ${next} bearbeiten?`}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-revision' }],
   },
   'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|{`Annahme von Revision ${opened.revision.revision} erfassen`}':
@@ -137,6 +137,9 @@ export const DIALOG_INVENTORY = {
   },
   'components/automationen/case-request-dialogs.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
+  },
+  'components/automationen/case-pdf-dialog.tsx#CasePdfDialog|{CASE_PDF.label}': {
+    audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-pdf' }],
   },
   'components/automationen/case-request-dialogs.tsx#AskCustomerDialog|Noch etwas anfordern': {
     audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-ask' }],

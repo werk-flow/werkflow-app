@@ -10,7 +10,17 @@ export function useProjectDetailDialogState() {
   const [showClientDialog, setShowClientDialog] = useState(false);
   const [showAssignJobsDialog, setShowAssignJobsDialog] = useState(false);
 
+  const closeAll = () => {
+    setShowDeleteDialog(false);
+    setShowCreateJob(false);
+    setShowEditDialog(false);
+    setShowClientDialog(false);
+    setShowAssignJobsDialog(false);
+  };
+
   return {
+    anyOpen: showDeleteDialog || showCreateJob || showEditDialog || showClientDialog || showAssignJobsDialog,
+    closeAll,
     showDeleteDialog,
     setShowDeleteDialog,
     showCreateJob,

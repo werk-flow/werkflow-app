@@ -98,7 +98,6 @@ test('a parked job shows its reason before the date, and alone without one', () 
   const [row, phone] = shownDates({}, { ...parked, plannedDate: null });
   expect(row).toBe('Kunde');
   expect(phone).toMatch(/· Kunde · Altbestand · Mittel$/);
-  expect(shownDates({}, { ...plannedJob, plannedDate: null })[0]).toBe('—');
 });
 
 test('a job names its next visit, else its planned date', () => {

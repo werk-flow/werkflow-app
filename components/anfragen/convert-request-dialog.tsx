@@ -70,7 +70,7 @@ function ConvertRequestTargetFields({ form }: { form: ConvertRequestForm }) {
           density="form"
           label={target === 'job' ? 'Auftragsnummer' : 'Projektnummer'}
           htmlFor="convert-number"
-          required={target === 'job'}
+          required
           error={form.numberError}
         >
           <Input

@@ -11,6 +11,10 @@ type Read =
   | 'due'
   | 'expired'
   | 'sent'
+  | 'edited-concern'
+  | 'noted-concern'
+  | 'no-concern'
+  | 'sent-without-address'
   | 'checked'
   | 'asked'
   | 'asked-due'
@@ -97,6 +101,37 @@ for (const width of [375, 1280])
   });
 
 for (const width of [375, 1280])
+  test(`each question is a label with its answer, and an edited description stays one text at ${width}px`, async ({
+    page,
+  }) => {
+    const concern = page.getByRole('region', { name: 'Anliegen', exact: true });
+    const pairs = concern.getByRole('group');
+    await open(page, 'sent', width);
+    await expect(pairs).toHaveCount(3);
+    const pair = concern.getByRole('group', { name: 'Was geht nicht?', exact: true });
+    const [question, value] = [pair.getByText('Was geht nicht?'), pair.getByText('Die Heizung')];
+    const [asked, given] = [await question.boundingBox(), await value.boundingBox()];
+    if (!asked || !given) throw new Error('The question and its answer must be visible');
+    expect(given.y).toBeGreaterThanOrEqual(asked.y + asked.height);
+    await expect(concern.getByText('klick')).toHaveText(
+      'Bitte <b>schnell</b>: https://boese.example.test/klick',
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    await show(page, 'noted-concern');
+    await expect(pairs).toHaveCount(3);
+    await expect(concern).toContainText(/Weiß ich nicht\s*Rückruf ab 14 Uhr\.$/);
+    await expect(concern).not.toContainText('nichts dazu geschrieben');
+
+    await show(page, 'edited-concern');
+    await expect(pairs).toHaveCount(0);
+    await expect(concern.getByText('Was geht nicht?')).toHaveText('Was geht nicht? Alles\nSeit heute');
+
+    await show(page, 'no-concern');
+    await expect(concern).toContainText('Der Kunde hat nichts dazu geschrieben.');
+  });
+
+for (const width of [375, 1280])
   test(`photo values stay plain text inside their own tile at ${width}px`, async ({ page }) => {
     await open(page, 'checked', width);
     const photos = page.getByRole('region', { name: 'Fotos', exact: true });
@@ -175,6 +210,16 @@ test('a case that became work names it, says why it stays, and links no number n
     page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
+});
+
+test('the phone offers no route for a case without an address', async ({ page }) => {
+  const route = page.getByRole('link', { name: /^Route zu / });
+  await open(page, 'open', 375);
+  await expect(route).toHaveCount(0);
+  await show(page, 'sent');
+  await expect(route).toHaveCount(1);
+  await show(page, 'sent-without-address');
+  await expect(route).toHaveCount(0);
 });
 
 test('a case that was sent while the office confirms stays, and the page then shows what came', async ({
