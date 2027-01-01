@@ -386,6 +386,21 @@ test('„Rechnung zurückgeben?“ keeps its note while the last read failed and
   await expectHeldWrite(page, 'returnInvoiceToDraft');
 });
 
+for (const [step, role] of [
+  ['Freigeben', 'alertdialog'],
+  ['Zurückgeben', 'dialog'],
+] as const) {
+  test(`Escape from „${step}“ over old data goes to the page's retry, as its step waits`, async ({ page }) => {
+    await openDraft(page, 'waiting');
+    await nextStep(page).getByRole('button', { name: step }).click();
+    await expect(page.getByRole(role)).toBeVisible();
+    await readAgain(page, 'failed');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole(role)).toHaveCount(0);
+    await expect(main(page).getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+  });
+}
+
 // The refusal of a version the office did not see (stale_version), in the open dialog.
 const CHANGED_MEANWHILE =
   'Jemand hat die Rechnung inzwischen geändert. Lade die Seite neu und prüfe die Änderungen.';
