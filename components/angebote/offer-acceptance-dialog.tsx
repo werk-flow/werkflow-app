@@ -46,7 +46,7 @@ import {
   type AcceptanceSkontoChoice,
   AcceptanceSkontoTier,
 } from './offer-acceptance-choices';
-import { useKeptOfferGuard } from './kept-offer';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import {
   DECISION_FAILED,
   DECISION_FAILURE_MESSAGES,
@@ -237,7 +237,7 @@ export function AcceptOfferDialog({
   const [opened] = useState(() => ({ revision, ...sent, expectedVersion: offer.version }));
   const { form, update, errors, error, isPending, submit } = useAcceptOffer(offer, opened, onClose);
   const extra = useGroupRead(extraBlock === 'unknown' ? null : true).stale;
-  const guard = useKeptOfferGuard(submit, extra.stale ? extra.onRetry : undefined);
+  const guard = useKeptRecordGuard(submit, extra.stale ? extra.onRetry : undefined);
   const options = offerOptions(opened.content);
   const totals = acceptedScopeTotals(opened.content, form.chosen);
   const fields = (

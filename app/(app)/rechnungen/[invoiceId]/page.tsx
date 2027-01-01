@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import type { CancelMode } from '@/components/rechnungen/invoice-cancel';
-import { KeptOffer } from '@/components/angebote/kept-offer';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
@@ -59,27 +59,27 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
 
   if (invoice === 'failed' || !release) {
     return (
-      <KeptOffer offerId={invoiceId.data ?? ''} failed>
+      <KeptRecord recordId={invoiceId.data ?? ''} failed>
         <RecordPage
           variant="standard"
           back={INVOICES_CRUMB}
           fallback="Rechnung"
           state={{ kind: 'failed', message: 'Die Rechnung konnte nicht geladen werden' }}
         />
-      </KeptOffer>
+      </KeptRecord>
     );
   }
   const title = invoiceTitle(invoice);
   if (invoice.status === 'entwurf')
     return (
-      <KeptOffer offerId={invoice.id} failed={false}>
+      <KeptRecord recordId={invoice.id} failed={false}>
         <InvoiceDraft invoice={invoice} release={release} role={role} title={title} />
-      </KeptOffer>
+      </KeptRecord>
     );
   // A cancelled invoice shows its history, also when its original was never filed and so never sent.
   const sendable = invoice.status === 'storniert' || invoice.original?.filed;
   return (
-    <KeptOffer offerId={invoice.id} failed={false}>
+    <KeptRecord recordId={invoice.id} failed={false}>
       <InvoiceRecord
         key={invoice.id}
         invoice={invoice}
@@ -93,7 +93,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
             : null
         }
       />
-    </KeptOffer>
+    </KeptRecord>
   );
 }
 

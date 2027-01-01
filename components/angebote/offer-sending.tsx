@@ -33,7 +33,7 @@ import {
 } from '@/lib/offers/types';
 import type { OfferExtraBlock } from '@/lib/orders/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { useKeptOfferGuard } from './kept-offer';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { OfferExtraFailure } from './offer-extra-note';
 import { useOfferUnsaved } from './offer-unsaved';
 
@@ -241,7 +241,7 @@ export function OfferPreviewDialog({
   });
   const send = useOfferSend(offer, preview, onClose);
   const unsaved = useOfferUnsaved();
-  const guard = useKeptOfferGuard(send.submit);
+  const guard = useKeptRecordGuard(send.submit);
   // The own send keeps its controls while it settles; any other offer that is no draft has none.
   const blocker = sendBlockerNote(offer, sendable || send.pending, extraBlock);
   return (

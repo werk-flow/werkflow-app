@@ -31,7 +31,7 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useOfferKiStart } from '../offer-ki';
 import { useReportOfferUnsaved } from '../offer-unsaved';
 import { readContentSaveAttempt, saveTrackedContent } from './content-save-attempt';
-import { ReloadNotice } from './reload-notice';
+import { ReloadNotice } from '@/components/shared/reload-notice';
 import { OfferCalculationPanel } from './offer-calculation-panel';
 import { OfferSectionFields } from './offer-section-fields';
 

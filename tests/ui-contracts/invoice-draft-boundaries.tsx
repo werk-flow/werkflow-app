@@ -1,7 +1,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ComponentProps } from 'react';
 
-import { KeptOffer } from '@/components/angebote/kept-offer';
+import { KeptRecord } from '@/components/shared/kept-record';
 import { InvoiceDraft } from '@/components/rechnungen/invoice-draft';
 import { InvoiceLoading } from '@/components/rechnungen/invoice-draft-skeleton';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -149,9 +149,9 @@ function DraftPage({ page }: { page: Page }) {
       setRead(next === 'failed' ? null : next === 'newer' ? newer : { ...page });
   }, [page]);
   return (
-    <KeptOffer offerId={page.invoice.id} failed={read === null}>
+    <KeptRecord recordId={page.invoice.id} failed={read === null}>
       {read ? <InvoiceDraft {...read} /> : <p>Keine Rechnung</p>}
-    </KeptOffer>
+    </KeptRecord>
   );
 }
 

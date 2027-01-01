@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactElement } from 'react';
 
-import { ReloadNotice } from '@/components/angebote/editor/reload-notice';
+import { ReloadNotice } from '@/components/shared/reload-notice';
 import { FormBody, type FormSection } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Separator } from '@/components/ui/separator';

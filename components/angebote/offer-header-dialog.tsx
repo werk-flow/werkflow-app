@@ -40,7 +40,7 @@ import {
   OfferTitleField,
   offerTitleError,
 } from './offer-customer-fields';
-import { useKeptOfferGuard } from './kept-offer';
+import { useKeptRecordGuard } from '@/components/shared/kept-record';
 import { OfferSkontoTierFields } from './offer-skonto-tier-fields';
 import { TextBlockPicker } from './textbausteine/text-block-picker';
 
@@ -245,7 +245,7 @@ function OfferHeaderDialog({
   onClose: () => void;
 }) {
   const { form, setForm, shown, pending, submit, error } = useOfferHeader(offer, onClose);
-  const guard = useKeptOfferGuard(submit, retryOwners);
+  const guard = useKeptRecordGuard(submit, retryOwners);
   return (
     <DialogLayout
       open
