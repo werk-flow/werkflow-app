@@ -28,7 +28,9 @@ import { generateDraftId } from './job-instruction-draft-id';
 
 type InstructionItemKind = JobInstructionItemWithDetails['itemKind'];
 type InstructionRequirementState = JobInstructionItemWithDetails['requirementState'];
-type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequirements'][number];
+type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequirements'][number] & {
+  sortOrder: number;
+};
 
 const NOT_SAVED = 'Die Schrittdetails konnten nicht gespeichert werden.';
 const SAVE_DETAILS_ERROR_MESSAGES = {
@@ -56,7 +58,7 @@ export function InstructionItemDetailsDialog({
   const [groupLabel, setGroupLabel] = useState(shown.groupLabel ?? '');
   const [notes, setNotes] = useState(shown.notes ?? '');
   const [predecessorIds, setPredecessorIds] = useState(shown.predecessorItemIds);
-  const [evidence, setEvidence] = useState<InstructionEvidenceDraft[]>(shown.evidence);
+  const [evidence, setEvidence] = useState(shown.evidence);
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
   async function save(event: React.FormEvent) {
@@ -70,7 +72,7 @@ export function InstructionItemDetailsDialog({
         requirementState,
         groupLabel,
         notes,
-        evidence: numberedByPlace(evidence),
+        evidence,
         predecessorItemIds: predecessorIds,
       });
       if (result.success) onSaved(result.item);
@@ -122,15 +124,10 @@ function shownDetailsOf(item: JobInstructionItemWithDetails) {
     requirementState: item.requirementState,
     groupLabel: item.groupLabel,
     notes: item.notes,
-    evidence: numberedByPlace(item.evidenceRequirements),
+    evidence: item.evidenceRequirements.map((entry, index) => ({ ...entry, sortOrder: index })),
     predecessorItemIds: item.predecessors.map((entry) => entry.id),
     fulfillmentIds: item.evidenceRequirements.flatMap((entry) => entry.fulfillment?.id ?? []),
   };
-}
-
-/** No two pieces of evidence of a step may share a `sortOrder`, so each takes its place in the list as it is sent. */
-function numberedByPlace(evidence: InstructionEvidenceDraft[]) {
-  return evidence.map((entry, sortOrder) => ({ ...entry, sortOrder }));
 }
 
 function InstructionItemGroupField({
@@ -259,6 +256,8 @@ function InstructionItemEvidenceFields({
                 id: generateDraftId(),
                 description: '',
                 documentCategory: 'photo',
+                // The list's length can be taken: an entry keeps its place when one before it is removed.
+                sortOrder: Math.max(-1, ...current.map((entry) => entry.sortOrder)) + 1,
               },
             ])
           }

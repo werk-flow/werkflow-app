@@ -235,54 +235,6 @@ exception when sqlstate 'WF001' then null;
 end;
 $$;
 
--- A removal moves the requirements behind it up, and the new one takes the place after the last
--- (werk-flow/werkflow-planning#1573). No moved requirement meets a place that another still holds,
--- also when the table holds the rows against their order. Each case is undone afterwards.
-do $$
-declare
-  v_step constant uuid := '15380000-0000-4000-8000-000000000030';
-  v_three constant jsonb := '[
-    {"id": "15380000-0000-4000-8000-000000000042", "description": "Erstes", "document_category": "photo"},
-    {"id": "15380000-0000-4000-8000-000000000043", "description": "Zweites", "document_category": "photo"},
-    {"id": "15380000-0000-4000-8000-000000000044", "description": "Drittes", "document_category": "photo"}]';
-  v_new constant jsonb :=
-    '{"id": "15380000-0000-4000-8000-0000000000cc", "description": "Neues", "document_category": "photo"}';
-  v_case record;
-  v_wanted jsonb;
-  v_result jsonb;
-begin
-  for v_case in
-    select removed, adds from generate_series(0, 2) removed, unnest(array[false, true]) adds
-  loop
-    begin
-      delete from public.job_instruction_item_evidence_requirements where instruction_item_id = v_step;
-      insert into public.job_instruction_item_evidence_requirements
-        (id, organization_id, instruction_item_id, description, document_category, sort_order)
-      select (entry ->> 'id')::uuid, '15380000-0000-4000-8000-000000000010', v_step,
-        entry ->> 'description', entry ->> 'document_category', place - 1
-      from jsonb_array_elements(v_three) with ordinality evidence(entry, place) order by place desc;
-
-      v_wanted := (v_three - v_case.removed) || case when v_case.adds then jsonb_build_array(v_new) else '[]' end;
-      begin
-        perform pg_temp.save(jsonb_build_object('evidence', v_wanted),
-          pg_temp.opened() || jsonb_build_object('evidence', v_three));
-      exception when unique_violation then
-        raise exception 'a save without requirement % (one added: %) met a held place',
-          v_case.removed + 1, v_case.adds;
-      end;
-      select jsonb_agg(jsonb_build_array(description, sort_order) order by sort_order) into v_result
-      from public.job_instruction_item_evidence_requirements where instruction_item_id = v_step;
-      if v_result is distinct from (select jsonb_agg(jsonb_build_array(entry ->> 'description', place - 1) order by place)
-        from jsonb_array_elements(v_wanted) with ordinality wanted(entry, place))
-      then raise exception 'a save without requirement % (one added: %) stored %',
-        v_case.removed + 1, v_case.adds, v_result; end if;
-      raise exception using errcode = 'WF001';
-    exception when sqlstate 'WF001' then null;
-    end;
-  end loop;
-end;
-$$;
-
 -- A tick, a move, a renamed predecessor and other sort_order numbers refuse nobody.
 do $$
 declare

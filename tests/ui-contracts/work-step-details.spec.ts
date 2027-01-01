@@ -47,8 +47,8 @@ test('a piece of evidence replaced in one save shares no place with another, and
   await expectHeldWrite(page, 'updateInstructionItemDetails');
   expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
     evidence: [
-      { id: 'evidence-2', description: 'Druckprotokoll', documentCategory: 'report', sortOrder: 0 },
-      { description: 'Foto vom Raum', documentCategory: 'photo', sortOrder: 1 },
+      { id: 'evidence-2', description: 'Druckprotokoll', documentCategory: 'report', sortOrder: 1 },
+      { description: 'Foto vom Raum', documentCategory: 'photo', sortOrder: 2 },
     ],
   });
   await answerHeldWrite(page, 'not_authorized');
