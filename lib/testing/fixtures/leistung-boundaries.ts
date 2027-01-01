@@ -133,14 +133,7 @@ const fields = {
   taxRateBasisPoints: 1900,
 } as const;
 const price = { validFrom: '2026-12-01', salePriceCents: 18900, costRateCents: 9500 };
-// An existing Leistung's changes: its unit stays as created.
-const edit = {
-  leistungNumber: fields.leistungNumber,
-  name: fields.name,
-  description: fields.description,
-  kind: fields.kind,
-  taxRateBasisPoints: fields.taxRateBasisPoints,
-};
+const edit = { description: { _expected: '', value: fields.description } };
 
 // A field worker never creates, changes or reads a Leistung or its price.
 signInAs(world, 'employee');
@@ -168,6 +161,8 @@ await assertRefused(
       () => setLeistungArchived({ leistungId: foreignLeistungId, archived: true }),
     ],
     ['updateLeistung archived', () => updateLeistung({ ...edit, leistungId: archivedLeistungId })],
+    ['unchanged archived Leistung', () => updateLeistung({ leistungId: archivedLeistungId })],
+    ['unchanged foreign Leistung', () => updateLeistung({ leistungId: foreignLeistungId })],
   ],
   { success: false, error: 'leistung_not_found' },
   'reads',
@@ -223,13 +218,69 @@ assert.deepEqual(
   { organization: added[1]?.organization_id, sale: added[1]?.sale_price_cents, by: added[1]?.created_by },
   { organization: ORGANIZATION_A, sale: 18900, by: CALLER_ID },
 );
-// A unit a client still sends never reaches the database: the Leistung keeps its unit.
-assert.deepEqual(
-  await updateLeistung(Object.assign({ ...edit, leistungId: ownLeistungId }, { unit: 'flat_rate' })),
-  { success: true, leistungId: ownLeistungId, updatedAt: stamp },
+
+const current = tableRows(world, 'leistungen').find((row) => row.id === ownLeistungId);
+assert.ok(current);
+const saved = { success: true, leistungId: ownLeistungId, updatedAt: stamp };
+const descriptionEdit = { ...edit, leistungId: ownLeistungId };
+// The other editor changes the rate just before the description write reaches the row.
+world.beforeNextWrite = () => {
+  current.tax_rate_basis_points = 700;
+};
+assert.deepEqual(await updateLeistung(descriptionEdit), saved);
+assert.equal(
+  current.tax_rate_basis_points,
+  700,
+  "editing only the description keeps a colleague's new tax rate",
 );
-const changed = tableRows(world, 'leistungen').find((row) => row.id === ownLeistungId);
-assert.deepEqual([changed?.name, changed?.unit], ['Wartung Gastherme', 'hour']);
+assert.equal(current.description, fields.description);
+assert.equal(current.updated_by, CALLER_ID);
+
+// A repeat and an unchanged form return the stored stamp without touching the row.
+current.updated_by = null;
+assert.deepEqual(await updateLeistung(descriptionEdit), saved);
+assert.equal(current.updated_by, null);
+assert.deepEqual(await updateLeistung({ leistungId: ownLeistungId }), saved);
+assert.equal(current.updated_by, null);
+
+// One stale field refuses the whole edit, even when the other field still matches.
+assert.ok(typeof current.name === 'string');
+const rename = { name: { _expected: current.name, value: fields.name }, leistungId: ownLeistungId };
+const competing = { ...rename, taxRateBasisPoints: { _expected: 1900, value: 0 } } as const;
+await assertRefused(
+  world,
+  [['competing edit', () => updateLeistung(competing)]],
+  { success: false, error: 'leistung_changed' },
+  'reads',
+);
+world.failingTables.add('leistungen');
+assert.deepEqual(await updateLeistung({ leistungId: ownLeistungId }), {
+  success: false,
+  error: 'save_failed',
+});
+world.failingTables.delete('leistungen');
+
+// The comparison keeps spaces and an unrecognized rate. A unit a client sends stays ignored.
+current.description = '  A ';
+current.tax_rate_basis_points = 1600;
+const changes = {
+  ...rename,
+  leistungNumber: { _expected: 'L-100', value: fields.leistungNumber },
+  description: { _expected: '  A ', value: '' },
+  kind: { _expected: 'arbeit', value: fields.kind },
+  taxRateBasisPoints: { _expected: 1600, value: fields.taxRateBasisPoints },
+  unit: 'flat_rate',
+} as const;
+assert.deepEqual(await updateLeistung(changes), saved);
+assert.deepEqual(
+  current,
+  leistung(ownLeistungId, ORGANIZATION_A, {
+    leistung_number: fields.leistungNumber,
+    name: fields.name,
+    kind: fields.kind,
+    updated_by: CALLER_ID,
+  }),
+);
 assert.deepEqual(await setLeistungArchived({ leistungId: ownLeistungId, archived: true }), {
   success: true,
   leistungId: ownLeistungId,

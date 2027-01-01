@@ -122,31 +122,57 @@ export async function updateLeistung(
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     const admin = createSupabaseAdminClient();
-    const { data, error } = await admin
+    const fields = [
+      ['leistung_number', input.leistungNumber],
+      ['name', input.name],
+      ['description', input.description],
+      ['kind', input.kind],
+      ['tax_rate_basis_points', input.taxRateBasisPoints],
+    ] as const;
+    const changes = fields.flatMap(([column, change]) =>
+      change && change.value !== change._expected ? [{ column, ...change }] : [],
+    );
+    if (changes.length > 0) {
+      const update = admin
+        .from('leistungen')
+        .update({
+          ...Object.fromEntries(changes.map(({ column, value }) => [column, value])),
+          updated_by: userId,
+        })
+        .eq('organization_id', orgId)
+        .eq('id', input.leistungId)
+        .is('archived_at', null);
+      for (const { column, _expected } of changes) update.eq(column, _expected);
+      const { data, error } = await update.select('id, updated_at');
+      if (error?.code === '23505') return { success: false, error: 'leistung_number_taken' };
+      if (error) {
+        logError('updateLeistung: update failed', error);
+        return { success: false, error: 'save_failed' };
+      }
+      const [updated] = data;
+      if (updated) {
+        revalidatePath(LEISTUNGEN_PATH);
+        return { success: true, leistungId: updated.id, updatedAt: updated.updated_at };
+      }
+    }
+
+    // An unchanged form or a repeat after a lost answer still needs the current list and stamp.
+    const { data: current, error } = await admin
       .from('leistungen')
-      .update({
-        leistung_number: input.leistungNumber,
-        name: input.name,
-        description: input.description,
-        kind: input.kind,
-        tax_rate_basis_points: input.taxRateBasisPoints,
-        updated_by: userId,
-      })
+      .select('id, updated_at, leistung_number, name, description, kind, tax_rate_basis_points')
       .eq('organization_id', orgId)
       .eq('id', input.leistungId)
       .is('archived_at', null)
-      .select('id, updated_at');
-    if (error?.code === '23505') return { success: false, error: 'leistung_number_taken' };
+      .maybeSingle();
     if (error) {
-      logError('updateLeistung: update failed', error);
+      logError('updateLeistung: read failed', error);
       return { success: false, error: 'save_failed' };
     }
-    // The Leistung's stamp is its transaction's start time, which its signal carries too: the saving
-    // tab skips that echo (lib/realtime/own-writes.ts).
-    const [updated] = data;
-    if (!updated) return { success: false, error: 'leistung_not_found' };
+    if (!current) return { success: false, error: 'leistung_not_found' };
+    if (changes.some(({ column, value }) => current[column] !== value))
+      return { success: false, error: 'leistung_changed' };
     revalidatePath(LEISTUNGEN_PATH);
-    return { success: true, leistungId: updated.id, updatedAt: updated.updated_at };
+    return { success: true, leistungId: current.id, updatedAt: current.updated_at };
   } catch (error) {
     logError('updateLeistung: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
