@@ -17,6 +17,7 @@ tags:
 - scrollUntilVisible:
     element: .*Heizung warten.*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Heizung warten.*
 - assertVisible:
     id: screen-einsatz
@@ -28,6 +29,7 @@ tags:
 - scrollUntilVisible:
     element: Arbeitszeit starten
     centerElement: true
+    timeout: 60000
 - assertVisible: Nicht eingestempelt
 - tapOn:
     text: Arbeitszeit starten
@@ -36,10 +38,12 @@ tags:
 - assertVisible: Arbeitszeit beenden
 - scrollUntilVisible:
     element: Erledigt, Gasleitung auf Dichtheit geprüft
+    timeout: 60000
 # An iPhone counts what lies under the bottom bars as visible, so the document comes to the middle first.
 - scrollUntilVisible:
     element: Schaltplan Therme.pdf
     centerElement: true
+    timeout: 60000
 - evalScript: ${output.before = json(http.get('http://localhost:4698/stand-in/documents').body)}
 - tapOn: Schaltplan Therme.pdf
 # The browser covers the app now, so the flow asks the server and comes back.
@@ -56,6 +60,7 @@ tags:
 - scrollUntilVisible:
     element: .*Waschbecken tauschen.*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Waschbecken tauschen.*
 - assertVisible:
     id: screen-einsatz
@@ -63,6 +68,7 @@ tags:
 - scrollUntilVisible:
     element: Zu diesem Auftrag wechseln
     centerElement: true
+    timeout: 60000
 - assertVisible: Heizung warten · AUF-2026-1 · .*
 - tapOn:
     text: Zu diesem Auftrag wechseln
@@ -71,16 +77,19 @@ tags:
 - assertVisible: Arbeitszeit beenden
 - scrollUntilVisible:
     element: Noch keine Arbeitsschritte vorhanden.
+    timeout: 60000
 - tapOn: Zurück
 - assertVisible:
     id: screen-heute
 - scrollUntilVisible:
     element: .*Heizung warten, .*
     centerElement: true
+    timeout: 60000
 - tapOn: .*Heizung warten, .*
 - assertVisible: Offline · Stand ..:..
 - scrollUntilVisible:
     element: Dokumente kannst du nur mit Netz öffnen.
+    timeout: 60000
 - tapOn: Zurück
 # A job that is not planned today is not on the phone.
 - runFlow:
@@ -98,6 +107,7 @@ tags:
 - scrollUntilVisible:
     element: Arbeitszeit beenden
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: Arbeitszeit beenden
     enabled: true

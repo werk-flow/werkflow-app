@@ -50,10 +50,12 @@ tags:
       - assertNotVisible: App aktualisieren
 - scrollUntilVisible:
     element: Wartet auf Update
+    timeout: 60000
 - assertVisible: Noch nicht übertragen
 - assertNotVisible: Jetzt senden
 - scrollUntilVisible:
     element: Abmelden
+    timeout: 60000
 - tapOn: Abmelden
 - assertVisible: Deine Zeiterfassung läuft noch
 - assertNotVisible: Erfassung beenden

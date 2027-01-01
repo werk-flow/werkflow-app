@@ -1,6 +1,6 @@
 // Rule test: a phone flow keeps its screen and its device test on Android and iOS
 // (docs/technical/architecture.md, "Run the app on a device"; werk-flow/werkflow-planning#699).
-// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/** apps/mobile/e2e/steps/**
+// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/** apps/mobile/e2e/steps/** apps/mobile/e2e/updates/**
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -240,7 +240,7 @@ const uncheckedAddresses = (source: string): string[] =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
   );
 
-const readFlows = (name: 'flows' | 'steps'): Map<string, string> => {
+const readFlows = (name: 'flows' | 'steps' | 'updates'): Map<string, string> => {
   const folder = join(repositoryRoot, 'apps/mobile/e2e', name);
   return new Map(readdirSync(folder).map((file) => [file, readFileSync(join(folder, file), 'utf8')]));
 };
@@ -313,6 +313,24 @@ test('no flow names a visit by its bare title or expects an iPhone to ask before
   const openVisit = steps.get('open-visit.yaml') ?? '';
   expect(failsOnIphone(openVisit.replace('Open|Einsatz', 'Open'))).toBe(true);
   expect(failsOnIphone(openVisit.replace(ASKED_ONCE, '- tapOn: Open\n'))).toBe(true);
+});
+
+// A swipe takes a busy phone up to 7 seconds and a long page several of them, so Maestro's own 20 seconds can end
+// a scroll that has its target in view and only centres it.
+const hurriedScrolls = (source: string): string[] =>
+  source.match(/^( *)- scrollUntilVisible:\n(?!(?:\1 {4}.*\n)*?\1 {4}timeout: [6-9]0000\n)/gm) ?? [];
+
+test('every scroll gives a slow phone the minute the other waits give it', () => {
+  const sources = (['flows', 'steps', 'updates'] as const).flatMap((name) => [...readFlows(name)]);
+  expect(
+    sources.flatMap(([name, source]) => hurriedScrolls(source).map(() => name)),
+    'Add `timeout: 60000` to each scrollUntilVisible of these files.',
+  ).toEqual([]);
+  const scroll = '- scrollUntilVisible:\n    element: Mehr\n';
+  expect(hurriedScrolls(`${scroll}    timeout: 60000\n`)).toEqual([]);
+  expect(
+    hurriedScrolls(`${scroll}- extendedWaitUntil:\n    visible: Mehr\n    timeout: 60000\n`),
+  ).toHaveLength(1);
 });
 
 // Without the pulls the flow still passes on a phone, and nothing else pulls Heute without signal.

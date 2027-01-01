@@ -7,6 +7,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Name, Pflichtfeld
     centerElement: true
+    timeout: 60000
 - tapOn: Name, Pflichtfeld
 - inputText: Test
 - assertVisible: Test
@@ -14,10 +15,12 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Entscheidung, Pflichtfeld.*Entscheidung wählen
     centerElement: true
+    timeout: 60000
 - tapOn: Entscheidung, Pflichtfeld.*Entscheidung wählen
 - tapOn: Bestätigt
 - scrollUntilVisible:
     element: Unterschrift starten
+    timeout: 60000
 - tapOn: Unterschrift starten
 - assertVisible: Unterschrift zeichnen
 - swipe:

@@ -5,6 +5,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Titel, Pflichtfeld
     centerElement: true
+    timeout: 60000
 - tapOn: Titel, Pflichtfeld
 - inputText: Dichtung getauscht
 - assertVisible: Dichtung getauscht
@@ -13,6 +14,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: Löschen
     speed: 70
+    timeout: 60000
 - tapOn: Als Entwurf speichern
 - assertVisible: Bitte beschreibe die ausgeführten Arbeiten\.
 - assertVisible: Ausgeführte Arbeiten, Pflichtfeld

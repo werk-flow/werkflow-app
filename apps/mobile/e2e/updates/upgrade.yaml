@@ -22,6 +22,7 @@ name: Keep unsent time through installation, update and rollback
       RECEIPT: proof-2-embedded-none-3
 - scrollUntilVisible:
     element: Jetzt senden
+    timeout: 60000
 - evalScript: ${output.offline = json(http.get('http://localhost:4698/stand-in/time').body)}
 - assertTrue: ${output.offline.recorded === 0}
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
