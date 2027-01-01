@@ -28,6 +28,31 @@ async function archive(page: Page, entity: 'Ansprechpartner' | 'Einsatzort'): Pr
   await expect(edit).toHaveCount(0);
 }
 
+test('a refused contact archive returns the contact with the reason', async ({ page }) => {
+  const main = page.getByRole('main');
+  const archived = main.getByRole('button', { name: 'Archiviert (1)', exact: true });
+  await archive(page, 'Ansprechpartner');
+  // The closed line says that the archive is still being saved.
+  await expect(main.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(1);
+  await archived.click();
+  await expect(
+    main.getByRole('button', { name: 'Ansprechpartner wiederherstellen', exact: true }),
+  ).toBeDisabled();
+  await expectHeldWrite(page, 'update-client-contact');
+  await expect(main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true })).toBeEnabled();
+  await expect(main.getByRole('alert')).toHaveCount(0);
+
+  await answerHeldWrite(page, 'not_authorized');
+  await expect(main.getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true })).toBeEnabled();
+  await expect(archived).toHaveCount(0);
+  // The reason stands with the contacts, not with the sites.
+  await expect(main.getByRole('region', { name: 'Ansprechpartner' }).getByRole('alert')).toHaveText(
+    'Du hast keine Berechtigung für diese Aktion.',
+  );
+  await expect(main.getByRole('alert')).toHaveCount(1);
+  expect(await page.evaluate(() => window.uiContractClientRelations.contacts[0]?.isActive)).toBe(true);
+});
+
 test('the work of a customer filters by its state, and no filter asks for the customer again', async ({
   page,
 }) => {
@@ -386,6 +411,38 @@ test('a contact email that is not one address marks the field, focuses it and se
   await expect(fieldError).toHaveCount(0);
   await save.click();
   await expectHeldWrite(page, 'update-client-contact');
+});
+
+test('a contact whose site is gone can be saved without one', async ({ page }) => {
+  await page.evaluate(() => {
+    const relations = window.uiContractClientRelations;
+    relations.contacts = relations.contacts.map((contact) => ({
+      ...contact,
+      siteId: 'contract-site',
+      siteRole: 'mieter',
+    }));
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  });
+  await page.getByRole('main').getByRole('button', { name: 'Ansprechpartner bearbeiten' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+  const site = dialog.getByRole('combobox', { name: 'Einsatzort', exact: true });
+  const role = dialog.getByText('Rolle am Einsatzort', { exact: true });
+  const error = dialog.getByText('Der Einsatzort wurde nicht gefunden.');
+  await expect(role).toBeVisible();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-contact');
+  await answerHeldWrite(page, 'site_not_found');
+  await expect(error).toBeVisible();
+  await site.click();
+  await page.getByRole('option', { name: 'Keiner' }).click();
+  await expect(error).toHaveCount(0);
+  await expect(role).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'update-client-contact', 'update-client-contact');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toMatchObject({
+    input: { siteId: null, siteRole: null },
+  });
 });
 
 test('a taken site number stays marked until the number changes', async ({ page }) => {
