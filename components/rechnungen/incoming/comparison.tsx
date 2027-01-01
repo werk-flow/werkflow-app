@@ -13,6 +13,7 @@ import { formatEuroCents } from '@/lib/document-rendering/format';
 import {
   comparisonQuantityText,
   countedUnitLabel,
+  currentComparison,
   decimalPriceText,
   describeComparison,
 } from '@/lib/incoming-invoices/comparison-findings';
@@ -175,18 +176,22 @@ function orderLabels(shown: SupplierInvoiceComparison) {
   const counts = new Map<string, number>();
   for (const label of orders.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
   let index = 0;
-  for (const [id, label] of orders)
-    if ((counts.get(label) ?? 0) > 1) orders.set(id, label + ' (' + ++index + ')');
+  for (const [id, label] of orders) {
+    if ((counts.get(label) ?? 0) < 2) continue;
+    let numbered;
+    do numbered = label + ' (' + ++index + ')';
+    while (counts.has(numbered));
+    orders.set(id, numbered);
+  }
   return orders;
 }
 
 function ComparisonSection({ record, read, linkOrder }: Props) {
   const answer = read ? use(read) : null;
-  // A decision raises the record's version and keeps its values, so only a later revision proves that
-  // the comparison describes other values than the ones on screen.
-  const newer = answer?.lines.some((line) => line.invoice_version > record.version);
-  const current = newer ? null : answer;
-  const { shown, stale } = useGroupRead(current, record.id + record.version);
+  const { shown, stale } = useGroupRead(
+    currentComparison(answer, record.version),
+    record.id + record.version,
+  );
   const wide = useMediaQuery('(min-width: 48rem)');
   if (!shown)
     return (

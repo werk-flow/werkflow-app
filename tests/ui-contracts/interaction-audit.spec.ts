@@ -61,6 +61,18 @@ test('a control whose own press makes it inert still needs press feedback', asyn
   ]);
 });
 
+test('a control covered between arming and the press still fails, and its breach names the cover', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setContent(
+    `<style>button {width:100px;height:44px;background:white} button:active {background:black} div {position:fixed;inset:0}</style><button>Los</button>${AFTER_ARMING("const cover = document.createElement('div'); cover.dataset.slot = 'planted-overlay'; document.body.append(cover);")}`,
+  );
+  expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([
+    expect.stringMatching(/^press\|.* — covered by fixed div\[data-slot="planted-overlay"\]$/),
+  ]);
+});
+
 test('a control hidden only from assistive technology after its capture is still pressed', async ({
   page,
 }) => {
@@ -179,6 +191,14 @@ test('a desktop probe neither drags nor commits its press', async ({ page }) => 
   expect(await measureInteractions(page, { ...identity, width: 1280 })).toEqual([]);
   expect(await interactionRoot(page).getAttribute('data-dragged')).toBeNull();
   expect(await interactionRoot(page).getAttribute('data-committed')).toBeNull();
+});
+
+test('an ARIA option still needs press feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setContent(
+    `<style>div {width:100px;height:44px;background:white;outline:none}</style><div role="option">Auswahl</div>`,
+  );
+  expect(await measureInteractions(page, identity)).toEqual([expect.stringContaining('press|')]);
 });
 
 test('offscreen feedback cannot pass as a visible first-frame change', async ({ page }) => {

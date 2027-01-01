@@ -14,7 +14,7 @@ import { PageActionUnavailable } from '@/components/shared/page-action';
 import { AnfragenContentSkeleton } from '@/components/loading-states/anfragen-page-skeleton';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
-import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
+import { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
 
 async function requestList({
   activeOrgId,

@@ -26,7 +26,7 @@ import { SubpageHeader } from '@/components/shared/subpage-header';
 import { readLatestAiDraftVersion } from '@/lib/ai/drafts';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
-import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
+import { getManagerAssigneeOptions } from '@/lib/members/manager-assignees';
 import { offerAiDraftNote, type OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import { readSentRevision } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';

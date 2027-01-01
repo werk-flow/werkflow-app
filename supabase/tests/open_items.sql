@@ -141,7 +141,7 @@ begin
         '{"total":1,"has_any":true}');
     end if;
   end loop;
-  perform app_private.expect_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(201), 2, 1000, 'Preis');
+  perform public.expect_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(201), 2, 1000, 'Preis');
 end $$;
 
 -- The list: its order, who is on it, what each row says, search and pages.
@@ -229,7 +229,7 @@ begin
   execute read into choices using pg_temp.bill(204);
   perform pg_temp.expect('the open invoices of the supplier', choices,
     '[["L-202", 23800, false], ["L-201", 11900, false], ["L-203", 3570, false]]');
-  perform app_private.settle_expected_supplier_credit(office, org, gen_random_uuid(), (
+  perform public.settle_expected_supplier_credit(office, org, gen_random_uuid(), (
     select id from public.supplier_expected_credits where supplier_invoice_id = pg_temp.bill(201)), 'received', 1000,
     pg_temp.bill(204), 2);
   execute read into choices using pg_temp.bill(204);
@@ -428,9 +428,9 @@ begin
       when 'set-off' then perform public.set_off_supplier_credit(office, org, gen_random_uuid(), pg_temp.bill(204),
         pg_temp.bill(201), 100);
       when 'decision' then perform pg_temp.decide(205, 'approve');
-      when 'expected credit' then perform app_private.expect_supplier_credit(office, org, gen_random_uuid(),
+      when 'expected credit' then perform public.expect_supplier_credit(office, org, gen_random_uuid(),
         pg_temp.bill(202), 2, 1000, 'Preis');
-      when 'entry' then perform app_private.settle_expected_supplier_credit(office, org, gen_random_uuid(), (
+      when 'entry' then perform public.settle_expected_supplier_credit(office, org, gen_random_uuid(), (
         select id from public.supplier_expected_credits where supplier_invoice_id = pg_temp.bill(202)), 'given_up', 1000,
         p_reason => 'Kulanz');
     end case;
