@@ -46,6 +46,7 @@ const INVENTORY_WRITE_REFUSALS = new Set([
   'invalid_input',
   'location_required_for_initial_stock',
   'item_not_found',
+  'item_changed',
   'category_not_found',
   'supplier_not_found',
   'location_not_found',
