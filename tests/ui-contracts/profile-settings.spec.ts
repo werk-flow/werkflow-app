@@ -234,6 +234,20 @@ test('a failed shell refresh keeps the draft inert even after an older browser r
   await expect(firstName(page)).toHaveValue('Marlene');
 });
 
+test('a failed refresh holds an open crop, and its retry keeps the chosen picture', async ({ page }) => {
+  await openProfile(page, { stylesheet: true });
+  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
+  await expect(save).toBeEnabled();
+  await page
+    .getByRole('button', { name: 'Profil nicht verfügbar', includeHidden: true })
+    .dispatchEvent('click');
+  // The dialog lies outside the page's inert groups, so it holds its own save.
+  await expect(save).toBeDisabled();
+  await cropDialog(page).getByRole('button', RETRY).click();
+  await expect(save).toBeEnabled();
+});
+
 test('a refused picture with a failed cleanup can be deleted after closing the crop', async ({ page }) => {
   await openProfile(page, { stylesheet: true });
   await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
@@ -289,9 +303,6 @@ for (const source of ['browser', 'browser failure', 'shell failure'] as const)
         .getByRole('button', { name: 'Profil nicht verfügbar', includeHidden: true })
         .dispatchEvent('click');
     if (source !== 'shell failure') await failShell();
-    // The dialog lies outside the page's inert groups, so it holds its own save.
-    if (source !== 'shell failure')
-      await expect(cropDialog(page).getByRole('button', { name: 'Profilbild speichern' })).toBeDisabled();
     await page.evaluate((hold) => {
       // Even two people with the same name must never share a draft.
       window.profileWorld.row.id = '20000000-0000-4000-8000-0000000000c2';

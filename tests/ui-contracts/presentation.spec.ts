@@ -71,7 +71,7 @@ test(
 );
 
 test(
-  'a phone opens a cut record title and shows the quick actions and the way to edit a value',
+  'a phone opens a cut record title and shows the quick actions; a value shows its edit button there, and on desktop on hover',
   { annotation: { type: 'fixture', description: 'interaction-registry' } },
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
@@ -87,10 +87,12 @@ test(
     for (const name of ['Anrufen', 'Route'])
       await expect(record.getByRole('link', { name, exact: true })).toBeVisible();
     await page.mouse.move(0, 0);
-    await expect(page.getByRole('button', { name: 'Bezeichnung bearbeiten', exact: true })).toHaveCSS(
-      'opacity',
-      '1',
-    );
+    const edit = page.getByRole('button', { name: 'Bezeichnung bearbeiten', exact: true });
+    await expect(edit).toHaveCSS('opacity', '1');
+    await page.setViewportSize({ width: 1280, height: 812 });
+    await expect(edit).toHaveCSS('opacity', '0');
+    await edit.hover();
+    await expect(edit).toHaveCSS('opacity', '1');
   },
 );
 

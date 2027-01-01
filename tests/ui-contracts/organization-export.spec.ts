@@ -123,6 +123,8 @@ test('a part with a missing original says why and is not built again, while a fa
 });
 
 test('a refused start keeps the reason at the button', async ({ page }) => {
+  // The first export starts from an empty history.
+  await renderRead(page, []);
   const start = page.getByRole('button', { name: /Export starten/ });
   await start.click();
   await expectHeldWrite(page, 'start-export');

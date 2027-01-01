@@ -27,6 +27,26 @@ const save = (page: Page) =>
     .getByRole('form', { name: 'Über den Betrieb', exact: true })
     .getByRole('button', { name: 'Speichern', exact: true });
 
+test('the knowledge page and the organization lead to each other, and a failed membership read offers its retry', async ({
+  page,
+}) => {
+  await openKnowledge(page);
+  const main = page.getByRole('main');
+  const title = main.getByRole('heading', { level: 1 });
+  await main.getByRole('link', { name: 'Zurück zu Organisation', exact: true }).click();
+  await expect(title).toHaveText('Organisation');
+  await page.evaluate(() => window.sidebarSettingsLoaded?.());
+  await main.getByRole('link', { name: ORGANIZATION_MEMORY_LINK, exact: true }).click();
+  await expect(title).toHaveText(ORGANIZATION_MEMORY_LINK);
+  await page.evaluate(() => {
+    window.sidebarSettingsFailed = true;
+    window.sidebarSettingsLoaded?.();
+  });
+  await expect(main.getByRole('textbox')).toHaveCount(0);
+  await expect(title).toHaveText(ORGANIZATION_MEMORY_LINK);
+  await expect(main.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeEnabled();
+});
+
 test('a refused approval stays at its proposal, leaving the other decision and the draft intact', async ({
   page,
 }) => {
