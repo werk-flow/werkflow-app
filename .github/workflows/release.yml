@@ -321,7 +321,7 @@ jobs:
       - name: Apply pending migrations to PROD
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
-        run: supabase db push --include-all --db-url "$DATABASE_URL"
+        run: python3 .github/scripts/push-migrations.py
 
       # The script names the functions and turns JWT verification off by name; rollback.yml
       # deploys an older commit's functions through it. A flag, not supabase/config.toml: CI's
