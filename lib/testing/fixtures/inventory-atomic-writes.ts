@@ -206,7 +206,8 @@ expect(await upsertInventoryItem({ ...createInput, attemptKey: OPERATION })).toM
 });
 // The keyed call names no article: its other values are the keyless call's.
 expect(rpcCalls.map(({ name }) => name)).toEqual(['create_inventory_item_once']);
-expect({ ...rpcCalls[0]?.args, p_item_id: null }).toEqual({ ...keyless, p_attempt_key: OPERATION });
+expect(keyless).toEqual({ ...rpcCalls[0]?.args, p_item_id: null, p_attempt_key: undefined });
+expect(rpcCalls[0]?.args).toMatchObject({ p_attempt_key: OPERATION });
 expect(rpcCalls[0]?.args).not.toHaveProperty('p_item_id');
 expect(tableWrites).toBe(0);
 
