@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as lifecycle from '@/components/auftraege/lifecycle/work-lifecycle-card-sections';
 import { firstOpenWorkspace } from '../../tests/ui-contracts/example-handover';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
+import { DEFAULT_STALE_NOTICE } from '@/components/shared/stale-region';
+import * as groupRead from '@/hooks/use-group-read';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
@@ -169,7 +171,18 @@ test('a stale project step leaves first-job creation and handover available outs
   }
 });
 
-function completedProject(reviewer: boolean) {
+const projectWorkspace: WorkHandoverWorkspace = {
+  ...firstOpenWorkspace(false),
+  targetType: 'project',
+  targetId: 'project',
+};
+
+function completedProject(
+  reviewer: boolean,
+  handoverWorkspace: WorkHandoverWorkspace | 'not_reviewer' | null = reviewer
+    ? projectWorkspace
+    : 'not_reviewer',
+) {
   return renderDetails(
     projectPage('execution_complete', [job], true, {
       lifecycleSnapshot: snapshot({
@@ -177,9 +190,7 @@ function completedProject(reviewer: boolean) {
         targetId: 'project',
         executionState: 'execution_complete',
       }),
-      handoverWorkspace: reviewer
-        ? { ...firstOpenWorkspace(false), targetType: 'project', targetId: 'project' }
-        : 'not_reviewer',
+      handoverWorkspace,
     }),
   );
 }
@@ -190,7 +201,75 @@ test('only the project reviewer sees the handover link as the next step, exactly
   expect(page.includes('Nächster Schritt: Übergabe prüfen')).toBe(true);
   expect(page.split(href)).toHaveLength(2);
   expect(page.indexOf(href)).toBeLessThan(page.indexOf('Aufträge in diesem Projekt'));
-  expect(completedProject(false).includes(href)).toBe(false);
+  const other = completedProject(false);
+  expect(other.includes(href)).toBe(false);
+  expect(other).toContain('Nächster Schritt: Ausführung abgeschlossen');
+});
+
+test('a released Übergabe stays open to look at, and is no next step', () => {
+  const page = renderDetails(
+    projectPage('handed_over', [job], true, {
+      lifecycleSnapshot: snapshot({
+        targetType: 'project',
+        targetId: 'project',
+        executionState: 'handed_over',
+      }),
+      handoverWorkspace: { ...projectWorkspace, executionState: 'handed_over', packageState: 'released' },
+    }),
+  );
+  expect(page.split('href="/auftraege/projekt/PRJ-2026-001/uebergabe"')).toHaveLength(2);
+  expect(page.split('data-testid="work-handover-summary"')[1]).toContain('>Übergabe ansehen<');
+});
+
+test('a failed refresh keeps the last Übergabe with its retry, and recommends it no longer', () => {
+  const read = groupRead.useGroupRead;
+  const last = spyOn(groupRead, 'useGroupRead').mockImplementation((value, key) => {
+    const answer = read(value, key);
+    // The only failed read of this page is the Übergabe's. Its last answer for this project stays.
+    return value === null && key === 'project'
+      ? { shown: projectWorkspace as never, stale: { ...answer.stale, stale: true } }
+      : answer;
+  });
+  try {
+    const page = completedProject(true, null);
+    expect(page).toContain('Nächster Schritt: Ausführung abgeschlossen');
+    const kept = page.split('data-testid="work-handover-summary"');
+    expect(kept).toHaveLength(2);
+    const region = kept[0]?.slice(kept[0].lastIndexOf('data-stale="true"'));
+    expect(region).toContain(DEFAULT_STALE_NOTICE);
+    expect(region).toContain('>Erneut versuchen<');
+  } finally {
+    last.mockRestore();
+  }
+});
+
+test('a cancelled project keeps its material with the stock actions', () => {
+  const page = renderDetails(
+    projectPage('cancelled', [job], true, {
+      lifecycleSnapshot: snapshot({
+        targetType: 'project',
+        targetId: 'project',
+        executionState: 'cancelled',
+      }),
+    }),
+  );
+  expect(page.split('id="projektmaterial"')[1]).toContain('aria-label="Weitere Materialaktionen"');
+});
+
+test('the office project lists the files of its jobs', () => {
+  const page = renderDetails(
+    projectPage(null, [job], true, {
+      jobDocumentGroups: [
+        {
+          jobId: 'child',
+          jobNumber: 'A-77',
+          jobTitle: 'Kessel tauschen',
+          documents: [contractDocument('child-file', 'Wartungsplan.pdf')],
+        },
+      ],
+    }),
+  );
+  expect(page.split('A-77 · Kessel tauschen')[1]).toContain('1 Datei');
 });
 
 test('the office project shows the site access note and each job’s own team', () => {

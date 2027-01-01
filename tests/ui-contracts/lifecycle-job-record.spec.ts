@@ -77,6 +77,8 @@ test('the project job holds its header, next action, readiness and visit in plac
     await ready.setViewportSize(size);
     const loading = await layout(page);
     const loaded = await layout(ready);
+    // Seen from 2026 the date needs its year, on the phone's narrow column too.
+    await expect(visits.getByText(/15\.01\.2027$/).filter({ visible: true })).toHaveCount(1);
     for (const [name, box] of Object.entries(loaded)) {
       for (const [i, n] of box.entries()) {
         expect(Math.abs(n - (loading[name]?.[i] ?? NaN)), name + ' at ' + width).toBeLessThanOrEqual(8);
