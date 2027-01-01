@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useBanner } from '@/components/ui/banner';
@@ -18,6 +17,7 @@ import {
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
+  useRelationDialog,
   useRelationRows,
   failedRelationDialog,
   relationEdit,
@@ -119,7 +119,7 @@ export function useClientContacts({
   const waitForContacts = useSettleOnChange(contacts);
   const { showBanner } = useBanner();
   const showSaved = () => showBanner({ variant: 'success', message: 'Ansprechpartner gespeichert.' });
-  const [contactDialog, setContactDialog] = useState<ContactDialogState | null>(null);
+  const [contactDialog, setContactDialog, addFailedDialog] = useRelationDialog<ContactDialogState>();
 
   const { active: activeContacts, inactive: inactiveContacts } = splitByActive(contactList.items);
 
@@ -155,7 +155,7 @@ export function useClientContacts({
       if (!result.success && !isStored) {
         // The dialog returns with the entered values and the reason.
         const reopen = (error: string) =>
-          setContactDialog(failedRelationDialog(contactDialog, echo.id, error));
+          addFailedDialog(failedRelationDialog(contactDialog, echo.id, error));
         contactList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }

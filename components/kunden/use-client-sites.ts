@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useBanner } from '@/components/ui/banner';
@@ -17,6 +16,7 @@ import {
   clientRelationErrorMessage,
   getRelationId,
   splitByActive,
+  useRelationDialog,
   useRelationRows,
   failedRelationDialog,
   relationEdit,
@@ -125,7 +125,7 @@ export function useClientSites({
   const waitForSites = useSettleOnChange(sites);
   const { showBanner } = useBanner();
   const showSaved = () => showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
-  const [siteDialog, setSiteDialog] = useState<SiteDialogState | null>(null);
+  const [siteDialog, setSiteDialog, addFailedDialog] = useRelationDialog<SiteDialogState>();
 
   const { active: activeSites, inactive: inactiveSites } = splitByActive(siteList.items);
 
@@ -163,7 +163,7 @@ export function useClientSites({
       // A listed create was saved, also when the answer to its retry got lost.
       const isStored = !opened && isListed(echo.id);
       if (!result.success && !isStored) {
-        const reopen = (error: string) => setSiteDialog(failedRelationDialog(siteDialog, echo.id, error));
+        const reopen = (error: string) => addFailedDialog(failedRelationDialog(siteDialog, echo.id, error));
         siteList.revert([echo.id, ...demoted], clientRelationErrorMessage(result.error), reopen);
         return;
       }

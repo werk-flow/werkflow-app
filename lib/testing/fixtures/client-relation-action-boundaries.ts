@@ -368,7 +368,7 @@ assert.deepEqual(
   { success: false, error: 'site_changed' },
 );
 assert.deepEqual(
-  world.rpcCalls.map((call) => call.args.p_changes),
+  world.rpcCalls.map(({ args }) => ('p_changes' in args ? args.p_changes : args)),
   [
     {
       email: 'petra@example.de',

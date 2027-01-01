@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { RelationAttempt } from '@/lib/clients/relation-attempt';
 import type { OptimisticListItem } from '@/hooks/use-optimistic-list';
 import { CHANGED_MEANWHILE, describeFailure } from '@werkflow/copy/action-messages';
@@ -64,6 +64,23 @@ export type SiteDialogState = {
   error: string | null;
   nameError?: string | null;
 };
+
+/**
+ * The open dialog, with the failed saves that wait behind it. A late failure never replaces newer input: its
+ * dialog, with its values and retry key, opens once the open one closes.
+ */
+export function useRelationDialog<Dialog extends ContactDialogState | SiteDialogState>(): [
+  dialog: Dialog | null,
+  setDialog: (next: Dialog | null) => void,
+  addFailedDialog: (failed: Dialog) => void,
+] {
+  const [dialogs, setDialogs] = useState<readonly Dialog[]>([]);
+  return [
+    dialogs[0] ?? null,
+    (next) => setDialogs(([, ...waiting]) => (next ? [next, ...waiting] : waiting)),
+    (failed) => setDialogs((current) => [...current, failed]),
+  ];
+}
 
 export function failedRelationDialog<Dialog extends ContactDialogState | SiteDialogState>(
   dialog: Dialog,

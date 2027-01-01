@@ -733,6 +733,55 @@ for (const [entity, field, write] of [
     await answerHeldWrite(page, null);
   });
 
+  test(`a late ${entity} failure waits behind a newer draft and keeps its own retry`, async ({ page }) => {
+    const { name, save, dialog } = await createRow(page);
+    const key = await lastAttempt(page);
+    const main = page.getByRole('main', { includeHidden: true });
+    await main.getByRole('button', { name: `${entity} hinzufügen` }).click();
+    await name.fill('Echo');
+    await answerHeldWrite(page, 'transport');
+    await expect(main.getByText('Delta', { exact: true })).toHaveCount(0);
+    await expect(name).toHaveValue('Echo');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(name).toHaveValue('Delta');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    expect(await lastAttempt(page)).toBe(key);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test(`two ${entity} creates that lose their answers each keep their own retry`, async ({ page }) => {
+    const { name, save, dialog } = await createRow(page);
+    const key = await lastAttempt(page);
+    const delta = await page.evaluateHandle(() => window.uiContractWrites.answer);
+    const main = page.getByRole('main', { includeHidden: true });
+    await main.getByRole('button', { name: `${entity} hinzufügen` }).click();
+    await name.fill('Echo');
+    await save.click();
+    await expectHeldWrite(page, write, write);
+    const echo = await page.evaluateHandle(() => window.uiContractWrites.answer);
+    await delta.evaluate((answer) => answer?.('transport'));
+    await expect(name).toHaveValue('Delta');
+    await echo.evaluate((answer) => answer?.('transport'));
+    await expect(main.getByText('Echo', { exact: true })).toHaveCount(0);
+    await expect(name).toHaveValue('Delta');
+    await save.click();
+    await expectHeldWrite(page, write, write, write);
+    expect(await lastAttempt(page)).toBe(key);
+    await expect(name).toHaveValue('Echo');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    // The next read lists the row that Echo saved. Its kept key recognizes it, so no second one is sent.
+    await answerHeldWrite(page, null);
+    await expect(main.getByText('Echo', { exact: true })).toHaveCount(1);
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(main.getByText('Echo', { exact: true })).toHaveCount(1);
+    expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(3);
+  });
+
   test(`a listed ${entity} stays open for its edit when the answer to its retry is lost`, async ({
     page,
   }) => {
