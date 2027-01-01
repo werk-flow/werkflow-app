@@ -5,7 +5,7 @@ import { z } from '@werkflow/contracts/zod';
 import { DRAFT_NO_ACCESS_KEPT_MS } from '@werkflow/domain/draft-limits';
 import { ANSWER, WORDING } from '../customer-decisions/fixtures';
 import { LAGER, LINE, newMaterialPhone, SEAL } from '../material/fixtures';
-import { JOB, quiet } from '../photos/fixtures';
+import { JOB, quiet, sessionOn } from '../photos/fixtures';
 import { app, DONE } from '../visit-outcome/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from './fixtures';
 
@@ -26,18 +26,27 @@ function sharedPhone() {
     [ANNA, BOTH],
     [BEN, BOTH],
   ]);
+  const phone: {
+    memberships: typeof memberships;
+    /** Takes the place of the server's answer to who is there. */
+    answer: (() => Response) | null;
+  } = { memberships, answer: null };
   const send = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (!String(input).endsWith(FIELD_SYNC_ME_PATH)) return base.send(input, init);
+    if (phone.answer) return phone.answer();
     const headers = new Headers(init?.headers);
     const person = headers.get('authorization')?.includes('ben') ? BEN : ANNA;
     const current = memberships.get(person) ?? [];
     const named = headers.get('x-werkflow-organization');
     const organization = current.find((id) => id === named) ?? current[0];
-    return organization
-      ? Response.json(meOf(person, organization))
-      : Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 });
+    if (!organization) return Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 });
+    const me = meOf(person, organization);
+    return Response.json({
+      ...me,
+      memberships: me.memberships.filter((membership) => current.includes(membership.organizationId)),
+    });
   };
-  return { ...base, memberships, send: Object.assign(send, { preconnect: () => undefined }) };
+  return Object.assign(phone, base, { send: Object.assign(send, { preconnect: () => undefined }) });
 }
 type Phone = ReturnType<typeof sharedPhone>;
 type Running = ReturnType<typeof app>;
@@ -231,6 +240,189 @@ test('one lost membership of two stops the work of that organization alone, and 
   expect(sentOf(phone, ANNA, ORGANIZATION)).toHaveLength(8);
   const left = await next.unsent.count({ userId: ANNA, organizationId: ORGANIZATION }, 'organization');
   expect(left.filter(({ kind }) => KINDS.includes(kind))).toEqual([]);
+});
+
+describe('an organization that is not open', () => {
+  /** Anna is in the second organization, and only the first one removes her. */
+  const loseTheOther = (phone: Phone) => void phone.memberships.set(ANNA, [OTHER_ORGANIZATION]);
+  const check = async ({ client }: Running) => {
+    await client.checkAccess();
+    await quiet();
+  };
+  const choose = async ({ client }: Running, organizationId: string) => {
+    expect(await client.chooseOrganization(organizationId)).toBe('chosen');
+    await quiet();
+  };
+  const restart = async (phone: Phone): Promise<Running> => {
+    const next = app(phone);
+    await next.session.restore();
+    return next;
+  };
+
+  test.each([
+    'at once',
+    'from the first answer after a restart',
+    'after a restart, as the database was full',
+  ])('its work is lost %s, and the open one’s goes out in the same session', async (applied) => {
+    const { phone, running } = await unsentInBoth();
+    loseTheOther(phone);
+    let next = running;
+    if (applied.startsWith('from')) {
+      // An app version from before this rule had the same list and stopped nothing.
+      const old = sessionOn(phone);
+      await old.session.restore();
+      await old.client.checkAccess();
+      await quiet();
+      next = await restart(phone);
+      expect(await held(next, ANNA, ORGANIZATION)).toEqual(OPEN);
+      await check(next);
+    } else if (applied === 'at once') await check(next);
+    else {
+      phone.database.phone.meddle = (sql) => {
+        if (/^\s*(UPDATE|DELETE|INSERT)/.test(sql)) throw new Error('database or disk is full');
+      };
+      await check(next);
+      expect(await phone.database.parts.readRefusals()).toContain(ORGANIZATION);
+      phone.database.phone.meddle = () => undefined;
+      next = await restart(phone);
+    }
+    expect(await held(next, ANNA, ORGANIZATION)).toEqual(LOST);
+    expect(await held(next, ANNA, OTHER_ORGANIZATION)).toEqual(OPEN);
+    for (const id of BOTH) expect(await held(next, BEN, id)).toEqual(OPEN);
+    expect(await phone.database.parts.readRefusals()).toBeNull();
+
+    phone.server.reply = () => undefined;
+    await check(next);
+    await next.send();
+    await quiet();
+    expect(next.session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    expect(sentOf(phone, ANNA, OTHER_ORGANIZATION)).toHaveLength(8);
+
+    // Nothing of it goes out when the organization takes her back.
+    phone.memberships.set(ANNA, BOTH);
+    await choose(next, ORGANIZATION);
+    await next.send();
+    await quiet();
+    expect(sentOf(phone, ANNA, ORGANIZATION)).toEqual([]);
+    expect((await held(next, ANNA, ORGANIZATION)).filter((row) => row !== TIME)).toEqual(
+      LOST.filter((row) => row !== TIME),
+    );
+  });
+
+  test('its work leaves the phone seven days later, but for unsent time and another person’s work', async () => {
+    const { phone, running } = await unsentInBoth();
+    loseTheOther(phone);
+    await check(running);
+    setSystemTime(new Date(NOW.getTime() + DRAFT_NO_ACCESS_KEPT_MS - 1));
+    await running.comeBack();
+    expect(await held(running, ANNA, ORGANIZATION)).toEqual(LOST);
+    setSystemTime(new Date(NOW.getTime() + DRAFT_NO_ACCESS_KEPT_MS));
+    await running.comeBack();
+    expect(await held(running, ANNA, ORGANIZATION)).toEqual([TIME]);
+    expect(await held(running, BEN, ORGANIZATION)).toEqual(OPEN);
+  });
+
+  test.each<[string, () => Response]>([
+    [
+      'no signal',
+      () => {
+        throw new Error('no connection');
+      },
+    ],
+    ['a fault of the server', () => Response.json({}, { status: 503 })],
+    ['an unreadable answer', () => Response.json({ userId: ANNA, organizationId: OTHER_ORGANIZATION })],
+    ['another person’s answer', () => Response.json({ ...meOf(BEN, OTHER_ORGANIZATION), memberships: [] })],
+    [
+      'a list without its own organization',
+      () => Response.json({ ...meOf(ANNA, OTHER_ORGANIZATION), memberships: [] }),
+    ],
+  ])('%s stops nothing, also when the phone last heard of one organization', async (_, answer) => {
+    const { phone } = await unsentInBoth();
+    loseTheOther(phone);
+    const old = sessionOn(phone);
+    await old.session.restore();
+    await old.client.checkAccess();
+    await quiet();
+    phone.answer = answer;
+    const next = await restart(phone);
+    await check(next);
+    for (const id of BOTH) expect(await held(next, ANNA, id)).toEqual(OPEN);
+    expect(next.session.state()).toMatchObject({ status: 'signedIn' });
+  });
+
+  test('a loss the store could not look at stops the work although the organization takes her back first', async () => {
+    const { phone, running } = await unsentInBoth();
+    loseTheOther(phone);
+    phone.database.phone.meddle = () => {
+      throw new Error('database is locked');
+    };
+    await check(running);
+    phone.database.phone.meddle = () => undefined;
+    phone.memberships.set(ANNA, BOTH);
+    phone.server.reply = () => undefined;
+    await choose(running, ORGANIZATION);
+    await running.send();
+    await quiet();
+    expect(sentOf(phone, ANNA, ORGANIZATION)).toEqual([]);
+  });
+
+  test.each(['a check', 'the choice of the other one'])(
+    'what was open in it saves nothing after %s, and what its person opens after the return does',
+    async (told) => {
+      const phone = sharedPhone();
+      phone.server.reply = () => 'cut';
+      const running = app(phone);
+      await running.signIn('anna');
+      const booking = take(running);
+      const outcome = running.visitOutcomes.press(DONE);
+      const signed = await running.draft(SIGNED_JOB);
+      signed.form.visibility = 'customer_facing';
+      expect(await running.reports.write(signed)).toBe(true);
+      const preview = await running.reports.decisions.preview(signed, WORDING);
+      const decision = preview?.capture({ ...ANSWER, decision: 'customer_refused' }, null);
+      phone.database.phone.meddle = (sql) => {
+        if (sql.startsWith('INSERT INTO reports')) throw new Error('database or disk is full');
+      };
+      const typed = running.reports.start({ jobId: JOB, jobLabel: 'Auftrag 1', startedAt: null });
+      if (!booking || !outcome || !decision || !typed) throw new Error('Nobody is signed in.');
+      typed.form.texts = { title: 'Nur im Speicher' };
+      expect(await running.reports.write(typed)).toBe(false);
+      phone.database.phone.meddle = () => undefined;
+
+      if (told === 'a check') await choose(running, OTHER_ORGANIZATION);
+      loseTheOther(phone);
+      if (told === 'a check') await check(running);
+      else await choose(running, OTHER_ORGANIZATION);
+      const saveAll = async () => [
+        await running.material.save(booking, { quantity: 1, place: LAGER, note: '' }),
+        await running.visitOutcomes.save(outcome, null),
+        await decision.save(),
+        (await running.reports.addPhotos(signed, [running.cached()])).problem,
+        await running.reports.write(typed),
+      ];
+      const refused = ['not_saved', 'not_saved', 'not_saved', 'not_saved', false];
+      expect(await saveAll()).toEqual<unknown>(refused);
+      phone.memberships.set(ANNA, BOTH);
+      await choose(running, ORGANIZATION);
+      expect(await saveAll()).toEqual<unknown>(refused);
+      expect(phone.disk.cache.size).toBe(0);
+      expect(await held(running, ANNA, ORGANIZATION)).toEqual([
+        '1 photos kept',
+        '1 reports stopped forbidden',
+      ]);
+
+      await running.book('take', LINE);
+      await running.report(DONE);
+      await running.draft();
+      expect(await held(running, ANNA, ORGANIZATION)).toEqual([
+        '1 material waiting',
+        '1 outcomes saved',
+        '2 photos kept',
+        '1 reports draft',
+        '1 reports stopped forbidden',
+      ]);
+    },
+  );
 });
 
 test('a booking made after the return goes out past the lost bookings on its line', async () => {
