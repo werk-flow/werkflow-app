@@ -53,14 +53,18 @@ export function keepPlace(body: HTMLElement, gone: readonly HTMLElement[]): () =
   const navigation: unknown = 'navigation' in window ? window.navigation : null;
   const departures = navigation instanceof EventTarget ? navigation : null;
   // The browser reports a scroll with the next frame. A person who leaves before that would come back to an
-  // older place, so a navigation reads it too, while the address and the page are still the old ones.
+  // older place, so a navigation reads it too, while the address and the page are still the old ones. A body
+  // that is not placed yet stores nothing: its page can show while the address is still the one before.
+  const leave = (): void => {
+    if (shown) remember();
+  };
   body.addEventListener('scroll', remember, { passive: true });
-  departures?.addEventListener('navigate', remember);
+  departures?.addEventListener('navigate', leave);
   return () => {
     sizes.disconnect();
     pages.disconnect();
     away.delete(body);
     body.removeEventListener('scroll', remember);
-    departures?.removeEventListener('navigate', remember);
+    departures?.removeEventListener('navigate', leave);
   };
 }
