@@ -193,6 +193,7 @@ test('retrying a step after a lost answer keeps its key and shows the saved step
   await draft.press('Enter');
   await expectHeldWrite(page, CREATE, CREATE);
   expect(await sentKey(page)).toBe(key);
+  await expect(step(page, content), 'the saved step while the retry is pending').toHaveCount(1);
   await answerHeldWrite(page, null);
   await expect(page.getByTestId('job-instruction-item')).toHaveCount(3);
   await expect(step(page, content)).toHaveCount(1);

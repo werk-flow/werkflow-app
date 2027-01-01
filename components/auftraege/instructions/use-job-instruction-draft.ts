@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { createJobInstructionItem, createProjectInstructionItem } from '@/lib/jobs/instruction-items-actions';
 import type { InstructionListOwner, JobInstructionActor } from '@/lib/jobs/types';
-import { retryKeyForDraft, type DraftInstructionItem } from '@/lib/jobs/instruction-draft-attempt';
+import { attemptForDraft, type DraftInstructionItem } from '@/lib/jobs/instruction-draft-attempt';
 import { generateDraftId } from './job-instruction-draft-id';
 import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
 import { resizeTextareaElement } from './job-instruction-textarea';
@@ -82,6 +82,7 @@ function restoredDraft(
   return {
     ...failed,
     draftId: generateDraftId(),
+    attempts: [...(failed.attempts ?? []), ...(currentDraft?.attempts ?? [])],
     content: typedMeanwhile ? `${failed.content}\n${typedMeanwhile}` : failed.content,
   };
 }
@@ -129,23 +130,24 @@ export function useJobInstructionDraft({
   async function handleCreateDraft() {
     if (!draft) return;
 
-    const trimmed = draft.content.trim();
-    if (!trimmed) {
+    if (!draft.content.trim()) {
       return;
     }
 
-    const attempt = { key: retryKeyForDraft(draft) ?? crypto.randomUUID(), sentText: trimmed };
-    const draftSnapshot = { ...draft, attempt };
+    const { key: attemptKey, draft: draftSnapshot } = attemptForDraft(draft);
     const optimisticId = `optimistic-${draftSnapshot.draftId}`;
-    appendItem(
-      optimisticInstructionItem({
-        optimisticId,
-        owner,
-        content: draftSnapshot.content,
-        sortOrder: items.length,
-        currentUserActor,
-      }),
-    );
+    // The key is the saved step's id: a list read may already show the step.
+    if (!items.some((item) => item.id === attemptKey)) {
+      appendItem(
+        optimisticInstructionItem({
+          optimisticId,
+          owner,
+          content: draftSnapshot.content,
+          sortOrder: items.length,
+          currentUserActor,
+        }),
+      );
+    }
 
     const nextDraftId = generateDraftId();
     setDraft({
@@ -157,7 +159,7 @@ export function useJobInstructionDraft({
     let errorMessage: string | null = null;
     try {
       const result = await runOnRow(optimisticId, () =>
-        createInstructionItemFor(owner, draftSnapshot.content, attempt.key),
+        createInstructionItemFor(owner, draftSnapshot.content, attemptKey),
       );
       if (result.success) {
         // A sync during the create may already have brought the saved row.

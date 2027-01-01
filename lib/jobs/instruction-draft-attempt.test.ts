@@ -1,14 +1,16 @@
 import { expect, test } from 'bun:test';
-import { retryKeyForDraft } from './instruction-draft-attempt';
+import { attemptForDraft } from './instruction-draft-attempt';
 
-test('only the unchanged draft retries its own save, ignoring outer whitespace', () => {
-  const draft = {
-    draftId: 'restored',
-    content: ' Check valve\n',
-    attempt: { key: 'first', sentText: 'Check valve' },
-  };
-  expect(retryKeyForDraft(draft)).toBe('first');
-  expect(retryKeyForDraft({ ...draft, content: 'Check pipe' })).toBeUndefined();
-  expect(retryKeyForDraft({ ...draft, content: 'Check valve\nCheck pipe' })).toBeUndefined();
-  expect(retryKeyForDraft({ draftId: 'next', content: draft.content })).toBeUndefined();
+test('a draft retries each text it sent with its own key, ignoring outer whitespace', () => {
+  const valve = attemptForDraft({ draftId: 'draft', content: ' Check valve\n' });
+  expect(attemptForDraft({ ...valve.draft, content: 'Check valve' }).key).toBe(valve.key);
+
+  const pump = attemptForDraft({ ...valve.draft, content: 'Check pump' });
+  expect(pump.key).not.toBe(valve.key);
+  expect(attemptForDraft(pump.draft).key).toBe(pump.key);
+  expect(attemptForDraft({ ...pump.draft, content: 'Check valve' }).key).toBe(valve.key);
+
+  const joined = attemptForDraft({ ...pump.draft, content: 'Check valve\nCheck pump' });
+  expect([valve.key, pump.key]).not.toContain(joined.key);
+  expect(attemptForDraft({ draftId: 'next', content: 'Check valve' }).key).not.toBe(valve.key);
 });

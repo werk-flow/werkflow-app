@@ -85,6 +85,17 @@ from dblink('access_setup', $read$
   where purchase_order.operation_id = '84600000-0000-4000-8000-0000000000a1'
 $read$) as ids(line_id uuid, order_id uuid, order_line_id uuid)
 cross join (values
+  ('create_instruction_item_once',
+    'select id from public.jobs where id = ''84600000-0000-4000-8000-000000000050'' for update',
+    $call$select public.create_instruction_item_once(%1$L, %2$L, '84600000-0000-4000-8000-0000000000c1',
+      '84600000-0000-4000-8000-000000000050', null, 'Druck prüfen', null)$call$),
+  -- The repeat waits for the first save's claim.
+  ('create_instruction_item_once repeated',
+    $held$select public.create_instruction_item_once('84600000-0000-4000-8000-000000000010',
+      '84600000-0000-4000-8000-000000000002', '84600000-0000-4000-8000-0000000000c2',
+      '84600000-0000-4000-8000-000000000050', null, 'Druck prüfen', null)$held$,
+    $call$select public.create_instruction_item_once(%1$L, %2$L, '84600000-0000-4000-8000-0000000000c2',
+      '84600000-0000-4000-8000-000000000050', null, 'Druck prüfen', null)$call$),
   ('transfer_inventory_stock',
     'select id from public.inventory_locations where id = ''84600000-0000-4000-8000-000000000031'' for update',
     $call$select public.transfer_inventory_stock(%1$L, %2$L, '84600000-0000-4000-8000-000000000020',
