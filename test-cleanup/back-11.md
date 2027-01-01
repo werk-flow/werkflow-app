@@ -33,3 +33,7 @@ From #2168 (`fba0a7b51f`; old state `fba0a7b51f^`). Found by reading only, so pl
 - I14 `work-templates.spec.ts` "at 320 px each status fits beside its name and the target stays below": only that an archived template is called archived. Fault: `components/arbeitsvorlagen/work-templates-content.tsx:411` shows the version's status without the archive.
 - I15 `work-templates.spec.ts` "desktop Öffnen appears on row hover and keyboard focus and opens exactly once": Tab reaches Öffnen. Fault: `components/arbeitsvorlagen/template-list-frame.tsx:216` takes the button out of the tab order.
 - I16 `work-templates.spec.ts` "Öffnen is available without hover and keeps restore separate": an archived template can be opened. Fault: `components/arbeitsvorlagen/work-templates-content.tsx:407` guards `open` against archived templates.
+
+From #2251 (`e849f3c6cb`), a round of captures that no longer runs at phone width:
+
+- J1 capture `employee-auftraege-jobNumber-dialog-field-artifact-photo-375-light`: on a phone a worker can continue a report that is stored on the device and has no photo yet. Fault: `components/auftraege/artifacts/device-draft-list.tsx:346` hides `Bearbeiten` below `md` while `photoCount === 0`. The component contract that reopens a text-only draft loads no stylesheet, so it cannot see this. One visible `Bearbeiten` at 375 px with the real stylesheet is enough; find the kept case that reaches a stored draft most cheaply.
